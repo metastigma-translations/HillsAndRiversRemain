@@ -575,3 +575,14 @@ The prefix and 100 seed records are copied into the result. The skipped-span and
 tests/cpp/test_free_map_section.cpp contains five native test groups for field decoding, raw-prefix retention, two-span offsets, empty-target link preservation, the final record boundary, and truncated/bad-marker inputs. They run in the native CI job.
 
 Still unresolved and intentionally not decoded here: the actual semantics of the two skipped spans, the full contents after the mode byte, the event cursor's complete walk for these sections, and the game-specific use of each map's decoded base data after initialization.
+
+
+## 15. STATE_DATA transfer — per-faction head-base seeds
+
+The four signed prefix bytes at section offsets 25–28 are copied by MapData::LoadMapData() into STATE_DATA[0..3] +0x04. These are per-faction head-base indices, not arbitrary opaque parameters.
+
+The C++ projection now exposes each value as FreeMapSectionData::stateDataSeeds[i].initialHeadBaseIndex (StateDataSeed in core/resources/free_map_section.hpp) and preserves the original signed values in both rawPrefix and rawStateDataBytes25To28. hasInitialHeadBase() reports whether the value is in the 100-entry BASE_DATA range; parsing does not normalize or reject an unfamiliar raw value.
+
+The native lifecycle, structure offsets, field writers, cursor consumer, and original-data counts are documented in MAP_RECORD_NOTES.md — STATE_DATA. In the 40 supplied Free Map sections, 51 of the 160 per-faction values are set; every set index points to an occupied BASE_DATA record. The other 109 values are the unset sentinel -1.
+
+This completes the first confirmed STATE_DATA seed field only. Do not infer the meanings of adjacent STATE_DATA words or arrays from this result.
