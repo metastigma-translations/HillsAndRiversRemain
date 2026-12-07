@@ -51,7 +51,7 @@ class NativeBaseRecord:
     section_offset: int
     base_type_index: int
     owner_state_index: int
-    input_02_u8: int
+    owner_slot_4_soldier_count: int
     input_03_s8: int
     input_04_s8: int
     input_05_s8: int
@@ -203,7 +203,7 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 section_offset=offset,
                 base_type_index=_signed_byte(values[0]),
                 owner_state_index=_signed_byte(values[1]),
-                input_02_u8=values[2],
+                owner_slot_4_soldier_count=values[2],
                 input_03_s8=_signed_byte(values[3]),
                 input_04_s8=_signed_byte(values[4]),
                 input_05_s8=_signed_byte(values[5]),
