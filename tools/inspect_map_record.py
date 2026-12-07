@@ -82,6 +82,11 @@ class NativeBaseRecord:
             "dir_3": self.neighbor_base_index_dir_3,
         }
         value["base_present"] = self.base_type_index != -1
+        value["item_drop_options"] = [
+            {"code": self.item_drop_code_0_s8, "threshold": self.item_drop_threshold_0_u8},
+            {"code": self.item_drop_code_1_s8, "threshold": self.item_drop_threshold_1_u8},
+            {"code": self.item_drop_code_2_s8, "threshold": self.item_drop_threshold_2_u8},
+        ]
         value["hit_test_rect"] = {
             "x": self.hit_test_origin_x,
             "y": self.hit_test_origin_y,
@@ -288,7 +293,7 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 section_offset=offset,
                 base_type_index=_signed_byte(values[0]),
                 owner_state_index=_signed_byte(values[1]),
-                base_owner_soldier_count=values[2],
+                neutral_soldier_count=values[2],
                 neighbor_base_index_dir_0=_signed_byte(values[3]),
                 neighbor_base_index_dir_1=_signed_byte(values[4]),
                 neighbor_base_index_dir_2=_signed_byte(values[5]),
