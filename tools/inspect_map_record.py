@@ -511,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(
                 "Two skipped spans: "
-                f"0x{report.grid_data_start:x}..0x{report.post_grid_mode_offset:x} "
+                f"0x{report.grid_data_start:x}..0x{report.post_grid_marker_offset:x} "
                 f"({report.grid_data_bytes} bytes total; no cell decoding yet)"
             )
             print(
