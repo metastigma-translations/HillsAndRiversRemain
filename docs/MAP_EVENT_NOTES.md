@@ -820,7 +820,7 @@ Opcode 23 dispatches to Script::shakeScript(std::string const&) at ARMv7 address
 | +6 | s8 | Y displacement/amplitude, stored at +0x188 |
 | +7 | u8 | Y waveform parameter, stored at +0x190 |
 | +8 | u8 | Optional script-wait flag |
-| +9 | u8 | Stored at +0x174; not read by ShakeFunc itself, so its consumer remains unresolved |
+| +9 | u8 | Stored at +0x174; assigned/zeroed but no direct load exists in the retained ARMv6/ARMv7 Script routines |
 
 The handler resets progress at Script +0x17C, clears current offsets at +0x04/+0x08, and stores the command arguments listed above. If byte +1 is -1, it also resets the waveform tick counter at +0x178 to zero.
 
