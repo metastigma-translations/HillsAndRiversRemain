@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-With the native command dispatch audit for opcodes 0–42 classified, trace the consumer of BASE_DATA +0x2C bit 0x02 and identify any native reader for the opaque map-section tails. Also investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
+With the native command dispatch audit for opcodes 0–42 classified and BASE_DATA +0x2C bit 0x02 confirmed as a computer-AI inroad exclusion flag, identify any native reader for the opaque map-section tails. Investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
