@@ -351,13 +351,13 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     grid_data_start = 0x59B if grid_entry_count is not None else None
     grid_data_bytes = 4 * grid_entry_count if grid_entry_count is not None else None
     post_grid_marker_offset = (
-        grid_data_start + grid_data_bytes - 1
+        grid_data_start + grid_data_bytes
         if grid_data_start is not None and grid_data_bytes is not None
         else None
     )
     post_grid_mode_offset = (
-        grid_data_start + grid_data_bytes
-        if grid_data_start is not None and grid_data_bytes is not None
+        post_grid_marker_offset + 1
+        if post_grid_marker_offset is not None
         else None
     )
     post_grid_marker_byte = (
