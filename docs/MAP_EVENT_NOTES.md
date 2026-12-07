@@ -218,6 +218,65 @@ The payload uses two bytes:
 
 Calls `Scene::Game::isEntryState(index)` at ARMv7 0xE85C. The callee reads the bitfield at Game +0xA7EC, shifts by the supplied index, and returns that bit. ConditionCheck compares the result with payload[+1].
 
+
+## Nested event record layout — fully bounded for the verified sections
+
+The remaining loop in Script::LoadMapEvent at ARMv7 0x742D8–0x74548 confirms the nested record boundaries.
+
+The byte at the cursor offset supplied by MapData::LoadMapData is the unsigned event count. If nonzero, the loader repeats:
+
+1. Copy exactly 30 bytes into the event descriptor string stored in Script +0xB2C.
+2. Read a signed BE16 nested-string count at descriptor offset +30. Store it in the integer vector at Script +0xB20.
+3. Resize the per-event vector of strings at Script +0xB38 to that count.
+4. For each nested record:
+   - read one unsigned marker byte;
+   - read one signed length byte;
+   - resize the destination std::string to length + 1;
+   - copy the marker into destination string byte 0;
+   - copy exactly length payload bytes from source offset +2 into destination string bytes +1 onward;
+   - advance the source cursor by 2 + length.
+
+Thus the exact nested record wire layout is:
+
+| Relative offset | Type | Meaning |
+|---:|---|---|
+| +0 | u8 | Marker byte; retained as byte 0 of the resulting std::string |
+| +1 | s8 | Payload byte count |
+| +2 | length bytes | Opaque payload bytes copied to resulting std::string starting at byte 1 |
+
+A zero length is valid: the resulting string still contains its one marker byte. Negative signed lengths are not valid for this loader path and are rejected by the read-only parser instead of being reinterpreted as large unsigned lengths.
+
+Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + the sum of its nested records (2 + signed_length each). The event strings are contiguous; there is no per-record padding in the verified samples.
+
+### Actual file cross-checks
+
+The new parser was run against the original archive's real sections, and every event record and nested record remained inside its section. The final cursor equalled the exact section size in all six cases:
+
+| File | 1-based section | Event offset | Event count | Nested-string counts per event | Nested total | Section size | Remaining bytes |
+|---|---:|---:|---:|---|---:|---:|---:|
+| map.dat | 11 | 0x1314 | 11 | 11, 13, 4, 10, 1, 9, 4, 5, 5, 6, 6 | 74 | 0x162B | 0 |
+| trial_map.dat | 11 | 0x1314 | 11 | 11, 13, 4, 10, 1, 9, 4, 5, 5, 6, 6 | 74 | 0x162B | 0 |
+| tgs2009_map.dat | 11 | 0x1314 | 11 | 12, 14, 4, 11, 1, 10, 4, 5, 5, 6, 6 | 78 | 0x1637 | 0 |
+| map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
+| trial_map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
+| tgs2009_map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
+
+These are section-relative event offsets. The actual section file bounds and the mode-0 cursor calculation are in the preceding tables above.
+
+The 30-byte descriptor and nested marker/payload bytes remain raw. Their individual meanings have not been decoded simply because the record boundaries are now known.
+
+### Read-only parser
+
+`tools/inspect_map_events.py` combines the verified mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords.
+
+Run:
+
+    python tools/inspect_map_events.py map.dat --section 11
+    python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
+    python -m unittest discover -s tests -v
+
+Seven new tests cover multiple events, nested strings, zero-length payloads, and malformed/truncated counts and lengths. The full GitHub Actions suite currently contains 35 tests.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
