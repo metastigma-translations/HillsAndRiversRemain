@@ -14,33 +14,37 @@ def make_pack(payload):
 
 
 def make_valid_payload(event_count=2):
-    # The control word at 0x920 is 12. The loader then reads 256 signed
-    # big-endian cursor adjustments, each followed by an implicit +2 bytes.
-    payload = bytearray(0x92e + 255 * 2 + 2 + 1)
+    # The first of 32 groups × 8 reads is the control word at 0x920.
+    # The remaining 255 signed BE16 values are read at cursor + 2.
+    event_offset = 0x92e + 255 * 2
+    payload = bytearray(event_offset + 1)
     payload[0x920:0x922] = struct.pack(">h", 12)
-    payload[0x92e:0x92e + 256 * 2] = bytes(256 * 2)
-    event_offset = 0x92e + 255 * 2 + 2
+    payload[0x92e:event_offset] = bytes(255 * 2)
     payload[event_offset] = event_count
     return bytes(payload), event_offset
 
 
 class InspectMapEventDirectoryTests(unittest.TestCase):
-    def test_traces_256_zero_adjustments_and_event_count(self):
+    def test_traces_256_total_reads_including_control_word(self):
         payload, event_offset = make_valid_payload(11)
         report = trace_mode0_event_directory(make_pack(payload), 1)
         self.assertEqual(report.mode_selector, 0)
         self.assertEqual(report.control_word_signed, 12)
         self.assertEqual(report.initial_cursor, 0x92c)
         self.assertEqual(len(report.fields), 256)
-        self.assertEqual(report.cursor_after_256_fields, 0x92e + 255 * 2)
+        self.assertEqual(report.fields[0].read_offset, 0x920)
+        self.assertEqual(report.fields[0].signed_delta, 12)
+        self.assertEqual(report.fields[1].read_offset, 0x92e)
+        self.assertEqual(report.fields[-1].read_offset, event_offset - 2)
+        self.assertEqual(report.cursor_after_256_fields, event_offset - 2)
         self.assertEqual(report.event_offset, event_offset)
         self.assertEqual(report.event_count_byte, 11)
 
     def test_uses_signed_relative_cursor_adjustments(self):
         payload, _ = make_valid_payload()
         data = bytearray(payload)
-        # First adjustment is +1667; second is -32446. The next cursor
-        # would leave the section, so the trace must stop before another read.
+        # First relative adjustment is +1667; second is -32446.
+        # The next cursor is negative, so the following read must fail.
         data[0x92e:0x930] = bytes([0x06, 0x83])
         second_read = 0x92e + 1667 + 2
         data[second_read:second_read + 2] = bytes([0x81, 0x42])
