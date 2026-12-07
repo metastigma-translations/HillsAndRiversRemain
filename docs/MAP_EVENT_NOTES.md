@@ -73,7 +73,7 @@ The tracer records every prefix entry and all 256 signed BE16 reads. It stops wi
 
 At ARMv7 0x74010, Script::LoadMapEvent receives the offset computed by LoadMapData. At 0x741F4–0x74204 it reads one unsigned byte at exactly that offset, stores it at Script +0xB1C, and branches to the zero-event return at 0x7454C when the byte is zero. Only a nonzero count reaches the event descriptor/nested-record loader.
 
-The remainder of each event's nested record is not yet fully decoded. In particular, do not interpret the cursor deltas as script event lengths until the inner parser and its source-offset consumers are completely mapped.
+The nonzero-event descriptor and nested-command wire boundaries are documented below. Their byte-level field semantics and command-specific argument layouts are still only partially decoded; do not interpret the cursor deltas as script event lengths.
 
 ## Verified section examples — corrected event counts
 
@@ -318,7 +318,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Seven synthetic tests cover multiple events, nested strings, zero-length payloads, and malformed/truncated counts and lengths. The full GitHub Actions suite currently contains 35 tests.
+Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 39 tests.
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
@@ -498,4 +498,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Trace expression action selector 5 through its ARMY_DATA writes and cleanup path, using Game::GetSoldier and ArmyInit as consumers. Separately resolve why the first map section carries mode selector 0 but does not satisfy the same cursor walk as sections 11 and 12.
+Trace the remaining event-command handlers from Script::ScriptFunc, beginning with opcodes 7–14 and 18–27, then opcode 35–40. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
