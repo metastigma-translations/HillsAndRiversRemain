@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Determine why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed. Trace any native consumer of the preserved opaque tails after the zero event-count positions. A nonzero event list is still needed to validate nested records against a real section. See MAP_EVENT_NOTES.md.
+Continue the command audit at opcode 38 (gotoScript), then opcodes 39–40, using the corrected dispatch mapping in MAP_EVENT_NOTES.md. In parallel, determine why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed, and trace any native consumer of the preserved opaque tails after zero event-count positions. A nonzero event list is still needed to validate nested records against a real section.
