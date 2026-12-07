@@ -348,4 +348,4 @@ The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan 
 
 ## Next bounded task
 
-The native event-descriptor and nested-command consumers are now documented in MAP_EVENT_NOTES.md. For resource selection and the missing no-extension MapInfo payload, see DAT_FORMAT_NOTES.md. Continue from the unresolved common cursor-table bounds mismatch; do not reinterpret sections rejected by the current bounds checks without additional native evidence.
+The native event-descriptor and nested-command consumers are now documented in MAP_EVENT_NOTES.md. For resource selection and the missing no-extension MapInfo payload, see DAT_FORMAT_NOTES.md. Continue by reconciling the exact ARMv7 cursor arithmetic for the selected fresh-story path: `Game +0xA7E0 = 0` selects zero-based `map.dat` section index 0. See DAT_FORMAT_NOTES.md and MAP_EVENT_NOTES.md. Do not reinterpret other rejected sections without additional native evidence.
