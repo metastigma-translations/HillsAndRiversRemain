@@ -67,7 +67,7 @@ The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileM
 
 MapData::LoadMapData checks that the first section byte is ASCII '1'; it then passes the whole record to MapData::SetRegulation (0x6b994). It directly reads section-relative byte offsets 15, 25, 26, 27, 28, 29, and 30. The current evidence records their native destinations and signedness, but does not yet assign game-semantic names. See MAP_RECORD_NOTES.md.
 
-When MapData's byte at +0x10 is nonzero, a further scan starts at section-relative offset 31. The native code checks sentinel bytes at offsets derived from a primary cursor and a cursor with a 28-byte stride, and conditionally builds two internal integer arrays. This region is not yet decoded as a grid or assigned terrain meanings.
+When MapData's byte at +0x10 is nonzero, an optional native scan begins at section-relative offset 31. It processes 33 rows of 42 bytes, checking two 14-byte slot starts per row (row offsets +0 and +14). A slot is accepted only when its byte at +1 is 0xFF and its value byte is neither 0xFF nor 0x03. Accepted indices are written to the int[100] list at MapData +0x440; nonzero values are also written to the second int[100] list at +0x5D0. The native index for each row/slot is 3*row + slot. The third 14-byte span in each row is not read by this loop. Exact predicates and actual-file candidate lists are in MAP_RECORD_NOTES.md. This still does not establish terrain or map-object semantics.
 
 ### Supplied first-section comparison
 
