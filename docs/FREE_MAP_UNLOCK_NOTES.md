@@ -435,3 +435,34 @@ The exact preference key, full stored blob layout/length, and meaning of the sec
 ## 11. Evidence boundary
 
 The layouts, function addresses, pair mappings, and write paths above are native-code observations cross-checked between ARMv6 and ARMv7. No game binary was modified. No purchase blob from a live device or StoreKit transaction log was available, so the custom persistence codec and actual StoreKit environment remain unvalidated.
+
+
+## 12. Actual map ID to freemap.dat section — native call path and C++ view
+
+The actual map ID selected in Free Map is passed to the bundled freemap.dat section reader unchanged. The visual menu position is converted once by getStageNo(page, slot); there is no second visual-order mapping at the resource boundary.
+
+ARMv7 call path:
+
+1. Scene::Free::mapSelectFadeIn() (0x5DA6C) resolves the selected page/slot with getStageNo(page, slot). The unlocked branch opens Scene::MapDetail::show(actualMapId).
+2. When the MapDetail panel is dismissed, Scene::Free::update() (0x5DB90) resolves the selected page/slot again and calls Scene::StageConfig::show(actualMapId) (0x5DC88–0x5DC98).
+3. Scene::StageConfig::show(int) (0x94934) stores that value at StageConfig + 0xB08. updateCharacterSelect() reads the same field and passes it as the first argument to TeamConfig::show(int, int) (0x93938).
+4. TeamConfig::show() (0xB4D90) stores the first argument at TeamConfig + 0x1D4. The FreeModeData subobject is constructed at that same offset (TeamConfig constructor call at 0xB10C0–0xB10C4).
+5. TeamConfig::gameStart() (0xB3D04) passes the FreeModeData subobject to Manager::startFreeGame(). Scene::Game::startFreeGame() (0x3A0D8) copies the first word into Game + 0xA7E0 unchanged and checks that it is at most 39.
+6. Scene::Game::LoadMapData() (0x37A7C) copies Game + 0xA7E0 into MapData + 0x04. MapData::readPackData() (0x6BEEC) uses that value as the section index for the freemap.dat resource selector.
+
+Therefore, for freemap.dat, the section index is exactly the actual map ID (0–39). For example, actual map ID 31 addresses section 31. Do not pass the visual menu position directly to the DAT reader.
+
+### Portable C++ indexed-DAT view
+
+core/resources/indexed_dat.hpp now provides a C++17 non-owning IndexedDatView and freeMapSectionForActualId() helper.
+
+The reader validates the existing version-1 big-endian container layout:
+
+- BE16 version at 0x00, BE16 section count at 0x02, BE32 header size at 0x04;
+- one BE32 absolute exclusive end offset per section, beginning at 0x08;
+- section zero starts at headerSize; each subsequent section starts at the preceding end offset;
+- all sections must be nonempty and in bounds, offsets must increase, and the final exclusive end must equal the complete file size.
+
+freeMapSectionForActualId() accepts only a valid 40-section container and an actual map ID in [0, 39]. The returned ByteView does not own or copy bytes: the caller must keep the original file buffer alive. File I/O, ownership/storage, and integration into a future resource manager are not part of this helper.
+
+tests/cpp/test_indexed_dat.cpp exercises variable-length sections, actual-ID lookup, invalid IDs, malformed headers, truncated tables, empty/decreasing/out-of-bounds offsets, final-size mismatch, and invalid section indexes. The indexed-DAT test executable is included in the native CI job.
