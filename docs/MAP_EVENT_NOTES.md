@@ -1121,9 +1121,9 @@ Manager::stopBgm() at ARMv7 0xDFF8:
 The handler does not alter a Script wait state. This is an explicit stop command, separate from opcode 30/31 track replacement.
 
 
-## Command argument layout — opcode 34 (skipGotoScript)
+## Command argument layout — opcode 35 (skipGotoScript)
 
-Opcode 34 dispatches to Script::skipGotoScript(std::string const&) at ARMv7 address 0x6E198.
+Opcode 35 dispatches to Script::skipGotoScript(std::string const&) at ARMv7 address 0x6E198.
 
 | Command string offset | Type | Native use |
 |---:|---|---|
@@ -1146,14 +1146,14 @@ Script::skip() at 0x6DA6C performs the actual skip only when Script +0x11C is no
 4. Restores the saved map-view position from Script +0x754/+0x758 to Game +0xA648/+0xA64C.
 5. Calls Script::ScriptInit().
 
-ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 34.
+ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 35.
 
-The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 34 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
+The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 35 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
 
 
-## Command argument layout — opcode 35 (yesNoScript)
+## Command argument layout — opcode 36 (yesNoScript)
 
-Opcode 35 dispatches to Script::yesNoScript(std::string const&) at ARMv7 address 0x6E160.
+Opcode 36 dispatches to Script::yesNoScript(std::string const&) at ARMv7 address 0x6E160.
 
 | Command string offset | Type | Native use |
 |---:|---|---|
@@ -1175,6 +1175,32 @@ The pointer calculation is Script +0x73C + (1 - selection) * 4:
 It then stores the selected value into the current nested-command index at Script +0x10C and clears Script +0x110 to -1. Thus the two BE16 values are branch targets, and the selection is delivered separately through Game state before SelectFunc is invoked.
 
 No text labels or semantic names for the two choices are encoded by this command handler. Preserve the selection value as numeric 0/1; do not assume which branch should be labelled Yes or No without tracing the UI text/selection producer.
+
+
+## Command argument layout — opcode 37 (ifScript)
+
+Opcode 37 dispatches to `Script::ifScript(std::string const&)` at ARMv7 address 0x737AC.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Condition category passed to `Script::ConditionCheck` |
+| +2..+3 | s16 BE | Branch target command index; the handler subtracts one before storing it |
+| +4 onward | category-specific | Operands consumed by `ConditionCheck`; layouts are documented in the ConditionCheck section above |
+
+The handler also retrieves the expression-variable token associated with the current nested-command index:
+1. Reads the current command index from Script +0x108.
+2. Uses that index to select the corresponding string entry from the array at Script +0xB2C.
+3. Reads the signed first byte of that entry as the current expression-variable token.
+4. Calls `Script::ConditionCheck(category, commandString, 4, variableToken)`, where category is signed byte +1 and offset 4 is the start of this command's condition operands.
+
+Branch behavior:
+- If ConditionCheck returns nonzero, the handler reads the signed BE16 target at command-string offset +2, subtracts one, and stores the result in Script +0x10C.
+- If ConditionCheck returns zero, it leaves Script +0x10C unchanged.
+- It returns 0 in both cases. The shared ScriptFunc continuation then increments Script +0x10C by one. Consequently, a true condition resumes at the encoded target, while a false condition advances to the next nested command.
+
+The target is therefore encoded in the same inclusive-index form as `gotoScript`: the handler stores target - 1 because the common dispatcher performs the subsequent +1. Do not copy the raw BE16 value directly into Script +0x10C.
+
+The six condition categories (0–5), category-0 comparison operators, and operand readers for categories 2–5 are covered in the earlier `ConditionCheck` section. Opcode 37 itself is a branch wrapper around that shared evaluator; it does not duplicate the comparison logic.
 
 ## Command argument layout — opcode 0 (messageScript)
 
@@ -1278,4 +1304,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 36 (ifScript), then opcodes 37–38. Opcode 35 stores two signed BE16 branch targets; SelectFunc chooses one later from Game +0xE8C when Script state 36 is delivered. Opcode 34 configures an independent user-skip destination. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 38 (gotoScript), then opcode 39 (randomGotoScript) and opcode 40 (gameEndScript). Opcode 35 configures the player-skip destination; opcode 36 stores two signed BE16 yes/no branch targets, selected later by SelectFunc when Script state 36 is delivered; opcode 37 evaluates a ConditionCheck predicate and conditionally redirects the nested-command index. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
