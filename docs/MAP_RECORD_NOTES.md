@@ -140,47 +140,47 @@ All input offsets below are relative to the beginning of each 14-byte record.
 |---|---|---:|---|
 | 0 | s8 | 0x00 | base_type_index; -1 marks an empty BASE_DATA slot, otherwise indexes one of eight base-type counters |
 | 1 | s8 | 0x04 | owner_state_index; 0..3 select one of four STATE_DATA records, -1 denotes a neutral base |
-| 2 | u8 | 0x18 | owner-slot-4 soldier count; GetBaseSoldier reads this when owner_state_index is -1 |
-| 3 | s8 | 0x34 | neighbor_base_up index; -1 means no link |
-| 4 | s8 | 0x38 | neighbor_base_down index; -1 means no link |
-| 5 | s8 | 0x3C | neighbor_base_left index; -1 means no link |
-| 6 | s8 | 0x40 | neighbor_base_right index; -1 means no link |
-| 7 | u8 | 0x44, 0x48, 0x4C, 0x50 | Split into four 2-bit values, from most-significant pair to least-significant pair |
-| 8 | s8 | 0x64 | Copied as signed byte |
-| 9 | u8 | 0x70 | Copied as unsigned byte |
-| 10 | s8 | 0x68 | Copied as signed byte |
-| 11 | u8 | 0x74 | Copied as unsigned byte |
-| 12 | s8 | 0x6C | Copied as signed byte |
-| 13 | u8 | 0x78 | Copied as unsigned byte |
+| 2 | u8 | 0x18 | Neutral-owner soldier count (soldier slot 4) |
+| 3 | s8 | 0x34 | Neighbor BASE_DATA index for direction slot 0; -1 means no link |
+| 4 | s8 | 0x38 | Neighbor BASE_DATA index for direction slot 1; -1 means no link |
+| 5 | s8 | 0x3C | Neighbor BASE_DATA index for direction slot 2; -1 means no link |
+| 6 | s8 | 0x40 | Neighbor BASE_DATA index for direction slot 3; -1 means no link |
+| 7 | u8 | 0x44, 0x48, 0x4C, 0x50 | Four 2-bit passability rules, direction slots 0..3, most-significant pair first |
+| 8 | s8 | 0x64 | Item-drop reward code 0; signed value preserved |
+| 9 | u8 | 0x70 | Item-drop threshold 0 |
+| 10 | s8 | 0x68 | Item-drop reward code 1; signed value preserved |
+| 11 | u8 | 0x74 | Item-drop threshold 1 |
+| 12 | s8 | 0x6C | Item-drop reward code 2; signed value preserved |
+| 13 | u8 | 0x78 | Item-drop threshold 2 |
 
 The 2-bit fields derived from record byte 7 are:
-- bits 7..6 -> BASE_DATA +0x44
-- bits 5..4 -> BASE_DATA +0x48
-- bits 3..2 -> BASE_DATA +0x4C
-- bits 1..0 -> BASE_DATA +0x50
+- bits 7..6 -> BASE_DATA +0x44, passability rule for direction slot 0
+- bits 5..4 -> BASE_DATA +0x48, passability rule for direction slot 1
+- bits 3..2 -> BASE_DATA +0x4C, passability rule for direction slot 2
+- bits 1..0 -> BASE_DATA +0x50, passability rule for direction slot 3
 
-These offsets and signed/unsigned conversions are direct data-movement facts from the loader. Bytes 3–6 are now identified as four directional neighbor-base indices by the native path/chain consumers below. Other BASE_DATA fields remain unlabeled until their consumers are traced.
+Bytes 3–6 are neighbor BASE_DATA indices; byte 7 contains their four per-direction passability rules. Bytes 8–13 form three signed reward-code / unsigned threshold pairs used by ItemDrop(). The state-data recipient used by ItemDrop() is a separate in-memory field at BASE_DATA +0x1C; its source/initialization is not part of these 14 input bytes and is not assumed to equal owner_state_index.
 
 
 ### Four directional neighbor-base links
 
-The signed input bytes 3–6 are copied into four 32-bit BASE_DATA fields at +0x34, +0x38, +0x3C, and +0x40. They store target BASE_DATA indices, not opaque chain IDs:
+The signed input bytes 3–6 are copied into four 32-bit BASE_DATA fields at +0x34, +0x38, +0x3C, and +0x40. Each field stores a target BASE_DATA index; -1 means no link.
 
-| Slot | BASE_DATA offset | Direction | Sentinel |
-|---:|---:|---|---|
-| 0 | +0x34 | Up | -1 = no neighbor |
-| 1 | +0x38 | Down | -1 = no neighbor |
-| 2 | +0x3C | Left | -1 = no neighbor |
-| 3 | +0x40 | Right | -1 = no neighbor |
+| Direction argument / slot | BASE_DATA offset | Meaning established by the native API |
+|---:|---:|---|
+| 0 | +0x34 | Neighbor link slot 0 |
+| 1 | +0x38 | Neighbor link slot 1 |
+| 2 | +0x3C | Neighbor link slot 2 |
+| 3 | +0x40 | Neighbor link slot 3 |
 
-The slot order is established by combining the native consumers and the 10×10 matrix mapping:
+The native code consistently uses numeric direction arguments 0..3. I am keeping those numeric identifiers rather than assigning compass names:
 
-- `Scene::Game::IsPassable(int baseIndex, int ownerState, int direction) const` (ARMv7 0x11124) computes the link field as `BASE_DATA + 0x34 + direction*4`. Its direction argument is the slot index 0..3.
-- `Scene::Game::GetBasePath(int,int,int)` (0x11c58) checks passability for direction 0, then reads +0x34; direction 1 then +0x38; direction 2 then +0x3C; direction 3 then +0x40. It traverses these links while building its base path.
+- `Scene::Game::IsPassable(int baseIndex, int ownerState, int direction) const` (ARMv7 0x11124) computes the link field as `BASE_DATA + 0x34 + direction*4`.
+- `Scene::Game::GetBasePath(int,int,int)` (0x11c58) tries direction arguments 0, 1, 2, and 3 and follows the matching slot when IsPassable returns true.
 - `Scene::Game::GetChain(int baseIndex, int targetBaseIndex) const` (0x10d14) compares the target index against the four link fields in order. It returns 0, 1, 2, or 3 for the matching slot only if the target BASE_DATA record is occupied; otherwise it returns -1.
 - Army creation/carry/movement callers use that return value as the chain-direction slot and preserve the referenced target base index in ARMY_DATA.
 
-The direction names are consistent with the 10×10 matrix index: slot 0 targets are above (mostly index−10), slot 1 below (mostly index+10), slot 2 left (mostly index−1), and slot 3 right (mostly index+1). The occasional ±2 or diagonal-looking index delta is a target record index across omitted/empty matrix positions; it does not change the slot's native direction code.
+The 10×10 matrix mapping is used to derive hit-test layout coordinates. The observed neighbor index differences often resemble row/column movement, but there are also diagonal-looking and multi-cell differences. The binary evidence does not require us to rename direction slots to up/down/left/right, so the portable model should preserve the original numeric slot values.
 
 ### Actual neighbor-link validation
 
@@ -191,16 +191,29 @@ Every occupied BASE_DATA record in the four supplied indexed files has four sign
 - 0 out-of-range target indices.
 - 0 links to empty BASE_DATA records.
 
-The observed index-delta distribution by slot is identical in all four files:
+The direction-slot counts and index-delta distribution are identical in all four files:
 
-| Slot / direction | Index deltas |
-|---|---|
-| 0 / up | -10: 13 links; -20: 1 |
-| 1 / down | +10: 13; +20: 1; +11: 1; +9: 1 |
-| 2 / left | -1: 10; -2: 1; -11: 1 |
-| 3 / right | +1: 10; +2: 1; -9: 1 |
+| Direction slot | Observed target-index differences |
+|---:|---|
+| 0 | -10: 13 links; -20: 1 |
+| 1 | +10: 13; +20: 1; +11: 1; +9: 1 |
+| 2 | -1: 10; -2: 1; -11: 1 |
+| 3 | +1: 10; +2: 1; -9: 1 |
 
 The link data should be represented as references to other base indices, not collapsed to a boolean or assumed one-cell movement. Game pathfinding and passability remain responsible for determining whether a particular link can be used in a given state.
+
+### Directional passability rules
+
+`Scene::Game::IsPassable(int,int,int) const` at ARMv7 0x11124 reads the two-bit value for the requested direction from BASE_DATA +0x44 + direction*4:
+
+| Rule value | Native behavior |
+|---:|---|
+| 0 | Passable, provided the neighbor link exists and its target BASE_DATA entry is occupied |
+| 1 | Passable only when STATE_DATA[ownerState]'s eight-element counter at index 3 is greater than zero |
+| 2 | Not passable |
+| 3 | Not passable |
+
+This is an exact description of the current function. It does not identify what the STATE_DATA counter at index 3 represents in gameplay terms. All 80 directional rule values in each of the four supplied map files are 0, so rules 1–3 are confirmed from code but are not exercised by these sample map records.
 
 ### 10 × 10 matrix index and hit-test geometry
 
@@ -240,24 +253,51 @@ GetBaseSoldier selects slot owner_state_index when it is 0..3. For owner_state_i
 
 Scene::Game::getNeutralBaseCount() confirms the neutral interpretation independently: neutral bases are the total occupied BASE_DATA records left after subtracting the base counts for all four STATE_DATA entries.
 
-### Actual first-record BASE_DATA population in the supplied archive
+### ItemDrop — three reward-code / threshold options
 
-All four resources have 20 occupied BASE_DATA slots, at the same indices:
+`Scene::Game::ItemDrop(int)` is at ARMv7 address 0x156e4. The three pairs at BASE_DATA offsets +0x64/+0x70, +0x68/+0x74, and +0x6C/+0x78 feed this routine.
 
-0, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 23, 24, 31, 32, 33, 34, 41, 42, 43.
+1. If bit 0 is already set in BASE_DATA +0x2C, ItemDrop returns; this is a one-shot guard for that base record.
+2. It checks option 0, then option 1, then option 2. Each threshold is compared with a fresh `Common::Random(255)` result.
+3. `Common::Random(int)` at 0x3ec68 returns `(mt19937() >> 4) % bound`, so for bound 255 the result is in 0..254.
+4. A candidate is selected only when its unsigned threshold is strictly greater than the random result. The first passing option wins; later options are not checked after a success. Threshold 0 never passes; threshold 255 always passes for this generator.
+5. The selected signed reward code is read from BASE_DATA +0x64 + 4*option.
+6. ItemDrop uses the separate 32-bit field BASE_DATA +0x1C to select a STATE_DATA record. It searches that state's five-integer inventory at STATE_DATA +0x28 for the first -1 empty slot and writes the selected reward code there. If all five slots are occupied, no inventory slot is available.
 
-| File | GetBaseTotal | base_type_index counts | owner_state_index counts | Neutral count |
-|---|---:|---|---|---:|
-| map.dat | 20 | type 0: 20 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
-| trial_map.dat | 20 | type 0: 18; type 2: 2 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
-| tgs2009_map.dat | 20 | type 0: 20 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
-| freemap.dat | 20 | type 0: 20 | neutral (-1): 20 | 20 |
+The origin and initialization of BASE_DATA +0x1C are not established by the 14-byte BASE_DATA input mapping. Do not assume it always equals BASE_DATA +0x04 owner_state_index. This matters because the item-drop recipient and the ordinary base owner are separate fields in the current evidence.
 
-For map.dat, trial_map.dat, and tgs2009_map.dat, the six owned records are indices 0, 10, 23, 33, 34, and 43. Their base_type_index is 0; owner_state_index is 3 for records 0 and 10, and 0 for records 23, 33, 34, and 43. All other occupied records are neutral. In trial_map.dat, the two type-2 records are indices 3 and 21 and are neutral. In freemap.dat all 20 occupied records are neutral.
+The reward-code value is preserved as an opaque signed integer. `GetItemIndex(int,int)` compares a stored inventory value modulo 10 with its query argument, while `getItemCount(int)` compares the complete stored value. This proves that the stored value can contain more than the low-digit lookup key; it is not safe to reduce the input code to a plain item ID.
 
-These values match the native getters: total occupied records = 20; owned counts are 4 for STATE_DATA[0] and 2 for STATE_DATA[3]; neutral count = 20 - 4 - 2 = 14 (or 20 for freemap.dat).
+## Trailing map data after BASE_DATA
 
-The optional scan lists described above are derived from only two of the three 14-byte positions per 42-byte row. The BASE_DATA initializer, in contrast, loads all 100 records linearly. The candidate lists and the BASE_DATA array must not be conflated.
+After the 100th BASE_DATA record ends at section offset 0x597, MapData::LoadMapData reads the following fields:
+
+| Section offset | Native read | Destination / behavior |
+|---:|---|---|
+| 0x597 | u8 | First extent byte; multiplied by the next byte |
+| 0x598 | u8 | Second extent byte |
+| 0x599 | signed byte | Stored at MapData +0x20 |
+| 0x59A | signed byte then normalized to boolean | Stored at MapData +0x24 |
+
+The product of the two extent bytes determines how many entries the loader skips over. The code initializes a cursor at 0x59B and advances it by two bytes for each entry, then repeats the same skip loop a second time. It does not load or interpret the skipped values in this portion of LoadMapData.
+
+For all four supplied first records:
+
+- extent bytes: 15 and 15; product: 225
+- each skipped span: 2 × 225 = 450 bytes
+- combined skipped region: 900 bytes
+- first skipped span starts at 0x59B
+- the two spans end at 0x91F (exclusive)
+- byte 0x599 is 8
+- byte 0x59A is 0
+
+Immediately after the skipped region:
+- section byte 0x91F is a marker: 0x05 in map.dat, trial_map.dat, and tgs2009_map.dat; 0x0C in freemap.dat
+- section byte 0x920 is the mode byte. Its low two bits select the following parser branch.
+- the mode byte is 0 in all four files, so the mode-0 branch is taken.
+- the big-endian u16 beginning at 0x920 is 12 for map.dat/trial_map.dat/tgs2009_map.dat, and 6 for freemap.dat.
+
+The mode byte is also the high byte of that u16 control word. The meaning of the preceding marker (0x05/0x0C) and the actual content of the two skipped spans are not yet established. The next step is to trace the mode-0 parser beyond this leading count.
 
 ## Comparison of supplied first sections
 
@@ -280,8 +320,8 @@ Run:
     python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-The map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, directional neighbor fields, hit-test geometry, state ownership, and invalid/short inputs.
+The map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, numeric neighbor slots, passability bits, three reward-code/threshold pairs, hit-test geometry, and the post-grid marker/mode-byte offsets.
 
 ## Next bounded task
 
-Continue with the remaining BASE_DATA fields populated from input bytes 8–13 and their gameplay consumers. Then inspect the two bytes at section offsets 0x597–0x598. The four directional links at +0x34..+0x40, GetChain(), GetBasePath(), and the soldier slot-4 path are already documented.
+Continue with the mode-0 parser beginning at section offset 0x920. First recover its leading big-endian control word and the following variable records; do not infer the contents of the two skipped per-cell spans before locating their consumers.
