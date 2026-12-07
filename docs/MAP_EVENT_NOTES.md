@@ -310,7 +310,7 @@ Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + t
 
 ### Read-only parser
 
-`tools/inspect_map_events.py` combines the corrected mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid mode-0 examples above, it correctly returns an empty event list and preserves the remaining section bytes verbatim in trailing_data_hex.
+`tools/inspect_map_events.py` combines the mode-aware prefix/cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid real sections above, it correctly returns an empty event list and preserves the remaining section bytes verbatim in trailing_data_hex. Its JSON metadata includes the raw mode byte, selector, prefix-entry count/grouping, and table start.
 
 Run:
 
@@ -494,7 +494,7 @@ Run:
     python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, and cursor bounds. GitHub Actions currently passes 38 tests.
+The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The suite currently contains 39 tests; the newest CI rerun is in progress.
 
 ## Next bounded task
 
