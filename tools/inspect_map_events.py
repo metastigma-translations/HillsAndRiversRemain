@@ -77,6 +77,7 @@ class MapEventPayload:
     first_event_offset: int
     consumed_end_offset: int
     trailing_bytes: int
+    trailing_data_hex: str
     events: tuple[MapEventRecord, ...]
 
     def to_dict(self) -> dict[str, Any]:
@@ -86,6 +87,7 @@ class MapEventPayload:
             "first_event_offset": self.first_event_offset,
             "consumed_end_offset": self.consumed_end_offset,
             "trailing_bytes": self.trailing_bytes,
+            "trailing_data_hex": self.trailing_data_hex,
             "events": [x.to_dict() for x in self.events],
         }
 
@@ -191,6 +193,7 @@ def parse_map_event_payload(
         first_event_offset=first_event_offset,
         consumed_end_offset=cursor,
         trailing_bytes=len(section) - cursor,
+        trailing_data_hex=section[cursor:].hex(),
         events=tuple(events),
     )
 
@@ -253,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(f"Consumed end: 0x{payload.consumed_end_offset:x}")
         print(f"Trailing bytes: {payload.trailing_bytes}")
+        if payload.trailing_bytes:
+            print("Opaque trailing data (first 64 bytes): " + payload.trailing_data_hex[:128])
         print("Validation: all event descriptors and nested records fit within the section")
         print("Note: event types and nested marker bytes remain numeric/opaque.")
     return 0
