@@ -348,4 +348,4 @@ The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan 
 
 ## Next bounded task
 
-Trace consumers of the nested marker bytes and descriptor fields in the script execution path. Separately resolve why section 1 carries mode selector 0 but does not satisfy the cursor walk used by sections 11 and 12. See MAP_EVENT_NOTES.md.
+The native event-descriptor and nested-command consumers are now documented in MAP_EVENT_NOTES.md. For resource selection and the missing no-extension MapInfo payload, see DAT_FORMAT_NOTES.md. Continue from the unresolved common cursor-table bounds mismatch; do not reinterpret sections rejected by the current bounds checks without additional native evidence.
