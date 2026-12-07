@@ -126,6 +126,36 @@ Run:
 
 Five tests cover the indexed-container parser; 13 more cover native-confirmed record fields, BASE_DATA links/rules/item-drop pairs, the conditional scan, tail offsets, section selection, and invalid/short inputs.
 
+## MapData::readPackData — resource selector mapping (ARMv7)
+
+`MapData::readPackData(int) const` at 0x6BEEC switches on the signed selector at the beginning of its argument record. The five `ReadResourceData` call sites resolve to three unique bundle resource names:
+
+| Selector | ReadResourceData call site | Resource name | ReadBuffPackData call site | Section argument | Mode |
+|---:|---:|---|---:|---:|---:|
+| 0 | 0x6BF7C | `map.dat` | 0x6BF9C | argument-record +4 | 0 |
+| 1 | 0x6BFD8 | `freemap.dat` | 0x6BFF8 | argument-record +4 | 0 |
+| 2 | 0x6C044 | `map.dat` | 0x6C060 | 10 | 0 |
+| 3 | 0x6C09C | `MapInfo` | 0x6C0B8 | 11 | 0 |
+| 4 | 0x6C0F4 | `map.dat` | 0x6C110 | 12 | 0 |
+| 5 | shared with selector 1 at 0x6BFD8 | `freemap.dat` | shared with selector 1 at 0x6BFF8 | argument-record +4 | 0 |
+
+Selectors 1 and 5 branch to the same resource-loading block; they are not separate resource names. All five branches call `ReadBuffPackData` with mode 0. For selectors 0 and 1/5 the section index is read from the caller's argument record at +4; selectors 2, 3, and 4 use fixed section indices 10, 11, and 12 respectively.
+
+The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
+
+### Availability in the supplied reduced archive
+
+| Bundle entry | Present in archive | Size |
+|---|---:|---:|
+| `Payload/国破れて山河.app/map.dat` | Yes | 105,397 bytes |
+| `Payload/国破れて山河.app/freemap.dat` | Yes | 329,995 bytes |
+| `Payload/国破れて山河.app/MapInfo` | No | — |
+| `Payload/国破れて山河.app/English.lproj/MapInfo.strings` | Yes | 2,894 bytes |
+
+`English.lproj/MapInfo.strings` starts with `bplist00` and decodes as a 40-entry binary property list. It is a localized string dictionary, not the standalone packed `MapInfo` resource requested by selector 3. Do not substitute it for the missing resource. Selector 3 / section 11 therefore cannot be validated against this trimmed archive until the actual no-extension `MapInfo` resource is available.
+
 ## Next bounded task
 
-The mode-prefix parser and common 32×8 cursor walk for selectors 0–3 are documented in MAP_EVENT_NOTES.md and have synthetic coverage. Sections 11 and 12 of map.dat, trial_map.dat, and tgs2009_map.dat reach zero event-count bytes; the previously reported nonzero event lists and six real nested-record parses were based on an extra cursor read and are withdrawn. The nested event wire layout remains confirmed from the native nonzero-event branch and synthetic bounds tests only. Determine why the common cursor table leaves bounds in the other supplied sections after their prefix is parsed.
+Resolve why the common 256-read cursor table leaves section bounds in most supplied sections after their raw mode prefixes are parsed. Keep the existing bounds failures; do not force sections through a guessed layout.
+
+Selector 3 requests the separate no-extension `MapInfo` resource, which is absent from the trimmed archive. Obtain the actual resource before attempting a real-file validation of that selector. The similarly named `English.lproj/MapInfo.strings` is a distinct 40-entry binary plist and is not a substitute. A real section with a nonzero event count is also still required to cross-check nested-event parsing against production data.
