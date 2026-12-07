@@ -48,7 +48,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 
 ## Next bounded task
 
-Continue with opcode 10 (setBaseSoldierScript), then 11–14. Keep the extra STATE_DATA cleanup fields from opcode 9 numeric until their consumers are traced. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
+Continue with opcode 11 (setBaseUserScript), then 12–14. Keep the extra STATE_DATA cleanup fields from opcode 9 and the BASE_DATA +0x8C..+0x9C fields from opcode 10 numeric until their consumers are traced. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
 
 ## Session handoff checklist
 
