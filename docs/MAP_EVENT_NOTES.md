@@ -318,7 +318,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 45 tests (39 inspector tests plus six Shake waveform reference-model tests).
+Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 46 tests (39 format/event inspector tests plus seven Shake waveform reference-model tests).
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
@@ -1241,7 +1241,7 @@ Script::skip() at 0x6DA6C performs the actual skip only when Script +0x11C is no
 
 ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 35.
 
-The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 34 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
+The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 35 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
 
 
 ## Command argument layout — opcode 36 (yesNoScript)
