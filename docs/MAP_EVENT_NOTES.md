@@ -665,19 +665,26 @@ Script::EventCtrl() at ARMv7 0x73BF8 calls Script::EffectFunc() at 0x733A8 on it
 - When the value is 18 and Script +0x75C is 1, it calls Script::updateBaseCursorEffect().
 - Other values of Script +0x75C do not take either update branch in this function.
 
-updateBasePointEffect() at ARMv7 0x7080C:
-1. Calls yas::Animation::update() on the Script-owned animation at +0x7C0.
-2. Calls yas::Animation::isPlayEnd().
+updateBasePointEffect() is ARMv7 0x7080C / ARMv6 0x7203C:
+1. Calls `yas::Animation::update()` on the Script-owned animation at +0x7C0.
+2. Calls `yas::Animation::isPlayEnd()`.
 3. When playback has ended, stores -1 in Script +0x110, releasing the effect wait.
 
-updateBaseCursorEffect() at ARMv7 0x73348:
-1. Reads Game +0xA690 and checks its modulo-10 phase.
-2. Increments Script +0x760 on each call.
-3. When Script +0x760 becomes greater than 60, copies Script +0x76C to +0x770 and stores -1 in Script +0x110.
+Its render-side consumer, `drawBasePointEffect()` (ARMv7 0x70F08 / ARMv6 0x720D8), draws that same animation only while state +0x110 is 18 and mode +0x75C is zero.
 
-The generic selector 18..23 branch initializes Script +0x760 to zero and +0x75C to one before setting the selector subtype at +0x768. The YAS animation branch uses the +0x75C == 0 path.
+updateBaseCursorEffect() is ARMv7 0x73348 / ARMv6 0x74B8C:
+1. Reads the 32-bit value at Game +0xA690 and tests whether it is exactly divisible by 10. The multiply/shift sequence uses the signed divide-by-10 magic constant `0x66666667`, then compares the original value with quotient × 10.
+2. If divisible by 10, toggles Script +0x764 between 0 and 1 (`flag = 1 - flag`).
+3. Increments Script +0x760 on every call.
+4. When the incremented counter is greater than 60, sets the vector end pointer at Script +0x770 equal to its begin pointer at +0x76C (clearing the pending marker positions), then stores -1 in Script +0x110.
 
-Therefore +0x110 == 18 is a completion gate: the nested command index has already advanced, but Script::ScriptFunc() remains gated until the animation or cursor-effect update path clears the state. The value 60 is a count in calls to updateBaseCursorEffect; I am not equating that count with rendered frames or milliseconds without proving the exact scheduling cadence.
+The generic selector 18..23 branch uses a `std::vector<ipl::Vector2>` at Script +0x76C (begin/end/capacity at +0x76C/+0x770/+0x774), appends the resolved local marker position, lazily loads the marker texture at +0x778, initializes +0x760 to zero and +0x75C to one, and stores the marker subtype `selector - 17` (1..6) at +0x768. ScriptInit resets +0x764 and +0x760 to zero and +0x75C to -1.
+
+The render-side consumer is `Script::drawBaseCursorEffect()`, ARMv7 0x719A0 / ARMv6 0x731CC. It draws only while state +0x110 is 18, mode +0x75C is 1, and visibility flag +0x764 is zero. It iterates the Vector2 positions at +0x76C and draws 128×128 tiles from the texture at +0x778. Subtype +0x768 selects one of six 128×128 cells in the 512×512 atlas: zero-based tile index `subtype - 1`, column `index % 4`, row `index / 4`.
+
+EventCtrl calls EffectFunc once per EventCtrl invocation; while state is 18 and mode is 1, that reaches updateBaseCursorEffect once per invocation. Therefore the cutoff is the 61st such update call (counter becomes 61), not a proven number of milliseconds or rendered frames. The modulo-10 test uses Game +0xA690; its real-world unit and update cadence are not assigned here.
+
+The ARMv6 implementation matches the ARMv7 logic: same state/mode branches, modulo-10 toggle, counter threshold, vector clear, and drawing gate.
 
 This is separate from opcode 28: Script::wait() only decrements Script +0x114 when +0x110 equals 28.
 
