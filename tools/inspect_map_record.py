@@ -55,7 +55,7 @@ class NativeBaseRecord:
     neighbor_up_index: int
     neighbor_down_index: int
     neighbor_left_index: int
-    neighbor_right_index
+    neighbor_right_index: int
     input_07_u8: int
     field_44_bits_6_7: int
     field_48_bits_4_5: int
