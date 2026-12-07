@@ -110,6 +110,8 @@ The 40 flag indices are **actual Free Map IDs** (0–39), not the visual list po
 | `originalFreeMapNo(int)` | 0xE5A74 | 0xE78B0 | Finds an actual map ID in the same 40-entry array and returns its visual list position |
 | `FreeMaps[40]` | 0x101650 | 0x103650 | Static 40-element integer permutation |
 | `Scene::Free::getStageNo(int page, int slot) const` | 0x591A4 | 0x5A79C | Computes `page * 6 + slot`, rejects positions above 39, and calls `sortedFreeMapNo` |
+| `Scene::MapDetail::show(int)` | 0x62A04 | 0x64150 | Stores the actual map ID and opens the corresponding detail view |
+| `Scene::MapDetail::loadResource()` | 0x62084 | 0x637B8 | Builds the map-detail asset and `MapInfo` localized-string lookup from the stored map ID |
 
 The `FreeMaps` array was read from the executable in both slices. Both copies are byte-identical; all 40 values are unique and cover the complete range 0–39.
 
