@@ -291,13 +291,13 @@ For all four supplied first records:
 - byte 0x599 is 8
 - byte 0x59A is 0
 
-Immediately after the skipped region:
-- section byte 0x91F is a marker: 0x05 in map.dat, trial_map.dat, and tgs2009_map.dat; 0x0C in freemap.dat
+After the two spans, the native code advances over section byte 0x91F without dereferencing it. Its raw value is 0x05 in map.dat, trial_map.dat, and tgs2009_map.dat, and 0x0C in freemap.dat; it is not a confirmed marker.
+
 - section byte 0x920 is the mode byte. Its low two bits select the following parser branch.
 - the mode byte is 0 in all four files, so the mode-0 branch is taken.
 - the big-endian u16 beginning at 0x920 is 12 for map.dat/trial_map.dat/tgs2009_map.dat, and 6 for freemap.dat.
 
-The mode byte is also the high byte of that u16 control word. The meaning of the preceding marker (0x05/0x0C) and the actual content of the two skipped spans are not yet established. The next step is to trace the mode-0 parser beyond this leading count.
+The mode byte is also the high byte of that u16 control word. The raw skipped byte at 0x91F and the actual contents of the two skipped spans have no established meaning yet. The native mode-0 cursor walk is documented in MAP_EVENT_NOTES.md.
 
 ## Comparison of supplied first sections
 
@@ -320,7 +320,7 @@ Run:
     python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, numeric neighbor slots, passability bits, three reward-code/threshold pairs, hit-test geometry, and post-grid marker/mode-byte offsets.
+The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, numeric neighbor slots, passability bits, three reward-code/threshold pairs, hit-test geometry, and post-grid skipped-gap/mode-byte offsets.
 
 ## Next bounded task
 
