@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and the 100-entry BASE_DATA initialization are documented. Several BASE_DATA fields and the meaning of its records in gameplay remain unresolved.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, neutral count, soldier-count slot, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
 ## Binary read path
 
@@ -138,9 +138,9 @@ All input offsets below are relative to the beginning of each 14-byte record.
 
 | Record byte | Input type | BASE_DATA byte offset | Native operation |
 |---|---|---:|---|
-| 0 | s8 | 0x00 | Stored as signed byte; used as a STATE_DATA counter-array index |
-| 1 | s8 | 0x04 | Stored as signed byte; used as a STATE_DATA index, -1 disables the link |
-| 2 | u8 | 0x18 | Copied as unsigned byte |
+| 0 | s8 | 0x00 | base_type_index; -1 marks an empty BASE_DATA slot, otherwise indexes one of eight base-type counters |
+| 1 | s8 | 0x04 | owner_state_index; 0..3 select one of four STATE_DATA records, -1 denotes a neutral base |
+| 2 | u8 | 0x18 | owner-slot-4 soldier count; GetBaseSoldier reads this when owner_state_index is -1 |
 | 3 | s8 | 0x34 | Copied as signed byte |
 | 4 | s8 | 0x38 | Copied as signed byte |
 | 5 | s8 | 0x3C | Copied as signed byte |
@@ -161,39 +161,60 @@ The 2-bit fields derived from record byte 7 are:
 
 These offsets and signed/unsigned conversions are direct data-movement facts from the loader. Do not assign game-semantic labels to the remaining fields yet.
 
-### 10 × 10 matrix index
+### 10 × 10 matrix index and hit-test geometry
 
-MapData::indexToMatrix (ARMv7 0x6b7fc) converts the BASE_DATA array index i as:
+MapData::indexToMatrix (ARMv7 0x6b7fc) converts BASE_DATA array index i as:
 
 - matrix_x = i % 10
 - matrix_y = i // 10
 
-The loader stores these values at BASE_DATA offsets +0x7C and +0x80. It also derives two floats:
-- x-derived value = 160 * matrix_x + 240, stored at +0x84
-- y-derived value = 144 * matrix_y + 160, stored at +0x88
+The loader stores these values at BASE_DATA offsets +0x7C and +0x80. It derives hit-test origin coordinates:
+- hit_test_origin_x = 160 * matrix_x + 240, stored at +0x84
+- hit_test_origin_y = 144 * matrix_y + 160, stored at +0x88
 
-The 10×10 index mapping is proven by the division/remainder operations. The two derived floats are preserved as formulae; their final use (screen position, world position, or another layout coordinate) has not yet been established.
+The two origins are consumed by BASE_DATA::contain(CGPoint const&) (ARMv7 0x6b45c). For a nonempty base, that method constructs a CGRect at (+0x84, +0x88) with width 128 and height 128 and calls CGRectContainsPoint. Scene::Game::getBaseIndex(CGPoint const&) (0x19938) iterates the 100 BASE_DATA entries and uses contain() to identify the record under a point. Thus these floats are confirmed hit-test rectangle origins, not speculative world coordinates.
 
-### Proven connection to STATE_DATA
+### Confirmed base-type and owner semantics from gameplay consumers
 
-The first two record bytes have a confirmed consumer:
+The first two record bytes now have stronger, consumer-backed names:
 
-1. Record byte 1 is loaded as signed state_data_index.
-2. If it is -1, the loader skips the STATE_DATA link.
-3. Otherwise it selects STATE_DATA[state_data_index] (there are four STATE_DATA records).
-4. Record byte 0 is used as an index into that STATE_DATA entry's eight-element integer counter array.
-5. The selected counter is incremented.
+- Record byte 0 is base_type_index. It is stored at BASE_DATA +0 and used as an index into the 8-element base-type counter array in a STATE_DATA record. The valid range is therefore 0..7; -1 is the empty-slot sentinel.
+- Record byte 1 is owner_state_index. It is stored at BASE_DATA +4 and selects one of four STATE_DATA records (0..3). The value -1 means the base is neutral and has no STATE_DATA owner link.
 
-Thus state_data_index and state_counter_index are safe functional names for these two bytes. They are not yet names for a particular in-game owner, faction, settlement, or resource.
+Relevant native consumers:
 
-### Actual first-record data in the supplied archive
+| Method | ARMv7 address | Confirmed behavior |
+|---|---:|---|
+| Scene::Game::isEmptyBase(int) const | 0x1024c | Returns true exactly when BASE_DATA +0 equals -1 |
+| Scene::Game::isBaseUser(int,int) const | 0x10270 | Compares BASE_DATA +4 with the requested owner/user index |
+| Scene::Game::GetBaseTotal() const | 0x10b3c | Counts all 100 records whose base_type_index is not -1 |
+| Scene::Game::GetBaseNum(int) const | 0x1363c | Sums all eight base-type counters in STATE_DATA[state] |
+| Scene::Game::getNeutralBaseCount() const | 0x1378c | Computes GetBaseTotal() minus GetBaseNum(0), (1), (2), and (3) |
+| Scene::Game::GetBaseSoldier(int) const | 0x115d4 | Selects a soldier-count slot using owner_state_index; -1 selects slot 4 |
+| BASE_DATA::contain(CGPoint const&) const | 0x6b45c | Rejects empty records and tests the 128×128 hit rectangle |
 
-| File | Records with state_data_index != -1 | Record indices | state_counter_index | state_data_index |
-|---|---:|---|---|---|
-| map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
-| trial_map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
-| tgs2009_map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
-| freemap.dat | 0 | none | — | — |
+During loading, if owner_state_index is 0..3, the loader selects STATE_DATA[owner_state_index], indexes its eight-element counter array by base_type_index, and increments that counter. If owner_state_index is -1, this counting link is skipped; the record may still be a valid neutral base because base_type_index can be nonnegative.
+
+GetBaseSoldier selects slot owner_state_index when it is 0..3. For owner_state_index == -1, it selects slot 4. The record's input byte 2 is copied to BASE_DATA +0x18, which is exactly integer slot 4 in the soldier-value array beginning at BASE_DATA +0x08. Therefore this byte supplies the neutral-owner soldier value read by GetBaseSoldier. The other four per-owner soldier slots are populated/modified by separate gameplay paths and are not decoded here.
+
+Scene::Game::getNeutralBaseCount() confirms the neutral interpretation independently: neutral bases are the total occupied BASE_DATA records left after subtracting the base counts for all four STATE_DATA entries.
+
+### Actual first-record BASE_DATA population in the supplied archive
+
+All four resources have 20 occupied BASE_DATA slots, at the same indices:
+
+0, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 23, 24, 31, 32, 33, 34, 41, 42, 43.
+
+| File | GetBaseTotal | base_type_index counts | owner_state_index counts | Neutral count |
+|---|---:|---|---|---:|
+| map.dat | 20 | type 0: 20 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
+| trial_map.dat | 20 | type 0: 18; type 2: 2 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
+| tgs2009_map.dat | 20 | type 0: 20 | state 0: 4; state 3: 2; neutral (-1): 14 | 14 |
+| freemap.dat | 20 | type 0: 20 | neutral (-1): 20 | 20 |
+
+For map.dat, trial_map.dat, and tgs2009_map.dat, the six owned records are indices 0, 10, 23, 33, 34, and 43. Their base_type_index is 0; owner_state_index is 3 for records 0 and 10, and 0 for records 23, 33, 34, and 43. All other occupied records are neutral. In trial_map.dat, the two type-2 records are indices 3 and 21 and are neutral. In freemap.dat all 20 occupied records are neutral.
+
+These values match the native getters: total occupied records = 20; owned counts are 4 for STATE_DATA[0] and 2 for STATE_DATA[3]; neutral count = 20 - 4 - 2 = 14 (or 20 for freemap.dat).
 
 The optional scan lists described above are derived from only two of the three 14-byte positions per 42-byte row. The BASE_DATA initializer, in contrast, loads all 100 records linearly. The candidate lists and the BASE_DATA array must not be conflated.
 
@@ -222,4 +243,4 @@ Seven tests cover prefix extraction, the exact 33-row/two-slot scan geometry, se
 
 ## Next bounded task
 
-Continue from MapData::SetRegulation's compiled-in 12-byte table and the later BASE_DATA initialization. Establish how the selected index lists are consumed and what the fields in BASE_DATA represent before assigning map/grid semantics.
+Continue with the remaining BASE_DATA consumers, beginning with GetBaseSoldier(), GetChain(), and GetBasePath(). Resolve the four fields at BASE_DATA +0x34..+0x40 and the remaining per-owner soldier slots. Then inspect the two bytes at section offsets 0x597–0x598.
