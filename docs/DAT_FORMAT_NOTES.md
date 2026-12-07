@@ -100,4 +100,4 @@ Five tests cover the indexed-container parser; 13 more cover native-confirmed re
 
 ## Next bounded task
 
-The mode-0 cursor walk and EventDataInit's type dispatch are documented in MAP_EVENT_NOTES.md. Next trace ConditionCheck and the variable-length event-string boundaries; separately resolve the first-section cursor variant that leaves bounds.
+The mode-0 cursor walk and EventDataInit's type dispatch are documented in MAP_EVENT_NOTES.md. The nested event record parser is now documented and tested on six real sections. Next trace the consumers of event descriptor fields and nested marker bytes; separately resolve the first-section cursor variant that leaves bounds.
