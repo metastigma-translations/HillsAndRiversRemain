@@ -337,6 +337,28 @@ Consequences for the data model:
 
 The reward-code value is preserved as an opaque signed integer. `GetItemIndex(int,int)` compares a stored inventory value modulo 10 with its query argument, while `getItemCount(int)` compares the complete stored value. This proves that the stored value can contain more than the low-digit lookup key; it is not safe to reduce the input code to a plain item ID.
 
+### BASE_DATA +0x20 — preserved runtime word, semantic purpose unknown
+
+The word at BASE_DATA +0x20 remains **semantically unidentified**. The instruction-level audit establishes its initialization, reset, persistence, and absence of a proven gameplay consumer:
+
+| Operation | ARMv7 | ARMv6 | Confirmed effect |
+|---|---:|---:|---|
+| BASE_DATA constructor | 0x6B6C0 | 0x6CE74 | Stores zero at +0x20 |
+| Scene::Game::SetBattle | 0x2B360 | 0x2C288 | Stores zero at +0x20 when the base is assigned an arriving army |
+| DamageCalculate — total-soldier branch | 0x2EA20 | 0x2F9CC | Conditional store of zero |
+| DamageCalculate — sally-base branch | 0x2EADC | 0x2FA88 | Store of zero on the branch where the source value is zero |
+| DamageCalculate — follow-up branch | 0x2EB5C | 0x2FB08 | Store of zero on the branch where the loaded source value is zero |
+| suspendSave raw BASE_DATA snapshot | 0x2BC54–0x2BC64 | 0x2CB90–0x2CBA4 | Passes Game +0x5700 and byte count 0x4650 (100 × 0xB4) to the copy helper; this includes +0x20 in each record |
+| suspendLoad restore | 0x38FF4 | 0x3A1C4 | Copies the saved record's +0x04 word into runtime BASE_DATA +0x20 |
+
+The apparent +0x20 reads in nearby battle routines are not reads from BASE_DATA:
+- BetrayFunc's +0x20 read uses an ARMY_DATA pointer.
+- ArmyArrival's +0x20 read uses an ARMY_DATA pointer.
+- GetArmyPath and GetArmyPoint also read ARMY_DATA +0x20.
+- The other direct +0x20 hits in the executable belong to unrelated containers, Objective-C objects, or stack locals.
+
+No gameplay read from a confirmed BASE_DATA pointer +0x20 has been identified in this audit. Preserve it as a raw 32-bit field in the portable data model and in saves. Do not assign it a name or infer a battle/ownership meaning merely from its proximity to +0x1C.
+
 ## Trailing map data after BASE_DATA
 
 After the 100th BASE_DATA record ends at section offset 0x597, MapData::LoadMapData reads the following fields:
