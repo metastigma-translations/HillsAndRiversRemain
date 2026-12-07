@@ -499,6 +499,79 @@ If byte +4 is nonzero and the base's old owner_state_index was not -1, the handl
 
 This confirms the order and data movement for a base-owner change. The precise composite semantics of the second SetBaseUser overload remain outside this command handler; preserve byte +3 as a signed numeric owner/state selector and do not rewrite it into a display faction name at the resource-parser layer.
 
+
+## Command argument layout — opcode 12 (baseChainScript)
+
+Opcode 12 dispatches to Script::baseChainScript(std::string const&) at ARMv7 address 0x71FB4.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Source BASE_DATA index |
+| +2 | u8 | Direction slot 0..3 on the source base |
+| +3 | u8 | Sixth argument to ArmyCarry; copied to ARMY_DATA +0x14 only in ArmyCarry's arrival branch |
+| +4 | u8 | Value written to the two 32-bit directional fields at BASE_DATA +0x44 + 4*direction |
+| +5 | s8 | Desired target BASE_DATA index; -1 means clear the source link |
+| +6 | u8 | Direction slot 0..3 on the target base |
+| +7 | s8 | Fifth argument to ArmyCarry; -1 selects ArmyArrival, other values are passed to ArmyVanish |
+
+### Existing source link
+
+The handler reads the source base's neighbor slot at BASE_DATA[source] +0x34 + 4*(byte[+2]).
+
+- If that value is -1, there is no existing source link to process.
+- Otherwise it calls GetChain(existingNeighbor, sourceBase). GetChain returns a reverse direction only when the target's corresponding neighbor slot points back to the requested base and the target BASE_DATA record is occupied.
+- If the reverse link exists and the requested target (+5) and target direction (+6) are exactly that existing neighbor/reverse-direction pair, the handler skips the detach/carry operation; this is the unchanged-link case.
+- Otherwise it calls ArmyCarry(sourceBase, sourceDirection, oldNeighbor, reverseDirection, signed_byte[+7], unsigned_byte[+3]), then clears the old neighbor's reverse link at BASE_DATA[oldNeighbor] +0x34 + 4*reverseDirection.
+
+A missing reverse link is not treated as a reciprocal edge: the handler does not invent a reverse index. The map data and command logic therefore retain directed link slots and must not enforce graph symmetry globally.
+
+### ArmyCarry — active army side effect
+
+ArmyCarry is Scene::Game::ArmyCarry(int,int,int,int,int,int) at ARMv7 0x2CB90. It scans the 30-element ARMY_DATA array at Game +0x9D50 and looks for an active record matching either orientation of the supplied link tuple:
+
+| ARMY_DATA offset | Compared argument in the forward match |
+|---:|---|
+| +0x0C | source base |
+| +0x10 | source direction |
+| +0x14 | target base |
+| +0x18 | target direction |
+
+The reverse match swaps source/target and their directions. In either orientation, the record must be active (ARMY_DATA +0 != -1).
+
+Once a matching army is found:
+- if argument 5 (script byte +7, signed) is -1, ArmyCarry copies argument 6 (script byte +3, unsigned) into ARMY_DATA +0x14 and calls ArmyArrival(armyIndex);
+- otherwise it calls ArmyVanish(armyIndex, argument5);
+- it clears the direction-occupancy value at BASE_DATA[source] +0x54 + 4*sourceDirection.
+
+ArmyArrival performs the normal arrival/path/soldier update path. ArmyVanish calls ArmyInit to clear the active army record and may add a splash effect when its second argument is positive. These are native side effects; byte +7 is therefore a branch/vanish parameter, not a base index or direction.
+
+If no active ARMY_DATA entry matches either orientation, ArmyCarry makes no army-record change. The surrounding baseChainScript still performs its link-slot operations.
+
+### Requested target link
+
+After handling the old source link, the handler processes byte +5 as the requested target:
+
+- If byte +5 equals the old source neighbor, it returns through the unchanged-link exit.
+- If byte +5 is -1, it clears BASE_DATA[source] +0x34 + 4*sourceDirection and writes byte +4 to the corresponding BASE_DATA +0x44 passability-rule slot.
+- Otherwise it reads BASE_DATA[target] +0x34 + 4*targetDirection. If that target slot has a valid reverse chain, it calls ArmyCarry(target, targetDirection, oldTargetNeighbor, reverseDirection, byte[+7], byte[+3]) and clears the old target neighbor's reverse slot.
+- It then writes the requested pair of neighbor references:
+  - BASE_DATA[target] +0x34 + 4*targetDirection = sourceBase
+  - BASE_DATA[source] +0x34 + 4*sourceDirection = targetBase
+- It writes byte +4 into both matching passability fields:
+  - BASE_DATA[target] +0x44 + 4*targetDirection
+  - BASE_DATA[source] +0x44 + 4*sourceDirection
+
+The command therefore can detach an old pair, optionally process an army travelling over that pair, and establish a new pair with a shared passability-rule value. The actual direction codes remain numeric 0..3; the command does not assign compass labels.
+
+### Special map rewrite path
+
+After selected detach/link updates, the handler calls Scene::Game::mapReWrite(int,int,int,bool) only when:
+- Game +0xA7E4 equals 1;
+- Game +0xA7E0 equals 23;
+- the relevant base index is not -1.
+
+It passes matrix coordinates read from BASE_DATA +0x7C/+0x80 and a boolean selecting the rewrite path. This updates the special map presentation/layout path; it is not part of the core BASE_DATA neighbor-link storage.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -622,4 +695,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 12 (baseChainScript), then opcodes 13–14. Opcodes 7–11 now have their immediate inventory, entry-state, base-type, soldier-count, and owner-transfer paths documented; the secondary SetBaseUser overload and opaque fields remain unresolved. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 13 (forbiddenScript), then opcode 14 (winInfoScript). Opcode 12 now documents the two-sided neighbor update, passability field, GetChain validation, and conditional ArmyCarry side effects. Preserve ArmyCarry arguments +3/+7 as numeric until their higher-level content is traced. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
