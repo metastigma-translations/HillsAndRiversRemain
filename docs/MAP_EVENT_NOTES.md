@@ -332,6 +332,27 @@ For marker values 15, 16, 17, 19, 27, 34, and 41 the table targets the shared cu
 
 This command table establishes the role of the nested string's leading marker. It does not yet decode each handler's remaining argument bytes. The fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
 
+
+## Command argument layout — opcode 28 (waitScript)
+
+The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
+
+For the nested command string:
+
+| String offset | Type | Meaning |
+|---:|---|---|
+| +0 | u8 | Opcode 28 |
+| +1 | u8 | Wait value |
+
+The handler:
+1. Reads the unsigned byte at string offset +1.
+2. Increments Script +0x10C (current nested command index) by one.
+3. Stores 28 at Script +0x110 (script wait/control state).
+4. Stores `wait_value * 2` at Script +0x114.
+5. Returns 1 to the command dispatcher.
+
+The handler does not read other command-string bytes. The doubled value is an exact native store operation; its time unit or relation to display frames should be named only after the consumer of Script +0x114 is traced.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
