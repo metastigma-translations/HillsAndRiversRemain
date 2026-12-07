@@ -20,6 +20,7 @@ The audio files, PVR texture files, and full non-English game-localization paylo
 Tools and format notes:
 - [YAS inspector](tools/inspect_yas.py) and [YAS format notes](docs/YAS_FORMAT_NOTES.md)
 - [Indexed DAT inspector](tools/inspect_map_pack.py), [native map-record inspector](tools/inspect_map_record.py), [DAT format notes](docs/DAT_FORMAT_NOTES.md), and [first-record and BASE_DATA findings](docs/MAP_RECORD_NOTES.md), [map-event and nested-record analysis](docs/MAP_EVENT_NOTES.md), [event cursor tracer](tools/inspect_map_event_directory.py), and [nested event parser](tools/inspect_map_events.py)
+- [ShakeFunc waveform reference model](tools/shake_waveform_model.py) and the ARM trace in [map-event notes](docs/MAP_EVENT_NOTES.md)
 
 See:
 - [Project status](docs/PROJECT_STATUS.md)
