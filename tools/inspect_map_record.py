@@ -69,16 +69,16 @@ class NativeBaseRecord:
     input_0d_u8: int
     matrix_x: int
     matrix_y: int
-    derived_coord_x: int
-    derived_coord_y: int
+    hit_test_origin_x: int
+    hit_test_origin_y: int
     raw_hex: str
 
     def to_dict(self) -> dict[str, Any]:
         value = asdict(self)
         value["base_present"] = self.base_type_index != -1
         value["hit_test_rect"] = {
-            "x": self.derived_coord_x,
-            "y": self.derived_coord_y,
+            "x": self.hit_test_origin_x,
+            "y": self.hit_test_origin_y,
             "width": 128,
             "height": 128,
         }
@@ -221,8 +221,8 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 input_0d_u8=values[13],
                 matrix_x=matrix_x,
                 matrix_y=matrix_y,
-                derived_coord_x=160 * matrix_x + 240,
-                derived_coord_y=144 * matrix_y + 160,
+                hit_test_origin_x=160 * matrix_x + 240,
+                hit_test_origin_y=144 * matrix_y + 160,
                 raw_hex=raw.hex(),
             )
         )
