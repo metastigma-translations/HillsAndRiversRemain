@@ -247,7 +247,74 @@ The result/title `releasePurchaseMap()` routines set `Stage` and `NewStage` for 
 
 This corrects the earlier interpretation in this note: those methods release the IAP catalogue, not the IAP paywall.
 
-## 6. Port requirement: replace the nine IAP gates with progressive free unlocks
+## 6. Exact first-clear timing and group predicates
+
+The result-screen call order was checked in the actual ARM instructions in both slices.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Result::reserveMedal()` | 0x52C0C | 0x53F78 |
+| `Scene::Result::reserveAddFreeMap()` | 0x53828 | 0x54B9C |
+| `Scene::Result::show(...)` | 0x538F8 | 0x54C70 |
+| Call from `Result::show` to `reserveMedal()` | 0x53AD0 | 0x54E48 |
+| Immediately following call to `reserveAddFreeMap()` | 0x53AD8 | 0x54E50 |
+
+### First-clear marker is committed before progression is tested
+
+In `reserveMedal()`, the current actual map ID is loaded from `Game +0xA7E0`, then `Achievement::FreeMap[currentMapId].byte[0]` is read.
+
+- If byte +0 is already nonzero, no first-clear transition is performed.
+- If byte +0 is zero, the method writes 1 to that byte and sets two result-local flags: `this + 0xC34` and `this + 0xC9C`.
+- After the other medal fields are processed, the achievement object is saved.
+- The result caller then immediately invokes `reserveAddFreeMap()`.
+
+At the start of `reserveAddFreeMap()`, `this + 0xC9C` is checked. If it is zero, the method returns without progressing anything. Therefore the legacy release chain is entered only on a newly recorded first clear, not on every result-screen visit or replay of an already-cleared map.
+
+### A step predicate requires the current map to belong to that group
+
+The predicate names can be misread as ordinary “are all these maps cleared?” queries. They are more specific.
+
+For example, `isFirstStepMapClear(currentMapId)` visits visual positions 10, 11, 12, and 13:
+
+- For each position it obtains the actual map ID with `sortedFreeMapNo(position)`.
+- If that actual ID equals `currentMapId`, it marks that one entry as satisfied by the current result and skips reading its saved first-clear byte.
+- For every other member, it reads `Achievement::FreeMap[actualMapId].byte[0]`; a zero immediately makes the predicate false.
+- If `currentMapId` does not match any member of the group, the predicate returns false even when all four saved first-clear bytes are already nonzero.
+
+The same current-member requirement is present in the two-map predicates for positions 14–15, 16–17, 18–19, and 20–21. The ARMv6 instruction sequence at 0x517DC and the ARMv7 sequence at 0x504B0 match in their comparisons, saved-byte tests, and return logic.
+
+This means each legacy step predicate becomes true only on the **first clear of the last not-yet-cleared map in that exact group**. It does not keep returning true for later groups just because earlier groups remain completed.
+
+### Existing sequential dispatch
+
+`reserveAddFreeMap()` checks the five groups in order and releases the next group for the first predicate that succeeds:
+
+| Current newly-cleared group | Predicate | Legacy release |
+|---|---|---|
+| 10–13 | `isFirstStepMapClear` | 14–15 |
+| 14–15 | `isSecondStepMapClear` | 16–17 |
+| 16–17 | `isThirdStepMapClear` | 18–19 |
+| 18–19 | `isFourthStepMapClear` | 20–21 |
+| 20–21 | `isFifthStepMapClear` | All 18 former-IAP entries 22–39 |
+
+The result path therefore already contains the correct “last map in the current group first-cleared” trigger pattern. For the new free progression, the fifth transition should release only positions 22–23; additional pair predicates (or one shared pair helper) are then needed for 22–23 through 36–37 to release the next pair. Each transition remains tied to a new first-clear event.
+
+### Startup reconciliation and legacy saves
+
+The old title-side `Scene::Title::releasePurchaseMap()` independently marks all positions 22–39 in `Stage` and `NewStage` once positions 20–21 have first-clear records. In a new version this all-at-once catalog helper must not be used as the playable-unlock authority.
+
+For the portable version, use an idempotent progression reconciliation derived from the achievement first-clear bytes:
+
+1. Treat positions 10–21 as the existing free campaign prerequisite chain.
+2. Unlock positions 22–23 when both 20–21 are first-cleared.
+3. For each later pair, unlock it only when both maps in the immediately preceding pair have first-clear markers.
+4. Re-run the calculation at result completion and when loading a save, so a save produced by an older game version can resume without the original IAP server.
+5. For positions 22–39, do not trust legacy `Stage` alone: old `releasePurchaseMap()` set every such bit regardless of whether the user had purchased or played those maps. Recompute their access from first-clear progression (and decide explicitly whether to preserve verifiable locally stored purchase entitlements).
+6. Preserve achievement records. Set `NewStage` only for pairs that become newly accessible under the migration policy; do not reset notifications already acknowledged by the player.
+
+This migration rule prevents an old save's bulk catalog-release flags from accidentally making all 18 maps playable at once in the new free progression system. The separate `FreeMapPurchase` store is not needed for new purchases, since the new port has no StoreKit purchase path; any compatibility use for old paid entitlements must be decided separately.
+
+## 7. Port requirement: replace the nine IAP gates with progressive free unlocks
 
 For the portable version, the intended behavior is:
 
@@ -270,7 +337,7 @@ For the portable version, the intended behavior is:
 
 The first-clear pair checks should be idempotent: running unlock reconciliation more than once must not clear existing progress or repeatedly re-announce a pair whose `NewStage` notification has already been acknowledged. Tests for the new C++ progression helper should cover fresh saves, each pair boundary, already-cleared later pairs, legacy saves with all 18 Stage bits set but no IAP receipts, and saves with locally recorded purchases.
 
-## 7. Persistence codec — still open
+## 8. Persistence codec — still open
 
 `FreeMapPurchase::load()` and `save()` use `NSUserDefaults` and `NSData`. Unlike `NewStage`, this class does not expose a simple unencoded 40/168-byte layout. The load/save path calls:
 
@@ -280,7 +347,7 @@ The first-clear pair checks should be idempotent: running unlock reconciliation 
 
 The exact preference key, full stored blob layout/length, and meaning of the second 9-entry array are not established in this note. Do not reuse the `NewStage` serialization format for this object.
 
-## 8. Open questions
+## 9. Open questions
 
 1. What is the semantic purpose of the second `bool[9]` array at object offset +0x09?
 2. What is the exact `NSUserDefaults` key and byte-level format generated by `createKeyTable()/decodeBinary()`?
@@ -288,6 +355,6 @@ The exact preference key, full stored blob layout/length, and meaning of the sec
 4. Why does the campaign path release all 18 maps at positions 22–39 independently of the IAP purchase markers? The native state flows are distinct, but the intended product/design relationship is not inferred here.
 5. Is there another IAP-related path outside the inspected completion callbacks that translates purchase markers into map availability? No such Stage/NewStage writer is established by the current call-path trace.
 
-## 9. Evidence boundary
+## 10. Evidence boundary
 
 The layouts, function addresses, pair mappings, and write paths above are native-code observations cross-checked between ARMv6 and ARMv7. No game binary was modified. No purchase blob from a live device or StoreKit transaction log was available, so the custom persistence codec and actual StoreKit environment remain unvalidated.
