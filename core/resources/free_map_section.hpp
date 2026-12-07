@@ -23,6 +23,18 @@ struct ItemDropSeed {
     std::uint8_t threshold{0};
 };
 
+// The four signed seed values are loaded into STATE_DATA[stateIndex] + 0x04.
+// GameSceneInit copies state zero's value to Game + 0xA624, which is consumed
+// by updateItemCursor as a BASE_DATA index. -1 is the native "unset" value.
+struct StateDataSeed {
+    std::int8_t initialItemCursorBaseIndex{-1};
+
+    [[nodiscard]] bool hasInitialItemCursorBase() const noexcept {
+        return initialItemCursorBaseIndex >= 0 &&
+            initialItemCursorBaseIndex < static_cast<std::int8_t>(kFreeMapBaseDataCount);
+    }
+};
+
 // The 14-byte on-disk input record, expanded by the native loader into BASE_DATA.
 // This type describes only fields directly mapped by MapData::LoadMapData.
 struct BaseDataSeed {
@@ -51,6 +63,7 @@ struct FreeMapSectionData {
     std::uint8_t rawControlFlagsByte11{0};
     std::uint8_t rawMapDataByte15{0};
     std::array<std::int8_t, 4> rawStateDataBytes25To28{};
+    std::array<StateDataSeed, 4> stateDataSeeds{};
     std::int8_t rawMapDataByte29{0};
     std::int8_t rawMapDataByte30{0};
 
@@ -127,6 +140,8 @@ struct FreeMapSectionParseResult {
     out.rawMapDataByte15 = input.data[15];
     for (std::size_t i = 0; i < out.rawStateDataBytes25To28.size(); ++i) {
         out.rawStateDataBytes25To28[i] = readSignedByte(input.data[25 + i]);
+        out.stateDataSeeds[i].initialItemCursorBaseIndex =
+            out.rawStateDataBytes25To28[i];
     }
     out.rawMapDataByte29 = readSignedByte(input.data[29]);
     out.rawMapDataByte30 = readSignedByte(input.data[30]);
