@@ -85,6 +85,41 @@ Other nonuniform cases:
 
 These invalid paths are reported as bounds errors by the tool. They are not silently truncated, padded, or reinterpreted.
 
+
+## EventDataInit — event-type byte dispatch
+
+For each event index, Script::LoadMapEvent calls Script::EventDataInit(index) at ARMv7 address 0x73EC4.
+
+EventDataInit selects the corresponding string from the vector at Script +0xB2C and reads its signed byte at record offset +1. It dispatches only numeric values 0..5:
+
+| Record byte +1 | Native behavior in EventDataInit |
+|---:|---|
+| 0 | Calls IsEventAppear(index); if true, calls ReserveScript(index) |
+| 1 | Calls IsEventAppear(index); if true, stores the event index at Script +0x118 |
+| 2 | Returns without additional mutation in this helper |
+| 3 | Copies record byte +18 to byte +20, then clears byte +18 |
+| 4 | Returns without additional mutation in this helper |
+| 5 | Copies record byte +18 to byte +21, clears byte +18, reads a signed BE16 from record offset 0 and writes it back at offset +22, then clears byte +24 |
+| other / negative | Returns without additional mutation in this helper |
+
+The dispatch values are kept numeric. The available code does not establish human-readable names for these event categories.
+
+### Appearance check
+
+Script::IsEventAppear(int) is at ARMv7 address 0x73C90. For the selected event string:
+
+1. It reads a signed byte at record offset +6.
+2. If that byte is zero, the event is considered to appear immediately.
+3. Otherwise it reads signed values at record offsets +7 and +0, then calls Script::ConditionCheck with the event string and selector value 8.
+
+The condition expression itself is not decoded here. The exact source fields and call path are confirmed; their game-level meaning is not.
+
+### Related target lookup
+
+Script::GetTargetEvent(int,int,int) is at ARMv7 address 0x73D18. It scans the loaded event list, skips events that fail IsEventAppear, compares the event type at byte +1 to the requested type, then compares signed byte +18 with the requested value. It returns the first matching event index or -1.
+
+This establishes that byte +18 is an input to event target matching for at least one path. EventDataInit types 3 and 5 move that byte into other slots and clear it, so any future event parser must preserve the original bytes before applying those mutations.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
