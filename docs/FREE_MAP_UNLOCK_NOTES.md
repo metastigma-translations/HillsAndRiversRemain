@@ -388,7 +388,28 @@ The 13 native C++ tests in `tests/cpp/test_free_map_unlocks.cpp` cover:
 
 The first extended CI attempt exposed a missing test namespace import; that was corrected. GitHub Actions workflow run 357 completed successfully: both the existing Python suite and the native C++ build/test job passed.
 
-## 9. Persistence codec — still open
+### Portable progression save chunk
+
+A separate serializer now exists at `core/progression/free_map_save_codec.hpp`. It serializes only the logical progression state; it is **not** the complete game save file and is not binary-compatible with the old iOS preference blobs.
+
+The fixed v1 chunk is 132 bytes:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0x00 | 8 | Magic: `HRMPROG\0` |
+| 0x08 | 2 | Version, unsigned little-endian; currently 1 |
+| 0x0A | 2 | Payload size, unsigned little-endian; currently 120 |
+| 0x0C | 40 | `Stage[40]`, one canonical byte per flag |
+| 0x34 | 40 | `NewStage[40]`, one canonical byte per flag |
+| 0x5C | 40 | `firstClear[40]`, one canonical byte per flag |
+
+The codec does not serialize the C++ object representation of `std::array<bool>`; it writes each value as exactly 0 or 1. The decoder rejects a null pointer, a size other than 132, wrong magic, unsupported version, wrong payload length, or any flag byte other than 0 and 1. A failed decode returns an empty state and a specific error code rather than partially decoded flags.
+
+There is no checksum in this initial chunk. A checksum, outer save container, atomic file replacement, and forward-version policy belong to the still-unimplemented general save manager; they should not be retrofitted into this progression chunk without a project-wide save format decision.
+
+The 7 codec tests in `tests/cpp/test_free_map_save_codec.cpp` verify round-trip of all three arrays, exact byte offsets, canonical booleans, truncated/null input, bad magic, unsupported version, wrong payload length, and invalid boolean rejection. GitHub Actions workflow run 365 passed both native C++ executables (13 progression/state tests + 7 codec tests) and the existing Python suite.
+
+## 10. Persistence codec — still open
 
 `FreeMapPurchase::load()` and `save()` use `NSUserDefaults` and `NSData`. Unlike `NewStage`, this class does not expose a simple unencoded 40/168-byte layout. The load/save path calls:
 
