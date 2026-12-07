@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("file", type=Path, help="input map/freemap DAT file")
     parser.add_argument("--section", type=int, default=1, help="1-based section number")
-    parser.add_argument("--json", action="store_true", help="print all 256 cursor steps as JSON")
+    parser.add_argument("--json", action="store_true", help="print all 256 BE16 reads as JSON")
     args = parser.parse_args(argv)
 
     try:
@@ -197,12 +197,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Mode byte: {report.mode_byte_signed} (selector {report.mode_selector})")
         print(f"Mode-0 control word: {report.control_word_signed}")
         print(f"Initial cursor: 0x{report.initial_cursor:x}")
-        print(f"Signed 16-bit cursor adjustments: {len(report.fields)}")
+        print(f"Signed BE16 cursor reads (control included): {len(report.fields)}")
         print(f"Cursor after table: 0x{report.cursor_after_256_fields:x}")
         print(f"Script::LoadMapEvent offset: 0x{report.event_offset:x}")
         print(f"Script::LoadMapEvent event-count byte: {report.event_count_byte}")
         print("Validation: all cursor reads and final event-count byte lie inside the section")
-        print("Note: cursor adjustments are kept signed; their semantic field names are unresolved.")
+        print("Note: the 256 signed BE16 reads are kept numeric; their semantic field names are unresolved.")
     return 0
 
 
