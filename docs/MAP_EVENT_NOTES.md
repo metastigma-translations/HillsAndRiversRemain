@@ -318,7 +318,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 46 tests (39 format/event inspector tests plus seven Shake waveform reference-model tests).
+Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 50 tests (39 format/event inspector tests, seven Shake waveform reference-model tests, and four stage.dat tests).
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
@@ -1469,7 +1469,7 @@ Run:
     python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow runs `python -m unittest discover -s tests -v`; the suite currently contains 46 tests.
+The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow runs `python -m unittest discover -s tests -v`; the suite currently contains 50 tests, including the four stage.dat parser tests.
 
 ## ARMv7 call-site audit — DAT readers and opaque tails
 

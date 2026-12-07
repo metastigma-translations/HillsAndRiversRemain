@@ -77,7 +77,7 @@ The first record tail stores extent bytes 15 and 15 at offsets 0x597/0x598. Load
 
 MapData::readPackData switches on a MapData selector 0..5 before reading the packed resource. Selectors 1 and 5 share a resource path and use MapData +0x04 as the section index; selectors 2, 3, 4 use fixed section indices 10, 11, 12. Each path calls ReadResourceData and then ReadBuffPackData in mode 0. The five ReadResourceData call sites resolve to three unique resources: selectors 0, 2, and 4 use `map.dat`; selectors 1 and 5 share `freemap.dat`; selector 3 requests the no-extension `MapInfo` resource. The latter is absent from this reduced archive. See DAT_FORMAT_NOTES.md.
 
-stage.dat (420 bytes) does not use this indexed header and requires a separate parser.
+stage.dat (420 bytes) does not use this indexed header. Its `StoryStageData::load()` reader consumes a 180-byte prefix: ten 18-byte signed records, stored as three general values followed by three five-value item arrays, expanded to ten 72-byte runtime rows. The remaining 240 bytes are not read by this method and are retained as opaque tail data by `tools/inspect_stage_data.py`. A separate `new_stage.dat` literal is used by `SaveData::NewStage::load()/save()`; that distinct resource is absent from this reduced archive. See STAGE_DATA_NOTES.md.
 
 ### STRINGS
 

@@ -31,7 +31,7 @@ Exit condition: a reproducible symbol database and a prioritized list of verifie
 
 ## Stage 2 — Resource formats
 
-**Status: YAS parser complete for recovered fields; indexed-DAT outer parser complete; first map-record native read path partially decoded.**
+**Status: YAS parser complete for recovered fields; indexed-DAT outer parser complete; first map-record and stage.dat native read paths partially decoded.**
 
 Order:
 1. [x] Recover YAS header and section boundaries from ARMv6/ARMv7 code.
@@ -39,7 +39,7 @@ Order:
 3. [x] Recover and validate the outer big-endian section-end tables in map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat.
 4. [ ] Decode the remaining unknown YAS fields only if native reads are found.
 5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker, SetRegulation control bits, 33-row conditional scan, 100 × 14-byte BASE_DATA input mapping, base type, owner state, neutral soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop code/threshold pairs are documented. The 15×15 tail extents, skipped byte at 0x91F, raw mode-prefix count/grouping, and common 256-read BE16 cursor table are identified; most real sections still leave the cursor walk bounds.
-6. [ ] Recover remaining freemap.dat sections and the separate stage.dat format.
+6. [~] Recover remaining freemap.dat sections and stage.dat: the native `StoryStageData::load()` layout for the first 180 bytes (10 × 18 signed bytes) is decoded and tested; the 240-byte trailing area remains opaque. `new_stage.dat` is a separate `SaveData::NewStage` resource and is absent from the reduced archive.
 7. [ ] Document binary-plist string dictionaries and placeholder preservation.
 8. [ ] PVR decoding later, when the needed format evidence is available.
 
@@ -50,7 +50,7 @@ Each parser must have:
 - tests from multiple real files;
 - byte-preserving or semantically validated round-trip tests.
 
-The current read-only milestones are tools/inspect_yas.py, tools/inspect_map_pack.py, and tools/inspect_map_record.py, with bounds/reference checks and unit tests. Do not build bulk extractors or repackers yet.
+The current read-only milestones are tools/inspect_yas.py, tools/inspect_map_pack.py, tools/inspect_map_record.py, tools/inspect_map_event_directory.py, tools/inspect_map_events.py, and tools/inspect_stage_data.py, with bounds/reference checks, opaque-tail preservation, and unit tests. Do not build bulk extractors or repackers yet.
 
 ## Stage 3 — Game rules and data model
 
@@ -133,4 +133,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 The MapData resource selector switch is now mapped to `map.dat`, `freemap.dat`, and the separate no-extension `MapInfo` resource. The trimmed archive does not contain `MapInfo`; its localized `English.lproj/MapInfo.strings` file is a different binary plist. The ARMv7 call-site audit found no second reader for the skipped 15×15 spans or opaque DAT tails.
 
-Next, investigate whether additional runtime/resource context affects the bytes supplied to the common cursor table. ARMv6 and ARMv7 use the same signed-BE16 recurrence, and the entire 2,586-byte section-relative region 0x59B–0xFB5 is identical in all three supplied scenario-map first sections; the fourth cursor becomes negative in all three. Retain the bounds-checked rejection, do not infer an original-game crash, and do not alter the parser until the missing context or format distinction is established. A real nonzero event-list section and the actual `MapInfo` resource are still needed for production-data validation.
+Next, investigate whether additional runtime/resource context affects the bytes supplied to the common cursor table. ARMv6 and ARMv7 use the same signed-BE16 recurrence, and the entire 2,586-byte section-relative region 0x59B–0xFB5 is identical in all three supplied scenario-map first sections; the fourth cursor becomes negative in all three. Retain the bounds-checked rejection, do not infer an original-game crash, and do not alter the parser until the missing context or format distinction is established. A real nonzero event-list section and the actual `MapInfo` resource are still needed for production-data validation. The native stage.dat prefix has also been recovered; see STAGE_DATA_NOTES.md for its 180-byte consumed region and unresolved 240-byte tail.
