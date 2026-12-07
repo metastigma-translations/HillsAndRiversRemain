@@ -1044,6 +1044,82 @@ Despite the native method name bgmFadeScript, this handler does not calculate or
 
 The command does not set Script +0x110, does not increment the nested command index itself, and returns 0 through the ordinary ScriptFunc command-dispatch path. It is not a Script wait state.
 
+
+## Command argument layout — opcode 31 (bgmPlayScript)
+
+Opcode 31 dispatches to Script::bgmPlayScript(std::string const&) at ARMv7 address 0x6E404.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1 | s8 | BGM track ID passed unchanged to Manager::playBgm(int) |
+
+The handler always calls Manager::instance()->playBgm(signed_byte[+1]) and returns 0. It does not set a Script wait state. The same Manager implementation is described under opcode 30: it ignores a request for the already-selected track, rejects negative IDs or a nonzero Manager +0x40 guard byte, stops an existing stream, replaces it with a new BackGroundMusic object, applies the configured BGM volume, and starts playback with repeat enabled.
+
+Unlike opcode 30, opcode 31 does not inspect a command gate byte or take its track ID from +3. It uses +1 directly.
+
+## Command argument layout — opcode 32 (sePlayScript)
+
+Opcode 32 dispatches to Script::sePlayScript(std::string const&) at ARMv7 address 0x6E27C.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1 | s8 | Command-level sound selector, mapped through a 35-entry native jump table |
+
+The table maps the command selector to the numeric SoundEffect index passed to Manager::playSe(int):
+
+| Command byte +1 | Manager::playSe index |
+|---:|---:|
+| 0 | 0 |
+| 1 | 1 |
+| 2–3 | 2 |
+| 4 | 3 |
+| 5 | 4 |
+| 6–7 | 5 |
+| 8 | 6 |
+| 9 | 7 |
+| 10–11 | 8 |
+| 12–13 | 9 |
+| 14–15 | 10 |
+| 16 | 11 |
+| 17 | 12 |
+| 18 | 13 |
+| 19–20 | 14 |
+| 21 | 15 |
+| 22–23 | 16 |
+| 24 | 17 |
+| 25–26 | 18 |
+| 27–28 | 20 |
+| 29 | 23 |
+| 30 | 24 |
+| 31 | 25 |
+| 32 | 19 |
+| 33 | 21 |
+| 34 | 22 |
+
+Several command selectors are aliases for the same SoundEffect index; do not treat command byte +1 as a direct array index. The routine forwards the mapped numeric index to Manager::playSe() and returns 0.
+
+Manager::playSe(int) at ARMv7 0xDF0FC:
+- selects a shared_ptr<ipl::SoundEffect> from the manager's sound-effect collection at Manager +0x28, using index × 8 as the byte offset;
+- sets that effect's volume from CommonConfig::instance() (the first configuration float);
+- calls SoundEffect::play(false), so this path does not request looping.
+
+The Manager method itself has no visible index-range validation before indexing the collection. The script dispatch table supplies mapped indices 0..25 for its defined command selectors 0..34. Values outside 0..34 do not receive a defined selector assignment in the jump table and should be treated as unsupported input rather than assigned a guessed sound.
+
+The command does not increment a Script wait counter or set Script +0x110; it returns through the ordinary command-dispatch path.
+
+## Command argument layout — opcode 33 (stopBgmScript)
+
+Opcode 33 dispatches to Script::stopBgmScript(std::string const&) at ARMv7 address 0x6E264.
+
+The handler reads no command-string arguments. It calls Manager::instance()->stopBgm() and returns 0.
+
+Manager::stopBgm() at ARMv7 0xDFF8:
+- returns if the shared_ptr to the current BackGroundMusic object at Manager +0x34 is empty;
+- checks BackGroundMusic::isPlaying() and returns if the stream is not playing;
+- otherwise calls BackGroundMusic::stop() and stores -1 in the current BGM ID at Manager +0x3C.
+
+The handler does not alter a Script wait state. This is an explicit stop command, separate from opcode 30/31 track replacement.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1146,4 +1222,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 31 (bgmPlayScript), then opcodes 32–33. Opcode 30 only gates Manager::playBgm by command byte +1 == 1 and passes the track ID at +3; despite its symbol name, the traced path does not implement a fade envelope. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 34 (skipGotoScript), then opcodes 35–38. Opcodes 30–33 now cover the gated BGM track replacement, direct BGM selection, the command-selector-to-SoundEffect mapping, and BGM stop. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
