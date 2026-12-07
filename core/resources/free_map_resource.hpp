@@ -110,8 +110,9 @@ public:
 
         view_ = IndexedDatView::parse(bytes_.data(), bytes_.size());
         if (!view_.valid()) {
-            parserError_ = view_.error();
+            const IndexedDatError parseError = view_.error();
             close();
+            parserError_ = parseError;
             error_ = FreeMapResourceError::invalid_container;
             return error_;
         }
