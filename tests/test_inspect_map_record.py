@@ -164,17 +164,17 @@ class InspectMapRecordTests(unittest.TestCase):
         payload[0x598] = 3
         payload[0x599] = 0xFE
         payload[0x59A] = 1
-        payload[0x59B + 4 * 6 - 1] = 0xFE
-        payload[0x59B + 4 * 6] = 0x06
-        payload[0x59B + 4 * 6 + 1] = 0x07
+        payload[0x59B + 4 * 6] = 0xFE
+        payload[0x59B + 4 * 6 + 1] = 0x06
+        payload[0x59B + 4 * 6 + 2] = 0x07
         result = inspect_map_record(make_pack([bytes(payload)]))
         self.assertEqual((result.grid_dimension_0, result.grid_dimension_1), (2, 3))
         self.assertEqual(result.grid_entry_count, 6)
         self.assertEqual(result.grid_data_start, 0x59B)
         self.assertEqual(result.grid_data_bytes, 24)
-        self.assertEqual(result.post_grid_marker_offset, 0x5B2)
+        self.assertEqual(result.post_grid_marker_offset, 0x5B3)
         self.assertEqual(result.post_grid_marker_byte, 0xFE)
-        self.assertEqual(result.post_grid_mode_offset, 0x5B3)
+        self.assertEqual(result.post_grid_mode_offset, 0x5B4)
         self.assertEqual(result.post_grid_mode_byte, 0x06)
         self.assertEqual(result.post_grid_mode_selector, 2)
         self.assertEqual(result.post_grid_control_word_be, 0x0607)
@@ -185,9 +185,9 @@ class InspectMapRecordTests(unittest.TestCase):
         payload = bytearray(0x59B + 4 * 225 + 1)
         payload[0] = ord("1")
         payload[0x597:0x59B] = bytes([15, 15, 8, 0])
-        payload[0x59B + 4 * 225 - 1] = 0x05
-        payload[0x59B + 4 * 225] = 0x00
-        payload[0x59B + 4 * 225 + 1] = 0x0C
+        payload[0x59B + 4 * 225] = 0x05
+        payload[0x59B + 4 * 225 + 1] = 0x00
+        payload[0x59B + 4 * 225 + 2] = 0x0C
         result = inspect_map_record(make_pack([bytes(payload)]))
         self.assertEqual(result.grid_entry_count, 225)
         self.assertEqual(result.grid_data_bytes, 900)
