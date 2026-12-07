@@ -227,7 +227,7 @@ This is the critical distinction for the port: **catalog release is not the same
 | `Scene::Free::isReleaseMap(int) const` | 0x59360 | 0x5A984 | Reads only `SaveData::Stage[mapId]` |
 | `Scene::Free::initMapState()` | 0x5A1A0 | 0x5B814 | After the first IAP catalog pair is released, builds the purchase-menu vector from `FreeMapPurchase[0..8]` |
 | `Scene::Free::mapSelectFadeIn()` | 0x5DA6C | 0x5F0BC | Dispatches selection to `MapDetail` or `BuyMap` based on the vector entry |
-| `Scene::Free::drawSelectFrame(float,int) const` | 0x5A6BC | 0x5B? | Draws the released-map frame/overlay using the Stage flag and the purchase vector |
+| `Scene::Free::drawSelectFrame(float,int) const` | 0x5A6BC | 0x5BD68 | Draws the released-map frame/overlay using the Stage flag and the purchase vector |
 
 ### Exact selection branch
 
