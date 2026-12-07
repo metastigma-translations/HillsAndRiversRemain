@@ -48,7 +48,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 
 ## Next bounded task
 
-Continue with opcode 12 (baseChainScript), then 13–14. The secondary SetBaseUser overload, opcode 9 cleanup fields, and BASE_DATA +0x8C..+0x9C remain numeric until their consumers are traced. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
+Continue with opcode 13 (forbiddenScript) and opcode 14 (winInfoScript). Opcode 12's numeric ArmyCarry parameters +3/+7 remain unlabelled; the secondary SetBaseUser overload and opaque BASE_DATA fields remain open. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
 
 ## Session handoff checklist
 
