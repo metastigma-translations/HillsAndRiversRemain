@@ -155,6 +155,69 @@ For condition types 2–5, the callee identities are confirmed, but the complete
 
 No human-readable names are assigned to condition types. They are numeric script opcodes whose exact game meaning may be broader than the one consumer seen here.
 
+
+## ConditionCheck operand layouts for types 2–5
+
+The ARMv7 branch bodies were checked against the called Game methods, so the argument order below is not inferred from names alone. The payload base is the signed expression offset passed to ConditionCheck (8 in the IsEventAppear path).
+
+### Type 2 — item-count threshold
+
+The condition payload uses three bytes:
+
+| Payload offset | Type | Argument |
+|---:|---|---|
+| +0 | s8 | STATE_DATA index; -1 selects the global item count |
+| +1 | u8 | Item code passed to GetItemCount |
+| +2 | u8 | Comparison threshold |
+
+Call sequence:
+- `Scene::Game::getItemCount(stateIndex, itemCode)` at ARMv7 0x187CC.
+- When stateIndex is -1, the two-argument overload delegates to `getItemCount(itemCode)`, which counts matching item codes across all four STATE_DATA inventories.
+- Otherwise it counts matching entries in the selected STATE_DATA inventory.
+- ConditionCheck returns true only when the returned count is strictly greater than payload[+2].
+
+The strict comparison is visible at 0x735F8–0x73600 (`cmp count, threshold`; true only for greater-than).
+
+### Type 3 — base predicate selector
+
+The condition payload uses three bytes:
+
+| Payload offset | Type | Role |
+|---:|---|---|
+| +0 | u8 | Base index for subtypes 0 and 2; second argument to isHeadBase for subtype 1 |
+| +1 | s8 | Subtype selector: 0, 1, or 2 |
+| +2 | u8 | Owner/state argument or expected boolean, depending on subtype |
+
+Dispatch:
+
+- Subtype 0: calls `isBaseUser(baseIndex=payload[0], ownerState=payload[2]-1)`. The subtraction by one is performed by native code before the call. A payload value of 0 therefore maps to ownerState -1.
+- Subtype 1: calls `isHeadBase(stateIndex=payload[2], baseIndex=payload[0])`. This argument order is independently confirmed by the callee at 0xFDE0: it indexes STATE_DATA with argument 1 and compares that record's +0x04 head-base field with argument 2.
+- Subtype 2: calls `isEmptyBase(baseIndex=payload[0])`, then compares the result with the expected boolean `payload[2] == 1`.
+
+Other subtype values return false from this branch. The bytes are preserved as raw numeric fields; do not rename the subtype selector or owner argument to a faction/territory concept without more consumers.
+
+### Type 4 — head-empty state predicate
+
+The payload uses two bytes:
+
+| Payload offset | Type | Role |
+|---:|---|---|
+| +0 | u8 | STATE_DATA index |
+| +1 | u8 | Expected boolean (0 or 1) |
+
+Calls `Scene::Game::isHeadEmpty(stateIndex)` at ARMv7 0xFDB8 and compares its result with payload[+1]. The callee indexes the four-element STATE_DATA array with the supplied index and checks its +0x04 head-base value against -1.
+
+### Type 5 — entry-state predicate
+
+The payload uses two bytes:
+
+| Payload offset | Type | Role |
+|---:|---|---|
+| +0 | u8 | STATE_DATA / entry-state bit index |
+| +1 | u8 | Expected boolean (0 or 1) |
+
+Calls `Scene::Game::isEntryState(index)` at ARMv7 0xE85C. The callee reads the bitfield at Game +0xA7EC, shifts by the supplied index, and returns that bit. ConditionCheck compares the result with payload[+1].
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
