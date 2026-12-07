@@ -39,7 +39,7 @@ Order:
 3. [x] Recover and validate the outer big-endian section-end tables in map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat.
 4. [ ] Decode the remaining unknown YAS fields only if native reads are found.
 5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker, SetRegulation control bits, 33-row conditional scan, 100 × 14-byte BASE_DATA input mapping, base type, owner state, neutral soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop code/threshold pairs are documented. The 15×15 tail extents, skipped byte at 0x91F, raw mode-prefix count/grouping, and common 256-read BE16 cursor table are identified; most real sections still leave the cursor walk bounds.
-6. [~] Recover remaining freemap.dat sections and stage.dat: the native `StoryStageData::load()` layout for the first 180 bytes (10 × 18 signed bytes) is decoded and tested; the 240-byte trailing area remains opaque. `new_stage.dat` is a separate `SaveData::NewStage` resource and is absent from the reduced archive.
+6. [~] Recover remaining freemap.dat sections and stage.dat: the native `StoryStageData::load()` layout for the first 180 bytes (10 × 18 signed bytes) is decoded and tested; the 240-byte trailing area remains opaque. `SaveData::NewStage` is an `NSUserDefaults` value under key `new_stage.dat`, not a missing bundle resource.
 7. [ ] Document binary-plist string dictionaries and placeholder preservation.
 8. [ ] PVR decoding later, when the needed format evidence is available.
 
@@ -71,9 +71,9 @@ Use symbol names to find candidate routines, then confirm each rule in machine c
 
 ## Stage 4 — Portable simulation core
 
-**Status: not started.**
+**Status: initial isolated C++ policy module and CI test harness added; the simulation core is still not started.**
 
-Implement a C++ core with no platform or renderer dependency.
+Implement the full C++ core with no platform or renderer dependency. The first standalone helper, `core/progression/free_map_unlocks.hpp`, demonstrates the free pairwise map-unlock rule but is not yet wired into runtime state, UI, or save management.
 
 Initial API concepts:
 - load a decoded stage/map model;
