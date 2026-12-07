@@ -26,3 +26,10 @@ jobs:
           -o /tmp/test_free_map_unlocks
       - name: Run Free Map progression tests
         run: /tmp/test_free_map_unlocks
+      - name: Build Free Map save codec tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_save_codec.cpp
+          -o /tmp/test_free_map_save_codec
+      - name: Run Free Map save codec tests
+        run: /tmp/test_free_map_save_codec
