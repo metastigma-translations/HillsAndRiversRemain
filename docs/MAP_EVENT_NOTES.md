@@ -687,11 +687,11 @@ Opcode 20 dispatches to Script::fadeScript(std::string const&) at ARMv7 address 
 
 | Command string offset | Type | Confirmed native use |
 |---:|---|---|
-| +1 | u8 | Stored in Script +0x120; fade selector/state value |
-| +2 | u8 | Stored in Script +0x124; parameter that selects whether the next three fields are copied |
-| +3 | u8 | Copied to Script +0x128 only when byte +2 is zero |
-| +4 | u8 | Copied to Script +0x12C only when byte +2 is zero |
-| +5 | u8 | Copied to Script +0x130 only when byte +2 is zero |
+| +1 | u8 | Fade direction/control; stored at Script +0x120. Value 1 selects the outgoing/reverse direction; other values take the forward direction |
+| +2 | u8 | Drawing-style selector 0–3; stored at Script +0x124 and passed to drawSpecialFade |
+| +3 | u8 | Red component for style 0; copied to Script +0x128 only when byte +2 is zero |
+| +4 | u8 | Green component for style 0; copied to Script +0x12C only when byte +2 is zero |
+| +5 | u8 | Blue component for style 0; copied to Script +0x130 only when byte +2 is zero |
 | +6 | u8 | Duration parameter; doubled and stored at Script +0x138 |
 
 The handler:
@@ -713,7 +713,27 @@ FadeFunc:
 - at the target, if +0x120 equals 1, resets +0x120 to -1;
 - if Script +0x110 is still 20, resets it to -1, allowing the nested command stream to continue.
 
-Thus byte +6 controls a count of update passes equal to twice its value. This is not directly labelled as milliseconds or rendered frames; the proven unit is calls to FadeFunc through EventCtrl. The values stored at +0x120/+0x124 and the three optional parameter bytes remain numeric until their rendering consumers are traced.
+Thus byte +6 controls a count of update passes equal to twice its value. This is not directly labelled as milliseconds or rendered frames; the proven unit is calls to FadeFunc through EventCtrl.
+
+### Fade rendering consumer
+
+`Script::DrawEventCtrl()` is called from the game draw path and has the same order in both executable slices:
+1. Draw tone when Script +0x150 is not -1.
+2. Draw fade when Script +0x120 is not -1.
+3. Draw flash only when the countdown at Script +0x13C is odd.
+
+`Script::drawFade()` forwards the following fields to `Scene::Base::drawSpecialFade` (ARMv7 0xCA14; ARMv6 0xD374):
+- style = Script +0x124 (opcode byte +2);
+- progress = Script +0x134;
+- duration = Script +0x138;
+- three colour components = Script +0x128/+0x12C/+0x130 (opcode bytes +3..+5);
+- outgoing-direction flag = (Script +0x120 == 1).
+
+The helper dispatches style values 0–3. Style 0 draws a full-screen colour rectangle over the 320×480 logical surface. Its alpha is `progress * 255 / duration` for the forward direction and `255 - progress * 255 / duration` when byte +1 is 1. At the end of the forward direction it leaves the opaque colour fill active; the outgoing direction reaches zero and FadeFunc disables the overlay.
+
+Styles 1, 2 and 3 enter separate hard-coded rectangle-pattern drawing paths in the same helper. They use progress/duration to drive those patterns; the command handler clears the three RGB fields whenever style (+2) is nonzero. Their exact geometric meaning is not named by the executable and is deliberately left numeric. ARMv6 and ARMv7 have the same style dispatch and direction test.
+
+The byte +1 field is therefore not the drawing-style selector: it controls fade direction and completion release. Byte +2 chooses the drawing style; only style 0 preserves the supplied RGB bytes.
 
 
 ## Command argument layout — opcode 21 (flashScript)
