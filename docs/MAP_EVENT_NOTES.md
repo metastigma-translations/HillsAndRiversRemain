@@ -756,6 +756,55 @@ When both are true it subtracts 22 from the state, changing 21 to -1. Thus the p
 
 The flash handler itself advances the nested-command index and returns 1, so that invocation of Script::ScriptFunc ends. State 21 is not one of ScriptFunc's unconditional early-return states (unlike 18, 24, 28/29, 0, and 36). On the next call, the general branch checks Script +0xB48: a nonzero byte continues command dispatch, while zero routes to ScriptFuncEnd(). That end routine sets Script +0x110 to -1 and ends the event scene. Therefore state 21 is a flash/countdown marker, not a standalone unconditional script wait gate like state 18 or wait state 28.
 
+
+## Command argument layout — opcode 22 (toneScript)
+
+Opcode 22 dispatches to Script::toneScript(std::string const&) at ARMv7 address 0x6D990.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | u8 | Tone direction/state selector, stored at Script +0x150. Zero fades the overlay out; nonzero fades it in. |
+| +2 | u8 | Duration in ToneFunc update passes, stored at Script +0x154. |
+| +3 | u8 | Red channel, stored at Script +0x158. |
+| +4 | u8 | Green channel, stored at Script +0x15C. |
+| +5 | u8 | Blue channel, stored at Script +0x160. |
+| +6 | u8 | Maximum alpha, stored at Script +0x164. |
+| +7 | s8 | Wait flag. Nonzero requests Script state 22; zero does not wait. |
+
+The handler also resets Script +0x168 (progress) to zero. If signed byte +7 is nonzero, it increments Script +0x10C, stores 22 at Script +0x110, and returns 1. If byte +7 is zero, it returns 0 so Script::ScriptFunc can advance the nested-command index through its common path.
+
+### ToneFunc update and alpha interpolation
+
+Script::EventCtrl() calls Script::ToneFunc() at ARMv7 0x70960 once per update pass.
+
+ToneFunc:
+- returns when Script +0x150 is -1 (tone overlay disabled);
+- returns when progress (+0x168) is already >= duration (+0x154);
+- otherwise increments progress by one;
+- when the increment reaches the duration:
+  - if tone selector (+0x150) is zero, sets +0x150 to -1, disabling the completed fade-out;
+  - if Script +0x110 is 22, sets it to -1, releasing the optional command wait;
+  - if Game +0xA7E4 equals 3, calls Scene::Game::toEndEpilogueMode().
+
+A nonzero tone selector is not cleared at completion. It leaves the overlay active at its maximum alpha until another command changes or disables it. The zero selector clears the tone state at the end of its fade-out.
+
+### Tone drawing
+
+Script::DrawEventCtrl() at ARMv7 0x70E9C calls Script::drawTone() whenever Script +0x150 is not -1.
+
+drawTone() at 0x70DC0:
+1. Copies the RGB values at Script +0x158/+0x15C/+0x160 and the maximum alpha at +0x164 into a temporary Rgba.
+2. Computes `scaled_alpha = max_alpha * progress / duration`.
+3. If tone selector (+0x150) is zero, uses `alpha = max_alpha - scaled_alpha`; otherwise uses `alpha = scaled_alpha`.
+4. Draws only when the resulting alpha is greater than zero.
+5. Calls ipl::Graphic::fillRect over the full 320×480 rectangle at origin (0,0).
+
+The Rgba slots are passed as four 32-bit values; Graphic::fillRect uses their low bytes as the actual OpenGL color channels. RGB is copied unchanged, while alpha is recalculated each draw pass.
+
+### State 22 and script flow
+
+State 22 is not processed by Script::wait() and is not one of ScriptFunc's unconditional early-return states. The explicit wait flag only sets the state; ToneFunc clears it when the progress counter reaches the duration. As with flash state 21, the general ScriptFunc path also checks Script +0xB48 to decide whether to dispatch another nested command or end the event scene. Do not model state 22 as a simple fixed-time wait without preserving that surrounding branch.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -879,4 +928,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 22 (toneScript), then opcodes 23–27. Opcode 21 now has its RGBA input channels, full-screen draw path, odd-count flash cadence, and EventCtrl release condition documented. State 21 is not an unconditional ScriptFunc wait gate. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 23 (shakeScript), then opcodes 24–27. Opcodes 20–22 now have their timing and render/update paths documented. Tone state 22 interpolates RGBA alpha using a ToneFunc update-pass counter; it is not handled by Script::wait(). Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
