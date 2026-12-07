@@ -215,6 +215,30 @@ The link data should be represented as references to other base indices, not col
 
 This is an exact description of the current function. It does not identify what the STATE_DATA counter at index 3 represents in gameplay terms. All 80 directional rule values in each of the four supplied map files are 0, so rules 1–3 are confirmed from code but are not exercised by these sample map records.
 
+
+### BASE_DATA +0x2C — confirmed runtime flags
+
+The BASE_DATA constructor (`BASE_DATA::BASE_DATA()`, ARMv7 0x6B658) initializes the 32-bit field at +0x2C to zero. The field is a bitfield with at least two independent uses:
+
+| Bit | Writer | Reader / effect |
+|---:|---|---|
+| 0x01 | `Scene::Game::ItemDrop(int)` at 0x156E4 | One-shot ItemDrop guard. If already set, ItemDrop returns; after a reward option is selected, it sets bit 0 before writing the reward to STATE_DATA. |
+| 0x02 | `Script::forbiddenScript(std::string const&)` at 0x6E4B0 (opcode 13) | Excludes the marked base from the computer player's candidate inroad/path selection; see below. |
+
+#### Bit 0x02 — AI route-candidate exclusion
+
+The confirmed reader is `Scene::Game::ComputerInroad(int,int&)` at ARMv7 0x23BD0.
+
+- `Scene::Game::ComputerFunc(int)` at 0x2545C calls ComputerInroad before ComputerSendArmy and ComputerRetreat.
+- `Scene::Game::updateComputer()` at 0x254F4 drives ComputerFunc as part of the computer-turn update.
+- ComputerInroad considers the four neighbor slots of a candidate base. It first calls `IsPassable(sourceBase, ownerState, direction)`; only if that succeeds does it resolve the neighbor BASE_DATA record.
+- For each of the four directional candidates, it loads the target record's +0x2C field and tests bit 0x02. If the bit is set, that candidate is skipped before the following ownership / strength / troop evaluation.
+- The check appears once for each direction slot (0..3) in ComputerInroad at ARMv7 0x23D38, 0x23F2C, 0x2469C, and 0x24798.
+
+Therefore opcode 13 does not disable the link itself and does not change `IsPassable()`. It marks a destination base so that the computer player's inroad selection ignores it. The link can remain present and passable for other game paths; this flag is an additional AI-only candidate filter in the traced code.
+
+The same word at +0x2C also stores ItemDrop's independent bit 0x01. Preserve it as a 32-bit bitfield, not as a single boolean.
+
 ### 10 × 10 matrix index and hit-test geometry
 
 MapData::indexToMatrix (ARMv7 0x6b7fc) converts BASE_DATA array index i as:
