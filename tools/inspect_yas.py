@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only inspector for Hills and Rivers Remain YAS resources.
-
-The parser follows the original iOS ARMv6/ARMv7 loader. Unknown bytes are
-preserved in the returned structures rather than assigned speculative meaning.
-"""
+"""Read-only inspector for Hills and Rivers Remain YAS resources."""
 from __future__ import annotations
 
 import argparse
@@ -16,8 +12,9 @@ from typing import Any
 
 HEADER = struct.Struct("<8I")
 HEADER_SIZE = HEADER.size
-MAGIC = b"YAS\0"
+MAGIC = b"YAS\\0"
 SLOT_SIZE = 32
+TEXTURE_RECORD = struct.Struct("<I12h4B")
 FRAME_PREFIX_SIZE = 8
 
 
@@ -30,7 +27,42 @@ class YasTextureRecord:
     index: int
     name_slot: int
     name: str
+    draw_x: int
+    draw_y: int
+    unknown_u16_08: int
+    unknown_u16_0a: int
+    draw_width: int
+    draw_height: int
+    source_x: int
+    source_y: int
+    source_width_signed: int
+    source_height_signed: int
+    unknown_u16_18: int
+    unknown_u16_1a: int
+    opaque_bytes_1c_1e: tuple[int, int, int]
+    draw_modulation_byte: int
     raw_hex: str
+
+    def to_dict(self) -> dict[str, Any]:
+        value = asdict(self)
+        value["source_width_abs"] = abs(self.source_width_signed)
+        value["source_height_abs"] = abs(self.source_height_signed)
+        value["negative_source_width_forces_horizontal_flip"] = self.source_width_signed < 0
+        value["negative_source_height_sets_vertical_flip"] = self.source_height_signed < 0
+        value["draw_rect_local"] = {
+            "x": self.draw_x,
+            "y": self.draw_y,
+            "width": self.draw_width,
+            "height": self.draw_height,
+        }
+        value["source_rect_pixels"] = {
+            "x": self.source_x,
+            "y": self.source_y,
+            "width": abs(self.source_width_signed),
+            "height": abs(self.source_height_signed),
+        }
+        value["draw_rgba_modulation"] = [self.draw_modulation_byte] * 4
+        return value
 
 
 @dataclass(frozen=True)
@@ -57,11 +89,23 @@ class YasFile:
     file_size: int
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {
+            "version_field": self.version_field,
+            "unknown_header_word": self.unknown_header_word,
+            "frame_count": self.frame_count,
+            "sections_offset": self.sections_offset,
+            "name_table_bytes": self.name_table_bytes,
+            "texture_table_bytes": self.texture_table_bytes,
+            "frame_data_bytes": self.frame_data_bytes,
+            "names": list(self.names),
+            "texture_records": [item.to_dict() for item in self.texture_records],
+            "frames": [asdict(item) for item in self.frames],
+            "file_size": self.file_size,
+        }
 
 
 def _decode_name(slot: bytes) -> str:
-    nul = slot.find(b"\0")
+    nul = slot.find(b"\\0")
     if nul < 0:
         raise YasFormatError("texture-name slot is not NUL-terminated")
     return slot[:nul].decode("ascii", errors="replace")
@@ -81,7 +125,7 @@ def parse_yas(data: bytes) -> YasFile:
         raise YasFormatError("section offset is beyond end of file")
     if name_bytes % SLOT_SIZE:
         raise YasFormatError("texture-name table length is not a multiple of 32")
-    if texture_bytes % SLOT_SIZE:
+    if texture_bytes % TEXTURE_RECORD.size:
         raise YasFormatError("texture table length is not a multiple of 32")
 
     names_start = sections_offset
@@ -100,16 +144,36 @@ def parse_yas(data: bytes) -> YasFile:
     )
 
     texture_records = []
-    for index, pos in enumerate(range(names_end, textures_end, SLOT_SIZE)):
-        raw = data[pos:pos + SLOT_SIZE]
-        name_slot = struct.unpack_from("<I", raw, 0)[0]
+    for index, pos in enumerate(range(names_end, textures_end, TEXTURE_RECORD.size)):
+        raw = data[pos:pos + TEXTURE_RECORD.size]
+        fields = TEXTURE_RECORD.unpack(raw)
+        name_slot = fields[0]
         if name_slot >= len(names):
             raise YasFormatError(
                 f"texture record {index} references name slot {name_slot}, "
                 f"but table has {len(names)} slots"
             )
         texture_records.append(
-            YasTextureRecord(index, name_slot, names[name_slot], raw.hex())
+            YasTextureRecord(
+                index=index,
+                name_slot=name_slot,
+                name=names[name_slot],
+                draw_x=fields[1],
+                draw_y=fields[2],
+                unknown_u16_08=fields[3],
+                unknown_u16_0a=fields[4],
+                draw_width=fields[5],
+                draw_height=fields[6],
+                source_x=fields[7],
+                source_y=fields[8],
+                source_width_signed=fields[9],
+                source_height_signed=fields[10],
+                unknown_u16_18=fields[11],
+                unknown_u16_1a=fields[12],
+                opaque_bytes_1c_1e=(fields[13], fields[14], fields[15]),
+                draw_modulation_byte=fields[16],
+                raw_hex=raw.hex(),
+            )
         )
 
     frames = []
@@ -143,14 +207,14 @@ def parse_yas(data: bytes) -> YasFile:
                     f"but table has {len(texture_records)} records"
                 )
 
-        unknown = data[cursor + 1:cursor + 4] + data[cursor + 5:cursor + 8]
+        unknown_header_bytes = data[cursor + 1:cursor + 4] + data[cursor + 5:cursor + 8]
         frames.append(
             YasFrame(
                 frame_index,
                 duration_ticks,
                 texture_ref_count,
                 indices,
-                unknown.hex(),
+                unknown_header_bytes.hex(),
             )
         )
         cursor = refs_end
@@ -185,7 +249,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"File: {args.file}")
         print(f"Size: {result.file_size} bytes")
         print(f"Version field: {result.version_field}")
-        print(f"Unknown header word: 0x{result.unknown_header_word:08x}")
         print(f"Frames: {result.frame_count}")
         print(f"Name slots: {len(result.names)} ({result.name_table_bytes} bytes)")
         for index, name in enumerate(result.names):
@@ -195,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Frame texture references: {sum(f.texture_ref_count for f in result.frames)}")
         print(f"Distinct frame durations: {sorted({f.duration_ticks for f in result.frames})}")
         print("Validation: OK")
+        print("Texture record fields: draw rect, source rect, flip signs, unknown fields and RGBA modulation")
     return 0
 
 
