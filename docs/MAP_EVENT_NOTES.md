@@ -277,6 +277,61 @@ Run:
 
 Seven new tests cover multiple events, nested strings, zero-length payloads, and malformed/truncated counts and lengths. The full GitHub Actions suite currently contains 35 tests.
 
+
+## Nested marker byte — Script::ScriptFunc command dispatch
+
+The first byte of every nested std::string is not an arbitrary tag. Script::ScriptFunc() at ARMv7 0x73840 uses it as a numeric command opcode. It selects the current event's nested string using Script +0x108 (active event index) and Script +0x10C (nested command index), then dispatches byte 0 through a 43-entry jump table for values 0..42. The full nested string, including the marker byte, is passed to the selected handler.
+
+| Opcode | Native handler / behavior |
+|---:|---|
+| 0 | Script::messageScript |
+| 1 | Script::generalMessageScript |
+| 2 | Script::sentenceScript |
+| 3 | Script::expressionScript |
+| 4 | Script::flagScript |
+| 5 | Script::substituteScript |
+| 6 | Script::timerScript |
+| 7 | Script::itemScript |
+| 8 | Script::entryScript |
+| 9 | Script::setBaseTypeScript |
+| 10 | Script::setBaseSoldierScript |
+| 11 | Script::setBaseUserScript |
+| 12 | Script::baseChainScript |
+| 13 | Script::forbiddenScript |
+| 14 | Script::winInfoScript |
+| 15 | No dedicated handler in this dispatch; advance to next nested command |
+| 16 | No dedicated handler in this dispatch; advance to next nested command |
+| 17 | No dedicated handler in this dispatch; advance to next nested command |
+| 18 | Script::effectScript |
+| 19 | No dedicated handler in this dispatch; advance to next nested command |
+| 20 | Script::fadeScript |
+| 21 | Script::flashScript |
+| 22 | Script::toneScript |
+| 23 | Script::shakeScript |
+| 24 | Script::mapScrollScript |
+| 25 | Script::mapFillScript |
+| 26 | Script::mapWriteScript |
+| 27 | No dedicated handler in this dispatch; advance to next nested command |
+| 28 | Script::waitScript |
+| 29 | Increment Script +0x10C (nested command index) by one and return from this ScriptFunc call |
+| 30 | Script::bgmFadeScript |
+| 31 | Script::bgmPlayScript |
+| 32 | Script::sePlayScript |
+| 33 | Script::stopBgmScript |
+| 34 | No dedicated handler in this dispatch; advance to next nested command |
+| 35 | Script::skipGotoScript |
+| 36 | Script::yesNoScript |
+| 37 | Script::ifScript |
+| 38 | Script::gotoScript |
+| 39 | Script::randomGotoScript |
+| 40 | Script::gameEndScript |
+| 41 | No dedicated handler in this dispatch; advance to next nested command |
+| 42 | Script::ScriptFuncEnd; finishes the current script function |
+
+For marker values 15, 16, 17, 19, 27, 34, and 41 the table targets the shared cursor-advance path at 0x73BB8; no separate handler is called. Values greater than 42 take the default path at 0x73BA0, which logs an invalid command marker before advancing.
+
+This command table establishes the role of the nested string's leading marker. It does not yet decode each handler's remaining argument bytes. The fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
