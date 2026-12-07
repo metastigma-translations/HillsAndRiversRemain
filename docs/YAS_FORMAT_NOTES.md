@@ -1,56 +1,114 @@
-# YAS format — initial survey
+# YAS format — recovered layout
 
-Status: header signature/version fields confirmed across all supplied YAS files; complete record and payload layout unresolved.
+Status: the container layout and frame-record boundaries are recovered from the original ARMv6/ARMv7 loader and validated against all 87 supplied YAS files. Texture-record subfields beyond the first word and frame-header bytes not consumed by the observed routines remain opaque.
 
-## Sample coverage
+## Native code evidence
 
-The supplied archive contains 87 YAS files. All 87:
+The original binary retains these symbols:
 
-- are at least 64 bytes long;
-- begin with ASCII bytes YAS followed by 00;
-- contain little-endian uint32 value 1 at offset 0x04;
-- contain little-endian uint32 value 0 at offset 0x08;
-- contain little-endian uint32 value 0x20 at offset 0x10;
-- have zero bytes from offset 0x20 through 0x3F.
+| Method | ARMv7 address | ARMv6 address | Use |
+|---|---:|---:|---|
+| yas::Animation::open(char const*) | 0x78804 | 0x7a05c | Loads the named resource buffer |
+| yas::Animation::loadTexture(ipl::Texture*) | 0x78eb8 | 0x7a710 | Parses the YAS tables and per-frame records |
+| yas::Animation::update() | 0x786e8 | 0x79f4c | Advances the current frame using its duration field |
 
-The little-endian uint32 at offset 0x0C varies between 7 and 938 in this sample. Its exact meaning is not yet confirmed; treat it as a count-like field, not a proven frame count.
+The two architecture slices perform the same structural reads: copy the 32-byte header, allocate/copy the fixed-width tables, then walk exactly the header-declared number of variable-length frame records.
 
-The uint32 values at offsets 0x14, 0x18 and 0x1C vary. Do not assign semantics to them until the loader code and file boundaries are correlated.
+## 32-byte header
 
-## Embedded names and record observations
+All fields are little-endian 32-bit unsigned integers.
 
-Many files contain NUL-terminated PNG filenames beginning at offset 0x40. Some files show a sequence of 32-byte filename slots; others show one atlas filename followed by binary 32-byte-looking records. This suggests that the region after the 64-byte header contains typed or mixed records, but a universal record layout has not yet been proven.
+| Offset | Field | Observed / meaning |
+|---|---|---|
+| 0x00 | signature | ASCII `YAS\0` |
+| 0x04 | version_field | 1 in all 87 supplied files |
+| 0x08 | unknown_header_word | 0 in all 87 supplied files; meaning not established |
+| 0x0C | frame_count | Number of variable-length frame records |
+| 0x10 | sections_offset | Offset of the first table; 0x20 in all supplied files |
+| 0x14 | name_table_bytes | Byte length of the 32-byte texture-name slot table |
+| 0x18 | texture_table_bytes | Byte length of the 32-byte texture-record table |
+| 0x1C | frame_data_bytes | Exact byte length of the variable-length frame-record area |
 
-Examples:
-- title_mov.yas has multiple adjacent PNG filename strings near the beginning.
-- stage01.yas begins with stage01_01.png followed by binary records.
-- splash.yas begins with splash.png followed by binary records.
-- heisi_s_attack.yas begins with heisi_s_attack.png followed by binary records.
+The file boundary invariant is:
 
-Some sampled record fields appear to be little-endian 16-bit values, but their meanings (coordinates, dimensions, indices, flags, timing, or offsets) are not assigned yet.
+`sections_offset + name_table_bytes + texture_table_bytes + frame_data_bytes == file_size`
 
-## Current confirmed header map
+This equation holds exactly for all 87 files. No trailing data or unexplained gap exists in the supplied sample.
 
-| Offset | Width | Observed value | Status |
-|---|---:|---|---|
-| 0x00 | 4 bytes | YAS\0 | Confirmed signature |
-| 0x04 | u32 LE | 1 | Confirmed version-like field |
-| 0x08 | u32 LE | 0 | Confirmed constant in all 87 supplied files |
-| 0x0C | u32 LE | 7–938 | Count-like field; meaning unknown |
-| 0x10 | u32 LE | 0x20 | Confirmed constant in all 87 supplied files |
-| 0x14 | u32 LE | varies | Unknown |
-| 0x18 | u32 LE | varies | Unknown |
-| 0x1C | u32 LE | varies | Unknown |
-| 0x20–0x3F | 32 bytes | all zero | Confirmed reserved/unused in supplied sample |
+## Section 1 — texture-name slots
 
-## Next proof step
+Starts at `sections_offset`. Each slot is exactly 32 bytes and contains a NUL-terminated ASCII resource name, zero-padded to the end of the slot.
 
-Inspect the ARMv6/ARMv7 code around the YAS loading path and correlate it with three small files and one large atlas file. In particular:
+- `name_table_bytes` is a multiple of 32.
+- Slot index 0 is empty in all 87 supplied files.
+- Other slots contain names such as `heisi_s_attack.png`, `stage01_01.png`, and the title-screen PNG names.
+- The total sample contains 214 slots across all files.
 
-1. Identify the caller that opens a YAS resource.
-2. Follow the file-buffer parsing and bounds calculations.
-3. Match every read offset/width against actual bytes.
-4. Establish which records refer to image names, animation frames, or payload data.
-5. Write a parser only after those checks agree across multiple files.
+Do not remove the empty slot 0: native texture-record references are slot indices, so the slot position is significant.
 
-Do not extract or rewrite YAS resources yet. Do not infer the meaning of fields from their apparent dimensions alone.
+## Section 2 — texture records
+
+Begins immediately after the name-slot table. Every record is 32 bytes.
+
+The first little-endian uint32 in each record is a texture-name slot index. The native loader uses this index to obtain the corresponding name from Section 1 and passes the name through the texture-loading path.
+
+The remaining 28 bytes are not fully decoded yet. Preserve them as opaque data. The `draw()` routine also reads fields within these records, including a byte at record offset 0x1F; their complete meaning is a later bounded task.
+
+- `texture_table_bytes` is a multiple of 32.
+- Record count is `texture_table_bytes / 32`.
+- All first-word name-slot references are in range across all 87 supplied files.
+
+## Section 3 — variable-length frame records
+
+Begins immediately after the texture-record table. The loader consumes exactly `frame_count` records. Each record has this layout:
+
+| Relative offset | Width | Interpretation |
+|---|---:|---|
+| +0x00 | signed int8 | `duration_ticks` |
+| +0x01..+0x03 | 3 bytes | Unknown; preserved |
+| +0x04 | signed int8 | Number of texture-record indices |
+| +0x05..+0x07 | 3 bytes | Unknown; preserved |
+| +0x08 | count × uint32 LE | Indices into Section 2 |
+
+Record size is therefore:
+
+`8 + 4 * texture_ref_count`
+
+The native loader allocates an internal 12-byte descriptor per frame containing the duration, reference count, and a pointer to the copied uint32 index array. The native `Animation::update()` increments the elapsed counter, compares it with the descriptor's first field, and advances when the duration has elapsed. The draw path uses the frame's uint32 values as indices into the texture-record table.
+
+All 5,269 frame records in the supplied archive have duration 1. This is an observation about this archive, not a hard-coded parser assumption.
+
+## Validation across the supplied archive
+
+| Measurement | Result |
+|---|---:|
+| YAS files parsed | 87 / 87 |
+| Total frames | 5,269 |
+| Texture-name slots | 214 |
+| Texture records | 11,878 |
+| Frame-to-texture-record references | 72,100 |
+| Distinct frame durations | 1 (all are 1) |
+| Maximum frames in one file | 938 |
+| Maximum texture references in one frame | 83 |
+| Section-boundary failures | 0 |
+| Invalid texture-name references | 0 |
+| Invalid frame texture-record references | 0 |
+| Unconsumed frame-data bytes | 0 |
+
+## Read-only inspector
+
+`tools/inspect_yas.py` implements the recovered layout. It validates section boundaries, NUL-terminated name slots, texture-record name-slot references, frame record sizes, and frame texture-record references. It does not extract images or rewrite files.
+
+Run:
+
+```bash
+python tools/inspect_yas.py path/to/resource.yas
+python tools/inspect_yas.py path/to/resource.yas --json
+python -m unittest discover -s tests -v
+```
+
+The unit tests use synthetic YAS data and include negative cases for bad boundaries and invalid references. The parser was also run locally against all 87 original YAS files; every file passed.
+
+## Next bounded task
+
+Decode the remaining 28 bytes of a texture record using the native draw path and the corresponding asset dimensions. Keep that task separate from DAT-map format recovery. Do not assign coordinate/UV/size meanings until code reads and multiple resource examples agree.
