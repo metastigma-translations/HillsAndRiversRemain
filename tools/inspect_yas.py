@@ -12,7 +12,7 @@ from typing import Any
 
 HEADER = struct.Struct("<8I")
 HEADER_SIZE = HEADER.size
-MAGIC = b"YAS\\0"
+MAGIC = b"YAS\0"
 SLOT_SIZE = 32
 TEXTURE_RECORD = struct.Struct("<I12h4B")
 FRAME_PREFIX_SIZE = 8
@@ -105,7 +105,7 @@ class YasFile:
 
 
 def _decode_name(slot: bytes) -> str:
-    nul = slot.find(b"\\0")
+    nul = slot.find(b"\0")
     if nul < 0:
         raise YasFormatError("texture-name slot is not NUL-terminated")
     return slot[:nul].decode("ascii", errors="replace")
