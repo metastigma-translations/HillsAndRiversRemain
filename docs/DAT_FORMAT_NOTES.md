@@ -100,4 +100,4 @@ Five tests cover the indexed-container parser; 13 more cover native-confirmed re
 
 ## Next bounded task
 
-The mode-0 cursor walk is documented in MAP_EVENT_NOTES.md. Next resolve the first-section variant that fails bounds and trace nested event records in Script::LoadMapEvent / EventDataInit from a valid later section.
+The mode-0 cursor walk and EventDataInit's type dispatch are documented in MAP_EVENT_NOTES.md. Next trace ConditionCheck and the variable-length event-string boundaries; separately resolve the first-section cursor variant that leaves bounds.
