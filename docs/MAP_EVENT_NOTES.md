@@ -805,6 +805,61 @@ The Rgba slots are passed as four 32-bit values; Graphic::fillRect uses their lo
 
 State 22 is not processed by Script::wait() and is not one of ScriptFunc's unconditional early-return states. The explicit wait flag only sets the state; ToneFunc clears it when the progress counter reaches the duration. As with flash state 21, the general ScriptFunc path also checks Script +0xB48 to decide whether to dispatch another nested command or end the event scene. Do not model state 22 as a simple fixed-time wait without preserving that surrounding branch.
 
+
+## Command argument layout — opcode 23 (shakeScript)
+
+Opcode 23 dispatches to Script::shakeScript(std::string const&) at ARMv7 address 0x6E7D8.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Shake motion mode, stored at Script +0x16C |
+| +2 | s8 | Shake waveform/type selector, stored at +0x170 |
+| +3 | u8 | Duration input; doubled and stored at +0x180 |
+| +4 | s8 | X displacement/amplitude, stored at +0x184 |
+| +5 | u8 | X waveform parameter, stored at +0x18C |
+| +6 | s8 | Y displacement/amplitude, stored at +0x188 |
+| +7 | u8 | Y waveform parameter, stored at +0x190 |
+| +8 | u8 | Optional script-wait flag |
+| +9 | u8 | Stored at +0x174; not read by ShakeFunc itself, so its consumer remains unresolved |
+
+The handler resets progress at Script +0x17C, clears current offsets at +0x04/+0x08, and stores the command arguments listed above. If byte +1 is -1, it also resets the four-step phase at +0x178 to zero.
+
+The duration is exactly byte[+3] * 2 update passes. The wait flag is independent:
+- byte +8 == 0: the command does not set state 23 and returns 0 to the dispatcher;
+- byte +8 != 0 and byte +3 != 0: increments Script +0x10C, stores 23 at +0x110, and returns 1;
+- byte +8 != 0 and byte +3 == 0: logs an error and returns 0; there is no finite duration with which to release the wait.
+
+### ShakeFunc — motion modes and termination
+
+Script::EventCtrl() calls Script::ShakeFunc() at ARMv7 0x6DDC8 once per EventCtrl update pass. When the stored motion mode at +0x16C is -1, ShakeFunc returns without changing the offsets.
+
+Otherwise it advances the phase at +0x178 through 0, 1, 2, 3, 0… and calculates X/Y offsets. The mode byte at +0x16C and the waveform selector at +0x170 are separate fields:
+
+| Motion mode (+1 / Script +0x16C) | Confirmed behavior |
+|---:|---|
+| -1 | Inactive; no shake update |
+| 0 | Procedural piecewise waveform. Waveform selector 0 uses the phase and the per-axis parameters at +0x18C/+0x190; selector 3 uses random offsets. At duration completion it switches to mode 1 and clears the duration, retaining the final offset. |
+| 1 | Uses the signed X/Y values at +0x184/+0x188 directly as a fixed offset. If a nonzero duration is supplied, ShakeFunc resets the shake when that duration completes. |
+| 2 | Scales the signed X/Y values by the remaining-duration fraction (duration - progress) / duration, producing a linear decay toward zero. At completion it resets the shake. |
+| 3 | Generates a new random X/Y offset each update using Random(2*amplitude + 1) - amplitude for each axis, then resets at a nonzero duration's end. |
+
+For waveform selector (+2 / Script +0x170):
+- 0 is the piecewise periodic waveform path; the two unsigned per-axis parameters (+5 and +7) determine its phase intervals.
+- 3 is the random-offset path.
+- Other values fall through the common update with zero generated offsets in this helper. They are not assigned names here.
+
+All computed shake offsets are multiplied by 0.5 and stored as floats at Script +0x04 (X) and +0x08 (Y). The periodic waveform is a multi-segment piecewise function of the four-step phase and the per-axis parameters; its full curve is deliberately left numeric rather than summarized by an inaccurate sine/triangle approximation.
+
+### Shake completion and camera/map integration
+
+When progress reaches the configured nonzero duration:
+- motion mode 0 changes to mode 1, clears +0x180, and retains the last computed displacement;
+- motion modes 1, 2, and 3 call ShakeInit(), which sets mode +0x16C to -1, clears +0x174, and zeros the X/Y offsets at +0x04/+0x08.
+
+If Script +0x110 is 23 at that completion point, ShakeFunc clears it to -1. Thus the optional wait in shakeScript is released by ShakeFunc reaching the duration boundary, not by Script::wait().
+
+The Script object passed by Scene::Game is embedded at Game +0x04. Therefore Script +0x04/+0x08 are the same storage as Game +0x08/+0x0C. Scene::Game::drawMap() at ARMv7 0x29D8C reads Game +0x08 and +0x0C while calculating the map's rendered position. The shake is applied as a map-view displacement, not as a fullscreen overlay.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -928,4 +983,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 23 (shakeScript), then opcodes 24–27. Opcodes 20–22 now have their timing and render/update paths documented. Tone state 22 interpolates RGBA alpha using a ToneFunc update-pass counter; it is not handled by Script::wait(). Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 24 (mapScrollScript), then opcodes 25–27. Opcode 23 now has separate motion-mode and waveform selectors, a two-times duration counter, optional state-23 release, and confirmed map-view displacement through Game +0x08/+0x0C. The exact piecewise waveform and the byte +9 consumer remain open. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
