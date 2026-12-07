@@ -48,7 +48,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 
 ## Next bounded task
 
-Continue with opcode 18 (effectScript), then opcodes 20–27. The consumer of BASE_DATA +0x2C bit 0x02, the secondary SetBaseUser overload, and opaque BASE_DATA fields remain open. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
+Continue with opcode 20 (fadeScript), then opcodes 21–27. Resolve the generic effect selector names and the consumer/timing of Script state 18. The consumer of BASE_DATA +0x2C bit 0x02, secondary SetBaseUser overload, and opaque BASE_DATA fields remain open. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
 
 ## Session handoff checklist
 
