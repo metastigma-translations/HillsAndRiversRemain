@@ -4,6 +4,7 @@
 #include <string>
 
 using hills_and_rivers::progression::MapFlags;
+using hills_and_rivers::progression::kFreeMapCount;
 using hills_and_rivers::progression::kFormerIapPairs;
 using hills_and_rivers::progression::kPrerequisiteForFirstFormerIapPair;
 using hills_and_rivers::progression::kVisualOrderToMapId;
