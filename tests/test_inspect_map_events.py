@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from tools.inspect_map_events import MapEventFormatError, parse_map_event_payload
+from tools.inspect_map_events import MapEventFormatError, inspect_map_events, parse_map_event_payload
 
 
 def make_event(fixed_record, nested):
@@ -43,6 +43,26 @@ class InspectMapEventsTests(unittest.TestCase):
         self.assertEqual(parsed.consumed_end_offset, 1)
         self.assertEqual(parsed.trailing_bytes, 10)
         self.assertEqual(parsed.trailing_data_hex, bytes(10).hex())
+
+
+    def test_inspection_exposes_raw_mode_prefix_metadata_and_tail(self):
+        table_start = 0x920
+        event_offset = 0x92E + 255 * 2
+        section = bytearray(event_offset + 1 + 4)
+        section[table_start:table_start + 2] = struct.pack(">h", 12)
+        section[event_offset] = 0
+        section[event_offset + 1:] = bytes.fromhex("aabbccdd")
+        pack = struct.pack(">HHII", 1, 1, 12, 12 + len(section)) + section
+
+        meta, payload = inspect_map_events(pack, 1)
+        self.assertEqual(meta["mode_byte_unsigned"], 0)
+        self.assertEqual(meta["mode_selector"], 0)
+        self.assertEqual(meta["prefix_entry_count"], 0)
+        self.assertEqual(meta["prefix_group_sizes"], [])
+        self.assertEqual(meta["table_start_offset"], 0x920)
+        self.assertEqual(meta["event_count_offset"], event_offset)
+        self.assertEqual(payload.event_count, 0)
+        self.assertEqual(payload.trailing_data_hex, "aabbccdd")
 
     def test_rejects_negative_nested_count(self):
         section = bytes([1]) + bytes(30) + struct.pack(">h", -1)
