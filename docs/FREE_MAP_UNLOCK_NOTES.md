@@ -6,7 +6,7 @@ Status: the main campaign unlock chain, actual-map-ID mapping, and the first nin
 
 | Store | Shape | Meaning established here |
 |---|---|---|
-| `SaveData::Stage` | `bool[40]` | A map is available/selectable. `Scene::Free::isReleaseMap(id)` reads this array. |
+| `SaveData::Stage` | `bool[40]` | Marks a map entry as released/present in Free Map. For visual positions 22–39, this alone does **not** make the map playable: a separate purchase-vector gate can still route selection to `BuyMap`. |
 | `SaveData::NewStage` | `bool[40]` | A pending “new map” notification; selecting the map clears the marker. See [NEW_STAGE_DATA_NOTES.md](NEW_STAGE_DATA_NOTES.md). |
 | `SaveData::Achievement::FreeMap` | 40 records | Per-map achievement/medal data. Byte +0 is the first-clear marker used by the campaign unlock chain. Other record bytes are separate medal/score data; their user-facing labels are not assigned here. |
 | `SaveData::FreeMapPurchase` | Two `bool[9]` arrays plus byte +0x12 | Purchase bookkeeping for nine two-map product groups. The first array is written by StoreKit product callbacks and read by the Free Map UI. The second array has no confirmed external consumer in this audit. |
@@ -77,11 +77,11 @@ The first satisfied group releases the next group. Each release routine writes `
 | `releaseFifthStepMap()` | 0x53628 | 0x5499C | 20–21 |
 | `releasePurchaseMap()` | 0x530F8 | 0x5446C | 22–39 |
 
-The final `releasePurchaseMap()` routine iterates over nine hard-coded `std::pair<int,int>` thresholds `(1,1)` through `(1,9)`. It compares each pair against the fixed pair `(1,9)`; all nine comparisons pass. For each pair it sets the two corresponding actual-ID entries in `Stage` and `NewStage`. Thus the native campaign path releases all 18 maps in visual positions 22–39 after the fifth pair is first-cleared; this is not conditional on the nine IAP purchase flags in `FreeMapPurchase`.
+The final `releasePurchaseMap()` routine iterates over nine hard-coded `std::pair<int,int>` thresholds `(1,1)` through `(1,9)`. It compares each pair against the fixed pair `(1,9)`; all nine comparisons pass. For each pair it sets the two corresponding actual-ID entries in `Stage` and `NewStage`. This releases all 18 entries into the Free Map catalog after the fifth pair is first-cleared, but **does not grant free playable access**: it does not change `FreeMapPurchase`, and the Free Map selection path applies a second IAP gate described in §5. The old implementation therefore makes all nine pairs available for purchase at that point, not free to play.
 
 ### Title-side release path
 
-`Scene::Title::releasePurchaseMap()` is a second path. It checks first-clear byte +0 for the maps at visual positions 20 and 21. When both are set, it iterates over the final nine pairs and ensures the corresponding map IDs are marked in `Stage` and `NewStage`. This is consistent with the result-side release and provides a title-screen path to reconcile the final map availability.
+`Scene::Title::releasePurchaseMap()` is a second catalog-release path. It checks first-clear byte +0 for the maps at visual positions 20 and 21. When both are set, it iterates over the final nine pairs and ensures the corresponding map IDs are marked in `Stage` and `NewStage`. Like the result-side method, it does not change `FreeMapPurchase`; the entries become visible as purchase options, not automatically playable for free.
 
 ARMv7: `0x56100`; ARMv6: `0x575FC`.
 
@@ -139,14 +139,14 @@ No direct Stage/NewStage unlock is performed by `Manager::bought()` or these thr
 
 ### How the Free Map screen consumes the purchase flags
 
-`Scene::Free::initMapState()` reads the first 9-entry purchase array. For each false entry it sets the corresponding menu-vector element (indices 11–19) to one and increments the count of unpurchased entries.
+`Scene::Free::initMapState()` first checks whether the map at visual position 22 is released in `SaveData::Stage`. Only after that catalog entry is released does it read the first 9-entry purchase array. For each false purchase flag it sets the corresponding menu-vector element (indices 11–19) to one and increments the count of unpurchased entries.
 
 It also sets the scene byte `this + 0x1FDC` to one when either:
 
 - the map at visual position 22 is not yet released in `SaveData::Stage`; or
 - no unpurchased product flags remain.
 
-`Scene::Free::drawFree()` draws the two purchase buttons only when `this + 0x1FDC` is zero. Thus the purchase flags affect the purchase UI state; the actual map availability check remains in `SaveData::Stage`.
+`Scene::Free::drawFree()` draws the two purchase buttons only when `this + 0x1FDC` is zero. More importantly, the vector is not merely decorative: `Scene::Free::mapSelectFadeIn()` reads the vector entry for the selected menu position. A value of zero calls `endNewStage()` and opens `MapDetail::show(mapId)`; a value of one clears the two corresponding new-stage markers and opens `BuyMap::show(mapIdA, mapIdB)`. Thus an unpurchased IAP pair stays paywalled even after `releasePurchaseMap()` has set its `Stage` and `NewStage` bits. `Stage` releases the catalog entries; `FreeMapPurchase` controls playable selection.
 
 ### Restore callbacks
 
@@ -218,7 +218,59 @@ If the old StoreKit/product service can no longer complete or restore a purchase
 
 Evidence scope: the conclusion is proven for the supplied version-2.0.0 application archive and its ARMv6/ARMv7 executable. No live App Store transaction or current server status was tested.
 
-## 5. Persistence codec — still open
+## 5. The actual IAP gate in Free Map
+
+This is the critical distinction for the port: **catalog release is not the same as unlocking gameplay**.
+
+| Routine | ARMv7 | ARMv6 | Confirmed behavior |
+|---|---:|---:|---|
+| `Scene::Free::isReleaseMap(int) const` | 0x59360 | 0x5A984 | Reads only `SaveData::Stage[mapId]` |
+| `Scene::Free::initMapState()` | 0x5A1A0 | 0x5B814 | After the first IAP catalog pair is released, builds the purchase-menu vector from `FreeMapPurchase[0..8]` |
+| `Scene::Free::mapSelectFadeIn()` | 0x5DA6C | 0x5F0BC | Dispatches selection to `MapDetail` or `BuyMap` based on the vector entry |
+| `Scene::Free::drawSelectFrame(float,int) const` | 0x5A6BC | 0x5B? | Draws the released-map frame/overlay using the Stage flag and the purchase vector |
+
+### Exact selection branch
+
+The ARMv7 `mapSelectFadeIn()` path calculates the selected vector index, reads the integer value from the menu vector, then branches:
+
+- **value 0:** resolves the selected actual map ID, clears its `NewStage` notification with `endNewStage(mapId)`, and calls `Scene::MapDetail::show(mapId)`;
+- **value 1:** calculates the two actual map IDs for the associated IAP pair, clears both notification markers, and calls `Scene::BuyMap::show(mapIdA, mapIdB)`;
+- other values do not enter either of those two branches.
+
+In ARMv6 the same two branches occur at `0x5F0BC–0x5F1C4`; the initial floating-point instructions are emitted as raw words by the available disassembler, but the integer vector read and the `MapDetail` / `BuyMap` calls are explicit.
+
+The constructor/default purchase state is false for all nine first-array entries. `initMapState()` maps those false entries to vector value 1 at the nine purchase slots. `Manager::bought()` is the code that changes a matching first-array entry to true after StoreKit reports a completed product. Thus the map selection remains routed to `BuyMap` until the local purchase marker is true.
+
+### What the old campaign code really does
+
+The result/title `releasePurchaseMap()` routines set `Stage` and `NewStage` for the final 18 actual map IDs. That makes their catalog cards appear and allows the page/UI system to include them. It does **not** update the first `FreeMapPurchase[9]` array that `initMapState()` uses to construct the selection vector. So the legacy code still presents those entries as IAP products.
+
+This corrects the earlier interpretation in this note: those methods release the IAP catalogue, not the IAP paywall.
+
+## 6. Port requirement: replace the nine IAP gates with progressive free unlocks
+
+For the portable version, the intended behavior is:
+
+1. Remove the StoreKit purchase route from Free Map selection. An unlocked entry must open `MapDetail`, never `BuyMap`.
+2. Reuse the nine existing visual pairs and actual map IDs; do not invent new scenarios or reorder them.
+3. Unlock the first former-IAP pair (visual positions 22–23; actual IDs 10 and 31) after both maps at positions 20–21 have first-clear markers.
+4. Unlock each next pair only after both maps in the preceding pair have first-clear markers:
+   - 22–23 → 24–25
+   - 24–25 → 26–27
+   - 26–27 → 28–29
+   - 28–29 → 30–31
+   - 30–31 → 32–33
+   - 32–33 → 34–35
+   - 34–35 → 36–37
+   - 36–37 → 38–39
+5. When a pair is newly unlocked, set `Stage[actualMapId]` and `NewStage[actualMapId]` for both maps and persist both stores, matching the existing free additional-map behavior.
+6. Use `Achievement::FreeMap[actualMapId].byte[0]` as the first-clear condition, consistent with the existing unlock ladder.
+7. Recompute the progression on result completion and on title/startup reconciliation so older saves do not depend on a live purchase server.
+8. Preserve existing locally saved purchase markers for compatibility, but never require them for access. Do not infer a purchase from `Stage` alone: the old `releasePurchaseMap()` path sets all 18 Stage flags even when the nine purchase flags are false.
+
+The first-clear pair checks should be idempotent: running unlock reconciliation more than once must not clear existing progress or repeatedly re-announce a pair whose `NewStage` notification has already been acknowledged. Tests for the new C++ progression helper should cover fresh saves, each pair boundary, already-cleared later pairs, legacy saves with all 18 Stage bits set but no IAP receipts, and saves with locally recorded purchases.
+
+## 7. Persistence codec — still open
 
 `FreeMapPurchase::load()` and `save()` use `NSUserDefaults` and `NSData`. Unlike `NewStage`, this class does not expose a simple unencoded 40/168-byte layout. The load/save path calls:
 
