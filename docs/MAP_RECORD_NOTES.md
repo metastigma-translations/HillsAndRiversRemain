@@ -324,4 +324,4 @@ The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan 
 
 ## Next bounded task
 
-Resolve why section 1 carries mode selector 0 but does not satisfy the cursor walk used by sections 11 and 12. Then trace the nested event layout in Script::LoadMapEvent / EventDataInit using a section whose 256 cursor steps remain in bounds. See MAP_EVENT_NOTES.md.
+Trace Script::ConditionCheck and recover variable-length event-string boundaries for one valid event section. Separately resolve why section 1 carries mode selector 0 but does not satisfy the cursor walk used by sections 11 and 12. See MAP_EVENT_NOTES.md.
