@@ -1,0 +1,132 @@
+# Reconstruction roadmap
+
+## Guiding principle
+
+Rebuild the game as a portable implementation whose observable behavior is checked against the original iOS executable. Do not attempt to run or recompile the ARM Mach-O on desktop/Android, and do not start by recreating every menu and visual effect.
+
+Keep the work incremental. Each stage must produce a testable artifact before the next stage expands scope.
+
+## Stage 0 — Baseline and evidence
+
+**Status: complete for the supplied archive.**
+
+- Inventory the archive and record hashes.
+- Identify Mach-O slices, SDK/deployment target and linked frameworks.
+- Extract Objective-C metadata and native symbol/source-path records.
+- Record intentionally excluded material.
+
+Deliverables: README, PROJECT_STATUS, SOURCE_MATERIALS, PORTABILITY_AUDIT.
+
+## Stage 1 — Binary map and function catalogue
+
+**Status: initial symbol extraction complete; code analysis pending.**
+
+1. Preserve symbol tables for ARMv6 and ARMv7.
+2. Produce a machine-readable function catalogue: mangled name, demangled name, slice, virtual address, source path.
+3. Group functions by subsystem and identify call relationships.
+4. Analyze one bounded function at a time, beginning with resource loading and map-data parsing.
+5. Keep ARMv6/ARMv7 comparisons to detect architecture-specific differences.
+
+Exit condition: a reproducible symbol database and a prioritized list of verified gameplay/resource routines.
+
+## Stage 2 — Resource formats
+
+**Status: not started.**
+
+Order:
+1. YAS header and directory/table.
+2. YAS payload types and animation frame metadata.
+3. map.dat and trial_map.dat shared container structure.
+4. freemap.dat and stage.dat.
+5. Binary-plist string dictionaries and placeholder preservation.
+6. PVR decoding later, when the needed format evidence is available.
+
+Each parser must have:
+- explicit endian and field-width definitions;
+- bounds/overflow checks;
+- unknown-field preservation;
+- tests from multiple real files;
+- byte-preserving or semantically validated round-trip tests.
+
+First milestone is a read-only inspector, not a bulk repacker.
+
+## Stage 3 — Game rules and data model
+
+**Status: not started.**
+
+Recover and document:
+- map grid, terrain, bases and sea routes;
+- factions, troop counts, headquarters and ownership;
+- movement/pathfinding and arrival timing;
+- battle resolution and modifiers;
+- turn/timer processing;
+- items and status effects;
+- computer-player decision logic;
+- scripted/story events and stage progression;
+- save/suspend data and win/loss conditions.
+
+Use symbol names to find candidate routines, then confirm each rule in machine code. Build small deterministic fixtures for every recovered rule.
+
+## Stage 4 — Portable simulation core
+
+**Status: not started.**
+
+Implement a C++ core with no platform or renderer dependency.
+
+Initial API concepts:
+- load a decoded stage/map model;
+- initialize a game state;
+- submit player commands;
+- advance simulation by a defined time step;
+- emit state/events for presentation;
+- serialize and restore save state.
+
+Use deterministic seeds and fixed-step tests. Keep simulation time separate from wall-clock time.
+
+## Stage 5 — Resource and presentation runtime
+
+**Status: not started.**
+
+- Load PNG and decoded YAS assets.
+- Recreate texture atlases/animation timing.
+- Implement map, units, bases, effects and UI.
+- Match original coordinate system, scaling, blending and draw order.
+- Add PVR decoding only when the original data format is available or its exact format can be proven from code.
+
+Choose a renderer after the audit: a small SDL-based shell with a suitable graphics backend is a candidate, not a decision yet.
+
+## Stage 6 — Desktop ports
+
+**Status: not started.**
+
+Bring up Linux and Windows using the same C++ core and resource layer.
+
+Minimum first playable milestone:
+- title/menu entry;
+- one complete map;
+- player input;
+- army movement and battle;
+- victory/defeat;
+- save/load.
+
+Keyboard/mouse support must coexist with touch-style controls.
+
+## Stage 7 — Android port
+
+**Status: not started.**
+
+Reuse the exact same GameCore and resource readers. Implement only the Android window/input/storage/lifecycle adapter. Validate touch gestures and aspect-ratio behavior on multiple screen sizes.
+
+## Stage 8 — Optional systems and parity
+
+**Status: not started.**
+
+- Audio adapter and original audio assets.
+- Online/multiplayer and ranking, if recoverable and still meaningful.
+- Legacy purchase/unlock migration.
+- Additional scenarios and full content.
+- Performance, controller support, packaging and release automation.
+
+## Immediate next checkpoint
+
+Build a read-only YAS inspector for a small representative file. Before writing extraction code, establish the header fields and directory bounds by comparing at least three YAS files with different embedded resource counts/sizes. Record every confirmed field and every unresolved hypothesis.
