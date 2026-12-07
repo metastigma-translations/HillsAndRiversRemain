@@ -487,3 +487,91 @@ Failure handling is explicit:
 The owning loader was additionally compiled with \`g++ -std=c++17 -Wall -Wextra -Werror -pedantic\` and executed against the supplied original archive's \`freemap.dat\`. It loaded 329,995 bytes, validated 40 nonempty sections, verified that each section starts with byte \`0x31\`, and exposed all 329,827 section-payload bytes. Actual ID 31 returned 8,690 bytes; actual ID 39 returned 7,260 bytes.
 
 This is the first owned file-loading component, not yet a general ResourceManager. It has no bundle/asset-root discovery, caching, cross-resource abstraction, decompression, map-record decoding, or connection to a game state or renderer.
+
+
+## 14. Free Map section payload — native-confirmed BASE_DATA seed records
+
+The file core/resources/free_map_section.hpp now parses the section payload returned by FreeMapResource::section(actualMapId). This is the first structured layer inside each of the 40 freemap.dat sections; it is deliberately not a full terrain/tile or runtime-game-state decoder.
+
+### Fixed section prefix and BASE_DATA input block
+
+The native MapData::LoadMapData(bool) path checks section byte 0 for ASCII 1, then consumes a fixed 100-record input block:
+
+- Prefix: section offsets 0x00..0x1E (31 bytes).
+- BASE_DATA input starts at 0x1F.
+- Exactly 100 records × 14 bytes = 0x578 bytes.
+- The block ends at section offset 0x597 (exclusive).
+- Record i starts at 0x1F + 14*i; record 99 begins at 0x589 and ends exactly at 0x597.
+
+The input record fields are represented by BaseDataSeed:
+
+| Record byte | Type | Field |
+|---:|---|---|
+| 0 | s8 | baseTypeIndex; -1 is the empty-slot sentinel, otherwise a base-type index |
+| 1 | s8 | ownerStateIndex; 0..3 select a state/faction; -1 is neutral |
+| 2 | u8 | neutralSoldierCount; copied to soldier slot 4 |
+| 3–6 | s8[4] | Four numeric neighborBaseIndices; -1 means no link |
+| 7 | u8 | Four 2-bit passabilityRules, most-significant pair first |
+| 8–13 | three pairs | Signed reward code + unsigned threshold for the three ItemDrop options |
+
+The parser also preserves each complete 14-byte record in rawBytes. It does not resolve a neighbor link, decide whether its target is occupied, normalize a reward code, or apply gameplay rules. These records are the source input expanded by the native loader into its larger BASE_DATA runtime objects; they are not themselves the runtime objects.
+
+### Remaining prefix bytes
+
+The whole 31-byte prefix remains available as rawPrefix. Named projections are limited to native-confirmed destinations:
+
+- Bytes 1 and 2 are retained as signed raw values; their complete game meaning is not assigned here.
+- Byte 11 is retained as a raw control bitfield. Its native flag effects are recorded in MAP_RECORD_NOTES.md.
+- Byte 15 is copied to MapData +0x30.
+- Bytes 25–28 are copied as signed values into STATE_DATA[0..3] at +0x04.
+- Bytes 29 and 30 are copied to MapData +0x28 and MapData +0x2C.
+- All other prefix bytes remain available in the raw prefix rather than receiving invented names.
+
+### Post-BASE_DATA extent and opaque spans
+
+At section offsets 0x597..0x59A, the loader reads four bytes:
+
+- 0x597 and 0x598: two unsigned extent values.
+- 0x599: signed byte copied to MapData +0x20.
+- 0x59A: signed byte converted to a boolean and copied to MapData +0x24.
+
+Starting at 0x59B, the native loader performs two consecutive cursor-only skips. Each span is 2 * extentByte0 * extentByte1 bytes. It does not dereference these bytes in the traced LoadMapData path. The parser therefore exposes both spans as opaque ByteViews, not as terrain, tiles, or cells.
+
+One gap byte follows the two spans; the mode byte follows that gap. The C++ parser calculates those positions from the two raw extents and retains the gap and mode bytes. Bytes after the mode byte are returned as another opaque view. The later cursor/event walk is not decoded by this parser; see MAP_EVENT_NOTES.md for the separate unresolved signed-BE16 cursor trace.
+
+### Validation against the supplied freemap.dat
+
+The parser was compiled with the same strict C++17 warning flags as CI and run against the original archive's complete freemap.dat (329,995 bytes; SHA-256 recorded in §12).
+
+All 40 sections passed the section parser:
+
+- Every section begins with 0x31.
+- Every section contains the full 100 × 14-byte input block.
+- The raw extents vary by scenario; the parser computed the two skipped-span boundaries for every section and found the following mode byte within the section.
+- Every raw mode byte is 0.
+
+Across the 40 maps, the parsed BASE_DATA seeds contain:
+
+| Measurement | Result |
+|---|---:|
+| Occupied base records | 1,478 total; 18–83 per map |
+| Neutral owner (ownerStateIndex == -1) | 1,378 |
+| Owned by state 0 / 1 / 2 / 3 | 28 / 45 / 19 / 8 |
+| Non-sentinel neighbor references | 3,560 |
+| Neighbor references outside 0..99 | 0 |
+| References whose target record is currently empty | 64 |
+| Passability rule 0 / 1 / 2 / 3 | 5,803 / 109 / 0 / 0 |
+
+The 64 references to empty records are preserved. They are not a structural parse error: native GetChain checks the target's occupied state before returning a direction. The parser must not erase or reject those references merely because their target slot is empty in the initial seed.
+
+The observed passability rules 2 and 3 have no examples in these 40 supplied sections; their native behavior is documented separately in MAP_RECORD_NOTES.md. The parser preserves the full two-bit value even when an example is absent.
+
+### C++ API and bounds
+
+parseFreeMapSection(ByteView) returns a FreeMapSectionParseResult. It validates the marker, the fixed 100-record input block, the four-byte post-record header, and the calculated end of both skipped spans. It does not require the source map's neighbor references to point only to occupied entries.
+
+The prefix and 100 seed records are copied into the result. The skipped-span and post-mode ByteViews are non-owning and remain valid only while the original FreeMapResource buffer remains alive and unmoved.
+
+tests/cpp/test_free_map_section.cpp contains five native test groups for field decoding, raw-prefix retention, two-span offsets, empty-target link preservation, the final record boundary, and truncated/bad-marker inputs. They run in the native CI job.
+
+Still unresolved and intentionally not decoded here: the actual semantics of the two skipped spans, the full contents after the mode byte, the event cursor's complete walk for these sections, and the game-specific use of each map's decoded base data after initialization.
