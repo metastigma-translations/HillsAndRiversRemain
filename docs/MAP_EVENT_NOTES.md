@@ -608,6 +608,54 @@ WarInfo::setWinRequirementsNo at ARMv7 0x8CC80:
 
 Thus opcode 14 selects the text displayed in the WarInfo win-requirements area; the actual text is resolved through the event-map message table, not embedded in the command. The command handler stores the selector globally at Game +0xA7F4 and rebuilds the corresponding UI text.
 
+
+## Command argument layout — opcode 18 (effectScript)
+
+Opcode 18 dispatches to Script::effectScript(std::string const&) at ARMv7 address 0x72E64.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +2 | s8 | Numeric effect selector |
+| +4 | s8 | Placement/target mode selector |
+| +5 | u8 | First effect argument; in map-coordinate branches it is matrix X |
+| +6 | u8 | Second effect argument; in map-coordinate branches it is matrix Y |
+| +10 | s8 | Nonzero enters Script wait/control state 18 after the effect handler path |
+
+The handler ignores effect selectors <=9. For selectors >9, byte +4 selects the placement branch:
+
+- Mode 1 returns without starting an effect.
+- Mode 0 is the direct map-coordinate path.
+- Mode 2 is a separate base/state path; only effect selector 11 is handled in this branch.
+- Other mode values do not match the implemented 0/1/2 branches.
+
+### Mode 0 — direct coordinates
+
+The mode-0 branch uses unsigned bytes +5 and +6 as map matrix coordinates for the position lookup.
+
+Recognized selector values:
+- Selector 10 calls Script::playCannonEffect(byte[+5], byte[+6]).
+- Selector 11 locates the BASE_DATA entry whose matrix_x/matrix_y at +0x7C/+0x80 match byte[+5]/byte[+6]. It loads the YAS animation resource lazily into the Script-owned animation object at Script +0x7C0, converts that base's hit-test origin (+0x84/+0x88) with Game::toLocalPoint, sets the animation position, makes it visible, and plays it.
+- Selector 16 calls Script::playLava(byte[+5], byte[+6]).
+- Selectors 18..23 initialize the generic effect path and store selector-17 (values 1..6) at Script +0x768. The handler also resolves a local position and initializes the corresponding effect state. Their six visual names are not assigned here.
+- Other selectors above 9 have no identified dedicated effect branch in the observed code.
+
+### Mode 2 — STATE_DATA head-base target
+
+For effect selector 11, mode 2 reads byte +5 as a signed STATE_DATA index, then reads that state's head-base index at STATE_DATA +0x04. It resolves that BASE_DATA record's hit-test origin (+0x84/+0x88), converts it with Game::toLocalPoint, sets the same Script-owned YAS animation's position, makes it visible, and starts playback.
+
+Byte +6 is not consumed by this mode-2 branch. The selected STATE_DATA index is signed; do not treat it as an unsigned matrix coordinate.
+
+### Script wait flag
+
+After the effect-specific branch, the handler reads signed byte +10. When it is nonzero, it:
+- stores 18 at Script +0x110 (script wait/control state);
+- increments Script +0x10C (current nested command index);
+- returns 1 to the command dispatcher.
+
+When byte +10 is zero, it returns 0. This is a script-control state, not yet proven to be a fixed-duration wait; the consumer of state 18 should be traced before assigning timing semantics.
+
+The selectors and mode branches above are taken directly from the comparisons and calls in effectScript. Selector names for values 18..23 and the precise meaning of the wait flag are intentionally left unresolved.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -731,4 +779,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 18 (effectScript), then opcodes 20–27. Opcodes 13 and 14 now have their direct state/UI effects documented; the meaning and consumers of BASE_DATA +0x2C bit 0x02 remain open. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 20 (fadeScript), then opcodes 21–27. Opcode 18 now has its recognized selectors, coordinate modes, YAS animation path, and Script state-18 write documented; the six generic effect variants and state-18 consumer remain unresolved. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
