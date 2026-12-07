@@ -160,7 +160,7 @@ class NativeMapRecordFields:
             "grid_entry_count": self.grid_entry_count,
             "grid_data_start": self.grid_data_start,
             "grid_data_bytes": self.grid_data_bytes,
-            "grid_data_layout_observed": "two consecutive tables of grid_entry_count big-endian u16 entries (cursor-skip behavior in LoadMapData)",
+            "grid_data_layout_observed": "two consecutive spans, each 2 * grid_entry_count bytes; LoadMapData advances over them without decoding their contents",
             "post_grid_descriptor_offset": self.post_grid_descriptor_offset,
             "post_grid_mode_byte": self.post_grid_mode_byte,
             "post_grid_mode_selector": self.post_grid_mode_selector,
@@ -292,12 +292,12 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 passability_rule_dir_1=(values[7] >> 4) & 0x03,
                 passability_rule_dir_2=(values[7] >> 2) & 0x03,
                 passability_rule_dir_3=values[7] & 0x03,
-                input_08_s8=_signed_byte(values[8]),
-                input_09_u8=values[9],
-                input_0a_s8=_signed_byte(values[10]),
-                input_0b_u8=values[11],
-                input_0c_s8=_signed_byte(values[12]),
-                input_0d_u8=values[13],
+                item_drop_code_0_s8=_signed_byte(values[8]),
+                item_drop_threshold_0_u8=values[9],
+                item_drop_code_1_s8=_signed_byte(values[10]),
+                item_drop_threshold_1_u8=values[11],
+                item_drop_code_2_s8=_signed_byte(values[12]),
+                item_drop_threshold_2_u8=values[13],
                 matrix_x=matrix_x,
                 matrix_y=matrix_y,
                 hit_test_origin_x=160 * matrix_x + 240,
@@ -464,6 +464,17 @@ def main(argv: list[str] | None = None) -> int:
             print("Passability rule counts: " + str(summary["passability_rule_counts"]))
             print("Matrix index mapping: x=index%10, y=index//10")
             print("Hit-test rectangle: 128×128 at the derived coordinate fields")
+            drop_rules = [
+                (record.index,
+                 (record.item_drop_code_0_s8, record.item_drop_threshold_0_u8),
+                 (record.item_drop_code_1_s8, record.item_drop_threshold_1_u8),
+                 (record.item_drop_code_2_s8, record.item_drop_threshold_2_u8))
+                for record in present
+                if any((record.item_drop_threshold_0_u8,
+                        record.item_drop_threshold_1_u8,
+                        record.item_drop_threshold_2_u8))
+            ]
+            print("Configured item-drop code/threshold triples: " + str(drop_rules))
         if report.tail_area_available and report.grid_entry_count is not None:
             print(
                 "Trailing map extents / entry count: "
@@ -483,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
                 "Section byte 0x599 (signed) / 0x59A (boolean): "
                 f"{report.section_byte_599_s8!r} / {report.section_byte_59a_flag!r}"
             )
-        else:
+        if not report.base_data_area_complete:
             print("BASE_DATA area: incomplete (requires 1,431 bytes from section start)")
         print(f"First 64 bytes: {report.first_64_bytes_hex}")
         print("Note: neighbor direction codes are numeric; passability rules are interpreted from IsPassable.")
