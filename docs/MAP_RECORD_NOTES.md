@@ -305,7 +305,28 @@ Evidence and lifecycle:
 | Scene::Game::BetrayFunc(int,int) | 0x2B4C8, clear at 0x2B640 | 0x2C3F4, clear at 0x2C568 | Clears +0x1C to -1 in its betrayal/attack-cleanup branch |
 | Script::setBaseUserScript (opcode 11) | clear at 0x6F280 | clear at 0x70A8C | Clears +0x1C to -1 while changing a base's ownership |
 
-The capture sequence in ARMv7 is especially decisive: after ItemDrop(baseIndex), DamageCalculate reads base +0x1C, supplies it to EventCheck, clears the field to -1, then calls SetBaseUser(baseIndex, savedStateIndex). Thus the same state that was recorded by SetBattle is the attacking side that receives the captured base. ARMv6 contains the same SetBattle store, map-load reset, BASE_DATA constructor initialization, and capture/clear/ownership-transfer sequence.
+The exact native dataflow is visible at instruction level.
+
+**SetBattle and army field:** Scene::Game::SetBattle(BASE_DATA&, int) receives an army index as its second explicit argument. It indexes the boost::array<ARMY_DATA,30> at Game +0x9D50, then loads the first 32-bit word of that ARMY_DATA record and stores it into base +0x1C:
+- ARMv7: array indexing at 0x2B264; load ARMY_DATA[0] at 0x2B334; store at 0x2B338.
+- ARMv6: array indexing at 0x2C190; load ARMY_DATA[0] at 0x2C25C; store at 0x2C260.
+
+**ItemDrop recipient:** Scene::Game::ItemDrop(int) reads base +0x1C and passes it unchanged as the index to boost::array<STATE_DATA,4>::operator[]. It then scans the five inventory entries beginning at STATE_DATA +0x28 and writes the selected reward code into the first -1 slot:
+- ARMv7: attacker index load 0x15778; STATE_DATA array lookup 0x15780; inventory lookup/scan begins 0x15790.
+- ARMv6: attacker index load 0x16274; STATE_DATA array lookup 0x1627C; inventory lookup/scan begins 0x1628C.
+
+**DamageCalculate ownership-change path:** the end of Scene::Game::DamageCalculate(int) uses the saved attacker index in this order:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Call ItemDrop(baseIndex) | 0x2EB74 | 0x2FB20 |
+| Read attacker state from base +0x1C | 0x2EB78 | 0x2FB24 |
+| First EventCheck(2, 4, baseIndex, attackerState) | 0x2EB90 | 0x2FB3C |
+| Reload attacker state and clear base +0x1C to -1 | 0x2EB94 / 0x2EB9C | 0x2FB40 / 0x2FB48 |
+| Call SetBaseUser(baseIndex, savedAttackerState) | 0x2EBAC | 0x2FB58 |
+| Second EventCheck(2, 6, baseIndex, savedAttackerState) | 0x2EBC4 | 0x2FB70 |
+
+This makes the relationship concrete: the army-side index stored by SetBattle is reused as the ItemDrop inventory recipient and is then passed through the base-capture event/ownership-change sequence. It is not the base's current owner field (+0x04). ARMv6 and ARMv7 contain the same ordering and argument values.
 
 Consequences for the data model:
 - -1 means no active attacking side is attached to the base.
