@@ -48,4 +48,4 @@ The renderer and platform stack will be selected after the original rendering re
 
 ## Current state
 
-The initial binary/archive inventory, YAS container recovery, and outer DAT index-table recovery are complete. Read-only inspectors and tests are in place for YAS and the four indexed DAT containers. The payload encoding inside the DAT sections remains under investigation. No portable game runtime or platform build has been implemented yet.
+The initial binary/archive inventory, YAS container recovery, and outer DAT index-table recovery are complete. Read-only inspectors and tests are in place for YAS, the four indexed DAT containers, and native-confirmed fields in the first map record. The first record's conditional slot-selection scan is documented, but its game semantics and the remaining DAT payloads are still under investigation. No portable game runtime or platform build has been implemented yet.
