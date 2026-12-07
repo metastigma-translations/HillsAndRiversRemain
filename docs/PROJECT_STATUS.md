@@ -48,7 +48,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 
 ## Next bounded task
 
-Continue with opcode 36 (ifScript), then opcodes 37–38. Opcode 29 is a direct command-index advance path. The exact waveform-0 curve in ShakeFunc, its byte +9 consumer, and the names of the four mapFill overlay presets remain unresolved. Also trace the render-side consumers of fade parameters and scheduling cadence of effect state 18, flash state 21, and tone state 22. The generic effect names, BASE_DATA +0x2C bit 0x02 consumer, secondary SetBaseUser overload, and opaque BASE_DATA fields remain open. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
+Continue with opcode 38 (gotoScript), then opcodes 39–40. Opcode 34 is a shared command-index advance path; opcode 35 configures the player-skip destination; opcode 36 stores two yes/no branch targets selected under Script state 36; opcode 37 evaluates ConditionCheck and conditionally redirects the nested-command index. Opcode 29 is also a direct command-index advance path. The exact waveform-0 curve in ShakeFunc, its byte +9 consumer, and the names of the four mapFill overlay presets remain unresolved. Also trace the render-side consumers of fade parameters and scheduling cadence of effect state 18, flash state 21, and tone state 22. The generic effect names, BASE_DATA +0x2C bit 0x02 consumer, secondary SetBaseUser overload, and opaque BASE_DATA fields remain open. Separately determine why the common cursor table leaves bounds in most supplied sections after the raw mode prefix is parsed.
 
 ## Session handoff checklist
 
