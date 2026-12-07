@@ -1,0 +1,106 @@
+# Map event directory — mode-0 cursor trace
+
+Status: the ARMv7 mode-0 cursor walk is reconstructed and implemented as a bounds-checked read-only tracer. It is valid for several later sections in the supplied map containers, but it does not parse every section that carries mode byte 0. The first map section is a confirmed counterexample. Do not treat all mode-0 sections as one homogeneous table format.
+
+## Native call path
+
+| Routine | ARMv7 address | Confirmed role |
+|---|---:|---|
+| MapData::LoadMapData(bool) | 0x6c1e4 | Selects the mode branch, computes the cursor, and calls the script event loader |
+| FileManager::GetBuffTo2Byte(std::string const&, int) | 0x77cc8 | Reads a signed 16-bit big-endian value |
+| Script::LoadMapEvent(std::string const&, int) | 0x74010 | Receives the section string and computed event-data offset |
+
+GetBuffTo2Byte uses a signed-byte load for the first byte and combines it with the second byte as the low eight bits. Treat the result as signed big-endian int16, not unsigned length.
+
+## Mode selector and cursor formula
+
+The mode byte is at section offset 0x920. The native code uses its low two bits to choose a branch:
+
+- mode selector 0 enters the cursor walk described below;
+- mode selector 1 takes a separate branch, not decoded by this tool;
+- selectors 2 and 3 remain uninvestigated.
+
+For selector 0, the signed BE16 at section offset 0x920 is read as a control word. It is used in two ways: its low bits participate in the selector test, and its signed value contributes to the initial cursor.
+
+Let:
+
+- control = signed_be16(section, 0x920)
+- cursor = 0x920 + control
+
+The native code then performs exactly 32 groups × 8 fields = 256 cursor adjustments.
+
+For every field:
+
+1. read a signed BE16 value at `cursor + 2`;
+2. update `cursor = cursor + 2 + value`.
+
+After all 256 adjustments, the event-data offset passed to Script::LoadMapEvent is:
+
+`event_offset = cursor + 2`
+
+This is a relative-cursor format. The 16-bit values are not a simple table of absolute offsets or ordinary byte lengths. The inspector retains every signed delta and stops immediately if a read would leave the section.
+
+## Script::LoadMapEvent — confirmed outer behavior
+
+At ARMv7 0x74010, Script::LoadMapEvent:
+
+- reads one unsigned byte at the supplied event offset;
+- stores that byte as the event count at Script +0xB1C;
+- returns from the event-data parsing path when the count is zero;
+- for a nonzero count, initializes nested event vectors and calls Script::EventDataInit for each event.
+
+The remainder of each event's nested record is not yet fully decoded. In particular, do not interpret the cursor deltas as script event lengths until the inner parser and its source-offset consumers are completely mapped.
+
+## Verified section examples
+
+The following sections complete all 256 reads and leave the final event-count byte inside the section:
+
+| File | 1-based section | File bounds | Control | Initial cursor | Event offset | Event count |
+|---|---:|---:|---:|---:|---:|---:|
+| map.dat | 11 | 0x1622B–0x17856 | 12 | 0x92C | 0x1314 | 11 |
+| map.dat | 12 | 0x17856–0x18511 | 10 | 0x92A | 0xBFC | 2 |
+| trial_map.dat | 11 | 0x16271–0x1789C | 12 | 0x92C | 0x1314 | 11 |
+| trial_map.dat | 12 | 0x1789C–0x18557 | 10 | 0x92A | 0xBFC | 2 |
+| tgs2009_map.dat | 11 | 0x161DB–0x17812 | 12 | 0x92C | 0x1314 | 11 |
+| tgs2009_map.dat | 12 | 0x17812–0x184CD | 10 | 0x92A | 0xBFC | 2 |
+
+These are section-relative offsets after extraction from their containing DAT file. All three files share the same cursor result and event count for corresponding sections 11 and 12.
+
+## Important counterexamples — first sections do not use this cursor sequence
+
+In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 also has mode selector 0 and control word 12. However:
+
+- initial cursor = 0x92C;
+- first signed adjustment at 0x92E = 1667, moving cursor to 0xFB3;
+- second signed adjustment at 0xFB5 = -32446, moving cursor to -0x6F0B;
+- the next attempted read would be at -0x6F09, outside the section.
+
+The same initial values occur in the first section of all three files. The mode-0 cursor formula therefore cannot be applied blindly to those records. This is a genuine format/subrecord variant or an unresolved selection precondition; the current evidence does not establish which.
+
+Other nonuniform cases:
+- map.dat section 13 also exits the section during the third cursor read;
+- tgs2009_map.dat section 13 exits the section during its third cursor read;
+- freemap.dat section 1 successfully reads five deltas, then the sixth read would be at 0x2A24, beyond its 0x14E7-byte section;
+- mode-selector-1 sections are handled by a separate native branch and are not parsed by this tracer.
+
+These invalid paths are reported as bounds errors by the tool. They are not silently truncated, padded, or reinterpreted.
+
+## Read-only tracer
+
+`tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
+- section and mode bounds;
+- signed control word and initial cursor;
+- all 256 field positions and signed deltas in JSON mode;
+- final event offset and event-count byte.
+
+Run:
+
+    python tools/inspect_map_event_directory.py map.dat --section 11
+    python tools/inspect_map_event_directory.py map.dat --section 12 --json
+    python -m unittest discover -s tests -v
+
+The tests use synthetic sections to verify a valid 256-step path, signed relative movement, unsupported mode rejection, and bounds failure. CI currently runs 28 tests successfully.
+
+## Next bounded task
+
+Resolve why the first map section carries mode selector 0 but does not satisfy the same cursor walk as sections 11 and 12. Then trace the nested event record layout inside Script::LoadMapEvent / Script::EventDataInit for a known-valid section, without assigning names to the 256 signed cursor values prematurely.
