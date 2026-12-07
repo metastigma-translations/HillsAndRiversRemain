@@ -353,6 +353,30 @@ The handler:
 
 The handler does not read other command-string bytes. The consumer is Script::wait() at ARMv7 0x6D85C: when Script +0x110 equals 28, it subtracts one from Script +0x114 on each call. When the decremented value becomes <=0, it stores -1 in Script +0x110, clearing the wait state. Script::EventCtrl() at 0x73BF8 calls Script::ScriptFunc() once, and Scene::Game::GameScene() at 0x387C8 invokes EventCtrl() in its update path. Therefore the stored value is a countdown in EventCtrl/Script wait-update passes. I am not equating that count with rendered frames or milliseconds without separately proving the GameScene scheduling cadence.
 
+
+## Command argument layout — opcode 0 (messageScript)
+
+Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
+
+| Command string offset | Type | EventData field |
+|---:|---|---|
+| +3 | u8 | field 0 |
+| +1 | u8 | field 1 |
+| +6 | s8 | field 2 |
+| +4 | u8 | field 3 |
+
+The exact call order is `addEventText(byte[+3], byte[+1], signed(byte[+6]), byte[+4])`. Scene::EventText::add at ARMv7 0x85004 copies these four 32-bit arguments, in the same order, into one 16-byte `Scene::EventData` record.
+
+### Confirmed downstream consumers
+
+- `Scene::EventText::change(const EventData&)` at 0x8467C copies EventData field 0 to EventText +0x30 and field 1 to +0x34.
+- Field 1 is passed to `Scene::EventText::getMessage(int)` at 0x828F4. That method calls `Event::Map::getMessageId(mapX, mapY, field1)`, then resolves the resulting message text.
+- Field 2 is passed to `Event::Map::getNameId(mapX, mapY, field2)` during the name-selection path. `Scene::EventText::getName(int,int)` also uses this field to resolve a name for the current map position.
+- All four raw fields are copied to EventText +0x1D8..+0x1E4 for later dialogue processing.
+- The handler resets Script +0x110 to 0 and increments Script +0x10C (nested command index) by one after queuing the dialogue event.
+
+The binary confirms that field 1 is a message lookup key and field 2 participates in name lookup. It does not yet establish stable semantic names for fields 0 and 3, or all special cases in the name-selection path. These should remain positional fields in a portable implementation until further callers or script examples prove their roles.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
