@@ -132,14 +132,41 @@ Five tests cover the indexed-container parser; 13 more cover native-confirmed re
 
 | Selector | ReadResourceData call site | Resource name | ReadBuffPackData call site | Section argument | Mode |
 |---:|---:|---|---:|---:|---:|
-| 0 | 0x6BF7C | `map.dat` | 0x6BF9C | argument-record +4 | 0 |
-| 1 | 0x6BFD8 | `freemap.dat` | 0x6BFF8 | argument-record +4 | 0 |
+| 0 | 0x6BF7C | `map.dat` | 0x6BF9C | `MapData +0x04` (0-based) | 0 |
+| 1 | 0x6BFD8 | `freemap.dat` | 0x6BFF8 | `MapData +0x04` (0-based) | 0 |
 | 2 | 0x6C044 | `map.dat` | 0x6C060 | 10 | 0 |
 | 3 | 0x6C09C | `MapInfo` | 0x6C0B8 | 11 | 0 |
 | 4 | 0x6C0F4 | `map.dat` | 0x6C110 | 12 | 0 |
-| 5 | shared with selector 1 at 0x6BFD8 | `freemap.dat` | shared with selector 1 at 0x6BFF8 | argument-record +4 | 0 |
+| 5 | shared with selector 1 at 0x6BFD8 | `freemap.dat` | shared with selector 1 at 0x6BFF8 | `MapData +0x04` (0-based) | 0 |
 
-Selectors 1 and 5 branch to the same resource-loading block; they are not separate resource names. All five branches call `ReadBuffPackData` with mode 0. For selectors 0 and 1/5 the section index is read from the caller's argument record at +4; selectors 2, 3, and 4 use fixed section indices 10, 11, and 12 respectively.
+Selectors 1 and 5 branch to the same resource-loading block; they are not separate resource names. All five branches call `ReadBuffPackData` with mode 0. The selector-0 and selector-1/5 paths pass `MapData +0x04` as a **zero-based** section index; selectors 2, 3, and 4 use fixed zero-based indices 10, 11, and 12 respectively.
+
+### Section-index base and runtime caller
+
+`FileManager::ReadBuffPackData` at 0x77D80 reads the file version with `GetBuffTo2Byte(file, 0)`. With the supplied files' version value 1, section index `i` selects its start and exclusive-end table words at byte offsets `4 + 4*i` and `8 + 4*i`. Thus index 0 reads the two header words at file offsets 0x04 and 0x08; it is the first section, not an invalid section 0.
+
+For the supplied `map.dat`, the eight header bytes are `00 01 00 0D 00 00 00 3C`, and the first end-offset word at 0x08 is `00 00 16 99`. Therefore zero-based index 0 resolves to file range `[0x3C, 0x1699)`.
+
+The only direct ARMv7 call to `MapData::readPackData(int) const` is at 0x6C390 inside `MapData::LoadMapData(bool)`. At that call site, the argument is loaded from `MapData +0x00`. `MapData::Initialize()` at 0x6B7CC clears that field to zero. The caller `Scene::Game::LoadMapData(bool)` copies `Game +0xA7E0` into `MapData +0x04`, not into `MapData +0x00`; no write to `MapData +0x00` occurs between initialization and the readPackData call. Consequently, this in-image caller always chooses selector 0 (`map.dat`); the other resource-switch branches are present in the function but are not selected by this call path in the inspected ARMv7 binary.
+
+`Scene::Game::startStoryGame()` at 0x3A420 clears `Game +0xA7E0` to zero for a fresh story. If the current Story save-slot flag at `SaveData::Story +0x360` is set, it calls `Scene::Game::loadSaveData()`, which copies `SaveData::Story +0x364` into `Game +0xA7E0`. It then calls `GameStart(false)`; `GameStart` calls `LoadMapData(true)` unconditionally. The fresh-story path therefore selects `map.dat` index 0, i.e. the first section. For a resumed story, the selected index is the value restored from the active save slot.
+
+A separate save-data detail remains unresolved: `createSaveData()` writes `Game +0xA7E0 + 1` into the saved StorySlot field at +4, while `loadSaveData()` copies that field straight back to `Game +0xA7E0` without an observed decrement. Preserve this as a raw dataflow fact for now; do not normalize it or label it an off-by-one until the save/progression semantics are traced.
+
+### Fresh-story first-section cursor result
+
+The fresh-story path selects index 0, which is the first section in the human-readable archive inventory. Its raw mode byte at section offset 0x920 is zero, so the common BE16 table begins there. Re-reading the actual slice gives:
+
+| Read | Section offset | Raw bytes | Signed BE16 | Next cursor |
+|---:|---:|---|---:|---:|
+| 1 | 0x920 | `00 0C` | 12 | 0x92E |
+| 2 | 0x92E | `06 83` | 1667 | 0xFB3 |
+| 3 | 0xFB3 | `81 42` | -32446 | -0x6F09 |
+| 4 | -0x6F09 | — | — | outside section bounds |
+
+This confirms that the current cursor formula leaves the selected first section before the fourth read in the **fresh-story** path. The native accessor is not bounds-checked in the same way as the Python inspector, so this is a confirmed address/data mismatch in the reconstructed walk, not yet proof of the original runtime's visible failure or crash. The next task is to inspect the exact cursor arithmetic/control flow for this selected path rather than treating every unselected archive section as equally relevant.
+
+The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
 
 The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
 
