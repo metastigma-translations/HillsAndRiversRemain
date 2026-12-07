@@ -572,6 +572,42 @@ After selected detach/link updates, the handler calls Scene::Game::mapReWrite(in
 
 It passes matrix coordinates read from BASE_DATA +0x7C/+0x80 and a boolean selecting the rewrite path. This updates the special map presentation/layout path; it is not part of the core BASE_DATA neighbor-link storage.
 
+
+## Command argument layout — opcode 13 (forbiddenScript)
+
+Opcode 13 dispatches to Script::forbiddenScript(std::string const&) at ARMv7 address 0x6E4B0.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Zero clears the bit; any nonzero value sets it |
+| +2 | s8 | BASE_DATA index |
+
+The handler resolves BASE_DATA[byte[+2]], reads its 32-bit field at +0x2C, then:
+- if signed byte +1 is zero, clears bit 0x02 with BIC;
+- if signed byte +1 is nonzero, sets bit 0x02 with ORR.
+
+The result is stored back at BASE_DATA +0x2C. No other fields are changed by this handler. The bit's name suggests a forbidden-state flag, but its downstream consumers have not yet been identified; the portable data model should preserve it as a numeric bitfield until those readers are traced. This command does not directly edit neighbor links or passability rules.
+
+## Command argument layout — opcode 14 (winInfoScript)
+
+Opcode 14 dispatches to Script::winInfoScript(std::string const&) at ARMv7 address 0x6F0F0.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | u8 | Win-info / win-requirement message selector |
+
+The handler:
+1. Reads unsigned byte +1 and stores it in Game +0xA7F4.
+2. Reads the current mode/scenario coordinates from Game +0xA7E4 and Game +0xA7E0.
+3. Calls Scene::WarInfo::setWinRequirementsNo(modeX, modeY, selector) on the WarInfo object at Game +0x1464.
+
+WarInfo::setWinRequirementsNo at ARMv7 0x8CC80:
+- calls Event::Map::getMessageId(modeX, modeY, selector);
+- passes the resolved message ID and the same coordinates to WarInfo::getText;
+- creates/replaces the text texture at WarInfo +0x124 via ipl::Texture::createText.
+
+Thus opcode 14 selects the text displayed in the WarInfo win-requirements area; the actual text is resolved through the event-map message table, not embedded in the command. The command handler stores the selector globally at Game +0xA7F4 and rebuilds the corresponding UI text.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -695,4 +731,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 13 (forbiddenScript), then opcode 14 (winInfoScript). Opcode 12 now documents the two-sided neighbor update, passability field, GetChain validation, and conditional ArmyCarry side effects. Preserve ArmyCarry arguments +3/+7 as numeric until their higher-level content is traced. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 18 (effectScript), then opcodes 20–27. Opcodes 13 and 14 now have their direct state/UI effects documented; the meaning and consumers of BASE_DATA +0x2C bit 0x02 remain open. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
