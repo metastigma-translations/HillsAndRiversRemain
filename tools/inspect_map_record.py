@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Inspect native-confirmed fields in one indexed map DAT record.
 
-The optional native scan is reported as a conditional branch result: the
-original LoadMapData routine only enters it when a MapData instance flag is set.
+The optional index scan is reported as a conditional branch result. The
+subsequent 100-record BASE_DATA initialization is parsed separately.
 """
 from __future__ import annotations
 
@@ -25,6 +25,12 @@ NATIVE_SCAN_ROWS = 33
 NATIVE_ROW_STRIDE = 42
 NATIVE_SLOT_DELTAS = (0, 14)
 
+BASE_DATA_START = 31
+BASE_DATA_RECORD_COUNT = 100
+BASE_DATA_RECORD_SIZE = 14
+BASE_DATA_END = BASE_DATA_START + BASE_DATA_RECORD_COUNT * BASE_DATA_RECORD_SIZE
+BASE_DATA_MEMORY_STRIDE = 0xB4
+
 
 @dataclass(frozen=True)
 class NativeScanSlot:
@@ -37,6 +43,35 @@ class NativeScanSlot:
     marker_signed: int
     passes_primary_filter: bool
     added_to_nonzero_index_list: bool
+
+
+@dataclass(frozen=True)
+class NativeBaseRecord:
+    index: int
+    section_offset: int
+    state_counter_index: int
+    state_data_index: int
+    input_02_u8: int
+    input_03_s8: int
+    input_04_s8: int
+    input_05_s8: int
+    input_06_s8: int
+    input_07_u8: int
+    field_44_bits_6_7: int
+    field_48_bits_4_5: int
+    field_4c_bits_2_3: int
+    field_50_bits_0_1: int
+    input_08_s8: int
+    input_09_u8: int
+    input_0a_s8: int
+    input_0b_u8: int
+    input_0c_s8: int
+    input_0d_u8: int
+    matrix_x: int
+    matrix_y: int
+    derived_coord_x: int
+    derived_coord_y: int
+    raw_hex: str
 
 
 @dataclass(frozen=True)
@@ -58,6 +93,12 @@ class NativeMapRecordFields:
     native_scan_slots: tuple[NativeScanSlot, ...]
     primary_scan_indices: tuple[int, ...]
     nonzero_scan_indices: tuple[int, ...]
+    base_data_area_complete: bool
+    base_data_start: int
+    base_data_end: int
+    base_data_record_size: int
+    base_data_memory_stride: int
+    base_data_records: tuple[NativeBaseRecord, ...]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +119,16 @@ class NativeMapRecordFields:
             "native_scan_slots": [asdict(x) for x in self.native_scan_slots],
             "primary_scan_indices": list(self.primary_scan_indices),
             "nonzero_scan_indices": list(self.nonzero_scan_indices),
+            "base_data_area_complete": self.base_data_area_complete,
+            "base_data_start": self.base_data_start,
+            "base_data_end": self.base_data_end,
+            "base_data_record_size": self.base_data_record_size,
+            "base_data_memory_stride": self.base_data_memory_stride,
+            "base_data_records": [asdict(x) for x in self.base_data_records],
+            "state_data_linked_base_records": [
+                asdict(x) for x in self.base_data_records
+                if x.state_data_index != -1
+            ],
         }
 
 
@@ -122,6 +173,51 @@ def _inspect_conditional_native_scan(payload: bytes) -> tuple[NativeScanSlot, ..
     return tuple(entries)
 
 
+def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
+    """Parse the 100 sequential 14-byte records used to initialize BASE_DATA."""
+    if len(payload) < BASE_DATA_END:
+        return ()
+
+    records = []
+    for index in range(BASE_DATA_RECORD_COUNT):
+        offset = BASE_DATA_START + index * BASE_DATA_RECORD_SIZE
+        raw = payload[offset:offset + BASE_DATA_RECORD_SIZE]
+        values = list(raw)
+
+        matrix_x = index % 10
+        matrix_y = index // 10
+        records.append(
+            NativeBaseRecord(
+                index=index,
+                section_offset=offset,
+                state_counter_index=_signed_byte(values[0]),
+                state_data_index=_signed_byte(values[1]),
+                input_02_u8=values[2],
+                input_03_s8=_signed_byte(values[3]),
+                input_04_s8=_signed_byte(values[4]),
+                input_05_s8=_signed_byte(values[5]),
+                input_06_s8=_signed_byte(values[6]),
+                input_07_u8=values[7],
+                field_44_bits_6_7=(values[7] >> 6) & 0x03,
+                field_48_bits_4_5=(values[7] >> 4) & 0x03,
+                field_4c_bits_2_3=(values[7] >> 2) & 0x03,
+                field_50_bits_0_1=values[7] & 0x03,
+                input_08_s8=_signed_byte(values[8]),
+                input_09_u8=values[9],
+                input_0a_s8=_signed_byte(values[10]),
+                input_0b_u8=values[11],
+                input_0c_s8=_signed_byte(values[12]),
+                input_0d_u8=values[13],
+                matrix_x=matrix_x,
+                matrix_y=matrix_y,
+                derived_coord_x=160 * matrix_x + 240,
+                derived_coord_y=144 * matrix_y + 160,
+                raw_hex=raw.hex(),
+            )
+        )
+    return tuple(records)
+
+
 def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordFields:
     """Report fields read by MapData::LoadMapData for a 1-based section number."""
     pack = parse_map_pack(data)
@@ -146,6 +242,7 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     nonzero_indices = tuple(
         slot.native_index for slot in scan_slots if slot.added_to_nonzero_index_list
     )
+    base_records = _inspect_base_data(payload)
 
     return NativeMapRecordFields(
         section_number=section_number,
@@ -165,6 +262,12 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
         native_scan_slots=scan_slots,
         primary_scan_indices=primary_indices,
         nonzero_scan_indices=nonzero_indices,
+        base_data_area_complete=(len(payload) >= BASE_DATA_END),
+        base_data_start=BASE_DATA_START,
+        base_data_end=BASE_DATA_END,
+        base_data_record_size=BASE_DATA_RECORD_SIZE,
+        base_data_memory_stride=BASE_DATA_MEMORY_STRIDE,
+        base_data_records=base_records,
     )
 
 
@@ -212,8 +315,25 @@ def main(argv: list[str] | None = None) -> int:
             print("Note: candidate lists apply only if MapData +0x10 enables this branch.")
         else:
             print("Conditional native scan: incomplete section payload")
+        if report.base_data_area_complete:
+            linked = [
+                record for record in report.base_data_records
+                if record.state_data_index != -1
+            ]
+            print("BASE_DATA records: 100 × 14 bytes from section offset 31")
+            print(f"Records linked to STATE_DATA: {len(linked)}")
+            print(
+                "STATE_DATA index / counter index: "
+                + ", ".join(
+                    f"{record.index}:{record.state_data_index}/{record.state_counter_index}"
+                    for record in linked
+                )
+            )
+            print("Matrix index mapping: x=index%10, y=index//10")
+        else:
+            print("BASE_DATA area: incomplete (requires 1,431 bytes from section start)")
         print(f"First 64 bytes: {report.first_64_bytes_hex}")
-        print("Note: meanings of selected indices and bytes remain unresolved.")
+        print("Note: BASE_DATA field meanings beyond confirmed consumers remain unresolved.")
     return 0
 
 
