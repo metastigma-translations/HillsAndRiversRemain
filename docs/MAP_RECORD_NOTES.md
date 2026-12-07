@@ -320,7 +320,7 @@ Run:
     python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-The map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, numeric neighbor slots, passability bits, three reward-code/threshold pairs, hit-test geometry, and the post-grid marker/mode-byte offsets.
+The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, numeric neighbor slots, passability bits, three reward-code/threshold pairs, hit-test geometry, and post-grid marker/mode-byte offsets.
 
 ## Next bounded task
 
