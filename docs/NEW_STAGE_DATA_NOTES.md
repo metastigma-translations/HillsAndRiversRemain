@@ -98,6 +98,8 @@ The distinction is supported by the native callers:
 
 Thus `SaveData::Stage` records whether a map is available, while `SaveData::NewStage` records whether its “new” notification is still pending. The exact human-readable name/content assigned to every numeric index is not derived here; the UI maps those indices through `sortedFreeMapNo`.
 
+The campaign progression and IAP purchase-marker systems are documented separately in [FREE_MAP_UNLOCK_NOTES.md](FREE_MAP_UNLOCK_NOTES.md). In particular, do not treat `FreeMapPurchase` flags as `Stage` or `NewStage` values.
+
 ## Mapping the 40 flags to Free Map entries
 
 The 40 flag indices are **actual Free Map IDs** (0–39), not the visual list positions. The visual Free Map list uses a separate permutation stored in the native global array `FreeMaps`.
