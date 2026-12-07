@@ -1,6 +1,6 @@
 # Indexed DAT container — initial recovered structure
 
-Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. Native gameplay consumers prove base type, owner state, hit-test geometry, four numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. The 15×15 tail extents and its mode-0 control word are also identified; the following variable records and skipped spans remain unresolved.
+Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. Native gameplay consumers prove base type, owner state, hit-test geometry, four numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. The 15×15 tail extents and mode-0 control word are also identified. The corrected native cursor trace reads 256 BE16 values total (initial control word included); selected later sections complete the walk but have event count 0. Their trailing bytes remain unresolved.
 
 ## Native binary evidence
 
@@ -100,4 +100,4 @@ Five tests cover the indexed-container parser; 13 more cover native-confirmed re
 
 ## Next bounded task
 
-The mode-0 cursor walk and EventDataInit's type dispatch are documented in MAP_EVENT_NOTES.md. The nested event record parser is now documented and tested on six real sections. Nested markers are confirmed Script::ScriptFunc opcodes 0..42. Next decode argument bytes for selected command handlers; separately resolve the first-section cursor variant that leaves bounds.
+The mode-0 cursor walk and EventDataInit's type dispatch are documented in MAP_EVENT_NOTES.md. The corrected 32×8 cursor sequence reaches zero event-count bytes in sections 11 and 12 of map.dat, trial_map.dat, and tgs2009_map.dat; the previously reported nonzero event lists and six real nested-record parses were based on an extra cursor read and are withdrawn. The nested event wire layout remains confirmed from the native nonzero-event branch and synthetic bounds tests only. Resolve the first-section mode-0 variant that leaves bounds and inspect the trailing bytes after the zero event-count positions.
