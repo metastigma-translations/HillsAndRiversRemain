@@ -9,6 +9,8 @@ using hills_and_rivers::progression::kFormerIapPairs;
 using hills_and_rivers::progression::kPrerequisiteForFirstFormerIapPair;
 using hills_and_rivers::progression::kVisualOrderToMapId;
 using hills_and_rivers::progression::reconcileFreeMapAvailability;
+using hills_and_rivers::progression::resolveFreeMapSelection;
+using hills_and_rivers::progression::FreeMapSelectionAction;
 
 namespace {
 
