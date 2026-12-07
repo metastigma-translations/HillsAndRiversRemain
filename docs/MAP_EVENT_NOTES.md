@@ -656,6 +656,31 @@ When byte +10 is zero, it returns 0. This is a script-control state, not yet pro
 
 The selectors and mode branches above are taken directly from the comparisons and calls in effectScript. Selector names for values 18..23 and the precise meaning of the wait flag are intentionally left unresolved.
 
+### State 18 consumer — effect completion, not a timed wait
+
+Script::EventCtrl() at ARMv7 0x73BF8 calls Script::EffectFunc() at 0x733A8 on its update path. EffectFunc checks Script +0x110:
+
+- When the value is not 18, it returns without processing this effect wait.
+- When the value is 18 and Script +0x75C is 0, it calls Script::updateBasePointEffect().
+- When the value is 18 and Script +0x75C is 1, it calls Script::updateBaseCursorEffect().
+- Other values of Script +0x75C do not take either update branch in this function.
+
+updateBasePointEffect() at ARMv7 0x7080C:
+1. Calls yas::Animation::update() on the Script-owned animation at +0x7C0.
+2. Calls yas::Animation::isPlayEnd().
+3. When playback has ended, stores -1 in Script +0x110, releasing the effect wait.
+
+updateBaseCursorEffect() at ARMv7 0x73348:
+1. Reads Game +0xA690 and checks its modulo-10 phase.
+2. Increments Script +0x760 on each call.
+3. When Script +0x760 becomes greater than 60, copies Script +0x76C to +0x770 and stores -1 in Script +0x110.
+
+The generic selector 18..23 branch initializes Script +0x760 to zero and +0x75C to one before setting the selector subtype at +0x768. The YAS animation branch uses the +0x75C == 0 path.
+
+Therefore +0x110 == 18 is a completion gate: the nested command index has already advanced, but Script::ScriptFunc() remains gated until the animation or cursor-effect update path clears the state. The value 60 is a count in calls to updateBaseCursorEffect; I am not equating that count with rendered frames or milliseconds without proving the exact scheduling cadence.
+
+This is separate from opcode 28: Script::wait() only decrements Script +0x114 when +0x110 equals 28.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -779,4 +804,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 20 (fadeScript), then opcodes 21–27. Opcode 18 now has its recognized selectors, coordinate modes, YAS animation path, and Script state-18 write documented; the six generic effect variants and state-18 consumer remain unresolved. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 20 (fadeScript), then opcodes 21–27. Opcode 18 now has its recognized selectors, coordinate modes, YAS animation path, and Script state-18 write documented; the six generic effect names remain unresolved; state 18 is confirmed as an animation/cursor-effect completion gate. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
