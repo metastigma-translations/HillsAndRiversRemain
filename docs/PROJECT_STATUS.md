@@ -10,7 +10,7 @@ Last updated: 2026-12-07
 
 **Portable runtime: not started.**
 
-The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. No game code has been ported and no desktop or Android build exists yet.
+The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. A bounds-checked mode-0 map-event cursor tracer is also in place. No game code has been ported and no desktop or Android build exists yet.
 
 ## Stage breakdown
 
@@ -48,13 +48,13 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 
 ## Next bounded task
 
-Trace the mode-0 parser after offset 0x920, including the 12-entry/6-entry variable record sequence, then locate consumers of the two skipped spans.
+Resolve why the first map section has mode selector 0 but invalidates the cursor walk, then trace nested event records in Script::LoadMapEvent / EventDataInit from a valid later section.
 
 ## Session handoff checklist
 
 At the beginning of a resumed session:
 
-1. Read this file, SOURCE_MATERIALS.md, PORTABILITY_AUDIT.md, YAS_FORMAT_NOTES.md, DAT_FORMAT_NOTES.md, MAP_RECORD_NOTES.md, and ROADMAP.md.
+1. Read this file, SOURCE_MATERIALS.md, PORTABILITY_AUDIT.md, YAS_FORMAT_NOTES.md, DAT_FORMAT_NOTES.md, MAP_RECORD_NOTES.md, MAP_EVENT_NOTES.md, and ROADMAP.md.
 2. Check the current repository branch, latest commit, open issues/PRs, and CI status.
 3. State overall port status and each stage status.
 4. Continue only from the next bounded checkpoint; do not repeat completed inventory work unless new evidence contradicts it.
