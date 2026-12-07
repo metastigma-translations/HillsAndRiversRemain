@@ -22,6 +22,7 @@ Tools and format notes:
 - [Indexed DAT inspector](tools/inspect_map_pack.py), [native map-record inspector](tools/inspect_map_record.py), [DAT format notes](docs/DAT_FORMAT_NOTES.md), and [first-record and BASE_DATA findings](docs/MAP_RECORD_NOTES.md), [map-event and nested-record analysis](docs/MAP_EVENT_NOTES.md), [event cursor tracer](tools/inspect_map_event_directory.py), and [nested event parser](tools/inspect_map_events.py)
 - [ShakeFunc waveform reference model](tools/shake_waveform_model.py) and the ARM trace in [map-event notes](docs/MAP_EVENT_NOTES.md)
 - [SaveData::NewStage preference format and Free Map notification lifecycle](docs/NEW_STAGE_DATA_NOTES.md)
+- [Free Map campaign unlock progression and IAP purchase state](docs/FREE_MAP_UNLOCK_NOTES.md)
 - Scenario-30 `mapFill` override pairs and numeric source/destination rectangles are documented in [map-event notes](docs/MAP_EVENT_NOTES.md).
 
 See:
