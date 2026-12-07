@@ -288,7 +288,31 @@ Scene::Game::getNeutralBaseCount() confirms the neutral interpretation independe
 5. The selected signed reward code is read from BASE_DATA +0x64 + 4*option.
 6. ItemDrop uses the separate 32-bit field BASE_DATA +0x1C to select a STATE_DATA record. It searches that state's five-integer inventory at STATE_DATA +0x28 for the first -1 empty slot and writes the selected reward code there. If all five slots are occupied, no inventory slot is available.
 
-The origin and initialization of BASE_DATA +0x1C are not established by the 14-byte BASE_DATA input mapping. Do not assume it always equals BASE_DATA +0x04 owner_state_index. This matters because the item-drop recipient and the ordinary base owner are separate fields in the current evidence.
+### Runtime meaning of BASE_DATA +0x1C — active attacking state
+
+The earlier interpretation of this field as an unexplained item-recipient index is superseded by the full native dataflow. **BASE_DATA +0x1C is a transient signed state-owner index for the side currently attacking/assaulting this base**. It is not the base's persistent owner (+0x04) and is not an independent inventory-owner setting. ItemDrop() reuses this attack-state index as the reward recipient when the attack captures the base.
+
+Evidence and lifecycle:
+
+| Operation | ARMv7 | ARMv6 | Confirmed effect |
+|---|---:|---:|---|
+| BASE_DATA::BASE_DATA() | 0x6B658, store at 0x6B6BC | 0x6CE10, store at 0x6CE70 | Initializes +0x1C to -1 |
+| MapData::LoadMapData() | store at 0x6CBEC | store at 0x6E3B0 | Initializes each loaded base's +0x1C to -1; it is not populated by the 14-byte source record |
+| Scene::Game::SetBattle(BASE_DATA&, int) | 0x2B240, store at 0x2B338 | 0x2C168, store at 0x2C260 | Reads the selected ARMY_DATA record's first word (its state/owner index) and writes it to base +0x1C |
+| Scene::Game::ArmyArrival(int) | 0x2C934, read at 0x2C978 | counterpart in ARMv6 | Checks an existing attacking-state index when another army arrives at the base; the existing value participates in the same-side/allied-battle decision |
+| Scene::Game::GetBaseSolPow(int,int) const | 0x18ED4 | 0x19B04 | Reads +0x1C as the attacking state, adds that state's army strength and union contributions, and applies that strength opposite the base owner's strength in the requested-state power calculation |
+| Scene::Game::DamageCalculate(int) | 0x2DEFC | 0x2EEA8 | Uses the stored attacking state during combat resolution; on capture it calls ItemDrop, passes this state to EventCheck, clears +0x1C, then passes the same state to SetBaseUser(baseIndex, state) to transfer ownership |
+| Scene::Game::BetrayFunc(int,int) | 0x2B4C8 | corresponding path | Clears +0x1C to -1 in its betrayal/attack-cleanup branch |
+| Script::setBaseUserScript (opcode 11) | clear at 0x6F280 | corresponding path | Clears +0x1C to -1 while changing a base's ownership |
+
+The capture sequence in ARMv7 is especially decisive: after ItemDrop(baseIndex), DamageCalculate reads base +0x1C, supplies it to EventCheck, clears the field to -1, then calls SetBaseUser(baseIndex, savedStateIndex). Thus the same state that was recorded by SetBattle is the attacking side that receives the captured base. ARMv6 contains the same SetBattle store, map-load reset, BASE_DATA constructor initialization, and capture/clear/ownership-transfer sequence.
+
+Consequences for the data model:
+- -1 means no active attacking side is attached to the base.
+- 0..3 identify the attacking STATE_DATA/faction slot for the current assault.
+- The field is runtime battle state, not a byte stored in the 14-byte map record.
+- ItemDrop() uses it as the STATE_DATA inventory index because the reward is awarded to the attacking side after a successful capture.
+- Do not alias it to BASE_DATA +0x04: the base owner and the active attacker are deliberately separate during a battle.
 
 The reward-code value is preserved as an opaque signed integer. `GetItemIndex(int,int)` compares a stored inventory value modulo 10 with its query argument, while `getItemCount(int)` compares the complete stored value. This proves that the stored value can contain more than the low-digit lookup key; it is not safe to reduce the input code to a plain item ID.
 
