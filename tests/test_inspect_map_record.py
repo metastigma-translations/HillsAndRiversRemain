@@ -34,15 +34,14 @@ class InspectMapRecordTests(unittest.TestCase):
         self.assertEqual(result.byte_30, 0x60)
         self.assertEqual(result.bytes_31_to_0x588_length, 1417 - 31)
         self.assertEqual(len(result.native_scan_slots), 66)
+        self.assertEqual(len(result.base_data_records), 100)
 
     def test_conditional_scan_uses_33_rows_and_two_slots_per_row(self):
         payload = bytearray(0x589)
         payload[0] = ord("1")
-        # Row 2, first slot: index 3*2+0 = 6.
         offset = 31 + 2 * 42
         payload[offset] = 0x00
         payload[offset + 1] = 0xFF
-        # Row 2, second slot: index 3*2+1 = 7; nonzero flag enters second list.
         offset += 14
         payload[offset] = 0x02
         payload[offset + 1] = 0xFF
@@ -54,25 +53,56 @@ class InspectMapRecordTests(unittest.TestCase):
         self.assertEqual(len(result.primary_scan_indices), 2)
         self.assertEqual(len(result.nonzero_scan_indices), 1)
         self.assertTrue(result.native_scan_is_conditional)
+        self.assertFalse(result.base_data_area_complete)
+        self.assertEqual(result.base_data_records, ())
 
     def test_conditional_scan_rejects_reserved_values_and_missing_marker(self):
         payload = bytearray(0x589)
         payload[0] = ord("1")
-        # Candidate value 3 is reserved by the native predicate.
         p = 31
         payload[p] = 3
         payload[p + 1] = 0xFF
-        # Candidate 9 has a non-sentinel marker.
         p = 31 + 14
         payload[p] = 9
         payload[p + 1] = 0xFE
-        # Candidate 0xFF is rejected even with the sentinel.
         p = 31 + 42
         payload[p] = 0xFF
         payload[p + 1] = 0xFF
         result = inspect_map_record(make_pack([bytes(payload)]))
         self.assertEqual(result.primary_scan_indices, ())
         self.assertEqual(result.nonzero_scan_indices, ())
+
+    def test_parses_100_base_records_and_10_by_10_index_coordinates(self):
+        payload = bytearray(31 + 100 * 14)
+        payload[0] = ord("1")
+        # Record 23: byte 0 is counter slot, byte 1 is STATE_DATA index.
+        offset = 31 + 23 * 14
+        payload[offset:offset + 14] = bytes([
+            2, 3, 0x55, 0x80, 0x7F, 5, 6, 0b10_01_11_00,
+            0xFE, 0xAA, 0xFD, 0xBB, 0xFC, 0xCC
+        ])
+        result = inspect_map_record(make_pack([bytes(payload)]))
+        record = result.base_data_records[23]
+        self.assertEqual((record.state_counter_index, record.state_data_index), (2, 3))
+        self.assertEqual(record.input_02_u8, 0x55)
+        self.assertEqual(record.input_03_s8, -128)
+        self.assertEqual(record.input_04_s8, 127)
+        self.assertEqual(
+            (record.field_44_bits_6_7, record.field_48_bits_4_5,
+             record.field_4c_bits_2_3, record.field_50_bits_0_1),
+            (2, 1, 3, 0)
+        )
+        self.assertEqual((record.matrix_x, record.matrix_y), (3, 2))
+        self.assertEqual((record.derived_coord_x, record.derived_coord_y), (720, 448))
+        self.assertTrue(result.base_data_area_complete)
+
+    def test_base_record_state_index_minus_one_is_preserved(self):
+        payload = bytearray(31 + 100 * 14)
+        payload[0] = ord("1")
+        offset = 31 + 99 * 14
+        payload[offset:offset + 2] = b"\x00\xff"
+        result = inspect_map_record(make_pack([bytes(payload)]))
+        self.assertEqual(result.base_data_records[99].state_data_index, -1)
 
     def test_reports_failed_native_tag_check_without_rejecting_binary(self):
         payload = bytearray(80)
@@ -81,6 +111,7 @@ class InspectMapRecordTests(unittest.TestCase):
         self.assertFalse(result.tag_is_ascii_one)
         self.assertFalse(result.native_scan_area_complete)
         self.assertEqual(result.native_scan_slots, ())
+        self.assertFalse(result.base_data_area_complete)
 
     def test_selects_second_section_using_one_based_number(self):
         result = inspect_map_record(make_pack([b"1" + bytes(40), b"2" + bytes(60)]), 2)
