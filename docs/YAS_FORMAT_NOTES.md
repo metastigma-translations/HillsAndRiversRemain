@@ -112,3 +112,4 @@ The unit tests use synthetic YAS data and include negative cases for bad boundar
 ## Next bounded task
 
 Decode the remaining 28 bytes of a texture record using the native draw path and the corresponding asset dimensions. Keep that task separate from DAT-map format recovery. Do not assign coordinate/UV/size meanings until code reads and multiple resource examples agree.
+
