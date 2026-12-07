@@ -15,10 +15,10 @@ from typing import Any
 
 try:
     from .inspect_map_pack import MapPackFormatError, parse_map_pack
-    from .inspect_map_event_directory import trace_mode0_event_directory
+    from .inspect_map_event_directory import trace_map_event_directory
 except ImportError:  # Running as python tools/inspect_map_events.py ...
     from inspect_map_pack import MapPackFormatError, parse_map_pack
-    from inspect_map_event_directory import trace_mode0_event_directory
+    from inspect_map_event_directory import trace_map_event_directory
 
 
 EVENT_FIXED_SIZE = 30
@@ -208,7 +208,7 @@ def inspect_map_events(data: bytes, section_number: int) -> tuple[dict[str, Any]
 
     section_info = pack.sections[section_number - 1]
     section = data[section_info.start:section_info.end]
-    cursor_report = trace_mode0_event_directory(data, section_number)
+    cursor_report = trace_map_event_directory(data, section_number)
     event_payload = parse_map_event_payload(section, cursor_report.event_offset)
     cursor_meta = {
         "section_number": section_number,
