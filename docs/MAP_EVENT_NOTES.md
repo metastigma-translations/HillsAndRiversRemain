@@ -1000,6 +1000,50 @@ The handler:
 The handler does not read other command-string bytes. The consumer is Script::wait() at ARMv7 0x6D85C: when Script +0x110 equals 28, it subtracts one from Script +0x114 on each call. When the decremented value becomes <=0, it stores -1 in Script +0x110, clearing the wait state. Script::EventCtrl() at 0x73BF8 calls Script::ScriptFunc() once, and Scene::Game::GameScene() at 0x387C8 invokes EventCtrl() in its update path. Therefore the stored value is a countdown in EventCtrl/Script wait-update passes. I am not equating that count with rendered frames or milliseconds without separately proving the GameScene scheduling cadence.
 
 
+
+## Command argument layout — opcode 30 (bgmFadeScript)
+
+Opcode 30 dispatches to Script::bgmFadeScript(std::string const&) at ARMv7 address 0x6E428.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Gate: the handler acts only when this byte is exactly 1 |
+| +2 | — | Not read by this handler |
+| +3 | s8 | BGM index passed to Manager::playBgm(int) |
+
+The handler:
+1. Reads command byte +1 as signed.
+2. Masks it to an unsigned byte and compares it with 1. Any value other than exactly 1 returns 0 immediately.
+3. Passes signed byte +3 to Manager::playBgm().
+4. Returns 0.
+
+The following signed comparison against 9 is present after the exact-equals-1 test; it is redundant on the surviving path, since the value is already 1. No command duration, volume value, fade direction, or Script wait state is read or written. Byte +2 is unused in this function.
+
+### Manager::playBgm — actual audio transition
+
+Manager::playBgm(int) at ARMv7 0xE0434 is the shared implementation also called by opcode 31 (bgmPlayScript).
+
+The function:
+- returns without changing tracks if the requested index equals the current ID stored at Manager +0x3C;
+- returns for a negative index;
+- returns when the Manager +0x40 availability/guard byte is nonzero;
+- stops the currently playing BackGroundMusic object, if one exists;
+- stores the requested track ID at Manager +0x3C;
+- selects a resource name from a local 10-entry string table and constructs a new ipl::BackGroundMusic object;
+- sets its volume from CommonConfig::instance() and starts playback.
+
+The Manager's BGM resource table has 10 entries, indexed by the signed track ID. The native Manager code rejects negative IDs but has no explicit upper-bound branch before indexing this 10-entry table; valid command data therefore needs to use the table's 0..9 range.
+
+The playback call is BackGroundMusic::play(true). In BackGroundMusic::Impl::play(bool) at ARMv7 0x8C98, that boolean is stored at Impl +0x54. SatisfyQueueBuffer() checks the same byte at 0x8BDC when the stream reaches its end, confirming that true enables repeat/loop handling. It is not a fade-duration parameter.
+
+The currently playing track is stopped through BackGroundMusic::stop() before the new object is installed. Manager::stopBgm() at 0xDFF8 similarly stops the active stream, if playing, and resets the current ID at Manager +0x3C to -1.
+
+### Why the symbol name is not a fade specification
+
+Despite the native method name bgmFadeScript, this handler does not calculate or pass a fade envelope. The traced path performs a gated call to Manager::playBgm(trackID); Manager stops the previous stream, sets the configured BGM volume on the new stream, and starts it in repeat mode. No gradual volume change is visible in this command or in the called Manager::playBgm path. Do not model byte +1 as a fade duration or byte +2 as a volume parameter.
+
+The command does not set Script +0x110, does not increment the nested command index itself, and returns 0 through the ordinary ScriptFunc command-dispatch path. It is not a Script wait state.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1098,8 +1142,8 @@ Run:
     python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The suite currently contains 39 tests; the newest CI rerun is in progress.
+The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow passes; the suite currently contains 39 tests.
 
 ## Next bounded task
 
-Continue the command audit at opcode 30 (bgmFadeScript), then opcodes 31–33. Opcode 27 now documents the two-byte map-rewrite key, the separate texture map and OverrideMapChip mechanisms, and the scenario-specific key gates. Opcode 28 (waitScript) is already documented; opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 31 (bgmPlayScript), then opcodes 32–33. Opcode 30 only gates Manager::playBgm by command byte +1 == 1 and passes the track ID at +3; despite its symbol name, the traced path does not implement a fade envelope. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
