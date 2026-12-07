@@ -86,7 +86,7 @@ def _s16be(data: bytes, offset: int) -> int:
 
 
 def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
-    """Trace the 32×8 signed-16-bit cursor adjustments for one 1-based section."""
+    """Trace 32 groups of eight reads, including the initial mode/control word."""
     pack = parse_map_pack(data)
     if section_number < 1 or section_number > len(pack.sections):
         raise MapEventDirectoryError(
@@ -109,19 +109,27 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
         )
 
     control_word = _s16be(payload, MODE_OFFSET)
-    initial_cursor = MODE_OFFSET + control_word
-    cursor = initial_cursor
+    cursor = MODE_OFFSET
+    initial_cursor: int | None = None
     fields: list[CursorField] = []
 
     for group in range(MODE0_GROUPS):
         for field_in_group in range(MODE0_FIELDS_PER_GROUP):
-            read_offset = cursor + MODE_WORD_SIZE
+            # The first read is the signed control word at 0x920 itself.
+            # Every subsequent read is relative to cursor + 2. The native
+            # 32x8 counter includes that first control-word read, so there
+            # are 255 later relative adjustments, not 256.
+            read_offset = (
+                MODE_OFFSET
+                if group == 0 and field_in_group == 0
+                else cursor + MODE_WORD_SIZE
+            )
             if read_offset < 0 or read_offset + MODE_WORD_SIZE > len(payload):
                 raise MapEventDirectoryError(
                     f"mode-0 cursor leaves section before field "
                     f"{group * MODE0_FIELDS_PER_GROUP + field_in_group}: "
-                    f"read at 0x{read_offset:x}, section size 0x{len(payload):x}, "
-                    f"cursor was {cursor}"
+                    f"read at {read_offset:#x}, section size 0x{len(payload):x}, "
+                    f"cursor was {cursor:#x}"
                 )
 
             delta = _s16be(payload, read_offset)
@@ -130,6 +138,10 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
                 CursorField(group, field_in_group, read_offset, delta, next_cursor)
             )
             cursor = next_cursor
+            if group == 0 and field_in_group == 0:
+                initial_cursor = cursor
+
+    assert initial_cursor is not None
 
     event_offset = cursor + MODE_WORD_SIZE
     if event_offset < 0 or event_offset >= len(payload):
