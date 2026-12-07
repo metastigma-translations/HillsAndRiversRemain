@@ -98,6 +98,82 @@ The distinction is supported by the native callers:
 
 Thus `SaveData::Stage` records whether a map is available, while `SaveData::NewStage` records whether its “new” notification is still pending. The exact human-readable name/content assigned to every numeric index is not derived here; the UI maps those indices through `sortedFreeMapNo`.
 
+## Mapping the 40 flags to Free Map entries
+
+The 40 flag indices are **actual Free Map IDs** (0–39), not the visual list positions. The visual Free Map list uses a separate permutation stored in the native global array `FreeMaps`.
+
+### Native mapping functions
+
+| Routine / data | ARMv7 | ARMv6 | Confirmed behavior |
+|---|---:|---:|---|
+| `sortedFreeMapNo(int)` | 0xE5AC0 | 0xE78FC | Bounds-checks a list position, then returns `FreeMaps[position]` |
+| `originalFreeMapNo(int)` | 0xE5A74 | 0xE78B0 | Finds an actual map ID in the same 40-entry array and returns its visual list position |
+| `FreeMaps[40]` | 0x101650 | 0x103650 | Static 40-element integer permutation |
+| `Scene::Free::getStageNo(int page, int slot) const` | 0x591A4 | 0x5A79C | Computes `page * 6 + slot`, rejects positions above 39, and calls `sortedFreeMapNo` |
+
+The `FreeMaps` array was read from the executable in both slices. Both copies are byte-identical; all 40 values are unique and cover the complete range 0–39.
+
+`getStageNo(page, slot)` therefore addresses a six-slot visual page and converts that visual position into the actual map ID used by the save arrays. Positions 0–35 fill pages 0–5; positions 36–39 occupy the first four slots of page 6.
+
+### Complete visual-order to actual-ID mapping
+
+The description column is a concise rendering of the corresponding entry in `English.lproj/MapInfo.strings`. `MapInfo` contains 40 keys, `00` through `39`; `Scene::MapDetail` builds the localization lookup from its stored actual map ID and requests the `MapInfo` table. These are scenario descriptions, not recovered official map titles.
+
+| List position | Page / slot | Actual map ID | Thumbnail file | MapInfo description |
+|---:|---:|---:|---|---|
+| 0 | 0 / 0 | 0 | `freemap_stage_001.png` | Alan faces his former comrade Dean |
+| 1 | 0 / 1 | 1 | `freemap_stage_002.png` | Alan confronts the Sandian army |
+| 2 | 0 / 2 | 2 | `freemap_stage_003.png` | Alan is ordered to invade peaceful Frost |
+| 3 | 0 / 3 | 3 | `freemap_stage_004.png` | The war in Frost; suspicion about General Claude |
+| 4 | 0 / 4 | 4 | `freemap_stage_005.png` | Viola allies with Sandia to protect her country |
+| 5 | 0 / 5 | 5 | `freemap_stage_006.png` | Dean appears when all hope seems lost |
+| 6 | 1 / 0 | 6 | `freemap_stage_007.png` | Alan learns the peaceful world Claude sought |
+| 7 | 1 / 1 | 7 | `freemap_stage_008.png` | Dean hides; an unknown army appears |
+| 8 | 1 / 2 | 8 | `freemap_stage_009.png` | The true enemies reveal themselves |
+| 9 | 1 / 3 | 9 | `freemap_stage_010.png` | Alan finds something worth fighting for against Zelgius |
+| 10 | 1 / 4 | 24 | `freemap_stage_025.png` | Capture every castle |
+| 11 | 1 / 5 | 28 | `freemap_stage_029.png` | Secure the stables for long-range attacks |
+| 12 | 2 / 0 | 14 | `freemap_stage_015.png` | Fortress bristling with cannons |
+| 13 | 2 / 1 | 34 | `freemap_stage_035.png` | Where the turmoil began |
+| 14 | 2 / 2 | 38 | `freemap_stage_039.png` | Strategic duel across the river |
+| 15 | 2 / 3 | 30 | `freemap_stage_031.png` | Viola's whereabouts during the first battle with Julius |
+| 16 | 2 / 4 | 35 | `freemap_stage_036.png` | Unconventional bridges |
+| 17 | 2 / 5 | 33 | `freemap_stage_034.png` | After Damon and Saki finish their first mission |
+| 18 | 3 / 0 | 26 | `freemap_stage_027.png` | Four nations with castles clash |
+| 19 | 3 / 1 | 32 | `freemap_stage_033.png` | Zelgius travels to the Netherworld to find a servant |
+| 20 | 3 / 2 | 11 | `freemap_stage_012.png` | Teleport between three isolated areas |
+| 21 | 3 / 3 | 29 | `freemap_stage_030.png` | Claude's battle in Sandia |
+| 22 | 3 / 4 | 10 | `freemap_stage_011.png` | Use bombs to blast enemies |
+| 23 | 3 / 5 | 31 | `freemap_stage_032.png` | Dean flees from the battle against Julius |
+| 24 | 4 / 0 | 21 | `freemap_stage_022.png` | Teleport between two isolated areas and special bases |
+| 25 | 4 / 1 | 36 | `freemap_stage_037.png` | Immediately after Saki and Damon meet |
+| 26 | 4 / 2 | 37 | `freemap_stage_038.png` | Speed-ups appear frequently |
+| 27 | 4 / 3 | 27 | `freemap_stage_028.png` | Periodic lava eruptions damage bases |
+| 28 | 4 / 4 | 25 | `freemap_stage_026.png` | Use terrain and timed reinforcements |
+| 29 | 4 / 5 | 12 | `freemap_stage_013.png` | Forest with labyrinthine paths |
+| 30 | 5 / 0 | 39 | `freemap_stage_040.png` | Ports, islands, and a periodically emerging cannon |
+| 31 | 5 / 1 | 22 | `freemap_stage_023.png` | Form an alliance against enemy hordes |
+| 32 | 5 / 2 | 23 | `freemap_stage_024.png` | Bridges appear and disappear periodically |
+| 33 | 5 / 3 | 19 | `freemap_stage_020.png` | Hordes of soldiers attack |
+| 34 | 5 / 4 | 16 | `freemap_stage_017.png` | Map filled with booby traps |
+| 35 | 5 / 5 | 20 | `freemap_stage_021.png` | Multiple bridges change position every few turns |
+| 36 | 6 / 0 | 13 | `freemap_stage_014.png` | Forces from the top and bottom attack |
+| 37 | 6 / 1 | 15 | `freemap_stage_016.png` | Islands and ports |
+| 38 | 6 / 2 | 17 | `freemap_stage_018.png` | Bridges change at intervals; time troop movement |
+| 39 | 6 / 3 | 18 | `freemap_stage_019.png` | Navigate gimmicks and traps to take the castles |
+
+The thumbnail number is `actual map ID + 1`, matching the native `freemap_stage_%03d.png` naming convention. The reduced archive contains all 40 corresponding English thumbnails (`001`–`040`).
+
+### NewStage and availability use the actual ID
+
+The native callers keep three values aligned by **actual map ID**:
+
+- `SaveData::Stage[mapId]`: whether the map is unlocked/available.
+- `SaveData::NewStage[mapId]`: whether its “new” notification is still pending.
+- `SaveData::Achievement::FreeMap[mapId]`: achievement/medal data for that map.
+
+The Free Map page code first calculates the actual ID with `getStageNo(page, slot)`, then passes that ID to the availability and NewStage checks. `MapDetail::show(mapId)` stores the same ID and uses it for the map detail assets and MapInfo lookup. Consequently, the visual list order must **not** be used directly as an index into any of these save arrays.
+
 ## Remaining unknowns
 
 - Why the serialized prefix is exactly `[1, 0]`; the loader currently ignores it.
