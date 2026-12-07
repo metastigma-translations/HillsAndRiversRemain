@@ -17,7 +17,7 @@ The audio files, PVR texture files, and full non-English game-localization paylo
 
 Tools and format notes:
 - [YAS inspector](tools/inspect_yas.py) and [YAS format notes](docs/YAS_FORMAT_NOTES.md)
-- [Indexed DAT inspector](tools/inspect_map_pack.py), [native map-record inspector](tools/inspect_map_record.py), [DAT format notes](docs/DAT_FORMAT_NOTES.md), and [first-record and BASE_DATA findings](docs/MAP_RECORD_NOTES.md)
+- [Indexed DAT inspector](tools/inspect_map_pack.py), [native map-record inspector](tools/inspect_map_record.py), [DAT format notes](docs/DAT_FORMAT_NOTES.md), and [first-record and BASE_DATA findings](docs/MAP_RECORD_NOTES.md), [map-event cursor analysis](docs/MAP_EVENT_NOTES.md), and [event cursor tracer](tools/inspect_map_event_directory.py)
 
 See:
 - [Project status](docs/PROJECT_STATUS.md)
@@ -48,4 +48,4 @@ The renderer and platform stack will be selected after the original rendering re
 
 ## Current state
 
-The initial binary/archive inventory, YAS container recovery, and outer DAT index-table recovery are complete. Read-only inspectors and tests are in place for YAS, the four indexed DAT containers, and native-confirmed fields in the first map record. The first record's conditional slot-selection scan and 100-entry BASE_DATA input layout are documented. Native gameplay consumers now prove base-type and owner-state fields, neutral-base counting, the neutral soldier slot, hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. The first map record's 15×15 tail extents and mode-0 selector/count are also identified; the following variable records and skipped spans are still under investigation. No portable game runtime or platform build has been implemented yet.
+The initial binary/archive inventory, YAS container recovery, and outer DAT index-table recovery are complete. Read-only inspectors and tests are in place for YAS, the four indexed DAT containers, and native-confirmed fields in the first map record. The first record's conditional slot-selection scan and 100-entry BASE_DATA input layout are documented. Native gameplay consumers now prove base-type and owner-state fields, neutral-base counting, the neutral soldier slot, hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. The first map record's 15×15 tail extents and mode-0 selector/count are also identified. A bounds-checked tracer handles the 256 signed relative cursor steps used by the native event loader; it validates selected later sections but rejects first-section variants that leave bounds. Nested event records and the skipped spans remain under investigation. No portable game runtime or platform build has been implemented yet.
