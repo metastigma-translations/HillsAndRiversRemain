@@ -31,15 +31,17 @@ Exit condition: a reproducible symbol database and a prioritized list of verifie
 
 ## Stage 2 — Resource formats
 
-**Status: not started.**
+**Status: first YAS container/draw parser and indexed-DAT table inspector complete; inner payload decoding pending.**
 
 Order:
-1. YAS header and directory/table.
-2. YAS payload types and animation frame metadata.
-3. map.dat and trial_map.dat shared container structure.
-4. freemap.dat and stage.dat.
-5. Binary-plist string dictionaries and placeholder preservation.
-6. PVR decoding later, when the needed format evidence is available.
+1. [x] Recover YAS header and section boundaries from ARMv6/ARMv7 code.
+2. [x] Recover texture-name slots, 32-byte texture records, frame records, destination/source rectangles, signed flips, and RGBA modulation.
+3. [x] Recover and validate the outer big-endian section-end tables in map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat.
+4. [ ] Decode the remaining unknown YAS fields only if native reads are found.
+5. [ ] Recover the inner payload encoding of map.dat and trial_map.dat, starting with their first sections.
+6. [ ] Recover remaining freemap.dat sections and the separate stage.dat format.
+7. [ ] Document binary-plist string dictionaries and placeholder preservation.
+8. [ ] PVR decoding later, when the needed format evidence is available.
 
 Each parser must have:
 - explicit endian and field-width definitions;
@@ -48,7 +50,7 @@ Each parser must have:
 - tests from multiple real files;
 - byte-preserving or semantically validated round-trip tests.
 
-The first milestone is complete: tools/inspect_yas.py is a read-only inspector with bounds/reference checks and unit tests. Do not build a bulk repacker yet.
+The first milestones are complete: tools/inspect_yas.py and tools/inspect_map_pack.py are read-only inspectors with bounds/reference checks and unit tests. Do not build bulk extractors or repackers yet.
 
 ## Stage 3 — Game rules and data model
 
@@ -129,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Check whether the remaining unknown YAS texture-record fields are consumed outside Animation::draw(). If not, preserve them as opaque and move to map.dat / trial_map.dat.
+Trace the inner section decoder in FileManager::ReadBuffPackData and compare only the first payload sections of map.dat and trial_map.dat. Leave unclassified YAS fields opaque.
