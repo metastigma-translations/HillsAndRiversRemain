@@ -71,7 +71,7 @@ Five files are present:
 
 Four files (map.dat, trial_map.dat, tgs2009_map.dat, freemap.dat) share an 8-byte big-endian prefix: u16 version, u16 section count, and u32 first-section start/header size. The end-offset table begins at byte 8 and contains one big-endian u32 exclusive end offset per section. The header-size equation 8 + 4*section_count holds; offsets are strictly increasing; the final offset equals the file length. All four pass the read-only inspector.
 
-The native MapData::readPackData / FileManager::ReadBuffPackData path has been traced for the first section. MapData::LoadMapData checks for ASCII '1' at section byte 0, calls SetRegulation, and directly reads bytes at offsets 15 and 25–30. An optional mode scans a strided region starting at byte 31. A read-only inspector reports the confirmed fields without inferring their meanings. Full section semantics remain unresolved. See DAT_FORMAT_NOTES.md, MAP_RECORD_NOTES.md, tools/inspect_map_pack.py, and tools/inspect_map_record.py.
+The native MapData::readPackData / FileManager::ReadBuffPackData path has been traced for the first section. MapData::LoadMapData checks for ASCII '1' at section byte 0, calls SetRegulation, and directly reads bytes at offsets 15 and 25–30. SetRegulation's control-bit behavior and an optional 33-row scan from section offset 31 are documented. The scan checks two 14-byte slots per 42-byte row and writes candidate indices to two internal int[100] arrays under exact sentinel predicates. The game meanings of those lists and the later BASE_DATA records remain unresolved. See DAT_FORMAT_NOTES.md, MAP_RECORD_NOTES.md, tools/inspect_map_pack.py, and tools/inspect_map_record.py.
 
 stage.dat (420 bytes) does not use this indexed header and requires a separate parser.
 
