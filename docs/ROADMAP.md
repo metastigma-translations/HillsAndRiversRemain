@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Continue the command audit at opcode 40 (gameEndScript), then inspect command slots 41–42, using the corrected dispatch mapping in MAP_EVENT_NOTES.md. In parallel, determine why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed, and trace any native consumer of the preserved opaque tails after zero event-count positions. A nonzero event list is still needed to validate nested records against a real section.
+With the native command dispatch audit for opcodes 0–42 classified, trace the consumer of BASE_DATA +0x2C bit 0x02 and identify any native reader for the opaque map-section tails. Also investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
