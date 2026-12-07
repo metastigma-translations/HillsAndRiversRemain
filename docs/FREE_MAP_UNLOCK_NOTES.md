@@ -466,3 +466,24 @@ The reader validates the existing version-1 big-endian container layout:
 freeMapSectionForActualId() accepts only a valid 40-section container and an actual map ID in [0, 39]. The returned ByteView does not own or copy bytes: the caller must keep the original file buffer alive. File I/O, ownership/storage, and integration into a future resource manager are not part of this helper.
 
 tests/cpp/test_indexed_dat.cpp exercises variable-length sections, actual-ID lookup, invalid IDs, malformed headers, truncated tables, empty/decreasing/out-of-bounds offsets, final-size mismatch, and invalid section indexes. The indexed-DAT test executable is included in the native CI job. The same reader was also run against the supplied original freemap.dat: 329,995 bytes, SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089, header size 0xA8, 40 nonempty sections, all beginning with 0x31, and section sizes from 5,351 to 16,320 bytes. The 40 returned views cover exactly 329,827 payload bytes.
+
+
+## 13. Owning Free Map file loader
+
+\`core/resources/free_map_resource.hpp\` now provides a move-only C++17 \`FreeMapResource\` that owns the complete file buffer instead of requiring a caller-managed byte span.
+
+\`loadFromFile(std::filesystem::path)\` opens the file in binary mode, determines its length, reads the complete file into an owned \`std::vector<std::uint8_t>\`, validates it through \`IndexedDatView\`, and requires exactly 40 sections. \`section(actualMapId)\` returns a \`ByteView\` for the requested actual map ID (0–39). It does not interpret the contents of an individual scenario section.
+
+Failure handling is explicit:
+
+- Open, size-query, oversized-file, read, and allocation failures have distinct \`FreeMapResourceError\` values.
+- Malformed containers return \`invalid_container\` and preserve the underlying \`IndexedDatError\` for diagnosis.
+- A valid indexed DAT with a section count other than 40 returns \`wrong_section_count\`.
+- A load attempt first closes the previous resource. A failed reload leaves the object unloaded instead of exposing stale bytes.
+- Copy construction/assignment are disabled. Move construction/assignment transfer the owned vector and rebuild the non-owning index view against the destination buffer. Any previously returned \`ByteView\` must be considered invalid after a move, reload, or close.
+
+\`tests/cpp/test_free_map_resource.cpp\` covers valid path loading and actual-ID access, missing files, malformed headers, wrong section counts, failed-reload behavior, move construction/assignment, and close/invalidation. The tests run in the native CI job.
+
+The owning loader was additionally compiled with \`g++ -std=c++17 -Wall -Wextra -Werror -pedantic\` and executed against the supplied original archive's \`freemap.dat\`. It loaded 329,995 bytes, validated 40 nonempty sections, verified that each section starts with byte \`0x31\`, and exposed all 329,827 section-payload bytes. Actual ID 31 returned 8,690 bytes; actual ID 39 returned 7,260 bytes.
+
+This is the first owned file-loading component, not yet a general ResourceManager. It has no bundle/asset-root discovery, caching, cross-resource abstraction, decompression, map-record decoding, or connection to a game state or renderer.
