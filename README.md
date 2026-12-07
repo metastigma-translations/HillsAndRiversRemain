@@ -1,0 +1,47 @@
+# Hills and Rivers Remain — portable runtime reconstruction
+
+This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows, Android, and Linux**, using the original iOS application as a behavioral reference.
+
+This is not a source-level recompilation. The supplied archive contains a universal ARMv6/ARMv7 Mach-O executable and game data, not the original source tree or Xcode project. The work combines binary analysis, reproducible resource tools, and a new platform-neutral game runtime.
+
+## Verified starting point
+
+- The original executable is a universal Mach-O with ARMv6 and ARMv7 slices.
+- Info.plist identifies app version 2.0.0, SDK iphoneos4.3, and minimum iOS 3.0.
+- The executable retains an unusually useful symbol table: C++ method names, function addresses, and original source/header path records.
+- The ARMv7 symbol metadata exposes 151 original source-file paths and 133 header-file paths. These are metadata only; the source files themselves are not present.
+- The game uses a custom C++ layer (Scene::, ipl::) under an Objective-C/UIKit/OpenGL ES application shell.
+- The supplied trimmed archive contains English game resources, PNG assets, .yas resources, .dat data files, and binary-plist .strings dictionaries.
+
+The audio files, PVR texture files, and full non-English game-localization payloads were intentionally excluded from this initial research archive. Their absence is not an accidental archive omission. The executable still contains code paths and symbol names for audio and PVR loading, which can be investigated independently of those payloads.
+
+See:
+- [Project status](docs/PROJECT_STATUS.md)
+- [Source materials and hashes](docs/SOURCE_MATERIALS.md)
+- [Portability audit](docs/PORTABILITY_AUDIT.md)
+- [Reconstruction roadmap](docs/ROADMAP.md)
+
+## Technical direction
+
+1. Preserve and identify the original binary and supplied data.
+2. Recover the custom resource formats and the game's data model.
+3. Reconstruct deterministic game rules and state transitions from the retained native symbols and ARM code.
+4. Build a platform-neutral C++ game core.
+5. Put rendering, input, storage, lifecycle, audio, and platform services behind adapters.
+6. Bring up desktop targets first, then reuse the same core on Android.
+
+The renderer and platform stack will be selected after the original rendering requirements and resource formats are better understood. No engine choice is assumed yet.
+
+## Development rules
+
+1. Keep original application binaries and proprietary media out of Git. Record hashes and evidence instead.
+2. Preserve unknown fields and resource bytes; never normalize or discard unexplained data.
+3. Distinguish confirmed behavior from hypotheses.
+4. Add a small reproducible test for each recovered file-format rule or game-state transition.
+5. Keep the simulation independent from rendering and platform APIs.
+6. At the start of each resumed session, read docs/PROJECT_STATUS.md, docs/SOURCE_MATERIALS.md, and docs/ROADMAP.md. Report the overall port status, stage breakdown, blockers, and repository/CI state before implementation work.
+7. Do not ask for the original archive again while the existing Library copy remains available; verify its recorded SHA-256 before relying on prior offsets or findings.
+
+## Current state
+
+The first binary and archive inventory is complete. No portable runtime has been implemented yet; the repository currently records the initial evidence and reconstruction plan.
