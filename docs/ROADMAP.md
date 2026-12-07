@@ -31,7 +31,7 @@ Exit condition: a reproducible symbol database and a prioritized list of verifie
 
 ## Stage 2 — Resource formats
 
-**Status: YAS parser complete for recovered fields; indexed-DAT outer parser, portable C++ indexed-DAT view, and owning FreeMapResource file loader complete; first map-record and stage.dat native read paths partially decoded.**
+**Status: YAS parser complete for recovered fields; indexed-DAT outer parser, portable C++ indexed-DAT view, owning FreeMapResource file loader, and native-confirmed Free Map section projection complete; first map-record and stage.dat native read paths partially decoded.**
 
 Order:
 1. [x] Recover YAS header and section boundaries from ARMv6/ARMv7 code.
@@ -73,7 +73,7 @@ Use symbol names to find candidate routines, then confirm each rule in machine c
 
 **Status: initial isolated C++ policy module and CI test harness added; the simulation core is still not started.**
 
-Implement the full C++ core with no platform or renderer dependency. The initial standalone modules are `core/progression/free_map_unlocks.hpp` (free pairwise map-unlock policy, logical state, legacy migration, one-time notifications, and a selection resolver with no IAP route) and `core/progression/free_map_save_codec.hpp` (strict 132-byte v1 progression chunk). Thirty-six native C++ tests run in CI, including six indexed-DAT reader and six FreeMapResource file-I/O/lifetime test groups. The indexed-DAT reader is a non-owning memory view; FreeMapResource owns the file bytes, validates the 40-section freemap.dat container, and returns section views by actual map ID. It was validated against the original bundled freemap.dat. This is still a narrow single-resource loader, not a general ResourceManager; it is not wired to a game screen, simulation loop, or general save container/manager.
+Implement the full C++ core with no platform or renderer dependency. The initial standalone modules are `core/progression/free_map_unlocks.hpp` (free pairwise map-unlock policy, logical state, legacy migration, one-time notifications, and a selection resolver with no IAP route) and `core/progression/free_map_save_codec.hpp` (strict 132-byte v1 progression chunk). Forty-one native C++ tests run in CI, including six indexed-DAT reader, six FreeMapResource file-I/O/lifetime, and five Free Map section parser test groups. The indexed-DAT reader is a non-owning memory view; FreeMapResource owns the file bytes, validates the 40-section freemap.dat container, and returns section views by actual map ID. The section projection decodes the native 100 × 14-byte BASE_DATA input array and retains the two cursor-skipped spans as opaque data. It was validated against the original bundled freemap.dat. This is still a narrow single-resource loader, not a general ResourceManager; it is not wired to a game screen, simulation loop, or general save container/manager.
 
 Initial API concepts:
 - load a decoded stage/map model;
