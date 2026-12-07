@@ -25,6 +25,7 @@ Tools and format notes:
 - [Free Map campaign unlock progression and IAP purchase state](docs/FREE_MAP_UNLOCK_NOTES.md)
 - [C++ Free Map progression policy](core/progression/free_map_unlocks.hpp) and [native tests](tests/cpp/test_free_map_unlocks.cpp)
 - [Portable Free Map progression save codec](core/progression/free_map_save_codec.hpp) and [codec tests](tests/cpp/test_free_map_save_codec.cpp)
+- [C++ indexed-DAT reader and actual-ID Free Map section resolver](core/resources/indexed_dat.hpp) with [native tests](tests/cpp/test_indexed_dat.cpp)
 - Scenario-30 `mapFill` override pairs and numeric source/destination rectangles are documented in [map-event notes](docs/MAP_EVENT_NOTES.md).
 
 See:
