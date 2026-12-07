@@ -470,6 +470,35 @@ The first field family +0x08..+0x18 is consumed by GetBaseSoldier(). That getter
 
 Do not merge the +5 branches into one generic soldier setter: one delegates to AddSoldier, while the other performs a bounded direct update and has special Sally-base arithmetic.
 
+
+## Command argument layout — opcode 11 (setBaseUserScript)
+
+Opcode 11 dispatches to Script::setBaseUserScript(std::string const&) at ARMv7 address 0x6F138.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | STATE_DATA selector; -1 means use the explicit base index at +2 |
+| +2 | s8 | Explicit BASE_DATA index, used only when +1 is -1 |
+| +3 | s8 | New owner/state selector passed to AddSoldier and SetBaseUser |
+| +4 | s8 | Nonzero enables the optional STATE_DATA head-base assignment |
+
+Base selection matches opcodes 9 and 10:
+- If byte +1 is -1, signed byte +2 supplies the BASE_DATA index.
+- Otherwise the handler reads the head-base index at STATE_DATA[byte +1] +0x04. If that field is -1, it logs an error and returns.
+- The selected BASE_DATA record's current owner_state_index is read at +0x04.
+
+Before changing ownership, the handler obtains the base's current soldier value:
+- if the base is owned, it reads BASE_DATA +0x08 + 4*owner_state_index;
+- if the base is neutral (owner_state_index -1), it reads BASE_DATA +0x18.
+
+It then calls Scene::Game::AddSoldier(baseIndex, newOwnerState, currentSoldierValue), followed by Scene::Game::SetBaseUser(baseIndex, newOwnerState). This call order is explicit in the instructions at ARMv7 0x6F1E0–0x6F204: soldier transfer precedes the owner-state change.
+
+After SetBaseUser, the handler clears soldier-value slots for all owner indices other than the command's byte +3. It tests the selected index against 0, 1, 2, 3, and 4 and clears the corresponding BASE_DATA fields +0x08, +0x0C, +0x10, +0x14, or +0x18 for every nonmatching slot. It also sets BASE_DATA +0x1C to -1.
+
+If byte +4 is nonzero and the base's old owner_state_index was not -1, the handler writes this base index into STATE_DATA[byte +3] +0x04 (the head-base field). A neutral base does not take this optional head-base assignment path.
+
+This confirms the order and data movement for a base-owner change. The precise composite semantics of the second SetBaseUser overload remain outside this command handler; preserve byte +3 as a signed numeric owner/state selector and do not rewrite it into a display faction name at the resource-parser layer.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -593,4 +622,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 11 (setBaseUserScript), then opcodes 12–14. Opcodes 7–10 now have their immediate inventory, entry-state, base-type, and soldier-count paths documented; secondary BASE_DATA/STATE_DATA fields remain numeric until their consumers are traced. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 12 (baseChainScript), then opcodes 13–14. Opcodes 7–11 now have their immediate inventory, entry-state, base-type, soldier-count, and owner-transfer paths documented; the secondary SetBaseUser overload and opaque fields remain unresolved. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
