@@ -31,7 +31,7 @@ Exit condition: a reproducible symbol database and a prioritized list of verifie
 
 ## Stage 2 — Resource formats
 
-**Status: YAS parser complete for recovered fields; indexed-DAT outer parser, portable C++ indexed-DAT view, owning FreeMapResource file loader, and native-confirmed Free Map section projection complete; first map-record and stage.dat native read paths partially decoded.**
+**Status: YAS parser complete for recovered fields; indexed-DAT outer parser, portable C++ indexed-DAT view, owning FreeMapResource file loader, and native-confirmed Free Map section projection complete; first map-record, partial STATE_DATA initialization/head-base dataflow, and stage.dat native read paths partially decoded.**
 
 Order:
 1. [x] Recover YAS header and section boundaries from ARMv6/ARMv7 code.
