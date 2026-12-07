@@ -33,6 +33,7 @@ class InspectMapEventsTests(unittest.TestCase):
         self.assertEqual(parsed.events[0].nested_strings[1].payload_hex, "")
         self.assertEqual(parsed.events[1].event_type_signed, 5)
         self.assertEqual(parsed.trailing_bytes, 0)
+        self.assertEqual(parsed.trailing_data_hex, "")
 
     def test_zero_event_count_leaves_payload_unconsumed(self):
         section = bytes([0]) + bytes(10)
@@ -41,6 +42,7 @@ class InspectMapEventsTests(unittest.TestCase):
         self.assertEqual(parsed.events, ())
         self.assertEqual(parsed.consumed_end_offset, 1)
         self.assertEqual(parsed.trailing_bytes, 10)
+        self.assertEqual(parsed.trailing_data_hex, bytes(10).hex())
 
     def test_rejects_negative_nested_count(self):
         section = bytes([1]) + bytes(30) + struct.pack(">h", -1)
