@@ -935,6 +935,50 @@ For scenario 30, the four accepted pairs select four hard-coded source/destinati
 
 The operation is a toggle/remove/add of visual override records under specific scenario IDs. It is not a general flood-fill or terrain edit, and it does not update the native BASE_DATA neighbor, passability, or base-type fields.
 
+
+## Command argument layout — opcode 27 (mapWriteScript)
+
+Opcode 27 dispatches to Script::mapWriteScript(std::string const&) at ARMv7 address 0x6E468.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +2 | u8 | First map-rewrite selector/key |
+| +3 | u8 | Second map-rewrite selector/key |
+
+The handler forwards both bytes unchanged to Scene::Game::mapReWrite(int,int) at ARMv7 0x351E8, then returns 0. It does not set a Script wait state and does not directly write BASE_DATA.
+
+### Scenario dispatch
+
+mapReWrite switches on Game +0xA7E0. The recognised scenario IDs are 5, 7, 9, 18, 19, 20, 21, 26, 30, 33, 36, and 39. Other IDs take the default path and return without a map rewrite.
+
+The function has two distinct presentation-data mechanisms:
+
+1. Scenarios 5 and 7 update the pair-keyed texture map at Game +0x5110 (an unordered_map from pair<int,int> to shared_ptr<ipl::Texture>). Scenario 5 inserts/assigns its predefined texture entry. Scenario 7 uses the command's two-byte pair as the key and loads the corresponding map texture resource. Both branches set the byte at Game +0xA88C to 1 after updating the texture map.
+2. Scenarios 9, 18, 19, 20, 21, 26, 30, 33, 36, and 39 construct Scene::OverrideMapChip records and add them to the vector beginning at Game +0xA3E0. These are the same 40-byte records used by drawOverrideMap: key pair at +0x00, source CGRect at +0x08, and destination CGRect at +0x18. Their rectangles and source regions are predefined in native code.
+
+The texture map at Game +0x5110 is separate from the OverrideMapChip vector at Game +0xA3E0. Do not merge opcode 27 with opcode 25: opcode 25 calls the separate Game::mapFill() helper, while opcode 27 calls Game::mapReWrite().
+
+### Confirmed OverrideMapChip key gates
+
+The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:
+
+| Scenario ID (Game +0xA7E0) | Accepted command pair(s) | Confirmed behavior |
+|---:|---|---|
+| 9 | (9,4), (0,2), (0,9), (1,7), (6,9), (7,9) | Constructs the corresponding predefined overlay record(s) and adds them to the vector |
+| 18 | (6,1) | If the key already exists, erases its record; otherwise adds the predefined record |
+| 19 | (7,1), (8,1) | If the key already exists, erases its record; otherwise adds the matching predefined record |
+| 20 | (2,2), (4,2) | Adds the corresponding predefined record |
+| 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Adds the corresponding predefined record |
+| 26 | (8,0), (0,8) | Adds the corresponding predefined record |
+| 30 | (3,3), (2,4), (4,4) | Adds the corresponding predefined record |
+| 33 | (1,1), (5,1) | Adds the corresponding predefined record |
+| 36 | (1,3), (4,5) | Adds the corresponding predefined record |
+| 39 | Uses the supplied pair as the record key | Constructs and adds the scenario-specific record without an additional pair comparison in this branch |
+
+For scenarios 18 and 19, the search is performed by the two-value key in the existing OverrideMapChip vector. A found key is erased; an absent key is only inserted when it matches one of the listed pairs. The other scenario branches construct their static source/destination rectangles only on the listed numeric conditions.
+
+These records alter the map's visual overlay layer. They do not update BASE_DATA base types, ownership, neighbor references, or passability rules. The numeric pairs should remain numeric in the parser; their game-facing names are not proven by this function.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -1058,4 +1102,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the map-command audit at opcode 26 (mapWriteScript), then opcode 27. Opcode 25 now documents the two-byte OverrideMapChip key, the source/destination CGRect record, and scenario-specific add/remove/clear behavior. The four mode-30 key pairs remain numeric. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 30 (bgmFadeScript), then opcodes 31–33. Opcode 27 now documents the two-byte map-rewrite key, the separate texture map and OverrideMapChip mechanisms, and the scenario-specific key gates. Opcode 28 (waitScript) is already documented; opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
