@@ -92,7 +92,7 @@ The parsed values in the supplied archive are:
 
 The 240-byte tail is nonempty and contains structured-looking values, but `StoryStageData::load()` does not read it: the function completes after ten 18-byte rows. This proves non-consumption by this loader, not the tail's global meaning. The inspector preserves the bytes as opaque data.
 
-A separate filename, `new_stage.dat`, also appears in the executable. It belongs to the distinct `SaveData::NewStage::load()/save()` path (ARMv7 load at 0xEED9C; ARMv6 load at 0xF0D74), not to `StoryStageData::load()`. That separate file is absent from the reduced archive and must not be conflated with the 240-byte tail of `stage.dat`.
+`new_stage.dat` is not a separate bundle resource. It is the `NSUserDefaults` key used by the distinct `SaveData::NewStage::load()/save()` path (ARMv7 load at 0xEED9C; ARMv6 load at 0xF0D74). The value is an `NSData` preference blob; its 40-flag layout is documented in [NEW_STAGE_DATA_NOTES.md](NEW_STAGE_DATA_NOTES.md). It is unrelated to the 240-byte tail of `stage.dat`.
 
 ## Read-only inspector
 
