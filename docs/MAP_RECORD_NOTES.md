@@ -416,3 +416,77 @@ The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan 
 ## Next bounded task
 
 The native event-descriptor and nested-command consumers are now documented in MAP_EVENT_NOTES.md. For resource selection and the missing no-extension MapInfo payload, see DAT_FORMAT_NOTES.md. Continue by reconciling the exact ARMv7 cursor arithmetic for the selected fresh-story path: `Game +0xA7E0 = 0` selects zero-based `map.dat` section index 0. See DAT_FORMAT_NOTES.md and MAP_EVENT_NOTES.md. Do not reinterpret other rejected sections without additional native evidence.
+
+
+## STATE_DATA — four per-faction records and the map-seeded head base index
+
+The native code has two parallel arrays of four STATE_DATA records:
+
+| Owner | Array start | Element stride | Element addresses |
+|---|---:|---:|---|
+| Scene::Game | Game +0x5450 | 0xAC (172 bytes) | +0x5450, +0x54FC, +0x55A8, +0x5654 |
+| temporary MapData | MapData +0x764 | 0xAC (172 bytes) | +0x764, +0x810, +0x8BC, +0x968 |
+
+Scene::Game::Game() constructs the four Game-owned records at ARMv7 0x32C68, 0x32C80, 0x32C8C, and 0x32C98. MapData::MapData() constructs the temporary array at 0x49170, 0x49180, 0x4918C, and 0x49198. The four elements occupy exactly 4 * 0xAC = 0x2B0 bytes.
+
+### Constructor-known fields
+
+STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The current native evidence supports these initialization facts:
+
+| Offset | Initial value / range | Evidence |
+|---:|---|---|
+| +0x00 | 0 | Constructor store |
+| +0x04 | -1 | Constructor store; subsequently used as headBaseIndex |
+| +0x08 | -1 | Constructor store; semantic name not assigned |
+| +0x0C | 0 | Constructor store; semantic name not assigned |
+| +0x10 | -1 | Constructor store; longTap() also compares it as a second saved base index, but its exact role is not assigned here |
+| +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
+| +0x24 | 0 | Constructor store |
+| +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
+| +0x3C..+0x63 | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
+| +0x64..+0x83 | eight 32-bit entries set to 0 | Per-base-type counts, incremented during map loading and summed by GetBaseNum() |
+| +0x84..+0xAB | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
+
+This is a partial layout, not a declaration that all unnamed integers have been semantically decoded. Keep unexplained values intact.
+
+### Initialization and map-load transfer order
+
+The actual Scene::Game::GameStart(bool) sequence is:
+
+1. At 0x37F28, call Scene::Game::initState().
+2. initState() calls initState(0), (1), (2), and (3) at 0x1B900, 0x1B90C, 0x1B918, and 0x1B928.
+3. initState(int) at 0x1B744 resets the selected Game-owned record's +0x04 to -1 (along with several other fields).
+4. At 0x37F34, GameStart() calls Scene::Game::LoadMapData(true).
+5. LoadMapData() constructs a temporary MapData, initializes it, then copies 688 bytes (4 * 0xAC) from Game +0x5450 into MapData +0x764 (0x37BA4..0x37BBC).
+6. MapData::LoadMapData(true) then reads section bytes 25, 26, 27, and 28 as signed bytes and stores them into STATE_DATA[0..3] +0x04, respectively (0x6C490..0x6C524).
+7. While expanding the 100 BASE_DATA input records, the loader increments STATE_DATA[ownerStateIndex] +0x64[baseTypeIndex] for each owned base. The eight slots at +0x64..+0x83 are therefore rebuilt from the map's owned-base records.
+8. After parsing, LoadMapData() copies all 688 bytes from MapData +0x764 back to Game +0x5450 (0x37C10..0x37C1C).
+
+The four 31-byte section-prefix values are therefore written into the four actual per-faction Game state records, not left in a temporary parser structure. The parser representation StateDataSeed in core/resources/free_map_section.hpp exposes them as initialHeadBaseIndex while also preserving the raw signed bytes.
+
+### Why STATE_DATA +0x04 is a head-base index
+
+This semantic name is supported by independent native consumers/writers:
+
+- Scene::Game::selectPlayerHeadBase(int) (ARMv7 0x2D8C8) stores its base-index argument into the active player's STATE_DATA +0x04 (0x2D970..0x2D980) and into Game +0xA624 (0x2D984).
+- Scene::Game::longTap() (0x2A610) checks whether a tapped BASE_DATA entry belongs to the active player (BASE_DATA +0x04 == Game +0xA7E8). When it accepts a different owned base, it stores that BASE_DATA index into both Game +0xA624 and the active STATE_DATA +0x04 (0x2A818..0x2A858, and equivalent branches for the other candidate slots). It also compares STATE_DATA +0x10; that separate field is left unnamed here.
+- Scene::Game::GameSceneInit() (0x38034) reads STATE_DATA[0] +0x04 and copies it into Game +0xA624 (0x38110..0x38124).
+- Scene::Game::updateItemCursor() (0x1FA04) treats Game +0xA624 as a BASE_DATA array index. It retrieves that record and positions/updates the item-cursor animation from the record's coordinates at BASE_DATA +0x84 and +0x88.
+
+Thus STATE_DATA +0x04 is the per-faction head-base index. -1 means unset; otherwise it is a zero-based index into the 100-entry BASE_DATA array. At scene initialization, faction 0's value also seeds the active item-cursor target in Game +0xA624.
+
+### Validation against all 40 bundled Free Map sections
+
+For every section in the supplied original freemap.dat, each signed seed value at offsets 25–28 was either -1 or an index in 0..99. Across the 40 sections:
+
+| State slot | Unset (-1) | Set (0..99) |
+|---:|---:|---:|
+| 0 | 23 | 17 |
+| 1 | 23 | 17 |
+| 2 | 29 | 11 |
+| 3 | 34 | 6 |
+| Total | 109 | 51 |
+
+All 51 set values point to an occupied BASE_DATA input record in their own section; none point outside the 100-entry array or to an empty slot. The C++ parser's StateDataSeed::hasInitialHeadBase() checks the same 0..99 range but does not reject or rewrite the raw value. This is an observation over the supplied 40 Free Map sections, not a rule that changes the structural parser's preservation behavior.
+
+The native state array and head-base field are now documented, but this does not complete the state machine: the remaining STATE_DATA fields, other mode-specific initialization, state switching, and their full gameplay consumers are still open.
