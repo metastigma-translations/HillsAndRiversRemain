@@ -52,10 +52,10 @@ class NativeBaseRecord:
     base_type_index: int
     owner_state_index: int
     owner_slot_4_soldier_count: int
-    input_03_s8: int
-    input_04_s8: int
-    input_05_s8: int
-    input_06_s8: int
+    neighbor_up_index: int
+    neighbor_down_index: int
+    neighbor_left_index: int
+    neighbor_right_index
     input_07_u8: int
     field_44_bits_6_7: int
     field_48_bits_4_5: int
@@ -75,6 +75,12 @@ class NativeBaseRecord:
 
     def to_dict(self) -> dict[str, Any]:
         value = asdict(self)
+        value["neighbor_base_indices"] = {
+            "up": self.neighbor_up_index,
+            "down": self.neighbor_down_index,
+            "left": self.neighbor_left_index,
+            "right": self.neighbor_right_index,
+        }
         value["base_present"] = self.base_type_index != -1
         value["hit_test_rect"] = {
             "x": self.hit_test_origin_x,
@@ -204,10 +210,10 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 base_type_index=_signed_byte(values[0]),
                 owner_state_index=_signed_byte(values[1]),
                 owner_slot_4_soldier_count=values[2],
-                input_03_s8=_signed_byte(values[3]),
-                input_04_s8=_signed_byte(values[4]),
-                input_05_s8=_signed_byte(values[5]),
-                input_06_s8=_signed_byte(values[6]),
+                neighbor_up_index=_signed_byte(values[3]),
+                neighbor_down_index=_signed_byte(values[4]),
+                neighbor_left_index=_signed_byte(values[5]),
+                neighbor_right_index=_signed_byte(values[6]),
                 input_07_u8=values[7],
                 field_44_bits_6_7=(values[7] >> 6) & 0x03,
                 field_48_bits_4_5=(values[7] >> 4) & 0x03,
@@ -342,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
                     for record in linked
                 )
             )
+            print("Neighbor slots: 0=up, 1=down, 2=left, 3=right")
             print("Matrix index mapping: x=index%10, y=index//10")
             print("Hit-test rectangle: 128×128 at the derived coordinate fields")
         else:
