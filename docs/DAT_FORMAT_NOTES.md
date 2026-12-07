@@ -1,6 +1,6 @@
 # Indexed DAT container — initial recovered structure
 
-Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. The first record's base-type/owner fields and hit-test geometry are now confirmed by gameplay consumers. Remaining BASE_DATA fields and later sections remain unresolved.
+Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. The first record's base-type/owner fields, hit-test geometry, and four directional neighbor-base links are now confirmed by gameplay consumers. Remaining BASE_DATA fields and later sections remain unresolved.
 
 ## Native binary evidence
 
@@ -67,7 +67,7 @@ The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileM
 
 MapData::LoadMapData checks that the first section byte is ASCII '1'; it then passes the whole record to MapData::SetRegulation (0x6b994). It directly reads section-relative byte offsets 15, 25, 26, 27, 28, 29, and 30. The current evidence records their native destinations and signedness, but does not yet assign game-semantic names. See MAP_RECORD_NOTES.md.
 
-When MapData's byte at +0x10 is nonzero, an optional native scan begins at section-relative offset 31. It processes 33 rows of 42 bytes, checking two 14-byte slot starts per row (row offsets +0 and +14). A slot is accepted only when its byte at +1 is 0xFF and its value byte is neither 0xFF nor 0x03. Accepted indices are written to the int[100] list at MapData +0x440; nonzero values are also written to the second int[100] list at +0x5D0. The native index for each row/slot is 3*row + slot. The third 14-byte span in each row is not read by this loop. Exact predicates and actual-file candidate lists are in MAP_RECORD_NOTES.md. This still does not establish terrain or map-object semantics. The same bytes are subsequently consumed as a 100-entry BASE_DATA input array. Native getters prove that byte 0 is a base-type index/empty sentinel, byte 1 is an owner-state index (with -1 for neutral), and the derived coordinates form a 128×128 hit-test rectangle. Actual ownership/type counts are documented in MAP_RECORD_NOTES.md.
+When MapData's byte at +0x10 is nonzero, an optional native scan begins at section-relative offset 31. It processes 33 rows of 42 bytes, checking two 14-byte slot starts per row (row offsets +0 and +14). A slot is accepted only when its byte at +1 is 0xFF and its value byte is neither 0xFF nor 0x03. Accepted indices are written to the int[100] list at MapData +0x440; nonzero values are also written to the second int[100] list at +0x5D0. The native index for each row/slot is 3*row + slot. The third 14-byte span in each row is not read by this loop. Exact predicates and actual-file candidate lists are in MAP_RECORD_NOTES.md. This still does not establish terrain or map-object semantics. The same bytes are subsequently consumed as a 100-entry BASE_DATA input array. Native getters prove that byte 0 is a base-type index/empty sentinel, byte 1 is an owner-state index (with -1 for neutral), bytes 3–6 are four directional neighbor-base indices (up/down/left/right), and the derived coordinates form a 128×128 hit-test rectangle. GetChain validates links to occupied target bases and returns the direction slot. Actual links and ownership/type counts are documented in MAP_RECORD_NOTES.md.
 
 ### Supplied first-section comparison
 
@@ -100,4 +100,4 @@ Five tests cover the indexed-container parser; five more cover native-confirmed 
 
 ## Next bounded task
 
-Trace remaining BASE_DATA consumers, starting with GetBaseSoldier(), GetChain(), and GetBasePath(), then inspect the two bytes at section offsets 0x597–0x598.
+Trace remaining BASE_DATA consumers, especially the fields populated from input bytes 8–13, then inspect the two bytes at section offsets 0x597–0x598.
