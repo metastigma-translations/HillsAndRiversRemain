@@ -377,6 +377,65 @@ The exact call order is `addEventText(byte[+3], byte[+1], signed(byte[+6]), byte
 
 The binary confirms that field 1 is a message lookup key and field 2 participates in name lookup. It does not yet establish stable semantic names for fields 0 and 3, or all special cases in the name-selection path. These should remain positional fields in a portable implementation until further callers or script examples prove their roles.
 
+
+## Command argument layout — opcode 3 (expressionScript)
+
+Opcode 3 dispatches to `Script::expressionScript(std::string const&)` at ARMv7 0x703A0. The handler first computes a signed integer value, then applies a numeric action selected from the command bytes.
+
+### Value source
+
+| Command string offset | Type | Confirmed use |
+|---:|---|---|
+| +5 | s8 | Value-source selector |
+| +6 | s8 | Variable type when selector at +5 equals 1 |
+| +7..+10 | s32 BE | Literal value, or second argument to GetExpressionVariable |
+| +4 | s8 | Post-resolution mode; value 3 applies randomization |
+| +1 | s8 | Numeric expression action selector |
+| +2..+3 | s16 BE | Action-specific selector/index |
+
+When byte +5 is 1, the handler reads signed byte +6 as a variable type, reads signed BE32 at +7, and calls `Script::GetExpressionVariable(type, argument)`. For every other byte +5 value, it uses the signed BE32 at +7 directly as the expression value.
+
+When signed byte +4 is 3, it replaces the value with `Common::Random(value + 1)`. The Common::Random implementation returns values from 0 through bound-1, so this mode selects an integer from 0 through the original value inclusive, provided the original value is nonnegative and the bound is valid.
+
+### GetExpressionVariable selector map
+
+`Script::GetExpressionVariable(char type, int argument)` at ARMv7 0x70240 dispatches on signed type 0..6:
+
+| Type | Accepted argument | Native value source |
+|---:|---|---|
+| 0 | 0 | `Game::getAliveStateCount()` |
+| 0 | 1 | `Game::getTurnCount()` |
+| 0 | 2 | Game +0x10, divided by 30 using integer arithmetic |
+| 1 | 0 | `Game::getNeutralBaseCount()` |
+| 1 | 1..4 | `Game::getBaseCount(argument - 1)` |
+| 2 | 1..4 | `Game::getSoldierCount(argument - 1)` |
+| 3 | passed through | `Game::getTeam(argument)` |
+| 4 | passed through | `Game::getGeneral(argument)` |
+| 5 | 0 | `Game::getEventArmyUser()`, if an event army exists |
+| 5 | 1 | `Game::getEventArmySoldier()`, if an event army exists |
+| 5 | 2 | `Game::getEventArmyDestBase()`, if an event army exists |
+| 6 | 0..19 | Game's 20-element integer array beginning at Game +0x78 |
+
+Unsupported type/argument combinations return 0. Type 5 also returns 0 when there is no active event army.
+
+### Action selector and confirmed effects
+
+The signed byte at command offset +1 selects a numeric action. The handler's branch table recognizes values 0..6:
+
+| Action selector | Confirmed effect in the native branch |
+|---:|---|
+| 0 | Requires the signed BE16 selector at +2 to equal 2; adjusts Script +0x10 using the resolved value multiplied by 30, then validates the resulting position against the active script data range |
+| 1 | Uses the BE16 selector at +2 as a STATE_DATA index; if the stored state value differs from the resolved value, calls `Game::BetrayFunc(stateIndex, value)`, then updates the selected state value |
+| 2 | Uses the BE16 selector at +2 as a STATE_DATA index and writes the resolved value to that STATE_DATA record at +0x14 |
+| 3 | Enters the active event-army branch and updates an ARMY_DATA record; its internal byte+4 submodes are not yet fully assigned semantic names |
+| 4 | Enters an event-army branch that transforms several ARMY_DATA fields; retain its raw submode and numeric values |
+| 5 | Enters another event-army branch and updates ARMY_DATA state/count fields; retain its raw submode and numeric values |
+| 6 | Uses the BE16 selector at +2 as an index 0..19 into the Game +0x78 integer array; signed byte +4 chooses assignment/add/subtract behavior (0 and 3 assign, 1 adds, 2 subtracts) |
+
+Action selectors outside 0..6 return without changing the state. Some branches are conditional on valid STATE_DATA or active event-army state.
+
+The data movement and called methods above are confirmed by the ARMv7 instructions. I have not assigned names to the remaining ARMY_DATA fields or to the Script +0x10 cursor beyond the operation demonstrated in this function.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
