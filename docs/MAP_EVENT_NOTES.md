@@ -586,7 +586,7 @@ The handler resolves BASE_DATA[byte[+2]], reads its 32-bit field at +0x2C, then:
 - if signed byte +1 is zero, clears bit 0x02 with BIC;
 - if signed byte +1 is nonzero, sets bit 0x02 with ORR.
 
-The result is stored back at BASE_DATA +0x2C. No other fields are changed by this handler. The bit's name suggests a forbidden-state flag, but its downstream consumers have not yet been identified; the portable data model should preserve it as a numeric bitfield until those readers are traced. This command does not directly edit neighbor links or passability rules.
+The result is stored back at BASE_DATA +0x2C. The confirmed consumer is Scene::Game::ComputerInroad() at 0x23BD0: after IsPassable succeeds for a neighboring-base candidate, ComputerInroad tests the candidate's +0x2C bit 0x02 and skips that candidate when set. ComputerFunc() calls ComputerInroad before ComputerSendArmy/ComputerRetreat during the computer-turn update. Thus this opcode marks a base as excluded from the computer player's inroad selection; it does not remove the neighbor link or change IsPassable itself. The same +0x2C word also contains ItemDrop's independent one-shot bit 0x01. Preserve this field as a 32-bit bitfield, not a boolean. See MAP_RECORD_NOTES.md for the four directional reader sites.
 
 ## Command argument layout — opcode 14 (winInfoScript)
 
