@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Trace the mode-0 16-bit cursor table before Script::LoadMapEvent.
+"""Trace native variable-length mode prefixes and the following BE16 cursor table.
 
-This tool mirrors only the ARMv7 cursor arithmetic. It does not interpret the
-256 values as strings, event IDs, or a semantic table. Invalid cursor movement
-is reported immediately instead of reading outside the section.
+The ARMv7 loader uses the unsigned mode byte at section offset 0x920 both as
+the low-two-bit selector and as the number of length-prefixed entries to skip.
+After that prefix it reads 32 groups of eight signed BE16 relative cursor
+values. All byte ranges are checked before access.
 """
 from __future__ import annotations
 
@@ -28,7 +29,16 @@ MODE0_FIELD_COUNT = MODE0_GROUPS * MODE0_FIELDS_PER_GROUP
 
 
 class MapEventDirectoryError(MapPackFormatError):
-    """Raised when the native mode-0 cursor walk cannot stay inside the section."""
+    """Raised when a native prefix or cursor read leaves its containing section."""
+
+
+@dataclass(frozen=True)
+class PrefixEntry:
+    index: int
+    group: int
+    offset: int
+    length: int
+    next_offset: int
 
 
 @dataclass(frozen=True)
@@ -48,7 +58,12 @@ class MapEventDirectory:
     section_size: int
     mode_offset: int
     mode_byte_signed: int
+    mode_byte_unsigned: int
     mode_selector: int
+    prefix_entry_count: int
+    prefix_group_sizes: tuple[int, ...]
+    prefix_entries: tuple[PrefixEntry, ...]
+    table_start_offset: int
     control_word_offset: int
     control_word_signed: int
     initial_cursor: int
@@ -65,7 +80,12 @@ class MapEventDirectory:
             "section_size": self.section_size,
             "mode_offset": self.mode_offset,
             "mode_byte_signed": self.mode_byte_signed,
+            "mode_byte_unsigned": self.mode_byte_unsigned,
             "mode_selector": self.mode_selector,
+            "prefix_entry_count": self.prefix_entry_count,
+            "prefix_group_sizes": list(self.prefix_group_sizes),
+            "prefix_entries": [asdict(item) for item in self.prefix_entries],
+            "table_start_offset": self.table_start_offset,
             "control_word_offset": self.control_word_offset,
             "control_word_signed": self.control_word_signed,
             "initial_cursor": self.initial_cursor,
@@ -85,8 +105,22 @@ def _s16be(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 2], "big", signed=True)
 
 
+def _native_prefix_group_sizes(mode_selector: int, entry_count: int) -> tuple[int, ...]:
+    """The native code handles selector entries individually, then batches of four."""
+    groups: list[int] = []
+    first_group = mode_selector
+    if first_group:
+        groups.append(first_group)
+    remaining = entry_count - first_group
+    while remaining > 0:
+        size = min(4, remaining)
+        groups.append(size)
+        remaining -= size
+    return tuple(groups)
+
+
 def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
-    """Trace 32 groups of eight reads, including the initial mode/control word."""
+    """Trace the native mode prefix and 32×8 signed-BE16 cursor reads."""
     pack = parse_map_pack(data)
     if section_number < 1 or section_number > len(pack.sections):
         raise MapEventDirectoryError(
@@ -95,41 +129,80 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
 
     section = pack.sections[section_number - 1]
     payload = data[section.start:section.end]
-    if len(payload) < MODE_OFFSET + MODE_WORD_SIZE:
+    if len(payload) <= MODE_OFFSET:
         raise MapEventDirectoryError(
-            f"section {section_number} is too short for mode word at 0x{MODE_OFFSET:x}"
+            f"section {section_number} is too short for mode byte at 0x{MODE_OFFSET:x}"
         )
 
-    mode_byte_signed = _s8(payload[MODE_OFFSET])
-    mode_selector = mode_byte_signed & 0x03
-    if mode_selector != 0:
+    mode_byte_unsigned = payload[MODE_OFFSET]
+    mode_byte_signed = _s8(mode_byte_unsigned)
+    mode_selector = mode_byte_unsigned & 0x03
+    prefix_entry_count = mode_byte_unsigned
+    prefix_group_sizes = _native_prefix_group_sizes(mode_selector, prefix_entry_count)
+
+    # LoadMapData starts the prefix walk at 0x920. Each entry is u8 length
+    # followed by exactly length payload bytes. The first length byte is also
+    # the mode byte, which is why the raw mode byte is the entry count.
+    prefix_cursor = MODE_OFFSET
+    prefix_entries: list[PrefixEntry] = []
+    entry_index = 0
+    for group_index, group_size in enumerate(prefix_group_sizes):
+        for _ in range(group_size):
+            if prefix_cursor < 0 or prefix_cursor >= len(payload):
+                raise MapEventDirectoryError(
+                    f"mode selector {mode_selector} prefix entry {entry_index} "
+                    f"starts at 0x{prefix_cursor:x}, beyond section size 0x{len(payload):x}"
+                )
+            length = payload[prefix_cursor]
+            next_offset = prefix_cursor + 1 + length
+            if next_offset > len(payload):
+                raise MapEventDirectoryError(
+                    f"mode selector {mode_selector} prefix entry {entry_index} "
+                    f"at 0x{prefix_cursor:x} has length {length}, ending at "
+                    f"0x{next_offset:x} beyond section size 0x{len(payload):x}"
+                )
+            prefix_entries.append(
+                PrefixEntry(
+                    index=entry_index,
+                    group=group_index,
+                    offset=prefix_cursor,
+                    length=length,
+                    next_offset=next_offset,
+                )
+            )
+            prefix_cursor = next_offset
+            entry_index += 1
+
+    table_start_offset = prefix_cursor
+    if table_start_offset < 0 or table_start_offset + MODE_WORD_SIZE > len(payload):
         raise MapEventDirectoryError(
-            f"section {section_number} uses mode selector {mode_selector}; "
-            "only the mode-0 path is implemented"
+            f"mode selector {mode_selector} skipped {prefix_entry_count} prefix entries; "
+            f"BE16 cursor table starts at 0x{table_start_offset:x}, outside "
+            f"section size 0x{len(payload):x}"
         )
 
-    control_word = _s16be(payload, MODE_OFFSET)
-    cursor = MODE_OFFSET
+    control_word = _s16be(payload, table_start_offset)
+    cursor = table_start_offset
     initial_cursor: int | None = None
     fields: list[CursorField] = []
 
     for group in range(MODE0_GROUPS):
         for field_in_group in range(MODE0_FIELDS_PER_GROUP):
-            # The first read is the signed control word at 0x920 itself.
-            # Every subsequent read is relative to cursor + 2. The native
-            # 32x8 counter includes that first control-word read, so there
-            # are 255 later relative adjustments, not 256.
+            # The first BE16 read is the control word at table_start_offset.
+            # The remaining 255 reads use the current relative cursor + 2.
             read_offset = (
-                MODE_OFFSET
+                table_start_offset
                 if group == 0 and field_in_group == 0
                 else cursor + MODE_WORD_SIZE
             )
             if read_offset < 0 or read_offset + MODE_WORD_SIZE > len(payload):
+                field_index = group * MODE0_FIELDS_PER_GROUP + field_in_group
                 raise MapEventDirectoryError(
-                    f"mode-0 cursor leaves section before field "
-                    f"{group * MODE0_FIELDS_PER_GROUP + field_in_group}: "
-                    f"read at {read_offset:#x}, section size 0x{len(payload):x}, "
-                    f"cursor was {cursor:#x}"
+                    f"mode selector {mode_selector} (raw byte 0x{mode_byte_unsigned:02x}), "
+                    f"after {prefix_entry_count} prefix entries table at "
+                    f"0x{table_start_offset:x}: cursor leaves section before BE16 "
+                    f"read {field_index + 1}/256 at {read_offset:#x}; "
+                    f"section size 0x{len(payload):x}, cursor was {cursor:#x}"
                 )
 
             delta = _s16be(payload, read_offset)
@@ -146,11 +219,10 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
     event_offset = cursor + MODE_WORD_SIZE
     if event_offset < 0 or event_offset >= len(payload):
         raise MapEventDirectoryError(
-            f"mode-0 cursor walk finished outside section: event offset "
-            f"0x{event_offset:x}, section size 0x{len(payload):x}"
+            f"mode selector {mode_selector} cursor walk completed 256 reads but "
+            f"event offset 0x{event_offset:x} is outside section size 0x{len(payload):x}"
         )
 
-    # Script::LoadMapEvent reads this byte as its event count.
     event_count = payload[event_offset]
     return MapEventDirectory(
         section_number=section_number,
@@ -159,8 +231,13 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
         section_size=section.size,
         mode_offset=MODE_OFFSET,
         mode_byte_signed=mode_byte_signed,
+        mode_byte_unsigned=mode_byte_unsigned,
         mode_selector=mode_selector,
-        control_word_offset=MODE_OFFSET,
+        prefix_entry_count=prefix_entry_count,
+        prefix_group_sizes=prefix_group_sizes,
+        prefix_entries=tuple(prefix_entries),
+        table_start_offset=table_start_offset,
+        control_word_offset=table_start_offset,
         control_word_signed=control_word,
         initial_cursor=initial_cursor,
         cursor_after_256_fields=cursor,
@@ -172,11 +249,11 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Trace the mode-0 map-event cursor table in an indexed DAT section"
+        description="Trace native map-data prefixes and the 256-entry event cursor table"
     )
     parser.add_argument("file", type=Path, help="input map/freemap DAT file")
     parser.add_argument("--section", type=int, default=1, help="1-based section number")
-    parser.add_argument("--json", action="store_true", help="print all 256 BE16 reads as JSON")
+    parser.add_argument("--json", action="store_true", help="print all prefix and BE16 reads as JSON")
     args = parser.parse_args(argv)
 
     try:
@@ -194,15 +271,22 @@ def main(argv: list[str] | None = None) -> int:
             f"Bounds: 0x{report.section_start:x}..0x{report.section_end:x} "
             f"({report.section_size} bytes)"
         )
-        print(f"Mode byte: {report.mode_byte_signed} (selector {report.mode_selector})")
-        print(f"Mode-0 control word: {report.control_word_signed}")
+        print(
+            f"Mode byte: {report.mode_byte_signed} signed / "
+            f"0x{report.mode_byte_unsigned:02x} unsigned "
+            f"(selector {report.mode_selector})"
+        )
+        print(f"Length-prefixed entries skipped: {report.prefix_entry_count}")
+        print(f"Native prefix group sizes: {list(report.prefix_group_sizes)}")
+        print(f"BE16 cursor table start: 0x{report.table_start_offset:x}")
+        print(f"BE16 control word: {report.control_word_signed}")
         print(f"Initial cursor: 0x{report.initial_cursor:x}")
         print(f"Signed BE16 cursor reads (control included): {len(report.fields)}")
         print(f"Cursor after table: 0x{report.cursor_after_256_fields:x}")
         print(f"Script::LoadMapEvent offset: 0x{report.event_offset:x}")
         print(f"Script::LoadMapEvent event-count byte: {report.event_count_byte}")
-        print("Validation: all cursor reads and final event-count byte lie inside the section")
-        print("Note: the 256 signed BE16 reads are kept numeric; their semantic field names are unresolved.")
+        print("Validation: all prefix, cursor reads and final event-count byte lie inside the section")
+        print("Note: prefix payloads and signed cursor values remain raw; no semantic names are inferred.")
     return 0
 
 
