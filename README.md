@@ -17,7 +17,7 @@ The audio files, PVR texture files, and full non-English game-localization paylo
 
 Tools and format notes:
 - [YAS inspector](tools/inspect_yas.py) and [YAS format notes](docs/YAS_FORMAT_NOTES.md)
-- [Indexed DAT inspector](tools/inspect_map_pack.py) and [DAT format notes](docs/DAT_FORMAT_NOTES.md)
+- [Indexed DAT inspector](tools/inspect_map_pack.py), [native map-record inspector](tools/inspect_map_record.py), [DAT format notes](docs/DAT_FORMAT_NOTES.md), and [first-record findings](docs/MAP_RECORD_NOTES.md)
 
 See:
 - [Project status](docs/PROJECT_STATUS.md)
