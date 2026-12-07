@@ -129,4 +129,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Decode the remaining 28 bytes of a 32-byte YAS texture record from the native draw code, using multiple resource examples to validate each field.
+Check whether the remaining unknown YAS texture-record fields are consumed outside Animation::draw(). If not, preserve them as opaque and move to map.dat / trial_map.dat.
