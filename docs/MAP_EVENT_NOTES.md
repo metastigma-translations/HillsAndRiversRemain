@@ -454,4 +454,4 @@ The tests use synthetic sections to verify a valid 256-step path, signed relativ
 
 ## Next bounded task
 
-Resolve why the first map section carries mode selector 0 but does not satisfy the same cursor walk as sections 11 and 12. Then trace the nested event record layout inside Script::LoadMapEvent / Script::EventDataInit for a known-valid section, without assigning names to the 256 signed cursor values prematurely.
+Trace expression action selector 5 through its ARMY_DATA writes and cleanup path, using Game::GetSoldier and ArmyInit as consumers. Separately resolve why the first map section carries mode selector 0 but does not satisfy the same cursor walk as sections 11 and 12.
