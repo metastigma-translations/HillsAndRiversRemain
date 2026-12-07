@@ -1391,8 +1391,23 @@ The ARMv7 call-site cross-reference gives a bounded reader map:
 
 No second ARMv7 reader for the skipped 15×15 spans or the opaque bytes after zero event-count positions was found in this call-site audit. This is a bounded negative finding for the inspected ARMv7 executable, not proof that the bytes are unused in every version or platform. Preserve them unchanged and do not assign semantics without new evidence. Resource selector names and the missing `MapInfo` payload are documented in DAT_FORMAT_NOTES.md.
 
+## Runtime selection of the DAT section — fresh story versus saved story
+
+The direct ARMv7 call chain narrows the cursor-table discrepancy:
+
+1. `Scene::Game::startStoryGame()` at 0x3A420 writes zero to `Game +0xA7E0` for a fresh story. If `SaveData::Story +0x360` indicates an active current slot, it instead calls `Scene::Game::loadSaveData()` at 0x14AC4, which copies `SaveData::Story +0x364` into `Game +0xA7E0`.
+2. `startStoryGame()` calls `Scene::Game::GameStart(bool)`. At 0x37F30, `GameStart` passes literal 1 to `Scene::Game::LoadMapData(bool)`, irrespective of its own boolean argument.
+3. `Scene::Game::LoadMapData(bool)` at 0x37A7C constructs and initializes a local MapData object. `MapData::Initialize()` clears MapData +0x00. The caller copies `Game +0xA7E0` into MapData +0x04, then calls `MapData::LoadMapData(bool)`.
+4. `MapData::LoadMapData(bool)` at 0x6C390 loads MapData +0x00 as the selector argument to the sole direct call of `MapData::readPackData(int) const`. No intervening write changes MapData +0x00, so this call selects resource selector 0 (`map.dat`).
+5. The same readPackData path passes MapData +0x04 to `ReadBuffPackData` as a zero-based section index. For a fresh story that value is zero, which selects the first indexed section.
+
+The saved-story path has a separate unresolved encoding detail: `Scene::Game::createSaveData()` writes `Game +0xA7E0 + 1` to the current StorySlot field at +4; `loadSaveData()` copies StorySlot +4 back to Game +0xA7E0 without subtracting one. This may encode progression state, but the reason is not established by these instructions alone. Preserve the observed +1 / direct-restore behavior without “correcting” it.
+
+For the fresh story, the selected `map.dat` section is the first section, file range 0x3C–0x1699. Its cursor trace reaches offsets 0x920 (value 12), 0x92E (value 1667), and 0xFB3 (value -32446), after which the next cursor becomes -0x6F09. The bounded inspector therefore rejects the fourth read. This is now a selected-runtime-path discrepancy, not merely an out-of-bounds result from an arbitrary unselected section. The exact native cursor path still needs to be reconciled before changing the parser; see DAT_FORMAT_NOTES.md.
+
+## Next bounded task
 ## Next bounded task
 
-The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The remaining data-format task is to resolve the common 256-read cursor-table bounds mismatch: most supplied sections leave section bounds after their mode prefixes are parsed. Preserve those bounds failures rather than forcing sections through a guessed layout.
+The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The runtime-selection audit narrows the cursor problem: a fresh story selects zero-based `map.dat` section index 0, and that actual first section still leaves the reconstructed cursor walk before read 4. Reconcile this selected path against the exact ARMv7 cursor arithmetic, keeping all bounds checks intact rather than forcing it through a guessed layout.
 
 A real section with a nonzero event count is still needed to cross-check nested-event parsing against production data. Selector 3 also needs its missing standalone `MapInfo` resource for a real-file test; the similarly named `English.lproj/MapInfo.strings` is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
