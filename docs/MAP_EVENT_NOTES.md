@@ -1,6 +1,6 @@
-# Map event directory — mode-0 cursor trace
+# Map event directory — mode prefix and 256-read cursor trace
 
-Status: the ARMv7 mode-0 cursor walk is reconstructed and implemented as a bounds-checked read-only tracer. The exact 32×8 read sequence includes the initial control-word read. In map.dat, trial_map.dat, and tgs2009_map.dat, sections 11 and 12 complete the walk but supply event count 0. First sections and other mode-0 sections remain counterexamples; do not treat all mode-0 sections as one homogeneous record.
+Status: the ARMv7 mode prefix and common 32×8 signed-BE16 cursor walk are implemented as a bounds-checked read-only tracer for selectors 0–3. The raw mode byte is both the prefix-entry count and the source of the low-two-bit selector. Only map.dat, trial_map.dat, and tgs2009_map.dat sections 11 and 12 complete all 256 cursor reads in the supplied archive; every corrected event-count byte there is 0. The parser preserves the remaining section bytes as opaque tails.
 
 ## Native call path
 
@@ -12,40 +12,62 @@ Status: the ARMv7 mode-0 cursor walk is reconstructed and implemented as a bound
 
 GetBuffTo2Byte uses a signed-byte load for the first byte and combines it with the second byte as the low eight bits. Treat the result as signed big-endian int16, not unsigned length.
 
-## Mode selector and cursor formula
+## Mode byte, variable prefix, and common cursor table
 
-The mode byte is at section offset 0x920. The native code uses its low two bits to choose a branch:
+The mode byte is at section offset 0x920. The native code first reads it as a signed byte, then uses its low two bits as the selector and its unsigned byte value as the number of variable-length prefix entries:
 
-- mode selector 0 enters the cursor walk described below;
-- mode selector 1 takes a separate branch, not decoded by this tool;
-- selectors 2 and 3 remain uninvestigated.
+- `mode_selector = mode_byte & 3`
+- `prefix_entry_count = mode_byte & 0xFF`
 
-For selector 0, the signed BE16 at section offset 0x920 is read as a control word. It is used in two ways: its low bits participate in the selector test, and its signed value contributes to the initial cursor.
+This distinction matters for values such as 0x81, 0x84, 0x74, and 0xB7: they are not simply mode 1/0/0/3 values. The selector is the low two bits; the full unsigned byte is the number of entries to skip.
 
-Let:
+### Prefix entries
 
-- control = signed_be16(section, 0x920)
-- cursor = 0x920 + control
+When the raw mode byte is zero, there are no prefix entries and the common BE16 cursor table begins at 0x920.
 
-Disassembly of MapData::LoadMapData at ARMv7 0x6C0xx–0x6D2E0 shows exactly 32 groups × 8 reads = 256 calls to GetBuffTo2Byte:
+When it is nonzero, exactly `prefix_entry_count` entries are skipped. Each entry is:
+
+| Relative to current prefix cursor | Width | Native behavior |
+|---:|---:|---|
+| +0 | u8 | Entry payload length |
+| +1 | length bytes | Opaque payload, skipped without interpretation |
+
+The next entry begins at `cursor + 1 + length`. The first entry's length byte is the mode byte itself at 0x920.
+
+The low-two-bit selector controls how the native loop groups the entries, not a different payload encoding:
+
+| Selector | Native grouping |
+|---:|---|
+| 0 | Groups of four |
+| 1 | One entry first, then groups of four |
+| 2 | Two entries first, then groups of four |
+| 3 | Three entries first, then groups of four |
+
+The grouping is visible in the branches at ARMv7 0x6D2E4–0x6D43C. All payload bytes remain opaque in the current tool. Once the prefix is skipped, the current cursor is the start of the common signed-BE16 table.
+
+### Common 256-read cursor table
+
+The native loop performs exactly 32 groups × 8 reads = 256 calls to `FileManager::GetBuffTo2Byte`. For selector 0 with raw mode byte 0, the first BE16 read is the control word at section offset 0x920. For a nonzero raw mode byte, the first BE16 read is at the end of the variable prefix.
+
+Disassembly of `MapData::LoadMapData(bool)`:
 
 - 0x6D0BC clears the group counter at stack offset +0x10C.
-- 0x6D0D4 performs the first read at the current cursor, initially section offset 0x920. This is the signed BE16 control word.
-- 0x6D1C0–0x6D2B8 contains seven additional reads for the same group.
+- 0x6D0D4 performs the first BE16 read at the current cursor.
+- 0x6D1C0–0x6D2B8 contains seven additional reads in the group.
 - 0x6D2C4–0x6D2DC increments the group counter by 8, compares it with 256, and repeats if necessary.
-- 0x6D2CC stores the next group's cursor; 0x6D2D0 computes the group-counter increment.
-- After the 256th read, 0x6D0DC loads the saved cursor and 0x6D0F0 passes it to Script::LoadMapEvent.
+- 0x6D2CC stores the next group's cursor.
+- After the 256th read, 0x6D0DC loads the saved cursor and 0x6D0F0 passes it to `Script::LoadMapEvent`.
 
-The equivalent byte-offset recurrence is:
+Let `table_start` be the position after the prefix (0x920 for raw mode byte 0). The exact cursor recurrence is:
 
-- p[0] = 0x920
-- value[i] = signed_be16(section, p[i])
-- p[i+1] = p[i] + value[i] + 2
-- event_offset = p[256]
+- `p[0] = table_start`
+- `value[i] = signed_be16(section, p[i])`
+- `p[i+1] = p[i] + value[i] + 2`
+- `event_offset = p[256]`
 
-The first value is the control word; with value 12, the second read is at 0x92E. Group boundaries do not reset or add an extra read. This is 256 reads total, not a control-word read followed by 256 more reads.
+Thus, for raw mode byte 0, the first value is the control word; if it is 12, the second read is at 0x92E. Group boundaries do not reset the cursor or add extra reads. The 16-bit values are relative cursor adjustments, not absolute offsets or ordinary lengths.
 
-The 16-bit values are relative cursor adjustments, not a simple table of absolute offsets or ordinary byte lengths. The inspector retains all 256 reads and stops immediately if a read would leave the section.
+The tracer records every prefix entry and all 256 signed BE16 reads. It stops with a bounds error as soon as a read would leave the containing section; it never silently truncates or pads data.
 
 ## Script::LoadMapEvent — confirmed outer behavior
 
@@ -88,37 +110,41 @@ Cross-file comparison:
 
 The event inspector now preserves the complete unused tail as trailing_data_hex in JSON output and shows its first 64 bytes in the CLI. This is a byte-preserving observation aid, not a format decoder.
 
-## Important counterexamples — first sections do not use this cursor sequence
+## Real-section failures and nonuniform examples
 
-In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 also has mode selector 0 and control word 12. However:
+In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 has raw mode byte 0, so no prefix is present and the BE16 table begins at 0x920. However:
 
 - the first read at 0x920 is the control word 12, setting initial cursor = 0x92C;
 - first relative read at 0x92E = 1667, moving cursor to 0xFB1;
 - second relative read at 0xFB3 = -32446, moving cursor to -0x6F0B;
 - the next attempted read would be at -0x6F09, outside the section.
 
-The same initial values occur in the first section of all three files. The mode-0 cursor formula therefore cannot be applied blindly to those records. This is a genuine format/subrecord variant or an unresolved selection precondition; the current evidence does not establish which.
+The same initial values occur in the first section of all three files. The common cursor walk leaves the section on its fourth BE16 read. This is an observed mismatch between the common cursor formula and the supplied first-section data; its cause is not yet established.
 
-Other nonuniform cases:
-- map.dat section 13 and tgs2009_map.dat section 13 leave bounds on the fourth BE16 read (after the control word and two relative reads);
-- freemap.dat section 1 completes six BE16 reads, then the seventh read would be at 0x2A24, beyond its 0x14E7-byte section;
-- mode-selector-1, -2, and -3 sections enter other native branches and are not parsed by this mode-0 tracer.
+Other nonuniform cases after prefix parsing:
+- map.dat section 8: raw mode 0x81, selector 1, 129 prefix entries, common table starts at 0xDE0; the checked cursor walk leaves bounds before read 32 at 0x3134.
+- map.dat section 9: raw mode 0x02, selector 2, two prefix entries, table starts at 0x924; the walk leaves bounds before read 3 at -0x6DD8.
+- map.dat section 10: raw mode 0x01, selector 1, one prefix entry, table starts at 0x922; the walk leaves bounds before read 4 at -0x46D7.
+- freemap.dat section 12: raw mode 0x84, selector 0, 132 prefix entries grouped as 33 groups of four, table starts at 0xD81; the walk leaves bounds before read 36 at 0x2EF3.
+- freemap.dat section 35: raw mode 0xAB, selector 3, 171 prefix entries (3 then 42 groups of four), table starts at 0xB8B; the walk leaves bounds before read 15 at -0x68BE.
 
-These invalid paths are reported as bounds errors by the tool. They are not silently truncated, padded, or reinterpreted.
+These examples show why the signed byte and unsigned count must not be conflated. The prefix entries themselves fit inside their sections; the later 256-read cursor walk is where the bounded tracer stops. This is an observed bounds result for the supplied bytes, not a claim that the original unchecked native code handles the invalid data safely.
 
 
 ## Whole-archive mode-selector coverage
 
-The selector is the low two bits of the signed byte at section offset 0x920. The full section inventory was checked with the corrected mode-0 recurrence:
+The complete supplied archive was checked with the mode-aware prefix parser and the common 256-read cursor walk. The table below lists sections by low-two-bit selector (not by raw mode byte):
 
-| File | Section count | Mode 0 sections | Mode 1 | Mode 2 | Mode 3 | Mode-0 sections completing all 256 reads |
-|---|---:|---|---:|---:|---:|---|
-| map.dat | 13 | 1–7, 11–13 | 2 | 1 | 0 | 11, 12 |
-| trial_map.dat | 12 | 1–7, 11, 12 | 2 | 1 | 0 | 11, 12 |
-| tgs2009_map.dat | 13 | 1–7, 11–13 | 2 | 1 | 0 | 11, 12 |
-| freemap.dat | 40 | 1–7, 11, 12, 14–18, 21, 24, 25, 27, 28, 31–33, 37, 40 | 10 | 4 | 2 | none |
+| File | Section count | Selector 0 | Selector 1 | Selector 2 | Selector 3 | Sections completing all 256 reads |
+|---|---:|---|---|---|---|---|
+| map.dat | 13 | 1–7, 11–13 | 8, 10 | 9 | none | 11, 12 |
+| trial_map.dat | 12 | 1–7, 11, 12 | 8, 10 | 9 | none | 11, 12 |
+| tgs2009_map.dat | 13 | 1–7, 11–13 | 8, 10 | 9 | none | 11, 12 |
+| freemap.dat | 40 | 1–7, 11–12, 14–18, 21, 24–25, 27–28, 31–33, 37, 40 | 8, 10, 19, 20, 23, 26, 29–30, 34, 39 | 9, 13, 22, 36 | 35, 38 | none |
 
-Only sections 11 and 12 in the three scenario-map files complete the mode-0 walk in this supplied archive, and both have event count 0. No supplied freemap section completes mode 0. Modes 1–3 are not interpreted by this tracer; their presence must not be mistaken for an invalid mode-0 parse.
+Freemap sections 12, 16, 25, and 32 are selector 0 but have nonzero raw mode bytes 0x84, 0x34, 0x74, and 0x94. They therefore have variable prefixes even though their low-two-bit selector is zero. This confirms that selector and prefix count are distinct fields derived from the same raw byte.
+
+Only sections 11 and 12 in the three scenario-map files complete the common 256-read walk in this archive, and both supply event count 0. No freemap section completes the common walk. Prefix entries are now parsed for all four selectors; a section's presence in a selector class does not imply that its following cursor table is valid.
 
 ## EventDataInit — event-type byte dispatch
 
@@ -454,19 +480,21 @@ The data movement and called methods above are confirmed by the ARMv7 instructio
 
 ## Read-only tracer
 
-`tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
-- section and mode bounds;
-- signed control word and initial cursor;
-- all 256 field positions and signed deltas in JSON mode;
+`tools/inspect_map_event_directory.py` parses raw mode-byte length-prefixed entries, groups them according to the low-two-bit selector, and then traces the common signed-BE16 cursor table. It reports:
+- raw mode byte, selector, and prefix-entry count;
+- each prefix entry's offset, payload length, and next offset;
+- start of the BE16 table and signed control word;
+- all 256 BE16 read positions and signed deltas in JSON mode;
 - final event offset and event-count byte.
 
 Run:
 
     python tools/inspect_map_event_directory.py map.dat --section 11
-    python tools/inspect_map_event_directory.py map.dat --section 12 --json
+    python tools/inspect_map_event_directory.py map.dat --section 8 --json
+    python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify a valid 256-step path, signed relative movement, unsupported mode rejection, and bounds failure. CI currently runs 35 tests successfully.
+The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, and cursor bounds. GitHub Actions currently passes 38 tests.
 
 ## Next bounded task
 
