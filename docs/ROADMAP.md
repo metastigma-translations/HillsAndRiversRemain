@@ -31,14 +31,14 @@ Exit condition: a reproducible symbol database and a prioritized list of verifie
 
 ## Stage 2 — Resource formats
 
-**Status: first YAS container/draw parser and indexed-DAT table inspector complete; inner payload decoding pending.**
+**Status: YAS parser complete for recovered fields; indexed-DAT outer parser complete; first map-record native read path partially decoded.**
 
 Order:
 1. [x] Recover YAS header and section boundaries from ARMv6/ARMv7 code.
 2. [x] Recover texture-name slots, 32-byte texture records, frame records, destination/source rectangles, signed flips, and RGBA modulation.
 3. [x] Recover and validate the outer big-endian section-end tables in map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat.
 4. [ ] Decode the remaining unknown YAS fields only if native reads are found.
-5. [ ] Recover the inner payload encoding of map.dat and trial_map.dat, starting with their first sections.
+5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker and direct reads at offsets 15 and 25–30 are documented; SetRegulation and the structured body scan remain open.
 6. [ ] Recover remaining freemap.dat sections and the separate stage.dat format.
 7. [ ] Document binary-plist string dictionaries and placeholder preservation.
 8. [ ] PVR decoding later, when the needed format evidence is available.
@@ -50,7 +50,7 @@ Each parser must have:
 - tests from multiple real files;
 - byte-preserving or semantically validated round-trip tests.
 
-The first milestones are complete: tools/inspect_yas.py and tools/inspect_map_pack.py are read-only inspectors with bounds/reference checks and unit tests. Do not build bulk extractors or repackers yet.
+The current read-only milestones are tools/inspect_yas.py, tools/inspect_map_pack.py, and tools/inspect_map_record.py, with bounds/reference checks and unit tests. Do not build bulk extractors or repackers yet.
 
 ## Stage 3 — Game rules and data model
 
@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Trace the inner section decoder in FileManager::ReadBuffPackData and compare only the first payload sections of map.dat and trial_map.dat. Leave unclassified YAS fields opaque.
+Continue with MapData::SetRegulation and the structured scan beginning at section offset 31. Recover exact grouping and sentinels before assigning map-grid semantics.
