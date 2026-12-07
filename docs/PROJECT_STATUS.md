@@ -16,7 +16,7 @@ The repository is initialized and contains the initial research baseline. No gam
 |---|---|---|
 | 0. Archive and executable inventory | Complete | Archive inventory, executable hash, Info.plist, Mach-O architectures, linked frameworks |
 | 1. Binary symbol and code map | Initial pass complete | ARMv6/ARMv7 symbol records and source-path metadata extracted; gameplay routines still need bounded analysis |
-| 2. Resource format recovery | Not started | Reproducible YAS and DAT parsers with tests and byte-preserving round trips |
+| 2. Resource format recovery | Initial YAS header survey complete; layout unresolved | YAS signature/version/constant fields checked across all 87 supplied files; parser and DAT analysis pending |
 | 3. Game-state reconstruction | Not started | Documented state structures, turn/update order, movement, battle, AI, events and victory conditions |
 | 4. Portable core | Not started | Platform-independent simulation with deterministic tests |
 | 5. Desktop shell | Not started | Windows and Linux builds, input, rendering, saves |
@@ -38,7 +38,7 @@ The repository is initialized and contains the initial research baseline. No gam
 
 ## Next bounded task
 
-Recover the resource container format for one small representative .yas file, then validate the proposed header/table interpretation against several files of different sizes. Do not start a bulk extractor until offsets, lengths, and payload boundaries are proven.
+Trace the YAS loader in the ARMv6/ARMv7 binary and correlate its reads with the byte-level observations in YAS_FORMAT_NOTES.md. Do not start a bulk extractor until record types, offsets, lengths, and payload boundaries are proven.
 
 ## Session handoff checklist
 
