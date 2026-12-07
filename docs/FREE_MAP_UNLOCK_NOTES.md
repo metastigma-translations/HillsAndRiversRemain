@@ -337,34 +337,56 @@ For the portable version, the intended behavior is:
 
 The first-clear pair checks should be idempotent: running unlock reconciliation more than once must not clear existing progress or repeatedly re-announce a pair whose `NewStage` notification has already been acknowledged. Tests for the new C++ progression helper should cover fresh saves, each pair boundary, already-cleared later pairs, legacy saves with all 18 Stage bits set but no IAP receipts, and saves with locally recorded purchases.
 
-### First isolated C++ policy module
+### First isolated C++ policy and save-state module
 
-A platform-independent policy helper now exists at `core/progression/free_map_unlocks.hpp`.
+A platform-independent policy and logical save-state layer now exists at `core/progression/free_map_unlocks.hpp`.
 
-Its API is:
+Its core types are:
 
-`reconcileFreeMapAvailability(storedAvailability, firstClear)`
+- `FreeMapSaveState`: logical 40-entry arrays for `stageAvailable`, `newStagePending`, and `firstClear`.
+- `ProgressionDelta`: reports whether a new first-clear was recorded and which map IDs became newly available.
+- `reconcileFreeMapAvailability(storedAvailability, firstClear)`: pure calculation of all 18 former-IAP availability entries from first-clear achievements.
+- `reconcileFreeMapSaveState(state)`: startup migration for a loaded logical save.
+- `recordMapFirstClear(state, actualMapId)`: handles a first-clear result and notifies the pair newly unlocked by that event.
 
-It returns a fresh 40-entry availability array:
+The required order is:
+1. When loading a save, call `reconcileFreeMapSaveState()` before processing further result events.
+2. When a result is awarded, call `recordMapFirstClear()` with the actual map ID after the result has been recorded.
+3. Persist the three logical arrays through the eventual portable save manager.
 
-- Existing availability is preserved for IDs outside the nine former-IAP pairs.
-- The 18 former-IAP IDs are overwritten from progression conditions, deliberately ignoring their stale legacy `Stage` bits.
-- Pair 0 (actual IDs 10 and 31) requires first-clear records for actual IDs 11 and 29 (visual positions 20 and 21).
-- Each later pair requires first-clear records for both maps in the immediately preceding pair.
-- The helper does not mutate its inputs, update `NewStage` notification state, access StoreKit, or read/write files.
+Migration behavior:
 
-This is a pure policy module, not yet wired to a game screen or save manager. The portable game runtime does not exist yet; this is the first isolated C++ component that can be integrated when those interfaces are created.
+- Existing availability outside the nine former-IAP pairs is preserved.
+- The 18 former-IAP `Stage` values are recomputed from achievements, ignoring the legacy bulk-release bits.
+- Pending `NewStage` notifications for locked former-IAP maps are cleared, because they were sometimes set by the old bulk catalog release.
+- For earned former-IAP maps, an existing pending notification is preserved; an acknowledged notification stays acknowledged.
+- Startup reconciliation does not invent a fresh notification merely because it repaired an old `Stage` value.
 
-The seven native C++ tests are in `tests/cpp/test_free_map_unlocks.cpp`. They cover:
-1. Preservation of existing availability outside the former-IAP map IDs.
-2. Ignoring stale all-true legacy `Stage` bits for the 18 former-IAP entries.
+First-clear behavior:
+
+- A genuinely new first clear is recorded once.
+- When that clear completes the required preceding pair, both IDs in the next pair become available and both `NewStage` notifications are set.
+- Replaying a map whose first-clear marker is already set is a no-op: no repeat unlock and no re-announcement.
+- The function returns an explicit `newlyUnlocked` mask so a future UI/event layer can animate or announce only the pair that changed.
+
+This is a pure logical save-state model, **not an implementation of the old iOS preference codec or a complete portable save-file format**. It is not yet wired to a game screen, event loop, or on-disk save manager; the portable game runtime does not exist yet.
+
+The 13 native C++ tests in `tests/cpp/test_free_map_unlocks.cpp` cover:
+1. Preservation of ordinary map availability.
+2. Ignoring stale all-true legacy `Stage` bits.
 3. Requiring both maps 20–21 before unlocking 22–23.
-4. Requiring both maps in each preceding pair before unlocking the next.
-5. Opening all nine pairs after all prerequisites are first-cleared.
-6. Correct use of actual map IDs rather than visual positions.
-7. No mutation of the input availability or achievement arrays.
+4. Sequential pair prerequisite boundaries.
+5. Unlocking all nine pairs from complete first-clear progress.
+6. Actual map IDs versus visual positions.
+7. Input immutability for the pure policy function.
+8. Clearing stale legacy `Stage` and `NewStage` flags for locked maps.
+9. Preserving pending and acknowledged notifications for earned maps.
+10. Setting both notification flags when a pair is newly unlocked.
+11. Avoiding repeat notification on replay.
+12. Advancing one pair at a time after a completed pair.
+13. Rejecting out-of-range map IDs without mutation.
 
-GitHub Actions now has a separate `native-progression-tests` job. The first run completed successfully alongside the full existing Python test job (workflow run 349).
+The first extended CI attempt exposed a missing test namespace import; that was corrected. GitHub Actions workflow run 357 completed successfully: both the existing Python suite and the native C++ build/test job passed.
 
 ## 9. Persistence codec — still open
 
