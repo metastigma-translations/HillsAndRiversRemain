@@ -38,7 +38,7 @@ Order:
 2. [x] Recover texture-name slots, 32-byte texture records, frame records, destination/source rectangles, signed flips, and RGBA modulation.
 3. [x] Recover and validate the outer big-endian section-end tables in map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat.
 4. [ ] Decode the remaining unknown YAS fields only if native reads are found.
-5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker, direct header-byte reads, SetRegulation control bits, 33-row conditional scan, and 100 × 14-byte BASE_DATA input mapping are documented; remaining BASE_DATA semantics are open.
+5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker, SetRegulation control bits, 33-row conditional scan, 100 × 14-byte BASE_DATA input mapping, base type, owner state, neutral count, soldier slot 4, and 128×128 hit-test geometry are documented; remaining fields are open.
 6. [ ] Recover remaining freemap.dat sections and the separate stage.dat format.
 7. [ ] Document binary-plist string dictionaries and placeholder preservation.
 8. [ ] PVR decoding later, when the needed format evidence is available.
@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Trace consumers of the remaining BASE_DATA fields and the two bytes at offsets 0x597–0x598. Establish map-object semantics before assigning map-grid/base names.
+Trace GetBaseSoldier(), GetChain(), and GetBasePath() to decode remaining BASE_DATA values, then inspect bytes 0x597–0x598.
