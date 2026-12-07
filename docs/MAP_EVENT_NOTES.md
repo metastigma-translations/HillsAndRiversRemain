@@ -375,6 +375,46 @@ For marker values 15, 16, 17, 19, 27, 34, and 41 the table targets the shared cu
 This command table establishes the role of the nested string's leading marker. It does not yet decode each handler's remaining argument bytes. The fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
 
 
+## Command argument layout — opcode 7 (itemScript)
+
+Opcode 7 dispatches to `Script::itemScript(std::string const&)` at ARMv7 address 0x6EB8C.
+
+The handler reads three command bytes after the opcode:
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | STATE_DATA selector. Values other than 4 select one state index; value 4 sets the loop to process all four STATE_DATA records (indices 0–3). |
+| +2 | s8 | Signed inventory value compared with and written into the five-slot item array. Value 90 selects a special branch. |
+| +3 | s8 / raw u8 | Zero as an unsigned byte makes the handler return without modifying an inventory. The signed interpretation controls the handler's positive/non-positive mutation branches and local counter. |
+
+For each selected state, the handler accesses the five-integer array at `STATE_DATA +0x28`. It uses -1 as the empty-slot sentinel. Its branches compare existing slot values against command byte +2 and either write -1 (clear a slot) or write the command value. The local signed control derived from byte +3 is incremented or decremented as the routine scans the five slots; it can stop the scan when it reaches zero.
+
+Special handling for value 90:
+- when byte +3 is positive, the handler logs an error and returns without changing the inventory;
+- in the non-positive path, value 90 takes a different slot-selection branch from other values.
+
+The exact user-level interpretation of the signed control byte (for example, whether every branch represents a simple quantity addition/removal) is not assigned yet. The code contains both clear and write operations, and the control changes direction according to the current slot contents. Preserve the three bytes as signed values/raw bytes and model the native branch behavior rather than replacing it with a guessed `addItem(count)` abstraction.
+
+Relevant consumers of the same inventory:
+- `Scene::Game::getItemCount(stateIndex,itemValue)` (ARMv7 0x187CC) counts exact-value matches across the five slots; state index -1 selects the aggregate count across all four states.
+- `Scene::Game::GetItemIndex(stateIndex,itemValue)` (ARMv7 0xFE44) also examines those five slots but uses the item value's last decimal digit when comparing item classes. This is separate from the exact-value counting behavior; do not normalize stored values when parsing opcode 7.
+
+## Command argument layout — opcode 8 (entryScript)
+
+Opcode 8 dispatches to `Script::entryScript(std::string const&)` at ARMv7 address 0x6D884.
+
+| Command string offset | Type | Meaning |
+|---:|---|---|
+| +1 | s8 | Entry-state bit index |
+
+The handler:
+1. Reads the current 32-bit entry-state bitfield at `Game +0xA7EC`.
+2. Computes `1 << signed_byte(+1)`.
+3. ORs that bit into the existing field and writes the result back to `Game +0xA7EC`.
+4. Returns 0; it does not clear a bit.
+
+The read-side consumer is `Scene::Game::isEntryState(int)` at ARMv7 0xE85C, which tests the same bitfield using the supplied index. ConditionCheck type 5 also calls this read-side method. Therefore opcode 8 is a one-way bit-set operation for the entry-state field.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -498,4 +538,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Trace the remaining event-command handlers from Script::ScriptFunc, beginning with opcodes 7–14 and 18–27, then opcode 35–40. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 9 (setBaseTypeScript), then opcodes 10–14. Opcode 7 itemScript and opcode 8 entryScript now have their input bytes and immediate state mutations documented. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
