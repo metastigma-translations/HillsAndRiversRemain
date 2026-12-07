@@ -55,9 +55,9 @@ Bundle path: Payload/国破れて山河.app/国破れて山河
 
 ### YAS
 
-All 87 files begin with the four-byte signature YAS\0. A version-like field follows. Several files contain embedded PNG names in their header/table region (for example stage01_01.png, splash.png, title_chara_001.png). This strongly suggests a proprietary resource/animation container, but the complete record layout and payload encoding have not yet been established.
+All 87 files use a 32-byte little-endian header, a 32-byte texture-name slot table, a 32-byte texture-record table, and variable-length frame records. The ARMv6/ARMv7 loader confirms the section layout. Animation::draw exposes the destination rectangle, source rectangle, signed horizontal/vertical flip controls, and a uniform RGBA modulation byte. The read-only inspector validates all 87 files, 5,269 frames, 11,878 texture records, and 72,100 frame-to-texture references. Several texture-record fields are still unknown and are preserved verbatim. See YAS_FORMAT_NOTES.md and tools/inspect_yas.py.
 
-Do not assume that every YAS payload is a plain PNG or that a YAS file contains only one image.
+The trimmed archive includes 13 PNG assets referenced by YAS; 9,084 texture records referencing those files have source rectangles that fit their PNG dimensions. Another 57 referenced PNG names (2,794 texture records) are absent from this archive, which prevents visual validation for those records but does not affect the binary-structure validation.
 
 ### DAT
 
@@ -69,7 +69,9 @@ Five files are present:
 - tgs2009_map.dat — 106,114 bytes
 - trial_map.dat — 99,671 bytes
 
-The map-like DAT files share a structured prefix containing a version/count-like pair and a sequence of big-endian offsets. The meaning of every field and the payload boundaries remain to be verified.
+Four files (map.dat, trial_map.dat, tgs2009_map.dat, freemap.dat) share an 8-byte big-endian prefix: u16 version, u16 section count, and u32 header size. A table immediately follows containing one big-endian u32 exclusive end offset per section. The header-size equation 8 + 4*section_count holds; offsets are strictly increasing; the final offset equals the file length. All four pass the read-only inspector. The payload encoding inside individual sections is not yet decoded.
+
+stage.dat (420 bytes) does not use this indexed header and requires a separate parser. See DAT_FORMAT_NOTES.md and tools/inspect_map_pack.py.
 
 ### STRINGS
 
