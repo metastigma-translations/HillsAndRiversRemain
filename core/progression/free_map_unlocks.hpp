@@ -85,4 +85,93 @@ inline constexpr MapPair kPrerequisiteForFirstFormerIapPair{11, 29};
     return result;
 }
 
+
+// Minimal portable projection of the three save arrays needed by Free Map.
+// This deliberately models logical values, not the legacy iOS byte codec.
+struct FreeMapSaveState {
+    MapFlags stageAvailable{};
+    MapFlags newStagePending{};
+    MapFlags firstClear{};
+};
+
+struct ProgressionDelta {
+    bool firstClearRecorded{false};
+    MapFlags newlyUnlocked{};
+};
+
+// Startup/load migration:
+// - Recompute the 18 former-IAP availability entries from first-clear data.
+// - Clear stale NewStage notifications for former-IAP entries that remain locked.
+// - Preserve pending notifications for genuinely unlocked entries.
+// - Do not synthesize notifications merely because an old save is being migrated.
+// - Preserve all Stage/NewStage values outside the former-IAP pairs.
+inline void reconcileFreeMapSaveState(FreeMapSaveState& state) noexcept {
+    state.stageAvailable =
+        reconcileFreeMapAvailability(state.stageAvailable, state.firstClear);
+
+    for (const MapPair& pair : kFormerIapPairs) {
+        if (!state.stageAvailable[pair.first]) {
+            state.newStagePending[pair.first] = false;
+        }
+        if (!state.stageAvailable[pair.second]) {
+            state.newStagePending[pair.second] = false;
+        }
+    }
+}
+
+// Apply one newly recorded map first-clear, then release the next pair if
+// this clear completes its immediately preceding pair. The current pair is
+// unlocked based on first-clear records, never based on stale Stage bits.
+//
+// Call reconcileFreeMapSaveState() once when loading/migrating an old save,
+// then call this function when a result screen records a first clear.
+[[nodiscard]] inline ProgressionDelta recordMapFirstClear(
+    FreeMapSaveState& state,
+    std::size_t actualMapId) noexcept
+{
+    ProgressionDelta delta{};
+
+    if (!isValidMapId(actualMapId) || state.firstClear[actualMapId]) {
+        return delta;
+    }
+
+    delta.firstClearRecorded = true;
+
+    const MapFlags previouslyUnlocked =
+        reconcileFreeMapAvailability(state.stageAvailable, state.firstClear);
+
+    state.firstClear[actualMapId] = true;
+
+    const MapFlags nowUnlocked =
+        reconcileFreeMapAvailability(state.stageAvailable, state.firstClear);
+
+    for (std::size_t mapId = 0; mapId < kFreeMapCount; ++mapId) {
+        if (previouslyUnlocked[mapId] || !nowUnlocked[mapId]) {
+            continue;
+        }
+
+        // Only IDs in the former-IAP pairs can newly unlock in this helper.
+        state.stageAvailable[mapId] = true;
+        state.newStagePending[mapId] = true;
+        delta.newlyUnlocked[mapId] = true;
+    }
+
+    // Keep all former-IAP availability derived from achievement progress.
+    // In particular, do not allow stale legacy Stage=true bits to survive
+    // for a pair that has not yet been earned.
+    for (const MapPair& pair : kFormerIapPairs) {
+        state.stageAvailable[pair.first] = nowUnlocked[pair.first];
+        state.stageAvailable[pair.second] = nowUnlocked[pair.second];
+
+        if (!nowUnlocked[pair.first]) {
+            state.newStagePending[pair.first] = false;
+        }
+        if (!nowUnlocked[pair.second]) {
+            state.newStagePending[pair.second] = false;
+        }
+    }
+
+    return delta;
+}
+
 } // namespace hills_and_rivers::progression
