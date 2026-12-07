@@ -202,6 +202,8 @@ The same initial bytes also occur in all three supplied scenario-map variants:
 | `trial_map.dat` | 0x38–0x16DC | 5,796 | 15×15 | 0 | `000C / 0683 / 8142` |
 | `tgs2009_map.dat` | 0x3C–0x1646 | 5,642 | 15×15 | 0 | `000C / 0683 / 8142` |
 
+The full section-relative byte slice `[0x59B, 0xFB5)` is identical across all three files: 2,586 bytes with SHA-256 `23da5414b6a19b897a6573ea5c8652f98eecfa3288fb42b8262b761af3ac1108`. This includes both 15×15 skipped spans, the mode byte, and all bytes reached by the first three cursor reads. Separately, `[0x59B, 0x920)` is 901 identical bytes (SHA-256 `22ea77de01f8f83774610dcff5c789c1b2f885b558a12e785b989edf519b6104`), and `[0x920, 0xFB5)` is 1,685 identical bytes (SHA-256 `1914d0f2886927f6d62caf2b40a83a70b5d18dd2b0953898ada7216b4ad5ae5a`). These are hashes of section-relative slices, not whole files.
+
 For each of those files, the three signed values and resulting positions are the same:
 
 | Read | Section offset | Bytes | Signed BE16 | Next cursor |
