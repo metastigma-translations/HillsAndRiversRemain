@@ -131,8 +131,8 @@ The native dispatcher has six recognized numeric types:
 |---:|---|
 | 0 | Resolves expression variables and compares the resulting signed values using an operator code |
 | 1 | Reads a signed BE16 argument and tests a Script::EventFlag value; the top bit of a second byte is compared with the returned flag state |
-| 2 | Routes to Scene::Game::isBaseUser, isHeadBase, or isEmptyBase, selected by a subcode in the condition data |
-| 3 | Calls Scene::Game::getItemCount(int,int) and compares the returned count with a stored value |
+| 2 | Calls Scene::Game::getItemCount(int,int) and compares the returned count with a stored byte |
+| 3 | Routes to Scene::Game::isBaseUser, isHeadBase, or isEmptyBase, selected by a subcode in the condition data |
 | 4 | Calls Scene::Game::isHeadEmpty(int) and combines the result with a stored boolean-like byte |
 | 5 | Calls Scene::Game::isEntryState(int) and combines the result with a stored boolean-like byte |
 
