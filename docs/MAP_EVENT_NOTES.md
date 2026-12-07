@@ -408,7 +408,7 @@ When signed byte +4 is 3, it replaces the value with `Common::Random(value + 1)`
 | 0 | 2 | Game +0x10, divided by 30 using integer arithmetic |
 | 1 | 0 | `Game::getNeutralBaseCount()` |
 | 1 | 1..4 | `Game::getBaseCount(argument - 1)` |
-| 2 | 1..4 | `Game::getSoldierCount(argument - 1)` |
+| 2 | 0..4 | `Game::getSoldierCount(argument - 1)`; argument 0 maps to -1, which the callee uses for neutral soldier count |
 | 3 | passed through | `Game::getTeam(argument)` |
 | 4 | passed through | `Game::getGeneral(argument)` |
 | 5 | 0 | `Game::getEventArmyUser()`, if an event army exists |
