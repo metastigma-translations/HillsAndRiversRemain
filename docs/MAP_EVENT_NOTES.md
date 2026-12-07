@@ -1202,6 +1202,40 @@ The target is therefore encoded in the same inclusive-index form as `gotoScript`
 
 The six condition categories (0–5), category-0 comparison operators, and operand readers for categories 2–5 are covered in the earlier `ConditionCheck` section. Opcode 37 itself is a branch wrapper around that shared evaluator; it does not duplicate the comparison logic.
 
+
+## Command argument layout — opcode 38 (gotoScript)
+
+Opcode 38 dispatches to `Script::gotoScript(std::string const&)` at ARMv7 address 0x6E138.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1..+2 | s16 BE | Absolute nested-command target index |
+
+The handler reads a signed BE16 value at command-string offset +1, subtracts one, and stores the result in Script +0x10C (current nested-command index). It returns 0 and does not set a wait state. The shared ScriptFunc continuation then increments Script +0x10C by one, so execution resumes at the encoded target index.
+
+This differs from opcode 35's user-skip target: opcode 38 immediately changes the command index during command dispatch, while opcode 35 only configures Script +0x11C for a later player/system skip request.
+
+## Command argument layout — opcode 39 (randomGotoScript)
+
+Opcode 39 dispatches to `Script::randomGotoScript(std::string const&)` at ARMv7 address 0x6E0F0.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1 | u8 | Number/range bound passed to `Common::Random::operator()(int)` |
+| +2 onward | repeated s16 BE | Candidate nested-command target indices |
+
+The handler:
+1. Reads byte +1 as unsigned and passes it as the bound to `Common::Random::operator()(int)`.
+2. Receives a random index. The native Random implementation returns 0 when the bound is <=0; for a positive bound N it returns a value in 0..N-1.
+3. Computes the selected target's byte offset as `2 * (randomIndex + 1)`.
+4. Reads a signed BE16 target at that offset.
+5. Subtracts one and stores the result in Script +0x10C.
+6. Returns 0; the common ScriptFunc continuation increments the stored index by one.
+
+Thus, for a positive bound N, the handler chooses one of N BE16 target entries at offsets +2, +4, ..., +2N. If the bound byte is zero, Random returns zero and the first target at +2 is selected. The handler itself does not validate that the command string contains enough bytes for the selected table entry; valid script data must provide the target table expected by the bound.
+
+Unlike opcode 38, opcode 39 does not use a fixed target at +1: it selects one target from the BE16 table using the shared MT19937-based Random helper. Neither handler sets a Script wait/control state.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1304,4 +1338,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 38 (gotoScript), then opcode 39 (randomGotoScript) and opcode 40 (gameEndScript). Opcode 35 configures the player-skip destination; opcode 36 stores two signed BE16 yes/no branch targets, selected later by SelectFunc when Script state 36 is delivered; opcode 37 evaluates a ConditionCheck predicate and conditionally redirects the nested-command index. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 40 (gameEndScript), then audit the remaining command slots 41–42. Opcodes 38 and 39 now document the fixed and random BE16 branch-target forms. Opcode 35 configures the player-skip destination; opcode 36 stores yes/no branch targets; opcode 37 conditionally redirects via ConditionCheck. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
