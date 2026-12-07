@@ -15,6 +15,10 @@ This is not a source-level recompilation. The supplied archive contains a univer
 
 The audio files, PVR texture files, and full non-English game-localization payloads were intentionally excluded from this initial research archive. Their absence is not an accidental archive omission. The executable still contains code paths and symbol names for audio and PVR loading, which can be investigated independently of those payloads.
 
+Tools and format notes:
+- [YAS inspector](tools/inspect_yas.py) and [YAS format notes](docs/YAS_FORMAT_NOTES.md)
+- [Indexed DAT inspector](tools/inspect_map_pack.py) and [DAT format notes](docs/DAT_FORMAT_NOTES.md)
+
 See:
 - [Project status](docs/PROJECT_STATUS.md)
 - [Source materials and hashes](docs/SOURCE_MATERIALS.md)
@@ -44,4 +48,4 @@ The renderer and platform stack will be selected after the original rendering re
 
 ## Current state
 
-The first binary/archive inventory and the initial YAS-format recovery are complete. A read-only YAS inspector and unit tests are in place. No portable game runtime or platform build has been implemented yet.
+The initial binary/archive inventory, YAS container recovery, and outer DAT index-table recovery are complete. Read-only inspectors and tests are in place for YAS and the four indexed DAT containers. The payload encoding inside the DAT sections remains under investigation. No portable game runtime or platform build has been implemented yet.
