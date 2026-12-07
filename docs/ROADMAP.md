@@ -73,7 +73,7 @@ Use symbol names to find candidate routines, then confirm each rule in machine c
 
 **Status: initial isolated C++ policy module and CI test harness added; the simulation core is still not started.**
 
-Implement the full C++ core with no platform or renderer dependency. The initial standalone modules are `core/progression/free_map_unlocks.hpp` (free pairwise map-unlock policy, logical state, legacy migration, and one-time notifications) and `core/progression/free_map_save_codec.hpp` (strict 132-byte v1 progression chunk). Twenty native C++ tests run in CI. These modules are not yet wired to a game screen, simulation loop, or general save container/manager.
+Implement the full C++ core with no platform or renderer dependency. The initial standalone modules are `core/progression/free_map_unlocks.hpp` (free pairwise map-unlock policy, logical state, legacy migration, one-time notifications, and a selection resolver with no IAP route) and `core/progression/free_map_save_codec.hpp` (strict 132-byte v1 progression chunk). Twenty-four native C++ tests run in CI. These modules are not yet wired to a game screen, simulation loop, or general save container/manager.
 
 Initial API concepts:
 - load a decoded stage/map model;
