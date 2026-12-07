@@ -152,6 +152,72 @@ It also sets the scene byte `this + 0x1FDC` to one when either:
 
 `Manager::addRestoreTransaction()` dispatches the active scene's virtual `restoreTransaction()` callback. The inspected implementations for `Scene::BuyMap`, `Scene::BuyMapAll`, and `Scene::BuyMapRestore` are empty (`bx lr`). This establishes only that these three scene callbacks do not alter the local purchase flags; it does not establish the behavior of every StoreKit or platform-level restore path.
 
+## 5. Where the map payloads actually live
+
+The nine IAP pairs do **not** download their map data after purchase. The payloads are already in the supplied application bundle, inside its single `freemap.dat` container.
+
+### Archive verification
+
+The exact supplied ZIP was checked again against the SHA-256 recorded in the handoff:
+
+- ZIP SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Bundle path: `Payload/国破れて山河.app/freemap.dat`.
+- File size: **329,995 bytes**.
+- `freemap.dat` SHA-256: `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- Header: version 1, **40 sections**, first payload offset `0xA8`.
+- All 40 indexed sections are nonempty and begin with byte `0x31` (ASCII `1`).
+- Section lengths range from **5,351 to 16,320 bytes**.
+- All 18 actual map IDs used by the nine IAP pairs have an existing, nonempty section in this same file.
+
+The following table shows the 18 map-data sections corresponding to the nine purchase pairs. The length is the actual indexed section length, not an estimate.
+
+| IAP product index | Actual map IDs | `freemap.dat` section lengths (bytes) |
+|---:|---|---:|
+| 0 | 10, 31 | 7,727; 8,690 |
+| 1 | 21, 36 | 9,105; 6,577 |
+| 2 | 37, 27 | 8,039; 7,760 |
+| 3 | 25, 12 | 8,876; 9,393 |
+| 4 | 39, 22 | 7,260; 9,644 |
+| 5 | 23, 19 | 10,581; 8,363 |
+| 6 | 16, 20 | 12,970; 7,432 |
+| 7 | 13, 15 | 7,617; 9,517 |
+| 8 | 17, 18 | 7,788; 16,320 |
+
+The bundle also includes all 40 English Free Map thumbnails `freemap_stage_001.png` through `freemap_stage_040.png` (plus the detail-dialog art and purchase/new-stage UI assets). These image assets are additional confirmation, but the decisive evidence is the 40-section binary payload in `freemap.dat`.
+
+### Native resource-loading path
+
+The route used by the map loader is local:
+
+1. `MapData::readPackData(int) const` has resource selectors 1 and 5 that call `FileManager::ReadResourceData(NSString*)` for `freemap.dat`, then pass the selected section index to `ReadBuffPackData`.
+2. `FileManager::ReadResourceData` calls `ipl::File::readAllFileBundle(NSString*)`.
+3. `readAllFileBundle` resolves the name through `ipl::File::bundlePath(NSString*)`, then calls `ipl::File::readAllFile(std::string const&)`.
+4. `readAllFile` opens the resolved path with the C++ file-stream path. The section data is therefore read from the installed app bundle.
+
+This path does not request map bytes from a server and does not depend on a successful IAP transaction to retrieve the section.
+
+### What StoreKit and `freemap_purchase.dat` do
+
+The IAP path is separate from the map-resource path:
+
+- `Scene::BuyMap::connect()` calls the app delegate's `requestProductData:` with the selected product ID. The delegate uses Apple's StoreKit product-request API.
+- `Scene::BuyMap::buy()` submits the selected product through the StoreKit payment path.
+- StoreKit classes are present in the executable (`SKProductsRequest`, `SKPaymentQueue`).
+- On purchase completion, `Manager::bought(productID)` records the matching local purchase marker and saves `SaveData::FreeMapPurchase`.
+- The string `freemap_purchase.dat` is the preference key used by this local persistence object; it is **not** a separate bundle file containing map data.
+
+The product request/transaction path handles product availability, pricing, payment, and purchase bookkeeping. The inspected callbacks do not fetch or write scenario section bytes. The map data itself is loaded independently from `freemap.dat`.
+
+The application also contains networking for other game features; this finding is specifically about the map-resource and IAP call paths. It should not be generalized into a claim that the entire application has no network code.
+
+### Conclusion
+
+**The 18 maps are already present locally in the game bundle. They were not downloaded as map-content DLC when purchased.** The nine IAP product pairs are an entitlement/UI/purchase layer over map sections that are already packaged in `freemap.dat`.
+
+If the old StoreKit/product service can no longer complete or restore a purchase, that can prevent the original purchase flow from changing the local entitlement flags. It does not mean the map data is missing from the installed application. The local payload is present even in the supplied archive where no live purchase was performed.
+
+Evidence scope: the conclusion is proven for the supplied version-2.0.0 application archive and its ARMv6/ARMv7 executable. No live App Store transaction or current server status was tested.
+
 ## 5. Persistence codec — still open
 
 `FreeMapPurchase::load()` and `save()` use `NSUserDefaults` and `NSData`. Unlike `NewStage`, this class does not expose a simple unencoded 40/168-byte layout. The load/save path calls:
