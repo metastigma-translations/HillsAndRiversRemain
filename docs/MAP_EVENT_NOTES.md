@@ -1120,6 +1120,36 @@ Manager::stopBgm() at ARMv7 0xDFF8:
 
 The handler does not alter a Script wait state. This is an explicit stop command, separate from opcode 30/31 track replacement.
 
+
+## Command argument layout — opcode 34 (skipGotoScript)
+
+Opcode 34 dispatches to Script::skipGotoScript(std::string const&) at ARMv7 address 0x6E198.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1 | s8 | Skip permission switch |
+| +2..+3 | s16 BE | Absolute nested-command index to use when skip is enabled |
+
+The handler:
+- if signed byte +1 is zero, stores -1 in Script +0x11C, disabling the skip target;
+- otherwise reads a signed BE16 value at command-string offset +2 and stores it unchanged at Script +0x11C;
+- returns 0, without advancing Script +0x10C or setting a wait state.
+
+### Skip permission and execution are separate
+
+Script::isSkipable() at ARMv7 0x6DA5C returns true exactly when Script +0x11C is not -1. This is a query for whether a skip target has been configured; it does not perform the jump.
+
+Script::skip() at 0x6DA6C performs the actual skip only when Script +0x11C is not -1:
+1. Copies the configured target from +0x11C into the current nested-command index at +0x10C.
+2. Clears Script +0x110 to -1.
+3. Clears the skip target at +0x11C to -1.
+4. Restores the saved map-view position from Script +0x754/+0x758 to Game +0xA648/+0xA64C.
+5. Calls Script::ScriptInit().
+
+ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 34.
+
+The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 34 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1222,4 +1252,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 34 (skipGotoScript), then opcodes 35–38. Opcodes 30–33 now cover the gated BGM track replacement, direct BGM selection, the command-selector-to-SoundEffect mapping, and BGM stop. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 35 (yesNoScript), then opcodes 36–38. Opcode 34 configures a skip destination; isSkipable() only checks whether it exists, while skip() performs the command-index jump and restores the saved map-view position. Opcodes 30–33 cover the BGM and sound-effect commands; opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
