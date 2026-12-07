@@ -415,6 +415,31 @@ The handler:
 
 The read-side consumer is `Scene::Game::isEntryState(int)` at ARMv7 0xE85C, which tests the same bitfield using the supplied index. ConditionCheck type 5 also calls this read-side method. Therefore opcode 8 is a one-way bit-set operation for the entry-state field.
 
+
+## Command argument layout — opcode 9 (setBaseTypeScript)
+
+Opcode 9 dispatches to Script::setBaseTypeScript(std::string const&) at ARMv7 address 0x6E8C4.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | STATE_DATA selector; -1 means use the explicit base index at +2 |
+| +2 | s8 | Explicit BASE_DATA index, used only when +1 is -1 |
+| +3 | s8 | New base_type_index to store in BASE_DATA |
+
+Selection:
+- If byte +1 is -1, the routine takes the BASE_DATA index from signed byte +2.
+- Otherwise it indexes STATE_DATA[byte +1] and reads that record's head-base index at STATE_DATA +0x04. If that field is -1, it logs an error and returns without changing the map.
+- The selected BASE_DATA record is then addressed by the resolved base index.
+
+The routine writes signed byte +3 to BASE_DATA[baseIndex] +0x00, the base_type_index field recovered from the map loader and gameplay getters.
+
+When the new type is not -1, the handler returns after that store. When the new type is -1, it takes a cleanup path:
+- sets BASE_DATA +0x1C and +0x28 to -1 and +0x30 to 0;
+- if Game +0xA624 equals the removed base index, replaces that Game field with the head-base index from STATE_DATA selected by Game +0xA7E8;
+- scans all four STATE_DATA entries and clears several references equal to the removed base index. The directly observed fields include STATE_DATA +0x04, +0x08, and +0x10; some related 10-element arrays are also reset by the same branch.
+
+The routine's selection logic and the BASE_DATA +0 write are fully traced. I am keeping the other per-base and STATE_DATA cleanup offsets numeric until their readers/writers are mapped; they should not yet be named as destination, transport, or ownership fields.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -538,4 +563,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 9 (setBaseTypeScript), then opcodes 10–14. Opcode 7 itemScript and opcode 8 entryScript now have their input bytes and immediate state mutations documented. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 10 (setBaseSoldierScript), then opcodes 11–14. Opcodes 7–9 now have their immediate inventory/entry/base-type effects documented; the secondary STATE_DATA cleanup fields in opcode 9 remain opaque. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
