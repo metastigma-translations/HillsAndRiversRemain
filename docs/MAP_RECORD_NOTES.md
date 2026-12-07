@@ -324,4 +324,4 @@ The 13 map-record tests cover prefix extraction, the exact 33-row/two-slot scan 
 
 ## Next bounded task
 
-Continue with the mode-0 parser beginning at section offset 0x920. First recover its leading big-endian control word and the following variable records; do not infer the contents of the two skipped per-cell spans before locating their consumers.
+Resolve why section 1 carries mode selector 0 but does not satisfy the cursor walk used by sections 11 and 12. Then trace the nested event layout in Script::LoadMapEvent / EventDataInit using a section whose 256 cursor steps remain in bounds. See MAP_EVENT_NOTES.md.
