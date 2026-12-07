@@ -58,12 +58,14 @@ and returns the 32-bit value at the start of that 24-byte record. The same formu
 
 In the scenario-0 branch of `Scene::Game::initState(int)`:
 - the stage index is loaded from `Game +0xA7E0`;
-- the state index is passed as the getter selector;
+- the original state-index argument is passed unchanged as the getter selector;
 - `getGeneral`'s return value is stored at `STATE_DATA +0x14`;
 - the five values from `getItem` are copied into the five-slot array at `STATE_DATA +0x28`;
 - this stage-data path is taken when the initialized state index differs from `Game +0xA7E8`; the current-state branch uses a separate in-memory source.
 
-The wrapper `Scene::Game::initState()` invokes `initState(int)` for state indices 0, 1, 2, and 3 (ARMv7 0x1B8D4; ARMv6 0x1C544). The precise game-facing meaning of every general value and every item code is not assigned here; the native read/write layout is the verified result.
+The wrapper `Scene::Game::initState()` invokes `initState(int)` for state indices 0, 1, 2, and 3 (ARMv7 0x1B8D4; ARMv6 0x1C544). This exposes an important selector boundary: both getters calculate their record address using `selector - 1`. Selectors 1, 2, and 3 address the three records recovered from `stage.dat`; selector 0 calculates an address 24 bytes before the table base. The current-state branch avoids the stage-data getters when the argument equals `Game +0xA7E8`, but the inspected instructions do not by themselves establish whether selector 0 can reach the stage-data branch in every scenario. Do not silently add one to the argument or treat selector 0 as a fourth on-disk record; preserve this as an unresolved reachability condition until the value/lifecycle of `Game +0xA7E8` is confirmed for the relevant startup path.
+
+The precise game-facing meaning of every general value and every item code is not assigned here; the native read/write layout is the verified result.
 
 ## Supplied file measurements
 
