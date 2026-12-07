@@ -1420,7 +1420,7 @@ The same cursor implementation was independently checked in the ARMv6 and ARMv7 
 
 The relevant entry points are ARMv7 `MapData::LoadMapData` 0x6C1E4 / first table read 0x6D0D4 / group loop 0x6D1C0–0x6D2DC, and ARMv6 `MapData::LoadMapData` 0x6D9B0 / first table read 0x6E898 / group loop 0x6E9A4–0x6EAC4. `GetBuffTo2Byte` is ARMv7 0x77CC8 and ARMv6 0x79524; both sign-extend the first byte and combine it with the following low byte.
 
-The first sections of `map.dat`, `trial_map.dat`, and `tgs2009_map.dat` also share the same 15×15 extents, zero mode byte, and first three cursor values (12, 1667, and -32446). Thus this is not an ARMv6/ARMv7 divergence and not an isolated first-section difference in one of those three supplied map variants. The fourth cursor position falls outside the section under the traced recurrence in all three.
+The first sections of `map.dat`, `trial_map.dat`, and `tgs2009_map.dat` share the same 15×15 extents and zero mode byte. More strongly, the entire section-relative slice `[0x59B, 0xFB5)` is byte-identical across all three: 2,586 bytes, SHA-256 `23da5414b6a19b897a6573ea5c8652f98eecfa3288fb42b8262b761af3ac1108`. This includes the skipped spans, mode byte, and the first three cursor records. Thus this is not an ARMv6/ARMv7 divergence or a map-variant-specific corruption. The fourth cursor position falls outside the section under the traced recurrence in all three.
 
 This remains an address/data discrepancy, not proof of an original-game crash. The native `std::string` indexing path is not bounded like the Python inspector. Preserve the bounds-checked rejection and do not infer missing semantics from the negative next cursor.
 
