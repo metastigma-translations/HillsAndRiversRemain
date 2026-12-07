@@ -952,7 +952,16 @@ Confirmed scenario branches:
 | 39 | Clears the vector by setting its end pointer equal to its begin pointer. |
 | Other IDs | No mutation in this function. |
 
-For scenario 30, the four accepted pairs select four hard-coded source/destination rectangle combinations. Those rectangles are constructed in the native code; their game-facing names are not established by this handler, so preserve the pair values and rectangles rather than inventing semantic labels.
+For scenario 30, the four accepted pairs select four hard-coded source/destination rectangle combinations. Their exact `CGRect` components are assembled from floating-point literals by `Scene::Game::mapFill` at ARMv7 0x2A9F0 and ARMv6 0x2B908. The constructor receives the source rectangle first and the destination rectangle second; `drawOverrideMap` uses the source for `Texture::uv()` and the destination for placement.
+
+| Command key pair | Source CGRect (x, y, width, height) | Destination CGRect (x, y, width, height) |
+|---|---|---|
+| (3,1) | (16, 176, 96, 320) | (736, 352, 96, 320) |
+| (3,7) | (144, 208, 96, 288) | (736, 960, 96, 288) |
+| (1,4) | (288, 224, 192, 64) | (448, 768, 192, 64) |
+| (5,4) | (288, 352, 160, 64) | (960, 768, 160, 64) |
+
+The two executable slices use the same rectangle values and pair-to-rectangle mapping. The numeric placements are now known; the game-facing names or narrative meanings of the four regions are still not established. Preserve the tuples as numeric data rather than inventing semantic labels.
 
 The operation is a toggle/remove/add of visual override records under specific scenario IDs. It is not a general flood-fill or terrain edit, and it does not update the native BASE_DATA neighbor, passability, or base-type fields.
 
