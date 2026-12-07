@@ -348,6 +348,7 @@ Its core types are:
 - `reconcileFreeMapAvailability(storedAvailability, firstClear)`: pure calculation of all 18 former-IAP availability entries from first-clear achievements.
 - `reconcileFreeMapSaveState(state)`: startup migration for a loaded logical save.
 - `recordMapFirstClear(state, actualMapId)`: handles a first-clear result and notifies the pair newly unlocked by that event.
+- `resolveFreeMapSelection(state, page, slot)`: maps a six-slot visual page position to its actual ID, then returns only `locked`, `open_details`, or `invalid_position`. There is deliberately no IAP/BuyMap action, and access for former-IAP IDs is recomputed from achievements rather than trusted from legacy Stage bits.
 
 The required order is:
 1. When loading a save, call `reconcileFreeMapSaveState()` before processing further result events.
@@ -371,7 +372,7 @@ First-clear behavior:
 
 This is a pure logical save-state model, **not an implementation of the old iOS preference codec or a complete portable save-file format**. It is not yet wired to a game screen, event loop, or on-disk save manager; the portable game runtime does not exist yet.
 
-The 13 native C++ tests in `tests/cpp/test_free_map_unlocks.cpp` cover:
+The 17 native C++ tests in `tests/cpp/test_free_map_unlocks.cpp` cover:
 1. Preservation of ordinary map availability.
 2. Ignoring stale all-true legacy `Stage` bits.
 3. Requiring both maps 20–21 before unlocking 22–23.
@@ -385,6 +386,10 @@ The 13 native C++ tests in `tests/cpp/test_free_map_unlocks.cpp` cover:
 11. Avoiding repeat notification on replay.
 12. Advancing one pair at a time after a completed pair.
 13. Rejecting out-of-range map IDs without mutation.
+14. Returning `locked` for legacy bulk-unlocked IAP maps without first-clear prerequisites.
+15. Returning `open_details` for both maps once their prerequisite pair is cleared.
+16. Preserving ordinary released-map selection behavior.
+17. Rejecting invalid page/slot positions.
 
 The first extended CI attempt exposed a missing test namespace import; that was corrected. GitHub Actions workflow run 357 completed successfully: both the existing Python suite and the native C++ build/test job passed.
 
@@ -407,7 +412,7 @@ The codec does not serialize the C++ object representation of `std::array<bool>`
 
 There is no checksum in this initial chunk. A checksum, outer save container, atomic file replacement, and forward-version policy belong to the still-unimplemented general save manager; they should not be retrofitted into this progression chunk without a project-wide save format decision.
 
-The 7 codec tests in `tests/cpp/test_free_map_save_codec.cpp` verify round-trip of all three arrays, exact byte offsets, canonical booleans, truncated/null input, bad magic, unsupported version, wrong payload length, and invalid boolean rejection. GitHub Actions workflow run 365 passed both native C++ executables (13 progression/state tests + 7 codec tests) and the existing Python suite.
+The 7 codec tests in `tests/cpp/test_free_map_save_codec.cpp` verify round-trip of all three arrays, exact byte offsets, canonical booleans, truncated/null input, bad magic, unsupported version, wrong payload length, and invalid boolean rejection. GitHub Actions workflow run 365 passed both native C++ executables (13 progression/state tests + 7 codec tests); workflow run 374 also passed after adding four no-StoreKit selection tests, for 17 progression/selection tests + 7 codec tests and the existing Python suite.
 
 ## 10. Persistence codec — still open
 
