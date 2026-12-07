@@ -48,7 +48,7 @@ Each parser must have:
 - tests from multiple real files;
 - byte-preserving or semantically validated round-trip tests.
 
-First milestone is a read-only inspector, not a bulk repacker.
+The first milestone is complete: tools/inspect_yas.py is a read-only inspector with bounds/reference checks and unit tests. Do not build a bulk repacker yet.
 
 ## Stage 3 — Game rules and data model
 
@@ -129,4 +129,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Build a read-only YAS inspector for a small representative file. Before writing extraction code, establish the header fields and directory bounds by comparing at least three YAS files with different embedded resource counts/sizes. Record every confirmed field and every unresolved hypothesis.
+Decode the remaining 28 bytes of a 32-byte YAS texture record from the native draw code, using multiple resource examples to validate each field.
