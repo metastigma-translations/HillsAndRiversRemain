@@ -303,7 +303,7 @@ After the 100th BASE_DATA record ends at section offset 0x597, MapData::LoadMapD
 | 0x599 | signed byte | Stored at MapData +0x20 |
 | 0x59A | signed byte then normalized to boolean | Stored at MapData +0x24 |
 
-The product of the two extent bytes determines how many entries the loader skips over. The code initializes a cursor at 0x59B and advances it by two bytes for each entry, then repeats the same skip loop a second time. It does not load or interpret the skipped values in this portion of LoadMapData.
+The product of the two extent bytes determines how many entries the loader skips over. The code initializes a cursor at 0x59B and advances it by two bytes for each entry, then repeats the same skip loop a second time. The loop performs cursor arithmetic only; it does not dereference the skipped cell bytes. In the first-record path, no consumer of these two spans has yet been identified.
 
 For all four supplied first records:
 
@@ -321,7 +321,7 @@ After the two spans, the native code advances over section byte 0x91F without de
 - the mode byte is 0 in all four files, so the mode-0 branch is taken.
 - the big-endian u16 beginning at 0x920 is 12 for map.dat/trial_map.dat/tgs2009_map.dat, and 6 for freemap.dat.
 
-The mode byte is also the high byte of that u16 control word. The raw skipped byte at 0x91F and the actual contents of the two skipped spans have no established meaning yet. The native mode-0 cursor walk is documented in MAP_EVENT_NOTES.md.
+The mode byte is also the high byte of that u16 control word. The raw skipped byte at 0x91F and the actual contents of the two skipped spans have no established meaning yet. LoadMapData continues into the 256-read cursor table and passes its resulting offset to Script::LoadMapEvent; it does not revisit the skipped spans after that call. See MAP_EVENT_NOTES.md for the zero-count return boundary.
 
 ## Comparison of supplied first sections
 
