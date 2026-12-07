@@ -91,7 +91,7 @@ These sections complete all 256 reads and leave the final event-count byte insid
 The previously published offsets 0x1314 and 0x0BFC, and the counts 11 and 2, came from an extra cursor read and are withdrawn. At the corrected offsets, all six event-count bytes are zero. Script::LoadMapEvent therefore takes its zero-event return path for these examples; the remaining bytes are not event descriptors under this parse path.
 ## Opaque bytes after the zero event-count byte
 
-The corrected event-count positions leave nonempty tails in the supplied sections. When the count is zero, Script::LoadMapEvent takes its zero-event return path and does not parse these bytes as event descriptors. They are preserved as opaque section data; their format and native consumers have not yet been identified.
+The corrected event-count positions leave nonempty tails in the supplied sections. At ARMv7 0x741F4–0x74204, Script::LoadMapEvent reads the count byte and branches directly to 0x7454C when it is zero. That target only unregisters the unwind frame, restores the stack, and returns; it does not read the tail. Back in MapData::LoadMapData, the temporary section string is destroyed on the cleanup path and the function returns. Therefore these bytes are not consumed by either LoadMapData or LoadMapEvent in the verified zero-count path. They are preserved as opaque section data; their format and any other native reader have not yet been identified.
 
 | File | Section | Event-count offset | Count | Tail length | SHA-256 of tail |
 |---|---:|---:|---:|---:|---|
@@ -108,7 +108,7 @@ Cross-file comparison:
 - The tgs2009_map.dat section-11 tail is 12 bytes longer and differs at additional positions.
 - All six tails begin with structured-looking nonzero data and contain zero runs; they are not simply all-zero padding.
 
-The event inspector now preserves the complete unused tail as trailing_data_hex in JSON output and shows its first 64 bytes in the CLI. This is a byte-preserving observation aid, not a format decoder.
+The event inspector now preserves the complete unused tail as trailing_data_hex in JSON output and shows its first 64 bytes in the CLI. This is a byte-preserving observation aid, not a format decoder. The same kind of non-consumption is observed for the two 15×15 spans before 0x920: LoadMapData advances over them without dereferencing their bytes.
 
 ## Real-section failures and nonuniform examples
 
@@ -1378,4 +1378,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-All command slots 0–42 now have a native dispatch classification; the final handlers are documented. The next bounded reverse-engineering task is to trace the consumers of BASE_DATA +0x2C bit 0x02 and identify whether any of the opaque map-section tails are used by another resource loader. Separately, investigate why the common cursor walk leaves bounds in most supplied sections after their raw mode prefixes are parsed. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+All command slots 0–42 now have a native dispatch classification; the final handlers are documented. BASE_DATA +0x2C bit 0x02 is confirmed as a computer-AI inroad exclusion flag (MAP_RECORD_NOTES.md). The next bounded reverse-engineering task is to find any separate native reader for the two skipped 15×15 spans and the opaque tails after zero event counts. In parallel, investigate why the common cursor walk leaves bounds in most supplied sections after their raw mode prefixes are parsed. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
