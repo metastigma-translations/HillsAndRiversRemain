@@ -127,8 +127,8 @@ class NativeMapRecordFields:
     grid_entry_count: int | None
     grid_data_start: int | None
     grid_data_bytes: int | None
-    post_grid_marker_offset: int | None
-    post_grid_marker_byte: int | None
+    post_grid_gap_offset: int | None
+    post_grid_gap_byte: int | None
     post_grid_mode_offset: int | None
     post_grid_mode_byte: int | None
     post_grid_mode_selector: int | None
@@ -169,8 +169,8 @@ class NativeMapRecordFields:
             "grid_data_start": self.grid_data_start,
             "grid_data_bytes": self.grid_data_bytes,
             "grid_data_layout_observed": "two consecutive spans, each 2 * grid_entry_count bytes; LoadMapData advances over them without decoding their contents",
-            "post_grid_marker_offset": self.post_grid_marker_offset,
-            "post_grid_marker_byte": self.post_grid_marker_byte,
+            "post_grid_gap_offset": self.post_grid_gap_offset,
+            "post_grid_gap_byte": self.post_grid_gap_byte,
             "post_grid_mode_offset": self.post_grid_mode_offset,
             "post_grid_mode_byte": self.post_grid_mode_byte,
             "post_grid_mode_selector": self.post_grid_mode_selector,
@@ -355,19 +355,19 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     )
     grid_data_start = 0x59B if grid_entry_count is not None else None
     grid_data_bytes = 4 * grid_entry_count if grid_entry_count is not None else None
-    post_grid_marker_offset = (
+    post_grid_gap_offset = (
         grid_data_start + grid_data_bytes
         if grid_data_start is not None and grid_data_bytes is not None
         else None
     )
     post_grid_mode_offset = (
-        post_grid_marker_offset + 1
-        if post_grid_marker_offset is not None
+        post_grid_gap_offset + 1
+        if post_grid_gap_offset is not None
         else None
     )
-    post_grid_marker_byte = (
-        payload[post_grid_marker_offset]
-        if post_grid_marker_offset is not None and post_grid_marker_offset < len(payload)
+    post_grid_gap_byte = (
+        payload[post_grid_gap_offset]
+        if post_grid_gap_offset is not None and post_grid_gap_offset < len(payload)
         else None
     )
     post_grid_mode_byte = (
@@ -416,8 +416,8 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
         grid_entry_count=grid_entry_count,
         grid_data_start=grid_data_start,
         grid_data_bytes=grid_data_bytes,
-        post_grid_marker_offset=post_grid_marker_offset,
-        post_grid_marker_byte=post_grid_marker_byte,
+        post_grid_gap_offset=post_grid_gap_offset,
+        post_grid_gap_byte=post_grid_gap_byte,
         post_grid_mode_offset=post_grid_mode_offset,
         post_grid_mode_byte=post_grid_mode_byte,
         post_grid_mode_selector=post_grid_mode_selector,
@@ -511,12 +511,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(
                 "Two skipped spans: "
-                f"0x{report.grid_data_start:x}..0x{report.post_grid_marker_offset:x} "
+                f"0x{report.grid_data_start:x}..0x{report.post_grid_gap_offset:x} "
                 f"({report.grid_data_bytes} bytes total; no cell decoding yet)"
             )
             print(
-                "Post-grid marker / mode offset / mode byte: "
-                f"{report.post_grid_marker_byte!r} at {report.post_grid_marker_offset!r} / "
+                "Unread gap byte / mode offset / mode byte: "
+                f"{report.post_grid_gap_byte!r} at {report.post_grid_gap_offset!r} / "
                 f"{report.post_grid_mode_offset!r} / {report.post_grid_mode_byte!r}"
             )
             print(
