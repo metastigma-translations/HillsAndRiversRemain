@@ -318,7 +318,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 39 tests.
+Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 45 tests (39 inspector tests plus six Shake waveform reference-model tests).
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
@@ -372,7 +372,25 @@ The first byte of every nested std::string is not an arbitrary tag. Script::Scri
 
 For marker values 15, 16, 17, 19, 27, 34, and 41 the table targets the shared cursor-advance path at 0x73BB8; no separate handler is called. Values greater than 42 take the default path at 0x73BA0, which logs an invalid command marker before advancing.
 
-This command table establishes the role of the nested string's leading marker. It does not yet decode each handler's remaining argument bytes. The fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
+### ARMv6/ARMv7 cross-check of the dispatch table
+
+The final command slots were checked against the actual `Script::ScriptFunc()` instructions in both Mach-O slices, rather than inferred from the later section headings:
+
+| Slot | ARMv7 jump-table entry → target | ARMv6 jump-table entry → target | Target |
+|---:|---|---|---|
+| 34 | 0x73948 → 0x73BB8 | 0x7518C → 0x753FC | Shared command advance |
+| 35 | 0x7394C → 0x73B38 | 0x75190 → 0x7537C | `skipGotoScript` |
+| 36 | 0x73950 → 0x73B48 | 0x75194 → 0x7538C | `yesNoScript` |
+| 37 | 0x73954 → 0x73B58 | 0x75198 → 0x7539C | `ifScript` |
+| 38 | 0x73958 → 0x73B68 | 0x7519C → 0x753AC | `gotoScript` |
+| 39 | 0x7395C → 0x73B78 | 0x751A0 → 0x753BC | `randomGotoScript` |
+| 40 | 0x73960 → 0x73B88 | 0x751A4 → 0x753CC | `gameEndScript` |
+| 41 | 0x73964 → 0x73BB8 | 0x751A8 → 0x753FC | Shared command advance |
+| 42 | 0x73968 → 0x73BD8 | 0x751AC → 0x7541C | `ScriptFuncEnd` |
+
+The indexed dispatch instruction and table begin at ARMv7 0x738B8 / 0x738C0 and ARMv6 0x750FC / 0x75104 respectively. Both architectures use the same slot-to-handler mapping. In particular, slot 34 is not `skipGotoScript`, slot 40 is not a shared advance, and only slot 41 is the shared advance in this final range. The detailed headings below have been aligned to this native table.
+
+This table establishes the role of the nested string's leading marker and the numeric dispatch target for each command. The argument layouts and native behavior of the handlers analysed so far are documented in the following sections; the fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
 
 
 ## Command argument layout — opcode 7 (itemScript)
@@ -659,9 +677,9 @@ After the effect-specific branch, the handler reads signed byte +10. When it is 
 - increments Script +0x10C (current nested command index);
 - returns 1 to the command dispatcher.
 
-When byte +10 is zero, it returns 0. This is a script-control state, not yet proven to be a fixed-duration wait; the consumer of state 18 should be traced before assigning timing semantics.
+When byte +10 is zero, it returns 0. A nonzero value requests the state-18 completion gate; this is not a fixed-duration wait. The update, release, and rendering paths for state 18 are traced below.
 
-The selectors and mode branches above are taken directly from the comparisons and calls in effectScript. Selector names for values 18..23 and the precise meaning of the wait flag are intentionally left unresolved.
+The selector values and mode branches above are taken directly from the comparisons and calls in effectScript. The visual/game-facing names of generic selector values 18..23 remain unavailable because the referenced atlas is absent from the reduced archive; the wait flag requests release when the associated effect path completes.
 
 ### State 18 consumer — effect completion, not a timed wait
 
@@ -1185,7 +1203,7 @@ Manager::stopBgm() at ARMv7 0xDFF8:
 The handler does not alter a Script wait state. This is an explicit stop command, separate from opcode 30/31 track replacement.
 
 
-## Command argument layout — opcode 34 (skipGotoScript)
+## Command argument layout — opcode 35 (skipGotoScript)
 
 Opcode 35 dispatches to Script::skipGotoScript(std::string const&) at ARMv7 address 0x6E198.
 
@@ -1210,12 +1228,12 @@ Script::skip() at 0x6DA6C performs the actual skip only when Script +0x11C is no
 4. Restores the saved map-view position from Script +0x754/+0x758 to Game +0xA648/+0xA64C.
 5. Calls Script::ScriptInit().
 
-ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 34.
+ScriptInit resets the script's timer, fade/tone state, shake state, and several effect fields; it does not overwrite the already-selected command index at +0x10C. The next command-dispatch pass therefore resumes from the target configured by opcode 35.
 
 The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 34 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
 
 
-## Command argument layout — opcode 35 (yesNoScript)
+## Command argument layout — opcode 36 (yesNoScript)
 
 Opcode 36 dispatches to Script::yesNoScript(std::string const&) at ARMv7 address 0x6E160.
 
@@ -1241,7 +1259,7 @@ It then stores the selected value into the current nested-command index at Scrip
 No text labels or semantic names for the two choices are encoded by this command handler. Preserve the selection value as numeric 0/1; do not assume which branch should be labelled Yes or No without tracing the UI text/selection producer.
 
 
-## Command argument layout — opcode 36 (ifScript)
+## Command argument layout — opcode 37 (ifScript)
 
 Opcode 37 dispatches to `Script::ifScript(std::string const&)` at ARMv7 address 0x737AC.
 
@@ -1269,7 +1287,7 @@ The target is therefore encoded in the same inclusive-index form as `gotoScript`
 The six condition categories (0–5), category-0 comparison operators, and operand readers for categories 2–5 are covered in the earlier `ConditionCheck` section. Opcode 37 itself is a branch wrapper around that shared evaluator; it does not duplicate the comparison logic.
 
 
-## Command argument layout — opcode 37 (gotoScript)
+## Command argument layout — opcode 38 (gotoScript)
 
 Opcode 38 dispatches to `Script::gotoScript(std::string const&)` at ARMv7 address 0x6E138.
 
@@ -1279,9 +1297,9 @@ Opcode 38 dispatches to `Script::gotoScript(std::string const&)` at ARMv7 addres
 
 The handler reads a signed BE16 value at command-string offset +1, subtracts one, and stores the result in Script +0x10C (current nested-command index). It returns 0 and does not set a wait state. The shared ScriptFunc continuation then increments Script +0x10C by one, so execution resumes at the encoded target index.
 
-This differs from opcode 34's user-skip target: opcode 38 immediately changes the command index during command dispatch, while opcode 35 only configures Script +0x11C for a later player/system skip request.
+This differs from opcode 35's user-skip target: opcode 38 immediately changes the command index during command dispatch, while opcode 35 only configures Script +0x11C for a later player/system skip request.
 
-## Command argument layout — opcode 38 (randomGotoScript)
+## Command argument layout — opcode 39 (randomGotoScript)
 
 Opcode 39 dispatches to `Script::randomGotoScript(std::string const&)` at ARMv7 address 0x6E0F0.
 
@@ -1303,7 +1321,7 @@ Thus, for a positive bound N, the handler chooses one of N BE16 target entries a
 Unlike opcode 38, opcode 39 does not use a fixed target at +1: it selects one target from the BE16 table using the shared MT19937-based Random helper. Neither handler sets a Script wait/control state.
 
 
-## Command argument layout — opcode 39 (gameEndScript)
+## Command argument layout — opcode 40 (gameEndScript)
 
 Opcode 40 dispatches to `Script::gameEndScript(std::string const&)` at ARMv7 address 0x6E7B0.
 
@@ -1323,11 +1341,11 @@ Script::ScriptStackClear() at ARMv7 0x6E68C:
 - fills all 16 entries in the script-call stack array at Script +0xC8..+0x104 with -1;
 - sets Script +0x108 (current nested-command index), +0x110 (control/wait state), and +0x118 (saved/start script state) to -1.
 
-The Game-side consumer `Scene::Game::hasWinner()` at 0xE884 returns true exactly when Game +0xA850 is not -1. This proves that opcode 39 sets the game's end-result/winner-present field and clears the active script stack. The exact interpretation of the signed selector values beyond the -1/no-result sentinel is not established by this handler alone; preserve the signed byte as a numeric result value.
+The Game-side consumer `Scene::Game::hasWinner()` at 0xE884 returns true exactly when Game +0xA850 is not -1. This proves that opcode 40 sets the game's end-result/winner-present field and clears the active script stack. The exact interpretation of the signed selector values beyond the -1/no-result sentinel is not established by this handler alone; preserve the signed byte as a numeric result value.
 
-## Command argument layout — opcodes 40–41 (shared command advance)
+## Command argument layout — opcode 41 (shared command advance)
 
-Opcodes 40 and 41 have no dedicated handlers. Both jump-table entries target the shared cursor-advance block at ARMv7 0x73BB8, which increments Script +0x10C by one and proceeds through the normal end-of-command check. It reads no command-string operands.
+Opcode 41 has no dedicated handler. Its jump-table entry targets the shared cursor-advance block at ARMv7 0x73BB8, which increments Script +0x10C by one and proceeds through the normal end-of-command check. It reads no command-string operands. Opcode 40 is `Script::gameEndScript` and is documented in the preceding section.
 
 ## Command argument layout — opcode 42 (ScriptFuncEnd)
 
@@ -1340,7 +1358,7 @@ This command reads no command-string operands. ScriptFuncEnd:
 4. If that entry is not -1, calls `Script::ReserveScript(savedScriptIndex)`, shifts the remaining saved-script entries down by one slot, and resets the final slot to -1.
 5. Calls `Scene::Game::endEventScene()`.
 
-ReserveScript checks for an available slot in the 16-element script stack and restores the requested script context. Therefore opcode 42 ends the current event-scene script and can resume a previously saved parent script when one exists. It is distinct from opcode 39: opcode 39 sets the Game +0xA850 end-result value and clears all saved script entries; opcode 42 ends the current event and attempts to pop/restore the saved script context.
+ReserveScript checks for an available slot in the 16-element script stack and restores the requested script context. Therefore opcode 42 ends the current event-scene script and can resume a previously saved parent script when one exists. It is distinct from opcode 40: opcode 40 sets the Game +0xA850 end-result value and clears all saved script entries; opcode 42 ends the current event and attempts to pop/restore the saved script context.
 
 ## Command argument layout — opcode 0 (messageScript)
 
