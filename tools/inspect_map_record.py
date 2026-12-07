@@ -56,17 +56,17 @@ class NativeBaseRecord:
     neighbor_base_index_dir_1: int
     neighbor_base_index_dir_2: int
     neighbor_base_index_dir_3: int
-    input_07_u8: int
+    passability_rule_bits: int
     passability_rule_dir_0: int
     passability_rule_dir_1: int
     passability_rule_dir_2: int
     passability_rule_dir_3: int
-    input_08_s8: int
-    input_09_u8: int
-    input_0a_s8: int
-    input_0b_u8: int
-    input_0c_s8: int
-    input_0d_u8: int
+    item_drop_code_0_s8: int
+    item_drop_threshold_0_u8: int
+    item_drop_code_1_s8: int
+    item_drop_threshold_1_u8: int
+    item_drop_code_2_s8: int
+    item_drop_threshold_2_u8: int
     matrix_x: int
     matrix_y: int
     hit_test_origin_x: int
@@ -116,6 +116,17 @@ class NativeMapRecordFields:
     base_data_record_size: int
     base_data_memory_stride: int
     base_data_records: tuple[NativeBaseRecord, ...]
+    tail_area_available: bool
+    grid_dimension_0: int | None
+    grid_dimension_1: int | None
+    grid_entry_count: int | None
+    grid_data_start: int | None
+    grid_data_bytes: int | None
+    post_grid_descriptor_offset: int | None
+    post_grid_mode_byte: int | None
+    post_grid_mode_selector: int | None
+    section_byte_599_s8: int | None
+    section_byte_59a_flag: bool | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -143,6 +154,18 @@ class NativeMapRecordFields:
             "base_data_memory_stride": self.base_data_memory_stride,
             "base_data_records": [x.to_dict() for x in self.base_data_records],
             "base_data_summary": _summarize_base_records(self.base_data_records),
+            "tail_area_available": self.tail_area_available,
+            "grid_dimension_0": self.grid_dimension_0,
+            "grid_dimension_1": self.grid_dimension_1,
+            "grid_entry_count": self.grid_entry_count,
+            "grid_data_start": self.grid_data_start,
+            "grid_data_bytes": self.grid_data_bytes,
+            "grid_data_layout_observed": "two consecutive tables of grid_entry_count big-endian u16 entries (cursor-skip behavior in LoadMapData)",
+            "post_grid_descriptor_offset": self.post_grid_descriptor_offset,
+            "post_grid_mode_byte": self.post_grid_mode_byte,
+            "post_grid_mode_selector": self.post_grid_mode_selector,
+            "section_byte_599_s8": self.section_byte_599_s8,
+            "section_byte_59a_flag": self.section_byte_59a_flag,
             "state_data_linked_base_records": [
                 asdict(x) for x in self.base_data_records
                 if x.owner_state_index != -1
@@ -264,7 +287,7 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 neighbor_base_index_dir_1=_signed_byte(values[4]),
                 neighbor_base_index_dir_2=_signed_byte(values[5]),
                 neighbor_base_index_dir_3=_signed_byte(values[6]),
-                input_07_u8=values[7],
+                passability_rule_bits=values[7],
                 passability_rule_dir_0=(values[7] >> 6) & 0x03,
                 passability_rule_dir_1=(values[7] >> 4) & 0x03,
                 passability_rule_dir_2=(values[7] >> 2) & 0x03,
@@ -311,6 +334,32 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     )
     base_records = _inspect_base_data(payload)
 
+    tail_area_available = len(payload) > 0x59A
+    grid_dimension_0 = payload[0x597] if len(payload) > 0x597 else None
+    grid_dimension_1 = payload[0x598] if len(payload) > 0x598 else None
+    grid_entry_count = (
+        grid_dimension_0 * grid_dimension_1
+        if grid_dimension_0 is not None and grid_dimension_1 is not None
+        else None
+    )
+    grid_data_start = 0x59B if grid_entry_count is not None else None
+    grid_data_bytes = 4 * grid_entry_count if grid_entry_count is not None else None
+    post_grid_descriptor_offset = (
+        grid_data_start + grid_data_bytes
+        if grid_data_start is not None and grid_data_bytes is not None
+        else None
+    )
+    post_grid_mode_byte = (
+        payload[post_grid_descriptor_offset]
+        if post_grid_descriptor_offset is not None and post_grid_descriptor_offset < len(payload)
+        else None
+    )
+    post_grid_mode_selector = (
+        post_grid_mode_byte & 0x03 if post_grid_mode_byte is not None else None
+    )
+    section_byte_599_s8 = _signed_byte(payload[0x599]) if len(payload) > 0x599 else None
+    section_byte_59a_flag = bool(payload[0x59A]) if len(payload) > 0x59A else None
+
     return NativeMapRecordFields(
         section_number=section_number,
         section_start=section.start,
@@ -335,6 +384,17 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
         base_data_record_size=BASE_DATA_RECORD_SIZE,
         base_data_memory_stride=BASE_DATA_MEMORY_STRIDE,
         base_data_records=base_records,
+        tail_area_available=tail_area_available,
+        grid_dimension_0=grid_dimension_0,
+        grid_dimension_1=grid_dimension_1,
+        grid_entry_count=grid_entry_count,
+        grid_data_start=grid_data_start,
+        grid_data_bytes=grid_data_bytes,
+        post_grid_descriptor_offset=post_grid_descriptor_offset,
+        post_grid_mode_byte=post_grid_mode_byte,
+        post_grid_mode_selector=post_grid_mode_selector,
+        section_byte_599_s8=section_byte_599_s8,
+        section_byte_59a_flag=section_byte_59a_flag,
     )
 
 
@@ -404,6 +464,25 @@ def main(argv: list[str] | None = None) -> int:
             print("Passability rule counts: " + str(summary["passability_rule_counts"]))
             print("Matrix index mapping: x=index%10, y=index//10")
             print("Hit-test rectangle: 128×128 at the derived coordinate fields")
+        if report.tail_area_available and report.grid_entry_count is not None:
+            print(
+                "Trailing map extents / entry count: "
+                f"{report.grid_dimension_0} × {report.grid_dimension_1} = {report.grid_entry_count}"
+            )
+            print(
+                "Two skipped 16-bit tables: "
+                f"0x{report.grid_data_start:x}..0x{report.post_grid_descriptor_offset:x} "
+                f"({report.grid_data_bytes} bytes total)"
+            )
+            print(f"Post-grid descriptor offset: 0x{report.post_grid_descriptor_offset:x}")
+            print(
+                "Post-grid mode byte / low-two-bit selector: "
+                f"{report.post_grid_mode_byte!r} / {report.post_grid_mode_selector!r}"
+            )
+            print(
+                "Section byte 0x599 (signed) / 0x59A (boolean): "
+                f"{report.section_byte_599_s8!r} / {report.section_byte_59a_flag!r}"
+            )
         else:
             print("BASE_DATA area: incomplete (requires 1,431 bytes from section start)")
         print(f"First 64 bytes: {report.first_64_bytes_hex}")
