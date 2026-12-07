@@ -131,4 +131,6 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-With the native command dispatch audit for opcodes 0–42 classified and BASE_DATA +0x2C bit 0x02 confirmed as a computer-AI inroad exclusion flag, search for any separate native reader of the two skipped 15×15 spans and the opaque tails after zero event counts. The current MapData::LoadMapData / Script::LoadMapEvent path skips or returns before consuming them. Investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
+The MapData resource selector switch is now mapped to `map.dat`, `freemap.dat`, and the separate no-extension `MapInfo` resource. The trimmed archive does not contain `MapInfo`; its localized `English.lproj/MapInfo.strings` file is a different binary plist. The ARMv7 call-site audit found no second reader for the skipped 15×15 spans or opaque DAT tails.
+
+Next, resolve why the common 256-read cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed. Preserve bounds checks rather than guessing a layout. A real nonzero event-list section and the actual `MapInfo` resource are still needed for production-data validation.
