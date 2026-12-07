@@ -58,6 +58,34 @@ All four files pass:
 
 Several section lengths repeat across map.dat, trial_map.dat, and tgs2009_map.dat. This is a useful lead for comparing the section payload schemas, but does not yet prove that each section has the same semantic identity.
 
+
+## MapData resource-source dispatch
+
+`MapData::LoadMapData(bool)` (ARMv7 0x6C1E4) obtains its selected section by calling `MapData::readPackData(int)` (0x6BEEC). The latter switches on the first 32-bit field of its MapData object. The selector range is 0..5; other values take the fallback path.
+
+The switch has five resource-loading branches because selectors 1 and 5 share the same branch:
+
+| MapData selector | Resource-loading path | ReadBuffPackData section selector | Mode argument |
+|---:|---|---:|---:|
+| 0 | resource path A | MapData +0x04 | 0 |
+| 1 | resource path B | MapData +0x04 | 0 |
+| 2 | resource path C | 10 | 0 |
+| 3 | resource path D | 11 | 0 |
+| 4 | resource path E | 12 | 0 |
+| 5 | same path as selector 1 | MapData +0x04 | 0 |
+
+Each path first calls `FileManager::ReadResourceData(NSString*)`, then calls the common `FileManager::ReadBuffPackData(std::string const&, int, int)` with the table index and mode shown above. The first and second resource paths use the section index stored at MapData +0x04; selectors 2–4 use fixed section indices 10, 11, and 12 respectively. All five paths use ReadBuffPackData mode 0.
+
+The five NSString resource-name literals are separate PC-relative addresses in the native code. Their exact filenames have not yet been resolved against the ARMv7 constant-string data, so they are intentionally called resource paths A–E here. Do not equate these selector values directly with the four files map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat; that mapping is not proven by this switch alone.
+
+This is an additional level above the outer DAT offset table:
+1. MapData selector chooses a bundled resource path.
+2. The chosen resource path is loaded into a byte string.
+3. ReadBuffPackData selects a section from that resource using either MapData +0x04 or a fixed section index.
+4. LoadMapData parses the returned section payload.
+
+The switch and ReadBuffPackData call arguments are visible at ARMv7 0x6BF3C–0x6C134. This source dispatch should be recovered before trying to assign the skipped per-cell spans or opaque tails to other logical data sets.
+
 ## First section — native reader findings
 
 The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileManager::ReadBuffPackData (0x77d80), and MapData::LoadMapData (0x6c1e4). For selector 1, the native mode-0 reader selects the first record:
