@@ -6,7 +6,7 @@ Last updated: 2026-12-07
 
 **Stage 0 — source inventory and binary reconnaissance: complete for the supplied archive.**
 
-**Stage 1 — YAS draw and first DAT map-record read paths: traced in ARMv7, with ARMv6 comparison for YAS.**
+**Stage 1 — YAS draw and first DAT map-record paths: traced in ARMv7, with ARMv6 comparison for YAS.**
 
 **Portable runtime: not started.**
 
@@ -17,8 +17,8 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 | Stage | Status | Evidence / exit condition |
 |---|---|---|
 | 0. Archive and executable inventory | Complete | Archive inventory, executable hash, Info.plist, Mach-O architectures, linked frameworks |
-| 1. Binary symbol and code map | Initial pass complete; YAS draw and first DAT map-record read paths traced | YAS ARMv6/ARMv7 paths compared; ARMv7 ReadBuffPackData, MapData::readPackData, SetRegulation, and LoadMapData traced |
-| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record fields partially recovered | YAS: 87/87; four indexed DATs pass; first-record marker and direct byte reads documented; complete map-record semantics pending |
+| 1. Binary symbol and code map | Initial pass complete; YAS draw and first DAT map-record paths traced | YAS ARMv6/ARMv7 paths compared; ARMv7 ReadBuffPackData, MapData::readPackData, SetRegulation control flow, and LoadMapData scan traced |
+| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record selection predicates partially recovered | YAS: 87/87; four indexed DATs pass; SetRegulation control bits and 33-row conditional scan documented; BASE_DATA semantics remain open |
 | 3. Game-state reconstruction | Not started | Documented state structures, turn/update order, movement, battle, AI, events and victory conditions |
 | 4. Portable core | Not started | Platform-independent simulation with deterministic tests |
 | 5. Desktop shell | Not started | Windows and Linux builds, input, rendering, saves |
@@ -39,13 +39,13 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 - The YAS texture record has a recovered destination rectangle, source rectangle, signed flip controls, and a uniform RGBA modulation byte.
 - Four DAT containers use a common version/count/header-size prefix and a big-endian table of exclusive section-end offsets. Their final offsets match file sizes exactly.
 - stage.dat is a separate 420-byte file and does not use this indexed-container header.
-- The first map DAT record starts with ASCII '1'; MapData::LoadMapData directly consumes section offsets 15 and 25–30, and conditionally scans a structured region from offset 31 to 0x588.
+- The first map DAT record starts with ASCII '1'; MapData::LoadMapData directly consumes section offsets 15 and 25–30, calls SetRegulation, and optionally scans 33 rows × 42 bytes from section offset 31 to 0x588. Each row has two scanned 14-byte slot starts with exact sentinels documented in MAP_RECORD_NOTES.md.
 - Audio implementation symbols include ipl::BackGroundMusic and ipl::SoundEffect.
 - Texture implementation symbols include ipl::Texture::loadPvr and ipl::PVRLoader.
 
 ## Next bounded task
 
-Continue the first-record analysis in MapData::SetRegulation (ARMv7 0x6b994) and the strided scan in MapData::LoadMapData. Recover record grouping and sentinel rules before naming map-grid fields.
+Trace how the two selected index lists feed the later BASE_DATA initialization in MapData::LoadMapData. Keep semantic names provisional until the consumers establish them.
 
 ## Session handoff checklist
 
