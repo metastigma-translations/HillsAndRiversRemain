@@ -31,8 +31,8 @@ struct StateDataSeed {
     std::int8_t initialHeadBaseIndex{-1};
 
     [[nodiscard]] bool hasInitialHeadBase() const noexcept {
-        return initialItemCursorBaseIndex >= 0 &&
-            initialItemCursorBaseIndex < static_cast<std::int8_t>(kFreeMapBaseDataCount);
+        return initialHeadBaseIndex >= 0 &&
+            initialHeadBaseIndex < static_cast<std::int8_t>(kFreeMapBaseDataCount);
     }
 };
 
@@ -141,7 +141,7 @@ struct FreeMapSectionParseResult {
     out.rawMapDataByte15 = input.data[15];
     for (std::size_t i = 0; i < out.rawStateDataBytes25To28.size(); ++i) {
         out.rawStateDataBytes25To28[i] = readSignedByte(input.data[25 + i]);
-        out.stateDataSeeds[i].initialItemCursorBaseIndex =
+        out.stateDataSeeds[i].initialHeadBaseIndex =
             out.rawStateDataBytes25To28[i];
     }
     out.rawMapDataByte29 = readSignedByte(input.data[29]);
