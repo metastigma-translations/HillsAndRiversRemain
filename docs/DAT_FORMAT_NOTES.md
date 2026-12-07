@@ -1,6 +1,6 @@
 # Indexed DAT container — initial recovered structure
 
-Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. The first record's base-type/owner fields, hit-test geometry, and four directional neighbor-base links are now confirmed by gameplay consumers. Remaining BASE_DATA fields and later sections remain unresolved.
+Status: the outer offset-table structure is verified for four containers. The first map record is partially decoded through its native reader, including the conditional slot scan and the 100 × 14-byte BASE_DATA input records. Native gameplay consumers prove base type, owner state, hit-test geometry, four numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. The 15×15 tail extents and its mode-0 control word are also identified; the following variable records and skipped spans remain unresolved.
 
 ## Native binary evidence
 
