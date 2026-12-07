@@ -85,14 +85,16 @@ class InspectMapRecordTests(unittest.TestCase):
         record = result.base_data_records[23]
         self.assertEqual((record.base_type_index, record.owner_state_index), (2, 3))
         self.assertEqual(record.owner_slot_4_soldier_count, 0x55)
-        self.assertEqual(record.input_03_s8, -128)
-        self.assertEqual(record.input_04_s8, 127)
+        self.assertEqual(record.neighbor_up_index, -128)
+        self.assertEqual(record.neighbor_down_index, 127)
         self.assertEqual(
             (record.field_44_bits_6_7, record.field_48_bits_4_5,
              record.field_4c_bits_2_3, record.field_50_bits_0_1),
             (2, 1, 3, 0)
         )
         self.assertEqual((record.matrix_x, record.matrix_y), (3, 2))
+        self.assertEqual((record.neighbor_left_index, record.neighbor_right_index), (5, 6))
+        self.assertEqual(record.to_dict()["neighbor_base_indices"], {"up": -128, "down": 127, "left": 5, "right": 6})
         self.assertEqual((record.hit_test_origin_x, record.hit_test_origin_y), (720, 448))
         self.assertEqual(record.to_dict()["hit_test_rect"], {"x": 720, "y": 448, "width": 128, "height": 128})
         self.assertTrue(record.to_dict()["base_present"])
