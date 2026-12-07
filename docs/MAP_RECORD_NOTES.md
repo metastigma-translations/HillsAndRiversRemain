@@ -284,4 +284,4 @@ The map-record tests cover prefix extraction, the exact 33-row/two-slot scan geo
 
 ## Next bounded task
 
-Continue with the remaining BASE_DATA consumers, beginning with GetBaseSoldier(), GetChain(), and GetBasePath(). Resolve the four fields at BASE_DATA +0x34..+0x40 and the remaining per-owner soldier slots. Then inspect the two bytes at section offsets 0x597–0x598.
+Continue with the remaining BASE_DATA fields populated from input bytes 8–13 and their gameplay consumers. Then inspect the two bytes at section offsets 0x597–0x598. The four directional links at +0x34..+0x40, GetChain(), GetBasePath(), and the soldier slot-4 path are already documented.
