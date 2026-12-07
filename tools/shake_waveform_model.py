@@ -56,9 +56,9 @@ def shake_waveform0_update(
     """Model one waveform-0 update and return (new counter, x offset, y offset).
 
     ShakeFunc increments +0x178 before calculating the waveform. The first
-    (X-parameter) branch writes +0x08 while its phase is in the first quarter;
-    the following Y-parameter branch overwrites +0x08 unconditionally. Thus
-    +0x04 retains its prior value during that quarter, then the common native
+    (X-parameter) branch writes +0x08 only when Qx < phase_x <= 2*Qx; the
+    following Y-parameter branch overwrites +0x08 unconditionally. Thus +0x04
+    retains its prior value during the second quarter, then the common native
     tail multiplies both stored offsets by 0.5.
     """
     if not -128 <= amplitude_x <= 127 or not -128 <= amplitude_y <= 127:
@@ -73,7 +73,7 @@ def shake_waveform0_update(
     phase_y = tick % period_y
 
     quarter_x = max(1, period_x >> 2)
-    if phase_x <= quarter_x:
+    if quarter_x < phase_x <= 2 * quarter_x:
         # X-branch's +0x08 store is overwritten by the Y branch below.
         x_before_scale = previous_x
     else:

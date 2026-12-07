@@ -863,11 +863,11 @@ The +5 and +7 command bytes are unsigned per-axis periods, stored at Script +0x1
 
 `trunc0` means signed integer division truncated toward zero, matching the native `__divsi3` helper. The result is converted to float, and the common tail multiplies both stored offsets by 0.5.
 
-There is one asymmetric store detail in the first (X-parameter) calculation: when `rX <= QX`, that branch writes its temporary value to Script +0x08, not +0x04. The following Y-parameter calculation writes Script +0x08 unconditionally, overwriting that temporary value. Consequently, during the first X quarter the X field +0x04 is not assigned by the X branch and is merely halved by the common tail. When `rX > QX`, the X branch writes `V(AX,PX,rX)` to +0x04. The Y branch writes `V(AY,PY,rY)` to +0x08 for every phase.
+There is one asymmetric store detail in the first (X-parameter) calculation: when `QX < rX <= 2*QX`, that branch writes its temporary value to Script +0x08, not +0x04. The following Y-parameter calculation writes Script +0x08 unconditionally, overwriting that temporary value. Consequently, during the **second X quarter** the X field +0x04 is not assigned by the X branch and is merely halved by the common tail. For `rX <= QX` and `rX > 2*QX`, the X branch writes `V(AX,PX,rX)` to +0x04. The Y branch writes `V(AY,PY,rY)` to +0x08 for every phase.
 
 The native code has no explicit zero-period check before its signed remainder calls. The reference model rejects a zero period rather than inventing behavior for a native divide-by-zero input.
 
-A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`; its tests cover the counter wrap, quarter boundaries, signed truncation, the X first-quarter store behavior, and Y values over a complete sample period. This is an analysis aid, not the game runtime.
+A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`; its tests cover the counter wrap, quarter boundaries, signed truncation, the X second-quarter store behavior, and Y values over a complete sample period. This is an analysis aid, not the game runtime.
 
 The command byte +9 is stored at Script +0x174, but there is no direct load of this Script member in the retained ARMv6 or ARMv7 Script routines. In both slices, the only direct member references are the zeroing store in ShakeInit and the assignment store in shakeScript. No consumer is proven by the supplied binary; treat it as an unused/legacy field unless indirect use is independently demonstrated.
 

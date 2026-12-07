@@ -13,7 +13,7 @@ class ShakeWaveformReferenceTests(unittest.TestCase):
         self.assertEqual(advance_shake_phase_counter(MAX_PHASE_MODULUS - 2), 0x7FFFFFFE)
         self.assertEqual(advance_shake_phase_counter(MAX_PHASE_MODULUS - 1), 0)
 
-    def test_x_offset_is_halved_during_its_first_quarter(self):
+    def test_x_field_holds_previous_value_during_second_quarter(self):
         tick, x, y = shake_waveform0_update(
             phase_counter=0,
             amplitude_x=4,
@@ -26,15 +26,17 @@ class ShakeWaveformReferenceTests(unittest.TestCase):
         self.assertEqual(x, 3.0)
         self.assertEqual(y, 1.5)
 
-    def test_x_piecewise_values_after_first_quarter(self):
+    def test_x_piecewise_values_across_full_period(self):
         # The input is the counter value before ShakeFunc increments it.
         cases = [
-            (1, 0.0),   # tick 2: still in first quarter
-            (2, 1.0),   # tick 3: +2 / 2, then *0.5
-            (3, 0.0),   # tick 4: zero crossing
-            (4, -1.0),  # tick 5: -2 / 2
-            (5, -2.0),  # tick 6: -4 / 2
-            (6, -1.0),  # tick 7: (-2) / 2
+            (0, 3.0),   # tick 1: (4 - 1) * 4 / 2, then *0.5
+            (1, 2.0),   # tick 2: (4 - 2) * 4 / 2, then *0.5
+            (2, 0.0),   # tick 3: X store goes to +0x08 and is overwritten
+            (3, 0.0),   # tick 4: X store goes to +0x08 and is overwritten
+            (4, -1.0),  # tick 5: (4 - 5) * 4 / 2, then *0.5
+            (5, -2.0),  # tick 6: (4 - 6) * 4 / 2, then *0.5
+            (6, -1.0),  # tick 7: ((7 - 6) * 4 / 2 - 4), then *0.5
+            (7, 4.0),   # tick 8 wraps phase to 0: (4 * 4 / 2), then *0.5
         ]
         for previous_counter, expected_x in cases:
             with self.subTest(previous_counter=previous_counter):
