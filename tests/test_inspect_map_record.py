@@ -75,7 +75,7 @@ class InspectMapRecordTests(unittest.TestCase):
     def test_parses_100_base_records_and_10_by_10_index_coordinates(self):
         payload = bytearray(31 + 100 * 14)
         payload[0] = ord("1")
-        # Record 23: byte 0 is counter slot, byte 1 is STATE_DATA index.
+        # Record 23: byte 0 is the base-type index; byte 1 is the owner STATE_DATA index.
         offset = 31 + 23 * 14
         payload[offset:offset + 14] = bytes([
             2, 3, 0x55, 0x80, 0x7F, 5, 6, 0b10_01_11_00,
@@ -83,7 +83,7 @@ class InspectMapRecordTests(unittest.TestCase):
         ])
         result = inspect_map_record(make_pack([bytes(payload)]))
         record = result.base_data_records[23]
-        self.assertEqual((record.state_counter_index, record.state_data_index), (2, 3))
+        self.assertEqual((record.base_type_index, record.owner_state_index), (2, 3))
         self.assertEqual(record.input_02_u8, 0x55)
         self.assertEqual(record.input_03_s8, -128)
         self.assertEqual(record.input_04_s8, 127)
@@ -94,6 +94,8 @@ class InspectMapRecordTests(unittest.TestCase):
         )
         self.assertEqual((record.matrix_x, record.matrix_y), (3, 2))
         self.assertEqual((record.derived_coord_x, record.derived_coord_y), (720, 448))
+        self.assertEqual(record.to_dict()["hit_test_rect"], {"x": 720, "y": 448, "width": 128, "height": 128})
+        self.assertTrue(record.to_dict()["base_present"])
         self.assertTrue(result.base_data_area_complete)
 
     def test_base_record_state_index_minus_one_is_preserved(self):
@@ -102,7 +104,21 @@ class InspectMapRecordTests(unittest.TestCase):
         offset = 31 + 99 * 14
         payload[offset:offset + 2] = b"\x00\xff"
         result = inspect_map_record(make_pack([bytes(payload)]))
-        self.assertEqual(result.base_data_records[99].state_data_index, -1)
+        self.assertEqual(result.base_data_records[99].owner_state_index, -1)
+
+
+    def test_base_type_sentinel_marks_empty_base_record(self):
+        payload = bytearray(31 + 100 * 14)
+        payload[0] = ord("1")
+        offset = 31 + 8 * 14
+        payload[offset] = 0xFF
+        payload[offset + 1] = 0xFF
+        result = inspect_map_record(make_pack([bytes(payload)]))
+        record = result.base_data_records[8]
+        self.assertEqual(record.base_type_index, -1)
+        self.assertEqual(record.owner_state_index, -1)
+        self.assertFalse(record.to_dict()["base_present"])
+        self.assertEqual(record.to_dict()["hit_test_rect"]["width"], 128)
 
     def test_reports_failed_native_tag_check_without_rejecting_binary(self):
         payload = bytearray(80)
