@@ -39,6 +39,9 @@ struct BaseDataSeed {
     }
 };
 
+// Prefix fields and BASE_DATA seeds are copied into this result. The two
+// skipped-span views and bytesAfterMode remain non-owning views into the input;
+// their lifetime cannot exceed the source FreeMapResource/file buffer.
 struct FreeMapSectionData {
     // Retain every byte of the 31-byte prefix; only the named projections below
     // have a native read/store mapping. The remaining bytes stay uninterpreted.
