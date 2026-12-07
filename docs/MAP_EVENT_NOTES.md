@@ -715,6 +715,47 @@ FadeFunc:
 
 Thus byte +6 controls a count of update passes equal to twice its value. This is not directly labelled as milliseconds or rendered frames; the proven unit is calls to FadeFunc through EventCtrl. The values stored at +0x120/+0x124 and the three optional parameter bytes remain numeric until their rendering consumers are traced.
 
+
+## Command argument layout — opcode 21 (flashScript)
+
+Opcode 21 dispatches to Script::flashScript(std::string const&) at ARMv7 address 0x6D92C.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | u8 | Red channel input; logical shift right by 1, then stored at Script +0x140 |
+| +2 | u8 | Green channel input; logical shift right by 1, then stored at Script +0x144 |
+| +3 | u8 | Blue channel input; logical shift right by 1, then stored at Script +0x148 |
+| +4 | u8 | Flash duration multiplier; shifted left by 2 and stored at Script +0x13C |
+| +5 | u8 | Alpha channel; copied unchanged to Script +0x14C |
+
+The handler then increments Script +0x10C (nested-command index), stores 21 at Script +0x110, and returns 1 to Script::ScriptFunc.
+
+### Color and drawing path
+
+Script::DrawEventCtrl() at ARMv7 0x70E9C checks the low bit of Script +0x13C:
+- if the countdown is even, it returns without drawing the flash;
+- if the countdown is odd, it calls Script::drawFlash().
+
+Script::drawFlash() at 0x70D88 calls ipl::Graphic::fillRect(Rgba const&, float, float, float, float) with:
+- color pointer = Script +0x140;
+- origin = (0, 0);
+- rectangle width = 320.0;
+- rectangle height = 480.0.
+
+The Rgba object is four 32-bit slots at Script +0x140..+0x14C. The fillRect implementation at 0x6B1E0 reads those four values and copies their low bytes into the OpenGL color array, confirming that the stored low-byte values are the red, green, blue, and alpha channels. The first three are halved by flashScript before storage; alpha is not.
+
+### Duration and state release
+
+Script::EventCtrl() at ARMv7 0x73BF8 decrements Script +0x13C once per call, clamping the result at zero. After storing the new value, it checks:
+- new countdown == 1;
+- Script +0x110 == 21.
+
+When both are true it subtracts 22 from the state, changing 21 to -1. Thus the proven countdown starts at byte[+4] × 4 and advances in EventCtrl update passes; drawing is enabled only on odd countdown values. Do not equate these update passes with milliseconds or rendered frames without a separate scheduling trace.
+
+### Interaction with the command dispatcher
+
+The flash handler itself advances the nested-command index and returns 1, so that invocation of Script::ScriptFunc ends. State 21 is not one of ScriptFunc's unconditional early-return states (unlike 18, 24, 28/29, 0, and 36). On the next call, the general branch checks Script +0xB48: a nonzero byte continues command dispatch, while zero routes to ScriptFuncEnd(). That end routine sets Script +0x110 to -1 and ends the event scene. Therefore state 21 is a flash/countdown marker, not a standalone unconditional script wait gate like state 18 or wait state 28.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -838,4 +879,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 21 (flashScript), then opcodes 22–27. Opcode 20 now has its six input bytes, three optional parameters, doubled update-pass duration, and FadeFunc release condition documented. The numeric fade parameters still need their render-side consumers. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 22 (toneScript), then opcodes 23–27. Opcode 21 now has its RGBA input channels, full-screen draw path, odd-count flash cadence, and EventCtrl release condition documented. State 21 is not an unconditional ScriptFunc wait gate. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
