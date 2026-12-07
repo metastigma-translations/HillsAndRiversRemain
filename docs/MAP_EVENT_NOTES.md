@@ -440,6 +440,36 @@ When the new type is not -1, the handler returns after that store. When the new 
 
 The routine's selection logic and the BASE_DATA +0 write are fully traced. I am keeping the other per-base and STATE_DATA cleanup offsets numeric until their readers/writers are mapped; they should not yet be named as destination, transport, or ownership fields.
 
+
+## Command argument layout — opcode 10 (setBaseSoldierScript)
+
+Opcode 10 dispatches to Script::setBaseSoldierScript(std::string const&) at ARMv7 address 0x6F3B4.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | STATE_DATA selector; -1 means use the explicit base index at +2 |
+| +2 | s8 | Explicit BASE_DATA index, used only when +1 is -1 |
+| +3..+4 | s16 BE | Soldier-value argument read by FileManager::GetBuffTo2Byte |
+| +5 | s8 | Selects one of two mutation paths |
+
+Base selection matches opcode 9:
+- If byte +1 is -1, signed byte +2 is the BASE_DATA index.
+- Otherwise the handler reads the head-base index at STATE_DATA[byte +1] +0x04. A value of -1 logs an error and returns.
+- If Game +0xA7E4 equals 2, the handler returns without changing soldier data.
+
+When byte +5 is nonzero, the handler calls Scene::Game::AddSoldier(baseIndex, BASE_DATA[baseIndex].owner_state_index, value). The argument order is confirmed by the register setup immediately before the call at ARMv7 0x6F468.
+
+When byte +5 is zero:
+- The BE16 value must be in the range 1..999. The native code subtracts one and rejects the command if the result is unsigned-greater than 0x3E6, which excludes zero and values above 999.
+- It calls Scene::Game::IsSallyBase(baseIndex) and takes a separate branch for that case. The Sally-base branch reads/updates the active ARMY_DATA record selected through Game +0xABB8 and uses its soldier field at ARMY_DATA +0x08 when calculating the BASE_DATA update.
+- The final BASE_DATA write depends on the record's owner_state_index:
+  - owner_state_index -1: writes the computed value to BASE_DATA +0x18 and +0x9C;
+  - owner_state_index 0..3: writes to BASE_DATA +0x08 + 4*owner_state_index and +0x8C + 4*owner_state_index.
+
+The first field family +0x08..+0x18 is consumed by GetBaseSoldier(). That getter selects the slot matching owner_state_index, or slot 4 for a neutral base. For a Sally base belonging to the currently selected state, it adds the active ARMY_DATA soldier value to the stored BASE_DATA value. The second field family +0x8C..+0x9C is written by this handler as well, but its consumers and exact meaning are not yet established.
+
+Do not merge the +5 branches into one generic soldier setter: one delegates to AddSoldier, while the other performs a bounded direct update and has special Sally-base arithmetic.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -563,4 +593,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the command audit at opcode 10 (setBaseSoldierScript), then opcodes 11–14. Opcodes 7–9 now have their immediate inventory/entry/base-type effects documented; the secondary STATE_DATA cleanup fields in opcode 9 remain opaque. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the command audit at opcode 11 (setBaseUserScript), then opcodes 12–14. Opcodes 7–10 now have their immediate inventory, entry-state, base-type, and soldier-count paths documented; secondary BASE_DATA/STATE_DATA fields remain numeric until their consumers are traced. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
