@@ -120,6 +120,41 @@ Script::GetTargetEvent(int,int,int) is at ARMv7 address 0x73D18. It scans the lo
 
 This establishes that byte +18 is an input to event target matching for at least one path. EventDataInit types 3 and 5 move that byte into other slots and clear it, so any future event parser must preserve the original bytes before applying those mutations.
 
+
+## ConditionCheck — numeric condition-type dispatch
+
+Script::ConditionCheck(int, std::string const&, int, int) is at ARMv7 address 0x73408. IsEventAppear passes the signed event byte at record offset +7 as the condition-type selector and uses expression start offset 8.
+
+The native dispatcher has six recognized numeric types:
+
+| Condition type | Confirmed native behavior |
+|---:|---|
+| 0 | Resolves expression variables and compares the resulting signed values using an operator code |
+| 1 | Reads a signed BE16 argument and tests a Script::EventFlag value; the top bit of a second byte is compared with the returned flag state |
+| 2 | Routes to Scene::Game::isBaseUser, isHeadBase, or isEmptyBase, selected by a subcode in the condition data |
+| 3 | Calls Scene::Game::getItemCount(int,int) and compares the returned count with a stored value |
+| 4 | Calls Scene::Game::isHeadEmpty(int) and combines the result with a stored boolean-like byte |
+| 5 | Calls Scene::Game::isEntryState(int) and combines the result with a stored boolean-like byte |
+
+For condition type 0, the code resolves an expression value using a signed character code at event offset +8 and a signed BE16 operand beginning at +9. The operation selector is the signed byte at +11:
+
+| Operator byte | Comparison |
+|---:|---|
+| 0 | equal |
+| 1 | not equal |
+| 2 | less than |
+| 3 | greater than |
+| 4 | less than or equal |
+| 5 | greater than or equal |
+
+A signed byte at +12 controls an optional second expression-variable lookup. When it equals 1, the signed variable code at +13 is resolved using a signed BE32 operand beginning at +14; otherwise the signed BE32 operand at +14 is used directly. The dispatcher then compares the two resolved values with the operator at +11.
+
+For condition type 1, the function reads a signed BE16 value at the start of its condition payload and a signed byte at payload offset +2. It passes the low seven bits of the latter and the BE16 value into Script::EventFlag with selector 3, then compares the returned flag with the high bit of the byte.
+
+For condition types 2–5, the callee identities are confirmed, but the complete operand layouts are not yet documented. Preserve the raw condition bytes until those argument offsets are traced independently.
+
+No human-readable names are assigned to condition types. They are numeric script opcodes whose exact game meaning may be broader than the one consumer seen here.
+
 ## Read-only tracer
 
 `tools/inspect_map_event_directory.py` reproduces the signed cursor arithmetic and reports:
