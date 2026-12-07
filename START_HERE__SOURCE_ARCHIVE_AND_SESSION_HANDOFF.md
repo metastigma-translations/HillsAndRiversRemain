@@ -49,8 +49,8 @@ Latest main commit observed when this handoff was written: `8fd5f56ee5041e27d6e6
 - The intended game is a new native portable C++ core. At the handoff commit, no game runtime or desktop/Android executable had been implemented.
 - Work in small, bounded, reproducible steps. Report concrete results, not progress narration.
 - Separate proven binary facts from hypotheses. Never change parsers based on an unverified interpretation.
-- Extensive work is already documented in the repository: YAS parsing; indexed DAT containers; first map-record / BASE_DATA analysis; event dispatch and opcodes 0–42; ARMv6/ARMv7 comparisons; selector/resource call paths; and the first 180 bytes of stage.dat via StoryStageData::load(). See STAGE_DATA_NOTES.md; its 240-byte tail remains opaque. Do not repeat completed analysis unless new evidence contradicts it.
+- Extensive work is already documented in the repository: YAS parsing; indexed DAT containers; first map-record / BASE_DATA analysis; event dispatch and opcodes 0–42; ARMv6/ARMv7 comparisons; selector/resource call paths; and the first 180 bytes of stage.dat via StoryStageData::load(). See STAGE_DATA_NOTES.md; its 240-byte tail remains opaque. SaveData::NewStage is separately decoded in NEW_STAGE_DATA_NOTES.md. Do not repeat completed analysis unless new evidence contradicts it.
 - The cursor walk after the first DAT record remains unresolved: documented reads leave section bounds. Preserve the bounds-checked rejection; do not claim a crash or alter the parser without new evidence.
-- The missing standalone `MapInfo`, `new_stage.dat`, and omitted media are archive limitations, not reasons to ask the user to re-upload the same archive.
+- The missing standalone `MapInfo` and omitted media are archive limitations, not reasons to ask the user to re-upload the same archive. `new_stage.dat` is an `NSUserDefaults` key, not a missing bundle file; see `docs/NEW_STAGE_DATA_NOTES.md`.
 
 **Standing instruction: use this handoff and the existing archive. Do not ask the user where the binary or project files are again.**
