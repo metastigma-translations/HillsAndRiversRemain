@@ -8,12 +8,12 @@ The ARMv7 executable retains these helpers:
 
 | Method | Address | Behavior |
 |---|---:|---|
-| FileManager::GetBuffTo2Byte(std::string const&, int) | 0x77cc8 | Reads a two-byte big-endian value |
-| FileManager::GetBuffTo4Byte(std::string const&, int) | 0x77ce0 | Reads a four-byte big-endian value |
+| FileManager::GetBuffTo2Byte(std::string const&, int) | 0x77cc8 | Reads a signed 16-bit big-endian value |
+| FileManager::GetBuffTo4Byte(std::string const&, int) | 0x77ce0 | Reads a signed 32-bit big-endian value |
 | FileManager::ReadBuffPackData(std::string const&, int, int) | 0x77d80 | Reads the packed resource index/boundary data |
 | MapData::readPackData(int) const | 0x6beec | Selects and reads packed map-data resources |
 
-GetBuffTo2Byte combines the first source byte as the high byte and the second as the low byte. GetBuffTo4Byte uses the same big-endian ordering for four bytes. ReadBuffPackData calls these helpers for its version and offset/boundary reads. Its mode-0 path reads a section start at byte offset 2*(selector+1), then the exclusive end four bytes later, and copies exactly that byte range.
+GetBuffTo2Byte sign-extends the first source byte as the high byte, then combines the second byte as the low byte; the result is a signed BE16. GetBuffTo4Byte does the same for four bytes, producing a signed BE32. ReadBuffPackData calls these helpers for its version and offset/boundary reads. In mode 0 it reads the version at byte offset 0, computes the section-table base as `2 * (version + 1 + 2 * section_index)`, reads the start BE32 there and the exclusive end BE32 four bytes later, then copies exactly that byte range.
 
 ## Outer header
 
@@ -61,34 +61,26 @@ Several section lengths repeat across map.dat, trial_map.dat, and tgs2009_map.da
 
 ## MapData resource-source dispatch
 
-`MapData::LoadMapData(bool)` (ARMv7 0x6C1E4) obtains its selected section by calling `MapData::readPackData(int)` (0x6BEEC). The latter switches on the first 32-bit field of its MapData object. The selector range is 0..5; other values take the fallback path.
+`MapData::LoadMapData(bool)` calls `MapData::readPackData(int)`; the latter switches on MapData +0x00 (resource selector), not on the indexed-file section number.
 
-The switch has five resource-loading branches because selectors 1 and 5 share the same branch:
-
-| MapData selector | Resource-loading path | ReadBuffPackData section selector | Mode argument |
+| MapData selector | Bundle resource | `ReadBuffPackData` section index | Mode |
 |---:|---|---:|---:|
-| 0 | resource path A | MapData +0x04 | 0 |
-| 1 | resource path B | MapData +0x04 | 0 |
-| 2 | resource path C | 10 | 0 |
-| 3 | resource path D | 11 | 0 |
-| 4 | resource path E | 12 | 0 |
-| 5 | same path as selector 1 | MapData +0x04 | 0 |
+| 0 | `map.dat` | MapData +0x04 (zero-based) | 0 |
+| 1 | `freemap.dat` | MapData +0x04 (zero-based) | 0 |
+| 2 | `map.dat` | 10 (zero-based) | 0 |
+| 3 | `MapInfo` (no extension) | 11 (zero-based) | 0 |
+| 4 | `map.dat` | 12 (zero-based) | 0 |
+| 5 | same resource-loading block as selector 1: `freemap.dat` | MapData +0x04 (zero-based) | 0 |
 
-Each path first calls `FileManager::ReadResourceData(NSString*)`, then calls the common `FileManager::ReadBuffPackData(std::string const&, int, int)` with the table index and mode shown above. The first and second resource paths use the section index stored at MapData +0x04; selectors 2–4 use fixed section indices 10, 11, and 12 respectively. All five paths use ReadBuffPackData mode 0.
+All five branches use `ReadBuffPackData` mode 0. Selectors 1 and 5 share one code path. The exact call addresses and resource-entry availability are recorded in the later **MapData::readPackData — resource selector mapping** section.
 
-The five NSString resource-name literals are separate PC-relative addresses in the native code. Their exact filenames have not yet been resolved against the ARMv7 constant-string data, so they are intentionally called resource paths A–E here. Do not equate these selector values directly with the four files map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat; that mapping is not proven by this switch alone.
+In the ordinary in-image `Scene::Game::LoadMapData(bool)` path, `MapData::Initialize()` clears MapData +0x00 to zero and the caller copies Game +0xA7E0 into MapData +0x04. No write changes MapData +0x00 before `MapData::LoadMapData` calls `readPackData`, so that call selects resource 0 (`map.dat`). A fresh story sets Game +0xA7E0 to zero, selecting zero-based section index 0. A resumed story restores the saved raw value; its save/progression meaning remains unresolved.
 
-This is an additional level above the outer DAT offset table:
-1. MapData selector chooses a bundled resource path.
-2. The chosen resource path is loaded into a byte string.
-3. ReadBuffPackData selects a section from that resource using either MapData +0x04 or a fixed section index.
-4. LoadMapData parses the returned section payload.
-
-The switch and ReadBuffPackData call arguments are visible at ARMv7 0x6BF3C–0x6C134. This source dispatch should be recovered before trying to assign the skipped per-cell spans or opaque tails to other logical data sets.
+Do not conflate the resource selector with the indexed-file section index: they are two separate levels. The first chooses a bundle resource; the second chooses a zero-based section inside that resource.
 
 ## First section — native reader findings
 
-The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileManager::ReadBuffPackData (0x77d80), and MapData::LoadMapData (0x6c1e4). For selector 1, the native mode-0 reader selects the first record:
+The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileManager::ReadBuffPackData (0x77d80), and MapData::LoadMapData (0x6c1e4). On the fresh-story path, MapData selector 0 chooses `map.dat` and the zero-based section index 0 selects the first record:
 
 - map.dat: [0x3C, 0x1699)
 - trial_map.dat: [0x38, 0x16DC)
@@ -168,8 +160,6 @@ This confirms that the current cursor formula leaves the selected first section 
 
 The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
 
-The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
-
 ### Availability in the supplied reduced archive
 
 | Bundle entry | Present in archive | Size |
@@ -181,8 +171,50 @@ The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resol
 
 `English.lproj/MapInfo.strings` starts with `bplist00` and decodes as a 40-entry binary property list. It is a localized string dictionary, not the standalone packed `MapInfo` resource requested by selector 3. Do not substitute it for the missing resource. Selector 3 / section 11 therefore cannot be validated against this trimmed archive until the actual no-extension `MapInfo` resource is available.
 
+### ARMv6/ARMv7 cross-check and three-file first-section comparison
+
+The cursor implementation was compared instruction-by-instruction in both Mach-O slices. No architecture-specific difference explains the out-of-range cursor.
+
+| Operation | ARMv7 | ARMv6 | Confirmed behavior |
+|---|---:|---:|---|
+| `MapData::LoadMapData(bool)` | 0x6C1E4 | 0x6D9B0 | Same native loader path |
+| Width/height reads | 0x6CFCC–0x6CFD8 | corresponding path before 0x6E7E0 | Reads section bytes 0x597 and 0x598 |
+| Initial skip cursor | 0x6D01C | literal loaded at 0x6E7E0 | Starts at 0x59B |
+| Two 15×15 skip passes | 0x6D030–0x6D058 | 0x6E7F0–0x6E81C | Two passes of width×height iterations; each adds 2 |
+| First mode-byte read | 0x6D06C | 0x6E82C | Reads the byte at section offset 0x920 |
+| First BE16 table read | 0x6D0D4 | 0x6E898 | Reads at the post-prefix cursor |
+| Eight-read group loop | 0x6D1C0–0x6D2DC | 0x6E9A4–0x6EAC4 | Repeats 32 groups, advancing the cursor by each signed value plus 2 |
+
+The two skipped spans are exactly `2 × width × height × 2` bytes. With width=15 and height=15, the cursor moves from 0x59B by 900 bytes to 0x91F, then advances one more byte to 0x920. The mode byte is read there. When the raw mode is zero, the common signed-BE16 table begins at the same offset.
+
+The byte reader itself is identical in signedness and byte order:
+
+- ARMv7 `FileManager::GetBuffTo2Byte` at 0x77CC8: `ldrsb` loads the first byte as the signed high byte; `ldrb` loads the second byte; the routine combines them as a signed BE16.
+- ARMv6 `FileManager::GetBuffTo2Byte` at 0x79524: the same three-instruction sequence and result.
+
+Both slices implement the same cursor recurrence: read signed BE16 at the current cursor, then add `value + 2` to obtain the next cursor. Each group consumes eight values; the loop advances its group counter by eight until it reaches 256. The ARMv6/ARMv7 comparison therefore does not reveal a different endianness, signedness, starting address, skip count, or group stride.
+
+The same initial bytes also occur in all three supplied scenario-map variants:
+
+| File | First section bounds | Section length | Width × height | Mode byte at 0x920 | Reads at 0x920 / 0x92E / 0xFB3 |
+|---|---|---:|---:|---:|---|
+| `map.dat` | 0x3C–0x1699 | 5,725 | 15×15 | 0 | `000C / 0683 / 8142` |
+| `trial_map.dat` | 0x38–0x16DC | 5,796 | 15×15 | 0 | `000C / 0683 / 8142` |
+| `tgs2009_map.dat` | 0x3C–0x1646 | 5,642 | 15×15 | 0 | `000C / 0683 / 8142` |
+
+For each of those files, the three signed values and resulting positions are the same:
+
+| Read | Section offset | Bytes | Signed BE16 | Next cursor |
+|---:|---:|---|---:|---:|
+| 1 | 0x920 | `00 0C` | 12 | 0x92E |
+| 2 | 0x92E | `06 83` | 1667 | 0xFB3 |
+| 3 | 0xFB3 | `81 42` | -32446 | -0x6F09 |
+
+The fourth read would therefore use a negative string index in all three first sections. This confirms that the byte sequence is shared by the supplied scenario-map variants and that the ARMv6 and ARMv7 readers agree. It does **not** establish whether the archive is incomplete, the table is being interpreted without some additional condition, or the original unchecked access happens to rely on behavior not yet modeled. Do not patch the parser or claim an original-game crash on this evidence alone.
+
+## Next bounded task
 ## Next bounded task
 
-Resolve why the common 256-read cursor table leaves section bounds in most supplied sections after their raw mode prefixes are parsed. Keep the existing bounds failures; do not force sections through a guessed layout.
+Investigate whether additional runtime/resource context affects the bytes supplied to the common cursor table. ARMv6 and ARMv7 use the same signed-BE16 recurrence, and all three supplied scenario-map first sections share the same first three cursor values; the fourth cursor becomes negative in all three. Keep the bounds-checked rejection and do not patch the parser or claim an original-game crash without new evidence.
 
 Selector 3 requests the separate no-extension `MapInfo` resource, which is absent from the trimmed archive. Obtain the actual resource before attempting a real-file validation of that selector. The similarly named `English.lproj/MapInfo.strings` is a distinct 40-entry binary plist and is not a substitute. A real section with a nonzero event count is also still required to cross-check nested-event parsing against production data.
