@@ -10,7 +10,7 @@ Last updated: 2026-12-07
 
 **Portable runtime: not started.**
 
-The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base count, soldier slot 4, 128×128 hit-test geometry, and four directional neighbor-base links. No game code has been ported and no desktop or Android build exists yet.
+The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. No game code has been ported and no desktop or Android build exists yet.
 
 ## Stage breakdown
 
@@ -18,7 +18,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 |---|---|---|
 | 0. Archive and executable inventory | Complete | Archive inventory, executable hash, Info.plist, Mach-O architectures, linked frameworks |
 | 1. Binary symbol and code map | Initial pass complete; YAS draw and first DAT map-record paths traced | YAS ARMv6/ARMv7 paths compared; ARMv7 ReadBuffPackData, MapData::readPackData, SetRegulation control flow, and LoadMapData scan traced |
-| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record BASE_DATA semantics partially recovered | YAS: 87/87; four indexed DATs pass; SetRegulation, 33-row scan, 100 × 14-byte BASE_DATA records, base type, owner state, neutral count, soldier slot 4, hit-test rectangle, and 4-way neighbor links documented; other fields remain open |
+| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record BASE_DATA/tail semantics partially recovered | YAS: 87/87; four indexed DATs pass; base/owner fields, numeric neighbor slots, passability rules, three ItemDrop pairs, hit-test geometry, 15×15 extents, skipped-span bounds, marker/mode byte and leading mode-0 control word documented; later map payload remains open |
 | 3. Game-state reconstruction | Not started | Documented state structures, turn/update order, movement, battle, AI, events and victory conditions |
 | 4. Portable core | Not started | Platform-independent simulation with deterministic tests |
 | 5. Desktop shell | Not started | Windows and Linux builds, input, rendering, saves |
@@ -40,13 +40,15 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 - Four DAT containers use a common version/count/header-size prefix and a big-endian table of exclusive section-end offsets. Their final offsets match file sizes exactly.
 - stage.dat is a separate 420-byte file and does not use this indexed-container header.
 - The first map DAT record starts with ASCII '1'; MapData::LoadMapData directly consumes section offsets 15 and 25–30, calls SetRegulation, and optionally scans 33 rows × 42 bytes from section offset 31 to 0x588.
-- The loader then reads 100 sequential 14-byte BASE_DATA records from [0x1F, 0x597), expands them to 0xB4-byte in-memory records, and computes a 10 × 10 matrix index. Gameplay consumers confirm byte 0 is the base-type index/empty sentinel, byte 1 is the owner-state index (−1 = neutral), bytes 3–6 are up/down/left/right neighbor-base references, and derived coordinates are origins of 128×128 hit-test rectangles. GetChain validates references to occupied bases and returns the matching direction slot.
+- The loader then reads 100 sequential 14-byte BASE_DATA records from [0x1F, 0x597), expands them to 0xB4-byte in-memory records, and computes a 10 × 10 matrix index. Gameplay consumers confirm byte 0 is the base-type index/empty sentinel, byte 1 is the owner-state index (−1 = neutral), bytes 3–6 are numeric neighbor-base references in slots 0..3, byte 7 contains four directional passability rules, and derived coordinates are origins of 128×128 hit-test rectangles. GetChain validates references to occupied bases and returns the matching numeric slot.
+- ItemDrop() consumes three reward-code/threshold pairs at BASE_DATA +0x64..+0x78, uses Random(255), and selects the first threshold greater than the random result. Its recipient index is the separate BASE_DATA +0x1C field; its origin is not yet traced.
+- The first record tail contains two 15×15-sized spans, a marker at 0x91F, and a mode byte at 0x920. The mode byte is 0 in all four supplied maps; its following big-endian control word is 12 for map.dat/trial_map.dat/tgs2009_map.dat and 6 for freemap.dat.
 - Audio implementation symbols include ipl::BackGroundMusic and ipl::SoundEffect.
 - Texture implementation symbols include ipl::Texture::loadPvr and ipl::PVRLoader.
 
 ## Next bounded task
 
-Trace the remaining BASE_DATA fields populated from input bytes 8–13 and inspect section bytes 0x597–0x598.
+Trace the mode-0 parser after offset 0x920, including the 12-entry/6-entry variable record sequence, then locate consumers of the two skipped spans.
 
 ## Session handoff checklist
 
