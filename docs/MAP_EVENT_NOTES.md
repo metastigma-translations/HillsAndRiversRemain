@@ -1,6 +1,6 @@
 # Map event directory — mode-0 cursor trace
 
-Status: the ARMv7 mode-0 cursor walk is reconstructed and implemented as a bounds-checked read-only tracer. It is valid for several later sections in the supplied map containers, but it does not parse every section that carries mode byte 0. The first map section is a confirmed counterexample. Do not treat all mode-0 sections as one homogeneous table format.
+Status: the ARMv7 mode-0 cursor walk is reconstructed and implemented as a bounds-checked read-only tracer. The exact 32×8 read sequence includes the initial control-word read. In map.dat, trial_map.dat, and tgs2009_map.dat, sections 11 and 12 complete the walk but supply event count 0. First sections and other mode-0 sections remain counterexamples; do not treat all mode-0 sections as one homogeneous record.
 
 ## Native call path
 
@@ -27,18 +27,16 @@ Let:
 - control = signed_be16(section, 0x920)
 - cursor = 0x920 + control
 
-The native code then performs exactly 32 groups × 8 fields = 256 cursor adjustments.
-
-For every field:
+The native loop performs exactly 32 groups × 8 reads = 256 calls to GetBuffTo2Byte. The first call is the control word itself at 0x920; it sets the initial cursor to `0x920 + control`. The remaining 255 reads use the current cursor plus two bytes:
 
 1. read a signed BE16 value at `cursor + 2`;
 2. update `cursor = cursor + 2 + value`.
 
-After all 256 adjustments, the event-data offset passed to Script::LoadMapEvent is:
+At the end of each group, the loader stores the resulting cursor plus two as the next group's start offset. Consequently, the first read of the next group is already represented by the same `cursor + 2` progression; there is no extra 257th read. After all 256 total reads, the event-data offset passed to Script::LoadMapEvent is:
 
 `event_offset = cursor + 2`
 
-This is a relative-cursor format. The 16-bit values are not a simple table of absolute offsets or ordinary byte lengths. The inspector retains every signed delta and stops immediately if a read would leave the section.
+This is a relative-cursor format. The 16-bit values are not a simple table of absolute offsets or ordinary byte lengths. The inspector retains all 256 reads and stops immediately if a read would leave the section.
 
 ## Script::LoadMapEvent — confirmed outer behavior
 
@@ -51,28 +49,27 @@ At ARMv7 0x74010, Script::LoadMapEvent:
 
 The remainder of each event's nested record is not yet fully decoded. In particular, do not interpret the cursor deltas as script event lengths until the inner parser and its source-offset consumers are completely mapped.
 
-## Verified section examples
+## Verified section examples — corrected event counts
 
-The following sections complete all 256 reads and leave the final event-count byte inside the section:
+These sections complete all 256 reads and leave the final event-count byte inside the section. The offsets below are section-relative:
 
-| File | 1-based section | File bounds | Control | Initial cursor | Event offset | Event count |
-|---|---:|---:|---:|---:|---:|---:|
-| map.dat | 11 | 0x1622B–0x17856 | 12 | 0x92C | 0x1314 | 11 |
-| map.dat | 12 | 0x17856–0x18511 | 10 | 0x92A | 0xBFC | 2 |
-| trial_map.dat | 11 | 0x16271–0x1789C | 12 | 0x92C | 0x1314 | 11 |
-| trial_map.dat | 12 | 0x1789C–0x18557 | 10 | 0x92A | 0xBFC | 2 |
-| tgs2009_map.dat | 11 | 0x161DB–0x17812 | 12 | 0x92C | 0x1314 | 11 |
-| tgs2009_map.dat | 12 | 0x17812–0x184CD | 10 | 0x92A | 0xBFC | 2 |
+| File | 1-based section | File bounds | Control | Initial cursor | Event offset | Event count | Trailing bytes after count |
+|---|---:|---|---:|---:|---:|---:|---:|
+| map.dat | 11 | 0x1622B–0x17856 | 12 | 0x92C | 0x1312 | 0 | 0x318 |
+| map.dat | 12 | 0x17856–0x18511 | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
+| trial_map.dat | 11 | 0x16271–0x1789C | 12 | 0x92C | 0x1312 | 0 | 0x318 |
+| trial_map.dat | 12 | 0x1789C–0x18557 | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
+| tgs2009_map.dat | 11 | 0x161DB–0x17812 | 12 | 0x92C | 0x1312 | 0 | 0x324 |
+| tgs2009_map.dat | 12 | 0x17812–0x184CD | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
 
-These are section-relative offsets after extraction from their containing DAT file. All three files share the same cursor result and event count for corresponding sections 11 and 12.
-
+The previously published offsets 0x1314 and 0x0BFC, and the counts 11 and 2, came from an extra cursor read and are withdrawn. At the corrected offsets, all six event-count bytes are zero. Script::LoadMapEvent therefore takes its zero-event return path for these examples; the remaining bytes are not event descriptors under this parse path.
 ## Important counterexamples — first sections do not use this cursor sequence
 
 In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 also has mode selector 0 and control word 12. However:
 
-- initial cursor = 0x92C;
-- first signed adjustment at 0x92E = 1667, moving cursor to 0xFB3;
-- second signed adjustment at 0xFB5 = -32446, moving cursor to -0x6F0B;
+- the first read at 0x920 is the control word 12, setting initial cursor = 0x92C;
+- first relative read at 0x92E = 1667, moving cursor to 0xFB1;
+- second relative read at 0xFB3 = -32446, moving cursor to -0x6F0B;
 - the next attempted read would be at -0x6F09, outside the section.
 
 The same initial values occur in the first section of all three files. The mode-0 cursor formula therefore cannot be applied blindly to those records. This is a genuine format/subrecord variant or an unresolved selection precondition; the current evidence does not establish which.
@@ -219,11 +216,11 @@ The payload uses two bytes:
 Calls `Scene::Game::isEntryState(index)` at ARMv7 0xE85C. The callee reads the bitfield at Game +0xA7EC, shifts by the supplied index, and returns that bit. ConditionCheck compares the result with payload[+1].
 
 
-## Nested event record layout — fully bounded for the verified sections
+## Nested event record layout — native wire structure
 
-The remaining loop in Script::LoadMapEvent at ARMv7 0x742D8–0x74548 confirms the nested record boundaries.
+The nonzero-event branch in Script::LoadMapEvent at ARMv7 0x742D8–0x74548 confirms the nested record boundaries. This layout is established from the instructions. The corrected real-section cursor results above have event count 0, so they do not exercise this branch.
 
-The byte at the cursor offset supplied by MapData::LoadMapData is the unsigned event count. If nonzero, the loader repeats:
+When the event-count byte is nonzero, the loader repeats for each event:
 
 1. Copy exactly 30 bytes into the event descriptor string stored in Script +0xB2C.
 2. Read a signed BE16 nested-string count at descriptor offset +30. Store it in the integer vector at Script +0xB20.
@@ -236,7 +233,7 @@ The byte at the cursor offset supplied by MapData::LoadMapData is the unsigned e
    - copy exactly length payload bytes from source offset +2 into destination string bytes +1 onward;
    - advance the source cursor by 2 + length.
 
-Thus the exact nested record wire layout is:
+Thus the nested-record wire layout is:
 
 | Relative offset | Type | Meaning |
 |---:|---|---|
@@ -246,28 +243,11 @@ Thus the exact nested record wire layout is:
 
 A zero length is valid: the resulting string still contains its one marker byte. Negative signed lengths are not valid for this loader path and are rejected by the read-only parser instead of being reinterpreted as large unsigned lengths.
 
-Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + the sum of its nested records (2 + signed_length each). The event strings are contiguous; there is no per-record padding in the verified samples.
-
-### Actual file cross-checks
-
-The new parser was run against the original archive's real sections, and every event record and nested record remained inside its section. The final cursor equalled the exact section size in all six cases:
-
-| File | 1-based section | Event offset | Event count | Nested-string counts per event | Nested total | Section size | Remaining bytes |
-|---|---:|---:|---:|---|---:|---:|---:|
-| map.dat | 11 | 0x1314 | 11 | 11, 13, 4, 10, 1, 9, 4, 5, 5, 6, 6 | 74 | 0x162B | 0 |
-| trial_map.dat | 11 | 0x1314 | 11 | 11, 13, 4, 10, 1, 9, 4, 5, 5, 6, 6 | 74 | 0x162B | 0 |
-| tgs2009_map.dat | 11 | 0x1314 | 11 | 12, 14, 4, 11, 1, 10, 4, 5, 5, 6, 6 | 78 | 0x1637 | 0 |
-| map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
-| trial_map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
-| tgs2009_map.dat | 12 | 0x0BFC | 2 | 21, 1 | 22 | 0x0CBB | 0 |
-
-These are section-relative event offsets. The actual section file bounds and the mode-0 cursor calculation are in the preceding tables above.
-
-The 30-byte descriptor and nested marker/payload bytes remain raw. Their individual meanings have not been decoded simply because the record boundaries are now known.
+Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + the sum of its nested records (2 + signed_length each). The native copy/advance instructions show no per-record padding. The supplied archive currently has no nonzero event-count example at the corrected offsets, so this layout is not cross-validated against a real nonempty event list.
 
 ### Read-only parser
 
-`tools/inspect_map_events.py` combines the verified mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords.
+`tools/inspect_map_events.py` combines the corrected mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid mode-0 examples above, it correctly returns an empty event list and preserves the remaining section bytes as trailing data.
 
 Run:
 
@@ -275,8 +255,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Seven new tests cover multiple events, nested strings, zero-length payloads, and malformed/truncated counts and lengths. The full GitHub Actions suite currently contains 35 tests.
-
+Seven synthetic tests cover multiple events, nested strings, zero-length payloads, and malformed/truncated counts and lengths. The full GitHub Actions suite currently contains 35 tests.
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
