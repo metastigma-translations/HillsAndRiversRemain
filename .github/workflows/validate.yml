@@ -40,3 +40,10 @@ jobs:
           -o /tmp/test_indexed_dat
       - name: Run indexed DAT tests
         run: /tmp/test_indexed_dat
+      - name: Build FreeMapResource tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_resource.cpp
+          -o /tmp/test_free_map_resource
+      - name: Run FreeMapResource tests
+        run: /tmp/test_free_map_resource
