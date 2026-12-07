@@ -10,7 +10,7 @@ Last updated: 2026-12-07
 
 **Portable runtime: not started.**
 
-The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout and its confirmed STATE_DATA counter link. No game code has been ported and no desktop or Android build exists yet.
+The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base count, soldier slot 4, and 128×128 hit-test geometry. No game code has been ported and no desktop or Android build exists yet.
 
 ## Stage breakdown
 
@@ -18,7 +18,7 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 |---|---|---|
 | 0. Archive and executable inventory | Complete | Archive inventory, executable hash, Info.plist, Mach-O architectures, linked frameworks |
 | 1. Binary symbol and code map | Initial pass complete; YAS draw and first DAT map-record paths traced | YAS ARMv6/ARMv7 paths compared; ARMv7 ReadBuffPackData, MapData::readPackData, SetRegulation control flow, and LoadMapData scan traced |
-| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record BASE_DATA layout partially recovered | YAS: 87/87; four indexed DATs pass; SetRegulation control bits, 33-row conditional scan, 100 × 14-byte BASE_DATA records, and STATE_DATA counter link documented; other BASE_DATA semantics remain open |
+| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record BASE_DATA semantics partially recovered | YAS: 87/87; four indexed DATs pass; SetRegulation control bits, 33-row scan, 100 × 14-byte BASE_DATA records, base type, owner state, neutral count, soldier slot 4, and hit-test rectangle documented; other fields remain open |
 | 3. Game-state reconstruction | Not started | Documented state structures, turn/update order, movement, battle, AI, events and victory conditions |
 | 4. Portable core | Not started | Platform-independent simulation with deterministic tests |
 | 5. Desktop shell | Not started | Windows and Linux builds, input, rendering, saves |
@@ -40,13 +40,13 @@ The repository contains read-only YAS, indexed-DAT, and native-confirmed map-rec
 - Four DAT containers use a common version/count/header-size prefix and a big-endian table of exclusive section-end offsets. Their final offsets match file sizes exactly.
 - stage.dat is a separate 420-byte file and does not use this indexed-container header.
 - The first map DAT record starts with ASCII '1'; MapData::LoadMapData directly consumes section offsets 15 and 25–30, calls SetRegulation, and optionally scans 33 rows × 42 bytes from section offset 31 to 0x588.
-- The loader then reads 100 sequential 14-byte BASE_DATA records from [0x1F, 0x597), expands them to 0xB4-byte in-memory records, computes a 10 × 10 matrix index, and uses the first two record bytes to increment a STATE_DATA counter when the second byte is not -1.
+- The loader then reads 100 sequential 14-byte BASE_DATA records from [0x1F, 0x597), expands them to 0xB4-byte in-memory records, and computes a 10 × 10 matrix index. Gameplay consumers confirm byte 0 is the base-type index/empty sentinel, byte 1 is the owner-state index (−1 = neutral), and derived coordinates are origins of 128×128 hit-test rectangles. GetBaseTotal/GetBaseNum/getNeutralBaseCount confirm occupied and neutral base counting.
 - Audio implementation symbols include ipl::BackGroundMusic and ipl::SoundEffect.
 - Texture implementation symbols include ipl::Texture::loadPvr and ipl::PVRLoader.
 
 ## Next bounded task
 
-Trace the remaining BASE_DATA field consumers and the two subsequent bytes at section offsets 0x597–0x598. Determine map-object and layout meanings only from those consumers.
+Trace GetBaseSoldier(), GetChain(), and GetBasePath() to decode the remaining BASE_DATA values and links. Then inspect section bytes 0x597–0x598.
 
 ## Session handoff checklist
 
