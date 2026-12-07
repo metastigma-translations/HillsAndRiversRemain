@@ -899,6 +899,42 @@ The movement speed is therefore a fixed 0.06 map-view units per MapScrollFunc up
 
 After calculating the destination/direction, the handler checks Game +0xA7E0. For values 32 or 34 it zeroes the X movement component and replaces the target X with the current Game +0xA648 value. In those two scenario modes this path scrolls only along the other axis.
 
+
+## Command argument layout — opcode 25 (mapFillScript)
+
+Opcode 25 dispatches to Script::mapFillScript(std::string const&) at ARMv7 address 0x6E48C. It reads two unsigned bytes and forwards them unchanged:
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +2 | u8 | First map-fill key/selector argument |
+| +3 | u8 | Second map-fill key/selector argument |
+
+The handler calls Scene::Game::mapFill(byte[+2], byte[+3]) at ARMv7 0x2A9F0 and returns 0. It does not set a Script wait state or mutate BASE_DATA directly.
+
+### Scene::Game::mapFill — scenario-specific override records
+
+The callee switches on Game +0xA7E0 (scenario/mode ID) and operates on the OverrideMapChip vector beginning at Game +0xA3E0.
+
+Each OverrideMapChip record is 40 bytes:
+- +0x00: key pair of two 32-bit integers;
+- +0x08: source CGRect;
+- +0x18: destination CGRect.
+
+The constructor at ARMv7 0x3E728 copies those three components. Scene::Game::drawOverrideMap() at 0x20124 iterates the vector, uses the source CGRect for Texture::uv(), and draws the destination CGRect with the map-overlay texture at Game +0x53AC. The key pair is therefore the lookup identity for a visual map-overlay record; its two values remain numeric.
+
+Confirmed scenario branches:
+
+| Game +0xA7E0 | Behavior |
+|---:|---|
+| 20 or 36 | Searches the vector for the key pair (+2,+3). If found, erases that OverrideMapChip; if absent, leaves the vector unchanged. |
+| 30 | Searches for the key pair. If already present, erases it and returns. If absent, adds a predefined OverrideMapChip only for the numeric pairs (3,1), (3,7), (1,4), or (5,4). |
+| 39 | Clears the vector by setting its end pointer equal to its begin pointer. |
+| Other IDs | No mutation in this function. |
+
+For scenario 30, the four accepted pairs select four hard-coded source/destination rectangle combinations. Those rectangles are constructed in the native code; their game-facing names are not established by this handler, so preserve the pair values and rectangles rather than inventing semantic labels.
+
+The operation is a toggle/remove/add of visual override records under specific scenario IDs. It is not a general flood-fill or terrain edit, and it does not update the native BASE_DATA neighbor, passability, or base-type fields.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -1022,4 +1058,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 25, then opcodes 26–27. Opcode 24 now documents target selection by STATE_DATA head base or explicit matrix coordinates, the 0.06-per-update map-view step, destination snap/limitScroll completion, and the axis restriction in scenario modes 32/34. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the map-command audit at opcode 26 (mapWriteScript), then opcode 27. Opcode 25 now documents the two-byte OverrideMapChip key, the source/destination CGRect record, and scenario-specific add/remove/clear behavior. The four mode-30 key pairs remain numeric. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
