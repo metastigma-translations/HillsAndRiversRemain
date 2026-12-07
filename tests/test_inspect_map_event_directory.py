@@ -16,10 +16,10 @@ def make_pack(payload):
 def make_valid_payload(event_count=2):
     # The control word at 0x920 is 12. The loader then reads 256 signed
     # big-endian cursor adjustments, each followed by an implicit +2 bytes.
-    payload = bytearray(0x920 + 12 + 2 + 256 * 2 + 1)
+    payload = bytearray(0x92e + 255 * 2 + 2 + 1)
     payload[0x920:0x922] = struct.pack(">h", 12)
     payload[0x92e:0x92e + 256 * 2] = bytes(256 * 2)
-    event_offset = 0x92e + 256 * 2 + 2
+    event_offset = 0x92e + 255 * 2 + 2
     payload[event_offset] = event_count
     return bytes(payload), event_offset
 
