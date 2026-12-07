@@ -5,7 +5,7 @@ from tools.inspect_yas import YasFormatError, parse_yas
 
 
 def make_yas(frame_payloads=((),), *, source_width=32, source_height=32):
-    names = b"\\0" * 32 + b"unit.png\\0" + b"\\0" * (32 - len(b"unit.png\\0"))
+    names = b"\0" * 32 + b"unit.png\0" + b"\0" * (32 - len(b"unit.png\0"))
     record = struct.pack(
         "<I12h4B", 1,
         84, 37, 1, 0,
@@ -17,11 +17,11 @@ def make_yas(frame_payloads=((),), *, source_width=32, source_height=32):
     )
     frame_data = bytearray()
     for refs in frame_payloads:
-        frame_data += struct.pack("<b3sb3s", 1, b"\\0\\0\\0", len(refs), b"\\0\\0\\0")
+        frame_data += struct.pack("<b3sb3s", 1, b"\0\0\0", len(refs), b"\0\0\0")
         for ref in refs:
             frame_data += struct.pack("<I", ref)
     header = struct.pack(
-        "<8I", int.from_bytes(b"YAS\\0", "little"), 1, 0,
+        "<8I", int.from_bytes(b"YAS\0", "little"), 1, 0,
         len(frame_payloads), 0x20, len(names), len(record), len(frame_data)
     )
     return header + names + record + frame_data
