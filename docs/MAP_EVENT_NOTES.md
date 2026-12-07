@@ -1406,8 +1406,26 @@ The saved-story path has a separate unresolved encoding detail: `Scene::Game::cr
 For the fresh story, the selected `map.dat` section is the first section, file range 0x3C–0x1699. Its cursor trace reaches offsets 0x920 (value 12), 0x92E (value 1667), and 0xFB3 (value -32446), after which the next cursor becomes -0x6F09. The bounded inspector therefore rejects the fourth read. This is now a selected-runtime-path discrepancy, not merely an out-of-bounds result from an arbitrary unselected section. The exact native cursor path still needs to be reconciled before changing the parser; see DAT_FORMAT_NOTES.md.
 
 ## Next bounded task
+## ARMv6/ARMv7 cursor-path comparison
+
+The same cursor implementation was independently checked in the ARMv6 and ARMv7 slices. Both versions:
+
+- read width and height from section offsets 0x597 and 0x598;
+- start the two-pass skip loop at 0x59B;
+- advance by two bytes for each of two width×height passes;
+- add one byte and arrive at mode offset 0x920;
+- use the low two bits of the mode byte as the grouping selector and its unsigned byte value as the prefix-entry count;
+- call the same signed-BE16 reader implementation within their respective slices;
+- read eight signed BE16 values per group, update the cursor by `value + 2`, and repeat until the group counter reaches 256.
+
+The relevant entry points are ARMv7 `MapData::LoadMapData` 0x6C1E4 / first table read 0x6D0D4 / group loop 0x6D1C0–0x6D2DC, and ARMv6 `MapData::LoadMapData` 0x6D9B0 / first table read 0x6E898 / group loop 0x6E9A4–0x6EAC4. `GetBuffTo2Byte` is ARMv7 0x77CC8 and ARMv6 0x79524; both sign-extend the first byte and combine it with the following low byte.
+
+The first sections of `map.dat`, `trial_map.dat`, and `tgs2009_map.dat` also share the same 15×15 extents, zero mode byte, and first three cursor values (12, 1667, and -32446). Thus this is not an ARMv6/ARMv7 divergence and not an isolated first-section difference in one of those three supplied map variants. The fourth cursor position falls outside the section under the traced recurrence in all three.
+
+This remains an address/data discrepancy, not proof of an original-game crash. The native `std::string` indexing path is not bounded like the Python inspector. Preserve the bounds-checked rejection and do not infer missing semantics from the negative next cursor.
+
 ## Next bounded task
 
-The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The runtime-selection audit narrows the cursor problem: a fresh story selects zero-based `map.dat` section index 0, and that actual first section still leaves the reconstructed cursor walk before read 4. Reconcile this selected path against the exact ARMv7 cursor arithmetic, keeping all bounds checks intact rather than forcing it through a guessed layout.
+The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The fresh-story cursor discrepancy is now confirmed in both ARMv6 and ARMv7. The two slices use the same 0x59B → 0x920 skip calculation, the same signed-BE16 reader semantics, and the same eight-read groups up to 256. The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same first three values (12, 1667, -32446), so the fourth cursor goes negative in all three. Investigate whether a missing runtime/resource context changes which bytes are supplied; keep bounds checks and do not claim a runtime crash.
 
 A real section with a nonzero event count is still needed to cross-check nested-event parsing against production data. Selector 3 also needs its missing standalone `MapInfo` resource for a real-file test; the similarly named `English.lproj/MapInfo.strings` is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
