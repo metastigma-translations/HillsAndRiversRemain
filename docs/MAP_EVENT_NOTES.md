@@ -424,12 +424,12 @@ The signed byte at command offset +1 selects a numeric action. The handler's bra
 
 | Action selector | Confirmed effect in the native branch |
 |---:|---|
-| 0 | Requires the signed BE16 selector at +2 to equal 2; adjusts Script +0x10 using the resolved value multiplied by 30, then validates the resulting position against the active script data range |
-| 1 | Uses the BE16 selector at +2 as a STATE_DATA index; if the stored state value differs from the resolved value, calls `Game::BetrayFunc(stateIndex, value)`, then updates the selected state value |
-| 2 | Uses the BE16 selector at +2 as a STATE_DATA index and writes the resolved value to that STATE_DATA record at +0x14 |
-| 3 | Enters the active event-army branch and updates an ARMY_DATA record; its internal byte+4 submodes are not yet fully assigned semantic names |
-| 4 | Enters an event-army branch that transforms several ARMY_DATA fields; retain its raw submode and numeric values |
-| 5 | Enters another event-army branch and updates ARMY_DATA state/count fields; retain its raw submode and numeric values |
+| 0 | Requires BE16 selector +2 == 2; byte +4 == 0 sets Script +0x10 to value×30, while +4 == 1, 2 or 3 subtracts value×30 from the existing field; the result is range-checked and reset to zero if invalid |
+| 1 | No state mutation in this helper; returns through the common exit |
+| 2 | No state mutation in this helper; returns through the common exit |
+| 3 | Uses BE16 selector +2 as a STATE_DATA index; if its first 32-bit field differs from the resolved value, calls `Game::BetrayFunc(stateIndex, value)`, then stores the value in that field |
+| 4 | Uses BE16 selector +2 as a STATE_DATA index and writes the resolved value to that record at +0x14 |
+| 5 | Enters the active event-army branch and updates an ARMY_DATA record; its internal byte+4 submodes remain numeric/opaque |
 | 6 | Uses the BE16 selector at +2 as an index 0..19 into the Game +0x78 integer array; signed byte +4 chooses assignment/add/subtract behavior (0 and 3 assign, 1 adds, 2 subtracts) |
 
 Action selectors outside 0..6 return without changing the state. Some branches are conditional on valid STATE_DATA or active event-army state.
@@ -450,7 +450,7 @@ Run:
     python tools/inspect_map_event_directory.py map.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify a valid 256-step path, signed relative movement, unsupported mode rejection, and bounds failure. CI currently runs 28 tests successfully.
+The tests use synthetic sections to verify a valid 256-step path, signed relative movement, unsupported mode rejection, and bounds failure. CI currently runs 35 tests successfully.
 
 ## Next bounded task
 
