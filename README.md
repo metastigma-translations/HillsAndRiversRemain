@@ -44,4 +44,4 @@ The renderer and platform stack will be selected after the original rendering re
 
 ## Current state
 
-The first binary and archive inventory is complete. No portable runtime has been implemented yet; the repository currently records the initial evidence and reconstruction plan.
+The first binary/archive inventory and the initial YAS-format recovery are complete. A read-only YAS inspector and unit tests are in place. No portable game runtime or platform build has been implemented yet.
