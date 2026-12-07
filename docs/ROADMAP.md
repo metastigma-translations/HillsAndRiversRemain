@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Trace the mode-0 parser beginning at 0x920 and recover the variable record sequence counted by its leading big-endian word. Then find the consumers of the two skipped per-cell spans.
+Resolve the first-section cursor-walk variant, then trace nested event records in Script::LoadMapEvent / EventDataInit from a valid section. See MAP_EVENT_NOTES.md.
