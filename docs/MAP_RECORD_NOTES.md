@@ -439,7 +439,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x04 | -1 | Constructor store; subsequently used as headBaseIndex |
 | +0x08 | -1 | Constructor store; semantic name not assigned |
 | +0x0C | 0 | Constructor store; semantic name not assigned |
-| +0x10 | -1 | Constructor store; longTap() also compares it as a second saved base index, but its exact role is not assigned here |
+| +0x10 | -1 | Constructor store; temporary reinforcement BASE_DATA index selected by item-effect branch 8; paired with +0x5C[8] duration |
 | +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
 | +0x24 | 0 | Constructor store |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
@@ -469,7 +469,7 @@ The four 31-byte section-prefix values are therefore written into the four actua
 This semantic name is supported by independent native consumers/writers:
 
 - Scene::Game::selectPlayerHeadBase(int) (ARMv7 0x2D8C8) stores its base-index argument into the active player's STATE_DATA +0x04 (0x2D970..0x2D980) and into Game +0xA624 (0x2D984).
-- Scene::Game::longTap() (0x2A610) checks whether a tapped BASE_DATA entry belongs to the active player (BASE_DATA +0x04 == Game +0xA7E8). When it accepts a different owned base, it stores that BASE_DATA index into both Game +0xA624 and the active STATE_DATA +0x04 (0x2A818..0x2A858, and equivalent branches for the other candidate slots). It also compares STATE_DATA +0x10; that separate field is left unnamed here.
+- Scene::Game::longTap() (0x2A610) checks whether a tapped BASE_DATA entry belongs to the active player (BASE_DATA +0x04 == Game +0xA7E8). When it accepts a different owned base, it stores that BASE_DATA index into both Game +0xA624 and the active STATE_DATA +0x04 (0x2A818..0x2A858, and equivalent branches for the other candidate slots). It also compares STATE_DATA +0x10, the temporary reinforcement-base index described below, to avoid choosing that base as the main head.
 - Scene::Game::GameSceneInit() (0x38034) reads STATE_DATA[0] +0x04 and copies it into Game +0xA624 (0x38110..0x38124).
 - Scene::Game::updateItemCursor() (0x1FA04) treats Game +0xA624 as a BASE_DATA array index. It retrieves that record and positions/updates the item-cursor animation from the record's coordinates at BASE_DATA +0x84 and +0x88.
 
@@ -490,3 +490,43 @@ For every section in the supplied original freemap.dat, each signed seed value a
 All 51 set values point to an occupied BASE_DATA input record in their own section; none point outside the 100-entry array or to an empty slot. The C++ parser's StateDataSeed::hasInitialHeadBase() checks the same 0..99 range but does not reject or rewrite the raw value. This is an observation over the supplied 40 Free Map sections, not a rule that changes the structural parser's preservation behavior.
 
 The native state array and head-base field are now documented, but this does not complete the state machine: the remaining STATE_DATA fields, other mode-specific initialization, state switching, and their full gameplay consumers are still open.
+
+
+## STATE_DATA +0x10 — temporary reinforcement base selected by item effect 8
+
+STATE_DATA +0x10 is a second BASE_DATA index, but it is not a permanent second head. Its confirmed role is the extra base that receives repeated reinforcements while the item-8 effect is active.
+
+### Positive writer: UseItem
+
+Scene::Game::UseItem(int,int) begins at ARMv7 0x21BBC. Its first argument is split into quotient and remainder by 10; the remainder selects one of ten item-effect branches. In branch 8 (0x22454..0x224FC):
+
+1. Game +0xA888 supplies the currently selected target BASE_DATA index.
+2. The state record selected by the function's second argument receives that value at STATE_DATA +0x10 (0x22480..0x22490).
+3. The same state record's ten-element integer array at +0x3C is indexed at 8; its element is +0x5C.
+4. The timer value written there is (firstArgument / 10) + 3 (0x224AC..0x224CC).
+
+This is the positive store into the state record's +0x10 field found in the direct item-effect path. The section prefix does not seed this field. Do not copy the headBaseIndex naming from +0x04 onto +0x10.
+
+### Turn-end consumer: additional periodic soldiers
+
+Scene::Game::turnEnd() at 0x1D4D8 checks STATE_DATA +0x5C[8]. If the value is positive:
+
+- it resolves STATE_DATA +0x10 as a BASE_DATA index;
+- it calls AddSoldier() for that base using the same state index and the same per-turn reinforcement amount that was just calculated and applied to STATE_DATA +0x04;
+- AddSoldier() updates the target base's soldier count, subject to ownership/cap checks;
+- it decrements STATE_DATA +0x5C[8];
+- when the decremented value reaches zero, it resets STATE_DATA +0x10 to -1 (0x1D8D0..0x1D910).
+
+The result is a temporary second reinforcement destination alongside the faction's main head base. The duration is derived from the first UseItem() argument as described above; it is not universally three turns.
+
+### Early clearing and head-base interaction
+
+- Scene::Game::SetBaseUser() at 0x2CE2C checks whether the transferred base equals the previous owner's STATE_DATA +0x10. If so, it clears the field to -1 at 0x2D208 and clears timer element +0x5C[8] at 0x2D228.
+- Scene::Game::SetNewHead() at 0x1477C avoids confusing this extra target with the head-base candidate list. If the sole remaining head candidate is the same index as STATE_DATA +0x10, it promotes that index into +0x04, clears +0x10, and clears timer element +0x5C[8] (0x148D4..0x14940).
+- longTap() and ComputerMoveHead() also compare against +0x10 when choosing a new head, keeping the temporary reinforcement destination distinct from the main head while the effect remains active.
+- initState(int) resets +0x10 to -1 at 0x1B77C.
+- Story save creation/loading copies this field explicitly between STATE_DATA +0x10 and the StorySlot word at +0x10 (createSaveData() 0x14A70..0x14A80; loadSaveData() 0x14B10..0x14B20). This confirms it is retained across the ordinary story save path.
+
+### Naming contract
+
+The native evidence supports the name reinforcementBaseIndex for STATE_DATA +0x10, paired with reinforcementTurnsRemaining for array element STATE_DATA +0x5C (index 8). These are runtime-state field names for future port code; they do not represent bytes in the Free Map section format. The rest of the ten-element array at +0x3C is still not semantically decoded.
