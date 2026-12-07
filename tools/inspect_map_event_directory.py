@@ -23,9 +23,9 @@ except ImportError:  # Running as python tools/inspect_map_event_directory.py ..
 
 MODE_OFFSET = 0x920
 MODE_WORD_SIZE = 2
-MODE0_GROUPS = 32
-MODE0_FIELDS_PER_GROUP = 8
-MODE0_FIELD_COUNT = MODE0_GROUPS * MODE0_FIELDS_PER_GROUP
+CURSOR_GROUP_COUNT = 32
+CURSOR_READS_PER_GROUP = 8
+CURSOR_READ_COUNT = CURSOR_GROUP_COUNT * CURSOR_READS_PER_GROUP
 
 
 class MapEventDirectoryError(MapPackFormatError):
@@ -119,7 +119,7 @@ def _native_prefix_group_sizes(mode_selector: int, entry_count: int) -> tuple[in
     return tuple(groups)
 
 
-def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
+def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
     """Trace the native mode prefix and 32×8 signed-BE16 cursor reads."""
     pack = parse_map_pack(data)
     if section_number < 1 or section_number > len(pack.sections):
@@ -186,8 +186,8 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
     initial_cursor: int | None = None
     fields: list[CursorField] = []
 
-    for group in range(MODE0_GROUPS):
-        for field_in_group in range(MODE0_FIELDS_PER_GROUP):
+    for group in range(CURSOR_GROUP_COUNT):
+        for field_in_group in range(CURSOR_READS_PER_GROUP):
             # The first BE16 read is the control word at table_start_offset.
             # The remaining 255 reads use the current relative cursor + 2.
             read_offset = (
@@ -196,7 +196,7 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
                 else cursor + MODE_WORD_SIZE
             )
             if read_offset < 0 or read_offset + MODE_WORD_SIZE > len(payload):
-                field_index = group * MODE0_FIELDS_PER_GROUP + field_in_group
+                field_index = group * CURSOR_READS_PER_GROUP + field_in_group
                 raise MapEventDirectoryError(
                     f"mode selector {mode_selector} (raw byte 0x{mode_byte_unsigned:02x}), "
                     f"after {prefix_entry_count} prefix entries table at "
@@ -247,6 +247,11 @@ def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEven
     )
 
 
+def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
+    """Backward-compatible name for the historical mode-0 tracer entry point."""
+    return trace_map_event_directory(data, section_number)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Trace native map-data prefixes and the 256-entry event cursor table"
@@ -257,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        report = trace_mode0_event_directory(args.file.read_bytes(), args.section)
+        report = trace_map_event_directory(args.file.read_bytes(), args.section)
     except (OSError, MapPackFormatError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
