@@ -100,4 +100,4 @@ Five tests cover the indexed-container parser; 13 more cover native-confirmed re
 
 ## Next bounded task
 
-Trace the mode-0 parser beginning at section offset 0x920. Recover its 12-entry / 6-entry variable record layout, then locate the consumers of the two skipped per-cell spans.
+The mode-0 cursor walk is documented in MAP_EVENT_NOTES.md. Next resolve the first-section variant that fails bounds and trace nested event records in Script::LoadMapEvent / EventDataInit from a valid later section.
