@@ -93,7 +93,7 @@ class InspectMapRecordTests(unittest.TestCase):
             (2, 1, 3, 0)
         )
         self.assertEqual((record.matrix_x, record.matrix_y), (3, 2))
-        self.assertEqual((record.derived_coord_x, record.derived_coord_y), (720, 448))
+        self.assertEqual((record.hit_test_origin_x, record.hit_test_origin_y), (720, 448))
         self.assertEqual(record.to_dict()["hit_test_rect"], {"x": 720, "y": 448, "width": 128, "height": 128})
         self.assertTrue(record.to_dict()["base_present"])
         self.assertTrue(result.base_data_area_complete)
