@@ -822,7 +822,7 @@ Opcode 23 dispatches to Script::shakeScript(std::string const&) at ARMv7 address
 | +8 | u8 | Optional script-wait flag |
 | +9 | u8 | Stored at +0x174; not read by ShakeFunc itself, so its consumer remains unresolved |
 
-The handler resets progress at Script +0x17C, clears current offsets at +0x04/+0x08, and stores the command arguments listed above. If byte +1 is -1, it also resets the four-step phase at +0x178 to zero.
+The handler resets progress at Script +0x17C, clears current offsets at +0x04/+0x08, and stores the command arguments listed above. If byte +1 is -1, it also resets the waveform tick counter at +0x178 to zero.
 
 The duration is exactly byte[+3] * 2 update passes. The wait flag is independent:
 - byte +8 == 0: the command does not set state 23 and returns 0 to the dispatcher;
@@ -833,22 +833,43 @@ The duration is exactly byte[+3] * 2 update passes. The wait flag is independent
 
 Script::EventCtrl() calls Script::ShakeFunc() at ARMv7 0x6DDC8 once per EventCtrl update pass. When the stored motion mode at +0x16C is -1, ShakeFunc returns without changing the offsets.
 
-Otherwise it advances the phase at +0x178 through 0, 1, 2, 3, 0… and calculates X/Y offsets. The mode byte at +0x16C and the waveform selector at +0x170 are separate fields:
+ShakeFunc increments the signed 32-bit tick counter at Script +0x178 before calculating offsets. The native sequence is:
+
+`tick = old_tick + 1`; when that result reaches `0x7FFFFFFF`, the stored tick wraps to zero. This is a 31-bit counter modulo `0x7FFFFFFF`, **not** a counter cycling through 0, 1, 2, 3. The separate progress counter at +0x17C is used for duration interpolation and is incremented later in the update. ARMv6 and ARMv7 contain the same arithmetic sequence at 0x6F5C0 and 0x6DDC8 respectively.
+
+The motion mode at +0x16C and waveform selector at +0x170 are independent:
 
 | Motion mode (+1 / Script +0x16C) | Confirmed behavior |
 |---:|---|
-| -1 | Inactive; no shake update |
-| 0 | Procedural piecewise waveform. Waveform selector 0 uses the phase and the per-axis parameters at +0x18C/+0x190; selector 3 uses random offsets. At duration completion it switches to mode 1 and clears the duration, retaining the final offset. |
-| 1 | Uses the signed X/Y values at +0x184/+0x188 directly as a fixed offset. If a nonzero duration is supplied, ShakeFunc resets the shake when that duration completes. |
-| 2 | Scales the signed X/Y values by the remaining-duration fraction (duration - progress) / duration, producing a linear decay toward zero. At completion it resets the shake. |
-| 3 | Generates a new random X/Y offset each update using Random(2*amplitude + 1) - amplitude for each axis, then resets at a nonzero duration's end. |
+| -1 | Inactive; ShakeFunc returns without updating offsets |
+| 0 | With nonzero duration, scales each signed amplitude by progress / duration, then runs the selected waveform. At duration completion it changes to mode 1 and clears the duration field. |
+| 1 | Uses the signed X/Y amplitudes at +0x184/+0x188 without duration scaling. A nonzero duration ends through ShakeInit. |
+| 2 | Scales the signed X/Y amplitudes by (duration - progress) / duration, producing linear decay. A nonzero duration ends through ShakeInit. |
+| Other values (including 3) | Zeroes the working amplitudes before waveform selection; they are not the random mode. |
 
 For waveform selector (+2 / Script +0x170):
-- 0 is the piecewise periodic waveform path; the two unsigned per-axis parameters (+5 and +7) determine its phase intervals.
-- 3 is the random-offset path.
-- Other values fall through the common update with zero generated offsets in this helper. They are not assigned names here.
+- 0 selects the periodic path described below.
+- 3 selects random offsets, `Random(2*amplitude + 1) - amplitude`, independently for X and Y.
+- Other values do not generate a new waveform value; the common tail still multiplies the stored offsets by 0.5.
 
-All computed shake offsets are multiplied by 0.5 and stored as floats at Script +0x04 (X) and +0x08 (Y). The periodic waveform is a multi-segment piecewise function of the four-step phase and the per-axis parameters; its full curve is deliberately left numeric rather than summarized by an inaccurate sine/triangle approximation.
+### Exact waveform-selector-0 path
+
+The +5 and +7 command bytes are unsigned per-axis periods, stored at Script +0x18C and +0x190. For each axis, with already mode-scaled signed amplitude `A`, period `P`, and updated tick `T`, the code computes:
+
+- `Q = max(1, floor(P / 4))`
+- `r = T % P`
+- `V(A,P,r) = trunc0(A * (2*Q - r) / Q)` when `r <= 3*Q`
+- `V(A,P,r) = trunc0(A * (r - 3*Q) / Q) - A` when `r > 3*Q`
+
+`trunc0` means signed integer division truncated toward zero, matching the native `__divsi3` helper. The result is converted to float, and the common tail multiplies both stored offsets by 0.5.
+
+There is one asymmetric store detail in the first (X-parameter) calculation: when `rX <= QX`, that branch writes its temporary value to Script +0x08, not +0x04. The following Y-parameter calculation writes Script +0x08 unconditionally, overwriting that temporary value. Consequently, during the first X quarter the X field +0x04 is not assigned by the X branch and is merely halved by the common tail. When `rX > QX`, the X branch writes `V(AX,PX,rX)` to +0x04. The Y branch writes `V(AY,PY,rY)` to +0x08 for every phase.
+
+The native code has no explicit zero-period check before its signed remainder calls. The reference model rejects a zero period rather than inventing behavior for a native divide-by-zero input.
+
+A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`; its tests cover the counter wrap, quarter boundaries, signed truncation, the X first-quarter store behavior, and Y values over a complete sample period. This is an analysis aid, not the game runtime.
+
+The command byte +9 is stored at Script +0x174, but there is no direct load of this Script member in the retained ARMv6 or ARMv7 Script routines. In both slices, the only direct member references are the zeroing store in ShakeInit and the assignment store in shakeScript. No consumer is proven by the supplied binary; treat it as an unused/legacy field unless indirect use is independently demonstrated.
 
 ### Shake completion and camera/map integration
 
