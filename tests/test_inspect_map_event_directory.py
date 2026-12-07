@@ -16,7 +16,7 @@ def make_pack(payload):
 def make_valid_payload(mode_byte=0, event_count=2):
     if mode_byte == 0:
         table_start = 0x920
-        payload = bytearray(table_start + 512 + 1)
+        payload = bytearray(table_start + 524 + 1)
     else:
         # The mode byte is also the first unsigned length byte. The remaining
         # prefix entries use zero-length payloads for this deterministic fixture.
@@ -29,10 +29,13 @@ def make_valid_payload(mode_byte=0, event_count=2):
             cursor += 1
         assert cursor == table_start
 
-    payload[table_start:table_start + 512] = bytes(512)
     if mode_byte == 0:
+        payload[table_start:table_start + 524] = bytes(524)
         payload[table_start:table_start + 2] = struct.pack(">h", 12)
-    event_offset = table_start + 512
+        event_offset = table_start + 524
+    else:
+        payload[table_start:table_start + 512] = bytes(512)
+        event_offset = table_start + 512
     payload[event_offset] = event_count
     return bytes(payload), table_start, event_offset
 
