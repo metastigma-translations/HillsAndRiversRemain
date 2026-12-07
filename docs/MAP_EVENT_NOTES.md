@@ -27,25 +27,29 @@ Let:
 - control = signed_be16(section, 0x920)
 - cursor = 0x920 + control
 
-The native loop performs exactly 32 groups × 8 reads = 256 calls to GetBuffTo2Byte. The first call is the control word itself at 0x920; it sets the initial cursor to `0x920 + control`. The remaining 255 reads use the current cursor plus two bytes:
+Disassembly of MapData::LoadMapData at ARMv7 0x6C0xx–0x6D2E0 shows exactly 32 groups × 8 reads = 256 calls to GetBuffTo2Byte:
 
-1. read a signed BE16 value at `cursor + 2`;
-2. update `cursor = cursor + 2 + value`.
+- 0x6D0BC clears the group counter at stack offset +0x10C.
+- 0x6D0D4 performs the first read at the current cursor, initially section offset 0x920. This is the signed BE16 control word.
+- 0x6D1C0–0x6D2B8 contains seven additional reads for the same group.
+- 0x6D2C4–0x6D2DC increments the group counter by 8, compares it with 256, and repeats if necessary.
+- 0x6D2CC stores the next group's cursor; 0x6D2D0 computes the group-counter increment.
+- After the 256th read, 0x6D0DC loads the saved cursor and 0x6D0F0 passes it to Script::LoadMapEvent.
 
-At the end of each group, the loader stores the resulting cursor plus two as the next group's start offset. Consequently, the first read of the next group is already represented by the same `cursor + 2` progression; there is no extra 257th read. After all 256 total reads, the event-data offset passed to Script::LoadMapEvent is:
+The equivalent byte-offset recurrence is:
 
-`event_offset = cursor + 2`
+- p[0] = 0x920
+- value[i] = signed_be16(section, p[i])
+- p[i+1] = p[i] + value[i] + 2
+- event_offset = p[256]
 
-This is a relative-cursor format. The 16-bit values are not a simple table of absolute offsets or ordinary byte lengths. The inspector retains all 256 reads and stops immediately if a read would leave the section.
+The first value is the control word; with value 12, the second read is at 0x92E. Group boundaries do not reset or add an extra read. This is 256 reads total, not a control-word read followed by 256 more reads.
+
+The 16-bit values are relative cursor adjustments, not a simple table of absolute offsets or ordinary byte lengths. The inspector retains all 256 reads and stops immediately if a read would leave the section.
 
 ## Script::LoadMapEvent — confirmed outer behavior
 
-At ARMv7 0x74010, Script::LoadMapEvent:
-
-- reads one unsigned byte at the supplied event offset;
-- stores that byte as the event count at Script +0xB1C;
-- returns from the event-data parsing path when the count is zero;
-- for a nonzero count, initializes nested event vectors and calls Script::EventDataInit for each event.
+At ARMv7 0x74010, Script::LoadMapEvent receives the offset computed by LoadMapData. At 0x741F4–0x74204 it reads one unsigned byte at exactly that offset, stores it at Script +0xB1C, and branches to the zero-event return at 0x7454C when the byte is zero. Only a nonzero count reaches the event descriptor/nested-record loader.
 
 The remainder of each event's nested record is not yet fully decoded. In particular, do not interpret the cursor deltas as script event lengths until the inner parser and its source-offset consumers are completely mapped.
 
@@ -63,6 +67,27 @@ These sections complete all 256 reads and leave the final event-count byte insid
 | tgs2009_map.dat | 12 | 0x17812–0x184CD | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
 
 The previously published offsets 0x1314 and 0x0BFC, and the counts 11 and 2, came from an extra cursor read and are withdrawn. At the corrected offsets, all six event-count bytes are zero. Script::LoadMapEvent therefore takes its zero-event return path for these examples; the remaining bytes are not event descriptors under this parse path.
+## Opaque bytes after the zero event-count byte
+
+The corrected event-count positions leave nonempty tails in the supplied sections. When the count is zero, Script::LoadMapEvent takes its zero-event return path and does not parse these bytes as event descriptors. They are preserved as opaque section data; their format and native consumers have not yet been identified.
+
+| File | Section | Event-count offset | Count | Tail length | SHA-256 of tail |
+|---|---:|---:|---:|---:|---|
+| map.dat | 11 | 0x1312 | 0 | 792 (0x318) | 195d048628203bdff0beb20d23eef7fbdeac096e1abd159651e8ac22d101cab5 |
+| trial_map.dat | 11 | 0x1312 | 0 | 792 (0x318) | 451fe63b2f541c1b1adfc79b53dc12a9ffb4bddf6c4f275d00ebeaf97538caf9 |
+| tgs2009_map.dat | 11 | 0x1312 | 0 | 804 (0x324) | acc3e661b6e16e91f93d35dbe9f438358e62616d324a157f0c8c7bce8f83423a |
+| map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
+| trial_map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
+| tgs2009_map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
+
+Cross-file comparison:
+- Section 12's 192-byte tail is byte-identical across map.dat, trial_map.dat, and tgs2009_map.dat.
+- Section 11 tails in map.dat and trial_map.dat differ at exactly one byte: tail-relative offset 0x1CA (map.dat = 0x04; trial_map.dat = 0x08).
+- The tgs2009_map.dat section-11 tail is 12 bytes longer and differs at additional positions.
+- All six tails begin with structured-looking nonzero data and contain zero runs; they are not simply all-zero padding.
+
+The event inspector now preserves the complete unused tail as trailing_data_hex in JSON output and shows its first 64 bytes in the CLI. This is a byte-preserving observation aid, not a format decoder.
+
 ## Important counterexamples — first sections do not use this cursor sequence
 
 In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 also has mode selector 0 and control word 12. However:
@@ -247,7 +272,7 @@ Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + t
 
 ### Read-only parser
 
-`tools/inspect_map_events.py` combines the corrected mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid mode-0 examples above, it correctly returns an empty event list and preserves the remaining section bytes as trailing data.
+`tools/inspect_map_events.py` combines the corrected mode-0 cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid mode-0 examples above, it correctly returns an empty event list and preserves the remaining section bytes verbatim in trailing_data_hex.
 
 Run:
 
