@@ -1150,6 +1150,32 @@ ScriptInit resets the script's timer, fade/tone state, shake state, and several 
 
 The BE16 target is stored and used without the minus-one adjustment seen in gotoScript and randomGotoScript. Preserve this distinction: opcode 34 configures a skip destination; the separate Script::skip() method consumes it when the player/system actually requests skipping.
 
+
+## Command argument layout — opcode 35 (yesNoScript)
+
+Opcode 35 dispatches to Script::yesNoScript(std::string const&) at ARMv7 address 0x6E160.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1..+2 | s16 BE | Target nested-command index for one answer branch; stored at Script +0x73C |
+| +3..+4 | s16 BE | Target nested-command index for the other answer branch; stored at Script +0x740 |
+
+The handler performs two FileManager::GetBuffTo2Byte reads at offsets 1 and 3, stores the signed results at +0x73C and +0x740 respectively, and returns 0. It does not choose an answer or set Script state 36 itself.
+
+### SelectFunc — branch selection
+
+Script::EventCtrl() calls Script::SelectFunc() only when Script +0x110 equals 36. SelectFunc at ARMv7 0x6D764 then checks Game +0xE98:
+- if that byte is zero, it returns without selecting a branch;
+- otherwise it clears Game +0xA87C, reads the selection value at Game +0xE8C, and computes the target field from that value.
+
+The pointer calculation is Script +0x73C + (1 - selection) * 4:
+- selection 0 reads Script +0x740;
+- selection 1 reads Script +0x73C.
+
+It then stores the selected value into the current nested-command index at Script +0x10C and clears Script +0x110 to -1. Thus the two BE16 values are branch targets, and the selection is delivered separately through Game state before SelectFunc is invoked.
+
+No text labels or semantic names for the two choices are encoded by this command handler. Preserve the selection value as numeric 0/1; do not assume which branch should be labelled Yes or No without tracing the UI text/selection producer.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1252,4 +1278,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 35 (yesNoScript), then opcodes 36–38. Opcode 34 configures a skip destination; isSkipable() only checks whether it exists, while skip() performs the command-index jump and restores the saved map-view position. Opcodes 30–33 cover the BGM and sound-effect commands; opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue with opcode 36 (ifScript), then opcodes 37–38. Opcode 35 stores two signed BE16 branch targets; SelectFunc chooses one later from Game +0xE8C when Script state 36 is delivered. Opcode 34 configures an independent user-skip destination. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
