@@ -1,5 +1,6 @@
 #include "../../core/resources/free_map_resource.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
