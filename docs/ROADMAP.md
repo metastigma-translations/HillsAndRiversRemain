@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-Resolve the first-section cursor-walk variant, then trace nested event records in Script::LoadMapEvent / EventDataInit from a valid section. See MAP_EVENT_NOTES.md.
+Resolve the first-section mode-0 cursor variant and inspect trailing bytes after the zero event-count positions in sections 11 and 12. A nonzero event list is still needed to validate nested records against a real section. See MAP_EVENT_NOTES.md.
