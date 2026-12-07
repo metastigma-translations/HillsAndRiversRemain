@@ -1378,8 +1378,21 @@ Run:
 
 The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow passes; the suite currently contains 39 tests.
 
+## ARMv7 call-site audit — DAT readers and opaque tails
+
+The ARMv7 call-site cross-reference gives a bounded reader map:
+
+- `MapData::readPackData(int) const` at 0x6BEEC has one in-image caller, `MapData::LoadMapData(bool)` at 0x6C390.
+- `FileManager::ReadBuffPackData(std::string const&, int, int)` at 0x77D80 has five call sites: 0x6BF9C, 0x6BFF8, 0x6C060, 0x6C0B8, and 0x6C110. All five are inside `MapData::readPackData`.
+- `MapData::LoadMapData(bool)` is called from `Scene::Game::LoadMapData(bool)` at 0x37BDC.
+- The only call to `Script::LoadMapEvent(std::string const&, int)` at 0x74010 is at 0x6D0F0 inside `MapData::LoadMapData`. It receives the loader's local resource string and final cursor offset; that local string is destroyed before `MapData::LoadMapData` returns.
+- The only direct `ReadResourceData` caller outside `MapData::readPackData` is `StoryStageData::load` at 0xBDCE4, a separate story-stage path.
+- `Scene::Game::loadOverrideMap` and `Scene::Game::loadMapTexture` use texture/PVR loading paths, not `ReadBuffPackData` or the local map-section string.
+
+No second ARMv7 reader for the skipped 15×15 spans or the opaque bytes after zero event-count positions was found in this call-site audit. This is a bounded negative finding for the inspected ARMv7 executable, not proof that the bytes are unused in every version or platform. Preserve them unchanged and do not assign semantics without new evidence. Resource selector names and the missing `MapInfo` payload are documented in DAT_FORMAT_NOTES.md.
+
 ## Next bounded task
 
-The next bounded data-format task is to identify any separate native reader for the two skipped 15×15 spans and the opaque DAT tails. The traced `MapData::LoadMapData` path skips those spans, and the corrected zero-event-count `Script::LoadMapEvent` path preserves the trailing bytes without consuming them. Search for other resource loaders or gameplay consumers before assigning meaning to these regions.
+The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The remaining data-format task is to resolve the common 256-read cursor-table bounds mismatch: most supplied sections leave section bounds after their mode prefixes are parsed. Preserve those bounds failures rather than forcing sections through a guessed layout.
 
-The common 256-read cursor table also remains unresolved: most supplied sections leave section bounds after their mode prefixes are parsed. Preserve the current bounds failures rather than forcing those sections through a guessed layout. The opcode 29 direct command-index advance and all command slots 0–42 are already classified; do not reopen that completed dispatch audit without contradictory binary evidence.
+A real section with a nonzero event count is still needed to cross-check nested-event parsing against production data. Selector 3 also needs its missing standalone `MapInfo` resource for a real-file test; the similarly named `English.lproj/MapInfo.strings` is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
