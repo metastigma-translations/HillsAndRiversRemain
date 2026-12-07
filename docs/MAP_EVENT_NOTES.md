@@ -100,13 +100,25 @@ In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 also has mode selector
 The same initial values occur in the first section of all three files. The mode-0 cursor formula therefore cannot be applied blindly to those records. This is a genuine format/subrecord variant or an unresolved selection precondition; the current evidence does not establish which.
 
 Other nonuniform cases:
-- map.dat section 13 also exits the section during the third cursor read;
-- tgs2009_map.dat section 13 exits the section during its third cursor read;
-- freemap.dat section 1 successfully reads five deltas, then the sixth read would be at 0x2A24, beyond its 0x14E7-byte section;
-- mode-selector-1 sections are handled by a separate native branch and are not parsed by this tracer.
+- map.dat section 13 and tgs2009_map.dat section 13 leave bounds on the fourth BE16 read (after the control word and two relative reads);
+- freemap.dat section 1 completes six BE16 reads, then the seventh read would be at 0x2A24, beyond its 0x14E7-byte section;
+- mode-selector-1, -2, and -3 sections enter other native branches and are not parsed by this mode-0 tracer.
 
 These invalid paths are reported as bounds errors by the tool. They are not silently truncated, padded, or reinterpreted.
 
+
+## Whole-archive mode-selector coverage
+
+The selector is the low two bits of the signed byte at section offset 0x920. The full section inventory was checked with the corrected mode-0 recurrence:
+
+| File | Section count | Mode 0 sections | Mode 1 | Mode 2 | Mode 3 | Mode-0 sections completing all 256 reads |
+|---|---:|---|---:|---:|---:|---|
+| map.dat | 13 | 1–7, 11–13 | 2 | 1 | 0 | 11, 12 |
+| trial_map.dat | 12 | 1–7, 11, 12 | 2 | 1 | 0 | 11, 12 |
+| tgs2009_map.dat | 13 | 1–7, 11–13 | 2 | 1 | 0 | 11, 12 |
+| freemap.dat | 40 | 1–7, 11, 12, 14–18, 21, 24, 25, 27, 28, 31–33, 37, 40 | 10 | 4 | 2 | none |
+
+Only sections 11 and 12 in the three scenario-map files complete the mode-0 walk in this supplied archive, and both have event count 0. No supplied freemap section completes mode 0. Modes 1–3 are not interpreted by this tracer; their presence must not be mistaken for an invalid mode-0 parse.
 
 ## EventDataInit — event-type byte dispatch
 
