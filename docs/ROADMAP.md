@@ -73,7 +73,7 @@ Use symbol names to find candidate routines, then confirm each rule in machine c
 
 **Status: initial isolated C++ policy module and CI test harness added; the simulation core is still not started.**
 
-Implement the full C++ core with no platform or renderer dependency. The first standalone helper, `core/progression/free_map_unlocks.hpp`, demonstrates the free pairwise map-unlock rule but is not yet wired into runtime state, UI, or save management.
+Implement the full C++ core with no platform or renderer dependency. The first standalone module, `core/progression/free_map_unlocks.hpp`, contains the free pairwise map-unlock rule, in-memory Stage/NewStage/first-clear state, legacy-save reconciliation, and one-time first-clear notifications. Thirteen C++ tests run in CI. It is not yet wired to a game screen, simulation loop, or on-disk save manager.
 
 Initial API concepts:
 - load a decoded stage/map model;
