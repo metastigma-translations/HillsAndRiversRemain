@@ -6,19 +6,19 @@ Last updated: 2026-12-07
 
 **Stage 0 — source inventory and binary reconnaissance: complete for the supplied archive.**
 
-**Stage 1 — YAS loader/draw and DAT index-reader paths: first resource paths recovered.**
+**Stage 1 — YAS draw and first DAT map-record read paths: traced in ARMv7, with ARMv6 comparison for YAS.**
 
 **Portable runtime: not started.**
 
-The repository contains read-only YAS and indexed-DAT inspectors with automated tests. No game code has been ported and no desktop or Android build exists yet.
+The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. No game code has been ported and no desktop or Android build exists yet.
 
 ## Stage breakdown
 
 | Stage | Status | Evidence / exit condition |
 |---|---|---|
 | 0. Archive and executable inventory | Complete | Archive inventory, executable hash, Info.plist, Mach-O architectures, linked frameworks |
-| 1. Binary symbol and code map | Initial pass complete; YAS draw and DAT index-reader paths traced | ARMv6/ARMv7 YAS load/update/draw compared; FileManager big-endian read helpers and ReadBuffPackData identified |
-| 2. Resource format recovery | YAS container/draw fields and outer DAT index tables recovered | YAS: 87/87; indexed DAT: map.dat, trial_map.dat, tgs2009_map.dat, freemap.dat; inner section payloads remain unresolved |
+| 1. Binary symbol and code map | Initial pass complete; YAS draw and first DAT map-record read paths traced | YAS ARMv6/ARMv7 paths compared; ARMv7 ReadBuffPackData, MapData::readPackData, SetRegulation, and LoadMapData traced |
+| 2. Resource format recovery | YAS format recovered; DAT outer index and first-record fields partially recovered | YAS: 87/87; four indexed DATs pass; first-record marker and direct byte reads documented; complete map-record semantics pending |
 | 3. Game-state reconstruction | Not started | Documented state structures, turn/update order, movement, battle, AI, events and victory conditions |
 | 4. Portable core | Not started | Platform-independent simulation with deterministic tests |
 | 5. Desktop shell | Not started | Windows and Linux builds, input, rendering, saves |
@@ -39,18 +39,19 @@ The repository contains read-only YAS and indexed-DAT inspectors with automated 
 - The YAS texture record has a recovered destination rectangle, source rectangle, signed flip controls, and a uniform RGBA modulation byte.
 - Four DAT containers use a common version/count/header-size prefix and a big-endian table of exclusive section-end offsets. Their final offsets match file sizes exactly.
 - stage.dat is a separate 420-byte file and does not use this indexed-container header.
+- The first map DAT record starts with ASCII '1'; MapData::LoadMapData directly consumes section offsets 15 and 25–30, and conditionally scans a structured region from offset 31 to 0x588.
 - Audio implementation symbols include ipl::BackGroundMusic and ipl::SoundEffect.
 - Texture implementation symbols include ipl::Texture::loadPvr and ipl::PVRLoader.
 
 ## Next bounded task
 
-Trace the inner section decoder in FileManager::ReadBuffPackData (ARMv7 0x77d80) and compare only the first payload sections of map.dat and trial_map.dat. Keep unclassified YAS fields opaque.
+Continue the first-record analysis in MapData::SetRegulation (ARMv7 0x6b994) and the strided scan in MapData::LoadMapData. Recover record grouping and sentinel rules before naming map-grid fields.
 
 ## Session handoff checklist
 
 At the beginning of a resumed session:
 
-1. Read this file, SOURCE_MATERIALS.md, PORTABILITY_AUDIT.md, YAS_FORMAT_NOTES.md, DAT_FORMAT_NOTES.md, and ROADMAP.md.
+1. Read this file, SOURCE_MATERIALS.md, PORTABILITY_AUDIT.md, YAS_FORMAT_NOTES.md, DAT_FORMAT_NOTES.md, MAP_RECORD_NOTES.md, and ROADMAP.md.
 2. Check the current repository branch, latest commit, open issues/PRs, and CI status.
 3. State overall port status and each stage status.
 4. Continue only from the next bounded checkpoint; do not repeat completed inventory work unless new evidence contradicts it.
