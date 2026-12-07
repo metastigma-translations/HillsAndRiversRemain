@@ -96,7 +96,7 @@ Run:
     python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-Five tests cover the indexed-container parser; five more cover native-confirmed record fields, tag checks, section selection, and invalid/short inputs.
+Five tests cover the indexed-container parser; 13 more cover native-confirmed record fields, BASE_DATA links/rules/item-drop pairs, the conditional scan, tail offsets, section selection, and invalid/short inputs.
 
 ## Next bounded task
 
