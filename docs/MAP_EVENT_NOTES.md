@@ -910,16 +910,27 @@ The +5 and +7 command bytes are unsigned per-axis periods, stored at Script +0x1
 
 - `Q = max(1, floor(P / 4))`
 - `r = T % P`
-- `V(A,P,r) = trunc0(A * (2*Q - r) / Q)` when `r <= 3*Q`
-- `V(A,P,r) = trunc0(A * (r - 3*Q) / Q) - A` when `r > 3*Q`
 
-`trunc0` means signed integer division truncated toward zero, matching the native `__divsi3` helper. The result is converted to float, and the common tail multiplies both stored offsets by 0.5.
+The two axes do **not** use the same curve in their first quarter. The native branches are:
 
-There is one asymmetric store detail in the first (X-parameter) calculation: when `QX < rX <= 2*QX`, that branch writes its temporary value to Script +0x08, not +0x04. The following Y-parameter calculation writes Script +0x08 unconditionally, overwriting that temporary value. Consequently, during the **second X quarter** the X field +0x04 is not assigned by the X branch and is merely halved by the common tail. For `rX <= QX` and `rX > 2*QX`, the X branch writes `V(AX,PX,rX)` to +0x04. The Y branch writes `V(AY,PY,rY)` to +0x08 for every phase.
+| Phase | X calculation | Y calculation |
+|---|---|---|
+| `r <= Q` | `trunc0(A * (2*Q - r) / Q)`, stored at +0x04 | `trunc0(A * r / Q)`, stored at +0x08 |
+| `Q < r <= 2*Q` | `A - trunc0(A * (r-Q) / Q)`, but stored at +0x08 and later overwritten by the Y calculation | `A - trunc0(A * (r-Q) / Q)`, stored at +0x08 |
+| `2*Q < r <= 3*Q` | `trunc0(A * (2*Q - r) / Q)`, stored at +0x04 | `trunc0(A * (2*Q - r) / Q)`, stored at +0x08 |
+| `r > 3*Q` | `trunc0(A * (r-3*Q) / Q) - A`, stored at +0x04 | `trunc0(A * (r-3*Q) / Q) - A`, stored at +0x08 |
+
+`trunc0` means signed integer division truncated toward zero, matching the native `__divsi3` helper. The order of division and subtraction is significant: in the second quarter the native code divides `A*(r-Q)` first, then subtracts that quotient from `A`. Replacing it with one division of an algebraically rearranged numerator can change values for non-divisible signed inputs.
+
+The X second-quarter store is a real register/field quirk: the X branch writes that intermediate value into Script +0x08 rather than +0x04. The immediately following Y branch overwrites +0x08. Therefore X (+0x04) retains its previous value for that update; the Y result becomes the final +0x08 value.
+
+After both axis calculations, the common tail converts them to float and multiplies both stored offsets by 0.5.
 
 The native code has no explicit zero-period check before its signed remainder calls. The reference model rejects a zero period rather than inventing behavior for a native divide-by-zero input.
 
-A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`; its tests cover the counter wrap, quarter boundaries, signed truncation, the X second-quarter store behavior, and Y values over a complete sample period. This is an analysis aid, not the game runtime.
+A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`. Its tests cover the 31-bit counter wrap, separate X/Y first-quarter curves, the X second-quarter store quirk, second-quarter truncation order, signed division toward zero, and a complete sample period. This is an analysis aid, not the game runtime.
+
+A read-only golden-reference implementation is provided in `tools/shake_waveform_model.py`; its tests cover the counter wrap, quarter boundaries, signed truncation, the X second-quarter store behavior, distinct X/Y first-quarter curves, and signed truncation order. This is an analysis aid, not the game runtime.
 
 The command byte +9 is stored at Script +0x174, but there is no direct load of this Script member in the retained ARMv6 or ARMv7 Script routines. In both slices, the only direct member references are the zeroing store in ShakeInit and the assignment store in shakeScript. No consumer is proven by the supplied binary; treat it as an unused/legacy field unless indirect use is independently demonstrated.
 
@@ -1458,7 +1469,7 @@ Run:
     python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow passes; the suite currently contains 39 tests.
+The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow runs `python -m unittest discover -s tests -v`; the suite currently contains 46 tests.
 
 ## ARMv7 call-site audit — DAT readers and opaque tails
 
