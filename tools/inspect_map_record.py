@@ -51,7 +51,7 @@ class NativeBaseRecord:
     section_offset: int
     base_type_index: int
     owner_state_index: int
-    base_owner_soldier_count: int
+    neutral_soldier_count: int
     neighbor_base_index_dir_0: int
     neighbor_base_index_dir_1: int
     neighbor_base_index_dir_2: int
@@ -122,9 +122,12 @@ class NativeMapRecordFields:
     grid_entry_count: int | None
     grid_data_start: int | None
     grid_data_bytes: int | None
-    post_grid_descriptor_offset: int | None
+    post_grid_marker_offset: int | None
+    post_grid_marker_byte: int | None
+    post_grid_mode_offset: int | None
     post_grid_mode_byte: int | None
     post_grid_mode_selector: int | None
+    post_grid_control_word_be: int | None
     section_byte_599_s8: int | None
     section_byte_59a_flag: bool | None
 
@@ -161,9 +164,12 @@ class NativeMapRecordFields:
             "grid_data_start": self.grid_data_start,
             "grid_data_bytes": self.grid_data_bytes,
             "grid_data_layout_observed": "two consecutive spans, each 2 * grid_entry_count bytes; LoadMapData advances over them without decoding their contents",
-            "post_grid_descriptor_offset": self.post_grid_descriptor_offset,
+            "post_grid_marker_offset": self.post_grid_marker_offset,
+            "post_grid_marker_byte": self.post_grid_marker_byte,
+            "post_grid_mode_offset": self.post_grid_mode_offset,
             "post_grid_mode_byte": self.post_grid_mode_byte,
             "post_grid_mode_selector": self.post_grid_mode_selector,
+            "post_grid_control_word_be": self.post_grid_control_word_be,
             "section_byte_599_s8": self.section_byte_599_s8,
             "section_byte_59a_flag": self.section_byte_59a_flag,
             "state_data_linked_base_records": [
@@ -344,18 +350,33 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     )
     grid_data_start = 0x59B if grid_entry_count is not None else None
     grid_data_bytes = 4 * grid_entry_count if grid_entry_count is not None else None
-    post_grid_descriptor_offset = (
+    post_grid_marker_offset = (
+        grid_data_start + grid_data_bytes - 1
+        if grid_data_start is not None and grid_data_bytes is not None
+        else None
+    )
+    post_grid_mode_offset = (
         grid_data_start + grid_data_bytes
         if grid_data_start is not None and grid_data_bytes is not None
         else None
     )
+    post_grid_marker_byte = (
+        payload[post_grid_marker_offset]
+        if post_grid_marker_offset is not None and post_grid_marker_offset < len(payload)
+        else None
+    )
     post_grid_mode_byte = (
-        payload[post_grid_descriptor_offset]
-        if post_grid_descriptor_offset is not None and post_grid_descriptor_offset < len(payload)
+        payload[post_grid_mode_offset]
+        if post_grid_mode_offset is not None and post_grid_mode_offset < len(payload)
         else None
     )
     post_grid_mode_selector = (
         post_grid_mode_byte & 0x03 if post_grid_mode_byte is not None else None
+    )
+    post_grid_control_word_be = (
+        int.from_bytes(payload[post_grid_mode_offset:post_grid_mode_offset + 2], "big")
+        if post_grid_mode_offset is not None and post_grid_mode_offset + 2 <= len(payload)
+        else None
     )
     section_byte_599_s8 = _signed_byte(payload[0x599]) if len(payload) > 0x599 else None
     section_byte_59a_flag = bool(payload[0x59A]) if len(payload) > 0x59A else None
@@ -390,9 +411,12 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
         grid_entry_count=grid_entry_count,
         grid_data_start=grid_data_start,
         grid_data_bytes=grid_data_bytes,
-        post_grid_descriptor_offset=post_grid_descriptor_offset,
+        post_grid_marker_offset=post_grid_marker_offset,
+        post_grid_marker_byte=post_grid_marker_byte,
+        post_grid_mode_offset=post_grid_mode_offset,
         post_grid_mode_byte=post_grid_mode_byte,
         post_grid_mode_selector=post_grid_mode_selector,
+        post_grid_control_word_be=post_grid_control_word_be,
         section_byte_599_s8=section_byte_599_s8,
         section_byte_59a_flag=section_byte_59a_flag,
     )
@@ -481,14 +505,18 @@ def main(argv: list[str] | None = None) -> int:
                 f"{report.grid_dimension_0} × {report.grid_dimension_1} = {report.grid_entry_count}"
             )
             print(
-                "Two skipped 16-bit tables: "
-                f"0x{report.grid_data_start:x}..0x{report.post_grid_descriptor_offset:x} "
-                f"({report.grid_data_bytes} bytes total)"
+                "Two skipped spans: "
+                f"0x{report.grid_data_start:x}..0x{report.post_grid_mode_offset:x} "
+                f"({report.grid_data_bytes} bytes total; no cell decoding yet)"
             )
-            print(f"Post-grid descriptor offset: 0x{report.post_grid_descriptor_offset:x}")
             print(
-                "Post-grid mode byte / low-two-bit selector: "
-                f"{report.post_grid_mode_byte!r} / {report.post_grid_mode_selector!r}"
+                "Post-grid marker / mode offset / mode byte: "
+                f"{report.post_grid_marker_byte!r} at {report.post_grid_marker_offset!r} / "
+                f"{report.post_grid_mode_offset!r} / {report.post_grid_mode_byte!r}"
+            )
+            print(
+                "Low-two-bit mode selector / next big-endian control word: "
+                f"{report.post_grid_mode_selector!r} / {report.post_grid_control_word_be!r}"
             )
             print(
                 "Section byte 0x599 (signed) / 0x59A (boolean): "
