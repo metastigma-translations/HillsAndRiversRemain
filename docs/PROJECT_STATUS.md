@@ -10,7 +10,7 @@ Last updated: 2026-12-07
 
 **Portable runtime: not started.**
 
-The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. A bounds-checked mode-0 map-event cursor tracer is also in place; selected later sections validate, and EventDataInit's numeric type dispatch plus IsEventAppear's condition-check path are documented. No game code has been ported and no desktop or Android build exists yet.
+The repository contains read-only YAS, indexed-DAT, and native-confirmed map-record inspectors with automated tests. The first map record now has a documented 100 × 14-byte BASE_DATA input layout, base-type/owner semantics, neutral-base soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop reward-code/threshold pairs. A bounds-checked mode-0 map-event cursor tracer is also in place; selected later sections validate, and EventDataInit's numeric event-type dispatch, IsEventAppear's entry path, and ConditionCheck's six numeric condition types / comparison operators are documented. No game code has been ported and no desktop or Android build exists yet.
 
 ## Stage breakdown
 
