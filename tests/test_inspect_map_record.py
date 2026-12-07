@@ -84,7 +84,7 @@ class InspectMapRecordTests(unittest.TestCase):
         result = inspect_map_record(make_pack([bytes(payload)]))
         record = result.base_data_records[23]
         self.assertEqual((record.base_type_index, record.owner_state_index), (2, 3))
-        self.assertEqual(record.input_02_u8, 0x55)
+        self.assertEqual(record.owner_slot_4_soldier_count, 0x55)
         self.assertEqual(record.input_03_s8, -128)
         self.assertEqual(record.input_04_s8, 127)
         self.assertEqual(
