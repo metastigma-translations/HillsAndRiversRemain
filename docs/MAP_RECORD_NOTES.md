@@ -141,10 +141,10 @@ All input offsets below are relative to the beginning of each 14-byte record.
 | 0 | s8 | 0x00 | base_type_index; -1 marks an empty BASE_DATA slot, otherwise indexes one of eight base-type counters |
 | 1 | s8 | 0x04 | owner_state_index; 0..3 select one of four STATE_DATA records, -1 denotes a neutral base |
 | 2 | u8 | 0x18 | owner-slot-4 soldier count; GetBaseSoldier reads this when owner_state_index is -1 |
-| 3 | s8 | 0x34 | Copied as signed byte |
-| 4 | s8 | 0x38 | Copied as signed byte |
-| 5 | s8 | 0x3C | Copied as signed byte |
-| 6 | s8 | 0x40 | Copied as signed byte |
+| 3 | s8 | 0x34 | neighbor_base_up index; -1 means no link |
+| 4 | s8 | 0x38 | neighbor_base_down index; -1 means no link |
+| 5 | s8 | 0x3C | neighbor_base_left index; -1 means no link |
+| 6 | s8 | 0x40 | neighbor_base_right index; -1 means no link |
 | 7 | u8 | 0x44, 0x48, 0x4C, 0x50 | Split into four 2-bit values, from most-significant pair to least-significant pair |
 | 8 | s8 | 0x64 | Copied as signed byte |
 | 9 | u8 | 0x70 | Copied as unsigned byte |
@@ -159,7 +159,48 @@ The 2-bit fields derived from record byte 7 are:
 - bits 3..2 -> BASE_DATA +0x4C
 - bits 1..0 -> BASE_DATA +0x50
 
-These offsets and signed/unsigned conversions are direct data-movement facts from the loader. Do not assign game-semantic labels to the remaining fields yet.
+These offsets and signed/unsigned conversions are direct data-movement facts from the loader. Bytes 3–6 are now identified as four directional neighbor-base indices by the native path/chain consumers below. Other BASE_DATA fields remain unlabeled until their consumers are traced.
+
+
+### Four directional neighbor-base links
+
+The signed input bytes 3–6 are copied into four 32-bit BASE_DATA fields at +0x34, +0x38, +0x3C, and +0x40. They store target BASE_DATA indices, not opaque chain IDs:
+
+| Slot | BASE_DATA offset | Direction | Sentinel |
+|---:|---:|---|---|
+| 0 | +0x34 | Up | -1 = no neighbor |
+| 1 | +0x38 | Down | -1 = no neighbor |
+| 2 | +0x3C | Left | -1 = no neighbor |
+| 3 | +0x40 | Right | -1 = no neighbor |
+
+The slot order is established by combining the native consumers and the 10×10 matrix mapping:
+
+- `Scene::Game::IsPassable(int baseIndex, int ownerState, int direction) const` (ARMv7 0x11124) computes the link field as `BASE_DATA + 0x34 + direction*4`. Its direction argument is the slot index 0..3.
+- `Scene::Game::GetBasePath(int,int,int)` (0x11c58) checks passability for direction 0, then reads +0x34; direction 1 then +0x38; direction 2 then +0x3C; direction 3 then +0x40. It traverses these links while building its base path.
+- `Scene::Game::GetChain(int baseIndex, int targetBaseIndex) const` (0x10d14) compares the target index against the four link fields in order. It returns 0, 1, 2, or 3 for the matching slot only if the target BASE_DATA record is occupied; otherwise it returns -1.
+- Army creation/carry/movement callers use that return value as the chain-direction slot and preserve the referenced target base index in ARMY_DATA.
+
+The direction names are consistent with the 10×10 matrix index: slot 0 targets are above (mostly index−10), slot 1 below (mostly index+10), slot 2 left (mostly index−1), and slot 3 right (mostly index+1). The occasional ±2 or diagonal-looking index delta is a target record index across omitted/empty matrix positions; it does not change the slot's native direction code.
+
+### Actual neighbor-link validation
+
+Every occupied BASE_DATA record in the four supplied indexed files has four signed link slots. Across each file:
+
+- 20 occupied base records.
+- 54 non-sentinel neighbor links.
+- 0 out-of-range target indices.
+- 0 links to empty BASE_DATA records.
+
+The observed index-delta distribution by slot is identical in all four files:
+
+| Slot / direction | Index deltas |
+|---|---|
+| 0 / up | -10: 13 links; -20: 1 |
+| 1 / down | +10: 13; +20: 1; +11: 1; +9: 1 |
+| 2 / left | -1: 10; -2: 1; -11: 1 |
+| 3 / right | +1: 10; +2: 1; -9: 1 |
+
+The link data should be represented as references to other base indices, not collapsed to a boolean or assumed one-cell movement. Game pathfinding and passability remain responsible for determining whether a particular link can be used in a given state.
 
 ### 10 × 10 matrix index and hit-test geometry
 
@@ -239,7 +280,7 @@ Run:
     python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-Seven tests cover prefix extraction, the exact 33-row/two-slot scan geometry, sentinels, section selection, and invalid/short inputs.
+The map-record tests cover prefix extraction, the exact 33-row/two-slot scan geometry, BASE_DATA parsing, directional neighbor fields, hit-test geometry, state ownership, and invalid/short inputs.
 
 ## Next bounded task
 
