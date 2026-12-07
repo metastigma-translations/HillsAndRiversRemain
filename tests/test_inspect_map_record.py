@@ -83,7 +83,7 @@ class InspectMapRecordTests(unittest.TestCase):
         result = inspect_map_record(make_pack([bytes(payload)]))
         record = result.base_data_records[23]
         self.assertEqual((record.base_type_index, record.owner_state_index), (2, 3))
-        self.assertEqual(record.base_owner_soldier_count, 0x55)
+        self.assertEqual(record.neutral_soldier_count, 0x55)
         self.assertEqual(
             (record.neighbor_base_index_dir_0, record.neighbor_base_index_dir_1,
              record.neighbor_base_index_dir_2, record.neighbor_base_index_dir_3),
@@ -164,15 +164,20 @@ class InspectMapRecordTests(unittest.TestCase):
         payload[0x598] = 3
         payload[0x599] = 0xFE
         payload[0x59A] = 1
+        payload[0x59B + 4 * 6 - 1] = 0xFE
         payload[0x59B + 4 * 6] = 0x06
+        payload[0x59B + 4 * 6 + 1] = 0x07
         result = inspect_map_record(make_pack([bytes(payload)]))
         self.assertEqual((result.grid_dimension_0, result.grid_dimension_1), (2, 3))
         self.assertEqual(result.grid_entry_count, 6)
         self.assertEqual(result.grid_data_start, 0x59B)
         self.assertEqual(result.grid_data_bytes, 24)
-        self.assertEqual(result.post_grid_descriptor_offset, 0x5B3)
+        self.assertEqual(result.post_grid_marker_offset, 0x5B2)
+        self.assertEqual(result.post_grid_marker_byte, 0xFE)
+        self.assertEqual(result.post_grid_mode_offset, 0x5B3)
         self.assertEqual(result.post_grid_mode_byte, 0x06)
         self.assertEqual(result.post_grid_mode_selector, 2)
+        self.assertEqual(result.post_grid_control_word_be, 0x0607)
         self.assertEqual(result.section_byte_599_s8, -2)
         self.assertTrue(result.section_byte_59a_flag)
 
@@ -180,12 +185,18 @@ class InspectMapRecordTests(unittest.TestCase):
         payload = bytearray(0x59B + 4 * 225 + 1)
         payload[0] = ord("1")
         payload[0x597:0x59B] = bytes([15, 15, 8, 0])
-        payload[0x59B + 4 * 225] = 0x05
+        payload[0x59B + 4 * 225 - 1] = 0x05
+        payload[0x59B + 4 * 225] = 0x00
+        payload[0x59B + 4 * 225 + 1] = 0x0C
         result = inspect_map_record(make_pack([bytes(payload)]))
         self.assertEqual(result.grid_entry_count, 225)
         self.assertEqual(result.grid_data_bytes, 900)
-        self.assertEqual(result.post_grid_descriptor_offset, 0x91F)
-        self.assertEqual(result.post_grid_mode_selector, 1)
+        self.assertEqual(result.post_grid_marker_offset, 0x91F)
+        self.assertEqual(result.post_grid_marker_byte, 0x05)
+        self.assertEqual(result.post_grid_mode_offset, 0x920)
+        self.assertEqual(result.post_grid_mode_byte, 0x00)
+        self.assertEqual(result.post_grid_mode_selector, 0)
+        self.assertEqual(result.post_grid_control_word_be, 0x000C)
 
     def test_failed_tag_is_reported_without_rejecting_binary(self):
         payload = bytearray(80)
