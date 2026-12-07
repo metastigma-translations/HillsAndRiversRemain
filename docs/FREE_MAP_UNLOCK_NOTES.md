@@ -71,10 +71,10 @@ The first satisfied group releases the next group. Each release routine writes `
 | Routine | ARMv7 | ARMv6 | Visual positions released |
 |---|---:|---:|---:|
 | `reserveAddFreeMap()` | 0x53828 | 0x54B9C | Dispatches the next step after first clear |
-| `releaseSecondStepMap()` | 0x537A8 | 0x55318 | 14–15 |
-| `releaseThirdStepMap()` | 0x53728 | 0x55285 | 16–17 |
-| `releaseFourthStepMap()` | 0x536A8 | 0x55252 | 18–19 |
-| `releaseFifthStepMap()` | 0x53628 | 0x55219 | 20–21 |
+| `releaseSecondStepMap()` | 0x537A8 | 0x54B1C | 14–15 |
+| `releaseThirdStepMap()` | 0x53728 | 0x54A9C | 16–17 |
+| `releaseFourthStepMap()` | 0x536A8 | 0x54A1C | 18–19 |
+| `releaseFifthStepMap()` | 0x53628 | 0x5499C | 20–21 |
 | `releasePurchaseMap()` | 0x530F8 | 0x5446C | 22–39 |
 
 The final `releasePurchaseMap()` routine iterates over nine hard-coded `std::pair<int,int>` thresholds `(1,1)` through `(1,9)`. It compares each pair against the fixed pair `(1,9)`; all nine comparisons pass. For each pair it sets the two corresponding actual-ID entries in `Stage` and `NewStage`. Thus the native campaign path releases all 18 maps in visual positions 22–39 after the fifth pair is first-cleared; this is not conditional on the nine IAP purchase flags in `FreeMapPurchase`.
