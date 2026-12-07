@@ -182,7 +182,7 @@ class InspectMapRecordTests(unittest.TestCase):
         self.assertTrue(result.section_byte_59a_flag)
 
     def test_real_world_15_by_15_extent_layout(self):
-        payload = bytearray(0x59B + 4 * 225 + 1)
+        payload = bytearray(0x59B + 4 * 225 + 3)
         payload[0] = ord("1")
         payload[0x597:0x59B] = bytes([15, 15, 8, 0])
         payload[0x59B + 4 * 225] = 0x05
