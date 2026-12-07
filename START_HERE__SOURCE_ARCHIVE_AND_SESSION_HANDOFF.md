@@ -1,0 +1,56 @@
+# START HERE — source archive and session handoff
+
+**This is the mandatory first-read file for every resumed ChatGPT session on this project.**
+Read it before asking the user for files, searching for binaries, or repeating reverse-engineering work.
+
+## Original source archive — already supplied
+
+The original analysis archive is stored in the user's persistent ChatGPT Library:
+
+- **Filename:** `Hills and Rivers Remain.zip`
+- **Library file ID:** `libfile_dfad21fe09d08191a4a8ccb3593f5e0c`
+- **Size:** 4,672,642 bytes
+- **SHA-256:** `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`
+
+**Do not ask the user to upload this archive again. Do not start a broad search for it.**
+At the start of a new session, retrieve this exact Library entry by its filename / Library file ID and materialize it into that session's working container. A path such as `/mnt/data/files/Hills and Rivers Remain_2.zip` is temporary and must not be assumed to survive between sessions.
+
+The archive is a deliberately reduced analysis set, not a complete IPA backup.
+
+## Main executable
+
+Inside the archive:
+
+`Payload/国破れて山河.app/国破れて山河`
+
+- Size: 4,047,536 bytes
+- SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`
+- Universal Mach-O: ARMv6 + ARMv7
+- Bundle directory: `Payload/国破れて山河.app/`
+
+The same bundle contains `map.dat`, `freemap.dat`, `trial_map.dat`, `tgs2009_map.dat`, `stage.dat`, YAS resources, PNG assets, and English STRINGS. Audio, PVR textures, and full non-English localization payloads were intentionally omitted. The standalone no-extension `MapInfo` resource is absent; `English.lproj/MapInfo.strings` is a different binary plist and is not a substitute.
+
+## Canonical repository
+
+`https://github.com/metastigma-translations/HillsAndRiversRemain`
+
+This repository is the durable project record. Before making changes:
+
+1. Read this file.
+2. Check the current `main` head, working-tree-equivalent Git state, open issues/PRs, and CI.
+3. Read `docs/PROJECT_STATUS.md`, `docs/SOURCE_MATERIALS.md`, `docs/ROADMAP.md`, then only the relevant technical notes.
+4. Continue from the next explicitly open bounded task. Do not redo completed work just to produce activity.
+
+Latest main commit observed when this handoff was written: `8fd5f56ee5041e27d6e6499cb7a380425d0999da`. Always verify the live head rather than assuming this SHA is still current.
+
+## Technical and workflow rules
+
+- Python is for read-only inspection tools and tests, **not** the game runtime.
+- The intended game is a new native portable C++ core. At the handoff commit, no game runtime or desktop/Android executable had been implemented.
+- Work in small, bounded, reproducible steps. Report concrete results, not progress narration.
+- Separate proven binary facts from hypotheses. Never change parsers based on an unverified interpretation.
+- Extensive work is already documented in the repository: YAS parsing; indexed DAT containers; first map-record / BASE_DATA analysis; event dispatch and opcodes 0–42; ARMv6/ARMv7 comparisons; selector/resource call paths. Do not repeat these unless new evidence contradicts them.
+- The cursor walk after the first DAT record remains unresolved: documented reads leave section bounds. Preserve the bounds-checked rejection; do not claim a crash or alter the parser without new evidence.
+- The missing standalone `MapInfo` and omitted media are archive limitations, not reasons to ask the user to re-upload the same archive.
+
+**Standing instruction: use this handoff and the existing archive. Do not ask the user where the binary or project files are again.**
