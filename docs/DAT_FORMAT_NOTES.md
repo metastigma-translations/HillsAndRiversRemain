@@ -1,6 +1,6 @@
 # Indexed DAT container — initial recovered structure
 
-Status: the outer offset-table structure is verified for map.dat, trial_map.dat, tgs2009_map.dat, and freemap.dat. The payload encoding within individual sections has not yet been decoded.
+Status: the outer offset-table structure is verified for four containers. The first map record is now traced through the native reader and partially decoded: its format marker, several directly consumed bytes, and the optional structured scan are documented. The complete record semantics and later sections remain unresolved.
 
 ## Native binary evidence
 
@@ -13,7 +13,7 @@ The ARMv7 executable retains these helpers:
 | FileManager::ReadBuffPackData(std::string const&, int, int) | 0x77d80 | Reads the packed resource index/boundary data |
 | MapData::readPackData(int) const | 0x6beec | Selects and reads packed map-data resources |
 
-GetBuffTo2Byte combines the first source byte as the high byte and the second as the low byte. GetBuffTo4Byte uses the same big-endian ordering for four bytes. ReadBuffPackData calls these helpers for its version and offset/boundary reads.
+GetBuffTo2Byte combines the first source byte as the high byte and the second as the low byte. GetBuffTo4Byte uses the same big-endian ordering for four bytes. ReadBuffPackData calls these helpers for its version and offset/boundary reads. Its mode-0 path reads a section start at byte offset 2*(selector+1), then the exclusive end four bytes later, and copies exactly that byte range.
 
 ## Outer header
 
@@ -23,7 +23,7 @@ The indexed files begin with an 8-byte big-endian prefix:
 |---|---:|---|
 | 0x00 | u16 BE | version |
 | 0x02 | u16 BE | section_count |
-| 0x04 | u32 BE | header_size |
+| 0x04 | u32 BE | first_section_start (equal to header_size) |
 
 The offset table immediately follows at 0x08 and contains section_count unsigned 32-bit big-endian end offsets.
 
@@ -31,7 +31,7 @@ The header-size invariant is:
 
 header_size = 8 + 4 * section_count
 
-The first section begins immediately at header_size. Each table entry is the exclusive end offset of that section. The next section starts at the preceding end offset. The final table entry equals the complete file size.
+The u32 at offset 0x04 is both the first section start and the complete header size. The u32 end-offset table begins at offset 0x08 and contains one exclusive end offset per section. The first section is therefore [first_section_start, end_offsets[0]); each later section begins at the preceding end offset. The final table entry equals the complete file size.
 
 For section i:
 
@@ -58,22 +58,46 @@ All four files pass:
 
 Several section lengths repeat across map.dat, trial_map.dat, and tgs2009_map.dat. This is a useful lead for comparing the section payload schemas, but does not yet prove that each section has the same semantic identity.
 
+## First section — native reader findings
+
+The ARMv7 code path is now traced through MapData::readPackData (0x6beec), FileManager::ReadBuffPackData (0x77d80), and MapData::LoadMapData (0x6c1e4). For selector 1, the native mode-0 reader selects the first record:
+
+- map.dat: [0x3C, 0x1699)
+- trial_map.dat: [0x38, 0x16DC)
+
+MapData::LoadMapData checks that the first section byte is ASCII '1'; it then passes the whole record to MapData::SetRegulation (0x6b994). It directly reads section-relative byte offsets 15, 25, 26, 27, 28, 29, and 30. The current evidence records their native destinations and signedness, but does not yet assign game-semantic names. See MAP_RECORD_NOTES.md.
+
+When MapData's byte at +0x10 is nonzero, a further scan starts at section-relative offset 31. The native code checks sentinel bytes at offsets derived from a primary cursor and a cursor with a 28-byte stride, and conditionally builds two internal integer arrays. This region is not yet decoded as a grid or assigned terrain meanings.
+
+### Supplied first-section comparison
+
+| File | Bounds | Size | Byte 0 | Byte 15 | Bytes 25–30 |
+|---|---|---:|---:|---:|---|
+| map.dat | 0x3C–0x1699 | 5,725 | 0x31 | 0x00 | 22 FF FF 0A 05 05 |
+| trial_map.dat | 0x38–0x16DC | 5,796 | 0x31 | 0x00 | 22 FF FF 0A 05 05 |
+| tgs2009_map.dat | 0x3C–0x1646 | 5,642 | 0x31 | 0x00 | 22 FF FF 0A 05 05 |
+| freemap.dat | 0xA8–0x158F | 5,351 | 0x31 | 0x01 | FF FF FF FF 05 05 |
+
+map.dat and trial_map.dat have identical first 31 bytes. They differ at 34 positions within the first 0x589 bytes; the complete trial_map.dat first section is 71 bytes longer. Their sections 2–8 are byte-identical. These comparisons do not yet identify the semantic meaning of those differences.
+
 ## Deliberately different file
 
 stage.dat is 420 bytes and does not have this indexed-header signature. Do not feed it to this parser or treat its first bytes as a section count. It requires its own separate format investigation.
 
 ## Inspector
 
-tools/inspect_map_pack.py is read-only. It decodes the big-endian header and end-offset table, derives section starts/lengths, and validates all file boundaries. It does not interpret or rewrite section payloads.
+tools/inspect_map_pack.py is read-only. It decodes the big-endian header and end-offset table, derives section starts/lengths, and validates all file boundaries. tools/inspect_map_record.py reports only the native-confirmed fields in a selected section; it does not attempt to decode the full record or rewrite payloads.
 
 Run:
 
     python tools/inspect_map_pack.py path/to/map.dat
     python tools/inspect_map_pack.py path/to/map.dat --json
+    python tools/inspect_map_record.py path/to/map.dat --section 1
+    python tools/inspect_map_record.py path/to/trial_map.dat --section 1 --json
     python -m unittest discover -s tests -v
 
-Five tests cover normal parsing and malformed header size, non-monotonic offsets, out-of-file offsets, and an incorrect final boundary.
+Five tests cover the indexed-container parser; five more cover native-confirmed record fields, tag checks, section selection, and invalid/short inputs.
 
 ## Next bounded task
 
-Trace the remaining inner section decoding in FileManager::ReadBuffPackData and compare only the first section from map.dat and trial_map.dat. Establish its packed record schema before attempting to decode every section or build a map model.
+Continue with MapData::SetRegulation and the structured scan beginning at section offset 31. Recover exact grouping and sentinels before assigning coordinates, terrain, or other game semantics.
