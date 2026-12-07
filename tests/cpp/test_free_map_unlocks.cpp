@@ -197,6 +197,8 @@ bool testMigrationPreservesAcknowledgedAndPendingNotifications() {
 bool testRecordingFinalPrerequisiteFirstClearNotifiesNewPair() {
     using hills_and_rivers::progression::FreeMapSaveState;
     using hills_and_rivers::progression::recordMapFirstClear;
+using hills_and_rivers::progression::resolveFreeMapSelection;
+using hills_and_rivers::progression::FreeMapSelectionAction;
 
     FreeMapSaveState state{};
     state.firstClear[kPrerequisiteForFirstFormerIapPair.first] = true;
@@ -303,6 +305,67 @@ bool testInvalidFirstClearDoesNotMutateState() {
                   "invalid map ID must not mutate NewStage");
 }
 
+
+bool testSelectionLocksFormerIapMapsDespiteStaleLegacyStageBits() {
+    using hills_and_rivers::progression::FreeMapSaveState;
+
+    FreeMapSaveState state{};
+    state.stageAvailable.fill(true); // Simulate old bulk Stage unlock.
+    const auto selection = resolveFreeMapSelection(state, 3, 4); // visual 22 -> ID 10
+
+    return expect(selection.action == FreeMapSelectionAction::locked,
+                  "former-IAP map must remain locked until progression prerequisites")
+        && expect(selection.actualMapId == 10,
+                  "visual slot must resolve to actual map ID 10");
+}
+
+bool testSelectionOpensDetailsAfterProgressionUnlock() {
+    using hills_and_rivers::progression::FreeMapSaveState;
+
+    FreeMapSaveState state{};
+    state.firstClear[11] = true;
+    state.firstClear[29] = true;
+
+    const auto first = resolveFreeMapSelection(state, 3, 4); // visual 22 -> ID 10
+    const auto second = resolveFreeMapSelection(state, 3, 5); // visual 23 -> ID 31
+
+    return expect(first.action == FreeMapSelectionAction::open_details,
+                  "unlocked former-IAP map must open details")
+        && expect(first.actualMapId == 10, "first former-IAP map ID must be 10")
+        && expect(second.action == FreeMapSelectionAction::open_details,
+                  "both maps in the unlocked pair must open details")
+        && expect(second.actualMapId == 31, "second former-IAP map ID must be 31");
+}
+
+bool testSelectionUsesOrdinaryStageAvailability() {
+    using hills_and_rivers::progression::FreeMapSaveState;
+
+    FreeMapSaveState state{};
+    state.stageAvailable[24] = true;
+    const auto selection = resolveFreeMapSelection(state, 1, 4); // visual 10 -> ID 24
+
+    return expect(selection.action == FreeMapSelectionAction::open_details,
+                  "ordinary released map should still open details")
+        && expect(selection.actualMapId == 24,
+                  "ordinary visual slot must resolve to actual ID 24");
+}
+
+bool testSelectionRejectsInvalidPageAndSlot() {
+    using hills_and_rivers::progression::FreeMapSaveState;
+
+    const FreeMapSaveState state{};
+    const auto badSlot = resolveFreeMapSelection(state, 0, 6);
+    const auto pastEnd = resolveFreeMapSelection(state, 6, 4); // visual 40
+    const auto badPage = resolveFreeMapSelection(state, 7, 0);
+
+    return expect(badSlot.action == FreeMapSelectionAction::invalid_position,
+                  "slot >= 6 must be rejected")
+        && expect(pastEnd.action == FreeMapSelectionAction::invalid_position,
+                  "visual position >= 40 must be rejected")
+        && expect(badPage.action == FreeMapSelectionAction::invalid_position,
+                  "page >= 7 must be rejected");
+}
+
 } // namespace
 
 int main() {
@@ -319,12 +382,16 @@ int main() {
         && testRecordingFinalPrerequisiteFirstClearNotifiesNewPair()
         && testRepeatedFirstClearDoesNotReannouncePair()
         && testEachCompletedFormerIapPairNotifiesOnlyTheNextPair()
-        && testInvalidFirstClearDoesNotMutateState();
+        && testInvalidFirstClearDoesNotMutateState()
+        && testSelectionLocksFormerIapMapsDespiteStaleLegacyStageBits()
+        && testSelectionOpensDetailsAfterProgressionUnlock()
+        && testSelectionUsesOrdinaryStageAvailability()
+        && testSelectionRejectsInvalidPageAndSlot();
 
     if (!passed) {
         return 1;
     }
 
-    std::cout << "[PASS] 13 Free Map progression tests\n";
+    std::cout << "[PASS] 17 Free Map progression tests\n";
     return 0;
 }
