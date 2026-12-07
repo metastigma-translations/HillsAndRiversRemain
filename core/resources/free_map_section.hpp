@@ -24,12 +24,13 @@ struct ItemDropSeed {
 };
 
 // The four signed seed values are loaded into STATE_DATA[stateIndex] + 0x04.
-// GameSceneInit copies state zero's value to Game + 0xA624, which is consumed
-// by updateItemCursor as a BASE_DATA index. -1 is the native "unset" value.
+// selectPlayerHeadBase(int) writes this field for the active state, while
+// GameSceneInit seeds Game + 0xA624 from state zero's value. updateItemCursor
+// consumes Game + 0xA624 as a BASE_DATA index. -1 is the native unset value.
 struct StateDataSeed {
-    std::int8_t initialItemCursorBaseIndex{-1};
+    std::int8_t initialHeadBaseIndex{-1};
 
-    [[nodiscard]] bool hasInitialItemCursorBase() const noexcept {
+    [[nodiscard]] bool hasInitialHeadBase() const noexcept {
         return initialItemCursorBaseIndex >= 0 &&
             initialItemCursorBaseIndex < static_cast<std::int8_t>(kFreeMapBaseDataCount);
     }
