@@ -114,6 +114,16 @@ bool testRetainsHeaderAndOpaqueSpanBytes() {
                   "section byte 15 is preserved separately")
         && expect(section.rawStateDataBytes25To28 == std::array<std::int8_t, 4>{{-1, 2, 3, 0}},
                   "section bytes 25..28 are preserved as signed state-data inputs")
+        && expect(section.stateDataSeeds[0].initialItemCursorBaseIndex == -1
+                      && !section.stateDataSeeds[0].hasInitialItemCursorBase(),
+                  "state zero preserves the native unset cursor-base sentinel")
+        && expect(section.stateDataSeeds[1].initialItemCursorBaseIndex == 2
+                      && section.stateDataSeeds[1].hasInitialItemCursorBase()
+                      && section.stateDataSeeds[2].initialItemCursorBaseIndex == 3
+                      && section.stateDataSeeds[2].hasInitialItemCursorBase()
+                      && section.stateDataSeeds[3].initialItemCursorBaseIndex == 0
+                      && section.stateDataSeeds[3].hasInitialItemCursorBase(),
+                  "state seed values expose in-range initial cursor BASE_DATA indices")
         && expect(section.rawMapDataByte29 == 5 && section.rawMapDataByte30 == 6,
                   "section bytes 29 and 30 are retained")
         && expect(section.extentByte0 == 3 && section.extentByte1 == 2,
