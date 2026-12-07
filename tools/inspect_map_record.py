@@ -49,8 +49,8 @@ class NativeScanSlot:
 class NativeBaseRecord:
     index: int
     section_offset: int
-    state_counter_index: int
-    state_data_index: int
+    base_type_index: int
+    owner_state_index: int
     input_02_u8: int
     input_03_s8: int
     input_04_s8: int
@@ -72,6 +72,17 @@ class NativeBaseRecord:
     derived_coord_x: int
     derived_coord_y: int
     raw_hex: str
+
+    def to_dict(self) -> dict[str, Any]:
+        value = asdict(self)
+        value["base_present"] = self.base_type_index != -1
+        value["hit_test_rect"] = {
+            "x": self.derived_coord_x,
+            "y": self.derived_coord_y,
+            "width": 128,
+            "height": 128,
+        }
+        return value
 
 
 @dataclass(frozen=True)
@@ -124,10 +135,10 @@ class NativeMapRecordFields:
             "base_data_end": self.base_data_end,
             "base_data_record_size": self.base_data_record_size,
             "base_data_memory_stride": self.base_data_memory_stride,
-            "base_data_records": [asdict(x) for x in self.base_data_records],
+            "base_data_records": [x.to_dict() for x in self.base_data_records],
             "state_data_linked_base_records": [
                 asdict(x) for x in self.base_data_records
-                if x.state_data_index != -1
+                if x.owner_state_index != -1
             ],
         }
 
@@ -190,8 +201,8 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
             NativeBaseRecord(
                 index=index,
                 section_offset=offset,
-                state_counter_index=_signed_byte(values[0]),
-                state_data_index=_signed_byte(values[1]),
+                base_type_index=_signed_byte(values[0]),
+                owner_state_index=_signed_byte(values[1]),
                 input_02_u8=values[2],
                 input_03_s8=_signed_byte(values[3]),
                 input_04_s8=_signed_byte(values[4]),
@@ -318,18 +329,21 @@ def main(argv: list[str] | None = None) -> int:
         if report.base_data_area_complete:
             linked = [
                 record for record in report.base_data_records
-                if record.state_data_index != -1
+                if record.owner_state_index != -1
             ]
+            present = [record for record in report.base_data_records if record.base_type_index != -1]
             print("BASE_DATA records: 100 × 14 bytes from section offset 31")
-            print(f"Records linked to STATE_DATA: {len(linked)}")
+            print(f"Occupied base records: {len(present)}")
+            print(f"Records linked to one of four STATE_DATA entries: {len(linked)}")
             print(
-                "STATE_DATA index / counter index: "
+                "Occupied record / base type / owner-state: "
                 + ", ".join(
-                    f"{record.index}:{record.state_data_index}/{record.state_counter_index}"
+                    f"{record.index}:{record.base_type_index}/{record.owner_state_index}"
                     for record in linked
                 )
             )
             print("Matrix index mapping: x=index%10, y=index//10")
+            print("Hit-test rectangle: 128×128 at the derived coordinate fields")
         else:
             print("BASE_DATA area: incomplete (requires 1,431 bytes from section start)")
         print(f"First 64 bytes: {report.first_64_bytes_hex}")
