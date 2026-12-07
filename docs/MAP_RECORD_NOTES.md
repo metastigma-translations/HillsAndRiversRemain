@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, and conditional 33-row scan are documented. The meanings of map slots, bases, and their gameplay fields are not yet established.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and the 100-entry BASE_DATA initialization are documented. Several BASE_DATA fields and the meaning of its records in gameplay remain unresolved.
 
 ## Binary read path
 
@@ -117,6 +117,85 @@ Applying exactly the native slot predicates to each first section:
 | freemap.dat | 0, 3, 4, 10, 12, 13, 21, 24, 31, 33, 34, 42, 43 | none |
 
 These are the lists the branch would build if MapData +0x10 enabled the scan. They are not yet named game objects.
+
+
+## BASE_DATA — 100 fixed 14-byte records
+
+After the optional scan, MapData::LoadMapData initializes exactly 100 BASE_DATA entries from the same section-relative data area.
+
+- Input record area: [0x1F, 0x597), i.e. 31 + 100 × 14 = 1,431 bytes.
+- Input record size: 14 bytes.
+- Record i begins at section offset 31 + 14*i.
+- Record 99 begins at 0x589 and ends at 0x597.
+- This explains the scan's end at 0x589: the optional scan covers the first 99 record positions in a 3-slot row arrangement, while the subsequent initializer consumes all 100 records linearly.
+- Two bytes at offsets 0x597 and 0x598 are read by a later path, but their meaning has not yet been recovered.
+
+The in-memory array is a 100-element boost::array<BASE_DATA,100>. The native operator[] computes a 0xB4 (180-byte) stride per BASE_DATA object. The file record is only 14 bytes; the loader expands its values into a larger in-memory structure.
+
+### Input-byte to BASE_DATA field mapping
+
+All input offsets below are relative to the beginning of each 14-byte record.
+
+| Record byte | Input type | BASE_DATA byte offset | Native operation |
+|---|---|---:|---|
+| 0 | s8 | 0x00 | Stored as signed byte; used as a STATE_DATA counter-array index |
+| 1 | s8 | 0x04 | Stored as signed byte; used as a STATE_DATA index, -1 disables the link |
+| 2 | u8 | 0x18 | Copied as unsigned byte |
+| 3 | s8 | 0x34 | Copied as signed byte |
+| 4 | s8 | 0x38 | Copied as signed byte |
+| 5 | s8 | 0x3C | Copied as signed byte |
+| 6 | s8 | 0x40 | Copied as signed byte |
+| 7 | u8 | 0x44, 0x48, 0x4C, 0x50 | Split into four 2-bit values, from most-significant pair to least-significant pair |
+| 8 | s8 | 0x64 | Copied as signed byte |
+| 9 | u8 | 0x70 | Copied as unsigned byte |
+| 10 | s8 | 0x68 | Copied as signed byte |
+| 11 | u8 | 0x74 | Copied as unsigned byte |
+| 12 | s8 | 0x6C | Copied as signed byte |
+| 13 | u8 | 0x78 | Copied as unsigned byte |
+
+The 2-bit fields derived from record byte 7 are:
+- bits 7..6 -> BASE_DATA +0x44
+- bits 5..4 -> BASE_DATA +0x48
+- bits 3..2 -> BASE_DATA +0x4C
+- bits 1..0 -> BASE_DATA +0x50
+
+These offsets and signed/unsigned conversions are direct data-movement facts from the loader. Do not assign game-semantic labels to the remaining fields yet.
+
+### 10 × 10 matrix index
+
+MapData::indexToMatrix (ARMv7 0x6b7fc) converts the BASE_DATA array index i as:
+
+- matrix_x = i % 10
+- matrix_y = i // 10
+
+The loader stores these values at BASE_DATA offsets +0x7C and +0x80. It also derives two floats:
+- x-derived value = 160 * matrix_x + 240, stored at +0x84
+- y-derived value = 144 * matrix_y + 160, stored at +0x88
+
+The 10×10 index mapping is proven by the division/remainder operations. The two derived floats are preserved as formulae; their final use (screen position, world position, or another layout coordinate) has not yet been established.
+
+### Proven connection to STATE_DATA
+
+The first two record bytes have a confirmed consumer:
+
+1. Record byte 1 is loaded as signed state_data_index.
+2. If it is -1, the loader skips the STATE_DATA link.
+3. Otherwise it selects STATE_DATA[state_data_index] (there are four STATE_DATA records).
+4. Record byte 0 is used as an index into that STATE_DATA entry's eight-element integer counter array.
+5. The selected counter is incremented.
+
+Thus state_data_index and state_counter_index are safe functional names for these two bytes. They are not yet names for a particular in-game owner, faction, settlement, or resource.
+
+### Actual first-record data in the supplied archive
+
+| File | Records with state_data_index != -1 | Record indices | state_counter_index | state_data_index |
+|---|---:|---|---|---|
+| map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
+| trial_map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
+| tgs2009_map.dat | 6 | 0, 10, 23, 33, 34, 43 | 0 for all six | 3, 3, 0, 0, 0, 0 |
+| freemap.dat | 0 | none | — | — |
+
+The optional scan lists described above are derived from only two of the three 14-byte positions per 42-byte row. The BASE_DATA initializer, in contrast, loads all 100 records linearly. The candidate lists and the BASE_DATA array must not be conflated.
 
 ## Comparison of supplied first sections
 
