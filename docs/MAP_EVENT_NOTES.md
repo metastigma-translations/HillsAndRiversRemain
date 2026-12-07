@@ -497,7 +497,14 @@ After SetBaseUser, the handler clears soldier-value slots for all owner indices 
 
 If byte +4 is nonzero and the base's old owner_state_index was not -1, the handler writes this base index into STATE_DATA[byte +3] +0x04 (the head-base field). A neutral base does not take this optional head-base assignment path.
 
-This confirms the order and data movement for a base-owner change. The precise composite semantics of the second SetBaseUser overload remain outside this command handler; preserve byte +3 as a signed numeric owner/state selector and do not rewrite it into a display faction name at the resource-parser layer.
+This confirms the order and data movement for a base-owner change. The two-argument overload `Scene::Game::SetBaseUser(int,int)` is a coordinate adapter, not a second ownership algorithm:
+
+- ARMv7: `SetBaseUser(int,int)` at 0x2D890; ARMv6: 0x2E824.
+- Input argument 1 is the flat BASE_DATA index; argument 2 is passed through unchanged as the new owner selector.
+- It computes signed quotient `y = index / 10` and signed remainder `x = index - y*10` (division truncated toward zero), then tail-branches to `SetBaseUser(x,y,newOwner)`.
+- The three-argument implementation reconstructs the BASE_DATA array index as `y*10 + x`, then performs the actual ownership transition.
+
+The wrapper's divide/remainder sequence is byte-for-byte equivalent in ARMv6 and ARMv7. Therefore the script's `SetBaseUser(baseIndex,newOwner)` call does not use a different ownership path; it converts the flat record index to the 10×10 matrix coordinates expected by the core overload. Preserve byte +3 as a signed numeric owner/state selector and do not rewrite it into a display faction name at the resource-parser layer.
 
 
 ## Command argument layout — opcode 12 (baseChainScript)
