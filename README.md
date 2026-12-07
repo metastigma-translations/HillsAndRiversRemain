@@ -1,5 +1,7 @@
 # Hills and Rivers Remain — portable runtime reconstruction
 
+> **Required at every session start:** read [START HERE — source archive and session handoff](START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md). The original archive is already in the user's Library; do not ask for another upload.
+
 This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows, Android, and Linux**, using the original iOS application as a behavioral reference.
 
 This is not a source-level recompilation. The supplied archive contains a universal ARMv6/ARMv7 Mach-O executable and game data, not the original source tree or Xcode project. The work combines binary analysis, reproducible resource tools, and a new platform-neutral game runtime.
