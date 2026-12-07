@@ -131,4 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-With the native command dispatch audit for opcodes 0–42 classified and BASE_DATA +0x2C bit 0x02 confirmed as a computer-AI inroad exclusion flag, identify any native reader for the opaque map-section tails. Investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
+With the native command dispatch audit for opcodes 0–42 classified and BASE_DATA +0x2C bit 0x02 confirmed as a computer-AI inroad exclusion flag, search for any separate native reader of the two skipped 15×15 spans and the opaque tails after zero event counts. The current MapData::LoadMapData / Script::LoadMapEvent path skips or returns before consuming them. Investigate why the common cursor table leaves bounds in most supplied sections after their raw mode prefixes are parsed; a nonzero event list is still needed to validate nested records against a real section.
