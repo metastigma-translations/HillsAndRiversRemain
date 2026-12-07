@@ -299,11 +299,11 @@ Evidence and lifecycle:
 | BASE_DATA::BASE_DATA() | 0x6B658, store at 0x6B6BC | 0x6CE10, store at 0x6CE70 | Initializes +0x1C to -1 |
 | MapData::LoadMapData() | store at 0x6CBEC | store at 0x6E3B0 | Initializes each loaded base's +0x1C to -1; it is not populated by the 14-byte source record |
 | Scene::Game::SetBattle(BASE_DATA&, int) | 0x2B240, store at 0x2B338 | 0x2C168, store at 0x2C260 | Reads the selected ARMY_DATA record's first word (its state/owner index) and writes it to base +0x1C |
-| Scene::Game::ArmyArrival(int) | 0x2C934, read at 0x2C978 | counterpart in ARMv6 | Checks an existing attacking-state index when another army arrives at the base; the existing value participates in the same-side/allied-battle decision |
+| Scene::Game::ArmyArrival(int) | 0x2C934, read at 0x2C978 | 0x2D8AC, read at 0x2D8F0 | Checks an existing attacking-state index when another army arrives at the base; the existing value participates in the same-side/allied-battle decision |
 | Scene::Game::GetBaseSolPow(int,int) const | 0x18ED4 | 0x19B04 | Reads +0x1C as the attacking state, adds that state's army strength and union contributions, and applies that strength opposite the base owner's strength in the requested-state power calculation |
 | Scene::Game::DamageCalculate(int) | 0x2DEFC | 0x2EEA8 | Uses the stored attacking state during combat resolution; on capture it calls ItemDrop, passes this state to EventCheck, clears +0x1C, then passes the same state to SetBaseUser(baseIndex, state) to transfer ownership |
-| Scene::Game::BetrayFunc(int,int) | 0x2B4C8 | corresponding path | Clears +0x1C to -1 in its betrayal/attack-cleanup branch |
-| Script::setBaseUserScript (opcode 11) | clear at 0x6F280 | corresponding path | Clears +0x1C to -1 while changing a base's ownership |
+| Scene::Game::BetrayFunc(int,int) | 0x2B4C8, clear at 0x2B640 | 0x2C3F4, clear at 0x2C568 | Clears +0x1C to -1 in its betrayal/attack-cleanup branch |
+| Script::setBaseUserScript (opcode 11) | clear at 0x6F280 | clear at 0x70A8C | Clears +0x1C to -1 while changing a base's ownership |
 
 The capture sequence in ARMv7 is especially decisive: after ItemDrop(baseIndex), DamageCalculate reads base +0x1C, supplies it to EventCheck, clears the field to -1, then calls SetBaseUser(baseIndex, savedStateIndex). Thus the same state that was recorded by SetBattle is the attacking side that receives the captured base. ARMv6 contains the same SetBattle store, map-load reset, BASE_DATA constructor initialization, and capture/clear/ownership-transfer sequence.
 
