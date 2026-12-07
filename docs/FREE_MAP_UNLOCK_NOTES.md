@@ -337,6 +337,35 @@ For the portable version, the intended behavior is:
 
 The first-clear pair checks should be idempotent: running unlock reconciliation more than once must not clear existing progress or repeatedly re-announce a pair whose `NewStage` notification has already been acknowledged. Tests for the new C++ progression helper should cover fresh saves, each pair boundary, already-cleared later pairs, legacy saves with all 18 Stage bits set but no IAP receipts, and saves with locally recorded purchases.
 
+### First isolated C++ policy module
+
+A platform-independent policy helper now exists at `core/progression/free_map_unlocks.hpp`.
+
+Its API is:
+
+`reconcileFreeMapAvailability(storedAvailability, firstClear)`
+
+It returns a fresh 40-entry availability array:
+
+- Existing availability is preserved for IDs outside the nine former-IAP pairs.
+- The 18 former-IAP IDs are overwritten from progression conditions, deliberately ignoring their stale legacy `Stage` bits.
+- Pair 0 (actual IDs 10 and 31) requires first-clear records for actual IDs 11 and 29 (visual positions 20 and 21).
+- Each later pair requires first-clear records for both maps in the immediately preceding pair.
+- The helper does not mutate its inputs, update `NewStage` notification state, access StoreKit, or read/write files.
+
+This is a pure policy module, not yet wired to a game screen or save manager. The portable game runtime does not exist yet; this is the first isolated C++ component that can be integrated when those interfaces are created.
+
+The seven native C++ tests are in `tests/cpp/test_free_map_unlocks.cpp`. They cover:
+1. Preservation of existing availability outside the former-IAP map IDs.
+2. Ignoring stale all-true legacy `Stage` bits for the 18 former-IAP entries.
+3. Requiring both maps 20–21 before unlocking 22–23.
+4. Requiring both maps in each preceding pair before unlocking the next.
+5. Opening all nine pairs after all prerequisites are first-cleared.
+6. Correct use of actual map IDs rather than visual positions.
+7. No mutation of the input availability or achievement arrays.
+
+GitHub Actions now has a separate `native-progression-tests` job. The first run completed successfully alongside the full existing Python test job (workflow run 349).
+
 ## 9. Persistence codec — still open
 
 `FreeMapPurchase::load()` and `save()` use `NSUserDefaults` and `NSData`. Unlike `NewStage`, this class does not expose a simple unencoded 40/168-byte layout. The load/save path calls:
