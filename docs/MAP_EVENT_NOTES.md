@@ -681,6 +681,40 @@ Therefore +0x110 == 18 is a completion gate: the nested command index has alread
 
 This is separate from opcode 28: Script::wait() only decrements Script +0x114 when +0x110 equals 28.
 
+## Command argument layout — opcode 20 (fadeScript)
+
+Opcode 20 dispatches to Script::fadeScript(std::string const&) at ARMv7 address 0x6D8AC.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | u8 | Stored in Script +0x120; fade selector/state value |
+| +2 | u8 | Stored in Script +0x124; parameter that selects whether the next three fields are copied |
+| +3 | u8 | Copied to Script +0x128 only when byte +2 is zero |
+| +4 | u8 | Copied to Script +0x12C only when byte +2 is zero |
+| +5 | u8 | Copied to Script +0x130 only when byte +2 is zero |
+| +6 | u8 | Duration parameter; doubled and stored at Script +0x138 |
+
+The handler:
+1. Stores byte +1 at Script +0x120 and byte +2 at +0x124.
+2. If byte +2 is nonzero, clears Script +0x128, +0x12C and +0x130.
+3. If byte +2 is zero, copies bytes +3, +4 and +5 to those three fields.
+4. Resets Script +0x134 to zero.
+5. Stores byte[+6] * 2 at Script +0x138.
+6. Increments Script +0x10C (nested command index), stores 20 at Script +0x110, and returns 1.
+
+### FadeFunc update and release
+
+Script::EventCtrl() calls Script::FadeFunc() at ARMv7 0x6D7A8 in its update path.
+
+FadeFunc:
+- returns immediately when Script +0x120 equals -1;
+- compares the progress counter at +0x134 with the target at +0x138;
+- increments +0x134 by one per call while progress is below the target;
+- at the target, if +0x120 equals 1, resets +0x120 to -1;
+- if Script +0x110 is still 20, resets it to -1, allowing the nested command stream to continue.
+
+Thus byte +6 controls a count of update passes equal to twice its value. This is not directly labelled as milliseconds or rendered frames; the proven unit is calls to FadeFunc through EventCtrl. The values stored at +0x120/+0x124 and the three optional parameter bytes remain numeric until their rendering consumers are traced.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -804,4 +838,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 20 (fadeScript), then opcodes 21–27. Opcode 18 now has its recognized selectors, coordinate modes, YAS animation path, and Script state-18 write documented; the six generic effect names remain unresolved; state 18 is confirmed as an animation/cursor-effect completion gate. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 21 (flashScript), then opcodes 22–27. Opcode 20 now has its six input bytes, three optional parameters, doubled update-pass duration, and FadeFunc release condition documented. The numeric fade parameters still need their render-side consumers. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
