@@ -351,7 +351,7 @@ The handler:
 4. Stores `wait_value * 2` at Script +0x114.
 5. Returns 1 to the command dispatcher.
 
-The handler does not read other command-string bytes. The doubled value is an exact native store operation; its time unit or relation to display frames should be named only after the consumer of Script +0x114 is traced.
+The handler does not read other command-string bytes. The consumer is Script::wait() at ARMv7 0x6D85C: when Script +0x110 equals 28, it subtracts one from Script +0x114 on each call. When the decremented value becomes <=0, it stores -1 in Script +0x110, clearing the wait state. Script::EventCtrl() at 0x73BF8 calls Script::ScriptFunc() once, and Scene::Game::GameScene() at 0x387C8 invokes EventCtrl() in its update path. Therefore the stored value is a countdown in EventCtrl/Script wait-update passes. I am not equating that count with rendered frames or milliseconds without separately proving the GameScene scheduling cadence.
 
 ## Read-only tracer
 
