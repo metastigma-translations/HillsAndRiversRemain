@@ -174,4 +174,51 @@ inline void reconcileFreeMapSaveState(FreeMapSaveState& state) noexcept {
     return delta;
 }
 
+
+inline constexpr std::size_t kFreeMapSlotsPerPage = 6;
+
+enum class FreeMapSelectionAction {
+    invalid_position,
+    locked,
+    open_details
+};
+
+struct FreeMapSelection {
+    FreeMapSelectionAction action{FreeMapSelectionAction::invalid_position};
+    std::size_t actualMapId{0};
+};
+
+// Resolve a visual page/slot selection to the only two valid outcomes in the
+// non-IAP portable UI: locked, or open map details. There is intentionally no
+// BuyMap/StoreKit route.
+//
+// Availability is derived again from first-clear achievements for the 18
+// former-IAP entries, so stale bulk-release Stage bits in a legacy save cannot
+// send an unpaid map into the details/gameplay path.
+[[nodiscard]] inline FreeMapSelection resolveFreeMapSelection(
+    const FreeMapSaveState& state,
+    std::size_t page,
+    std::size_t slot) noexcept
+{
+    if (slot >= kFreeMapSlotsPerPage || page >= 7) {
+        return {};
+    }
+
+    const std::size_t visualPosition = page * kFreeMapSlotsPerPage + slot;
+    if (visualPosition >= kFreeMapCount) {
+        return {};
+    }
+
+    const std::size_t actualMapId = kVisualOrderToMapId[visualPosition];
+    const MapFlags available =
+        reconcileFreeMapAvailability(state.stageAvailable, state.firstClear);
+
+    return {
+        available[actualMapId]
+            ? FreeMapSelectionAction::open_details
+            : FreeMapSelectionAction::locked,
+        actualMapId
+    };
+}
+
 } // namespace hills_and_rivers::progression
