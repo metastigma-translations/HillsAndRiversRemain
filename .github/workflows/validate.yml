@@ -33,3 +33,10 @@ jobs:
           -o /tmp/test_free_map_save_codec
       - name: Run Free Map save codec tests
         run: /tmp/test_free_map_save_codec
+      - name: Build indexed DAT tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_indexed_dat.cpp
+          -o /tmp/test_indexed_dat
+      - name: Run indexed DAT tests
+        run: /tmp/test_indexed_dat
