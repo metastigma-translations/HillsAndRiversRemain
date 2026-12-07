@@ -860,6 +860,45 @@ If Script +0x110 is 23 at that completion point, ShakeFunc clears it to -1. Thus
 
 The Script object passed by Scene::Game is embedded at Game +0x04. Therefore Script +0x04/+0x08 are the same storage as Game +0x08/+0x0C. Scene::Game::drawMap() at ARMv7 0x29D8C reads Game +0x08 and +0x0C while calculating the map's rendered position. The shake is applied as a map-view displacement, not as a fullscreen overlay.
 
+
+## Command argument layout — opcode 24 (mapScrollScript)
+
+Opcode 24 dispatches to Script::mapScrollScript(std::string const&) at ARMv7 address 0x71C08.
+
+| Command string offset | Type | Confirmed native use |
+|---:|---|---|
+| +1 | s8 | Target selector: STATE_DATA index, -1 for explicit map-grid coordinates, or 4 for the no-op return |
+| +2 | u8 | Matrix X coordinate when byte +1 is -1 |
+| +3 | u8 | Matrix Y coordinate when byte +1 is -1 |
+
+Target selection:
+- If byte +1 is 4, the handler immediately returns 0 without starting a scroll.
+- If byte +1 is -1, it scans the 100 BASE_DATA records for the matrix coordinate pair (+2,+3), compares against BASE_DATA +0x7C/+0x80, and uses the matched base's map-position values at +0x84/+0x88.
+- Otherwise it indexes STATE_DATA[byte +1], reads its head-base index at STATE_DATA +0x04, and uses that BASE_DATA record's map-position values at +0x84/+0x88. In the intended state-selection path, byte +1 is one of 0..3.
+
+The chosen world position is converted with Scene::Game::worldToViewPos(). The handler stores:
+- destination view position at Script +0x744/+0x748;
+- normalized movement direction at Script +0x74C/+0x750.
+
+It then increments Script +0x10C, stores 24 at Script +0x110, and returns 1. State 24 is an early-return state in Script::ScriptFunc, so later nested commands are held until MapScrollFunc finishes the move.
+
+### MapScrollFunc — motion and completion
+
+Script::EventCtrl() calls Script::MapScrollFunc() at ARMv7 0x7083C on each update pass. It only acts while Script +0x110 equals 24.
+
+The function:
+1. Reads the normalized direction at Script +0x74C/+0x750.
+2. Multiplies the direction by the native step constant 0.06.
+3. Adds that step to the current map-view position at Game +0xA648/+0xA64C.
+4. Checks progress toward the stored destination at Script +0x744/+0x748.
+5. When the target is reached or the movement would pass it, snaps Game +0xA648/+0xA64C to the exact destination, clears Script +0x110 to -1, and calls Scene::Game::limitScroll().
+
+The movement speed is therefore a fixed 0.06 map-view units per MapScrollFunc update pass, not a duration read from the command. The command completes according to distance and the per-update movement step.
+
+### Special scenario coordinates
+
+After calculating the destination/direction, the handler checks Game +0xA7E0. For values 32 or 34 it zeroes the X movement component and replaces the target X with the current Game +0xA648 value. In those two scenario modes this path scrolls only along the other axis.
+
 ## Command argument layout — opcode 28 (waitScript)
 
 The opcode-28 branch at Script::ScriptFunc's jump table calls `Script::waitScript(std::string const&)` at ARMv7 0x6DA08.
@@ -983,4 +1022,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue the visual-command audit at opcode 24 (mapScrollScript), then opcodes 25–27. Opcode 23 now has separate motion-mode and waveform selectors, a two-times duration counter, optional state-23 release, and confirmed map-view displacement through Game +0x08/+0x0C. The exact piecewise waveform and the byte +9 consumer remain open. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+Continue the visual-command audit at opcode 25, then opcodes 26–27. Opcode 24 now documents target selection by STATE_DATA head base or explicit matrix coordinates, the 0.06-per-update map-view step, destination snap/limitScroll completion, and the axis restriction in scenario modes 32/34. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
