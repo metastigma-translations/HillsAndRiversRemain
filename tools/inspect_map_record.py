@@ -51,16 +51,16 @@ class NativeBaseRecord:
     section_offset: int
     base_type_index: int
     owner_state_index: int
-    owner_slot_4_soldier_count: int
-    neighbor_up_index: int
-    neighbor_down_index: int
-    neighbor_left_index: int
-    neighbor_right_index: int
+    base_owner_soldier_count: int
+    neighbor_base_index_dir_0: int
+    neighbor_base_index_dir_1: int
+    neighbor_base_index_dir_2: int
+    neighbor_base_index_dir_3: int
     input_07_u8: int
-    field_44_bits_6_7: int
-    field_48_bits_4_5: int
-    field_4c_bits_2_3: int
-    field_50_bits_0_1: int
+    passability_rule_dir_0: int
+    passability_rule_dir_1: int
+    passability_rule_dir_2: int
+    passability_rule_dir_3: int
     input_08_s8: int
     input_09_u8: int
     input_0a_s8: int
@@ -76,10 +76,10 @@ class NativeBaseRecord:
     def to_dict(self) -> dict[str, Any]:
         value = asdict(self)
         value["neighbor_base_indices"] = {
-            "up": self.neighbor_up_index,
-            "down": self.neighbor_down_index,
-            "left": self.neighbor_left_index,
-            "right": self.neighbor_right_index,
+            "dir_0": self.neighbor_base_index_dir_0,
+            "dir_1": self.neighbor_base_index_dir_1,
+            "dir_2": self.neighbor_base_index_dir_2,
+            "dir_3": self.neighbor_base_index_dir_3,
         }
         value["base_present"] = self.base_type_index != -1
         value["hit_test_rect"] = {
@@ -142,11 +142,61 @@ class NativeMapRecordFields:
             "base_data_record_size": self.base_data_record_size,
             "base_data_memory_stride": self.base_data_memory_stride,
             "base_data_records": [x.to_dict() for x in self.base_data_records],
+            "base_data_summary": _summarize_base_records(self.base_data_records),
             "state_data_linked_base_records": [
                 asdict(x) for x in self.base_data_records
                 if x.owner_state_index != -1
             ],
         }
+
+
+def _summarize_base_records(records: tuple[NativeBaseRecord, ...]) -> dict[str, Any]:
+    present = {record.index for record in records if record.base_type_index != -1}
+    links = []
+    direction_counts = {str(direction): 0 for direction in range(4)}
+    passability_counts = {str(rule): 0 for rule in range(4)}
+    invalid_targets = []
+    for record in records:
+        if record.base_type_index == -1:
+            continue
+        neighbors = (
+            record.neighbor_base_index_dir_0,
+            record.neighbor_base_index_dir_1,
+            record.neighbor_base_index_dir_2,
+            record.neighbor_base_index_dir_3,
+        )
+        rules = (
+            record.passability_rule_dir_0,
+            record.passability_rule_dir_1,
+            record.passability_rule_dir_2,
+            record.passability_rule_dir_3,
+        )
+        for direction, target in enumerate(neighbors):
+            if target == -1:
+                continue
+            direction_counts[str(direction)] += 1
+            links.append((record.index, direction, target))
+            if target not in present:
+                invalid_targets.append({"from": record.index, "direction": direction, "target": target})
+        for rule in rules:
+            passability_counts[str(rule)] += 1
+
+    link_pairs = {(source, target) for source, _direction, target in links}
+    nonreciprocal = [
+        {"from": source, "direction": direction, "target": target}
+        for source, direction, target in links
+        if (target, source) not in link_pairs
+    ]
+    undirected_pair_count = len({tuple(sorted((source, target))) for source, target in link_pairs})
+    return {
+        "occupied_count": len(present),
+        "neighbor_link_count": len(links),
+        "neighbor_link_counts_by_direction": direction_counts,
+        "distinct_undirected_neighbor_pairs": undirected_pair_count,
+        "invalid_neighbor_targets": invalid_targets,
+        "nonreciprocal_neighbor_links": nonreciprocal,
+        "passability_rule_counts": passability_counts,
+    }
 
 
 def _signed_byte(value: int) -> int:
@@ -209,16 +259,16 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
                 section_offset=offset,
                 base_type_index=_signed_byte(values[0]),
                 owner_state_index=_signed_byte(values[1]),
-                owner_slot_4_soldier_count=values[2],
-                neighbor_up_index=_signed_byte(values[3]),
-                neighbor_down_index=_signed_byte(values[4]),
-                neighbor_left_index=_signed_byte(values[5]),
-                neighbor_right_index=_signed_byte(values[6]),
+                base_owner_soldier_count=values[2],
+                neighbor_base_index_dir_0=_signed_byte(values[3]),
+                neighbor_base_index_dir_1=_signed_byte(values[4]),
+                neighbor_base_index_dir_2=_signed_byte(values[5]),
+                neighbor_base_index_dir_3=_signed_byte(values[6]),
                 input_07_u8=values[7],
-                field_44_bits_6_7=(values[7] >> 6) & 0x03,
-                field_48_bits_4_5=(values[7] >> 4) & 0x03,
-                field_4c_bits_2_3=(values[7] >> 2) & 0x03,
-                field_50_bits_0_1=values[7] & 0x03,
+                passability_rule_dir_0=(values[7] >> 6) & 0x03,
+                passability_rule_dir_1=(values[7] >> 4) & 0x03,
+                passability_rule_dir_2=(values[7] >> 2) & 0x03,
+                passability_rule_dir_3=values[7] & 0x03,
                 input_08_s8=_signed_byte(values[8]),
                 input_09_u8=values[9],
                 input_0a_s8=_signed_byte(values[10]),
@@ -348,13 +398,16 @@ def main(argv: list[str] | None = None) -> int:
                     for record in linked
                 )
             )
-            print("Neighbor slots: 0=up, 1=down, 2=left, 3=right")
+            print("Neighbor slots: numeric direction codes 0..3 (no compass labels assigned)")
+            summary = _summarize_base_records(report.base_data_records)
+            print("Neighbor links: " + str(summary["neighbor_link_count"]))
+            print("Passability rule counts: " + str(summary["passability_rule_counts"]))
             print("Matrix index mapping: x=index%10, y=index//10")
             print("Hit-test rectangle: 128×128 at the derived coordinate fields")
         else:
             print("BASE_DATA area: incomplete (requires 1,431 bytes from section start)")
         print(f"First 64 bytes: {report.first_64_bytes_hex}")
-        print("Note: BASE_DATA field meanings beyond confirmed consumers remain unresolved.")
+        print("Note: neighbor direction codes are numeric; passability rules are interpreted from IsPassable.")
     return 0
 
 
