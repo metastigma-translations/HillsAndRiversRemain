@@ -256,16 +256,16 @@ Dispatch:
 
 Other subtype values return false from this branch. The bytes are preserved as raw numeric fields; do not rename the subtype selector or owner argument to a faction/territory concept without more consumers.
 
-### Type 4 — head-empty state predicate
+### Type 4 — head-presence predicate
 
 The payload uses two bytes:
 
 | Payload offset | Type | Role |
 |---:|---|---|
 | +0 | u8 | STATE_DATA index |
-| +1 | u8 | Expected boolean (0 or 1) |
+| +1 | u8 | Expected head-present boolean: 0 = no head base, 1 = head base present |
 
-Calls `Scene::Game::isHeadEmpty(stateIndex)` at ARMv7 0xFDB8 and compares its result with payload[+1]. The callee indexes the four-element STATE_DATA array with the supplied index and checks its +0x04 head-base value against -1.
+Calls `Scene::Game::isHeadEmpty(stateIndex)` at ARMv7 0xFDB8. The callee indexes the four-element STATE_DATA array and returns 1 exactly when its +0x04 head-base field equals -1. The ConditionCheck branch does **not** compare that return value directly with payload[+1]: it returns true when `isHeadEmpty(stateIndex) != payload[+1]`. For payload values 0 or 1, this is equivalent to testing whether head-base presence equals payload[+1]. Values greater than 1 do not satisfy the predicate.
 
 ### Type 5 — entry-state predicate
 
@@ -1187,11 +1187,13 @@ Opcode 37 dispatches to `Script::ifScript(std::string const&)` at ARMv7 address 
 | +2..+3 | s16 BE | Branch target command index; the handler subtracts one before storing it |
 | +4 onward | category-specific | Operands consumed by `ConditionCheck`; layouts are documented in the ConditionCheck section above |
 
-The handler also retrieves the expression-variable token associated with the current nested-command index:
-1. Reads the current command index from Script +0x108.
-2. Uses that index to select the corresponding string entry from the array at Script +0xB2C.
-3. Reads the signed first byte of that entry as the current expression-variable token.
-4. Calls `Script::ConditionCheck(category, commandString, 4, variableToken)`, where category is signed byte +1 and offset 4 is the start of this command's condition operands.
+The handler also retrieves the first byte of the active event descriptor:
+1. Reads the active event index from Script +0x108.
+2. Uses that index to select the corresponding 30-byte descriptor string from the array at Script +0xB2C.
+3. Reads the signed first byte of that descriptor.
+4. Calls `Script::ConditionCheck(category, commandString, 4, descriptorByte0)`, where category is signed byte +1 and offset 4 is the start of this command's condition operands.
+
+The fourth argument is passed on the stack, but the inspected ARMv7 implementation of `ConditionCheck` does not read it in any of its six category branches. Its semantic role is therefore unresolved; do not treat it as a proven expression-variable token.
 
 Branch behavior:
 - If ConditionCheck returns nonzero, the handler reads the signed BE16 target at command-string offset +2, subtracts one, and stores the result in Script +0x10C.
@@ -1378,4 +1380,6 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-All command slots 0–42 now have a native dispatch classification; the final handlers are documented. BASE_DATA +0x2C bit 0x02 is confirmed as a computer-AI inroad exclusion flag (MAP_RECORD_NOTES.md). The next bounded reverse-engineering task is to find any separate native reader for the two skipped 15×15 spans and the opaque tails after zero event counts. In parallel, investigate why the common cursor walk leaves bounds in most supplied sections after their raw mode prefixes are parsed. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+The next bounded data-format task is to identify any separate native reader for the two skipped 15×15 spans and the opaque DAT tails. The traced `MapData::LoadMapData` path skips those spans, and the corrected zero-event-count `Script::LoadMapEvent` path preserves the trailing bytes without consuming them. Search for other resource loaders or gameplay consumers before assigning meaning to these regions.
+
+The common 256-read cursor table also remains unresolved: most supplied sections leave section bounds after their mode prefixes are parsed. Preserve the current bounds failures rather than forcing those sections through a guessed layout. The opcode 29 direct command-index advance and all command slots 0–42 are already classified; do not reopen that completed dispatch audit without contradictory binary evidence.
