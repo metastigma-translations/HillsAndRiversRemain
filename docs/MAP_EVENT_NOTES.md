@@ -1236,6 +1236,46 @@ Thus, for a positive bound N, the handler chooses one of N BE16 target entries a
 
 Unlike opcode 38, opcode 39 does not use a fixed target at +1: it selects one target from the BE16 table using the shared MT19937-based Random helper. Neither handler sets a Script wait/control state.
 
+
+## Command argument layout — opcode 40 (gameEndScript)
+
+Opcode 40 dispatches to `Script::gameEndScript(std::string const&)` at ARMv7 address 0x6E7B0.
+
+| Command string offset | Type | Native use |
+|---:|---|---|
+| +1 | s8 | Value stored as the game's end/winner-result selector |
+
+The handler:
+1. Reads signed byte +1.
+2. Stores it in the parent Game object at +0xA850.
+3. Calls Script::ScriptStackClear().
+4. Returns 1 to Script::ScriptFunc.
+
+The dispatcher treats a nonzero handler return as an immediate exit from the current ScriptFunc call, so the common command-index increment is not performed.
+
+Script::ScriptStackClear() at ARMv7 0x6E68C:
+- fills all 16 entries in the script-call stack array at Script +0xC8..+0x104 with -1;
+- sets Script +0x108 (current nested-command index), +0x110 (control/wait state), and +0x118 (saved/start script state) to -1.
+
+The Game-side consumer `Scene::Game::hasWinner()` at 0xE884 returns true exactly when Game +0xA850 is not -1. This proves that opcode 40 sets the game's end-result/winner-present field and clears the active script stack. The exact interpretation of the signed selector values beyond the -1/no-result sentinel is not established by this handler alone; preserve the signed byte as a numeric result value.
+
+## Command argument layout — opcode 41 (shared command advance)
+
+Opcode 41 has no dedicated handler. Its jump-table entry targets the shared cursor-advance block at ARMv7 0x73BB8, which increments Script +0x10C by one and proceeds through the normal end-of-command check. It reads no command-string operands.
+
+## Command argument layout — opcode 42 (ScriptFuncEnd)
+
+Opcode 42 dispatches directly to `Script::ScriptFuncEnd()` at ARMv7 address 0x70D00.
+
+This command reads no command-string operands. ScriptFuncEnd:
+1. Clears Script +0x198.
+2. Sets Script +0x108 and +0x110 to -1.
+3. Checks the first entry of the 16-element saved-script stack at Script +0xC8.
+4. If that entry is not -1, calls `Script::ReserveScript(savedScriptIndex)`, shifts the remaining saved-script entries down by one slot, and resets the final slot to -1.
+5. Calls `Scene::Game::endEventScene()`.
+
+ReserveScript checks for an available slot in the 16-element script stack and restores the requested script context. Therefore opcode 42 ends the current event-scene script and can resume a previously saved parent script when one exists. It is distinct from opcode 40: opcode 40 sets the Game +0xA850 end-result value and clears all saved script entries; opcode 42 ends the current event and attempts to pop/restore the saved script context.
+
 ## Command argument layout — opcode 0 (messageScript)
 
 Opcode 0 dispatches to `Script::messageScript(std::string const&)` at ARMv7 0x6F6E0. It forwards four bytes from the nested command string to `Scene::Game::addEventText(int,int,int,int)` at 0x146C4:
@@ -1338,4 +1378,4 @@ The tests use synthetic sections to verify raw mode-byte prefixes for selectors 
 
 ## Next bounded task
 
-Continue with opcode 40 (gameEndScript), then audit the remaining command slots 41–42. Opcodes 38 and 39 now document the fixed and random BE16 branch-target forms. Opcode 35 configures the player-skip destination; opcode 36 stores yes/no branch targets; opcode 37 conditionally redirects via ConditionCheck. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
+All command slots 0–42 now have a native dispatch classification; the final handlers are documented. The next bounded reverse-engineering task is to trace the consumers of BASE_DATA +0x2C bit 0x02 and identify whether any of the opaque map-section tails are used by another resource loader. Separately, investigate why the common cursor walk leaves bounds in most supplied sections after their raw mode prefixes are parsed. Opcode 29 is a simple command-index advance path. Separately determine why the common cursor walk leaves bounds in most supplied sections after the raw mode prefix is parsed, and identify the consumers of opaque tails after zero event counts.
