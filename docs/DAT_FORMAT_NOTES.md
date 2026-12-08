@@ -156,7 +156,7 @@ The fresh-story path selects index 0, which is the first section in the human-re
 | 3 | 0xFB3 | `81 42` | -32446 | -0x6F09 |
 | 4 | -0x6F09 | — | — | outside section bounds |
 
-This confirms that the current cursor formula leaves the selected first section before the fourth read in the **fresh-story** path. The native accessor is not bounds-checked in the same way as the Python inspector, so this is a confirmed address/data mismatch in the reconstructed walk, not yet proof of the original runtime's visible failure or crash. The next task is to inspect the exact cursor arithmetic/control flow for this selected path rather than treating every unselected archive section as equally relevant.
+This confirms that the current cursor formula leaves the selected first section before the fourth read in the **fresh-story** path. The native accessor is not bounds-checked in the same way as the Python inspector, so this is a confirmed address/data mismatch in the reconstructed walk, not proof of the original runtime's visible failure or crash. The exact caller-level resource and section provenance is audited below; no intervening write or alternate resource path has been found in the fresh-story call chain.
 
 The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
 
@@ -214,9 +214,34 @@ For each of those files, the three signed values and resulting positions are the
 
 The fourth read would therefore use a negative string index in all three first sections. This confirms that the byte sequence is shared by the supplied scenario-map variants and that the ARMv6 and ARMv7 readers agree. It does **not** establish whether the archive is incomplete, the table is being interpreted without some additional condition, or the original unchecked access happens to rely on behavior not yet modeled. Do not patch the parser or claim an original-game crash on this evidence alone.
 
+### Fresh-story caller provenance audit — selector, section, and byte origin
+
+The selected input was rechecked against the supplied archive and executable, rather than relying only on the earlier inventory:
+
+| Material | Verified value |
+|---|---|
+| Supplied archive SHA-256 | `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62` |
+| Universal executable SHA-256 | `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de` |
+| `map.dat` SHA-256 | `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177` |
+| First section | `[0x3C, 0x1699)`, 5,725 bytes |
+| Extracted first-section SHA-256 | `74af523f978f756ea9bdc6c798e1cce87557c1e7ad21241094e1124ddb07f0cc` |
+
+The ARMv7 caller chain establishes the fresh-story inputs:
+
+1. `Scene::Game::startStoryGame()` at `0x3A420` stores zero to `Game +0xA7E4` (resource selector), `Game +0xA7E8` (active state index), and `Game +0xA7E0` (map-section index). It writes 1 to `Game +0xA7F0`. It checks `SaveData::Story +0x360`; only a nonzero byte takes the call to `loadSaveData()` at `0x3A468`. On the fresh path, the zero section index is therefore not replaced by a StorySlot value. The function then calls `clearSuspendSaveData()` and `GameStart(false)` at `0x3A47C`.
+2. `Scene::Game::GameStart(bool)` at `0x37F10` calls `initState()` at `0x37F28`, then calls `LoadMapData(true)` at `0x37F34`. The latter call receives literal 1 regardless of the incoming false argument.
+3. `Scene::Game::initState(int)` at `0x1B744` reads `Game +0xA7E0` when obtaining StoryStageData general/item values (loads at `0x1B820` and `0x1B838`). The inspected function does not store to `Game +0xA7E0`; it does not change the selected section between `startStoryGame()` and map loading.
+4. `Scene::Game::LoadMapData(bool)` at `0x37A7C` constructs and initializes a temporary MapData. It copies `Game +0xA7E4` into temporary `MapData +0x00` (resource selector) at `0x37B54..0x37B64`, and `Game +0xA7E0` into temporary `MapData +0x04` (section index) at `0x37B74..0x37B7C`. It then calls `MapData::LoadMapData(bool)` at `0x37BDC`.
+5. `MapData::LoadMapData(bool)` invokes `MapData::readPackData(int)` with `MapData +0x00`. Selector 0 chooses `map.dat`; the unchanged `MapData +0x04` is passed as the zero-based section index. Thus the fresh path resolves to `map.dat`, section 0.
+6. `FileManager::ReadBuffPackData` mode 0 reads that section's start/end offsets and copies precisely the half-open byte range `[start,end)` into the returned string. The section-relative cursor at `0x920` is therefore file offset `0x95C`; reads at `0x92E` and `0xFB3` come from file offsets `0x96A` and `0xFEF`, respectively. The indexed-file header and offset table are not part of the returned section string.
+
+**Result:** the fresh-story caller audit confirms the exact resource, section index, extracted section bytes, and local cursor origin. No alternate selector, saved section index, or intervening write explains the negative fourth cursor. ARMv6 and ARMv7 also agree on the signed-BE16 reader and cursor recurrence, and the same first three values are present in all three supplied scenario-map variants.
+
+The discrepancy is now narrowed to the interpretation/contract of the common cursor table or to source/runtime information absent from the reduced archive. The evidence does not establish that the map bytes are corrupt or that the original game crashes. Keep the inspector's bounds rejection; do not change signedness, cursor arithmetic, or parser behavior without new evidence.
+
 ## Next bounded task
 ## Next bounded task
 
-Investigate whether additional runtime/resource context affects the bytes supplied to the common cursor table. ARMv6 and ARMv7 use the same signed-BE16 recurrence, and all three supplied scenario-map first sections share the same first three cursor values; the fourth cursor becomes negative in all three. Keep the bounds-checked rejection and do not patch the parser or claim an original-game crash without new evidence.
+The caller/provenance audit above is complete: the fresh-story path selects resource 0 (`map.dat`) and section 0, and no intervening Game/MapData write changes that selection before the common cursor table reads the extracted section. The 0x920 / 0x92E / 0xFB3 sequence still produces a negative fourth cursor in all three supplied first-section variants. The underlying cursor-table contract remains unresolved. Preserve the bounds-checked rejection; do not patch the parser or claim an original-game crash.
 
-Selector 3 requests the separate no-extension `MapInfo` resource, which is absent from the trimmed archive. Obtain the actual resource before attempting a real-file validation of that selector. The similarly named `English.lproj/MapInfo.strings` is a distinct 40-entry binary plist and is not a substitute. A real section with a nonzero event count is also still required to cross-check nested-event parsing against production data.
+Selector 3 requests the separate no-extension `MapInfo` resource, which is absent from the trimmed archive. The similarly named `English.lproj/MapInfo.strings` is a distinct 40-entry binary plist and is not a substitute. A real section with a nonzero event count is also still required to cross-check nested-event parsing against production data.
