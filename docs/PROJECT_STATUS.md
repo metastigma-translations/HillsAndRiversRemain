@@ -14,6 +14,8 @@ The repository contains read-only YAS, indexed-DAT, native-confirmed map-record,
 
 - STATE_DATA +0x10 is now identified as the Field HQ target-base index from the original ExplainItem.strings and Item.strings descriptions: UseItem() category 8 stores the selected BASE_DATA index from Game +0xA888 and writes the duration to STATE_DATA +0x5C[8]. Item IDs 8/18/28 are Field HQ / Field HQA / Field HQS, with native durations of 3/4/5 turns. Each turn, turnEnd() applies the HQ troop increase to both this target and the primary head base, decrements the timer, then clears the target at zero. Losing ownership clears it early; SetNewHead() promotes it if it becomes the sole remaining head candidate. Story save creation/loading explicitly persists the field. The other item-duration slots remain unresolved.
 
+- The ten entries at STATE_DATA +0x3C..+0x63 are now mapped against Item.strings and native code: 0 Speed-up, 1 Battle, 2 Offense, 3 Defense, and 4 Hold are generic effect counters; 7 Bomb and 8 Field HQ are turn counters handled by turnEnd(); Shield stores its timer in BASE_DATA +0x30; Teleporter and Draft are immediate; active STATE_DATA timer semantics for slots 5/6/9 are not present in the current item path. Per-category item-use counters are a separate array at STATE_DATA +0x84. The conversion between raw counters and the help text's displayed seconds is still unresolved.
+
 ## Stage breakdown
 
 | Stage | Status | Evidence / exit condition |
