@@ -51,6 +51,13 @@ Latest main commit observed when this handoff was written: `8fd5f56ee5041e27d6e6
 
 ## Technical and workflow rules
 
+### Mandatory gameplay context — do not invent a different game
+
+Before analyzing bases, armies, combat, movement, or map events, read `docs/GAMEPLAY_OVERVIEW.md`. This is the project owner's canonical high-level description: Hills and Rivers Remain is a tower-defense-style game with a JRPG story; its strategic map is made of house-like bases connected by roads; opponents send specified numbers of soldiers between bases; a base may begin with a neutral garrison (five soldiers is an example, not a universal constant); the larger force wins the encounter at the house and takes ownership; controlling bases increases movement speed and soldier production; bases become stronger; later cavalry replaces infantry in attacks; scenario maps include effects such as opening/closing bridges and gold veins.
+
+Do not turn this into a generic tower-placement game, wave-defense game, RTS, or 4X model. Do not invent towers, automatic waves, HP/DPS rules, unit statistics, economies, upgrade trees, timings, or capture edge cases. Keep this high-level gameplay description distinct from byte-level native evidence: use the description to understand the situation, and use ARMv6/ARMv7 code, data, and tests to establish exact implementation rules. Record contradictions and unknowns rather than filling gaps with plausible guesses.
+
+
 ### Mandatory immediate checkpointing — do not keep findings only in chat
 
 **The Git repository is the durable memory of this project. Verified work must be written there at the first useful opportunity, not postponed until the end of a long analysis.**
