@@ -1,6 +1,6 @@
 # Computer AI native notes
 
-This note records the recovered `ComputerInroad(state, int&)` path. It is an ARMv6/ARMv7 binary trace, not a generic strategy model. The score routine is now substantially decoded, but the other AI routines and the complete outer update chronology are separate work.
+This note records native ARMv6/ARMv7 traces for `ComputerInroad(state, int&)` and `ComputerRetreat(state)`. It is not a generic strategy model. ComputerInroad's weighted enemy/neutral route scoring and ComputerRetreat's attacked-base evacuation logic are recovered; `ComputerSendArmy`, `ComputerAvoidBomb`, the `ComputerUseItem` accumulator semantics, and exact outer runtime/RNG replay remain separate work.
 
 ## 1. Entry, caller, and ordering
 
