@@ -105,7 +105,7 @@ The UI availability check remains the separate `IsItemUse` predicate documented 
 ## 6. The Teleporter effect and its source/target positions
 
 The category-6 branch of `Game::UseItem`:
-- clears the integer at `Game +0xA880`;
+- resets the shared ItemDrop inventory-full/replacement flag at `Game +0xA880` to zero (its producer and consumer are documented in [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md));
 - compares the supplied item state with the currently active state at `Game +0xA7E8`;
 - when the item state is active, uses the currently selected source base at `Game +0xA620`;
 - otherwise, obtains the source base from `STATE_DATA[stateIndex] +0x1C`;
@@ -115,7 +115,7 @@ The category-6 branch of `Game::UseItem`:
 
 This category branch starts the visual effect; it does not itself call `AddSoldier` or `SetBattle`. The temporary army is resolved later by `teleportArmyArrival()`.
 
-The active-state/non-active-state source choice mirrors the source field used by the AI Teleporter preparation path, while `Game +0xA888` is the destination selected for the pending use. Do not infer the meaning of `Game +0xA880` beyond the observed reset to zero here.
+The active-state/non-active-state source choice mirrors the source field used by the AI Teleporter preparation path, while `Game +0xA888` is the destination selected for the pending use. `Game +0xA880` is not Teleporter state: it records whether ItemDrop found a free inventory slot or requires replacement; see [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md).
 
 ## 7. Temporary Teleporter army: Game +0xABBC
 
@@ -148,7 +148,7 @@ Keep the +0x1C predicate exact: only the different-owner/non-union branch consul
 
 ## 9. Animation completion and suspend-save fallback
 
-`Game::updateItemEffect()` handles category-6 Teleporter as a separate effect-update branch. It calls `ItemEffect::updateTeleport()`. When the completion byte at `Game +0x4788` becomes nonzero, it:
+`Game::updateItemEffect()` handles category-6 Teleporter as a separate effect-update branch. It calls `ItemEffect::updateTeleport()` on the ItemEffect subobject at `Game +0x4718`. Its byte at subobject +0x70 (Game +0x4788) starts at zero in `playTeleport()` and becomes one only when outbound YAS animation 13 reports `isPlayEnd()`. When this completion byte becomes nonzero, `updateItemEffect()`:
 1. calls `teleportArmyArrival()`;
 2. clears the pending tap counter `Game +0xA6A8`;
 3. sets process 9;
@@ -180,8 +180,7 @@ ARMv6 and ARMv7 agree on:
 - process-14 completion and suspendSave fallback calls to teleportArmyArrival.
 
 Still unresolved:
-- the complete user-visible meaning of Game +0xA880 and the completion byte +0x4788;
-- all alternate dialog branches and the full process-15/16 manual Teleporter selection choreography;
+- the exact localized system-text keys/wording used by the process-15/16 Teleporter prompts (their branch and dismissal choreography is in [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md));
 - the complete internal packet/network behavior around the Session singleton and mode-5 sendStateData;
 - whether any uncommon caller reaches UseItem outside the documented player/AI flows.
 
