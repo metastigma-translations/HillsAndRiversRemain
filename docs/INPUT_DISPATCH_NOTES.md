@@ -256,3 +256,57 @@ ARMv6 and ARMv7 agree on:
 - longTap's head-base and gauge branches, and doubleTapEnd's `toWorldPoint → startZoom` path.
 
 The exact UIKit cadence, the point-pair meanings, and timing under application suspension/background transitions are not established by this code trace. Treat the counters as process-update state and the Manager value as a measured rate, not as a guaranteed device refresh rate.
+
+
+## 11. What the two CGPoint values actually are
+
+The selector references in the executable resolve the point pair; this is no longer an assumption based on the UIKit API names.
+
+| Selector | ARMv7 objc_selrefs | ARMv6 objc_selrefs |
+|---|---:|---:|
+| locationInView: | 0x1004A0 | 0x1024A0 |
+| previousLocationInView: | 0x10049C | 0x10249C |
+| anyObject | 0x1004A4 | 0x1024A4 |
+| allTouches | 0x1004A8 | 0x1024A8 |
+
+Both coordinate selectors are sent with the EAGLView object as their inView: argument, so the raw values are **EAGLView-local coordinates**. They have not yet been converted to the map/world coordinate system. Scene consumers may later call toWorldPoint(); do not interpret the raw UIKit points as world coordinates or apply a second view transform.
+
+### Began
+
+touchesBegan:withEvent: calls allTouches on the event, then anyObject on that collection to obtain one UITouch. It queries both:
+
+1. locationInView:self — current point;
+2. previousLocationInView:self — previous point.
+
+It forwards the pair to Manager::touchBegin in that order: first current, second previous. The point pair is passed along with the EAGLView's associated integer bookkeeping value. ARMv6 and ARMv7 use the same selector order and the same outgoing argument order.
+
+### Moved
+
+touchesMoved:withEvent: obtains allTouches and enumerates the set. For each enumerated UITouch it queries the same two selectors in the same order:
+
+- first selector: locationInView:self;
+- second selector: previousLocationInView:self.
+
+It constructs one std::pair<CGPoint,CGPoint> per touch, with:
+- pair.first = current location;
+- pair.second = previous location.
+
+The vector therefore carries per-touch current/previous pairs. Its size is the number of enumerated touches; the Game's pinch branch separately tests for exactly two pairs. Manager::touchMove forwards the vector reference to the current scene without reordering or converting its point values.
+
+The Game consumer confirms the ordering: Game::touchMove reads the first pair's first CGPoint for the immediate gauge/button hit tests. In the one-touch scroll branch it passes the first pair's first and second CGPoint addresses, in that order, to Game::scroll. That routine subtracts the two point values to derive a map-scroll delta. In the two-pair pinch branch, Game::pinch receives the two complete pairs; it transforms each pair's first (current position) to world coordinates and passes both pairs to pinchZoom. This is consistent with the UIKit selector order and proves that pair.first is not the previous point.
+
+### Ended
+
+touchesEnded:withEvent: also obtains one UITouch from allTouches via anyObject. It queries locationInView:self and then previousLocationInView:self. However, the call-argument setup for Manager::touchEnd(CGPoint,CGPoint,int) forwards the **current location in both CGPoint argument slots**. The second UIKit result (previous location) is written to a separate local result buffer but is not read by the outgoing argument setup in the retained method body.
+
+This is an observed difference from Began and Moved. Do not silently document Ended as forwarding the current/previous pair: the inspected native caller duplicates the current point in the two Manager CGPoint arguments. Both ARM slices use this same outgoing value arrangement.
+
+### Cancelled
+
+touchesCancelled:withEvent: sends no CGPoint values. It calls Manager::touchCancel() and clears the view's active touch bookkeeping.
+
+### Architecture comparison and limits
+
+ARMv6 and ARMv7 agree on the four selector references (the ARMv6 addresses are the corresponding ARMv7 addresses +0x2000), Began's current/previous ordering, Moved's per-touch pair ordering, and Ended's duplicate-current Manager arguments.
+
+This resolves the semantic identity and ordering of the two CGPoint values. It does not establish a universal top-left/bottom-left origin convention, device pixel scaling, or a fixed callback interval. Those depend on the view/device coordinate conventions and runtime callback behavior, which are outside this binary-only argument trace.
