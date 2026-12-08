@@ -361,6 +361,38 @@ bool testProportionalAllyAndAnchorLossShares() {
 }
 
 
+bool testRandomNonpositiveBoundDoesNotAdvanceAndCertainTrialsConsumeNDraws() {
+    std::mt19937 noDrawEngine(5489u);
+    std::mt19937 untouchedEngine(5489u);
+
+    if (!expect(nativeRandomValue(noDrawEngine, 0) == 0 &&
+                    nativeRandomValue(noDrawEngine, -1) == 0,
+                "nonpositive Random bounds return zero")) {
+        return false;
+    }
+    if (!expect(noDrawEngine() == untouchedEngine(),
+                "nonpositive Random bounds do not consume MT outputs")) {
+        return false;
+    }
+
+    std::mt19937 certainEngine(5489u);
+    std::mt19937 referenceEngine(5489u);
+    std::int32_t losses = -1;
+    if (!expect(tryRollCasualties(certainEngine, 5, 100, losses),
+                "100-percent casualty trials are valid")) {
+        return false;
+    }
+    if (!expect(losses == 5,
+                "100-percent chance records every trial as a casualty")) {
+        return false;
+    }
+    for (int i = 0; i < 5; ++i) {
+        (void)referenceEngine();
+    }
+    return expect(certainEngine() == referenceEngine(),
+                  "100-percent trials still consume exactly N MT outputs");
+}
+
 bool testSeededMtEngineAndTwoLoopDrawConsumption() {
     std::mt19937 engine(5489u);
     BattleTrialCasualties casualties{};
@@ -473,6 +505,7 @@ int main() {
         && testItemModifiersPreserveNativeOrder()
         && testCasualtyPercentagesUseIntegerTruncation()
         && testNativeMtOutputMapping()
+        && testRandomNonpositiveBoundDoesNotAdvanceAndCertainTrialsConsumeNDraws()
         && testOrderedAttackerThenDefenderTrialSlices()
         && testProportionalAllyAndAnchorLossShares()
         && testSeededMtEngineAndTwoLoopDrawConsumption()
@@ -480,6 +513,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 16 battle math tests\n";
+    std::cout << "[PASS] 17 battle math tests\n";
     return 0;
 }

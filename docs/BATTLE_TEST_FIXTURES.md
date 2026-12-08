@@ -1,24 +1,25 @@
 # Battle arithmetic — deterministic reference fixtures
 
-Status: 14 standalone C++17 golden tests cover the native-confirmed arithmetic and GetUpParam aggregation primitives. This is a reference layer and test harness, not a wired game simulation or a claim that the full DamageCalculate function has been ported.
+Status: 17 standalone C++17 tests cover the native-confirmed arithmetic and the narrowly reconstructed soldier/dispatch loss update. They are deterministic synthetic probes, not captured battles and not a wired Game simulation.
 
 ## Native evidence represented
 
-The primary reference is `docs/BATTLE_RESOLUTION_NOTES.md`. The two executable slices agree on the relevant operations:
+The primary native references are [BATTLE_RESOLUTION_NOTES.md](BATTLE_RESOLUTION_NOTES.md) and [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md). The formulas represented here were compared across the ARMv6 and ARMv7 slices.
 
-- `DamageCalculate(int)`: ARMv7 0x2DEFC, ARMv6 0x2EEA8 (symbol entry may precede the first body instruction by the usual prologue boundary).
+- `DamageCalculate(int)`: ARMv7 0x2DEFC, ARMv6 0x2EEA8.
 - `Common::Random::operator()(int)`: ARMv7 0x3EC68, ARMv6 0x3FF9C.
-- `GetUnionParam(..., 1)` supplies the side base coefficient; its per-state `GetUpParam` contribution now has an extracted eight-row, three-column lookup table for each Mach-O slice. The ARMv6 and ARMv7 table values differ; see `docs/BATTLE_RESOLUTION_NOTES.md`.
-- The casualty trial loop starts at side index 0, performs N calls to `Common::Random(100)`, then advances to side index 1 and performs another N calls.
-- Each eligible partner's share uses integer multiplication/division, is capped at the partner's current soldier count, and is subtracted from both its BASE_DATA soldier slot and matching dispatch-pool slot. The anchor receives the remainder.
-- When the anchor slot reaches zero but `GetTotalSoldier()` still reports coalition soldiers, the native path restores one in the anchor slot and overwrites that dispatch-pool value with pending-send + 1.
-- The neutral defender uses the separate fifth soldier slot at BASE_DATA +0x18; it has no faction dispatch-pool slot.
+- `GetUpParam(int,int) const`: ARMv7 0x18DD8, ARMv6 0x19A08; both scan 100 BASE_DATA records and index the selected architecture's eight-row, three-column table.
+- `GetUnionParam(int,int,int) const`: ARMv7 0x196CC, ARMv6 0x1A308; the partner scan and signed integer average match across slices.
+- The casualty trial loop consumes N random values for side slot 0, then N for side slot 1.
+- Each eligible casualty-loss partner receives its own truncated proportional share, capped at its current soldier count. The same loss is subtracted from its BASE_DATA soldier and dispatch-pool slots; the anchor receives the remainder.
+- When the anchor reaches zero while its coalition still contains soldiers, the native path restores one anchor soldier and overwrites that dispatch-pool slot with pending-send + 1.
+- A neutral defender uses the separate fifth soldier slot at BASE_DATA +0x18 and has no faction dispatch-pool slot.
 
-## Extracted GetUpParam lookup — wired into the helper
+## GetUpParam lookup tables
 
-The original binary has architecture-specific constants. The eight rows below are in baseTypeIndex order; selector 1 is the middle value.
+The original universal binary contains different constants in its two architecture slices. The rows below are ordered by baseTypeIndex; each tuple is selector 0, 1, 2.
 
-| Type | ARMv7 (selector 0,1,2) | ARMv6 (selector 0,1,2) |
+| Type | ARMv7 (0, 1, 2) | ARMv6 (0, 1, 2) |
 |---:|---|---|
 | 0 | (1, 1, 0) | (50, 0, 0) |
 | 1 | (0, 0, 0) | (50, 50, 0) |
@@ -29,70 +30,77 @@ The original binary has architecture-specific constants. The eight rows below ar
 | 6 | (0, 0, 0) | (50, 0, 0) |
 | 7 | (0, 0, 0) | (50, 0, 0) |
 
-Both slices compute `baseTypeIndex * 3 + selector`. `GetSolPow()` passes selector 1, and `GetUpParam(state,1)` starts at 100 then adds the middle-column value for each owned base. `core/battle/battle_math.hpp` now exposes two explicit profiles (`NativeBattleSlice::armv6` / `armv7`) and `getUpParamForState()`, which scans the 100 base records, filters by owner, and uses the selected slice's extracted table. Exact pointer derivation, instructions, and resource hashes are in `docs/BATTLE_RESOLUTION_NOTES.md`.
+Both slices compute `baseTypeIndex * 3 + selector`. `GetUpParam(state, selector)` starts at 100 when selector is nonzero and at zero otherwise, then adds the selected word for every non-empty base owned by that state. The portable helper keeps the slice explicit through `NativeBattleSlice::armv6` / `armv7`.
 
-All 78 sections in the four supplied indexed map packs were checked: 13 map.dat, 12 trial_map.dat, 13 tgs2009_map.dat, and 40 freemap.dat. Across 7,800 seed slots there are 2,628 occupied BASE_DATA records, all with type indices 0..6; type 7 is present in the lookup table but absent from the bundled seed records. This does not exclude runtime/script type changes.
+All 78 sections in the four supplied indexed map packs were scanned: 13 `map.dat`, 12 `trial_map.dat`, 13 `tgs2009_map.dat`, and 40 `freemap.dat` sections. Across 7,800 seed slots there are 2,628 occupied BASE_DATA records, all with seed type indices 0..6. Type 7 exists in the extracted table but is absent from the bundled seeds. This is not a runtime restriction: Script opcode 9 writes an unchecked signed byte to BASE_DATA +0x00. The portable helper rejects a matching type index outside the extracted eight-row table rather than performing an out-of-bounds read.
 
-**Do not implement one shared table.** The current battle helper still accepts a resolved union parameter as an input; no architecture-specific GetUpParam fixture is in the code yet. First confirm whether the script/base-type mutation path can assign type 7, then add explicit ARMv6 and ARMv7 owned-base aggregation fixtures and decide how the portable core selects its original-slice compatibility profile.
+The original executable SHA-256 is recorded in the session handoff. Exact pointer derivation, addresses and resource hashes are in [BATTLE_RESOLUTION_NOTES.md](BATTLE_RESOLUTION_NOTES.md).
 
-## What the helper models
+## What the 17 tests cover
 
-`core/battle/battle_math.hpp` contains small native-reference functions:
+The tests in `tests/cpp/test_battle_math.cpp` exercise these native-derived pieces:
 
-1. `casualtyTrialCount(fiveSlots, temporaryArmyBonus)`: sums the five temporary soldier slots, optionally with the gated Sally army contribution, then calculates `max(5, floor(sum/5))`.
-2. `participantCap` and `initialSideRating`: calculate `min(N, coalitionSoldiers)` and multiply by the already-resolved `GetUnionParam(..., 1)` value.
-3. `applyItemRatingModifiers`: positive Battle adds 100 to both ratings before positive Offense and Defense independently multiply their corresponding rating by three.
-4. `casualtyChancePercent`, `attackerCasualtyChancePercent`, and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
-5. `nativeRandomRollFromOutput` and `nativeRandomValue`: reproduce `(mt19937_output >> 4) % n`; the engine overload consumes one output for positive n and no output for n <= 0.
-6. `tryRollBattleTrials`: consume N engine outputs for side slot 0, then N for side slot 1, including at 0% chance.
-7. `tryApplyCoalitionLosses`: update the anchor and eligible direct coalition partner soldier slots and matching dispatch pools; apply the anchor remainder and native minimum-one fallback.
+1. `casualtyTrialCount`: sum the five temporary soldier slots, add an explicitly supplied Sally army bonus when the caller has established that gate, divide by five using integer truncation, and clamp to a minimum of five trials.
+2. Both `GetUpParam` tables and per-state aggregation across the 100 base records, including all three selectors, owner filtering, ignored empty records, and safe rejection of invalid matching type indices.
+3. `GetUnionParam`: partner indices 0..3, native ruined/entered/positive-soldier/team-equality gates, neutral and invalid-state returns, and the equal-weight signed-integer average including the anchor.
+4. `participantCap` and `initialSideRating`: `min(N, coalitionSoldiers)`, then multiplication by the supplied coefficient (which can be resolved by `getUnionParamForState`).
+5. `applyItemRatingModifiers`: positive Battle adds 100 to both ratings first; positive Offense and Defense counters independently multiply the matching rating by three.
+6. `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
+7. `nativeRandomRollFromOutput`, `nativeRandomValue`, and the two casualty-trial loops: preserve `(mt19937_output >> 4) % n`, consume side slot 0 before side slot 1, and consume every trial even at 0% or 100% chance. A new regression also verifies that `n <= 0` returns zero without advancing the engine.
+8. Stateless partner-loss shares and anchor remainder, including floor division and soldier-count caps.
+9. `tryApplyCoalitionLosses`: update the anchor and eligible direct coalition partner slots, debit matching dispatch pools, apply the anchor remainder and native minimum-one fallback, and keep the neutral fifth slot separate.
 
-The allocation helper takes direct coalition membership and the separate eligible-partner mask as inputs. The latter is separate because the native routine also checks alliance-option bits. It does not reconstruct Game's union or option state.
+## Synthetic fixture values
 
-The helper rejects invalid or overflowing test inputs rather than relying on C++ signed-overflow behavior. Golden fixtures stay within the native 32-bit arithmetic range observed for game values. This is a deliberate safety boundary, not a claim about undocumented extreme-value behavior.
+None of the following values is claimed to have been captured from a native match.
 
-## Golden fixture values
+### Trial count
 
-All fixture values below are synthetic arithmetic probes. They are not claimed to be a captured map or save-state.
+Five temporary slots `[10, 20, 30, 40, 50]` sum to 150, so N is 30. A zero sum still gives the native minimum N=5. In the Sally-specific input probe, `[10, 0, 0, 0, 0]` gives N=5 without a temporary army bonus and N=6 with an explicitly supplied bonus of 20.
 
-### Trial count and rating
+### GetUpParam and GetUnionParam
 
-Temporary soldier slots `[10, 20, 30, 40, 50]` sum to 150, so N is 30. A zero sum still gives the native minimum N=5.
+The owned-base aggregate fixture supplies state 2 with base types 0, 4, 1, 2, and 7:
 
-The test suite checks participant caps and item modifiers with synthetic inputs. It also checks the chance ratios with attacker ratings `[offense=80, defense=60]` and defender ratings `[offense=45, defense=70]`:
+- ARMv7 selector 1: initial 100 + type 0's 1 + type 4's 1 = 102.
+- ARMv6 selector 1: initial 100 + type 1's 50 = 150.
+
+The union fixture uses state 0 as anchor and states 1 and 3 as qualifying same-team partners; state 2 has a different team index. For selector 1:
+
+- ARMv7 averages 102, 100, and 101 to 101.
+- ARMv6 averages 100, 150, and 100 to 116 by signed integer truncation.
+
+Separate probes remove each partner through its entered bit, ruined flag, non-positive soldier slot, or team-index mismatch. The anchor is counted once, not again as its own partner.
+
+### Rating and casualty probability
+
+With N=7, coalition total 20, and an already-resolved coefficient of 125, the participant cap is 7 and the initial rating is 875.
+
+For attacker ratings `[offense=80, defense=60]` and defender ratings `[offense=45, defense=70]`:
 
 - attacker loss chance: `floor(100 × 45 / (45 + 60)) = 42`;
 - defender loss chance: `floor(100 × 80 / (80 + 70)) = 53`.
 
-### MT19937 call order
+### MT19937 mapping and draw order
 
-The harness seeds `std::mt19937` with 5489 solely to make the fixture repeatable. This engine produces the same MT19937 sequence as the Boost engine instantiated by the original binary for the same explicit seed. The first ten native-mapped values are:
+The harness seeds `std::mt19937` with 5489 only to make the test repeatable. This is not the original game's time-based seed. Under that fixture seed, the first ten native-mapped values are `25, 31, 70, 11, 62, 61, 64, 74, 43, 62`. With N=5, side-0 chance 40% and side-1 chance 60%, the test produces 3 and 1 casualties respectively; the next mapped value is 2, showing that ten outputs were consumed. The zero-percent case still consumes all five draws. The added edge test checks that bounds 0 and -1 consume no output, while five 100-percent trials consume exactly five outputs.
 
-`25, 31, 70, 11, 62, 61, 64, 74, 43, 62`
-
-With N=5, side0 chance 40% and side1 chance 60%, the fixture gives 3 and 1 casualties respectively. The next mapped value is 2, proving that exactly ten engine outputs were consumed. A separate 0% test confirms that all five outputs are still consumed; the next mapped value is 61.
-
-Important runtime distinction: the original `Random.mm` static initialization seeds its Boost MT engine from `time(0)`. The fixed 5489 seed is a reproducible test seed, not the original game's fixed seed. Full run parity still requires capturing/reproducing the runtime seed and every earlier random draw, including draws from unrelated game systems.
+The original Game-local engine is separately seeded by its static initializer through `time(0)`. Exact battle replay still requires its runtime seed/state and all earlier guarded calls on that stream; seed 5489 is not evidence of a native runtime sequence.
 
 ### Loss allocation
 
-For side total 100, anchor soldiers 50 and partner slots 30 and 20, with 31 casualties:
+For side total 100, anchor soldiers 50 and partner slots 30 and 20, with 31 casualties, the partner losses are 9 and 6 and the anchor remainder is 16. The resulting soldier slots are `[34, 21, 14, 5, 0]`; the matching dispatch pools become `[64, 36, 19, 9]`.
 
-- partner shares: `floor(30×31/100)=9` and `floor(20×31/100)=6`;
-- anchor remainder: `31−9−6=16`;
-- soldier slots become `[34, 21, 14, 5, 0]`;
-- dispatch slots become `[64, 36, 19, 9]`.
+The minimum-one fixture starts with anchor 1 and partner 99, side total 100 and 50 casualties. The partner loses 49, the anchor reaches zero, and the still-surviving coalition triggers the native safeguard: anchor soldier count becomes 1 and its dispatch pool is overwritten with pending-send 6 + 1 = 7.
 
-The minimum-one fixture starts with anchor 1 and partner 99, side total 100 and 50 casualties. The partner loses 49, the anchor remainder removes its last soldier, and the still-surviving coalition triggers the native safeguard: anchor soldier count becomes 1 and its dispatch pool is overwritten with pending-send 6 + 1 = 7.
-
-The neutral fixture uses only slot 4 and verifies that faction dispatch pools are untouched.
+The neutral fixture uses only soldier slot 4. A casualty request greater than its 13 soldiers removes those 13 soldiers; the faction dispatch pools remain unchanged.
 
 ## Deliberately not claimed
 
-- `GetUnionParam` union/option selection and averaging are not reconstructed by this helper; callers still provide the resolved union parameter to `initialSideRating()`.
-- The helper does not resolve `GetUnionParam`, alliance membership or option masks; those remain inputs from the recovered native state.
-- The harness does not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete Game object.
-- The fixed test seed does not equal the original time-based runtime seed or cross-system random stream.
-- These tests validate proven primitives; they are not yet end-to-end golden battles from a captured original-game state.
+- Casualty-loss partner-set selection is not reconstructed by this helper. Direct coalition membership and the separate eligible-partner mask are explicit inputs. This loss-selection path is distinct from the now-implemented `GetUnionParam` coefficient partner scan.
+- The tests do not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete `DamageCalculate` / Game state machine.
+- The fixed seed 5489 is not the original `time(0)` seed and does not reproduce the Game-local stream after startup or other Game calls. See [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md).
+- The helper uses safe bounds for the extracted lookup table and rejects invalid or overflowing inputs; it does not reproduce unchecked native out-of-range table reads.
+- These tests are arithmetic/state-transition probes, not end-to-end golden battles from a captured map, save, or runtime trace.
 
-Next bounded task: trace the remaining `GetUnionParam(baseIndex, state, 1)` partner-selection and option-mask logic, then add a small fixture that combines the already-tested architecture-specific `GetUpParam` values with the native partner-inclusion and integer-averaging rules. Keep this separate from a full Game/DamageCalculate port.
+Next bounded battle tasks remain separate from this test checkpoint: casualty-loss partner selection; the open RNG provenance/route-scoring/update-dispatch work in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); exhaustive Sally invalidation proof; and a captured full-state battle fixture. Do not treat this helper as a portable combat simulator.

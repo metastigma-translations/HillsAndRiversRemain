@@ -243,9 +243,9 @@ struct UnionParamContext {
 }
 
 // Each side starts from min(N, coalition soldiers) * GetUnionParam(..., 1).
-// getUpParamForState() now provides the native per-state GetUpParam term for
-// either original slice. GetUnionParam's union/mask selection and averaging
-// remain inputs from the game-state layer.
+// getUpParamForState() provides the native per-state GetUpParam term for either
+// original slice; getUnionParamForState() resolves the native partner gates and
+// equal-weight average from the supplied game-state inputs.
 [[nodiscard]] inline std::optional<std::int32_t> participantCap(
     std::int32_t trialCount,
     std::int32_t coalitionSoldiers) noexcept
