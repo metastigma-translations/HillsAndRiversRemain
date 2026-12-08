@@ -199,36 +199,61 @@ Do not apply the ordinary capture sequence mechanically to every base.
 
 When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot (only when the base belongs to the active player and the Sally Base predicate succeeds). This changes the five-slot temporary total used for N and the coalition-side accounting; it is not an unconditional addition for every Sally Base or every faction.
 
-### Confirmed Sally settlement gate
+### Confirmed Sally settlement branches
 
-The dedicated settlement branch is reached only after the attacker coalition remains positive and the defender coalition total has become zero. DamageCalculate then checks `IsSallyBase(baseIndex)`. If false, it goes to the ordinary capture path. If true, it reads:
+Both ARM slices enter the Sally handling only after the attacker coalition remains alive and the defender coalition total reaches zero. The first gate checks `IsSallyBase(baseIndex)`; a non-Sally base proceeds directly to ordinary capture. For a Sally Base, the code reads:
 - active state index from `Game +0xA7E8`;
-- that state's pending-send amount from `BASE_DATA +0xA0 + 4*activeState`;
-- the current base owner from `BASE_DATA +0x04`;
-- the current army record index from `Game +0xABB8`.
+- that state's pending-send word from `BASE_DATA +0xA0 + 4*activeState`;
+- current base owner from `BASE_DATA +0x04`;
+- current army record index from `Game +0xABB8`.
 
-If the active state's pending-send amount is zero, this particular dedicated settlement branch is skipped; the code falls through to the ordinary capture path. A positive pending amount is required.
+**Important correction: the native test is against zero, not against positivity.** At ARMv7 0x2EA50–0x2EA54 (ARMv6 0x2F9FC–0x2FA00), `pending == 0` takes the alternate path; every nonzero value takes the transfer path. The code does not perform a signed-positive check here. Do not describe this gate as `pending > 0`, and do not silently normalize a negative nonzero value.
 
-When pending amount is positive:
-1. If the current base owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`. If already owned by the active state, this call is skipped.
-2. Copy the pending-send amount into the active state's base soldier slot: `BASE_DATA +0x08 + 4*activeState = BASE_DATA +0xA0 + 4*activeState`.
-3. Copy that resulting soldier-slot value into the active state's dispatch pool: `BASE_DATA +0x8C + 4*activeState = BASE_DATA +0x08 + 4*activeState`. Thus both become equal to the former pending-send amount; this is a direct assignment, not an additive merge with the previous dispatch pool.
-4. Clear the pending-send field by writing -1 to `BASE_DATA +0xA0 + 4*activeState`.
-5. Call `ArmyInit(Game +0xABB8)` to release the current army record.
-6. Reset three byte-sized Game fields at offsets +0xA698, +0xA61C, and +0xA6C8 to zero; write -1 to Game +0xA6AC. Their higher-level names/semantics are not established by this pass.
-7. Clear `BASE_DATA +0x20` to zero. This word remains semantically unidentified.
+#### Nonzero pending-send word: settle without ordinary capture events
 
-The same gate, assignments, and call order are present in ARMv6 and ARMv7. ARMv7's relevant block is 0x2EA28–0x2EAE0; ARMv6's corresponding block is 0x2F9D4–0x2FA8C. The current army index is loaded from Game +0xABB8, not from the BASE_DATA record.
+ARMv7 0x2EA58–0x2EAE0; ARMv6 0x2FA04–0x2FA8C:
+1. If the current owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`; otherwise skip it.
+2. Assign the raw pending-send word to the active state's soldier slot: `BASE_DATA +0x08 + 4*activeState = BASE_DATA +0xA0 + 4*activeState`.
+3. Assign that soldier-slot value to the active state's dispatch pool: `BASE_DATA +0x8C + 4*activeState = BASE_DATA +0x08 + 4*activeState`. This is a direct overwrite, not an addition to the prior pool.
+4. Write -1 to the pending-send word.
+5. Call `ArmyInit(Game +0xABB8)`.
+6. Reset Game byte fields +0xA698, +0xA61C, and +0xA6C8 to zero; write -1 to Game +0xA6AC. Their semantic names remain unknown.
+7. Clear `BASE_DATA +0x20` to zero.
 
-### Separate Sally-related temporary-slot contribution
+This branch jumps to the later battle cleanup at ARMv7 0x2EC40 / ARMv6 0x2FBEC and **bypasses** the ordinary sound → ItemDrop → EventCheck → attacker-marker clear → SetBaseUser capture sequence.
 
-Earlier in DamageCalculate, the temporary five-slot array receives the current ARMY_DATA +0x08 troop count only if both conditions hold: the base owner at BASE_DATA +0x04 equals Game +0xA7E8, and IsSallyBase(baseIndex) succeeds. The code checks this separately for the faction slots as it builds the temporary array. Do not generalize this to non-active Sally bases or to the neutral slot.
+#### Zero pending-send word: clean up the army, then use ordinary capture
 
-### What remains unresolved
+The zero path first reaches a second `IsSallyBase` check (ARMv7 0x2EEBC–0x2EED0; ARMv6 0x2FE68–0x2FE7C). If it is Sally, the alternate cleanup block is ARMv7 0x2EAE4–0x2EB5C / ARMv6 0x2FA90–0x2FB08:
+1. If the current owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`.
+2. Leave the pending-send word at zero.
+3. Call `ArmyInit(Game +0xABB8)`.
+4. Apply the same three byte resets and Game +0xA6AC = -1.
+5. Clear `BASE_DATA +0x20` to zero.
 
-This pass does not assign names to Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC, does not prove that every Sally encounter follows this path, and does not resolve all branches where the current army and pending-send field are empty or stale. Preserve the explicit conditions and raw reset fields. Do not replace this with ordinary ItemDrop/EventCheck(2,4/6/5) capture or with a generic army-to-garrison merge.
+Unlike the nonzero transfer branch, this block falls through into the ordinary capture sequence at ARMv7 0x2EB60 / ARMv6 0x2FB0C: sound effect 4, ItemDrop, EventCheck(2,4), clear +0x1C, SetBaseUser, EventCheck(2,6), and the conditional head-base/EventCheck(2,5) step. A non-Sally base reaches that same ordinary sequence without the Sally cleanup block.
 
-The exact meaning of every Sally cleanup byte/flag and all arrival-order edge cases is not yet resolved. Preserve the observed branches rather than approximating them as ordinary base capture.
+#### What the army contributes to battle losses
+
+The current army's `ARMY_DATA +0x08` is read into the active player's temporary soldier slot only when the target base owner equals `Game +0xA7E8` and `IsSallyBase(baseIndex)` is true. That temporary five-slot sum is used to calculate shared `N = max(5, floor(sum/5))`.
+
+The casualty allocation itself is different: coalition totals are obtained through `GetTotalSoldier()` from the BASE_DATA soldier slots, and the loss-application instructions update BASE_DATA soldier slots (+0x08..+0x18) and their dispatch-pool slots (+0x8C..+0x9C). In the inspected DamageCalculate body there is no store of a casualty amount to `ARMY_DATA +0x08`. Therefore the current army count affects the temporary sample-count input, but is not itself a proportional casualty-allocation slot. At settlement, `ArmyInit` clears the army record; the nonzero pending branch separately transfers the pending amount to the base soldier/dispatch slots.
+
+#### Empty/stale army-index limits
+
+`ArmyInit(int)` is at ARMv7 0xF9B8 and ARMv6 0x10390. It directly indexes the 30-entry ARMY_DATA array, then sets the selected record's +0x00 and +0x04 words to -1 and +0x08 to zero; it also clears the separate selected-army field if that field equals the supplied index. No explicit -1/range guard is visible in this routine or at the Sally call sites before passing `Game +0xABB8`. A valid index whose record already has zero troops is still passed to ArmyInit and reset. Behavior when `Game +0xABB8` itself is an invalid sentinel is not established; do not model that case as a safe no-op.
+
+The same Sally branch structure and assignments are present in ARMv6 and ARMv7. The three Game reset fields remain unnamed, and the invariant that makes `Game +0xABB8` a valid 0..29 index at these call sites still needs a separate writer/initializer audit.
+
+### Remaining limits
+
+- The exact meaning of Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC remains unresolved.
+- The allowed runtime domain of the pending-send word (especially negative nonzero values) is not established. The machine-code branch is simply `!= 0`.
+- The invariant guaranteeing a valid current army index at the Sally read/ArmyInit sites is not yet proven.
+- BASE_DATA +0x20 remains an opaque word.
+- EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
+- Random parity still requires the same MT seed and draw-consumption order, including unrelated random calls.
+- No portable combat function or deterministic golden test fixtures have been implemented yet.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
