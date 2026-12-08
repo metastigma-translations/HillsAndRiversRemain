@@ -6,6 +6,8 @@ Rebuild the game as a portable implementation whose observable behavior is check
 
 Keep the work incremental. Each stage must produce a testable artifact before the next stage expands scope.
 
+Interpret gameplay using the project owner's [canonical gameplay overview](GAMEPLAY_OVERVIEW.md): a tower-defense-style strategy game with a JRPG story, where armies move between connected bases, fight at destinations, and capture bases. Do not invent generic genre mechanics; derive exact rules from the original executable and data.
+
 ## Stage 0 — Baseline and evidence
 
 **Status: complete for the supplied archive.**
