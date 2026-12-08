@@ -1,6 +1,6 @@
 # Battle resolution — native formula and capture lifecycle
 
-Status: the ordinary battle round and the Sally settlement branches are traced across ARMv6 and ARMv7. Eleven deterministic C++ tests now cover the proven arithmetic and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
+Status: the ordinary battle round, Sally settlement branches, and both architecture-specific GetUpParam lookup tables are traced across ARMv6 and ARMv7. Fourteen deterministic C++ tests cover the arithmetic, owned-base coefficient aggregation, and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
 
 ## 1. When a battle round runs
 
@@ -333,23 +333,24 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Random parity still requires the same MT seed and draw-consumption order, including unrelated random calls.
-- The isolated arithmetic kernels and eleven tests are documented below. They now include an explicitly seeded test-engine sequence and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and fourteen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
-- The eight-row GetUpParam table window is now extracted for both slices (see the table above); the valid runtime baseTypeIndex domain and the reason for the ARMv6/ARMv7 value divergence still require confirmation from actual map/resource records.
+- Both eight-row GetUpParam tables are now encoded as separate ARMv6/ARMv7 profiles in `core/battle/battle_math.hpp`; `getUpParamForState()` safely aggregates the selected column over owned records. All supplied map seed records use types 0..6, but script opcode 9 can store any signed-byte type other than -1 without a range check. The original GetUpParam also has no table-index bounds check. The portable helper rejects matching types outside the extracted 0..7 window rather than reproducing an out-of-bounds read.
 - Random parity requires the same MT seed and draw-consumption order, including calls made by unrelated game systems.
 - The isolated arithmetic kernels and eleven tests are documented below. They now include an explicitly seeded test-engine sequence and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 ## 10. Portable arithmetic kernels and deterministic reference tests
 
-The portable C++17 reference is `core/battle/battle_math.hpp`, with eleven native tests in `tests/cpp/test_battle_math.cpp` and fixture boundaries in `docs/BATTLE_TEST_FIXTURES.md`. These use deliberately chosen deterministic values; they are formula/state-transition probes, **not** claims that the values occurred in a recorded match.
+The portable C++17 reference is `core/battle/battle_math.hpp`, with fourteen native tests in `tests/cpp/test_battle_math.cpp` and fixture boundaries in `docs/BATTLE_TEST_FIXTURES.md`. These use deliberately chosen deterministic values; they are formula/state-transition probes, **not** claims that the values occurred in a recorded match.
 
 The tests cover:
 
 - `casualtyTrialCount`: five-slot sum divided by five with the native minimum N=5, and an explicit temporary Sally army contribution only when the caller has already established the native predicate.
-- `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by a caller-supplied `GetUnionParam(..., 1)`.
+- `getUpParamForState`: select the original ARMv6 or ARMv7 table explicitly, scan all 100 records, ignore empty type -1 entries, filter by the requested owner state, and sum `table[baseTypeIndex * 3 + selector]` onto the native selector-dependent initial value (100 for selector 1). The eight rows are kept separate per slice because the actual constants differ.
+- `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by a caller-supplied resolved `GetUnionParam(..., 1)`. The GetUpParam component can now be computed by `getUpParamForState`; `GetUnionParam` union/option selection and averaging are still separate.
 - `applyItemRatingModifiers`: positive Battle adds 100 to both ratings before positive Offense/Defense counters independently multiply the corresponding rating by three.
 - `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
 - `nativeRandomRollFromOutput` / `nativeRandomValue`: reproduce `(output >> 4) % n`; the engine overload consumes one output for positive n and no output for n <= 0.
@@ -360,7 +361,7 @@ The loss helper receives direct coalition membership and the separate eligible-p
 
 Important random-state boundary: the original Boost MT engine is seeded from `time(0)` in Random.mm. The fixed seed 5489 is only a reproducible test seed. The test verifies the MT output sequence for that explicit seed, but this is not the original runtime seed, not the complete cross-system draw stream, and not a full replay fixture.
 
-Not implemented by this layer: static `GetUpParam` table values, `GetUnionParam` and alliance-option resolution, Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, and the complete `DamageCalculate` or Game state machine. Eleven tests cover confirmed primitives; they do not amount to a portable combat simulator.
+Not implemented by this layer: `GetUnionParam` union membership/option-mask selection and averaging, Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, and the complete `DamageCalculate` or Game state machine. Fourteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 
