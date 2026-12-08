@@ -1,6 +1,6 @@
 # Battle resolution — native formula and capture lifecycle
 
-Status: the ordinary battle round is traced across ARMv6 and ARMv7: animation gating, attacker/defender coalition totals, integer battle coefficients, random casualty rolls, proportional loss allocation, and the standard non-Sally base-capture/reward sequence. The Sally Base branch has additional state/army reconciliation and is deliberately kept separate below; its complete edge-case semantics and deterministic fixture coverage remain open.
+Status: the ordinary battle round and the Sally settlement branches are traced across ARMv6 and ARMv7. The first isolated arithmetic kernels now have eight deterministic C++ tests; these cover the proven integer formulas and injected raw MT outputs, not the native engine seed/state or a full stateful battle.
 
 ## 1. When a battle round runs
 
@@ -275,16 +275,35 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Random parity still requires the same MT seed and draw-consumption order, including unrelated random calls.
-- No portable combat function or deterministic golden test fixtures have been implemented yet.
+- The isolated arithmetic kernels and their eight tests are documented below; they are not yet integrated into a stateful portable combat function or full scenario fixture.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
 - The exact static lookup table values used by GetUpParam have not been independently tabulated in this note.
 - Random parity requires the same MT seed and draw-consumption order, including calls made by unrelated game systems.
-- No portable combat function or deterministic golden test fixtures have been implemented yet.
+- The isolated arithmetic kernels and their eight tests are documented below; they are not yet integrated into a stateful portable combat function or full scenario fixture.
 
-## 10. ARMv6 / ARMv7 entry points
+## 10. Portable arithmetic kernels and deterministic reference tests
+
+The first portable arithmetic-only layer is `core/battle/battle_math.hpp`, with eight native tests in `tests/cpp/test_battle_math.cpp`. The tests use deliberately chosen deterministic inputs; they are formula fixtures, **not** claims that these exact values occurred in a recorded match.
+
+The tested kernels are limited to machine-code-confirmed operations:
+
+- `casualtyTrialCount(fiveSlots, temporaryArmyBonus)`: sums the five temporary soldier slots, optionally including the current ARMY_DATA troop count only when the caller has already established the Sally predicate, then returns `max(5, total / 5)`. Inputs outside the nonnegative signed-32-bit game domain are rejected.
+- `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by a caller-supplied `GetUnionParam(..., 1)`. The static `GetUpParam` lookup table is not fabricated or embedded; its values remain a separate audit task.
+- `applyItemRatingModifiers`: a positive Battle counter adds 100 to both ratings; positive Offense and Defense counters independently multiply the corresponding rating by three. The tested order is +100 before ×3.
+- `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation:
+  `floor(100 * defenderOffense / (defenderOffense + attackerDefense))` and
+  `floor(100 * attackerOffense / (attackerOffense + defenderDefense))`.
+- `nativeRandomRollFromOutput`: for a positive bound, converts an injected raw MT output using `(output >> 4) % bound`; for a nonpositive bound it returns zero. The test deliberately injects raw engine outputs.
+- `proportionalLossShare` and `anchorLossRemainder`: verify each included partner's individually truncated share, the available-soldier cap, and the anchor's unassigned remainder.
+
+The ordered-trial fixture feeds the first N supplied raw outputs to the attacker loop and the next N to the defender loop. It verifies the roll-to-hit comparison without inventing a seed or advancing a substitute PRNG. The native `Common::Random::operator()(int)` calls Boost's 32-bit MT19937 engine, but its initialization/seed lifecycle and the complete cross-system draw stream are not part of this helper.
+
+Not yet implemented by this layer: the boost engine itself and its seed/state persistence, the full union-membership and option-mask walk, the dispatch-pool/base-slot mutations, the special minimum-one anchor safeguard, ItemDrop's interleaved random draws, and a complete stateful `DamageCalculate` fixture. Those are intentionally not implied by eight arithmetic tests.
+
+## 11. ARMv6 / ARMv7 entry points
 
 | Routine | ARMv6 | ARMv7 |
 |---|---:|---:|
