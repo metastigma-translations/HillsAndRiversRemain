@@ -158,33 +158,6 @@ Not yet established by this trace:
 
 Keep those as open questions rather than filling them with generic touch-control assumptions.
 
-## 10. Process-specific child-control dispatch
-
-The four `childTouch*` methods are separate switch dispatchers over `Game +0xA844`; they are not one shared mapping. ARMv6 and ARMv7 have the same switch targets and the corresponding methods/virtual slots:
-
-| Child method | ARMv7 VA | ARMv6 VA | Generic child virtual slot |
-|---|---:|---:|---:|
-| `childTouchBegin(CGPoint,CGPoint,int)` | `0x14484` | `0x14F1C` | +`0x14` |
-| `childTouchMove(vector<pair<CGPoint,CGPoint>> const&)` | `0x142EC` | `0x14D80` | +`0x18` |
-| `childTouchEnd(CGPoint,CGPoint,int)` | `0x15540` | `0x16034` | +`0x1C` |
-| `childTouchCancel()` | `0x13AF0` | `0x14554` | +`0x20` |
-
-For begin, move, and end, the parent `Game::touch*` methods route process 9/15 through the direct map interaction path and all other process values through the corresponding `childTouch*` method. Cancel is distinct: `Game::touchCancel` returns after transient cleanup for 9/15 and invokes `childTouchCancel` only for other process values.
-
-The child switch tables have several direct special routes. They must be recorded per callback phase rather than flattened into a single process-to-widget map:
-
-- **Process 4:** the child event is forwarded to the `MapView` subobject at `Game +0x4370` for begin, move, end, and cancel.
-- **Process 5:** all four switch paths select the generic child object at `Game +0x37BC` and invoke the phase-specific virtual slot.
-- **Process 6:** begin retains the two point values at `Game +0xA628/+0xA62C`; move calls `touchMoveSelectHeadBase`; end calls `touchEndSelectHeadBase`; the child-cancel switch has no route for this case.
-- **Process 16:** begin calls `touchBeginSelectItemBase`; end calls `touchEndSelectItemBase`. The move switch has a dedicated `touchMoveSelectItemBase` branch at process 15, not 16. The parent normally routes process 15 directly, so the exact caller/reachability of that child-table branch remains separate from the direct process-15 gesture path.
-- Other process cases select generic child objects by raw Game-relative offsets, including `Game +0x0B50`, `Game +0x0F38`, `Game +0x10E0`, `Game +0x1700`, `Game +0x24DC`, `Game +0x3184`, `Game +0x3878`, and `Game +0x390C`. The selected object's vtable slot corresponds to the event phase. The class names for these raw child objects are not assigned here.
-
-The `childTouchCancel` switch has empty/null-target cases for processes 9, 10 and 15. The parent `Game::touchCancel` filters 9/15 before entering the child switch, so those two null cases are not reached through the ordinary UIKit cancellation route. The separate process-10 null case is not explained by the current call-path trace; do not invent a control object for it.
-
-These findings explain why the child callbacks are not interchangeable. The current process value is reread independently in each callback, and each event phase has its own switch. Preserve those phase-specific branches and raw object offsets until the remaining process/event lifecycle is traced.
-
-
-
 ## 9. Tap, double-tap, and long-press counters
 
 The Game does not use a fixed “eight frames” double-tap constant. It measures the current Manager update rate and derives the threshold from that measurement.
@@ -257,6 +230,69 @@ ARMv6 and ARMv7 agree on:
 
 The exact UIKit cadence, the point-pair meanings, and timing under application suspension/background transitions are not established by this code trace. Treat the counters as process-update state and the Manager value as a measured rate, not as a guaranteed device refresh rate.
 
+## 10. Process-specific child-control dispatch
+
+The four `childTouch*` methods are separate switch dispatchers over `Game +0xA844`. They share the same process selector but **not** one common process-to-control table. ARMv6 and ARMv7 have the same routes.
+
+| Child method | ARMv7 VA | ARMv6 VA | Generic child virtual slot |
+|---|---:|---:|---:|
+| `childTouchBegin(CGPoint,CGPoint,int)` | `0x14484` | `0x14F1C` | +`0x14` |
+| `childTouchMove(vector<pair<CGPoint,CGPoint>> const&)` | `0x142EC` | `0x14D80` | +`0x18` |
+| `childTouchEnd(CGPoint,CGPoint,int)` | `0x15540` | `0x16034` | +`0x1C` |
+| `childTouchCancel()` | `0x13AF0` | `0x14554` | +`0x20` |
+
+For begin, move, and end, the parent `Game::touch*` methods route process 9/15 through the direct map interaction path and all other process values through the corresponding `childTouch*` method. Cancel is distinct: `Game::touchCancel` returns after transient cleanup for 9/15 and invokes `childTouchCancel` only for other process values.
+
+### The raw child offsets now have constructor-confirmed types
+
+The `Scene::Game::Game()` constructor builds these subobjects at the exact offsets used by the child dispatchers. The constructor call addresses below are ARMv7:
+
+| Game-relative subobject | Native class | Constructor call |
+|---:|---|---:|
+| +`0x0B50` | `Scene::IntroductionText` | `0x324A0` |
+| +`0x0F38` | `Scene::ItemSelect` | `0x32530` |
+| +`0x10E0` | `Scene::ItemUsed` | `0x32554` |
+| +`0x1700` | `Scene::Menu` | `0x325D8` |
+| +`0x24DC` | `Scene::Result` | `0x325FC` |
+| +`0x3184` | `Scene::GameOver` | `0x3261C` |
+| +`0x37BC` | `Scene::BaseSelectInfo` | `0x3263C` |
+| +`0x3878` | `Scene::Ending` | `0x3267C` |
+| +`0x3B2C` | `Scene::Congraturation` | `0x3269C` |
+| +`0x4370` | `MapView` | `0x326F4` |
+
+These are constructor-confirmed subobject addresses, not labels inferred from nearby process numbers. The previous raw-offset list's `Game +0x390C` was not supported by the constructor or by the four child switch bodies and is removed. The actual congratulation object is at `Game +0x3B2C`, not +0x390C.
+
+### Per-phase process routes
+
+The tables below list only cases with a concrete child target/action. An unlisted case either returns without a child call or takes the switch's null-target/assertion path; it must not be assigned a guessed control.
+
+| Process | Begin | Move | End | Cancel |
+|---:|---|---|---|---|
+| 0 | `IntroductionText` (+`0x0B50`) | `IntroductionText` (+`0x0B50`) | `IntroductionText` (+`0x0B50`) | `IntroductionText` (+`0x0B50`) |
+| 4 | `MapView::touchBegin` (+`0x4370`) | `MapView::touchMove` (+`0x4370`) | `MapView::touchEnd` (+`0x4370`) | `MapView::touchCancel` (+`0x4370`) |
+| 5 | `BaseSelectInfo` (+`0x37BC`) | `BaseSelectInfo` (+`0x37BC`) | `BaseSelectInfo` (+`0x37BC`) | `BaseSelectInfo` (+`0x37BC`) |
+| 6 | Stores the two points in `Game +0xA628/+0xA62C` | `touchMoveSelectHeadBase` | `touchEndSelectHeadBase` | no child route |
+| 12 | `ItemSelect` (+`0x0F38`) | `ItemSelect` (+`0x0F38`) | `ItemSelect` (+`0x0F38`) | `ItemSelect` (+`0x0F38`) |
+| 13 | `ItemUsed` (+`0x10E0`) | `ItemUsed` (+`0x10E0`) | `ItemUsed` (+`0x10E0`) | `ItemUsed` (+`0x10E0`) |
+| 16 | `touchBeginSelectItemBase` | `touchMoveSelectItemBase` | `touchEndSelectItemBase` | no child route |
+| 17 | `Menu` (+`0x1700`) | `Menu` (+`0x1700`) | `Menu` (+`0x1700`) | `Menu` (+`0x1700`) |
+| 18 | `Result` (+`0x24DC`) | `Result` (+`0x24DC`) | `Result` (+`0x24DC`) | `Result` (+`0x24DC`) |
+| 19 | `GameOver` (+`0x3184`) | `GameOver` (+`0x3184`) | `GameOver` (+`0x3184`) | `GameOver` (+`0x3184`) |
+| 20 | `Ending` (+`0x3878`) | `Ending` (+`0x3878`) | `Ending` (+`0x3878`) | `Ending` (+`0x3878`) |
+| 21 | `Congraturation` (+`0x3B2C`) | `Congraturation` (+`0x3B2C`) | `Congraturation` (+`0x3B2C`) | `Congraturation` (+`0x3B2C`) |
+
+The generic-object cases invoke the event-phase virtual slot shown in the first table. The special cases are direct method calls or point stores, not generic virtual dispatch.
+
+### Consequences for processes 6, 9, 15, and 16
+
+- **Process 6 (head-base selection):** Begin records the point pair at +0xA628/+0xA62C; Move and End use dedicated head-base handlers; Cancel has no child route. This aligns with `updateBaseSelect()` and the separate deferred head-base action.
+- **Process 9 (GamePlay):** the parent handles map gestures directly. It does not enter the child dispatch path for the normal callback route.
+- **Process 15 (item-base selection):** the parent normally handles the map gesture directly; it has no special child target in these switches.
+- **Process 16 (item-base selection):** Begin/Move/End each use their dedicated `touch*SelectItemBase` handler; Cancel has no child route.
+
+The child-cancel switch has null-target cases for processes 9, 10 and 15. The parent `Game::touchCancel` filters 9/15 before entering the child switch, so those two null cases are not reached through the ordinary UIKit cancellation route. The separate process-10 null case is not explained by this call-path trace; do not invent a control object for it.
+
+The raw-object identities and phase routes are now resolved for these constructor-created children. The exact visual contents and all internal behavior of each child class remain the responsibility of those classes' own update/draw/input methods; do not infer them from the dispatch table alone.
 
 ## 11. What the two CGPoint values actually are
 
