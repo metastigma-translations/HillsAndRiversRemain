@@ -161,14 +161,14 @@ ARMv6 and ARMv7 agree on the candidate order, score branches, random-bound arith
 |---|---:|---:|
 | `ComputerRetreat(int)` | `0x22F80` | `0x23D94` |
 | `MakeBaseList(int)` | `0x123D8` | `0x12E0C` |
-| `GetFreeArmy() const` | `0xFC38` | `0x10E70` |
-| `GetArmy(int) const` | `0xFAC4` | `0x10CFC` |
+| `GetFreeArmy() const` | `0xFC38` | `0x10610` |
+| `GetArmy(int) const` | `0xFAC4` | `0x1049C` |
 | `GetBaseSolPow(int,int) const` | `0x18ED4` | `0x19B04` |
 | `IsPassable(int,int,int) const` | `0x11124` | `0x11B08` |
 | `IsUnion(int,int) const` | `0x10044` | `0x10A1C` |
 | Game-local `Random(200)` call | `0x23474` | `0x24288` |
 | `SetArmyMove(int,int,bool)` | `0x22CF4` | `0x23AF8` |
-| `updateSortedArmyData()` | `0x180C4` | `0x18DE8` |
+| `updateSortedArmyData()` | `0x181E0` | `0x18DE8` |
 
 Both slices implement the same candidate scan, probability gate, source/route predicates, direction tie order, army-row writes, and call sequence. Only the instruction addresses differ.
 
