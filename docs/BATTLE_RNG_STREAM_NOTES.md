@@ -126,7 +126,7 @@ The remaining 15 direct call sites have now been mapped at the branch/argument l
 | `BombardFunc()` / 0x1C074 | 0x1CCEC | 100 | The function exits immediately when the byte at Game +0xA804 is zero. Its map-index-39 special branch can also exit before the ordinary bombard loop. In the active ordinary path, the call is inside a loop whose count is held in the local stack slot `sp+0x7C`; one n=100 draw is made per reached iteration. |
 | `ComputerRetreat(int)` / 0x23474 | 0x24288 | 200 | Inside the base-list scan, the path first requires a free army (`GetFreeArmy() != -1`) and `GetArmy(state) <= Game+0xA7F0`; further base/path/reservation checks govern the rest of the candidate logic. A qualifying loop pass reaches one draw. It is not a fixed one-draw-per-method rule. |
 | `ComputerSendArmy(int)` / 0x23740 | 0x2455C | Dynamic signed integer derived from the selected base's owner-specific soldier slot and `(5 - Game+0xA7F0)`, divided by 3 | The method scans up to 100 bases. If no target survives candidate evaluation (target remains -1), it returns without reaching the call. Otherwise it reaches the random call once; a non-positive computed bound returns 0 without advancing MT. |
-| `ComputerInroad(int,int&)` / 0x24A48 | 0x25870 | Dynamic signed integer computed by the route-scoring/division path immediately before the call | One call whenever this particular candidate-evaluation path reaches the instruction. A non-positive bound consumes no MT output. The full route-scoring gate and loop interaction are still being reconstructed; do not treat it as one guaranteed draw per ComputerInroad invocation. |
+| `ComputerInroad(int,int&)` / 0x24A48 | 0x25870 | `q = trunc_toward_zero(m / (d + 1))`; see `docs/COMPUTER_AI_NOTES.md` for the preceding destination-power formula for `m` and `d = Game +0xA7F0` | Reached once after a winning source/direction is selected. If `q <= 0`, Random returns 0 without consuming MT; otherwise exactly one Game-local MT output is consumed. The route-score, source/direction gates, and final amount clamp are now documented in `COMPUTER_AI_NOTES.md`. |
 | `ComputerAvoidBomb(int)` / 0x24C74 | 0x25AA4 | 100 | One draw at function entry. Its direct caller is `ComputerFunc(int)`; that caller invokes `ComputerMoveHead(int)` followed by `ComputerAvoidBomb(int)` only when `Game+0xA744 == 1 + 9 * (5 - Game+0xA7F0)`. |
 | `SetComputerBase(int,bool)` / 0x2F6A8 | 0x30670 | Candidate-vector size | Scans all 100 bases and adds a base only when owner at BASE_DATA +0x04 is -1 and type at +0x00 is 0. It tests `vector.empty()` before calling Random(size), so an empty candidate set consumes no MT output; otherwise one draw selects the candidate. |
 
@@ -178,31 +178,25 @@ The AI function order within one reached `ComputerFunc(state)` remains: optional
 
 ## 9. Remaining work before an exact battle replay
 
-The six translation-unit-local streams, 30 direct call sites, caller-level bounds/early exits for all 20 Game-local sites, start/retry/resume behavior, save-state boundary, and the per-update GamePlay call order are now documented. Exact replay is still not established. The remaining bounded analysis is:
+The Game-local RNG object ownership, all 20 direct call-site bounds/gates, GameStart/retry/resume behavior, and the internal `updateGamePlay()` order are documented above. The scoped `ComputerInroad(state,int&)` route-score and send path is now reconstructed in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md), including the exact dynamic RNG bound and a confirmed duplicate dispatch-pool debit in both ARM slices. This does **not** make exact battle replay available.
 
-1. Recover the exact source/value of Game +0xA82C (SetFreeItem's maximum item-selection passes) and finish the route-scoring gates / precise dynamic bounds for `ComputerInroad`.
-2. Trace the surrounding process/update dispatch and the conditions that lead into each `updateGamePlay` pass, so the already-known internal order can be placed on a complete ordinary battle timeline.
-3. Confirm whether any other persistence mechanism outside the inspected Story save and suspend snapshot captures or reconstructs RNG state.
-4. Only then add a serialized MT-state or native-observed output fixture. Seed 5489 remains a reproducible unit-test seed, not a reconstruction of the original `time(0)` seed.
+### Game +0xA82C remains unresolved
 
-Do not merge the translation-unit streams, assume that separate calls to `time(0)` produce different values, or replace the native modulo path.
+`SetFreeItem(int)` (ARMv7 entry VA `0x127B8`) reads Game +0xA82C at `0x128F8–0x12900` and uses it as the maximum number of residual-weight item-selection passes. The only direct immediate-offset reference found in the retained ARMv7 disassembly is this read. The examined Game constructor paths do not directly write this field:
 
-The six translation-unit-local streams, 30 direct call sites, and caller-level bounds/early exits for all 20 Game-local sites are now documented. This is still not an exact replay. The remaining bounded analysis is:
+- The ARMv7 constructor's main body is `0x32400`; its delegating constructor is `0x33BC4`. ARMv6 equivalents are `0x334D0` and `0x34CB0`.
+- The constructor zero-fills `Game +0xA854..+0xA87B` and writes -1 to `Game +0xA830..+0xA843`; neither range includes +0xA82C.
+- `initState()` touches +0xA828, not +0xA82C. The inspected `LoadMapData()` copy is also for +0xA828, not +0xA82C.
+- The Game allocation requests `0xAC44` bytes (ARMv7 operator-new path `0xDF2EC–0xDF308)); this establishes object extent, not initialization of the field.
 
-1. Trace the higher-level update/turn call graph to order `ComputerFunc`, `BombardFunc`, `ItemDrop`, `SetComputerBase`, and `DamageCalculate` on a real ordinary battle path.
-2. Verify whether Game-local MT state is reset, copied, persisted, or left untouched by fresh start, save/load, suspend/resume, retry, and battle restart.
-3. Recover the exact source/value of Game +0xA82C and finish the route-scoring gates for `ComputerInroad`.
-4. Only then add a serialized MT-state or native-observed output fixture. Seed 5489 remains a reproducible unit-test seed, not a reconstruction of the original `time(0)` seed.
+No direct writer has been proven in these inspected paths. That does not rule out an indirect/bulk write or an omitted path. Do not call +0xA82C a constant, an uninitialized value, or a particular item count until its provenance is established. ARMv6 cross-check and a complete writer census remain part of the task.
 
-Do not merge the translation-unit streams, assume that separate calls to `time(0)` produce different values, or replace the native modulo path.
+### Remaining bounded analysis
 
-The stream ownership and static seeding paths are now known, but exact replay is not yet established. The next bounded analysis is to trace the guards, argument `n`, and dynamic execution conditions for the 20 Game-local call sites, then determine which can run between the Game initializer and a given `DamageCalculate` pair of N-trial loops.
+1. Recover the provenance of Game +0xA82C: all direct references, constructor/initialization dataflow, and any bulk/indirect writes.
+2. Trace the outer process/update dispatch and user-action dispatch that determine when `updateGamePlay()` is called; the internal order in section 8 is not a full wall-clock or turn chronology.
+3. Reconstruct the remaining AI logic outside ComputerInroad: full candidate scoring in `ComputerSendArmy`, `ComputerRetreat`, and `ComputerAvoidBomb`, plus the meaning of the accumulator passed from ComputerInroad into `ComputerUseItem(state,int)`.
+4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
+5. Capture full-state battle fixtures and finish the open turn-state and Sally invalidation audits.
 
-In particular:
-
-1. Recover every bound and branch condition at the 20 sites, including the seven calls within `ComputerUseItem(int,int)`.
-2. Establish the ordering of AI/item/bombard operations relative to `BattleFunc` and `DamageCalculate`.
-3. Check whether save/load, retry, or game restart paths reseed, copy, or preserve the Game-local engine state.
-4. Only then add a serialized MT-state or native-observed output fixture. Seed 5489 remains a reproducible unit-test seed, not a reconstruction of the original `time(0)` seed.
-
-Do not merge the translation-unit streams, assume that separate calls to `time(0)` produce different values, or replace the native modulo path.
+Do not merge the translation-unit streams, assume that separate `time(0)` calls produce different values, or replace the native `(output >> 4) % n` mapping.
