@@ -50,7 +50,40 @@ The `ARMY_DATA::ARMY_DATA()` constructor sets the fourteen words to:
 
 `GetArmy(state)` counts records whose +0x00 equals the requested state and whose +0x1C movement progress is nonnegative. It does not merely count all records with a matching owner.
 
-Important: `ArmyInit(index)` is a partial reset, not the full constructor. It sets +0x00=-1, +0x04=-1, and +0x08=0 (and clears the Game current-event-army index if it refers to this slot). It does not clear all remaining words +0x0C..+0x34. A newly allocated slot must therefore have the relevant route fields populated by the creation/send path; stale trailing values after ArmyInit are not evidence of an active army.
+Important: `ArmyInit(index)` is a partial reset, not the full constructor. It sets +0x00=-1, +0x04=-1, and +0x08=0. It also compares the separate Game scalar +0xA800 with this index and sets +0xA800 to -1 if they match; this is not Game +0xABB8. It does **not** clear +0xABB8 or all remaining ARMY_DATA words +0x0C..+0x34. A newly allocated slot must therefore have the relevant route fields populated by the creation/send path; stale trailing values after ArmyInit are not evidence of an active army.
+
+## Game +0xABB8 — transient Sally-army index
+
+`Game +0xABB8` is a raw index into the 30-record ARMY_DATA array during the manual selected-base/Sally flow. Do not treat it as a permanent “currently alive army” pointer.
+
+### Initialization and manual activation
+
+- `Game::Game()` initializes both `+0xABB8` and the adjacent Teleporter handoff index `+0xABBC` to -1. ARMv7 constructor stores are at 0x338DC–0x33904; the ARMv6 constructor performs the equivalent initialization.
+- `singleTapEnd(CGPoint const&)` calls `GetFreeArmy()`, stores its result in `+0xABB8`, then tests it against -1. When it is -1, this path exits before initializing an army row or enabling Sally mode.
+- For a valid result 0..29, the selected row is initialized for the manual send (owner +0x00 = active state, source snapshot +0x04 = -1, troop amount +0x08 = 0), and the send setup continues. Only after that setup does the function set byte `Game +0xA698 = 1` and save the selected base index to `Game +0xA620`. ARMv7 stores +0xABB8 at 0x302D8 and tests it at 0x302D0–0x302DC; the row setup is at 0x30308–0x30354; the Sally flag and selected base are written at 0x30420 and 0x30430. ARMv6 has the corresponding sequence in `singleTapEnd` at 0x31298–0x31430, including the flag set at 0x313E8 and selected-base write at 0x313F4.
+
+### The Sally predicate is a transient mode check
+
+`IsSallyBase(baseIndex)` is not a permanent base-type test. It returns true only when all of the following hold:
+1. byte `Game +0xA698` is nonzero;
+2. `BASE_DATA[baseIndex] +0x04` (owner state) is not -1;
+3. the first STATE_DATA word (`teamIndex`) for the active state at `Game +0xA7E8` equals the `teamIndex` for that base's owner;
+4. `Game +0xA620` equals the supplied `baseIndex`.
+
+Entry points: ARMv7 0x11534; ARMv6 0x11F1C. Thus a different base, a neutral base, an enemy-team base, or a call after the Sally byte is cleared does not satisfy this predicate.
+
+An ARMv7 direct-reference census of byte `+0xA698` found one nonzero store: the successful manual-send setup in `singleTapEnd`. The other direct stores found in the retained code clear the byte; the ARMv6 manual-send path has the same nonzero activation. In particular, the -1 allocation branch does not set the flag. This is the normal-flow reason that code inside an `IsSallyBase()`-guarded block can use +0xABB8 without repeating the -1 test.
+
+### Deactivation, transfer, and stale inactive values
+
+- `troop(direction)` commits the manual army through `SetArmyMove(+0xABB8,...)` and clears `+0xA698`; the raw +0xABB8 index is not necessarily cleared at that point. With the mode byte zero, a leftover value is stale/inactive and is not sufficient to make `IsSallyBase()` true.
+- When the Teleporter target selection succeeds, `singleTapEndSelectItemBase()` copies `+0xABB8` to `+0xABBC`, writes -1 to `+0xABB8`, and clears `+0xA698`. `teleportArmyArrival()` later consumes +0xABBC, calls `ArmyInit(+0xABBC)`, and resets +0xABBC to -1.
+- Other Sally/army cleanup paths (including cancel, Bomb, Bombard, Betray, ownership changes, battle settlement, and the script soldier setter) call `ArmyInit(+0xABB8)` and clear the Sally byte on their observed zero/cleanup paths.
+- `ArmyInit()` itself does not clear +0xABB8. It only clears the separate +0xA800 scalar when that scalar equals the freed row. Therefore +0xABB8 may retain an old in-range number after the corresponding ARMY_DATA row has been reset; callers must use the Sally-mode gate or the surrounding state, not the integer alone.
+
+### Suspend boundary
+
+In `suspendSave()`, when +0xA698 is nonzero, the code uses +0xABB8 to normalize the **temporary saved copy** of the selected ARMY_DATA row (saved +0x00 and +0x04 become -1), and it adjusts the selected base's saved soldier/dispatch/pending fields. The scalar +0xABB8 itself is not written into the observed suspend payload. No direct +0xABB8 scalar restore was found in `suspendLoad()`. This does not establish that an in-progress Sally/manual army can resume as the same active mode after a suspend; only the copied array normalization is proven.
 
 ## Creating and sending an army
 
