@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-08
 
+**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
+
 ## Overall status
 
 **Stage 0 — source inventory and binary reconnaissance: complete for the supplied archive.**
