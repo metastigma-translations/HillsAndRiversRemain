@@ -90,7 +90,27 @@ The direct calls owned by `MapData`, `Script`, `TeamConfig`, and `StoryStageData
 
 Therefore the old shorthand “all game systems share one global MT stream” is incorrect. The supported model is multiple translation-unit-local streams, with a Game-owned stream shared by battle and other Game routines.
 
-## 6. Remaining work before an exact battle replay
+## 6. First caller paths with guards and bounds confirmed
+
+The first five direct Game-local call sites (counting the three separate `ItemDrop` instructions) now have concrete consumption rules:
+
+| Caller / ARMv7 site | Bound `n` | Draw condition and count |
+|---|---:|---|
+| `DamageCalculate(int)`, 0x2E43C | 100 | The same call site is inside the inner trial loop. The enclosing side loop runs side 0 and then side 1, each for the computed `N` trials: `2 * N` MT outputs per ordinary successful `DamageCalculate` invocation. |
+| `ItemDrop(int)`, 0x1571C | 255 | No draw if BASE_DATA +0x2C bit 0 is already set. Otherwise this first threshold roll is always made. |
+| `ItemDrop(int)`, 0x1573C | 255 | Reached only if the first threshold does not select an item. |
+| `ItemDrop(int)`, 0x1575C | 255 | Reached only if neither of the first two threshold rolls selects an item. If the third threshold also fails, the function exits without setting the item-drop flag. |
+| `GetBombardTarget(int)`, 0x10A10 | current target-list count (`Game +0xA894`) | If the list count is <= 0, return -1 without a draw. Otherwise draw one index from the non-empty target list. |
+
+For `ItemDrop`, the three threshold comparisons are strictly `threshold > randomValue`: a successful first or second comparison short-circuits the later rolls. The flag at BASE_DATA +0x2C bit 0 is tested before all three calls and is set only after an item slot has been selected.
+
+For `DamageCalculate`, the side selector starts at 0 and the outer loop increments it until it reaches 2. Within each side pass, the loop counter advances once per `n=100` call. Thus the battle trial count and side order—not a hidden second random call site—explain the `2N` engine advances.
+
+The ARMv6 call-site addresses are respectively 0x2F3E8, 0x16214/0x16234/0x16254, and 0x113EC. The same n values, early exits and branch structure are present in ARMv6. Only the addresses differ.
+
+The remaining 15 direct Game-local call sites still need the same guard/bound/path analysis. A call-site address alone does not establish that it runs in a particular turn.
+
+## 7. Remaining work before an exact battle replay
 
 The stream ownership and static seeding paths are now known, but exact replay is not yet established. The next bounded analysis is to trace the guards, argument `n`, and dynamic execution conditions for the 20 Game-local call sites, then determine which can run between the Game initializer and a given `DamageCalculate` pair of N-trial loops.
 
