@@ -1,6 +1,6 @@
 # Battle arithmetic — deterministic reference fixtures
 
-Status: 9 standalone C++17 golden tests cover the native-confirmed arithmetic primitives. This is a reference model and test harness, not a wired game simulation or a claim that the full DamageCalculate function has been ported.
+Status: 11 standalone C++17 golden tests cover the native-confirmed arithmetic primitives. This is a reference layer and test harness, not a wired game simulation or a claim that the full DamageCalculate function has been ported.
 
 ## Native evidence represented
 
@@ -16,15 +16,17 @@ The primary reference is `docs/BATTLE_RESOLUTION_NOTES.md`. The two executable s
 
 ## What the helper models
 
-`core/simulation/battle_rules.hpp` contains small pure functions:
+`core/battle/battle_math.hpp` contains small native-reference functions:
 
-1. `tryCalculateTrialCount`: sum five temporary soldier slots and calculate `max(5, floor(sum/5))`. The caller decides whether the Sally army amount is admitted to that temporary sum.
-2. `tryCalculateParticipantCap`: `min(N, coalitionSoldiers)`.
-3. `tryBuildCombatRating`: `participantCap * unionParam`; positive Battle adds 100 to both ratings; positive Offense multiplies offense by 3; positive Defense multiplies defense by 3. The GetUnionParam table result is an explicit input, not fabricated here.
-4. `tryCalculateLossChancePercent`: integer floor of `100 * opponentOffense / (opponentOffense + ownDefense)`.
-5. `nativeRandomFromOutput` / `nativeRandomValue`: reproduce the native `(mt19937_output >> 4) % n` mapping and the no-draw result of zero for `n <= 0`.
-6. `tryRollBattleTrials`: consume N draws for side slot 0, then N draws for side slot 1. Draws are consumed even when a side's chance is 0%.
-7. `tryApplyCoalitionLosses`: apply explicitly supplied coalition membership and loss-eligible partner masks. Membership comes from direct IsUnion relationships; the eligible mask is supplied separately because the native routine also checks its alliance-option bits. It does not attempt to reconstruct Game's union or option state.
+1. `casualtyTrialCount(fiveSlots, temporaryArmyBonus)`: sums the five temporary soldier slots, optionally with the gated Sally army contribution, then calculates `max(5, floor(sum/5))`.
+2. `participantCap` and `initialSideRating`: calculate `min(N, coalitionSoldiers)` and multiply by the already-resolved `GetUnionParam(..., 1)` value.
+3. `applyItemRatingModifiers`: positive Battle adds 100 to both ratings before positive Offense and Defense independently multiply their corresponding rating by three.
+4. `casualtyChancePercent`, `attackerCasualtyChancePercent`, and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
+5. `nativeRandomRollFromOutput` and `nativeRandomValue`: reproduce `(mt19937_output >> 4) % n`; the engine overload consumes one output for positive n and no output for n <= 0.
+6. `tryRollBattleTrials`: consume N engine outputs for side slot 0, then N for side slot 1, including at 0% chance.
+7. `tryApplyCoalitionLosses`: update the anchor and eligible direct coalition partner soldier slots and matching dispatch pools; apply the anchor remainder and native minimum-one fallback.
+
+The allocation helper takes direct coalition membership and the separate eligible-partner mask as inputs. The latter is separate because the native routine also checks alliance-option bits. It does not reconstruct Game's union or option state.
 
 The helper rejects invalid or overflowing test inputs rather than relying on C++ signed-overflow behavior. Golden fixtures stay within the native 32-bit arithmetic range observed for game values. This is a deliberate safety boundary, not a claim about undocumented extreme-value behavior.
 
@@ -36,19 +38,10 @@ All fixture values below are synthetic arithmetic probes. They are not claimed t
 
 Temporary soldier slots `[10, 20, 30, 40, 50]` sum to 150, so N is 30. A zero sum still gives the native minimum N=5.
 
-An attacker probe uses cap 31, unionParam 120 and positive Battle/Offense counters:
-- base rating: 31 × 120 = 3720;
-- Battle: 3720 + 100 = 3820 for offense and defense;
-- Offense: 3820 × 3 = 11460 offense; defense remains 3820.
+The test suite checks participant caps and item modifiers with synthetic inputs. It also checks the chance ratios with attacker ratings `[offense=80, defense=60]` and defender ratings `[offense=45, defense=70]`:
 
-A defender probe uses cap 21, unionParam 110 and positive Battle/Defense counters:
-- base rating: 21 × 110 = 2310;
-- Battle: 2310 + 100 = 2410;
-- Defense: 2410 × 3 = 7230 defense; offense remains 2410.
-
-The corresponding integer chance probes yield:
-- attacker loss chance: floor(100 × 2410 / (2410 + 3820)) = 38;
-- defender loss chance: floor(100 × 11460 / (11460 + 7230)) = 61.
+- attacker loss chance: `floor(100 × 45 / (45 + 60)) = 42`;
+- defender loss chance: `floor(100 × 80 / (80 + 70)) = 53`.
 
 ### MT19937 call order
 
@@ -56,23 +49,20 @@ The harness seeds `std::mt19937` with 5489 solely to make the fixture repeatable
 
 `25, 31, 70, 11, 62, 61, 64, 74, 43, 62`
 
-With N=5, side0 chance 40% and side1 chance 60%, the fixture gives 3 and 1 casualties respectively. The next mapped value is 2, which proves that exactly ten engine outputs were consumed.
+With N=5, side0 chance 40% and side1 chance 60%, the fixture gives 3 and 1 casualties respectively. The next mapped value is 2, proving that exactly ten engine outputs were consumed. A separate 0% test confirms that all five outputs are still consumed; the next mapped value is 61.
 
 Important runtime distinction: the original `Random.mm` static initialization seeds its Boost MT engine from `time(0)`. The fixed 5489 seed is a reproducible test seed, not the original game's fixed seed. Full run parity still requires capturing/reproducing the runtime seed and every earlier random draw, including draws from unrelated game systems.
 
 ### Loss allocation
 
 For side total 100, anchor soldiers 50 and partner slots 30 and 20, with 31 casualties:
-- partner shares: floor(30×31/100)=9 and floor(20×31/100)=6;
-- anchor remainder: 31−9−6=16;
+
+- partner shares: `floor(30×31/100)=9` and `floor(20×31/100)=6`;
+- anchor remainder: `31−9−6=16`;
 - soldier slots become `[34, 21, 14, 5, 0]`;
 - dispatch slots become `[64, 36, 19, 9]`.
 
-The minimum-one fixture starts with anchor 1 and partner 99, side total 100 and 50 casualties:
-- partner share is 49;
-- anchor remainder is 1, leaving its slot at zero;
-- partner still has 50, so the native safeguard restores anchor soldier count to 1;
-- anchor dispatch pool is overwritten with pending-send 6 + 1 = 7.
+The minimum-one fixture starts with anchor 1 and partner 99, side total 100 and 50 casualties. The partner loses 49, the anchor remainder removes its last soldier, and the still-surviving coalition triggers the native safeguard: anchor soldier count becomes 1 and its dispatch pool is overwritten with pending-send 6 + 1 = 7.
 
 The neutral fixture uses only slot 4 and verifies that faction dispatch pools are untouched.
 
@@ -81,7 +71,7 @@ The neutral fixture uses only slot 4 and verifies that faction dispatch pools ar
 - Exact `GetUpParam` static table contents are not yet extracted into the helper.
 - The helper does not resolve `GetUnionParam`, alliance membership or option masks; those remain inputs from the recovered native state.
 - The harness does not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete Game object.
-- The fixed test seed does not equal the original time-based runtime seed.
+- The fixed test seed does not equal the original time-based runtime seed or cross-system random stream.
 - These tests validate proven primitives; they are not yet end-to-end golden battles from a captured original-game state.
 
 Next bounded task: extract and document the static `GetUpParam` table, then add a fixture that derives the real side coefficients from base-type counts rather than passing synthetic unionParam values.
