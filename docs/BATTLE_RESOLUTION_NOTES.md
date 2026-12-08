@@ -220,6 +220,7 @@ The coalition total and the set that actually receives proportional losses are r
 The four unrolled entered-mask / `IsUnion` pairs are visible at ARMv7 0x2E57C–0x2E5A0 (candidate 0), 0x2E64C–0x2E668 (candidate 1), 0x2E714–0x2E730 (candidate 2), and 0x2E7DC–0x2E7F8 (candidate 3). The corresponding ARMv6 pairs are 0x2F534–0x2F54C, 0x2F5FC–0x2F614, 0x2F6C0–0x2F6DC, and 0x2F788–0x2F7A4. Both slices use the same bit order and predicates.
 
 A nearby check at ARMv7 0x2E460–0x2E48C / ARMv6 0x2F40C–0x2F438 compares the active state with the opposite-side anchor and conditionally calculates a separate temporary value. A failed comparison branches to the anchor path but still reaches the four partner-selection blocks for a faction anchor. It is not a gate on `eligiblePartnerLosses`; the exact high-level meaning of that separate temporary value remains open.
+
 The casualty count for a side is allocated across the faction slots that form that side's coalition at this base. For an included union partner, the native proportional share is calculated with integer arithmetic:
 
 ```text
