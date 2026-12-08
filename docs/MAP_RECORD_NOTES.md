@@ -568,6 +568,40 @@ The apparent +0x20 reads in nearby battle routines are not reads from BASE_DATA:
 
 No gameplay read from a confirmed BASE_DATA pointer +0x20 has been identified in this audit. Preserve it as a raw 32-bit field in the portable data model and in saves. Do not assign it a name or infer a battle/ownership meaning merely from its proximity to +0x1C.
 
+#### Ordinary StorySlot persistence boundary
+
+The normal StorySlot path does not serialize the BASE_DATA array, so it does not persist BASE_DATA +0x20. This is separate from the full suspend snapshot above.
+
+`Scene::Game::createSaveData()` and `loadSaveData()` use a 72-byte staging StorySlot at `SaveData::Story +0x360`. The two routines transfer the following projected values:
+
+| StorySlot payload offset | Source on create / destination on load |
+|---:|---|
+| +0x04 | `Game +0xA7E0` map identifier, incremented by one on create |
+| +0x08..+0x18 | Five inventory integers from the active `STATE_DATA +0x28..+0x38` |
+| +0x1C | Scalar `Game +0x38` |
+| +0x20..+0x47 | Ten integers from the separate `Game +0xA854` array |
+
+The remaining first word is initialized by the StorySlot constructor. Critically, these methods do not obtain a BASE_DATA pointer (the runtime array begins at `Game +0x5700`) and do not copy any BASE_DATA record. The load method reverses the same projection. It also does not copy the Field HQ target at `STATE_DATA +0x10` or its duration at `STATE_DATA +0x5C[8]`.
+
+The persistent Story manager maintains twelve 72-byte StorySlot entries. `SaveData::Story::saveSlot()/loadSlot()` serialize and restore those entries through a 76-byte NSData wrapper, and `Story::save()/load()` iterate slot indices 0..11. This serialization is of the StorySlot records, not the 100-record BASE_DATA array.
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::Game::createSaveData()` | 0x154B8 | 0x14A0C |
+| `Scene::Game::loadSaveData()` | 0x15578 | 0x14AC4 |
+| `SaveData::Story::loadSlot(int)` | 0xC5830 | 0xC3D08 |
+| `SaveData::Story::load()` | 0xC5994 | 0xC3E6C |
+| `SaveData::Story::saveSlot(int) const` | 0xC5A30 | 0xC3F08 |
+| `SaveData::Story::save() const` | 0xC5BA0 | 0xC4078 |
+
+The earlier interpretation of `createSaveData()` 0x14A70..0x14A80 and `loadSaveData()` 0x14B10..0x14B20 as copies of `STATE_DATA +0x10` was incorrect. At those instructions, the register used as the load base already points to `STATE_DATA +0x28`; the load at displacement +0x10 is therefore the fifth inventory integer at `STATE_DATA +0x38`. Its StorySlot destination is payload +0x18, not a Field HQ target field. The same pointer arithmetic and stores are present in ARMv6. This corrects the former Field HQ save claim below.
+
+Therefore, the proven persistence split for BASE_DATA +0x20 is:
+- ordinary StorySlot: not included;
+- suspend snapshot: included as part of the complete 100 × 0xB4 BASE_DATA copy.
+
+
+
 ### BASE_DATA +0x24 / +0x28 — bombard turn gate and selected target
 
 These two words participate in the native bombard path for occupied BASE_DATA records whose `base_type_index` at +0x00 equals 4. Their roles differ: +0x24 is a transient gate/counter used while processing a turn-end bombard; +0x28 stores the selected target BASE_DATA index consumed by the bombard update.
@@ -907,7 +941,7 @@ The result is a temporary Field HQ target alongside the faction's primary headqu
 - Scene::Game::SetNewHead() at 0x1477C avoids confusing this extra target with the head-base candidate list. If the sole remaining head candidate is the same index as STATE_DATA +0x10, it promotes that index into +0x04, clears +0x10, and clears timer element +0x5C[8] (0x148D4..0x14940).
 - longTap() and ComputerMoveHead() also compare against +0x10 when choosing a new head, keeping the temporary reinforcement destination distinct from the main head while the effect remains active.
 - initState(int) resets +0x10 to -1 at 0x1B77C.
-- Story save creation/loading copies this field explicitly between STATE_DATA +0x10 and the StorySlot word at +0x10 (createSaveData() 0x14A70..0x14A80; loadSaveData() 0x14B10..0x14B20). This confirms it is retained across the ordinary story save path.
+- **Correction — ordinary StorySlot persistence:** `createSaveData()/loadSaveData()` do not copy STATE_DATA +0x10 or its +0x5C[8] Field HQ duration. The previous identification of instructions 0x14A70..0x14A80 / 0x14B10..0x14B20 as +0x10 was wrong: the register is based at STATE_DATA +0x28, so displacement +0x10 is the fifth inventory word at +0x38. The StorySlot path copies the five inventory words, Game +0x38, and the separate Game +0xA854 ten-int array. The complete suspendSave/load path does preserve the full STATE_DATA records, including +0x10 and +0x5C[8].
 
 ### Naming contract
 
@@ -1001,7 +1035,7 @@ ARMv7 call sites are `0xE7824`, `0xE78AC`, and `0xE79F0`; corresponding ARMv6 ca
 
 ### Save-path boundary
 
-The ordinary `Scene::Game::createSaveData()/loadSaveData()` StorySlot copy transfers the five inventory words at STATE_DATA +0x28..+0x3B and the separately handled +0x10 Field HQ target. It does **not** copy STATE_DATA +0x3C..+0x63 or +0x84..+0xAB. It also copies a separate Game-owned ten-integer array at `Game + 0xA854`; that is not this per-faction STATE_DATA array.
+The ordinary `Scene::Game::createSaveData()/loadSaveData()` StorySlot staging copy transfers the five inventory words at STATE_DATA +0x28..+0x38, the separate Game +0x38 scalar, and a Game-owned ten-integer array at `Game + 0xA854`. It does **not** copy STATE_DATA +0x10 (Field HQ target), +0x5C[8] (Field HQ duration), +0x3C..+0x63, +0x84..+0xAB, or any BASE_DATA record. The ten-integer Game array is not the per-faction STATE_DATA array.
 
 The distinct `Scene::Game::suspendSave(bool)/suspendLoad()` path does preserve the per-faction counters. It iterates all four STATE_DATA records and serializes/restores each ten-integer array at +0x84:
 
@@ -1054,7 +1088,7 @@ Scene::Game::updateBombItem() starts at ARMv7 0x15F28 and is called from Scene::
 
 ### Save-path boundary
 
-The ordinary StorySlot copy in Scene::Game::createSaveData()/loadSaveData() transfers the five inventory words beginning at STATE_DATA +0x28 and the separately handled +0x10 Field HQ target. It does not copy STATE_DATA +0x08, +0x0C, or the +0x3C..+0x63 effect-counter array. The code also copies a separate Game-owned ten-integer array at Game +0xA854; do not confuse it with any STATE_DATA array. The distinct suspendSave()/suspendLoad() path serializes all four complete 0xAC-byte STATE_DATA records, including +0x08, +0x0C, and +0x3C. This distinction is specific to the two observed persistence paths.
+The ordinary StorySlot staging copy in Scene::Game::createSaveData()/loadSaveData() transfers the five inventory words at STATE_DATA +0x28..+0x38, a separate Game +0x38 scalar, and the Game-owned ten-integer array at Game +0xA854. It does not copy STATE_DATA +0x08/+0x0C, +0x10 (Field HQ target), +0x3C..+0x63, or +0x84..+0xAB. It also does not copy the BASE_DATA array or BASE_DATA +0x20. Do not confuse Game +0xA854 with any per-faction STATE_DATA array.
 
 The current semantic names for future runtime code are bombTargetBaseIndex (+0x08) and bombVariantIndex (+0x0C). The [rate] UI mapping and integer mutation are now traced below; preserve the caveat that the runtime applies a shared integer reduction across ordered soldier slots rather than multiplying each slot independently.
 
