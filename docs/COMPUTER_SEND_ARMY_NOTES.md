@@ -120,9 +120,108 @@ ARMv6 and ARMv7 agree on:
 - the signed division-by-five bound, random-before-reservation ordering, and final army-slot/state updates;
 - the single dispatch-pool debit through SetArmyMove.
 
-## 7. Remaining questions
+## 8. Remaining questions
 
 1. The full purpose of the `Game +0xA890` field reuse in the AI comparator is unknown. Its scene/fade usage and its ComputerSendArmy comparator are both confirmed; do not infer an intended strategic meaning.
 2. The ranking/weight formula inside `GetImportantBase` is a separate calculation. ComputerSendArmy's call and returned base index are confirmed, but this note does not claim that its internal ranking formula has been fully semantically named.
 3. The semantic label for `Game +0xA7F0` is still not established. This method uses it as a strict in-flight army count limit and in the random-bound multiplier; other AI routines also use it.
 4. Full candidate scoring for `ComputerRetreat` and `ComputerAvoidBomb`, plus the accumulated integer passed from `ComputerInroad` to `ComputerUseItem`, remain separate tasks.
+
+
+## 7. GetImportantBase: delegated base-ranking formula
+
+The call at ARMv7 `0x235CC` / ARMv6 `0x243E8` is now decoded. `GetImportantBase(state)` ranks the entries already collected at Game +0xA898 and returns the original BASE_DATA index of the highest positive score.
+
+| Helper / table | ARMv7 | ARMv6 | Recovered role |
+|---|---:|---:|---|
+| `GetImportantBase(int)` | `0x19158` | `0x19D8C` | Scores each candidate and chooses the maximum |
+| `GetBaseNum(int) const` | `0x1363C` | `0x14094` | Returns the sum of the eight owned-base-type counts in STATE_DATA +0x64 |
+| General-data row | `0xFDAF0` | `0xFFAF0` | Acting general ID selects a 0x14-byte row; field +0x0C supplies parameter `g` |
+| Base-type weight table | `0xFDCB8` | `0xFFCB8` | Eight-byte rows indexed by candidate BASE_DATA +0x00; two integer weights are consumed |
+
+The code uses signed integer arithmetic throughout. For the acting state's general-data field `g = generalDat[STATE_DATA[state].generalId].field(+0x0C)`, it precomputes:
+
+```
+g20 = trunc_toward_zero(g / 20)
+g10 = trunc_toward_zero(g / 10)
+g5  = trunc_toward_zero(g / 5)
+halfOffset = trunc_toward_zero((g - 50) / 2)
+```
+
+For each candidate BASE_DATA index, in the order stored at Game +0xA898, it initializes the parallel score slot at Game +0xAA28 to zero and computes `sourcePower = GetBaseSolPow(candidate,state)`. It then checks all four numeric neighbor directions 0, 1, 2, 3 with `IsPassable(candidate,state,direction)`.
+
+### 7.1 Neighbor contribution
+
+For every passable direction, let `neighbor` be the linked BASE_DATA record and `owner = neighbor.BASE_DATA +0x04`.
+
+- **Neutral neighbor (`owner == -1`):** calculate `neutralPower = GetBaseSolPow(neighbor,-1)`, then add:
+
+  ```
+  max(0, 10 + g20 - neutralPower)
+  ```
+
+- **Non-neutral neighbor on a different team:** first compare `STATE_DATA[owner].teamIndex` with `STATE_DATA[state].teamIndex`. Equal team indices contribute nothing. Otherwise calculate `ownerPower = GetBaseSolPow(neighbor,owner)` and add:
+
+  ```
+  max(halfOffset, 2 + g10 * (ownerPower - sourcePower))
+  ```
+
+  The multiplication and addition occur as signed 32-bit integer operations; `g10` and `halfOffset` are already truncated as shown above.
+
+- **Non-neutral neighbor on the same team:** no contribution is added for that direction.
+
+A candidate has a local “found a scoreable neighbor” flag. If no direction reaches either the neutral or different-team contribution branch (all directions are blocked or only same-team neighbors qualify), the routine applies this penalty once after the four-direction scan:
+
+```
+score[candidate] -= 20 + g5
+```
+
+This is not a penalty per blocked direction. It is the fallback when no scoreable neighbor was found at all.
+
+### 7.2 Candidate-owner adjustments
+
+After the neighbor scan:
+
+- If the candidate base owner equals the acting state, the routine reads two integers from the compiled-in eight-byte row indexed by the candidate's base-type index, then adds:
+
+  ```
+  baseTypeWeight0[type] + baseTypeWeight1[type] * GetBaseNum(state)
+  ```
+
+  `GetBaseNum(state)` is not a raw soldier count. It sums all eight base-type count elements in `STATE_DATA[state] +0x64`. The two compiled-in row values are recorded as raw weights; their intended game-design names are not proven.
+
+- Independently, if `IsUnion(candidateOwner,state)` succeeds, it adds:
+
+  ```
+  Game +0xA7F0 - 10
+  ```
+
+  This is the literal field expression used by the routine. Do not label +0xA7F0 as an aggression value or convert the adjustment into a percentage.
+
+The own-base weight and union-owner adjustment are separate branches; an ordinary enemy or neutral candidate does not receive either adjustment unless the explicit ownership/IsUnion condition passes.
+
+### 7.3 Choosing the important base
+
+After all candidate scores are computed, the routine scans the score slots in candidate-list order:
+
+- initial best score is 0;
+- initial best list position is -1;
+- a candidate replaces the current best only when its score is **strictly greater** than the best score;
+- equal scores keep the earlier candidate;
+- if every score is zero or negative, the function returns -1;
+- otherwise it returns the BASE_DATA index stored at Game +0xA898 for the winning list position.
+
+Thus the candidate priority is a signed sum of adjacent-neighbor contributions, an optional own-base type/count weight, an optional union-owner adjustment, and at most one no-qualifying-neighbor penalty. It is not a path-distance score. Path connectivity was already used while ComputerSendArmy built the candidate list and is separately used later to derive the dispatch direction toward the chosen important base.
+
+### 7.4 ARMv6/ARMv7 agreement
+
+Both slices use the same:
+- acting-general lookup and signed division/truncation for `g20`, `g10`, `g5`, and `halfOffset`;
+- four-direction passability scan and neutral/different-team/same-team branches;
+- `GetBaseSolPow` arguments and the neighbor contribution formulas above;
+- one-time penalty when no scoreable neighbor is found;
+- candidate-owner base-type/count addition and IsUnion adjustment;
+- strictly-greater-than maximum selection, candidate-list tie order, and -1 when no positive score exists.
+
+The code addresses and compiled-in table base addresses differ by the expected ARM slice layout; the logic is the same.
+
