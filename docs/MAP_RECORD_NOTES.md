@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, neutral count, soldier-count slot, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array and its combat/suspend-save paths, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
 ## Binary read path
 
@@ -273,9 +273,64 @@ Relevant native consumers:
 
 During loading, if owner_state_index is 0..3, the loader selects STATE_DATA[owner_state_index], indexes its eight-element counter array by base_type_index, and increments that counter. If owner_state_index is -1, this counting link is skipped; the record may still be a valid neutral base because base_type_index can be nonnegative.
 
-GetBaseSoldier selects slot owner_state_index when it is 0..3. For owner_state_index == -1, it selects slot 4. The record's input byte 2 is copied to BASE_DATA +0x18, which is exactly integer slot 4 in the soldier-value array beginning at BASE_DATA +0x08. Therefore this byte supplies the neutral-owner soldier value read by GetBaseSoldier. The other four per-owner soldier slots are populated/modified by separate gameplay paths and are not decoded here.
+GetBaseSoldier selects the slot at `BASE_DATA +0x08 + 4*owner_state_index` for owner_state_index 0..3. For owner_state_index == -1, it selects slot 4 instead. The record's input byte 2 is copied to BASE_DATA +0x18, which is exactly integer slot 4 in the five-element soldier-count array beginning at BASE_DATA +0x08. Therefore this byte supplies the neutral-owner soldier value read by GetBaseSoldier. The other four slots correspond to owner/state indices 0..3 and are initialized to zero, then updated by gameplay paths described below.
 
 Scene::Game::getNeutralBaseCount() confirms the neutral interpretation independently: neutral bases are the total occupied BASE_DATA records left after subtracting the base counts for all four STATE_DATA entries.
+
+### BASE_DATA +0x08..+0x18 — five soldier-count slots
+
+The contiguous range `[BASE_DATA+0x08, BASE_DATA+0x1C)` contains five 32-bit integer slots, spaced four bytes apart. `BASE_DATA::BASE_DATA()` initializes this entire range to zero with a `std::fill<int*>` call whose begin pointer is `this+0x08` and end pointer is `this+0x1C`. This is a fixed five-slot array, not five unrelated flags or item fields.
+
+| BASE_DATA offset | Array index | Selection / meaning |
+|---:|---:|---|
+| +0x08 | 0 | Soldier count for owner/state index 0 |
+| +0x0C | 1 | Soldier count for owner/state index 1 |
+| +0x10 | 2 | Soldier count for owner/state index 2 |
+| +0x14 | 3 | Soldier count for owner/state index 3 |
+| +0x18 | 4 | Neutral-owner soldier count when owner_state_index is -1; seeded from input record byte 2 |
+
+The input record initializes only slot 4. Input byte 2 is unsigned and copied to `BASE_DATA+0x18`; the constructor leaves slots 0–3 at zero. Runtime code then addresses the array by integer index.
+
+#### Readers
+
+- `Scene::Game::GetBaseSoldier(int) const` loads `BASE_DATA+0x04` (owner_state_index). If it is -1, it uses index 4; otherwise it uses the owner value directly, then reads `BASE_DATA+0x08+4*index`. For the active state's Sally Base, the returned value additionally includes the associated army's `ARMY_DATA+0x08` count. Thus this getter is not always a raw slot read.
+- `Scene::Game::GetBaseSolPow(int baseIndex, int stateIndex) const` calls GetBaseSoldier when the base owner matches the queried state. For a neutral base it reads slot 4; for another non-neutral owner it reads that owner's slot, then passes the count to GetSolPow. Union/team regulation can add further power contributions after this selection.
+
+#### Writers and battle processing
+
+| Method | Confirmed effect on the five slots |
+|---|---|
+| `Scene::Game::AddSoldier(int baseIndex, int stateIndex, int amount)` | Computes `+0x08+4*stateIndex` and updates that faction slot, including the native 999 cap / Sally Base adjustment path. An index of -1 returns without changing the neutral slot. |
+| `Scene::Game::SetBattle(BASE_DATA&, int armyIndex)` | Takes the attacking army's owner index from `ARMY_DATA+0x00` and its force from `ARMY_DATA+0x08`, then writes that force into the corresponding target-base slot. It separately records the attacking state at `BASE_DATA+0x1C` and clears `BASE_DATA+0x20`. |
+| `Scene::Game::ArmyArrival(int armyIndex)` | When an army reaches its target, adds `ARMY_DATA+0x08` to the target base's slot selected by the army's owner index. |
+| `Scene::Game::DamageCalculate(int baseIndex)` | Reads all five slot values into a temporary five-int array, performs the battle calculation, then writes the resulting values back to the five BASE_DATA offsets. |
+| `Script::setBaseSoldierScript(std::string const&)` | The script record supplies a base index and a BE16 amount. One command branch calls AddSoldier with the base's current owner. The other computes/replaces the count and directly stores it in the current owner's slot, or in +0x18 when the base owner is -1. |
+
+`Scene::Game::SetBaseUser(int,int,int)` writes the owner field at `BASE_DATA+0x04`, but has no direct store to the five-slot counter range. Its Sally Base branch does call `SetBattle`, which can indirectly update the slot for the arriving army. A nearby store to offset +0x14 in that branch is not a BASE_DATA write: at that point the pointer returned by `boost::array<ARMY_DATA,30>::operator[]` is in the destination register, so the store is to `ARMY_DATA+0x14` (the army's target-base field).
+
+One indexing edge case is visible in the native API: SetBaseUser validates owner values from -1 through 4, while GetBaseSoldier uses the owner value directly except for -1. Therefore a runtime owner value of 4 aliases physical slot 4; the supplied map-record convention remains 0..3 for factions and -1 for neutral bases. Do not model a sixth soldier slot.
+
+#### Suspend persistence
+
+`suspendSave(bool)` first calls `teleportArmyArrival()`, then copies the complete BASE_DATA array into the suspend snapshot: 100 records × 0xB4 bytes = 0x4650 bytes. This includes all five soldier-count slots in every record. `suspendLoad()` restores the five-int run for each BASE_DATA entry using the native five-element range size and integer copy. This conclusion applies to the suspend save/load path; it does not establish what the separate ordinary StorySlot save path persists.
+
+#### ARMv6 / ARMv7 entry points
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `BASE_DATA::BASE_DATA()` (C2) | 0x6CE10 | 0x6B658 |
+| `GetBaseSoldier(int) const` | 0x11FC8 | 0x115D4 |
+| `GetBaseSolPow(int,int) const` | 0x19B04 | 0x18ED4 |
+| `AddSoldier(int,int,int)` | 0x13E9C | 0x13454 |
+| `SetBattle(BASE_DATA&,int)` | 0x2C168 | 0x2B240 |
+| `ArmyArrival(int)` | 0x2D8AC | 0x2C934 |
+| `DamageCalculate(int)` | 0x2EEA8 | 0x2DEFC |
+| `SetBaseUser(int,int,int)` | 0x2DDA4 | 0x2CE2C |
+| `Script::setBaseSoldierScript(std::string const&)` | 0x70BC8 | 0x6F3B4 |
+| `suspendSave(bool)` | 0x2CAEC | 0x2BBAC |
+| `suspendLoad()` | 0x39BB8 | 0x389E8 |
+
+The slot arithmetic and the identified read/write paths agree in both executable slices.
 
 ### ItemDrop — three reward-code / threshold options
 
