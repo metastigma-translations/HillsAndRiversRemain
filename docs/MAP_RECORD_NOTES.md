@@ -397,6 +397,8 @@ The input record initializes only slot 4. Input byte 2 is unsigned and copied to
 
 #### Writers and battle processing
 
+See [BATTLE_RESOLUTION_NOTES.md](BATTLE_RESOLUTION_NOTES.md) for the full native-confirmed battle round: coalition power, integer chance, random rolls, casualties, capture, and Sally Base caveats.
+
 | Method | Confirmed effect on the five slots |
 |---|---|
 | `Scene::Game::AddSoldier(int baseIndex, int stateIndex, int amount)` | Computes `+0x08+4*stateIndex` and updates that faction slot, including the native 999 cap / Sally Base adjustment path. An index of -1 returns without changing the neutral slot. |

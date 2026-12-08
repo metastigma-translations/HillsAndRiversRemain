@@ -124,7 +124,7 @@ Thus the movement advances in gameplay-update calls; this trace does not convert
 
 - **Continue/relay:** if the army can proceed through a suitable outgoing link from the target base, it changes +0x0C to the just-reached +0x14 target and calls SetArmyMove again for the next direction. That creates a new route segment and reservation.
 - **Merge/stop:** when no further relay is selected, the army's troop count at +0x08 is merged into the appropriate target-base soldier slot and dispatch pool, then ArmyInit frees the record.
-- **Enter battle:** if the target base already has a different active attacker at BASE_DATA +0x1C and the incoming army is hostile/non-union, ArmyArrival calls SetBattle rather than merging the army as an ordinary arrival. SetBattle copies the army owner and troop count into the target's battle state.
+- **Enter battle:** if the target base already has a different active attacker at BASE_DATA +0x1C and the incoming army is hostile/non-union, ArmyArrival calls SetBattle rather than merging the army as an ordinary arrival. SetBattle copies the army owner and troop count into the target's battle state. Full battle-round arithmetic, casualty distribution, animation gating, and ordinary capture/reward order are documented in [BATTLE_RESOLUTION_NOTES.md](BATTLE_RESOLUTION_NOTES.md).
 
 The saved +0x04 source-owner affiliation is consulted with +0x00 and the destination base owner during relay/alliance decisions. It must not be discarded as padding until the related arrival logic is ported and tested.
 

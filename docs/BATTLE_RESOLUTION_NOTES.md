@@ -1,0 +1,235 @@
+# Battle resolution — native formula and capture lifecycle
+
+Status: the ordinary battle round is traced across ARMv6 and ARMv7: animation gating, attacker/defender coalition totals, integer battle coefficients, random casualty rolls, proportional loss allocation, and the standard non-Sally base-capture/reward sequence. The Sally Base branch has additional state/army reconciliation and is deliberately kept separate below; its complete edge-case semantics and deterministic fixture coverage remain open.
+
+## 1. When a battle round runs
+
+An arriving hostile army is handed from `ArmyArrival()` to `SetBattle()` (see `ARMY_DATA_NOTES.md` for the preceding route/arrival lifecycle).
+
+`SetBattle(BASE_DATA&, int armyIndex)`:
+1. Resolves the selected `ARMY_DATA` record and reads its owner at +0x00.
+2. Compares that owner with the destination BASE_DATA owner at +0x04. If they are equal, it does not start a hostile battle.
+3. Stores the attacking state index in destination `BASE_DATA +0x1C`.
+4. Copies the arriving army's troop count at `ARMY_DATA +0x08` into the matching attacker slot `BASE_DATA +0x08 + 4*attackerState`.
+5. Clears `BASE_DATA +0x20` (this word remains semantically unidentified).
+6. Subtracts the committed troop count from the attacker's dispatch pool at `BASE_DATA +0x8C + 4*attackerState`.
+7. Creates and starts the destination's attack animation, then calls `ArmyInit(armyIndex)` to release the travelling army record.
+
+The battle is not resolved at the instant of SetBattle. `BattleFunc()` checks the `AttackAnimationList`; once the relevant `AttackAnimation::isPlayEnd()` returns true, it calls `DamageCalculate(baseIndex)` and then `attackAnimationControl(baseIndex)`.
+
+`attackAnimationControl()` checks `BASE_DATA +0x1C`:
+- when it is -1, it stops and erases the finished attack animation;
+- while it still contains an attacker state, it erases the old animation, recalculates both coalition totals/scales, adds a new animation, and starts it.
+
+Therefore an ordinary battle is a sequence of animation → one DamageCalculate pass → next animation. The sequence ends when DamageCalculate clears the attacker marker or a special Sally Base branch settles the encounter. The animation boundary, not every rendered frame or logical player turn, is the trigger for one damage pass.
+
+## 2. Attacker and defender troop totals
+
+`GetTotalSoldier(baseIndex, attacking)` selects the anchor state:
+- `attacking == true`: `BASE_DATA +0x1C`, the current attacker;
+- `attacking == false`: `BASE_DATA +0x04`, the base owner.
+
+For a non-neutral anchor, the helper starts with that state's soldier slot and adds the slots of other states for which `IsUnion(anchor, other)` is true. `IsUnion()` rejects identical indices and -1, then compares the first 32-bit identity word of the two STATE_DATA records. This is a same-team identifier test, not a recursive alliance traversal.
+
+For a neutral defender (owner -1), GetTotalSoldier(false) returns the neutral slot at BASE_DATA +0x18. GetTotalSoldier(true) returns zero when there is no attacker marker.
+
+Thus define:
+- `A_total = GetTotalSoldier(baseIndex, true)`;
+- `D_total = GetTotalSoldier(baseIndex, false)`.
+
+These are coalition totals at the battle base, not whole-map army totals.
+
+## 3. Battle sample count and side coefficients
+
+DamageCalculate first copies the five soldier slots at BASE_DATA +0x08..+0x18 into a temporary five-element array and sums them. These five slots include faction indices 0..3 and neutral slot 4.
+
+For an active player's owned Sally Base, if `IsSallyBase(baseIndex)` is true, the temporary slot for that active state additionally includes the current army's `ARMY_DATA +0x08` count (army index is held at `Game +0xABB8`). This Sally-specific addition happens before the sample count is calculated.
+
+The shared number of casualty trials is:
+
+```text
+N = max(5, floor(total_of_five_temporary_slots / 5))
+```
+
+The division is integer division. The code uses a signed multiply-high sequence equivalent to division by five; ARMv6 and ARMv7 use the same constant and shift sequence. The same N is used for both sides.
+
+Each side's participant cap is:
+
+```text
+A_cap = min(N, A_total)
+D_cap = min(N, D_total)
+```
+
+The initial side coefficient is its cap multiplied by `GetUnionParam(baseIndex, anchorState, 1)`:
+- attacker anchor: BASE_DATA +0x1C;
+- defender anchor: BASE_DATA +0x04;
+- neutral anchor -1: GetUnionParam returns 100.
+
+### What GetUnionParam(..., 1) represents
+
+`GetUpParam(state, 1)` starts at 100 and adds a static table contribution for every BASE_DATA record owned by that state. The lookup index is `baseTypeIndex * 3 + 1`, where the base type is the first word of the BASE_DATA record. So the coefficient depends on the state’s owned base mix, not just the current battle base.
+
+`GetUnionParam(baseIndex, state, 1)` begins with that state's GetUpParam value. It may add the corresponding GetUpParam values of enabled union partners, but only when:
+- the relevant union option/mask is enabled;
+- `IsUnion(state, partner)` succeeds;
+- the partner has a positive soldier count in its slot at this battle base.
+
+It then returns the integer average across the anchor and included partners. This is an alliance-adjusted coefficient, not a flat multiplier that blindly sums every faction on the same team. A neutral state index (-1) returns 100 directly.
+
+## 4. Item modifiers and four combat ratings
+
+DamageCalculate creates two ratings for each side, initially both equal to that side's cap × GetUnionParam result:
+
+- attacker offense;
+- attacker defense;
+- defender offense;
+- defender defense.
+
+The effects are read from each side's own STATE_DATA counter array at `+0x3C`:
+- index 1, Battle: if positive, adds 100 to both offense and defense ratings for that side;
+- index 2, Offense: if positive, multiplies that side's offense rating by 3;
+- index 3, Defense: if positive, multiplies that side's defense rating by 3.
+
+The attacking side's effects are read from the attacker state stored at BASE_DATA +0x1C; the defending side's from the current base owner at +0x04. A neutral defender (-1) has no STATE_DATA modifier lookup. The +100 is applied before the ×3 operations; the machine code performs integer additions and multiplications.
+
+## 5. Integer casualty probability and random draws
+
+The chance that the attacker loses one trial is:
+
+```text
+p_attacker = floor(
+    100 * defender_offense
+        / (defender_offense + attacker_defense)
+)
+```
+
+The chance that the defender loses one trial is:
+
+```text
+p_defender = floor(
+    100 * attacker_offense
+        / (attacker_offense + defender_defense)
+)
+```
+
+These are integer percentages. The division is the native signed integer divide helper, so the positive result is truncated downward; there is no floating-point probability in this path.
+
+DamageCalculate performs two separate loops, one for each side. Each loop runs N trials. For each trial:
+1. call `Common::Random::operator()(100)`;
+2. increment that side's casualty count when the returned value is less than that side's integer percentage.
+
+The result is a stochastic number of casualties per side, not a fixed damage quantity and not a direct percentage of the army.
+
+### Random generator output
+
+`Common::Random::operator()(n)` returns 0 when n <= 0. Otherwise it calls the Boost Mersenne Twister engine, shifts the 32-bit output right by four bits, and returns the remainder modulo n:
+
+```text
+(mt19937_output >> 4) % n
+```
+
+For n=100 the observed range is 0..99; for n=255 it is 0..254. The modulo operation is part of the native behavior (and therefore has modulo bias). Replacing it with `std::rand()`, a floating-point distribution, or a different uniform-integer helper would not reproduce this random stream.
+
+## 6. Applying casualties to faction slots
+
+The casualty count for a side is allocated across the faction slots that form that side's coalition at this base. For an included union partner, the native proportional share is calculated with integer arithmetic:
+
+```text
+share = floor(partner_slot_soldiers * side_casualties / side_total)
+actual_share = min(partner_slot_soldiers, share)
+```
+
+The same actual loss is subtracted from:
+- that faction's BASE_DATA soldier slot;
+- its matching dispatch-pool slot at BASE_DATA +0x8C..+0x9C.
+
+The code tracks how much of the side casualty count has been assigned to union partners. The remaining amount is applied to the side's anchor slot (attacker state, defender owner, or the neutral slot when the defender is neutral), with zero-floor handling. Thus the loss is not simply divided equally among allies, and it is not implemented as `newSlot = floor(oldSlot * rate)`.
+
+The native routine also has a minimum-one safeguard: after a side's slot reduction, if the anchor slot is zero while GetTotalSoldier still reports troops in that coalition, it restores that slot to 1 and sets the matching dispatch pool to the pending-send amount at BASE_DATA +0xA0 + 1. This is a special observed invariant; do not silently replace it with a generic proportional formula.
+
+Sally Base processing has additional synchronization between the temporary five-slot array, the current ARMY_DATA troop count, the active player's pending amount (+0xA0), the soldier slot, and dispatch pool. Keep this as an explicit special branch until its complete state transitions are separately modelled.
+
+## 7. Round result and ownership transition
+
+After distributing the two casualty counts, DamageCalculate recomputes coalition totals.
+
+### Attacker coalition is eliminated
+
+If `GetTotalSoldier(baseIndex, true) == 0`, the attack fails. DamageCalculate cleans up the battle state and sets BASE_DATA +0x1C to -1. It does not enter the standard ItemDrop/ownership-transfer sequence.
+
+### Both sides still have soldiers
+
+When the attacker coalition remains positive and the defender coalition is also positive, BASE_DATA +0x20 is cleared to zero while the +0x1C attacker marker remains active. BattleFunc/attackAnimationControl then schedules another attack animation, so another damage pass follows when that animation finishes.
+
+### Defender coalition is eliminated — ordinary non-Sally base
+
+For the ordinary capture path, when the attacker remains and the defender coalition reaches zero, the order in ARMv7 is:
+
+| Order | Operation | ARMv7 address |
+|---:|---|---:|
+| 1 | play sound effect 4 | 0x2EB68 |
+| 2 | ItemDrop(baseIndex) | 0x2EB74 |
+| 3 | EventCheck(baseIndex, 2, 4, attackerState) | 0x2EB90 |
+| 4 | set BASE_DATA +0x1C to -1 | 0x2EB98..0x2EB9C |
+| 5 | SetBaseUser(baseIndex, attackerState) | 0x2EBA8 |
+| 6 | EventCheck(baseIndex, 2, 6, attackerState) | 0x2EBC4 |
+| 7 | if STATE_DATA[attackerState] +0x04 is -1, assign this base index as its headBaseIndex | 0x2EBD4..0x2EBFC |
+| 8 | in that first-head case, EventCheck(baseIndex, 2, 5, attackerState) | 0x2EC08 |
+
+The corresponding ARMv6 sequence is 0x2FB20, 0x2FB3C, 0x2FB44..0x2FB48, 0x2FB58, 0x2FB70, 0x2FB7C..0x2FBA4, and 0x2FBB4. The order and arguments match.
+
+The attack state is saved locally before +0x1C is cleared, then that same state is passed to SetBaseUser and the EventCheck calls. The head-base assignment is independently confirmed by the established STATE_DATA +0x04 semantics: it stores a BASE_DATA index, and -1 means no head base has yet been selected.
+
+## 8. ItemDrop reward path
+
+The standard capture path calls `ItemDrop(baseIndex)` before EventCheck and SetBaseUser.
+
+ItemDrop:
+- reads the attacker/recipient state from BASE_DATA +0x1C;
+- exits when BASE_DATA +0x2C bit 0 is already set (one-shot guard);
+- evaluates the three per-base drop thresholds at +0x70/+0x74/+0x78 using separate Random(255) calls;
+- on a successful selection, sets bit 0 in BASE_DATA +0x2C, finds the first empty entry in the recipient's five-item STATE_DATA inventory array at +0x28..+0x38, and writes the base's drop item value from BASE_DATA +0x64;
+- when the recipient is the active local player, it plays the item-get sound and displays the item-get dialog.
+
+The exact user-facing meaning of the three threshold tiers is not inferred here. The important ordering is confirmed: the drop routine runs while BASE_DATA +0x1C still contains the attacker state, before DamageCalculate clears that marker and changes the base owner.
+
+## 9. Sally Base exception and remaining limits
+
+Do not apply the ordinary capture sequence mechanically to every base.
+
+When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot (only when the base belongs to the active player and the Sally Base predicate succeeds). The elimination branch then has a separate path that reads the active player's pending-send value at BASE_DATA +0xA0, may call SetBaseUser, copies/reconciles the pending amount with the base soldier/dispatch values, clears the pending field, and calls ArmyInit on the current army index at Game +0xABB8. It clears +0x20 and returns through Sally-specific cleanup rather than following the ordinary ItemDrop/EventCheck(2,4/6/5) sequence.
+
+The exact meaning of every Sally cleanup byte/flag and all arrival-order edge cases is not yet resolved. Preserve the observed branches rather than approximating them as ordinary base capture.
+
+Other limits:
+- BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
+- EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
+- The exact static lookup table values used by GetUpParam have not been independently tabulated in this note.
+- Random parity requires the same MT seed and draw-consumption order, including calls made by unrelated game systems.
+- No portable combat function or deterministic golden test fixtures have been implemented yet.
+
+## 10. ARMv6 / ARMv7 entry points
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `SetBattle(BASE_DATA&, int)` | 0x2C168 | 0x2B240 |
+| `DamageCalculate(int)` | 0x2EEA8 | 0x2DEFC |
+| `BattleFunc()` | 0x2FE9C | 0x2EEE0 |
+| `GetTotalSoldier(int,bool) const` | 0x11450 | 0x10A70 |
+| `GetUnionParam(int,int,int) const` | 0x1A308 | 0x196CC |
+| `GetUpParam(int,int) const` | 0x19A08 | 0x18DD8 |
+| `IsUnion(int,int) const` | 0x10A1C | 0x10044 |
+| `Common::Random::operator()(int)` | 0x3FF9C | 0x3EC68 |
+| `ItemDrop(int)` | 0x161DC | 0x156E4 |
+| `attackAnimationControl(int)` | 0x27E14 | 0x26F64 |
+
+BattleFunc's four DamageCalculate call sites after animation completion:
+
+| ARMv6 | ARMv7 |
+|---:|---:|
+| 0x302C8 | 0x2F30C |
+| 0x30320 | 0x2F364 |
+| 0x3046C | 0x2F4B0 |
+| 0x304D0 | 0x2F514 |
+
+The battle sample divisor, integer buff operations, random operator, proportional-loss arithmetic, marker cleanup, standard capture call order, and ItemDrop-before-ownership-change sequence match in the two architecture slices.
