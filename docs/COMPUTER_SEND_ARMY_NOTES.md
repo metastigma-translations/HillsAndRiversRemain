@@ -123,7 +123,7 @@ ARMv6 and ARMv7 agree on:
 ## 8. Remaining questions
 
 1. The full purpose of the `Game +0xA890` field reuse in the AI comparator is unknown. Its scene/fade usage and its ComputerSendArmy comparator are both confirmed; do not infer an intended strategic meaning.
-2. The ranking/weight formula inside `GetImportantBase` is a separate calculation. ComputerSendArmy's call and returned base index are confirmed, but this note does not claim that its internal ranking formula has been fully semantically named.
+2. The full `GetImportantBase` candidate ranking, integer score formulas, both base-type pair tables, strict -1000 initial threshold and stable tie order are now documented in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The user-facing meaning of the raw general-data +0x0C value remains unknown.
 3. The semantic label for `Game +0xA7F0` is still not established. This method uses it as a strict in-flight army count limit and in the random-bound multiplier; other AI routines also use it.
 4. Full candidate scoring for `ComputerRetreat` and `ComputerAvoidBomb`, plus the accumulated integer passed from `ComputerInroad` to `ComputerUseItem`, remain separate tasks.
 
