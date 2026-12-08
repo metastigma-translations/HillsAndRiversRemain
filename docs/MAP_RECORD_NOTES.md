@@ -281,12 +281,13 @@ The direction selection, owner-bit arithmetic, and set/clear lifecycle agree in 
 
 ### BASE_DATA +0x2C — confirmed runtime flags
 
-The BASE_DATA constructor (`BASE_DATA::BASE_DATA()`, ARMv7 0x6B658) initializes the 32-bit field at +0x2C to zero. The field is a bitfield with at least two independent uses:
+The BASE_DATA constructor (`BASE_DATA::BASE_DATA()`, ARMv7 0x6B658) initializes the 32-bit field at +0x2C to zero, and MapData::LoadMapData() also resets it to zero for every loaded record. Two individual bits have confirmed independent meanings (0x01 and 0x02). A separate `Scene::Game::singleTapEnd()` path writes the entire word as -1 after setting up an army from a base; that full-word write is documented below and is not evidence for a third independently interpreted flag.
 
 | Bit | Writer | Reader / effect |
 |---:|---|---|
 | 0x01 | `Scene::Game::ItemDrop(int)` at 0x156E4 | One-shot ItemDrop guard. If already set, ItemDrop returns; after a reward option is selected, it sets bit 0 before writing the reward to STATE_DATA. |
 | 0x02 | `Script::forbiddenScript(std::string const&)` at 0x6E4B0 (opcode 13) | Excludes the marked base from the computer player's candidate inroad/path selection; see below. |
+| Whole-word write | `Scene::Game::singleTapEnd(CGPoint const&)` at ARMv7 0x303AC / ARMv6 0x31374 | Writes `0xFFFFFFFF` to the field after creating an army and debiting the source base's soldier count. This sets the two known bits as well as all other bits, whose meanings remain unknown. |
 
 #### Bit 0x02 — AI route-candidate exclusion
 
@@ -301,6 +302,39 @@ The confirmed reader is `Scene::Game::ComputerInroad(int,int&)` at ARMv7 0x23BD0
 Therefore opcode 13 does not disable the link itself and does not change `IsPassable()`. It marks a destination base so that the computer player's inroad selection ignores it. The link can remain present and passable for other game paths; this flag is an additional AI-only candidate filter in the traced code.
 
 The same word at +0x2C also stores ItemDrop's independent bit 0x01. Preserve it as a 32-bit bitfield, not as a single boolean.
+
+The script writer's boolean is read from the signed byte at command-record offset +1, while the signed BASE_DATA index is read from command-record offset +2. A nonzero boolean sets only bit 0x02 with ORR; zero clears only bit 0x02 with BIC. Both branches preserve bit 0x01 and every other bit. The matching ARMv6 implementation is at 0x6FCA8 (field load 0x6FCD4/0x6FCD8, ORR 0x6FCDC, BIC 0x6FCE0, store 0x6FCE4); ARMv7 is at 0x6E4B0 (field load 0x6E4DC/0x6E4E0, ORR 0x6E4E4, BIC 0x6E4E8, store 0x6E4EC).
+
+#### Whole-word assignment in singleTapEnd()
+
+There is one additional BASE_DATA writer which does not manipulate an individual flag. In a branch of `Scene::Game::singleTapEnd(CGPoint const&)`, the code:
+1. allocates/initializes an `ARMY_DATA` record for the active state;
+2. resolves the selected source BASE_DATA record;
+3. subtracts the army's `ARMY_DATA+0x08` quantity from that state's soldier slot in the base;
+4. writes -1 to the base's +0x1C and +0x28 words;
+5. writes -1 (`0xFFFFFFFF`) to BASE_DATA +0x2C;
+6. writes zero to BASE_DATA +0x30;
+7. then calls `SetArmyAnim()` and `EventCheck()`.
+
+Pointer provenance is explicit: immediately before the +0x1C/+0x28/+0x2C/+0x30 stores, the function calls `boost::array<BASE_DATA,100>::operator[]` and keeps the returned BASE_DATA pointer in r0. The army record is a separate pointer held in r12. ARMv7 instructions 0x30320–0x303C4; ARMv6 0x31320–0x3138C. The exact full-word flag stores are ARMv7 0x303AC and ARMv6 0x31374.
+
+This is a write of -1 to the entire flags word, not a new mask test or a third flag with an identified meaning. At that point bits 0x01 and 0x02 are both set, and all other bits become 1 as well. No reader assigning a separate meaning to any of those other bits has been found.
+
+#### Exhaustive direct-field access classification
+
+The direct ARM disassembly references to `[BASE_DATA*, #0x2C]` in both slices resolve to:
+- construction / map-load initialization;
+- ItemDrop's bit-0 test and bit-0 set;
+- ComputerInroad's repeated bit-1 tests for its directional candidates;
+- Script::forbiddenScript's bit-1 set/clear;
+- the singleTapEnd full-word -1 assignment;
+- raw BASE_DATA snapshot/restore during suspendLoad.
+
+Other instructions that happen to address offset +0x2C belong to different pointer types or objects, including ARMY_DATA, STATE_DATA/inventory, MapData itself, graphics/animation structures, UI objects, and unrelated containers. They are not additional BASE_DATA flag consumers.
+
+The full 100×0xB4 suspend snapshot preserves the word as raw record data. Do not infer ordinary StorySlot persistence from this raw suspend copy. Keep +0x2C as a 32-bit bitfield in the portable model; preserve the full-word -1 assignment exactly, and do not normalize it to a boolean or replace it with a write to only bits 0/1.
+
+
 
 ### 10 × 10 matrix index and hit-test geometry
 
