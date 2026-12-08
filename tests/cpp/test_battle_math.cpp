@@ -423,6 +423,50 @@ bool testSeededMtEngineAndTwoLoopDrawConsumption() {
                   "zero-percent trials still consume all five engine outputs");
 }
 
+bool testCasualtyLossPartnerSelectionUsesEnteredMaskAndIsUnion() {
+    const std::array<std::int32_t, 4> teamIndices{{7, 7, 9, 7}};
+
+    const auto oneEnteredPartner =
+        resolveCasualtyLossPartnerSelection(0, 0x02U, teamIndices);
+    if (!expect(oneEnteredPartner.has_value(),
+                "valid faction anchor resolves casualty partner sets")) {
+        return false;
+    }
+    if (!expect(oneEnteredPartner->coalitionMembers ==
+                    std::array<bool, 4>{{false, true, false, true}},
+                "side total includes every direct same-team partner")) {
+        return false;
+    }
+    if (!expect(oneEnteredPartner->eligiblePartnerLosses ==
+                    std::array<bool, 4>{{false, true, false, false}},
+                "only the same-team partner with an entered bit receives a loss share")) {
+        return false;
+    }
+
+    const auto bothEnteredPartners =
+        resolveCasualtyLossPartnerSelection(0, 0x0AU, teamIndices);
+    if (!expect(bothEnteredPartners &&
+                    bothEnteredPartners->eligiblePartnerLosses ==
+                        std::array<bool, 4>{{false, true, false, true}},
+                "entered mask bits 1 and 3 select both same-team partners")) {
+        return false;
+    }
+
+    const auto neutral =
+        resolveCasualtyLossPartnerSelection(-1, 0x0FU, teamIndices);
+    if (!expect(neutral &&
+                    neutral->coalitionMembers ==
+                        std::array<bool, 4>{{false, false, false, false}} &&
+                    neutral->eligiblePartnerLosses ==
+                        std::array<bool, 4>{{false, false, false, false}},
+                "neutral anchor uses no faction partner slots")) {
+        return false;
+    }
+
+    return expect(!resolveCasualtyLossPartnerSelection(-2, 0, teamIndices) &&
+                      !resolveCasualtyLossPartnerSelection(4, 0, teamIndices),
+                  "invalid anchor indices are rejected safely");
+}
 bool testStatefulCoalitionLossesUpdateBothSlotsAndDispatch() {
     BattleLossState state{};
     state.soldiers = {{50, 30, 20, 5, 0}};
@@ -508,11 +552,12 @@ int main() {
         && testRandomNonpositiveBoundDoesNotAdvanceAndCertainTrialsConsumeNDraws()
         && testOrderedAttackerThenDefenderTrialSlices()
         && testProportionalAllyAndAnchorLossShares()
+        && testCasualtyLossPartnerSelectionUsesEnteredMaskAndIsUnion()
         && testSeededMtEngineAndTwoLoopDrawConsumption()
         && testStatefulCoalitionLossesUpdateBothSlotsAndDispatch()
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 17 battle math tests\n";
+    std::cout << "[PASS] 18 battle math tests\n";
     return 0;
 }

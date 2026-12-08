@@ -1,6 +1,6 @@
 # Battle arithmetic — deterministic reference fixtures
 
-Status: 17 standalone C++17 tests cover the native-confirmed arithmetic and the narrowly reconstructed soldier/dispatch loss update. They are deterministic synthetic probes, not captured battles and not a wired Game simulation.
+Status: 18 standalone C++17 tests cover the native-confirmed arithmetic and the narrowly reconstructed soldier/dispatch loss update. They are deterministic synthetic probes, not captured battles and not a wired Game simulation.
 
 ## Native evidence represented
 
@@ -36,7 +36,7 @@ All 78 sections in the four supplied indexed map packs were scanned: 13 `map.dat
 
 The original executable SHA-256 is recorded in the session handoff. Exact pointer derivation, addresses and resource hashes are in [BATTLE_RESOLUTION_NOTES.md](BATTLE_RESOLUTION_NOTES.md).
 
-## What the 17 tests cover
+## What the 18 tests cover
 
 The tests in `tests/cpp/test_battle_math.cpp` exercise these native-derived pieces:
 
@@ -47,8 +47,9 @@ The tests in `tests/cpp/test_battle_math.cpp` exercise these native-derived piec
 5. `applyItemRatingModifiers`: positive Battle adds 100 to both ratings first; positive Offense and Defense counters independently multiply the matching rating by three.
 6. `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
 7. `nativeRandomRollFromOutput`, `nativeRandomValue`, and the two casualty-trial loops: preserve `(mt19937_output >> 4) % n`, consume side slot 0 before side slot 1, and consume every trial even at 0% or 100% chance. A new regression also verifies that `n <= 0` returns zero without advancing the engine.
-8. Stateless partner-loss shares and anchor remainder, including floor division and soldier-count caps.
-9. `tryApplyCoalitionLosses`: update the anchor and eligible direct coalition partner slots, debit matching dispatch pools, apply the anchor remainder and native minimum-one fallback, and keep the neutral fifth slot separate.
+8. `resolveCasualtyLossPartnerSelection`: all direct same-team partners contribute to the side total, but only partners whose `Game +0xA7EC` bit is set and whose team identity matches the anchor receive loss shares. This is separate from `GetUnionParam`'s ruin/positive-soldier gates.
+9. Stateless partner-loss shares and anchor remainder, including floor division and soldier-count caps.
+10. `tryApplyCoalitionLosses`: update the anchor and eligible direct coalition partner slots, debit matching dispatch pools, apply the anchor remainder and native minimum-one fallback, and keep the neutral fifth slot separate.
 
 ## Synthetic fixture values
 
@@ -72,6 +73,16 @@ The union fixture uses state 0 as anchor and states 1 and 3 as qualifying same-t
 
 Separate probes remove each partner through its entered bit, ruined flag, non-positive soldier slot, or team-index mismatch. The anchor is counted once, not again as its own partner.
 
+### Casualty-loss partner selection
+
+For anchor state 0 and team-index words `[7, 7, 9, 7]`:
+
+- The full `coalitionMembers` mask is `[false, true, false, true]`, because states 1 and 3 pass `IsUnion(0, partner)`.
+- With entered mask `0x02`, the `eligiblePartnerLosses` mask is `[false, true, false, false]`. State 3 still contributes to the side total, but does not receive a proportional loss share because its entered bit is clear.
+- With entered mask `0x0A`, both same-team partners are eligible.
+- Neutral anchor `-1` returns empty faction masks and uses only soldier slot 4.
+
+This selector intentionally has no ruined-state or per-base soldier-count input: the native casualty-loss loop does not apply the extra `Game +0xA810` and positive-soldier gates used by `GetUnionParam`.
 ### Rating and casualty probability
 
 With N=7, coalition total 20, and an already-resolved coefficient of 125, the participant cap is 7 and the initial rating is 875.
@@ -97,10 +108,10 @@ The neutral fixture uses only soldier slot 4. A casualty request greater than it
 
 ## Deliberately not claimed
 
-- Casualty-loss partner-set selection is not reconstructed by this helper. Direct coalition membership and the separate eligible-partner mask are explicit inputs. This loss-selection path is distinct from the now-implemented `GetUnionParam` coefficient partner scan.
+- `resolveCasualtyLossPartnerSelection` covers the native direct-team/entered-mask gates, but not the separate active-state/opposite-anchor temporary calculation at ARMv7 0x2E460–0x2E48C / ARMv6 0x2F40C–0x2F438, nor a complete `DamageCalculate`/Game state machine.
 - The tests do not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete `DamageCalculate` / Game state machine.
 - The fixed seed 5489 is not the original `time(0)` seed and does not reproduce the Game-local stream after startup or other Game calls. See [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md).
 - The helper uses safe bounds for the extracted lookup table and rejects invalid or overflowing inputs; it does not reproduce unchecked native out-of-range table reads.
 - These tests are arithmetic/state-transition probes, not end-to-end golden battles from a captured map, save, or runtime trace.
 
-Next bounded battle tasks remain separate from this test checkpoint: casualty-loss partner selection; the open RNG provenance/route-scoring/update-dispatch work in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); exhaustive Sally invalidation proof; and a captured full-state battle fixture. Do not treat this helper as a portable combat simulator.
+Next bounded battle tasks remain separate from this test checkpoint: the open RNG provenance/route-scoring/update-dispatch work in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); exhaustive Sally invalidation proof; and a captured full-state battle fixture. Do not treat this helper as a portable combat simulator.

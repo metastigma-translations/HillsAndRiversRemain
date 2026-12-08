@@ -434,18 +434,68 @@ struct UnionParamContext {
 }
 
 
-// Stateful, slot-aware casualty application. Coalition membership represents
-// direct IsUnion relationships; eligiblePartnerLosses is the separate native
-// option/mask-filtered set that receives proportional partner shares.
+// Stateful, slot-aware casualty application. coalitionMembers represents all
+// direct IsUnion partners that contribute to GetTotalSoldier; eligiblePartnerLosses
+// is the subset whose entered-state mask bit allows proportional loss sharing.
 struct BattleLossState {
     std::array<std::int32_t, 5> soldiers{};
     std::array<std::int32_t, 4> dispatchPool{};
     std::array<std::int32_t, 4> pendingSend{};
 };
 
+struct CasualtyLossPartnerSelection {
+    // All direct same-team partners contribute to GetTotalSoldier's side total,
+    // whether or not their entered-state bit is set.
+    std::array<bool, 4> coalitionMembers{};
+    // Only entered same-team partners receive a proportional casualty share.
+    std::array<bool, 4> eligiblePartnerLosses{};
+};
+
+// Resolve the two distinct native sets used by ordinary DamageCalculate:
+// GetTotalSoldier counts every direct IsUnion partner, while the subsequent
+// loss loop additionally requires that partner's Game +0xA7EC bit. Unlike
+// GetUnionParam, this loss loop does not test Game +0xA810 or require positive
+// soldiers before selecting a partner. A neutral anchor (-1) has no faction
+// partner set and uses the separate fifth soldier slot.
+[[nodiscard]] inline std::optional<CasualtyLossPartnerSelection>
+resolveCasualtyLossPartnerSelection(
+    std::int32_t anchorStateIndex,
+    std::uint32_t enteredStateMask,
+    const std::array<std::int32_t, 4>& teamIndices) noexcept
+{
+    if (anchorStateIndex < -1 || anchorStateIndex >= 4) {
+        return std::nullopt;
+    }
+
+    CasualtyLossPartnerSelection selection{};
+    if (anchorStateIndex == -1) {
+        return selection;
+    }
+
+    for (std::size_t partner = 0; partner < 4; ++partner) {
+        const std::int32_t partnerIndex =
+            static_cast<std::int32_t>(partner);
+        if (partnerIndex == anchorStateIndex ||
+            teamIndices[partner] !=
+                teamIndices[static_cast<std::size_t>(anchorStateIndex)]) {
+            continue;
+        }
+
+        selection.coalitionMembers[partner] = true;
+        const std::uint32_t partnerBit =
+            std::uint32_t{1} << static_cast<unsigned int>(partner);
+        if ((enteredStateMask & partnerBit) != 0) {
+            selection.eligiblePartnerLosses[partner] = true;
+        }
+    }
+
+    return selection;
+}
+
 struct CoalitionLossRules {
     std::size_t anchorSlot{0}; // 0..3 faction, 4 neutral
     std::int32_t sideTotal{0};
+    // Supply both masks from resolveCasualtyLossPartnerSelection().
     std::array<bool, 4> coalitionMembers{};
     std::array<bool, 4> eligiblePartnerLosses{};
 };

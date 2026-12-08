@@ -1,6 +1,6 @@
 # Battle resolution — native formula and capture lifecycle
 
-Status: the ordinary battle round, Sally settlement branches, both architecture-specific GetUpParam lookup tables, and GetUnionParam partner gates/averaging are traced across ARMv6 and ARMv7. seventeen deterministic C++ tests cover the arithmetic, owned-base coefficient aggregation, GetUnionParam partner gating, and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
+Status: the ordinary battle round, Sally settlement branches, both architecture-specific GetUpParam lookup tables, GetUnionParam partner gates/averaging, and casualty-loss partner selection are traced across ARMv6 and ARMv7. Eighteen deterministic C++ tests cover the arithmetic, owned-base coefficient aggregation, both distinct partner-selection rules, and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
 
 ## 1. When a battle round runs
 
@@ -207,6 +207,19 @@ Thus the battle stream can be advanced by other `Scene::Game` paths (AI actions,
 
 ## 6. Applying casualties to faction slots
 
+### Native casualty partner selection
+
+The coalition total and the set that actually receives proportional losses are related but different:
+
+- `GetTotalSoldier(baseIndex, attacking)` starts with the side's anchor slot and adds every other state for which `IsUnion(anchor, partner)` succeeds. That full direct same-team set contributes to `side_total`; the `Game +0xA7EC` entered-state mask is not part of this total-membership test.
+- `DamageCalculate` then checks candidate state indices 0, 1, 2, 3 in order. A candidate is a casualty-share recipient only when its bit `(1 << candidate)` is set in `Game +0xA7EC` and `IsUnion(loss_anchor, candidate)` succeeds.
+- `IsUnion` rejects the anchor itself and either state index -1; otherwise it compares the two `STATE_DATA +0x00` team-index words. Thus an entered same-team partner gets a share, while a same-team partner with a clear entered bit still contributes to the coalition total but does not receive a proportional share.
+- The casualty-loss selection blocks do **not** read the ruined-state mask at `Game +0xA810` and do not test for a positive partner soldier count as a selection gate. A zero soldier slot naturally yields a zero share through the proportional arithmetic. These are deliberately different predicates from `GetUnionParam`, which additionally tests ruined state and positive soldiers at the battle base.
+- The neutral anchor (-1) bypasses the four faction-partner blocks and loses from the separate fifth soldier slot at `BASE_DATA +0x18`.
+
+The four unrolled entered-mask / `IsUnion` pairs are visible at ARMv7 0x2E57C–0x2E5A0 (candidate 0), 0x2E64C–0x2E668 (candidate 1), 0x2E714–0x2E730 (candidate 2), and 0x2E7DC–0x2E7F8 (candidate 3). The corresponding ARMv6 pairs are 0x2F534–0x2F54C, 0x2F5FC–0x2F614, 0x2F6C0–0x2F6DC, and 0x2F788–0x2F7A4. Both slices use the same bit order and predicates.
+
+A nearby check at ARMv7 0x2E460–0x2E48C / ARMv6 0x2F40C–0x2F438 compares the active state with the opposite-side anchor and conditionally calculates a separate temporary value. A failed comparison branches to the anchor path but still reaches the four partner-selection blocks for a faction anchor. It is not a gate on `eligiblePartnerLosses`; the exact high-level meaning of that separate temporary value remains open.
 The casualty count for a side is allocated across the faction slots that form that side's coalition at this base. For an included union partner, the native proportional share is calculated with integer arithmetic:
 
 ```text
@@ -350,18 +363,18 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Exact random parity still requires the same initial Game-local MT state and the same executed sequence of positive-bound calls. The six translation-unit-local Common::Rand instances and 30 direct call sites are mapped in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); the guards, bounds, and runtime ordering of the 20 Game-local sites still need tracing.
-- The isolated arithmetic kernels and seventeen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and eighteen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
 - Both eight-row GetUpParam tables are now encoded as separate ARMv6/ARMv7 profiles in `core/battle/battle_math.hpp`; `getUpParamForState()` safely aggregates the selected column over owned records. All supplied map seed records use types 0..6, but script opcode 9 can store any signed-byte type other than -1 without a range check. The original GetUpParam also has no table-index bounds check. The portable helper rejects matching types outside the extracted 0..7 window rather than reproducing an out-of-bounds read.
 - Random parity requires the same Game-local MT state and exact call sequence. Separate MapData, Script, TeamConfig, and StoryStageData Common::Rand objects do not directly advance that stream; other Scene::Game call sites do.
-- The isolated arithmetic kernels and seventeen tests are documented below. They include both architecture-specific GetUpParam tables, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and eighteen tests are documented below. They include both architecture-specific GetUpParam tables, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 ## 10. Portable arithmetic kernels and deterministic reference tests
 
-The portable C++17 reference is `core/battle/battle_math.hpp`, with seventeen native tests in `tests/cpp/test_battle_math.cpp` and fixture boundaries in `docs/BATTLE_TEST_FIXTURES.md`. These use deliberately chosen deterministic values; they are formula/state-transition probes, **not** claims that the values occurred in a recorded match.
+The portable C++17 reference is `core/battle/battle_math.hpp`, with eighteen native tests in `tests/cpp/test_battle_math.cpp` and fixture boundaries in `docs/BATTLE_TEST_FIXTURES.md`. These use deliberately chosen deterministic values; they are formula/state-transition probes, **not** claims that the values occurred in a recorded match.
 
 The tests cover:
 
@@ -373,13 +386,14 @@ The tests cover:
 - `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
 - `nativeRandomRollFromOutput` / `nativeRandomValue`: reproduce `(output >> 4) % n`; the engine overload consumes one output for positive n and no output for n <= 0.
 - `tryRollBattleTrials`: using an explicitly seeded test engine, consume N outputs for side slot 0 followed by N outputs for side slot 1. The tests verify 3/1 casualties for N=5 and chances 40%/60%, the next draw after ten outputs, and draw consumption at 0% chance.
+- `resolveCasualtyLossPartnerSelection`: derive all direct same-team coalition members for `GetTotalSoldier`, then derive the loss-recipient subset by intersecting `IsUnion(anchor, partner)` with the entered-state mask; keep this distinct from `GetUnionParam`'s ruin/soldier gates.
 - `tryApplyCoalitionLosses`: distribute individually floored partner shares, debit matching soldier and dispatch slots, apply the anchor remainder, reproduce the minimum-one fallback and its pending-send + 1 dispatch overwrite, and keep the neutral fifth soldier slot separate.
 
-The casualty-loss helper still receives direct coalition membership and eligible-partner selection as inputs; that selection is distinct from the GetUnionParam coefficient partner scan implemented above. All helpers reject invalid or overflowing inputs rather than depending on C++ signed-overflow behavior.
+The stateful loss applier receives the two masks as inputs, but `resolveCasualtyLossPartnerSelection()` now reproduces their native construction from the anchor, team-index words, and entered-state mask. The helper does not model the separate active-state/opposite-anchor temporary calculation noted above, nor does it wire the arithmetic into the complete `DamageCalculate` state machine. All helpers reject invalid or overflowing inputs rather than depending on C++ signed-overflow behavior.
 
 Important random-state boundary: the Game-owned Common::Rand object is seeded by its own static initializer through `time(0)`; this is not the Random.mm-local object. The six per-translation-unit objects and the separate GameOver stack-local generator are documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md). The fixed seed 5489 is only a reproducible test-engine seed. Exact Game-local state after startup and the chronological sequence of guarded calls remain unmodeled, so the existing tests are not a full replay fixture.
 
-Not implemented by this layer: casualty-loss partner-set selection, Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, and the complete `DamageCalculate` or Game state machine. seventeen tests cover confirmed primitives; they do not amount to a portable combat simulator.
+Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the separate active-state/opposite-anchor temporary calculation, and the complete `DamageCalculate` or Game state machine. eighteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 
