@@ -440,7 +440,10 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x08 | -1 | Bomb target BASE_DATA index; reset by initState(int), cleared after Bomb resolution |
 | +0x0C | 0 | Bomb variant selector (item ID / 10: 0=Bomb, 1=BombA, 2=BombS); retained after resolution but inactive when +0x08 is -1 |
 | +0x10 | -1 | Constructor store; Field HQ target BASE_DATA index written by item category 8; paired with +0x5C[8] duration |
-| +0x14 | -1 | General/character ID; initialized by StoryStageData or mode-specific defaults |\n| +0x18 | -1 | Selected AI inventory slot (0..4) override; reset by initState and after computer-item processing |\n| +0x1C | -1 | AI item target BASE_DATA index; source base in the Teleporter path |\n| +0x20 | -1 | AI Teleporter destination BASE_DATA index |
+| +0x14 | -1 | General/character ID; initialized by StoryStageData or mode-specific defaults |
+| +0x18 | -1 | Selected AI inventory slot (0..4) override; reset by initState and after computer-item processing |
+| +0x1C | -1 | AI item target BASE_DATA index; source base in the Teleporter path |
+| +0x20 | -1 | AI Teleporter destination BASE_DATA index |
 | +0x24 | 0 | Constructor store |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
 | +0x3C..+0x63 | ten 32-bit entries set to 0 | Mixed item-effect counters; indices 0–4, 7, and 8 have confirmed uses. See the per-index cross-reference below. |
