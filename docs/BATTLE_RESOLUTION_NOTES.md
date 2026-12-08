@@ -275,33 +275,34 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Random parity still requires the same MT seed and draw-consumption order, including unrelated random calls.
-- The isolated arithmetic kernels and their eight tests are documented below; they are not yet integrated into a stateful portable combat function or full scenario fixture.
+- The isolated arithmetic kernels and eleven tests are documented below. They now include an explicitly seeded test-engine sequence and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
 - The exact static lookup table values used by GetUpParam have not been independently tabulated in this note.
 - Random parity requires the same MT seed and draw-consumption order, including calls made by unrelated game systems.
-- The isolated arithmetic kernels and their eight tests are documented below; they are not yet integrated into a stateful portable combat function or full scenario fixture.
+- The isolated arithmetic kernels and eleven tests are documented below. They now include an explicitly seeded test-engine sequence and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 ## 10. Portable arithmetic kernels and deterministic reference tests
 
-The first portable arithmetic-only layer is `core/battle/battle_math.hpp`, with eight native tests in `tests/cpp/test_battle_math.cpp`. The tests use deliberately chosen deterministic inputs; they are formula fixtures, **not** claims that these exact values occurred in a recorded match.
+The portable C++17 reference is `core/battle/battle_math.hpp`, with eleven native tests in `tests/cpp/test_battle_math.cpp` and fixture boundaries in `docs/BATTLE_TEST_FIXTURES.md`. These use deliberately chosen deterministic values; they are formula/state-transition probes, **not** claims that the values occurred in a recorded match.
 
-The tested kernels are limited to machine-code-confirmed operations:
+The tests cover:
 
-- `casualtyTrialCount(fiveSlots, temporaryArmyBonus)`: sums the five temporary soldier slots, optionally including the current ARMY_DATA troop count only when the caller has already established the Sally predicate, then returns `max(5, total / 5)`. Inputs outside the nonnegative signed-32-bit game domain are rejected.
-- `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by a caller-supplied `GetUnionParam(..., 1)`. The static `GetUpParam` lookup table is not fabricated or embedded; its values remain a separate audit task.
-- `applyItemRatingModifiers`: a positive Battle counter adds 100 to both ratings; positive Offense and Defense counters independently multiply the corresponding rating by three. The tested order is +100 before ×3.
-- `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation:
-  `floor(100 * defenderOffense / (defenderOffense + attackerDefense))` and
-  `floor(100 * attackerOffense / (attackerOffense + defenderDefense))`.
-- `nativeRandomRollFromOutput`: for a positive bound, converts an injected raw MT output using `(output >> 4) % bound`; for a nonpositive bound it returns zero. The test deliberately injects raw engine outputs.
-- `proportionalLossShare` and `anchorLossRemainder`: verify each included partner's individually truncated share, the available-soldier cap, and the anchor's unassigned remainder.
+- `casualtyTrialCount`: five-slot sum divided by five with the native minimum N=5, and an explicit temporary Sally army contribution only when the caller has already established the native predicate.
+- `participantCap` and `initialSideRating`: `min(N, coalitionTotal)`, then multiply by a caller-supplied `GetUnionParam(..., 1)`.
+- `applyItemRatingModifiers`: positive Battle adds 100 to both ratings before positive Offense/Defense counters independently multiply the corresponding rating by three.
+- `attackerCasualtyChancePercent` and `defenderCasualtyChancePercent`: preserve the native integer ratios and truncation.
+- `nativeRandomRollFromOutput` / `nativeRandomValue`: reproduce `(output >> 4) % n`; the engine overload consumes one output for positive n and no output for n <= 0.
+- `tryRollBattleTrials`: using an explicitly seeded test engine, consume N outputs for side slot 0 followed by N outputs for side slot 1. The tests verify 3/1 casualties for N=5 and chances 40%/60%, the next draw after ten outputs, and draw consumption at 0% chance.
+- `tryApplyCoalitionLosses`: distribute individually floored partner shares, debit matching soldier and dispatch slots, apply the anchor remainder, reproduce the minimum-one fallback and its pending-send + 1 dispatch overwrite, and keep the neutral fifth soldier slot separate.
 
-The ordered-trial fixture feeds the first N supplied raw outputs to the attacker loop and the next N to the defender loop. It verifies the roll-to-hit comparison without inventing a seed or advancing a substitute PRNG. The native `Common::Random::operator()(int)` calls Boost's 32-bit MT19937 engine, but its initialization/seed lifecycle and the complete cross-system draw stream are not part of this helper.
+The loss helper receives direct coalition membership and the separate eligible-partner mask as inputs. The native routine's option-mask and IsUnion logic are not reimplemented in this layer. All helpers reject invalid or overflowing inputs rather than depending on C++ signed-overflow behavior.
 
-Not yet implemented by this layer: the boost engine itself and its seed/state persistence, the full union-membership and option-mask walk, the dispatch-pool/base-slot mutations, the special minimum-one anchor safeguard, ItemDrop's interleaved random draws, and a complete stateful `DamageCalculate` fixture. Those are intentionally not implied by eight arithmetic tests.
+Important random-state boundary: the original Boost MT engine is seeded from `time(0)` in Random.mm. The fixed seed 5489 is only a reproducible test seed. The test verifies the MT output sequence for that explicit seed, but this is not the original runtime seed, not the complete cross-system draw stream, and not a full replay fixture.
+
+Not implemented by this layer: static `GetUpParam` table values, `GetUnionParam` and alliance-option resolution, Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, and the complete `DamageCalculate` or Game state machine. Eleven tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 
