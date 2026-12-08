@@ -17,7 +17,7 @@ The availability rules are native Game logic and are shared with computer-contro
 | `Game::touchEndSelectItemBase(...)` | `0x15254` | `0x15D34` | Opens ItemSelect for an item target/base-selection flow |
 | `Game::touchEnd(...)` | `0x30564` | `0x3154C` | Opens ItemSelect from the regular Game touch route |
 | `ItemSelect::show(Game const&)` | `0x88F94` | `0x8A8B8` | Resets and populates the item-selection control |
-| `Game::updateItemSelect()` | `0x312E8` | `0x322B0` | Consumes the selection-complete flag and advances Game process |
+| `Game::updateItemSelect()` | `0x312E8` | `0x32394` | Consumes the selection-complete flag and advances Game process |
 
 The addresses are function entry VAs from the retained executable slices. The item category names are cross-checked against the supplied English `Item.strings` resource; the exact eligibility predicates below come from native instructions, not from help text.
 
