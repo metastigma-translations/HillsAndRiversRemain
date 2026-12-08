@@ -448,7 +448,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
 | +0x3C..+0x63 | ten 32-bit entries set to 0 | Mixed item-effect counters; indices 0–4, 7, and 8 have confirmed uses. See the per-index cross-reference below. |
 | +0x64..+0x83 | eight 32-bit entries set to 0 | Per-base-type counts, incremented during map loading and summed by GetBaseNum() |
-| +0x84..+0xAB | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
+| +0x84..+0xAB | ten 32-bit entries set to 0 | Per-faction item-use counts by category (0–9); incremented by UseItem() and read by Free Map achievement checks. See the dedicated cross-reference below. |
 
 This is a partial layout, not a declaration that all unnamed integers have been semantically decoded. Keep unexplained values intact.
 
@@ -602,6 +602,74 @@ The array contains ten 32-bit entries at offsets +0x3C, +0x40, ..., +0x60. The U
 This mapping is a code-to-string cross-reference. The exact on-screen duration presentation for the second-based items, plus the meanings of all other STATE_DATA words and the unused portions of the +0x3C array, remain open.
 
 
+## STATE_DATA +0x84..+0xAB — per-category item-use counters
+
+This is a ten-element array of signed 32-bit integers. Element *i* is stored at `STATE_DATA + 0x84 + 4*i`; the full byte range is `+0x84..+0xAB`. It counts calls through the shared item-use path by item category, not inventory quantity, effect duration, or item tier.
+
+### Writer and category mapping
+
+`Scene::Game::UseItem(int itemID, int stateIndex)` computes the category as `itemID % 10` (equivalently, `itemID - 10 * (itemID / 10)`). It selects `STATE_DATA[stateIndex]`, indexes the ten-element array at +0x84, then performs an unconditional integer increment before the category dispatch:
+
+- ARMv7: `UseItem()` at `0x21BBC`; array lookup at `0x21C88..0x21C8C`; load / add-one / store at `0x21C90..0x21C98`.
+- ARMv6: `UseItem()` at `0x229B0`; array lookup at `0x22A7C..0x22A80`; load / add-one / store at `0x22A84..0x22A8C`.
+
+The item string table confirms the category order. The A and S variants share their base category slot because the category is the remainder modulo 10; there are no separate tier counters.
+
+| Counter index | Item category | Item IDs sharing this counter |
+|---:|---|---|
+| 0 | Speed-up | 0 / 10 / 20 |
+| 1 | Battle | 1 / 11 / 21 |
+| 2 | Offense | 2 / 12 / 22 |
+| 3 | Defense | 3 / 13 / 23 |
+| 4 | Hold | 4 / 14 / 24 |
+| 5 | Shield | 5 / 15 / 25 |
+| 6 | Teleporter | 6 / 16 / 26 |
+| 7 | Bomb | 7 / 17 / 27 |
+| 8 | Field HQ | 8 / 18 / 28 |
+| 9 | Draft | 9 / 19 / 29 |
+
+The state index is the second `UseItem()` argument, so the counts belong to the faction record passed to the function. The increment occurs before category-specific effect handling. The safe semantic description is therefore “number of entries into UseItem by category”; do not reinterpret this array as item pickups or as a per-tier breakdown.
+
+### Initialization and lifecycle
+
+- `STATE_DATA::STATE_DATA()` zero-fills the exact half-open range `[this + 0x84, this + 0xAC)`, i.e. all ten counters. ARMv7: constructor at `0x6B5A8`, range pointer formed at `0x6B5BC`, fill call at `0x6B644`. ARMv6: constructor at `0x6CD60`, range pointer formed at `0x6CD7C`, fill call at `0x6CDFC`.
+- `Scene::Game::initState(int)` at ARMv7 `0x1B744` resets selected fields including +0x04, +0x08, +0x10, +0x18, and +0x24, but contains no reset/fill for +0x84..+0xAB. Do not assume this array is cleared by that routine.
+- The map-load path bulk-copies all four 0xAC-byte `STATE_DATA` records to temporary `MapData` storage and back (688 bytes total). The section parser rebuilds +0x04 and +0x64..+0x83 but does not individually initialize +0x84..+0xAB.
+
+### Readers and Free Map achievement checks
+
+`Achievement::FreeMap::getUseItemCount(int)` reads the current faction record selected by `Game + 0xA7E8`, then returns the requested category element:
+
+- ARMv7: `0xE71D4..0xE7208`.
+- ARMv6: `0xE9028..0xE905C`.
+
+The no-argument overload uses `std::accumulate` over all ten elements in that same current faction record:
+
+- ARMv7: `0xE720C..0xE7238`.
+- ARMv6: `0xE9064..0xE9090`.
+
+The observed consumers are inside the `Achievement::FreeMap::getGold(int)` evaluation path. They apply these exact conditions:
+
+| Category/count read | Condition required |
+|---|---|
+| Category 6 (Teleporter) | count `<= 1` |
+| Sum of all ten categories | total `== 0` |
+| Category 0 (Speed-up) | count `<= 2` |
+
+ARMv7 call sites are `0xE7824`, `0xE78AC`, and `0xE79F0`; corresponding ARMv6 call sites are `0xE968C`, `0xE9714`, and `0xE9858`. These are achievement predicates, not array saturation limits: the getter returns the recorded count unchanged.
+
+### Save-path boundary
+
+The ordinary `Scene::Game::createSaveData()/loadSaveData()` StorySlot copy transfers the five inventory words at STATE_DATA +0x28..+0x3B and the separately handled +0x10 Field HQ target. It does **not** copy STATE_DATA +0x3C..+0x63 or +0x84..+0xAB. It also copies a separate Game-owned ten-integer array at `Game + 0xA854`; that is not this per-faction STATE_DATA array.
+
+The distinct `Scene::Game::suspendSave(bool)/suspendLoad()` path does preserve the per-faction counters. It iterates all four STATE_DATA records and serializes/restores each ten-integer array at +0x84:
+
+- ARMv7: source array copied into the suspend vector at `suspendSave()` `0x2C184..0x2C188`; restored into STATE_DATA at `suspendLoad()` `0x38E7C..0x38EA4`.
+- ARMv6: corresponding copy at `0x2D0C4..0x2D0C8`; restore at `0x3A04C..0x3A07C`.
+
+Thus “not in StorySlot” must not be generalized to “not persisted”: suspend saves explicitly round-trip this array. ARMv6 and ARMv7 agree on the writer, constructor initialization, achievement accessors, and suspend serialization behavior.
+
+
 ## STATE_DATA +0x08 / +0x0C — delayed Bomb target and variant
 
 The two words are Bomb-specific runtime state. Their meanings are confirmed by the item-category branch in UseItem(), the turn-boundary countdown in turnEnd(), and the animation/resolution routine updateBombItem().
@@ -645,7 +713,7 @@ Scene::Game::updateBombItem() starts at ARMv7 0x15F28 and is called from Scene::
 
 ### Save-path boundary
 
-The StorySlot copy in Scene::Game::createSaveData()/loadSaveData() copies the five inventory words beginning at STATE_DATA +0x28, the ten effect-counter words beginning at +0x3C, and the separately handled +0x10 Field HQ target. That copy does not include STATE_DATA +0x08 or +0x0C. This is a fact about this StorySlot copy path only; it is not sufficient by itself to infer behavior of every suspend/network save path or to call it a bug.
+The ordinary StorySlot copy in Scene::Game::createSaveData()/loadSaveData() transfers the five inventory words beginning at STATE_DATA +0x28 and the separately handled +0x10 Field HQ target. It does not copy STATE_DATA +0x08, +0x0C, or the +0x3C..+0x63 effect-counter array. The code also copies a separate Game-owned ten-integer array at Game +0xA854; do not confuse it with any STATE_DATA array. The distinct suspendSave()/suspendLoad() path serializes all four complete 0xAC-byte STATE_DATA records, including +0x08, +0x0C, and +0x3C. This distinction is specific to the two observed persistence paths.
 
 The current semantic names for future runtime code are bombTargetBaseIndex (+0x08) and bombVariantIndex (+0x0C). The [rate] UI mapping and integer mutation are now traced below; preserve the caveat that the runtime applies a shared integer reduction across ordered soldier slots rather than multiplying each slot independently.
 
