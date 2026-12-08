@@ -147,7 +147,7 @@ The code tracks how much of the side casualty count has been assigned to union p
 
 The native routine also has a minimum-one safeguard: after a side's slot reduction, if the anchor slot is zero while GetTotalSoldier still reports troops in that coalition, it restores that slot to 1 and sets the matching dispatch pool to the pending-send amount at BASE_DATA +0xA0 + 1. This is a special observed invariant; do not silently replace it with a generic proportional formula.
 
-Sally Base processing has additional synchronization between the temporary five-slot array, the current ARMY_DATA troop count, the active player's pending amount (+0xA0), the soldier slot, and dispatch pool. Keep this as an explicit special branch until its complete state transitions are separately modelled.
+Sally Base processing has a separate settlement branch after the defender coalition is eliminated. The current army count contributes to the temporary N input; pending-send `!= 0` transfers the raw pending word to the soldier/dispatch slots and skips ordinary capture events, while pending-send `== 0` performs army/Game cleanup before ordinary capture. See the Sally section below.
 
 ## 7. Round result and ownership transition
 
@@ -197,7 +197,7 @@ The exact user-facing meaning of the three threshold tiers is not inferred here.
 
 Do not apply the ordinary capture sequence mechanically to every base.
 
-When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot (only when the base belongs to the active player and the Sally Base predicate succeeds). This changes the five-slot temporary total used for N and the coalition-side accounting; it is not an unconditional addition for every Sally Base or every faction.
+When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot only when the base owner equals the active state and IsSallyBase succeeds. This changes the temporary five-slot sum used to calculate N; it does not add the army to `GetTotalSoldier()` coalition totals or to the casualty-allocation slots.
 
 ### Confirmed Sally settlement branches
 
