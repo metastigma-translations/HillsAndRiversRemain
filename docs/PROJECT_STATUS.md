@@ -16,6 +16,8 @@ The repository contains read-only YAS, indexed-DAT, native-confirmed map-record,
 
 - The ten entries at STATE_DATA +0x3C..+0x63 are now mapped against Item.strings and native code: 0 Speed-up, 1 Battle, 2 Offense, 3 Defense, and 4 Hold are generic effect counters; 7 Bomb and 8 Field HQ are turn counters handled by turnEnd(); Shield stores its timer in BASE_DATA +0x30; Teleporter and Draft are immediate; active STATE_DATA timer semantics for slots 5/6/9 are not present in the current item path. Per-category item-use counters are a separate array at STATE_DATA +0x84. The conversion between raw counters and the help text's displayed seconds is still unresolved.
 
+- Bomb's remaining two per-faction words are now identified: STATE_DATA +0x08 is the pending Bomb target BASE_DATA index, and +0x0C stores the item variant 0/1/2 (Bomb/BombA/BombS), not a literal percentage. UseItem() initializes them with the three-turn counter at +0x3C[7]. turnEnd() changes that counter to -1 at expiry and starts BombAnimation; updateBombItem() resolves troop/army values and clears +0x08 and the timer to -1/0. The final displayed [rate] percentage is still unresolved; intermediate tier calculations are documented without treating them as the final troop ratio.
+
 ## Stage breakdown
 
 | Stage | Status | Evidence / exit condition |
