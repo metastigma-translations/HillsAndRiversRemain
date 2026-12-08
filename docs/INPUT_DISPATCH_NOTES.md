@@ -156,3 +156,76 @@ Not yet established by this trace:
 - the full tap/long-tap/double-tap timing semantics and all alternate route-selection cases.
 
 Keep those as open questions rather than filling them with generic touch-control assumptions.
+
+
+## 9. Tap, double-tap, and long-press counters
+
+The Game does not use a fixed “eight frames” double-tap constant. It measures the current Manager update rate and derives the threshold from that measurement.
+
+### Manager::updateFps() and getDoubleTapDuration()
+
+| Method | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `Manager::updateFps()` | `0xDEC9C` | `0xE0A64` |
+| `Scene::Game::getDoubleTapDuration() const` | `0x13E1C` | `0x14888` |
+
+`Manager::updateFps()` calls `CFAbsoluteTimeGetCurrent()` and increments `Manager +0x134` once per call. It compares current time with the prior timestamp at `Manager +0x12C/+0x130`. The elapsed interval in seconds is stored as float at `Manager +0x13C`.
+
+- While elapsed time is less than 1.0 second, it returns and keeps accumulating update calls.
+- At or beyond 1.0 second, it saves the new timestamp, resets the call counter at +0x134, divides the accumulated call count by elapsed seconds, clamps the result to at least 1.0, and stores the measured updates-per-second value at `Manager +0x138`.
+
+`getDoubleTapDuration()` loads that float and computes:
+
+```
+doubleTapDuration = Manager[+0x138] * 8 / 30
+```
+
+The VFP operations in ARMv7 implement division by 30 followed by multiplication by 8. ARMv6 contains the equivalent VFP instruction words and the same constants. Therefore the threshold is scaled to the measured Manager update rate. It is not a fixed count of eight callbacks and it is not itself a wall-clock timer. Callback scheduling can vary, and the Manager FPS estimate is refreshed on an elapsed-time window; do not state an exact real-time delay from this formula alone.
+
+### Process 9: deferred single tap, double tap, and long press
+
+In `updateGamePlay()` (ARMv7 `0x30B2C`, ARMv6 `0x31B5C`), two separate counters are advanced:
+
+- `Game +0xA6A4`: long-press counter. If nonnegative, it increments on each reached GamePlay update. The threshold is 2 when `Game +0xA6A0 != 0`, otherwise 5. The comparison is strict: the counter must become **greater** than the threshold. On reaching it, the code sets +0xA6A4 to -1, sets byte `Game +0xA6B4 = 1`, and calls `longTap()`. Starting from zero, this means the trigger occurs on the third qualifying update when +0xA6A0 is nonzero, or the sixth when it is zero.
+- `Game +0xA6A8`: pending-tap counter. If nonnegative, it increments each GamePlay update and is compared as a float with `getDoubleTapDuration()`. When it becomes strictly greater than the threshold, the code resets it to -1 and calls `singleTapEnd(storedPoint)` with the saved point at `Game +0xA628/+0xA62C`.
+
+On release in `touchEnd()`:
+
+1. `Game +0xA6A4` is set to -1, ending the hold-counter path.
+2. If the long-tap marker byte `Game +0xA6B4` is set, the touch-end path clears/suppresses that marker and does not enqueue a normal tap.
+3. If manual Sally/send mode `Game +0xA698` is active, it cancels the pending tap counter and calls `singleTapEnd(point)` immediately. The arrow/destination routing described in section 5 therefore does not wait for the double-tap timeout.
+4. Otherwise, when there is no pending tap (`Game +0xA6A8 < 0`), release starts one by setting the counter to zero. If a pending tap already exists and its counter is still strictly below the adaptive threshold, the second release resets the counter to -1 and calls `doubleTapEnd(point)`.
+5. `doubleTapEnd()` converts the tapped point through `toWorldPoint()` and passes it to `startZoom()`. This is the double-tap map-zoom path, not army dispatch.
+
+A normal single tap is intentionally deferred until the pending counter expires in the process update. A second release before expiration takes the double-tap path. Do not equate this timeout with long-press: they use separate Game fields and separate handlers.
+
+### What longTap() actually does
+
+`longTap()` (ARMv7 `0x2A610`, ARMv6 `0x2B514`) has two native branches selected by `Game +0xA6A0`:
+
+- When +0xA6A0 is zero, it converts the stored point at `Game +0xA6B8` to a BASE_DATA candidate via `getBaseIndex()`, then scans the 100 base records. A candidate must be occupied, match the stored base-grid X/Y coordinates at BASE_DATA +0x7C/+0x80, and have owner state equal to the current active state at `Game +0xA7E8`. It selects the matching owned base as the state's `headBaseIndex` (STATE_DATA +0x04), except when the same base is already the head or Field HQ target; those already-selected cases play the rejection sound. The successful path calls `sendHeadBase()`; mode 2 additionally checks the corresponding tutorial status.
+- When +0xA6A0 is 1, it is the gauge/manual-send long-hold branch. The method clears the long-press counter and calls `touchGauge(storedPoint)`; it does not run the head-base selection loop.
+
+The +0xA6B4 marker set by updateGamePlay is the reason release after an already-triggered longTap does not also submit an ordinary single tap.
+
+### The same adaptive pending-tap counter is reused by other processes
+
+The +0xA6A8 counter and `getDoubleTapDuration()` are also used outside process 9:
+
+| Update routine | ARMv7 VA | ARMv6 VA | Action when counter exceeds the threshold |
+|---|---:|---:|---|
+| `updateBaseSelect()` — process 6 | `0x2DE50` | `0x2EDF4` | Reset +0xA6A8, call `singleTapEndSelectHeadBase(storedPoint)`, then update zoom |
+| `updateSelectItemBase()` — processes 15/16 | `0x30EC0` | `0x31F30` | If process is 16, call `singleTapEndSelectItemBase(storedPoint)`; otherwise call `singleTapEnd(storedPoint)`; then update zoom |
+
+In process 6, the deferred single action is selection/confirmation of a head base, not the GamePlay single-tap handler. In process 16, the deferred action selects an item target. The process selector therefore determines what the same stored point and timeout mean.
+
+### Cross-slice agreement and limits
+
+ARMv6 and ARMv7 agree on:
+- Manager +0x134 call accumulation, timestamp at +0x12C/+0x130, elapsed-time gate, and measured-rate output at +0x138;
+- the `FPS * 8 / 30` double-tap duration formula;
+- distinct long-hold (+0xA6A4) and pending tap (+0xA6A8) counters;
+- the strict greater-than comparisons and process-specific expiry handlers;
+- longTap's head-base and gauge branches, and doubleTapEnd's `toWorldPoint → startZoom` path.
+
+The exact UIKit cadence, the point-pair meanings, and timing under application suspension/background transitions are not established by this code trace. Treat the counters as process-update state and the Manager value as a measured rate, not as a guaranteed device refresh rate.
