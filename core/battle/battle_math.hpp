@@ -235,4 +235,228 @@ struct CombatRatings {
     return std::min(anchorSoldiers, remaining);
 }
 
+
+// Stateful, slot-aware casualty application. Coalition membership represents
+// direct IsUnion relationships; eligiblePartnerLosses is the separate native
+// option/mask-filtered set that receives proportional partner shares.
+struct BattleLossState {
+    std::array<std::int32_t, 5> soldiers{};
+    std::array<std::int32_t, 4> dispatchPool{};
+    std::array<std::int32_t, 4> pendingSend{};
+};
+
+struct CoalitionLossRules {
+    std::size_t anchorSlot{0}; // 0..3 faction, 4 neutral
+    std::int32_t sideTotal{0};
+    std::array<bool, 4> coalitionMembers{};
+    std::array<bool, 4> eligiblePartnerLosses{};
+};
+
+struct CoalitionLossResult {
+    std::int32_t partnerLosses{0};
+    std::int32_t anchorLosses{0};
+    std::int32_t unappliedLosses{0};
+    bool anchorRestoredToOne{false};
+};
+
+// Partner losses are floored per eligible member, capped at its current count,
+// and debited from both soldier and dispatch slots. The anchor takes the
+// unassigned remainder, also capped by its soldiers. If an active coalition
+// remains after the anchor reaches zero, the native safeguard restores one
+// anchor soldier and overwrites that dispatch slot with pendingSend + 1.
+[[nodiscard]] inline bool tryApplyCoalitionLosses(
+    BattleLossState& state,
+    std::int32_t casualtyCount,
+    const CoalitionLossRules& rules,
+    CoalitionLossResult& result) noexcept
+{
+    if (rules.anchorSlot >= 5 || casualtyCount < 0 || rules.sideTotal <= 0) {
+        return false;
+    }
+
+    const bool neutralAnchor = rules.anchorSlot == 4;
+    if (neutralAnchor) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (rules.coalitionMembers[i] || rules.eligiblePartnerLosses[i]) {
+                return false;
+            }
+        }
+    } else if (rules.coalitionMembers[rules.anchorSlot] ||
+               rules.eligiblePartnerLosses[rules.anchorSlot]) {
+        return false;
+    }
+
+    std::int64_t computedSideTotal = state.soldiers[rules.anchorSlot];
+    if (computedSideTotal < 0) {
+        return false;
+    }
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (state.soldiers[i] < 0) {
+            return false;
+        }
+        if (rules.eligiblePartnerLosses[i] && !rules.coalitionMembers[i]) {
+            return false;
+        }
+        if (rules.coalitionMembers[i]) {
+            computedSideTotal += state.soldiers[i];
+        }
+    }
+    if (computedSideTotal != rules.sideTotal) {
+        return false;
+    }
+
+    BattleLossState nextState = state;
+    CoalitionLossResult nextResult{};
+    std::int64_t assignedPartnerLosses = 0;
+
+    if (!neutralAnchor) {
+        for (std::size_t partner = 0; partner < 4; ++partner) {
+            if (!rules.eligiblePartnerLosses[partner] ||
+                nextState.soldiers[partner] <= 0) {
+                continue;
+            }
+
+            const std::int64_t product =
+                static_cast<std::int64_t>(nextState.soldiers[partner]) *
+                casualtyCount;
+            if (product > std::numeric_limits<std::int32_t>::max()) {
+                return false;
+            }
+
+            const std::int64_t rawShare = product / rules.sideTotal;
+            const std::int32_t actualLoss = static_cast<std::int32_t>(
+                std::min<std::int64_t>(nextState.soldiers[partner], rawShare));
+            const std::int64_t newPool =
+                static_cast<std::int64_t>(nextState.dispatchPool[partner]) -
+                actualLoss;
+            if (newPool < std::numeric_limits<std::int32_t>::min() ||
+                newPool > std::numeric_limits<std::int32_t>::max()) {
+                return false;
+            }
+
+            nextState.soldiers[partner] -= actualLoss;
+            nextState.dispatchPool[partner] = static_cast<std::int32_t>(newPool);
+            assignedPartnerLosses += actualLoss;
+        }
+    }
+
+    if (assignedPartnerLosses > casualtyCount) {
+        return false;
+    }
+    const std::int32_t anchorRemainder = static_cast<std::int32_t>(
+        casualtyCount - assignedPartnerLosses);
+    const std::int32_t anchorBefore = nextState.soldiers[rules.anchorSlot];
+    const std::int32_t anchorLoss = std::min(anchorBefore, anchorRemainder);
+    nextState.soldiers[rules.anchorSlot] = anchorBefore - anchorLoss;
+
+    if (!neutralAnchor) {
+        const std::int64_t newPool =
+            static_cast<std::int64_t>(nextState.dispatchPool[rules.anchorSlot]) -
+            anchorLoss;
+        if (newPool < std::numeric_limits<std::int32_t>::min() ||
+            newPool > std::numeric_limits<std::int32_t>::max()) {
+            return false;
+        }
+        nextState.dispatchPool[rules.anchorSlot] = static_cast<std::int32_t>(newPool);
+    }
+
+    nextResult.partnerLosses = static_cast<std::int32_t>(assignedPartnerLosses);
+    nextResult.anchorLosses = anchorLoss;
+    nextResult.unappliedLosses =
+        casualtyCount - nextResult.partnerLosses - nextResult.anchorLosses;
+
+    if (!neutralAnchor && nextState.soldiers[rules.anchorSlot] == 0) {
+        std::int64_t coalitionRemaining = nextState.soldiers[rules.anchorSlot];
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (rules.coalitionMembers[i]) {
+                coalitionRemaining += nextState.soldiers[i];
+            }
+        }
+
+        if (coalitionRemaining > 0) {
+            const std::int64_t restoredPool =
+                static_cast<std::int64_t>(nextState.pendingSend[rules.anchorSlot]) + 1;
+            if (restoredPool < std::numeric_limits<std::int32_t>::min() ||
+                restoredPool > std::numeric_limits<std::int32_t>::max()) {
+                return false;
+            }
+            nextState.soldiers[rules.anchorSlot] = 1;
+            nextState.dispatchPool[rules.anchorSlot] =
+                static_cast<std::int32_t>(restoredPool);
+            nextResult.anchorRestoredToOne = true;
+        }
+    }
+
+    state = nextState;
+    result = nextResult;
+    return true;
+}
+
+// Advance a caller-supplied MT engine exactly as Common::Random does.
+// For every positive bound, one engine result is consumed. The original game
+// uses a time-based seed; this helper intentionally does not choose a seed.
+template <typename Engine>
+[[nodiscard]] inline std::int32_t nativeRandomValue(
+    Engine& engine,
+    std::int32_t exclusiveUpperBound)
+{
+    if (exclusiveUpperBound <= 0) {
+        return 0;
+    }
+    return static_cast<std::int32_t>(
+        nativeRandomRollFromOutput(
+            static_cast<std::uint32_t>(engine()), exclusiveUpperBound));
+}
+
+template <typename Engine>
+[[nodiscard]] inline bool tryRollCasualties(
+    Engine& engine,
+    std::int32_t trialCount,
+    std::int32_t chancePercent,
+    std::int32_t& casualtyCount)
+{
+    if (trialCount < 0 || chancePercent < 0 || chancePercent > 100) {
+        return false;
+    }
+
+    std::int32_t losses = 0;
+    for (std::int32_t trial = 0; trial < trialCount; ++trial) {
+        // Keep the call even for 0% and 100%: native code consumes every draw.
+        if (nativeRandomValue(engine, 100) < chancePercent) {
+            ++losses;
+        }
+    }
+    casualtyCount = losses;
+    return true;
+}
+
+struct BattleTrialCasualties {
+    std::int32_t side0{0};
+    std::int32_t side1{0};
+};
+
+template <typename Engine>
+[[nodiscard]] inline bool tryRollBattleTrials(
+    Engine& engine,
+    std::int32_t trialCount,
+    std::int32_t side0ChancePercent,
+    std::int32_t side1ChancePercent,
+    BattleTrialCasualties& casualties)
+{
+    if (trialCount < 0 || side0ChancePercent < 0 || side0ChancePercent > 100 ||
+        side1ChancePercent < 0 || side1ChancePercent > 100) {
+        return false;
+    }
+
+    BattleTrialCasualties result{};
+    if (!tryRollCasualties(
+            engine, trialCount, side0ChancePercent, result.side0) ||
+        !tryRollCasualties(
+            engine, trialCount, side1ChancePercent, result.side1)) {
+        return false;
+    }
+    casualties = result;
+    return true;
+}
+
 } // namespace hills_and_rivers::battle
