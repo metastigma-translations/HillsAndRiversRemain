@@ -116,3 +116,15 @@ turnEnd() decrements the countdown only on the owning faction's turn; at expiry 
 The [rate] placeholder is resolved by Object::Item::getMacro() and getAfter(), then inserted by replaceMacro(). For the ASCII replacement branch used by the supplied English localization, item IDs 7/17/27 display 1/2, 1/4, and 1 respectively. These are the remaining troop amounts described by the help text, not the percentage removed. BombS therefore displays the literal target value 1.
 
 The native update routine uses an integer removal amount. For a nonnegative input n it removes floor(n/2) for Bomb, floor(3n/4) for BombA, and n for BombS. The single-pool remainders would be ceil(n/2), ceil(n/4), and zero before guards. The source n is target BASE_DATA soldier slot 0, with the current ARMY_DATA soldier value added only for active state 0 on a Sally base. updateBombItem() then applies the shared removal through the five soldier slots, synchronizes army/cache values, and uses an owner-slot clamp to at most n-1. Thus the user-facing fractions are the intended effect descriptions, but the exact integer result for every troop slot is not equivalent to independently multiplying each slot by the displayed fraction. ARMv7 addresses and ordering details are in MAP_RECORD_NOTES.md, section STATE_DATA +0x08 / +0x0C.
+
+
+## Native faction-state fields used for general identity and AI item selection
+
+The native state model supplements the user-facing strings with these additional meanings:
+
+- STATE_DATA +0x14 is the faction general/character ID. Story initialization sources it from StoryStageData::getGeneral(stage,state); Game::getGeneral(state) returns it for runtime/UI lookups.
+- STATE_DATA +0x18 is the computer player's selected inventory slot (0–4), not the item ID. GetItemIndex() honors this override or finds a slot by item category.
+- STATE_DATA +0x1C is the selected BASE_DATA target for an AI item-use attempt. For Teleporter, this is the owned source base.
+- STATE_DATA +0x20 is the separate destination BASE_DATA index for the AI Teleporter attempt. IsTeleport(state, source, destination) validates that destination as friendly or neutral and not under attack.
+
+This is AI/runtime selection state, not four more item-duration counters. ARMv7 addresses, lifecycles, and reset cautions are documented in MAP_RECORD_NOTES.md, section STATE_DATA +0x14 / +0x18 / +0x1C / +0x20.
