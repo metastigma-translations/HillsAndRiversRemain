@@ -11,7 +11,7 @@ This note records the UIKit → EAGLView → Manager → Scene::Game input path 
 | `touchesCancelled:withEvent:` | `0x4350` | `0x4BE8` | `touchCancel` |
 | `touchesMoved:withEvent:` | `0x49E8` | `0x53B0` | `touchMove` |
 
-The exact VA for ARMv6 `touchesMoved` is the function start at `0x53B0`; its Manager call is at `0x54CC`.
+The exact VA for ARMv6 `touchesMoved` is the function start at `0x5280`; its Manager call is at `0x54CC`.
 
 - `touchesBegan` obtains two `CGPoint` values via Objective-C message sends, updates its view-side touch bookkeeping, and calls `Manager::touchBegin(pointA, pointB, int)`.
 - `touchesEnded` obtains the corresponding point pair, calls `Manager::touchEnd(pointA, pointB, int)`, and updates the view-side touch bookkeeping afterwards.
