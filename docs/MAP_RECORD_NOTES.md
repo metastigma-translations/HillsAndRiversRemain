@@ -437,8 +437,8 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 |---:|---|---|
 | +0x00 | 0 | Constructor store |
 | +0x04 | -1 | Constructor store; subsequently used as headBaseIndex |
-| +0x08 | -1 | Constructor store; semantic name not assigned |
-| +0x0C | 0 | Constructor store; semantic name not assigned |
+| +0x08 | -1 | Bomb target BASE_DATA index; reset by initState(int), cleared after Bomb resolution |
+| +0x0C | 0 | Bomb variant selector (item ID / 10: 0=Bomb, 1=BombA, 2=BombS); retained after resolution but inactive when +0x08 is -1 |
 | +0x10 | -1 | Constructor store; Field HQ target BASE_DATA index written by item category 8; paired with +0x5C[8] duration |
 | +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
 | +0x24 | 0 | Constructor store |
@@ -559,3 +559,51 @@ The array contains ten 32-bit entries at offsets +0x3C, +0x40, ..., +0x60. The U
 - getItemEffectList() only includes positive entries from indices 0–3 in its visible timed-effect list. Hold uses its own held-position rendering path; Bomb and Field HQ are turn-bound effects, not entries in that four-item list.
 
 This mapping is a code-to-string cross-reference. The exact on-screen duration presentation for the second-based items, plus the meanings of all other STATE_DATA words and the unused portions of the +0x3C array, remain open.
+
+
+## STATE_DATA +0x08 / +0x0C — delayed Bomb target and variant
+
+The two words are Bomb-specific runtime state. Their meanings are confirmed by the item-category branch in UseItem(), the turn-boundary countdown in turnEnd(), and the animation/resolution routine updateBombItem().
+
+| Field | Constructor / reset | Meaning |
+|---|---:|---|
+| STATE_DATA +0x08 | -1; reset to -1 by initState(int) | bombTargetBaseIndex: target BASE_DATA index while a Bomb is pending or being resolved |
+| STATE_DATA +0x0C | 0 in constructor; written on Bomb use | bombVariantIndex: item tier 0/1/2 for Bomb, BombA, BombS |
+
+### Setup from UseItem()
+
+Scene::Game::UseItem(int,int) starts at ARMv7 0x21BBC. Its item category is itemID modulo 10 and the variant tier is itemID divided by 10. The category-7 branch is at 0x223E0:
+
+1. It selects the STATE_DATA record passed as the second UseItem() argument.
+2. It reads the selected target base index from Game +0xA888 and stores it in STATE_DATA +0x08 (0x223F8..0x22400).
+3. It stores itemID / 10 in STATE_DATA +0x0C (0x22410..0x22424).
+4. It sets STATE_DATA +0x3C[7] to 3 (0x22434..0x22444).
+
+The English Item.strings gives IDs 7, 17, and 27 the names Bomb, BombA, and BombS. Therefore +0x0C is a variant selector, not the literal display percentage represented by the [rate] placeholder in ExplainItem.strings.
+
+### Three-turn countdown and animation handoff
+
+Scene::Game::turnEnd() starts at ARMv7 0x1D4D8. For each faction whose turn bit is active:
+
+- It checks the Bomb counter at STATE_DATA +0x3C[7].
+- If positive, it decrements the counter by one.
+- When that decrement reaches zero, it changes the counter to -1 and reads STATE_DATA +0x08 as the BASE_DATA index used to obtain the target's position for the Bomb animation (0x1D5C8..0x1D678).
+- After the faction loop, a nonempty collection of target positions starts BombAnimation and raises the Game-wide Bomb-animation flag at Game +0xA806 (0x1D938..0x1D9BC).
+
+Thus -1 in timer slot 7 is a transient "countdown expired; resolution pending" state, not the ordinary inactive value.
+
+### Resolution and clearing
+
+Scene::Game::updateBombItem() starts at ARMv7 0x15F28 and is called from Scene::Game::update() at 0x30DEC.
+
+- It runs while the Game-wide Bomb-animation flag at +0xA806 is set and the BombAnimation object is updated.
+- For each faction state, it requires STATE_DATA +0x08 != -1 and STATE_DATA +0x3C[7] == -1 before resolving the bomb.
+- It resolves the target BASE_DATA record from +0x08 and reads +0x0C to select one of the three item-tier calculation branches.
+- In the tier calculation, using the target's first soldier slot as the input value n, the code forms ceil(n/2) for tier 0, ceil(3n/4) for tier 1, and n for tier 2. That value is subsequently combined with the target-owner checks and the five army slots during resolution. These intermediates alone do not establish the literal final percentages displayed in the [rate] text placeholder, so the placeholder-to-tier mapping remains unassigned.
+- Once that state's resolution is complete, the routine clears STATE_DATA +0x08 to -1 and sets STATE_DATA +0x3C[7] to 0 (0x162C8..0x16308). The +0x0C variant word is not cleared; it is inactive once +0x08 is -1.
+
+### Save-path boundary
+
+The StorySlot copy in Scene::Game::createSaveData()/loadSaveData() copies the five inventory words beginning at STATE_DATA +0x28, the ten effect-counter words beginning at +0x3C, and the separately handled +0x10 Field HQ target. That copy does not include STATE_DATA +0x08 or +0x0C. This is a fact about this StorySlot copy path only; it is not sufficient by itself to infer behavior of every suspend/network save path or to call it a bug.
+
+The current semantic names for future runtime code are bombTargetBaseIndex (+0x08) and bombVariantIndex (+0x0C). Keep the exact [rate] localization value and the final post-resolution troop ratio open until the UI substitution and all troop-update branches are traced.
