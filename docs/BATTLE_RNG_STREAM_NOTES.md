@@ -180,21 +180,38 @@ The AI function order within one reached `ComputerFunc(state)` remains: optional
 
 The Game-local RNG object ownership, all 20 direct call-site bounds/gates, GameStart/retry/resume behavior, and the internal `updateGamePlay()` order are documented above. The scoped `ComputerInroad(state,int&)` route-score and send path is now reconstructed in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md), including the exact dynamic RNG bound and a confirmed duplicate dispatch-pool debit in both ARM slices. This does **not** make exact battle replay available.
 
-### Game +0xA82C remains unresolved
+### Game +0xA82C: reader and suspend-save/load asymmetry
 
-`SetFreeItem(int)` (ARMv7 entry VA `0x127B8`) reads Game +0xA82C at `0x128F8–0x12900` and uses it as the maximum number of residual-weight item-selection passes. The only direct immediate-offset reference found in the retained ARMv7 disassembly is this read. The examined Game constructor paths do not directly write this field:
+`SetFreeItem(int)` (ARMv7 entry VA `0x127B8`) reads Game +0xA82C at `0x128F8–0x12900` and uses it as the maximum number of residual-weight item-selection passes. ARMv6 reads the same object word through a literal-pool load: the literal at `0x13668` is `0x0000A82C`, loaded at `0x13334`. The two executable slices agree on the field offset and use.
 
-- The ARMv7 constructor's main body is `0x32400`; its delegating constructor is `0x33BC4`. ARMv6 equivalents are `0x334D0` and `0x34CB0`.
+The field is also explicitly included in the integer vector assembled by `Scene::Game::suspendSave(bool)`:
+
+- ARMv7 `suspendSave` entry `0x2BBAC`; at `0x2C018` the code forms `Game + 0xA800 + 44` (= `Game + 0xA82C`) and passes that address to `std::vector<int>::push_back(int const&)` at `0x2C020`.
+- ARMv6 `suspendSave` entry `0x2CAEC`; the corresponding sequence is `0x2CF58–0x2CF60`, again passing `Game + 0xA82C` to `push_back(int const&)`.
+
+Thus +0xA82C is not merely read by SetFreeItem: its current integer value is copied into the suspend-save vector. The surrounding vector also receives other Game fields and arrays, so this is part of the structured suspend payload, not a pointer being serialized.
+
+The inspected restore path is asymmetric:
+
+- ARMv7 `suspendLoad` entry is `0x389E8`; ARMv6 entry is `0x39BB8`.
+- In the explicit scalar/array restoration around the Game +0xA800 region, the loader restores Game +0xA800, normalizes/restores the byte at +0xA804, restores the two-int array at +0xA808, the four-bool array at +0xA810, the five-int array at +0xA814, the byte at +0xA828, and subsequent fields/arrays.
+- No direct destination store to Game +0xA82C was found in either `suspendLoad` body. The restore sequence does not copy a contiguous Game object block that would naturally include this word; its members are reconstructed field-by-field or through bounded array copies.
+
+This is a confirmed **save/load asymmetry in the inspected code**: the value is pushed into the suspend vector, but no matching write to Game +0xA82C is present in the explicit loader path. It does not yet prove that no helper invoked during loading can write the field indirectly. A complete indirect-writer audit and the exact vector-element-to-reader mapping remain open.
+
+The constructor paths examined still show no direct initialization of +0xA82C:
+
+- ARMv7 constructor bodies `0x32400` and delegating constructor `0x33BC4`; ARMv6 counterparts `0x334D0` and `0x34CB0`.
 - The constructor zero-fills `Game +0xA854..+0xA87B` and writes -1 to `Game +0xA830..+0xA843`; neither range includes +0xA82C.
-- `initState()` touches +0xA828, not +0xA82C. The inspected `LoadMapData()` copy is also for +0xA828, not +0xA82C.
-- The Game allocation requests `0xAC44` bytes (ARMv7 operator-new path `0xDF2EC–0xDF308)); this establishes object extent, not initialization of the field.
+- `initState()` touches +0xA828, not +0xA82C. The examined `LoadMapData()` path also works with +0xA828 rather than writing +0xA82C.
+- The Game allocation requests `0xAC44` bytes (ARMv7 operator-new path `0xDF2EC–0xDF308`); this establishes object extent, not zero-initialization.
 
-No direct writer has been proven in these inspected paths. That does not rule out an indirect/bulk write or an omitted path. Do not call +0xA82C a constant, an uninitialized value, or a particular item count until its provenance is established. ARMv6 cross-check and a complete writer census remain part of the task.
+Do not call +0xA82C a constant, an uninitialized value, or a particular item count until its full provenance is established. The current evidence is: read by SetFreeItem, copied into suspend-save, no matching explicit suspend-load restore found, and no direct constructor/initState/LoadMapData writer found.
 
 ### Remaining bounded analysis
 
-1. Recover the provenance of Game +0xA82C: all direct references, constructor/initialization dataflow, and any bulk/indirect writes.
-2. Trace the outer process/update dispatch and user-action dispatch that determine when `updateGamePlay()` is called; the internal order in section 8 is not a full wall-clock or turn chronology.
+1. Finish the Game +0xA82C provenance/restore audit, especially possible indirect writers during suspendLoad and the vector-element index used by SetFreeItem. The direct constructor/initState/LoadMapData paths show no writer; suspendSave pushes the word, but the explicit suspendLoad path has no matching destination store.
+2. Trace UIKit touch/action dispatch into the Manager/current Scene and Game handlers. The render→Manager→GameScene process chain and process table are now documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; callback frequency is still unknown.
 3. Reconstruct the remaining AI logic outside ComputerInroad: full candidate scoring in `ComputerSendArmy`, `ComputerRetreat`, and `ComputerAvoidBomb`, plus the meaning of the accumulator passed from ComputerInroad into `ComputerUseItem(state,int)`.
 4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
 5. Capture full-state battle fixtures and finish the open turn-state and Sally invalidation audits.
