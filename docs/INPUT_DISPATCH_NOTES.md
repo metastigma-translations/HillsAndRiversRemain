@@ -139,7 +139,7 @@ For game mode 5 it also calls `sendDisposeArmy`; mode 2 has additional mode-spec
 
 `ArmyInit` is a partial reset and does not clear the scalar `Game +0xABB8`; the index can remain stale after the Sally byte is cleared. This does not leave Sally mode active, because `IsSallyBase` also requires the mode byte and selected-base/team conditions.
 
-**Important distinction:** UIKit `touchesCancelled` → Manager `touchCancel` → Game `touchCancel` releases Control buttons, clears touch/input flags and calls `childTouchCancel` for processes 9/15. That callback path does not itself call `cancelArmy()`. A system gesture cancellation must not be silently equated with the explicit rollback of the provisional army-send gauge.
+**Important distinction:** UIKit `touchesCancelled` → Manager `touchCancel` → Game `touchCancel` releases the two top-level Control buttons and clears transient touch/pinch/hold/tap flags. It then reads `Game +0xA844`: for process 9 or 15 it returns immediately; for every other process it dispatches to `childTouchCancel()`. Thus the child-cancel virtual is **not** called for the two direct map processes. In particular, this handler does not clear the Sally/manual-send flag `Game +0xA698`, does not free the provisional army at `Game +0xABB8`, and does not restore the dispatch pool or zero the pending-send gauge. It does not call `cancelArmy()`. A system gesture cancellation must not be silently equated with the explicit rollback of the provisional army-send gauge; the Sally/manual-send state can remain active after the UI touch stream is canceled.
 
 ## 8. Confirmed cross-slice invariants and remaining limits
 
@@ -157,6 +157,32 @@ Not yet established by this trace:
 - the full tap/long-tap/double-tap timing semantics and all alternate route-selection cases.
 
 Keep those as open questions rather than filling them with generic touch-control assumptions.
+
+## 10. Process-specific child-control dispatch
+
+The four `childTouch*` methods are separate switch dispatchers over `Game +0xA844`; they are not one shared mapping. ARMv6 and ARMv7 have the same switch targets and the corresponding methods/virtual slots:
+
+| Child method | ARMv7 VA | ARMv6 VA | Generic child virtual slot |
+|---|---:|---:|---:|
+| `childTouchBegin(CGPoint,CGPoint,int)` | `0x14484` | `0x14F1C` | +`0x14` |
+| `childTouchMove(vector<pair<CGPoint,CGPoint>> const&)` | `0x142EC` | `0x14D80` | +`0x18` |
+| `childTouchEnd(CGPoint,CGPoint,int)` | `0x15540` | `0x16034` | +`0x1C` |
+| `childTouchCancel()` | `0x13AF0` | `0x14554` | +`0x20` |
+
+For begin, move, and end, the parent `Game::touch*` methods route process 9/15 through the direct map interaction path and all other process values through the corresponding `childTouch*` method. Cancel is distinct: `Game::touchCancel` returns after transient cleanup for 9/15 and invokes `childTouchCancel` only for other process values.
+
+The child switch tables have several direct special routes. They must be recorded per callback phase rather than flattened into a single process-to-widget map:
+
+- **Process 4:** the child event is forwarded to the `MapView` subobject at `Game +0x4370` for begin, move, end, and cancel.
+- **Process 5:** all four switch paths select the generic child object at `Game +0x37BC` and invoke the phase-specific virtual slot.
+- **Process 6:** begin retains the two point values at `Game +0xA628/+0xA62C`; move calls `touchMoveSelectHeadBase`; end calls `touchEndSelectHeadBase`; the child-cancel switch has no route for this case.
+- **Process 16:** begin calls `touchBeginSelectItemBase`; end calls `touchEndSelectItemBase`. The move switch has a dedicated `touchMoveSelectItemBase` branch at process 15, not 16. The parent normally routes process 15 directly, so the exact caller/reachability of that child-table branch remains separate from the direct process-15 gesture path.
+- Other process cases select generic child objects by raw Game-relative offsets, including `Game +0x0B50`, `Game +0x0F38`, `Game +0x10E0`, `Game +0x1700`, `Game +0x24DC`, `Game +0x3184`, `Game +0x3878`, and `Game +0x390C`. The selected object's vtable slot corresponds to the event phase. The class names for these raw child objects are not assigned here.
+
+The `childTouchCancel` switch has empty/null-target cases for processes 9, 10 and 15. The parent `Game::touchCancel` filters 9/15 before entering the child switch, so those two null cases are not reached through the ordinary UIKit cancellation route. The separate process-10 null case is not explained by the current call-path trace; do not invent a control object for it.
+
+These findings explain why the child callbacks are not interchangeable. The current process value is reread independently in each callback, and each event phase has its own switch. Preserve those phase-specific branches and raw object offsets until the remaining process/event lifecycle is traced.
+
 
 
 ## 9. Tap, double-tap, and long-press counters
