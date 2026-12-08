@@ -1,6 +1,6 @@
 # Battle resolution — native formula and capture lifecycle
 
-Status: the ordinary battle round and the Sally settlement branches are traced across ARMv6 and ARMv7. The first isolated arithmetic kernels now have eight deterministic C++ tests; these cover the proven integer formulas and injected raw MT outputs, not the native engine seed/state or a full stateful battle.
+Status: the ordinary battle round and the Sally settlement branches are traced across ARMv6 and ARMv7. Eleven deterministic C++ tests now cover the proven arithmetic and loss-application kernels, including an explicitly seeded test-engine sequence; they do not model the original time-based seed or the full Game/DamageCalculate state machine.
 
 ## 1. When a battle round runs
 
