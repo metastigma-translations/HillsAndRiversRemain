@@ -102,3 +102,14 @@ The ten-element per-faction array at STATE_DATA +0x3C is not a one-to-one set of
 For item IDs 8/18/28, the native duration calculation yields 3/4/5 turns. Draft IDs 9/19/29 immediately add 10/15/20 troops. Speed-up, Battle, Offense, and Defense all add 600 + 300*tier to their state counter, capped at 1800. Hold adds 450 + 150*tier, capped at 900. Shield adds 900 + 300*tier, capped at 1800, to the selected BASE_DATA record's separate timer.
 
 The generic TurnEndFunc() path decrements positive per-faction +0x3C counters except 7 and 8. Bomb and Field HQ counters decrement only at the active faction's turn boundary in turnEnd(). The help strings describe several effects in seconds, but the exact mapping from the internal integer update-counter units to the displayed seconds remains unverified. See MAP_RECORD_NOTES.md section STATE_DATA +0x3C for ARMv7 function addresses and the full storage/consumer trace.
+
+
+## Native Bomb state fields and turn sequence
+
+The original help text says Bomb detonates three turns later and reduces enemy troops to a dynamic [rate]. The native state supporting this effect is:
+
+- STATE_DATA +0x08: selected Bomb target BASE_DATA index.
+- STATE_DATA +0x0C: variant selector itemID / 10 (0=Bomb, 1=BombA, 2=BombS).
+- STATE_DATA +0x3C[7]: countdown 3, then -1 while detonation resolution is pending, then 0 when resolution finishes.
+
+turnEnd() decrements the countdown only on the owning faction's turn; at expiry it collects the target position and starts BombAnimation. updateBombItem(), called from Game::update(), performs the troop/army resolution and clears the target. The original strings do not supply a literal percentage, and the variant word is an index rather than a percentage. The internal tier branches calculate intermediate quantities from the target's soldier count; the final on-screen [rate] mapping remains open. See MAP_RECORD_NOTES.md section STATE_DATA +0x08 / +0x0C.
