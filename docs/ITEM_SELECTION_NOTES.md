@@ -160,7 +160,7 @@ Teleporter (category 6) has a distinct branch while manual Sally/send mode at `G
 - if the pending amount is positive, it clears the target at `Game +0xA888`, enters process 16, displays a system text window, and sets dialog mode 9;
 - if the pending amount is non-positive, it first calls `cancelArmy()`, then clears the target, enters process 15, displays a system text window, and sets dialog mode 8.
 
-When Sally/send mode is not active, Teleporter also takes the process-15/dialog-mode-8 route. The exact follow-on dialog text and the full `ItemUsed`/Teleporter resolution are separate from the availability predicate and remain a subsequent bounded trace.
+When Sally/send mode is not active, Teleporter also takes the process-15/dialog-mode-8 route. The exact branch and dismissal sequence for both prompts, including the distinction between process 15 fallback and process 16 destination selection, is now documented in [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md). The localized system-text keys/wording remain unidentified. The subsequent `ItemUsed`/Teleporter effect and arrival are documented in [ITEM_APPLICATION_NOTES.md](ITEM_APPLICATION_NOTES.md).
 
 ## 7. Cross-slice agreement and limits
 
@@ -174,4 +174,4 @@ ARMv6 and ARMv7 agree on:
 - ItemSelect's availability callback being used by icon drawing and touch selection;
 - the separation between ItemSelect completion and the later ItemUsed/Game process.
 
-The subsequent ItemUsed/UseItem/Teleporter application path is now reconstructed in [ITEM_APPLICATION_NOTES.md](ITEM_APPLICATION_NOTES.md), including the timed display, inventory-slot consumption condition, shared IsTeleport destination gate, temporary +0xABBC army, animation completion, and AddSoldier/SetBattle arrival resolution. Remaining item gaps are the internal purpose of Game +0xA880/+0x4788 and the full process-15/16 dialog text/selection choreography. This note still does not assign unverified labels to every ItemSelect button or convert the internal item counters into seconds.
+The subsequent ItemUsed/UseItem/Teleporter application path is reconstructed in [ITEM_APPLICATION_NOTES.md](ITEM_APPLICATION_NOTES.md), including the timed display, inventory-slot consumption condition, shared IsTeleport destination gate, temporary +0xABBC army, animation completion, and AddSoldier/SetBattle arrival resolution. [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md) now resolves Game +0xA880 as the ItemDrop free-slot/replacement flag, Game +0x4788 as the ItemEffect outbound-animation completion byte, and the full process-15/16 TextWindow-to-destination-selection choreography. The remaining item-specific gap is the exact localized wording of the two system prompts. This note still does not assign unverified labels to every ItemSelect button or convert internal item counters into seconds.
