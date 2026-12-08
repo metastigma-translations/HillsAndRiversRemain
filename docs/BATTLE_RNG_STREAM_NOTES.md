@@ -162,7 +162,7 @@ The ordinary `SaveData::Story` 72-byte staging projection likewise contains no G
 
 ### Per-update ordering around combat and AI
 
-The ARMv7 `updateGamePlay()` function (0x30B2C; ARMv6 equivalent at 0x31Bxx) calls the major Game paths in this order:
+The `updateGamePlay()` function is ARMv7 0x30B2C and ARMv6 0x31B5C. Its `TurnEndFunc()` call is at ARMv7 0x30DCC and ARMv6 0x31DFC (both addresses are independently listed in `docs/MAP_RECORD_NOTES.md`). It calls the major Game paths in this order:
 
 1. `updateCharacter()` (ARMv7 0x30D4C), which calls `BattleFunc()` at 0x2F578 before updating the AttackAnimationList. Any `DamageCalculate` calls and capture-branch `ItemDrop` calls reached by this BattleFunc pass therefore precede the AI pass in this `updateGamePlay` invocation.
 2. `updateComputer()` at 0x30DC4, unless `Game +0xA7E4 == 5`. It returns immediately while Script is running or when Game +0xA87C is nonzero. When Game +0xA850 == -1 it first calls the no-argument `ComputerUseItem()`; then it visits entered state slots in order 0, 1, 2, 3. Each per-state `ComputerFunc(state)` requires the state to be different from the current state and its ruined-state flag at Game +0xA810 to be false.
