@@ -100,7 +100,24 @@ The table is laid out as three consecutive signed 32-bit values per base type. T
 
 **Important confirmed discrepancy:** the ARMv6 and ARMv7 lookup contents are not equal. Do not copy one slice's values into a supposedly architecture-neutral table, normalize the values, or assume this is a disassembly error. The executable is a universal Mach-O; each slice has its own pointer and its own constant data. For selector 1, the extracted per-type additions are ARMv7 `[1,0,0,0,1,0,0,0]` and ARMv6 `[0,50,0,0,0,0,0,0]`.
 
-The exact 24-word windows were read from the original executable, whose SHA-256 is recorded in the handoff (`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The eight-row interpretation is supported by the matching eight per-base-type counter slots, but `GetUpParam` itself has no explicit bounds check on `baseTypeIndex`; the valid runtime domain still needs to be confirmed from the map/resource data. Until that is done, a portable implementation must reject type indices outside 0..7 rather than index beyond this extracted window.
+The exact 24-word windows were read from the original executable, whose SHA-256 is recorded in the handoff (`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The eight-row layout matches the eight per-base-type counter slots rebuilt by `LoadMapData()`.
+
+#### Cross-check against every supplied map pack
+
+The four indexed map packs in the original archive were scanned using the documented 0x31 marker and the 100 × 14-byte BASE_DATA input area beginning at section offset 0x1F. All 78 sections passed the structural check (map.dat 13, trial_map.dat 12, tgs2009_map.dat 13, freemap.dat 40); all 7,800 record positions were inspected. There are 2,628 occupied records and no type index 7 in the supplied seed data. The observed domain is 0..6:
+
+| Resource | Sections | Occupied BASE_DATA seeds | Type-index totals (0..6) |
+|---|---:|---:|---|
+| map.dat | 13 | 390 | 0:333, 1:15, 2:18, 3:11, 4:6, 5:3, 6:4 |
+| trial_map.dat | 12 | 370 | 0:313, 1:15, 2:18, 3:11, 4:6, 5:3, 6:4 |
+| tgs2009_map.dat | 13 | 390 | 0:331, 1:17, 2:18, 3:11, 4:6, 5:3, 6:4 |
+| freemap.dat | 40 | 1,478 | 0:1,164, 1:79, 2:87, 3:47, 4:65, 5:13, 6:23 |
+| **Total** | **78** | **2,628** | **0:2,141, 1:126, 2:141, 3:80, 4:83, 5:22, 6:35** |
+
+The resource SHA-256 values are: map.dat `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; trial_map.dat `4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c`; tgs2009_map.dat `aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca`; freemap.dat `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+
+This confirms that every supplied seed record uses a table row within 0..6; the extracted row 7 is present but unused by these map seeds. It does **not** prove that scripts or later runtime mutations can never assign type 7. `GetUpParam` has no explicit bounds check on `baseTypeIndex`, so the runtime mutation path remains the final domain check before treating 0..6 as a universal invariant.
+
 
 
 `GetUnionParam(baseIndex, state, 1)` begins with that state's GetUpParam value. It may add the corresponding GetUpParam values of enabled union partners, but only when:
