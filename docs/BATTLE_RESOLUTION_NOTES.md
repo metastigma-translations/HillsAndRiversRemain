@@ -127,12 +127,23 @@ Therefore type 7 can be assigned at runtime even though it is absent from all bu
 
 
 
-`GetUnionParam(baseIndex, state, 1)` begins with that state's GetUpParam value. It may add the corresponding GetUpParam values of enabled union partners, but only when:
-- the relevant union option/mask is enabled;
-- `IsUnion(state, partner)` succeeds;
-- the partner has a positive soldier count in its slot at this battle base.
+`GetUnionParam(baseIndex, state, selector)` — both slices (ARMv7 0x196CC–0x19930; ARMv6 0x1A308–0x1A570) implement the same partner loop and integer average. The selector is forwarded unchanged to every `GetUpParam` call; battle uses selector 1.
 
-It then returns the integer average across the anchor and included partners. This is an alliance-adjusted coefficient, not a flat multiplier that blindly sums every faction on the same team. A neutral state index (-1) returns 100 directly.
+The native control flow is:
+
+1. A state index outside -1..3 logs and returns 0. State -1 is the neutral anchor and returns 100 immediately, before reading a base record or a lookup table.
+2. For a state 0..3, initialize the sum with `GetUpParam(state, selector)` and the divisor to 1.
+3. Visit partner indices 0, 1, 2, and 3 in that order. A candidate is included only if **all** of these checks pass, in this order:
+   - `isRuinState(partner)` is false. The underlying four-byte boolean array is at Game +0xA810. `isRuinState(int)` returns that exact array element (ARMv7 0xF7D0; ARMv6 0x101A0). `SetGameEnd()` sets the element when that state has no soldiers (ARMv7 0x15CA4; ARMv6 0x167B8).
+   - The corresponding bit is set in the entered-state mask at Game +0xA7EC: partner 0 uses 0x01, partner 1 uses 0x02, partner 2 uses 0x04, and partner 3 uses 0x08. `Game::LoadMapData()` copies MapData +0x0C into this field (ARMv7 0x37A7C; ARMv6 0x38BA4). `Script::entryScript()` can subsequently OR in `1 << stateIndex` (ARMv7 0x6D88C; ARMv6 0x6F07C). The same mask/ruin combination is used by `getAliveState()` and `getAliveStateCount()`.
+   - The candidate's soldier slot on this exact battle base is positive: BASE_DATA +0x08 for partner 0, +0x0C for partner 1, +0x10 for partner 2, or +0x14 for partner 3. Zero and negative values fail the native `<= 0` test.
+   - `IsUnion(state, partner)` succeeds. ARMv7 0x10044 and ARMv6 0x10A1C both return false when the two state indices are equal or either is -1; otherwise they compare the first word of the corresponding STATE_DATA records, i.e. `teamIndex` at STATE_DATA +0x00.
+4. For every included partner, add `GetUpParam(partner, selector)` to the sum and increment the divisor.
+5. Return signed integer division `sum / divisor` (the ARM `__divsi3` path truncates toward zero).
+
+Thus a same-team state is not automatically included: it must also be entered, not ruined, and have troops at the battle base. A positive soldier count alone is insufficient. The average weights each included state equally; it is not weighted by its soldier count. The four ruined-state flags, the entered-state mask, and the per-base soldier slots are separate gates.
+
+This is not a new architecture-specific formula: the partner order, mask bits, offsets, predicates and division are the same in ARMv6 and ARMv7. Only the underlying `GetUpParam` tables differ, as recorded above. The portable helper therefore needs an explicit slice profile plus the native entered-mask, ruin-flag, team-index and battle-base soldier inputs; it must not infer alliance membership from team alone.
 
 ## 4. Item modifiers and four combat ratings
 
