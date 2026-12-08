@@ -54,3 +54,10 @@ jobs:
           -o /tmp/test_free_map_section
       - name: Run Free Map section parser tests
         run: /tmp/test_free_map_section
+      - name: Build native battle math tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_math.cpp
+          -o /tmp/test_battle_math
+      - name: Run native battle math tests
+        run: /tmp/test_battle_math
