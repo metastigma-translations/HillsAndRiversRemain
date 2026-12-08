@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, bombard transient/target state at +0x24/+0x28, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
 ## Binary read path
 
@@ -533,6 +533,62 @@ The apparent +0x20 reads in nearby battle routines are not reads from BASE_DATA:
 - The other direct +0x20 hits in the executable belong to unrelated containers, Objective-C objects, or stack locals.
 
 No gameplay read from a confirmed BASE_DATA pointer +0x20 has been identified in this audit. Preserve it as a raw 32-bit field in the portable data model and in saves. Do not assign it a name or infer a battle/ownership meaning merely from its proximity to +0x1C.
+
+### BASE_DATA +0x24 / +0x28 — bombard turn gate and selected target
+
+These two words participate in the native bombard path for occupied BASE_DATA records whose `base_type_index` at +0x00 equals 4. Their roles differ: +0x24 is a transient gate/counter used while processing a turn-end bombard; +0x28 stores the selected target BASE_DATA index consumed by the bombard update.
+
+#### Initialization distinction: constructor versus map loader
+
+| Operation | ARMv6 | ARMv7 | +0x24 | +0x28 |
+|---|---:|---:|---|---|
+| `BASE_DATA::BASE_DATA()` | 0x6CE10 | 0x6B658 | 0 | 0 |
+| Constructor stores | 0x6CE78 | 0x6B6C4 | 0 | — |
+| Constructor stores | 0x6CE7C | 0x6B6C8 | — | 0 |
+| `MapData::LoadMapData(bool)` per-record reset | 0x6D9B0 | 0x6C1E4 | 0 | -1 |
+| Loader stores | 0x6E3C4 | 0x6CC00 | 0 | — |
+| Loader stores | 0x6E3D8 | 0x6CC14 | — | -1 |
+
+The difference is deliberate and material: a newly constructed BASE_DATA object starts with both words zero, but loading a map sets +0x28 to the no-target sentinel -1. Do not treat the constructor's +0x28 value as the initialized gameplay state of a loaded base.
+
+#### +0x24 — transient turn-end processing gate/counter
+
+`Scene::Game::turnEndBombard()` iterates the BASE_DATA array and selects records whose `base_type_index == 4`. For each such record it:
+1. loads +0x24,
+2. adds one and stores the result,
+3. branches away when the incremented signed value is less than or equal to zero,
+4. otherwise resets +0x24 to zero, calls GetBombardTarget(baseIndex), and writes that result to +0x28.
+
+For a record in the normal initialized state, the observed sequence is therefore `0 → 1 → 0` on this turn-end pass. The field does not accumulate a multi-turn countdown on the normal path. No separate BASE_DATA reader/writer has been confirmed for +0x24 outside this routine in the examined ARMv6/ARMv7 slices. Its precise design intent is still unknown; preserve it as a 32-bit raw field with the documented turnEndBombard behavior rather than naming it a timer, cooldown, or bombard frequency.
+
+There are four repeated code blocks in turnEndBombard with the same increment/check/reset shape. ARMv7 sites: loads at 0x1D148, 0x1D308, 0x1D3A8, 0x1D448; increment stores at 0x1D154, 0x1D314, 0x1D3B4, 0x1D454; zero resets at 0x1D164, 0x1D324, 0x1D3C4, 0x1D464. ARMv6 equivalents: 0x1DDDC, 0x1DF9C, 0x1E03C, 0x1E0DC; 0x1DDE8, 0x1DFA8, 0x1E048, 0x1E0E8; and 0x1DDF8, 0x1DFB8, 0x1E058, 0x1E0F8.
+
+#### +0x28 — selected bombard target index
+
+`Scene::Game::GetBombardTarget(int baseIndex) const` returns -1 when it finds no eligible target; otherwise it returns a BASE_DATA index selected from its candidate search. `turnEndBombard()` stores the returned value directly into the source/type-4 record's +0x28 field. The caller tests the result against -1 before queuing the source and target BASE_DATA positions for the CannonAnimation vectors.
+
+`Scene::Game::BombardFunc()` later scans the type-4 records:
+- reads the source record's +0x28;
+- skips the bombard update when the value is -1;
+- otherwise uses the value as an index into the 100-entry BASE_DATA array and calls `GetBaseSoldier(targetIndex)`, while also resolving the target record and its position;
+- after processing the source record, writes -1 back to that source's +0x28.
+
+Thus +0x28 is a pending selected target index, not a persistent target link or a neighbor direction. Its normal lifecycle is map-load sentinel -1 → target index (or -1 when none) during turnEndBombard → consumed by BombardFunc → reset to -1. The source record is the type-4 base; the selected target is a separate BASE_DATA record.
+
+#### Turn order and suspend persistence
+
+`Scene::Game::turnEnd()` calls `turnEndBombard()` (ARMv7 call site 0x1D9CC; ARMv6 0x1E66C). `BombardFunc()` is a separate update routine which consumes pending targets and handles the corresponding bombard/cannon effect. The full suspend snapshot copies all 100 records × 0xB4 bytes, so both +0x24 and +0x28 are preserved with each BASE_DATA record. This proves suspend persistence only; it does not establish how the ordinary StorySlot save path handles these fields.
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `GetBombardTarget(int) const` | 0x10D54 | 0x10378 |
+| `BombardFunc()` | 0x1CABC | 0x1BE44 |
+| `BombardFunc()` +0x28 reads / reset | 0x1CB8C, 0x1CBB0 / 0x1D568 | 0x1BF14, 0x1BF38 / 0x1C8F0 |
+| `turnEndBombard()` | 0x1DD3C | 0x1D0A8 |
+| `turnEndBombard()` target stores | 0x1DE10, 0x1DFD0, 0x1E070, 0x1E110 | 0x1D17C, 0x1D33C, 0x1D3DC, 0x1D47C |
+| `turnEnd()` → `turnEndBombard()` call | 0x1E66C | 0x1D9CC |
+
+The target-index lifecycle and the +0x24 increment/reset sequence agree in ARMv6 and ARMv7.
 
 ## Trailing map data after BASE_DATA
 
