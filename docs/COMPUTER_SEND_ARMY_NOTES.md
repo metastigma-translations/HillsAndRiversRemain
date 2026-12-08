@@ -9,12 +9,12 @@ This note records the ordinary computer-player army-send routine, not the separa
 | `ComputerSendArmy(int)` | `0x234CC` | `0x242E8` | Candidate collection, source/direction selection, random dispatch amount and send |
 | `GetImportantBase(int)` | `0x19158` | `0x19D8C` | Selects one important BASE_DATA index from the candidate list |
 | `GetBasePath(int,int,int)` | `0x11C58` | `0x1267C` | Returns a usable first direction toward a target, or -1 |
-| `IsPassable(int,int,int) const` | `0x11124` | `0x11F??` | Tests one outgoing neighbor/route edge |
-| `IsTroops(int,int,int,int) const` | `0x11200` | `0x120??` | Final sendability gate for the selected route direction |
+| `IsPassable(int,int,int) const` | `0x11124` | `0x11B08` | Tests one outgoing neighbor/route edge |
+| `IsTroops(int,int,int,int) const` | `0x11200` | `0x11BE4` | Final sendability gate for the selected route direction |
 | `Common::Random::operator()(int)` call | `0x23740` | `0x2455C` | One dynamic-bound draw, if the wrapper receives a positive bound |
 | `SetArmyMove(int,int,bool)` | `0x22CF4` | `0x23AF8` | Commits the army path segment and reservation |
 
-The helper addresses marked `??` should be filled only after a fresh symbol-entry check; the call targets and helper argument order are nevertheless visible in the ComputerSendArmy bodies. The ComputerSendArmy entry addresses and random-call addresses are exact.
+All helper entry addresses in this table were checked against both symbolized executable slices.
 
 At entry the routine:
 1. Calls `GetFreeArmy()` and stores its result.
