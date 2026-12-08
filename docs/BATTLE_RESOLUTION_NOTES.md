@@ -197,7 +197,36 @@ The exact user-facing meaning of the three threshold tiers is not inferred here.
 
 Do not apply the ordinary capture sequence mechanically to every base.
 
-When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot (only when the base belongs to the active player and the Sally Base predicate succeeds). The elimination branch then has a separate path that reads the active player's pending-send value at BASE_DATA +0xA0, may call SetBaseUser, copies/reconciles the pending amount with the base soldier/dispatch values, clears the pending field, and calls ArmyInit on the current army index at Game +0xABB8. It clears +0x20 and returns through Sally-specific cleanup rather than following the ordinary ItemDrop/EventCheck(2,4/6/5) sequence.
+When the target is a Sally Base, DamageCalculate first includes the current ARMY_DATA troop count in the active player's temporary soldier slot (only when the base belongs to the active player and the Sally Base predicate succeeds). This changes the five-slot temporary total used for N and the coalition-side accounting; it is not an unconditional addition for every Sally Base or every faction.
+
+### Confirmed Sally settlement gate
+
+The dedicated settlement branch is reached only after the attacker coalition remains positive and the defender coalition total has become zero. DamageCalculate then checks `IsSallyBase(baseIndex)`. If false, it goes to the ordinary capture path. If true, it reads:
+- active state index from `Game +0xA7E8`;
+- that state's pending-send amount from `BASE_DATA +0xA0 + 4*activeState`;
+- the current base owner from `BASE_DATA +0x04`;
+- the current army record index from `Game +0xABB8`.
+
+If the active state's pending-send amount is zero, this particular dedicated settlement branch is skipped; the code falls through to the ordinary capture path. A positive pending amount is required.
+
+When pending amount is positive:
+1. If the current base owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`. If already owned by the active state, this call is skipped.
+2. Copy the pending-send amount into the active state's base soldier slot: `BASE_DATA +0x08 + 4*activeState = BASE_DATA +0xA0 + 4*activeState`.
+3. Copy that resulting soldier-slot value into the active state's dispatch pool: `BASE_DATA +0x8C + 4*activeState = BASE_DATA +0x08 + 4*activeState`. Thus both become equal to the former pending-send amount; this is a direct assignment, not an additive merge with the previous dispatch pool.
+4. Clear the pending-send field by writing -1 to `BASE_DATA +0xA0 + 4*activeState`.
+5. Call `ArmyInit(Game +0xABB8)` to release the current army record.
+6. Reset three byte-sized Game fields at offsets +0xA698, +0xA61C, and +0xA6C8 to zero; write -1 to Game +0xA6AC. Their higher-level names/semantics are not established by this pass.
+7. Clear `BASE_DATA +0x20` to zero. This word remains semantically unidentified.
+
+The same gate, assignments, and call order are present in ARMv6 and ARMv7. ARMv7's relevant block is 0x2EA28–0x2EAE0; ARMv6's corresponding block is 0x2F9D4–0x2FA8C. The current army index is loaded from Game +0xABB8, not from the BASE_DATA record.
+
+### Separate Sally-related temporary-slot contribution
+
+Earlier in DamageCalculate, the temporary five-slot array receives the current ARMY_DATA +0x08 troop count only if both conditions hold: the base owner at BASE_DATA +0x04 equals Game +0xA7E8, and IsSallyBase(baseIndex) succeeds. The code checks this separately for the faction slots as it builds the temporary array. Do not generalize this to non-active Sally bases or to the neutral slot.
+
+### What remains unresolved
+
+This pass does not assign names to Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC, does not prove that every Sally encounter follows this path, and does not resolve all branches where the current army and pending-send field are empty or stale. Preserve the explicit conditions and raw reset fields. Do not replace this with ordinary ItemDrop/EventCheck(2,4/6/5) capture or with a generic army-to-garrison merge.
 
 The exact meaning of every Sally cleanup byte/flag and all arrival-order edge cases is not yet resolved. Preserve the observed branches rather than approximating them as ordinary base capture.
 
