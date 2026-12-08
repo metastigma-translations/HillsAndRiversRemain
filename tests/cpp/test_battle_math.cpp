@@ -43,6 +43,108 @@ bool testSallyArmyContributionIsAnExplicitTemporaryBonus() {
                   "negative temporary army bonus is rejected");
 }
 
+bool testGetUpParamTablesPreserveBothNativeSlices() {
+    const GetUpParamTable expectedArmv7{{
+        1, 1, 0,
+        0, 0, 0,
+        1, 0, 0,
+        0, 0, 0,
+        0, 1, 0,
+        0, 0, 0,
+        0, 0, 0,
+        0, 0, 0
+    }};
+    const GetUpParamTable expectedArmv6{{
+        50, 0, 0,
+        50, 50, 0,
+        50, 0, 100,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0,
+        50, 0, 0
+    }};
+
+    return expect(kGetUpParamArmv7 == expectedArmv7,
+                  "ARMv7 GetUpParam table matches the extracted 24 words")
+        && expect(kGetUpParamArmv6 == expectedArmv6,
+                  "ARMv6 GetUpParam table matches its separate extracted 24 words")
+        && expect(kGetUpParamArmv7 != kGetUpParamArmv6,
+                  "architecture-specific table differences remain explicit")
+        && expect(getUpParamTable(NativeBattleSlice::armv7) == &kGetUpParamArmv7,
+                  "ARMv7 selects its own static table")
+        && expect(getUpParamTable(NativeBattleSlice::armv6) == &kGetUpParamArmv6,
+                  "ARMv6 selects its own static table");
+}
+
+bool testGetUpParamAggregatesOwnedBaseTypesAndSelectors() {
+    BaseTypeOwnerRecords bases{};
+    bases[0] = {0, 2};
+    bases[1] = {4, 2};
+    bases[2] = {1, 2};
+    bases[3] = {2, 2};
+    bases[4] = {7, 2};
+    bases[5] = {0, 1};
+    bases[6] = {-1, 2}; // Empty record is ignored.
+
+    const auto armv7Selector1 =
+        getUpParamForState(NativeBattleSlice::armv7, 2, 1, bases);
+    const auto armv6Selector1 =
+        getUpParamForState(NativeBattleSlice::armv6, 2, 1, bases);
+    const auto armv7Selector0 =
+        getUpParamForState(NativeBattleSlice::armv7, 2, 0, bases);
+    const auto armv6Selector0 =
+        getUpParamForState(NativeBattleSlice::armv6, 2, 0, bases);
+    const auto armv7Selector2 =
+        getUpParamForState(NativeBattleSlice::armv7, 2, 2, bases);
+    const auto armv6Selector2 =
+        getUpParamForState(NativeBattleSlice::armv6, 2, 2, bases);
+    const auto anotherOwner =
+        getUpParamForState(NativeBattleSlice::armv7, 1, 1, bases);
+
+    return expect(armv7Selector1 == 102,
+                  "ARMv7 selector 1 starts at 100 and adds type 0 and type 4")
+        && expect(armv6Selector1 == 150,
+                  "ARMv6 selector 1 starts at 100 and adds type 1's 50")
+        && expect(armv7Selector0 == 2,
+                  "selector 0 starts at zero and sums ARMv7 first-column values")
+        && expect(armv6Selector0 == 250,
+                  "selector 0 sums ARMv6 first-column values for five owned bases")
+        && expect(armv7Selector2 == 100 && armv6Selector2 == 200,
+                  "selector 2 uses the third column and nonzero base 100")
+        && expect(anotherOwner == 101,
+                  "only bases owned by the requested state contribute");
+}
+
+bool testGetUpParamRejectsUnboundedNativeInputsSafely() {
+    BaseTypeOwnerRecords bases{};
+    bases[0] = {8, 2};
+    const auto invalidType =
+        getUpParamForState(NativeBattleSlice::armv7, 2, 1, bases);
+    const auto otherOwnerIgnored =
+        getUpParamForState(NativeBattleSlice::armv7, 1, 1, bases);
+
+    BaseTypeOwnerRecords negativeType{};
+    negativeType[0] = {-2, 2};
+
+    return expect(!invalidType,
+                  "a scripted matching base type beyond extracted row 7 is rejected")
+        && expect(otherOwnerIgnored == 100,
+                  "an out-of-range type owned by another state is not indexed")
+        && expect(!getUpParamForState(
+                      NativeBattleSlice::armv7, 4, 1, bases),
+                  "state indices outside 0..3 are rejected")
+        && expect(!getUpParamForState(
+                      NativeBattleSlice::armv7, 2, 3, bases),
+                  "selectors outside the extracted three-column table are rejected")
+        && expect(!getUpParamForState(
+                      NativeBattleSlice::armv7, 2, 1, negativeType),
+                  "invalid negative non-empty type indices are rejected")
+        && expect(!getUpParamForState(
+                      static_cast<NativeBattleSlice>(255), 2, 1, bases),
+                  "unknown original-slice profile is rejected");
+}
+
 bool testParticipantCapAndInitialRating() {
     return expect(participantCap(20, 7) == 7,
                   "side participant cap cannot exceed the coalition total")
@@ -247,6 +349,9 @@ int main() {
     const bool passed =
         testTrialCountMinimumAndIntegerDivision()
         && testSallyArmyContributionIsAnExplicitTemporaryBonus()
+        && testGetUpParamTablesPreserveBothNativeSlices()
+        && testGetUpParamAggregatesOwnedBaseTypesAndSelectors()
+        && testGetUpParamRejectsUnboundedNativeInputsSafely()
         && testParticipantCapAndInitialRating()
         && testItemModifiersPreserveNativeOrder()
         && testCasualtyPercentagesUseIntegerTruncation()
@@ -258,6 +363,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 11 battle math tests\n";
+    std::cout << "[PASS] 14 battle math tests\n";
     return 0;
 }
