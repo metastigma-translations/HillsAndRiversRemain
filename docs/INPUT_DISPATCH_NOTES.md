@@ -61,14 +61,15 @@ The Game gesture methods also honor the Script running guard. Their dialog/scrip
 
 ### Begin
 
-In a normal map process, `touchBegin` stores both incoming points in Game touch state and converts a point through `toWorldPoint` for the map-space consumer. If the Sally/manual-send mode and the corresponding gauge-state flags allow it, the method checks whether the touch lies in `touchGaugeRect()`. A hit initializes the gauge interaction state and calls into `touchGauge`.
+In a normal map process, `touchBegin` stores both incoming points in Game touch state and converts a point through `toWorldPoint` for the map-space consumer. When the base-range test succeeds, it initializes the hold-mode selector `Game +0xA6A0 = 0` and hold counter `Game +0xA6A4 = 0`, and saves the press point at `Game +0xA6B8/+0xA6BC`. When manual Sally/send mode and the gauge-state flags allow a press inside `touchGaugeRect()`, it instead sets `Game +0xA6A0 = 1`, also initializes `Game +0xA6A4 = 0`, and saves the gauge point. These are the two starting conditions for the later longTap branch.
 
 This is a press/gauge setup. It does not yet commit a route segment or set the outgoing reservation mask; that happens only after a direction is accepted and `SetArmyMove` runs.
 
 ### Move
 
-`touchMove` receives the vector of point pairs constructed by EAGLView. In process 9 or 15 it:
-- updates the retained touch points;
+`touchMove` receives the vector of point pairs constructed by EAGLView. In process 9 or 15, after the dialog/script guards pass, it updates the retained touch points and **unconditionally writes -1 to `Game +0xA6A4` before the normal gesture branches**. Therefore any accepted movement callback cancels the long-press timer; the press must remain stationary for the longTap threshold to expire. This is true in both ARMv6 and ARMv7 (ARMv7 store at `0x20960`; ARMv6 equivalent at `0x216C0`).
+
+After this hold cancellation, the method:
 - routes an active send-gauge drag through `touchGauge` when the point is within the native gauge rectangle;
 - checks active control buttons and calls `Control::Button::cancel()` if the dragged point leaves the button's range;
 - when exactly two point pairs are present and the pinch gate byte `Game +0xA683` is clear, calls the map `pinch` path;
@@ -186,7 +187,7 @@ The VFP operations in ARMv7 implement division by 30 followed by multiplication 
 
 In `updateGamePlay()` (ARMv7 `0x30B2C`, ARMv6 `0x31B5C`), two separate counters are advanced:
 
-- `Game +0xA6A4`: long-press counter. If nonnegative, it increments on each reached GamePlay update. The threshold is 2 when `Game +0xA6A0 != 0`, otherwise 5. The comparison is strict: the counter must become **greater** than the threshold. On reaching it, the code sets +0xA6A4 to -1, sets byte `Game +0xA6B4 = 1`, and calls `longTap()`. Starting from zero, this means the trigger occurs on the third qualifying update when +0xA6A0 is nonzero, or the sixth when it is zero.
+- `Game +0xA6A4`: long-press counter. If nonnegative, it increments on each reached GamePlay update. The threshold is 2 when `Game +0xA6A0 != 0`, otherwise 5. The comparison is strict: the counter must become **greater** than the threshold. On reaching it, the code sets +0xA6A4 to -1, sets byte `Game +0xA6B4 = 1`, and calls `longTap()`. The relevant `touchBegin` branches initialize +0xA6A4 to zero. Starting from that value, the trigger occurs on the third qualifying update when +0xA6A0 is nonzero, or the sixth when it is zero—but only while no accepted `touchMove` has reset the counter to -1. A moving finger therefore cancels the long-press trigger even if the drag is still within the gauge rectangle; the drag may continue through `touchGauge` separately.
 - `Game +0xA6A8`: pending-tap counter. If nonnegative, it increments each GamePlay update and is compared as a float with `getDoubleTapDuration()`. When it becomes strictly greater than the threshold, the code resets it to -1 and calls `singleTapEnd(storedPoint)` with the saved point at `Game +0xA628/+0xA62C`.
 
 On release in `touchEnd()`:
