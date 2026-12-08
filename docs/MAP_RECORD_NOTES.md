@@ -439,7 +439,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x04 | -1 | Constructor store; subsequently used as headBaseIndex |
 | +0x08 | -1 | Constructor store; semantic name not assigned |
 | +0x0C | 0 | Constructor store; semantic name not assigned |
-| +0x10 | -1 | Constructor store; temporary reinforcement BASE_DATA index selected by item-effect branch 8; paired with +0x5C[8] duration |
+| +0x10 | -1 | Constructor store; Field HQ target BASE_DATA index written by item category 8; paired with +0x5C[8] duration |
 | +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
 | +0x24 | 0 | Constructor store |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
@@ -469,7 +469,7 @@ The four 31-byte section-prefix values are therefore written into the four actua
 This semantic name is supported by independent native consumers/writers:
 
 - Scene::Game::selectPlayerHeadBase(int) (ARMv7 0x2D8C8) stores its base-index argument into the active player's STATE_DATA +0x04 (0x2D970..0x2D980) and into Game +0xA624 (0x2D984).
-- Scene::Game::longTap() (0x2A610) checks whether a tapped BASE_DATA entry belongs to the active player (BASE_DATA +0x04 == Game +0xA7E8). When it accepts a different owned base, it stores that BASE_DATA index into both Game +0xA624 and the active STATE_DATA +0x04 (0x2A818..0x2A858, and equivalent branches for the other candidate slots). It also compares STATE_DATA +0x10, the temporary reinforcement-base index described below, to avoid choosing that base as the main head.
+- Scene::Game::longTap() (0x2A610) checks whether a tapped BASE_DATA entry belongs to the active player (BASE_DATA +0x04 == Game +0xA7E8). When it accepts a different owned base, it stores that BASE_DATA index into both Game +0xA624 and the active STATE_DATA +0x04 (0x2A818..0x2A858, and equivalent branches for the other candidate slots). It also compares STATE_DATA +0x10, the Field HQ target-base index described below, to avoid choosing that base as the main head.
 - Scene::Game::GameSceneInit() (0x38034) reads STATE_DATA[0] +0x04 and copies it into Game +0xA624 (0x38110..0x38124).
 - Scene::Game::updateItemCursor() (0x1FA04) treats Game +0xA624 as a BASE_DATA array index. It retrieves that record and positions/updates the item-cursor animation from the record's coordinates at BASE_DATA +0x84 and +0x88.
 
@@ -492,13 +492,13 @@ All 51 set values point to an occupied BASE_DATA input record in their own secti
 The native state array and head-base field are now documented, but this does not complete the state machine: the remaining STATE_DATA fields, other mode-specific initialization, state switching, and their full gameplay consumers are still open.
 
 
-## STATE_DATA +0x10 — temporary reinforcement base selected by item effect 8
+## STATE_DATA +0x10 — Field HQ target base
 
-STATE_DATA +0x10 is a second BASE_DATA index, but it is not a permanent second head. Its confirmed role is the extra base that receives repeated reinforcements while the item-8 effect is active.
+STATE_DATA +0x10 is the target BASE_DATA index for the Field HQ item. It is not a permanent second head. While this effect is active, the target base receives the same periodic troop increase as the primary headquarters.
 
 ### Positive writer: UseItem
 
-Scene::Game::UseItem(int,int) begins at ARMv7 0x21BBC. Its first argument is split into quotient and remainder by 10; the remainder selects one of ten item-effect branches. In branch 8 (0x22454..0x224FC):
+Scene::Game::UseItem(int,int) begins at ARMv7 0x21BBC. Its first argument is split into quotient and remainder by 10; the remainder selects one of ten item-effect categories. Category 8 is named Field HQ in Item.strings; IDs 8, 18, and 28 are Field HQ, Field HQA, and Field HQS. The category-8 branch (0x22454..0x224FC):
 
 1. Game +0xA888 supplies the currently selected target BASE_DATA index.
 2. The state record selected by the function's second argument receives that value at STATE_DATA +0x10 (0x22480..0x22490).
@@ -517,7 +517,7 @@ Scene::Game::turnEnd() at 0x1D4D8 checks STATE_DATA +0x5C[8]. If the value is po
 - it decrements STATE_DATA +0x5C[8];
 - when the decremented value reaches zero, it resets STATE_DATA +0x10 to -1 (0x1D8D0..0x1D910).
 
-The result is a temporary second reinforcement destination alongside the faction's main head base. The duration is derived from the first UseItem() argument as described above; it is not universally three turns.
+The result is a temporary Field HQ target alongside the faction's primary headquarters. The duration is derived from the item ID as described above: IDs 8, 18, and 28 produce 3, 4, and 5 turns respectively.
 
 ### Early clearing and head-base interaction
 
@@ -529,4 +529,4 @@ The result is a temporary second reinforcement destination alongside the faction
 
 ### Naming contract
 
-The native evidence supports the name reinforcementBaseIndex for STATE_DATA +0x10, paired with reinforcementTurnsRemaining for array element STATE_DATA +0x5C (index 8). These are runtime-state field names for future port code; they do not represent bytes in the Free Map section format. The rest of the ten-element array at +0x3C is still not semantically decoded.
+The string resources identify this effect as Field HQ. The recommended runtime names are fieldHqBaseIndex for STATE_DATA +0x10 and fieldHqTurnsRemaining for array element STATE_DATA +0x5C (index 8). These are runtime-state field names for future port code; they do not represent bytes in the Free Map section format. The rest of the ten-element array at +0x3C is still not semantically decoded.
