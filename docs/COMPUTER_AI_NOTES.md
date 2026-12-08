@@ -1,6 +1,6 @@
 # Computer AI native notes
 
-This note records native ARMv6/ARMv7 traces for `ComputerInroad(state, int&)` and `ComputerRetreat(state)`. It is not a generic strategy model. ComputerInroad's weighted enemy/neutral route scoring and ComputerRetreat's attacked-base evacuation logic are recovered. The ordinary computer send selection/send path is now reconstructed separately in [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md); its remaining questions are the delegated `GetImportantBase` ranking internals and the meaning of the `Game +0xA890` comparison reuse. `ComputerAvoidBomb`, the `ComputerUseItem` accumulator semantics, and exact outer runtime/RNG replay remain separate work.
+This note records native ARMv6/ARMv7 traces for `ComputerInroad(state, int&)` and `ComputerRetreat(state)`. It is not a generic strategy model. ComputerInroad's weighted enemy/neutral route scoring and ComputerRetreat's attacked-base evacuation logic are recovered. The ordinary computer send path is in [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md), and its delegated target ranking is now fully reconstructed in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The remaining AI work is `ComputerAvoidBomb`, the `ComputerUseItem` accumulator semantics, and exact outer runtime/RNG replay; raw field labels still unknown include the ComputerInroad general-data +0x0C value and the shared Game counters.
 
 ## 1. Entry, caller, and ordering
 
@@ -141,9 +141,9 @@ Thus the duplicate dispatch-pool write is specific to the traced ComputerInroad 
 
 ## 7. What remains unresolved
 
-1. The semantic label for the selected `m_generalDat[generalId] +0x0C` value is not established. The raw lookup and the signed score arithmetic are recovered.
+1. The semantic label for `m_generalDat[generalId] +0x0C` is not established. Its raw lookup and use in both ComputerInroad and GetImportantBase signed integer score formulas are recovered.
 2. The caller's accumulated integer (sum of soldiers on source candidates with `BASE_DATA +0x1C != -1`) is passed to `ComputerUseItem(state,int)`, but its exact effect in item selection has not yet been decoded.
-3. `ComputerSendArmy`'s source candidate collection, direction gates, GetBasePath-to-IsTroops route, delegated GetImportantBase target, exact divide-by-five random bound, draw-before-reservation ordering and single dispatch-pool debit are in [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md). Its remaining subquestions are GetImportantBase's internal ranking and the semantic purpose of Game +0xA890. ComputerAvoidBomb's full candidate/decision path remains to be reconstructed.
+3. `ComputerSendArmy`'s source candidate collection, direction gates, GetBasePath-to-IsTroops route, exact divide-by-five random bound, draw-before-reservation ordering and single dispatch-pool debit are in [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md). Its delegated GetImportantBase ranking, both integer weight tables and tie behavior are in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The semantic purpose of Game +0xA890 remains unknown; ComputerAvoidBomb's full candidate/decision path remains to be reconstructed.
 4. `Game +0xA82C`, read by SetFreeItem as its maximum residual-weight selection passes, still has no proven source/writer.
 5. The outer process/update dispatch that determines when each `updateGamePlay()` pass occurs remains open. Internal per-update ordering is in `docs/BATTLE_RNG_STREAM_NOTES.md`.
 6. Exact runtime RNG replay, captured battle fixtures, complete turn-state reconstruction and exhaustive Sally invalidation proof remain open.
