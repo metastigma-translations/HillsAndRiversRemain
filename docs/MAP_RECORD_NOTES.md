@@ -599,11 +599,50 @@ Scene::Game::updateBombItem() starts at ARMv7 0x15F28 and is called from Scene::
 - It runs while the Game-wide Bomb-animation flag at +0xA806 is set and the BombAnimation object is updated.
 - For each faction state, it requires STATE_DATA +0x08 != -1 and STATE_DATA +0x3C[7] == -1 before resolving the bomb.
 - It resolves the target BASE_DATA record from +0x08 and reads +0x0C to select one of the three item-tier calculation branches.
-- In the tier calculation, using the target's first soldier slot as the input value n, the code forms ceil(n/2) for tier 0, ceil(3n/4) for tier 1, and n for tier 2. That value is subsequently combined with the target-owner checks and the five army slots during resolution. These intermediates alone do not establish the literal final percentages displayed in the [rate] text placeholder, so the placeholder-to-tier mapping remains unassigned.
+- See the following [rate] substitution and integer-reduction trace. Important correction: the tier-0/tier-1 values are removal amounts floor(n/2) and floor(3n/4), not ceil values.
 - Once that state's resolution is complete, the routine clears STATE_DATA +0x08 to -1 and sets STATE_DATA +0x3C[7] to 0 (0x162C8..0x16308). The +0x0C variant word is not cleared; it is inactive once +0x08 is -1.
 
 ### Save-path boundary
 
 The StorySlot copy in Scene::Game::createSaveData()/loadSaveData() copies the five inventory words beginning at STATE_DATA +0x28, the ten effect-counter words beginning at +0x3C, and the separately handled +0x10 Field HQ target. That copy does not include STATE_DATA +0x08 or +0x0C. This is a fact about this StorySlot copy path only; it is not sufficient by itself to infer behavior of every suspend/network save path or to call it a bug.
 
-The current semantic names for future runtime code are bombTargetBaseIndex (+0x08) and bombVariantIndex (+0x0C). Keep the exact [rate] localization value and the final post-resolution troop ratio open until the UI substitution and all troop-update branches are traced.
+The current semantic names for future runtime code are bombTargetBaseIndex (+0x08) and bombVariantIndex (+0x0C). The [rate] UI mapping and integer mutation are now traced below; preserve the caveat that the runtime applies a shared integer reduction across ordered soldier slots rather than multiplying each slot independently.
+
+
+### ExplainItem [rate] substitution and the English values
+
+The player-facing placeholder is resolved by the original item text code, not by a percentage literal in the string table:
+
+1. ExplainItem.strings key 7 contains: "Detonates three turns later, reducing the number of enemy troops to [rate]."
+2. Object::Item::getMacro(int), ARMv7 0x98180, dispatches on itemID modulo 10. Category 7 returns the literal macro [rate].
+3. Object::Item::getAfter(int), ARMv7 0x98250, dispatches on the full item ID. IDs 7, 17, and 27 select the variant-specific replacement string. In the English-locale branch the CFStrings resolve to "1/2", "1/4", and "1"; the Japanese branch returns the corresponding Japanese text for half and one-quarter.
+4. Object::Item::replaceMacro(NSString*, int), ARMv7 0x98444, calls getAfter() and getMacro(), then invokes NSString's stringByReplacingOccurrencesOfString:withString:. Object::Item::explain(int), at 0x9873C, supplies/caches the substituted explanation.
+
+The exact English display is therefore:
+
+| Item ID | Item.strings name | [rate] replacement | Intended wording |
+|---:|---|---|---|
+| 7 | Bomb | 1/2 | reduce the enemy troop count to one-half |
+| 17 | BombA | 1/4 | reduce the enemy troop count to one-quarter |
+| 27 | BombS | 1 | reduce the enemy troop count to one |
+
+These are remaining amounts, not percentages of troops removed. In particular, BombS displays the literal value 1, not 100%.
+
+### Exact integer reduction in updateBombItem()
+
+The previous note described the tier-0 and tier-1 intermediates as ceil(n/2) and ceil(3n/4). That was incorrect: those are not the reduction quantities in the ARM code. For a nonnegative input n, the ARMv7 instructions at 0x16034..0x16060 calculate the amount to remove:
+
+| Variant | Reduction d calculated by native code | Single-pool remainder before guards |
+|---|---:|---:|
+| Bomb (tier 0) | floor(n / 2) | ceil(n / 2) |
+| BombA (tier 1) | floor(3n / 4) | ceil(n / 4) |
+| BombS (tier 2) | n | 0 |
+
+ARMv6 has the same arithmetic and branch structure at 0x16B54..0x16B84.
+
+Here n is not the sum of all five BASE_DATA soldier slots. updateBombItem() starts with the target's first soldier slot, BASE_DATA +0x08. It adds the current ARMY_DATA soldier value only when the active state is 0 and IsSallyBase(target) is true (ARMv7 0x15FD8..0x16014).
+
+The computed d is then used while the routine walks the target's five soldier slots at BASE_DATA +0x08..+0x18. It reduces those values with zero-floor handling, updates BASE_DATA +0x8C, and synchronizes the associated ARMY_DATA values. During this ordered pass, when the loop index reaches the target's owner state (slot 4 is mapped to neutral owner -1), the routine may clamp the shared reduction value to at most n-1 (ARMv7 0x16064..0x160A0). Because the routine uses one shared d and processes the five slots in order, do not model this as five independent operations of newSlot = floor(oldSlot * rate). The displayed fractions describe the intended effect; the actual integer mutation depends on the slot values, owner slot, and the Sally-base condition.
+
+For BombS, the nominal removal is n, but the owner-slot guard can reduce the shared amount to n-1 when that guard is reached. The safe conclusion is the documented UI target of one and the observed native clamp—not a blanket claim that every one of the five soldier slots always ends at exactly one.
+
