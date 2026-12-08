@@ -443,7 +443,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
 | +0x24 | 0 | Constructor store |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
-| +0x3C..+0x63 | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
+| +0x3C..+0x63 | ten 32-bit entries set to 0 | Mixed item-effect counters; indices 0–4, 7, and 8 have confirmed uses. See the per-index cross-reference below. |
 | +0x64..+0x83 | eight 32-bit entries set to 0 | Per-base-type counts, incremented during map loading and summed by GetBaseNum() |
 | +0x84..+0xAB | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
 
@@ -530,3 +530,32 @@ The result is a temporary Field HQ target alongside the faction's primary headqu
 ### Naming contract
 
 The string resources identify this effect as Field HQ. The recommended runtime names are fieldHqBaseIndex for STATE_DATA +0x10 and fieldHqTurnsRemaining for array element STATE_DATA +0x5C (index 8). These are runtime-state field names for future port code; they do not represent bytes in the Free Map section format. The rest of the ten-element array at +0x3C is still not semantically decoded.
+
+
+## STATE_DATA +0x3C — mixed item-effect counters, not ten interchangeable timers
+
+The array contains ten 32-bit entries at offsets +0x3C, +0x40, ..., +0x60. The UseItem() dispatch uses item ID modulo 10 as the category index, but not every item category stores its lifetime in this array. The original English Item.strings, ItemText.strings, and ExplainItem.strings give the category names and intended effects; the following mapping is additionally checked against ARMv7 writers and consumers.
+
+| Index | Item category / string name | Native storage and behavior |
+|---:|---|---|
+| 0 | Speed-up | STATE_DATA +0x3C[0]. UseItem() adds 600 + 300*tier, capped at 1800. SetArmySpeed() checks whether it is positive and applies the speed bonus; TurnEndFunc() decrements it and restores normal speed when it expires. |
+| 1 | Battle | STATE_DATA +0x3C[1]. Uses the same add/cap rule as slots 0–3. DamageCalculate() checks this slot and adds the Battle bonus to both combat-side accumulators. |
+| 2 | Offense | STATE_DATA +0x3C[2]. Uses the same add/cap rule as slots 0–3. DamageCalculate() checks this slot and applies the offense-item multiplier to its combat accumulator. |
+| 3 | Defense | STATE_DATA +0x3C[3]. Uses the same add/cap rule as slots 0–3. DamageCalculate() checks this slot and applies the defense-item multiplier to its combat accumulator. |
+| 4 | Hold | STATE_DATA +0x3C[4] on each affected faction state. UseItem() adds 450 + 150*tier, capped at 900, for eligible non-allied factions. getHoldPositions() reads the positive value to build held-army positions; TurnEndFunc() decrements it. |
+| 5 | Shield | No active STATE_DATA slot-5 timer write is present in the item branch. The shield duration is stored on the selected BASE_DATA +0x30; getShieldPositions() reads that field and TurnEndFunc() decreases it. UseItem() adds 900 + 300*tier, capped at 1800. |
+| 6 | Teleporter | No persistent slot-6 timer write is present. The selected army is teleported immediately; the effect is not represented by a STATE_DATA duration counter. |
+| 7 | Bomb | STATE_DATA +0x3C[7] is a turn counter set to 3. The target BASE_DATA index is stored separately at STATE_DATA +0x08; the tier/rate parameter is stored at +0x0C. turnEnd() decrements this counter on the faction's turn; at expiry the target is released to the bomb/detonation processing path. |
+| 8 | Field HQ | STATE_DATA +0x3C[8] is a turn counter set to tier + 3 (3/4/5 turns for item IDs 8/18/28). The Field HQ target BASE_DATA index is separately stored at STATE_DATA +0x10. turnEnd() applies the periodic headquarters reinforcement to that target and decrements this counter; at expiry it clears +0x10. |
+| 9 | Draft | No active slot-9 timer write is present. UseItem() immediately adds troops to the selected base; the native branch calculates 10/15/20 troops for item IDs 9/19/29. |
+
+### Timing and update boundaries
+
+- In UseItem(), the item category is itemID % 10 and the tier is itemID / 10. Before dispatch, the game increments the corresponding per-category usage counter at STATE_DATA +0x84[itemCategory]. This is a separate array from the effect counters at +0x3C.
+- The generic TurnEndFunc() loop visits all ten +0x3C entries and decrements positive entries, except indices 7 and 8. The comparison at ARMv7 0x256F4..0x25700 explicitly diverts those two indices to the turn-based path. The generic pass is invoked from Scene::Game::update().
+- turnEnd() handles Bomb and Field HQ counters only at the active faction's turn boundary. This matches the English Bomb description ("three turns later") and Field HQ's turn-duration wording.
+- The English help text calls the lifetimes of Speed-up, Battle, Offense, Defense, Hold, and Shield seconds. The ARM code stores and decrements integer counters, but the exact conversion between these internal counter units and the displayed/user-facing seconds has not been established here. Do not equate the raw values 600/900/1800 with seconds.
+- Slot indices 5, 6, and 9 are still part of the ten-element array layout, but the current item dispatch and consumers do not establish active STATE_DATA timer semantics for them. Shield, Teleporter, and Draft are handled as described above; do not model phantom counters in those slots.
+- getItemEffectList() only includes positive entries from indices 0–3 in its visible timed-effect list. Hold uses its own held-position rendering path; Bomb and Field HQ are turn-bound effects, not entries in that four-item list.
+
+This mapping is a code-to-string cross-reference. The exact on-screen duration presentation for the second-based items, plus the meanings of all other STATE_DATA words and the unused portions of the +0x3C array, remain open.
