@@ -142,7 +142,7 @@ For each state whose entered bit and per-state update conditions pass, `Computer
 4. `ComputerRetreat(state)`.
 5. `ComputerUseItem(state, ...)`; this routine may additionally call `SetFreeItem(state)`, which has its own residual-weight draw loop.
 
-This gives the order within a ComputerFunc invocation, not the global order of all turn/update systems. BombardFunc, SetComputerBase, item drops, and DamageCalculate must still be placed relative to this AI pass using their actual update callers before a complete chronological RNG replay can be claimed.
+This gives the order within a ComputerFunc invocation. Its position in the GamePlay pass is now connected to the render/scene process chain in [GAME_UPDATE_DISPATCH_NOTES.md](GAME_UPDATE_DISPATCH_NOTES.md): BattleFunc/DamageCalculate and capture ItemDrop precede updateComputer; the per-state AI follows inside updateComputer; TurnEndFunc, SetGameEnd and per-update BombardFunc follow it. Conditional SetComputerBase draws can additionally occur during GameStart/LoadMapData. This establishes the internal update chronology but not the wall-clock cadence of drawView or the complete ordering of user input events.
 
 ARMv6 uses the paired addresses in the table and has the same branch decisions and passed bounds at these sites. The differences are code addresses, not a different random-consumption formula.
 
