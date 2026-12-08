@@ -174,4 +174,4 @@ ARMv6 and ARMv7 agree on:
 - ItemSelect's availability callback being used by icon drawing and touch selection;
 - the separation between ItemSelect completion and the later ItemUsed/Game process.
 
-This note does not claim that every UI button's user-facing label is known, or that the full effect-resolution behavior of ItemUsed is reconstructed. It also does not turn the internal item counters into seconds; the display conversion remains separately unresolved.
+The subsequent ItemUsed/UseItem/Teleporter application path is now reconstructed in [ITEM_APPLICATION_NOTES.md](ITEM_APPLICATION_NOTES.md), including the timed display, inventory-slot consumption condition, shared IsTeleport destination gate, temporary +0xABBC army, animation completion, and AddSoldier/SetBattle arrival resolution. Remaining item gaps are the internal purpose of Game +0xA880/+0x4788 and the full process-15/16 dialog text/selection choreography. This note still does not assign unverified labels to every ItemSelect button or convert the internal item counters into seconds.
