@@ -1,6 +1,6 @@
 # Battle arithmetic — deterministic reference fixtures
 
-Status: 11 standalone C++17 golden tests cover the native-confirmed arithmetic primitives. This is a reference layer and test harness, not a wired game simulation or a claim that the full DamageCalculate function has been ported.
+Status: 14 standalone C++17 golden tests cover the native-confirmed arithmetic and GetUpParam aggregation primitives. This is a reference layer and test harness, not a wired game simulation or a claim that the full DamageCalculate function has been ported.
 
 ## Native evidence represented
 
@@ -14,7 +14,7 @@ The primary reference is `docs/BATTLE_RESOLUTION_NOTES.md`. The two executable s
 - When the anchor slot reaches zero but `GetTotalSoldier()` still reports coalition soldiers, the native path restores one in the anchor slot and overwrites that dispatch-pool value with pending-send + 1.
 - The neutral defender uses the separate fifth soldier slot at BASE_DATA +0x18; it has no faction dispatch-pool slot.
 
-## Extracted GetUpParam lookup — not yet wired into the helper
+## Extracted GetUpParam lookup — wired into the helper
 
 The original binary has architecture-specific constants. The eight rows below are in baseTypeIndex order; selector 1 is the middle value.
 
@@ -29,7 +29,7 @@ The original binary has architecture-specific constants. The eight rows below ar
 | 6 | (0, 0, 0) | (50, 0, 0) |
 | 7 | (0, 0, 0) | (50, 0, 0) |
 
-Both slices compute `baseTypeIndex * 3 + selector`. `GetSolPow()` passes selector 1, and `GetUpParam(state,1)` starts at 100 then adds the middle-column value for each owned base. Exact pointer derivation, instructions, and resource hashes are in `docs/BATTLE_RESOLUTION_NOTES.md`.
+Both slices compute `baseTypeIndex * 3 + selector`. `GetSolPow()` passes selector 1, and `GetUpParam(state,1)` starts at 100 then adds the middle-column value for each owned base. `core/battle/battle_math.hpp` now exposes two explicit profiles (`NativeBattleSlice::armv6` / `armv7`) and `getUpParamForState()`, which scans the 100 base records, filters by owner, and uses the selected slice's extracted table. Exact pointer derivation, instructions, and resource hashes are in `docs/BATTLE_RESOLUTION_NOTES.md`.
 
 All 78 sections in the four supplied indexed map packs were checked: 13 map.dat, 12 trial_map.dat, 13 tgs2009_map.dat, and 40 freemap.dat. Across 7,800 seed slots there are 2,628 occupied BASE_DATA records, all with type indices 0..6; type 7 is present in the lookup table but absent from the bundled seed records. This does not exclude runtime/script type changes.
 
@@ -89,10 +89,10 @@ The neutral fixture uses only slot 4 and verifies that faction dispatch pools ar
 
 ## Deliberately not claimed
 
-- The extracted architecture-specific `GetUpParam` tables are documented but are not yet wired into `core/battle/battle_math.hpp` or covered by owned-base aggregation fixtures.
+- `GetUnionParam` union/option selection and averaging are not reconstructed by this helper; callers still provide the resolved union parameter to `initialSideRating()`.
 - The helper does not resolve `GetUnionParam`, alliance membership or option masks; those remain inputs from the recovered native state.
 - The harness does not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete Game object.
 - The fixed test seed does not equal the original time-based runtime seed or cross-system random stream.
 - These tests validate proven primitives; they are not yet end-to-end golden battles from a captured original-game state.
 
-Next bounded task: verify whether native script/runtime mutation can assign base type 7, then add explicit ARMv6 and ARMv7 fixtures that aggregate the matching table values across owned base types. Keep architecture selection explicit.
+Next bounded task: trace the remaining `GetUnionParam(baseIndex, state, 1)` partner-selection and option-mask logic, then add a small fixture that combines the already-tested architecture-specific `GetUpParam` values with the native partner-inclusion and integer-averaging rules. Keep this separate from a full Game/DamageCalculate port.
