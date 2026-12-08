@@ -332,6 +332,63 @@ One indexing edge case is visible in the native API: SetBaseUser validates owner
 
 The slot arithmetic and the identified read/write paths agree in both executable slices.
 
+### BASE_DATA +0x8C..+0xB0 — dispatch pool and pending send amount
+
+The BASE_DATA constructor initializes two consecutive five-element `int` arrays to zero:
+
+| Array | Element offsets | Native-confirmed role |
+|---|---|---|
+| Dispatch pool | `+0x8C, +0x90, +0x94, +0x98, +0x9C` | Per-state amount available to the troop-send flow |
+| Pending send amount | `+0xA0, +0xA4, +0xA8, +0xAC, +0xB0` | Per-state amount currently selected for an army send / gauge operation |
+
+The fill ranges are exact: `[this+0x8C, this+0xA0)` and `[this+0xA0, this+0xB4)`, each five 32-bit integers. Together they occupy the final 40 bytes of the 0xB4-byte BASE_DATA record. The 14-byte map input record does not populate either array; they start at zero and are maintained by gameplay.
+
+The indices used by the normal send UI and army movement path are the faction/state indices 0..3. The fifth integer exists in each fixed-size array, in parallel with the fifth neutral soldier slot at +0x18; the inspected active-player gauge path does not establish a separate neutral troop-send UI. Keep the fifth words in the data model without inventing a user-facing neutral-send behavior.
+
+#### Pending-gauge flow
+
+- `Scene::Game::getUseSize(float) const` reads the active base's pending amount at `+0xA0+4*activeState` and its dispatch pool at `+0x8C+4*activeState`. It converts them to float values and derives the gauge's displayed size/ratio.
+- `Scene::Game::longTapGauge()` reads both values for the active state, updates the pending amount at +0xA0, copies the selected amount into the active `ARMY_DATA+0x08`, and adjusts the corresponding base soldier slot at +0x08.
+- `Scene::Game::touchGauge(CGPoint)` reads the dispatch pool at +0x8C. It clamps the selected amount to zero or above; when the base belongs to the active state, the maximum is pool minus one, so at least one soldier remains there. It writes the selection to +0xA0, writes `pool-selection` into the base's active soldier slot at +0x08+4*state, and writes the selected amount to `ARMY_DATA+0x08`.
+- `Scene::Game::troop(int)` tests the active state's +0xA0 value. A positive selection enters the send path and calls `SetArmyMove(..., true)`.
+
+Thus +0xA0 is not the base's standing soldier count. It is the pending quantity selected for dispatch, and the touch-gauge path partitions the pool between the remaining garrison and the associated army record.
+
+#### Commit, cancellation, arrivals, and battle updates
+
+| Method | Confirmed effect |
+|---|---|
+| `Scene::Game::SetArmyMove(int,int,bool)` | On the `true` commit path, subtracts the army's `ARMY_DATA+0x08` quantity from the matching +0x8C dispatch-pool element and clears the matching +0xA0 pending selection. The `false` path is not described as this same commit. |
+| `Scene::Game::cancelArmy()` | Restores the selected base's active soldier slot at +0x08 from its +0x8C pool value, clears the active +0xA0 selection, then calls `ArmyInit()` for the pending army. |
+| `Scene::Game::AddSoldier(int,int,int)` | Updates the dispatch pool by the same delta applied to the faction's ordinary soldier slot: new pool = old pool + new soldier count - old soldier count. This keeps additions/removals made through this API reflected in the sendable amount. |
+| `Scene::Game::ArmyArrival(int)` | When an arriving army is merged at its destination, adds its `ARMY_DATA+0x08` quantity to both the matching BASE_DATA soldier slot and the corresponding +0x8C pool element. |
+| `Scene::Game::SetBattle(BASE_DATA&,int)` | Assigns the arriving army's quantity to its attacker-state soldier slot and subtracts that quantity from the same +0x8C pool element while the army is committed to battle. |
+| `Scene::Game::DamageCalculate(int)` | Applies battle losses to the ordinary soldier slot and adjusts the matching +0x8C pool by the same loss. Its Sally Base resolution path also reads +0xA0; in the branch that converts the pending amount into the surviving base garrison, it writes the amount into the soldier slot, synchronizes +0x8C, clears +0xA0, and reinitializes the army. |
+| `Scene::Game::updateBombItem()` | When the Bomb effect reduces a target's soldier values, it applies the corresponding reduction to +0x8C as well as the ordinary +0x08 soldier slot, preserving the send-pool relationship. |
+
+These transitions explain why +0x8C can move independently of the current visible garrison during an army's travel or battle: it tracks the troop amount still available to the send operation, while troops already committed to an army/battle are not freely selectable a second time. This is a behavioral description of the observed paths, not a claim that every possible BASE_DATA writer has been exhaustively enumerated.
+
+#### Suspend persistence and ARM slice comparison
+
+The existing full suspend snapshot copies all 100 records × 0xB4 bytes. Therefore both arrays are included in suspendSave/suspendLoad, together with the other BASE_DATA fields. This does not establish the behavior of the distinct ordinary StorySlot save path.
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `BASE_DATA::BASE_DATA()` (C2) | 0x6CE10 | 0x6B658 |
+| `getUseSize(float) const` | 0x12084 | 0x11688 |
+| `longTapGauge()` | 0x12184 | 0x11778 |
+| `AddSoldier(int,int,int)` | 0x13E9C | 0x13454 |
+| `cancelArmy()` | 0x19114 | 0x1850C |
+| `touchGauge(CGPoint)` | 0x21450 | 0x2070C |
+| `SetArmyMove(int,int,bool)` | 0x23AF8 | 0x22CF4 |
+| `troop(int)` | 0x23C84 | 0x22E80 |
+| `updateBombItem()` | 0x16A48 | 0x15F28 |
+| `SetBattle(BASE_DATA&,int)` | 0x2C168 | 0x2B240 |
+| `ArmyArrival(int)` | 0x2D8AC | 0x2C934 |
+| `DamageCalculate(int)` | 0x2EEA8 | 0x2DEFC |
+
+The field arithmetic and primary gauge/send/battle transitions agree in ARMv6 and ARMv7.
+
 ### ItemDrop — three reward-code / threshold options
 
 `Scene::Game::ItemDrop(int)` is at ARMv7 address 0x156e4. The three pairs at BASE_DATA offsets +0x64/+0x70, +0x68/+0x74, and +0x6C/+0x78 feed this routine.
