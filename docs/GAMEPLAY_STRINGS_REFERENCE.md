@@ -78,3 +78,27 @@ The archive contains 56 English .strings resources under English.lproj. Particul
 - Game.strings, MapInfo.strings, LiteMapInfo.strings, FreeTxt28.strings–FreeTxt35.strings
 
 The last group describes campaign/free-map objectives and scenario-specific conditions. It is not a class/function symbol database. Use the English help texts as a semantic cross-check, while native code remains authoritative for exact field layouts, timers, transition order, and special-case behavior.
+
+
+## Native STATE_DATA mapping for item effects
+
+The ten item names in Item.strings are category IDs 0–9; IDs 10–19 are the A variants and 20–29 the S variants. Native code uses itemID % 10 to choose the category and itemID / 10 for the tier.
+
+The ten-element per-faction array at STATE_DATA +0x3C is not a one-to-one set of ten active timers:
+
+| Item category | STATE_DATA storage / implementation |
+|---|---|
+| Speed-up (0) | Per-faction +0x3C[0] timer; SetArmySpeed applies the bonus while positive |
+| Battle (1) | Per-faction +0x3C[1] timer; DamageCalculate applies the combat bonus |
+| Offense (2) | Per-faction +0x3C[2] timer; DamageCalculate applies the offense modifier |
+| Defense (3) | Per-faction +0x3C[3] timer; DamageCalculate applies the defense modifier |
+| Hold (4) | Per-faction +0x3C[4] timer for eligible opponents; drives held-army overlays |
+| Shield (5) | Timer belongs to the selected base at BASE_DATA +0x30, not STATE_DATA +0x3C[5] |
+| Teleporter (6) | Immediate teleport; no persistent STATE_DATA timer was found |
+| Bomb (7) | Turn counter +0x3C[7] = 3; target at STATE_DATA +0x08, strength/rate tier at +0x0C |
+| Field HQ (8) | Turn counter +0x3C[8] = tier + 3; target base at STATE_DATA +0x10 |
+| Draft (9) | Immediate troop increase; no persistent STATE_DATA timer was found |
+
+For item IDs 8/18/28, the native duration calculation yields 3/4/5 turns. Draft IDs 9/19/29 immediately add 10/15/20 troops. Speed-up, Battle, Offense, and Defense all add 600 + 300*tier to their state counter, capped at 1800. Hold adds 450 + 150*tier, capped at 900. Shield adds 900 + 300*tier, capped at 1800, to the selected BASE_DATA record's separate timer.
+
+The generic TurnEndFunc() path decrements positive per-faction +0x3C counters except 7 and 8. Bomb and Field HQ counters decrement only at the active faction's turn boundary in turnEnd(). The help strings describe several effects in seconds, but the exact mapping from the internal integer update-counter units to the displayed seconds remains unverified. See MAP_RECORD_NOTES.md section STATE_DATA +0x3C for ARMv7 function addresses and the full storage/consumer trace.
