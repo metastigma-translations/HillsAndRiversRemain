@@ -2,6 +2,8 @@
 
 Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, bombard transient/target state at +0x24/+0x28, per-base Shield duration/combat gate at +0x30, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
+See [ARMY_DATA_NOTES.md](ARMY_DATA_NOTES.md) for the 30-record ARMY_DATA layout and the send → movement → arrival/relay lifecycle.
+
 ## Binary read path
 
 The ARMv7 executable contains these routines:

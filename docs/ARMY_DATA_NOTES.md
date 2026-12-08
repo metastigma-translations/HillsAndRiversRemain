@@ -1,0 +1,173 @@
+# ARMY_DATA — army record and movement lifecycle
+
+Status: the fixed 14-word runtime layout and the normal send → route-segment → arrival/relay/merge path are traced in ARMv6 and ARMv7. This note does not claim that the full battle-damage formula, all AI route scoring, or the meanings of raw words +0x2C/+0x30 have been recovered.
+
+## Record layout and array
+
+`ARMY_DATA` is a fixed 0x38-byte record containing fourteen 32-bit words. `Scene::Game` owns an array of 30 records beginning at `Game +0x9D50`.
+
+| Offset | Runtime field | Evidence-backed meaning |
+|---:|---|---|
+| +0x00 | `ownerStateIndex` | Owner/state index. Used for base soldier slots, directional reservation bits, ownership and union checks. |
+| +0x04 | `sourceBaseOwnerSnapshot` | Auxiliary owner/affiliation value captured from the source base on the AI send path. Manual player-created army records set it to -1. ArmyArrival uses it together with +0x00 and the destination owner in allied/hostile relay decisions. Do not equate it with the army owner or the current source-base index. |
+| +0x08 | `soldierCount` | Troop quantity carried by this army. |
+| +0x0C | `sourceBaseIndex` | BASE_DATA index from which the current route segment starts. On a relay, the prior destination is promoted to the new source. |
+| +0x10 | `directionIndex` | Selected numeric neighbor slot, 0..3, on the current source base. |
+| +0x14 | `targetBaseIndex` | Next BASE_DATA index for the current route segment, read from the selected source-base neighbor link. |
+| +0x18 | `chainIndex` | Numeric connection/chain slot returned by `GetChain(source,target)`; used to choose the middle segment geometry. It is not a map index. |
+| +0x1C | `progress` | Current movement progress value advanced by BattleFunc during gameplay updates. |
+| +0x20 | `progressLimit` | Total progress threshold for arrival. BattleFunc calls ArmyArrival after progress exceeds this value. |
+| +0x24 | `segmentSpan` | Progress span for the source-exit and target-entry portions of the path. GetArmyPath/GetArmyPoint use it to divide the trajectory into three portions. |
+| +0x28 | `armyEventValue` | Integer passed through the explicit `setArmyEvent/getArmyEvent` accessors. SetArmyMove resets it to -1. Its broader event semantics are not decoded here. |
+| +0x2C | raw word | Constructor initializes -1; SetArmyMove also resets it to -1. No gameplay meaning is established. Preserve it. |
+| +0x30 | raw word | Constructor initializes 0; SetArmyMove resets it to 0. No gameplay meaning is established. Preserve it. |
+| +0x34 | `movementVisualState` | Small selector/state constrained to 0..3 and consumed by drawArmy for the army's movement presentation. SetArmyMove initially passes the army owner to SetArmyAnim, but BattleFunc later changes this value at path-segment boundaries based on route geometry. It is not a stable owner or direction field. |
+
+The +0x04 field name is deliberately cautious. ComputerSendArmy copies the source base's owner_state_index into it; the manual player path sets it to -1. ArmyArrival subsequently uses this saved affiliation alongside the army's own +0x00 owner and the target-base owner/IsUnion result. The exact design-level name has not been recovered.
+
+## Constructor, allocation, and partial reset
+
+The `ARMY_DATA::ARMY_DATA()` constructor sets the fourteen words to:
+
+| Offset | Initial value |
+|---:|---:|
+| +0x00 | -1 |
+| +0x04 | -1 |
+| +0x08 | 0 |
+| +0x0C | -1 |
+| +0x10 | -1 |
+| +0x14 | -1 |
+| +0x18 | -1 |
+| +0x1C | -1 |
+| +0x20 | 0 |
+| +0x24 | 1 |
+| +0x28 | -1 |
+| +0x2C | -1 |
+| +0x30 | 0 |
+| +0x34 | 1 |
+
+`GetFreeArmy()` scans records 0..29 and returns the first whose +0x00 is -1; it returns -1 when none is free. The slot is therefore considered allocated by its owner word, not by whether every other field is clean.
+
+`GetArmy(state)` counts records whose +0x00 equals the requested state and whose +0x1C movement progress is nonnegative. It does not merely count all records with a matching owner.
+
+Important: `ArmyInit(index)` is a partial reset, not the full constructor. It sets +0x00=-1, +0x04=-1, and +0x08=0 (and clears the Game current-event-army index if it refers to this slot). It does not clear all remaining words +0x0C..+0x34. A newly allocated slot must therefore have the relevant route fields populated by the creation/send path; stale trailing values after ArmyInit are not evidence of an active army.
+
+## Creating and sending an army
+
+### Manual player path
+
+The player input path `Scene::Game::singleTapEnd(CGPoint const&)` obtains a free army slot and initializes the active owner, the source-base index, and the empty auxiliary source-owner snapshot (-1). The gauge path fills +0x08 with the selected troop amount and partitions the source BASE_DATA soldier count between the remaining garrison and the army.
+
+The normal `troop(direction)` action only proceeds when:
+- the active base has a positive pending send amount in its BASE_DATA +0xA0 slot;
+- `IsTroops()` accepts the selected direction and its reservation/passability conditions.
+
+It then calls `SetArmyMove(armyIndex,direction,true)`.
+
+### Computer-player path
+
+`Scene::Game::ComputerSendArmy(stateIndex)` chooses a free record and a candidate source/direction/target. It writes:
+- +0x00 = acting faction/state;
+- +0x04 = current owner_state_index of the source BASE_DATA record;
+- +0x08 = selected troop quantity;
+- +0x0C = source BASE_DATA index;
+then calls `SetArmyMove(...,true)`.
+
+This explains why +0x04 is a saved source-base affiliation value, while +0x00 is the moving army's own faction.
+
+### SetArmyMove — initialize one route segment
+
+`Scene::Game::SetArmyMove(int armyIndex,int direction,bool reserve)` performs the common segment setup:
+
+1. Resolves the army record from the 30-entry array and reads its source base from +0x0C.
+2. Validates the numeric direction 0..3 and reads the corresponding neighbor link at `BASE_DATA +0x34 + 4*direction`. An absent link is rejected.
+3. Stores the chosen direction at army +0x10 and the linked target BASE_DATA index at +0x14.
+4. Calls `GetChain(source,target)` and stores its numeric connection slot at +0x18.
+5. Resets +0x28=-1, +0x2C=-1, and +0x30=0.
+6. Calls `SetArmySpeed(armyIndex,true)`, which resets progress +0x1C=0 and calculates +0x20/+0x24 from route geometry and the current speed parameter.
+7. Calls `SetArmyAnim()`, initially passing the owner state into the +0x34 selector.
+8. When `reserve == true`, sets bit `1 << ownerStateIndex` in the source base's directional mask at `BASE_DATA +0x54 + 4*direction` and calls `EventCheck(source,2,direction,0)`.
+9. Subtracts this army's +0x08 amount from the source base's dispatch pool at `BASE_DATA +0x8C + 4*owner` and clears the pending send amount at `BASE_DATA +0xA0 + 4*owner`.
+
+The reservation flag controls the route-mask/EventCheck branch. The method is also used in contexts where that branch is not requested; do not assume every call writes a reservation bit.
+
+## Path geometry and progress
+
+`GetArmyPath(ARMY_DATA const&)` returns the endpoints of the currently active part of the trajectory. The path has three pieces:
+
+1. Source-base center to the exit edge of the source base.
+2. Middle route segment from the source exit to the target entry, selected with +0x18 chain geometry.
+3. Target-base entry edge to target-base center.
+
+The progress thresholds are stored in the army record:
+- `+0x1C`: current progress;
+- `+0x24`: length/span of the first and last path portions;
+- `+0x20`: end-of-route threshold.
+
+GetArmyPath switches segments using the comparisons against +0x24 and +0x20−+0x24. `GetArmyPoint()` interpolates the actual point along the selected endpoints using +0x1C. These are native progress units, not proven seconds or literal turns.
+
+`SetArmySpeed(index,true)` starts a route: it sets +0x1C to zero and derives +0x20/+0x24 from route geometry and the owner's speed parameter. If the owner has a positive Speed-up effect at STATE_DATA +0x3C[0], the speed parameter is increased by 200 before the timing is computed.
+
+`SetArmySpeed(index,false)` recalculates the timing for a changed speed while preserving proportional progress: the old +0x1C is scaled against the new and old +0x20 thresholds, then +0x24 is recalculated. Therefore a speed update does not simply restart the army at the source.
+
+## Update and arrival lifecycle
+
+`BattleFunc()` iterates the 30 records during the `updateCharacter()` gameplay update. It skips records with +0x00=-1 or negative +0x1C. For active movement it:
+- compares progress with +0x24 and +0x20 boundaries;
+- updates +0x34 when the route changes segment, using path orientation/geometry (including the +0x18 chain slot);
+- advances +0x1C;
+- calls `ArmyArrival(index)` when +0x1C exceeds +0x20.
+
+Thus the movement advances in gameplay-update calls; this trace does not convert it to wall-clock time.
+
+`ArmyArrival(index)` resolves the current target from +0x14 and first releases the source-base direction reservation bit for this army's owner. It then distinguishes three broad outcomes:
+
+- **Continue/relay:** if the army can proceed through a suitable outgoing link from the target base, it changes +0x0C to the just-reached +0x14 target and calls SetArmyMove again for the next direction. That creates a new route segment and reservation.
+- **Merge/stop:** when no further relay is selected, the army's troop count at +0x08 is merged into the appropriate target-base soldier slot and dispatch pool, then ArmyInit frees the record.
+- **Enter battle:** if the target base already has a different active attacker at BASE_DATA +0x1C and the incoming army is hostile/non-union, ArmyArrival calls SetBattle rather than merging the army as an ordinary arrival. SetBattle copies the army owner and troop count into the target's battle state.
+
+The saved +0x04 source-owner affiliation is consulted with +0x00 and the destination base owner during relay/alliance decisions. It must not be discarded as padding until the related arrival logic is ported and tested.
+
+## Persistence
+
+The full suspend save first calls `teleportArmyArrival()`, then copies the 30 records verbatim:
+- `30 × 0x38 = 0x690` bytes;
+- source array: `Game +0x9D50`;
+- `suspendSave(bool)`: ARMv7 0x2BBAC, ARMv6 0x2CAEC;
+- `suspendLoad()`: ARMv7 0x389E8, ARMv6 0x39BB8.
+
+The snapshot preserves all fourteen words, including raw +0x2C/+0x30 and any inactive-slot trailing values. The ordinary 72-byte StorySlot save projection does not serialize the ARMY_DATA array.
+
+## ARMv6 / ARMv7 entry points
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `ARMY_DATA::ARMY_DATA()` | 0x6CBAC | 0x6B3F4 |
+| `ArmyInit(int)` | 0x10390 | 0xF9B8 |
+| `GetArmy(int)` | 0x1049C | 0xFAC4 |
+| `GetFreeArmy()` | 0x10610 | 0xFC38 |
+| `GetArmyPath(ARMY_DATA const&)` | 0x11838 | 0x10E54 |
+| `GetArmyPoint(ARMY_DATA const&)` | 0x11A08 | 0x11024 |
+| `SetArmyAnim(int,int,int)` | 0x1423C | 0x137E4 |
+| `cancelArmy()` | 0x19114 | 0x1850C |
+| `SetArmySpeed(int,bool)` | 0x2275C | 0x21964 |
+| `SetArmyMove(int,int,bool)` | 0x23AF8 | 0x22CF4 |
+| `ComputerSendArmy(int)` | 0x242E8 | 0x234CC |
+| `BattleFunc()` | 0x2FE9C | 0x2EEE0 |
+| `ArmyArrival(int)` | 0x2D8AC | 0x2C934 |
+| `ArmyCarry(int,int,int,int,int,int)` | 0x2DB08 | 0x2CB90 |
+| `singleTapEnd(CGPoint const&)` | 0x30DF8 | 0x2FE30 |
+| `updateCharacter()` | 0x30504 | 0x2F544 |
+
+The field arithmetic, segment boundaries, arrival handoff, and reservation ownership agree in both executable slices. The meanings of raw +0x2C and +0x30 remain unresolved.
+
+## Modeling cautions
+
+- Keep inactive ARMY_DATA records as raw 14-word records. ArmyInit does not clear every word.
+- Allocation/free status is keyed by +0x00; active movement additionally requires +0x1C >= 0.
+- +0x04 is a source-owner affiliation snapshot, not another source-base index.
+- +0x18 is a numeric connection slot, not the next base.
+- +0x1C/+0x20/+0x24 are progress and segment thresholds, not time units in seconds/turns.
+- +0x34 is an animation/orientation selector which can change during movement; do not permanently assign it the faction or direction.
+- Keep +0x2C and +0x30 raw until further readers/writers prove semantics.
+- Do not infer the full combat-damage formula from SetBattle/ArmyArrival; that is the next separate combat-analysis task.

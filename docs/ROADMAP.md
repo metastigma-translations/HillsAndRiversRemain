@@ -54,7 +54,7 @@ The current read-only milestones are tools/inspect_yas.py, tools/inspect_map_pac
 
 ## Stage 3 — Game rules and data model
 
-**Status: initial STATE_DATA structure, headBaseIndex/Field HQ target, mixed per-item effect counters, Bomb resolution/rates, general identity, AI item/Teleporter selection, and team/union identity decoded; full state-machine reconstruction not started.**
+**Status: initial STATE_DATA structure, headBaseIndex/Field HQ target, mixed per-item effect counters, Bomb resolution/rates, general identity, AI item/Teleporter selection, and team/union identity decoded; ARMY_DATA's 30-record layout and normal send → route-progress → arrival/relay/merge lifecycle traced in ARMv6/ARMv7; full battle-damage formula, AI route scoring, and full state-machine reconstruction remain open.**
 
 Recover and document:
 - map grid, terrain, bases and sea routes;
@@ -131,6 +131,4 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 
 ## Immediate next checkpoint
 
-The MapData resource selector switch is now mapped to `map.dat`, `freemap.dat`, and the separate no-extension `MapInfo` resource. The trimmed archive does not contain `MapInfo`; its localized `English.lproj/MapInfo.strings` file is a different binary plist. The ARMv7 call-site audit found no second reader for the skipped 15×15 spans or opaque DAT tails.
-
-Next, investigate whether additional runtime/resource context affects the bytes supplied to the common cursor table. ARMv6 and ARMv7 use the same signed-BE16 recurrence, and the entire 2,586-byte section-relative region 0x59B–0xFB5 is identical in all three supplied scenario-map first sections; the fourth cursor becomes negative in all three. Retain the bounds-checked rejection, do not infer an original-game crash, and do not alter the parser until the missing context or format distinction is established. A real nonzero event-list section and the actual `MapInfo` resource are still needed for production-data validation. The native stage.dat prefix has also been recovered; see STAGE_DATA_NOTES.md for its 180-byte consumed region and unresolved 240-byte tail.
+The normal army movement lifecycle is now documented in docs/ARMY_DATA_NOTES.md: 30 × 0x38-byte ARMY_DATA records, manual/AI allocation, route setup, progress geometry, reservation masks, segment arrival, relay/merge, and suspend persistence. The next bounded Stage 3 task is to trace the full BattleFunc → SetBattle → DamageCalculate resolution path, including exact troop/power inputs, casualties, capture/ownership transfer, and reward/event ordering. Keep the movement progress counters separate from turns and seconds, and do not implement a battle formula until its integer arithmetic is traced in both ARM slices. The fresh-story DAT cursor issue remains separately unresolved: preserve bounds-checked rejection and do not infer an original-game crash. A real nonzero event-list section and the actual standalone MapInfo resource are still needed for production-data validation; stage.dat's 240-byte tail also remains opaque.
