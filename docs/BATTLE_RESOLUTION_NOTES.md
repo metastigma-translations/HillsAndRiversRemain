@@ -241,15 +241,37 @@ The casualty allocation itself is different: coalition totals are obtained throu
 
 #### Empty/stale army-index limits
 
-`ArmyInit(int)` is at ARMv7 0xF9B8 and ARMv6 0x10390. It directly indexes the 30-entry ARMY_DATA array, then sets the selected record's +0x00 and +0x04 words to -1 and +0x08 to zero; it also clears the separate selected-army field if that field equals the supplied index. No explicit -1/range guard is visible in this routine or at the Sally call sites before passing `Game +0xABB8`. A valid index whose record already has zero troops is still passed to ArmyInit and reset. Behavior when `Game +0xABB8` itself is an invalid sentinel is not established; do not model that case as a safe no-op.
+`ArmyInit(int)` is at ARMv7 0xF9B8 and ARMv6 0x10390. It directly indexes the 30-entry ARMY_DATA array, then sets the selected record's +0x00 and +0x04 words to -1 and +0x08 to zero. It also compares separate Game scalar +0xA800 with the supplied index and clears +0xA800 if equal. It does **not** clear Game +0xABB8. No explicit -1/range guard is visible in ArmyInit itself; the valid-index argument for its Sally callers comes from the guarded lifecycle below, not from ArmyInit.
 
-The same Sally branch structure and assignments are present in ARMv6 and ARMv7. The three Game reset fields remain unnamed, and the invariant that makes `Game +0xABB8` a valid 0..29 index at these call sites still needs a separate writer/initializer audit.
+#### Why the Sally caller normally has a valid index
+
+`IsSallyBase(baseIndex)` is a transient selection predicate, not a permanent base type. ARMv7 0x11534 / ARMv6 0x11F1C return true only when:
+- Game byte +0xA698 is nonzero;
+- the base's owner at BASE_DATA +0x04 is not -1;
+- the owner state's first STATE_DATA word (`teamIndex`) matches the active state's teamIndex from Game +0xA7E8;
+- Game +0xA620 equals this base index.
+
+The normal manual entry that enables +0xA698 is `singleTapEnd(CGPoint const&)`. It calls `GetFreeArmy()`, stores the return in +0xABB8, and checks for -1 before it initializes the row. If the allocator returns -1, that branch exits without enabling Sally mode. For a valid slot it initializes ARMY_DATA[index] (+0x00 active state, +0x04=-1, +0x08=0), then enables +0xA698 and records the selected base in +0xA620. ARMv7 addresses: ABB8 store/check 0x302D8–0x302DC; row initialization 0x30308–0x30354; +0xA698=1 at 0x30420 and +0xA620=baseIndex at 0x30430. ARMv6 corresponding sequence: 0x31298–0x31430, with +0xA698=1 at 0x313E8 and selected-base assignment at 0x313F4.
+
+An ARMv7 direct-reference census for +0xA698 found only that successful manual-send path writing a nonzero value; the other direct stores are clears. The matching ARMv6 manual path also activates the byte only after the -1 test and row setup. This establishes the normal precondition for the no-check ABB8 array access made after `IsSallyBase()` succeeds.
+
+#### Stale index and lifecycle limits
+
+The index is not guaranteed to be cleared whenever the army row is reset:
+- `troop(direction)` commits the manual army using +0xABB8 and clears +0xA698, but may leave the integer in +0xABB8. This is stale/inactive state; IsSallyBase then returns false.
+- The Teleporter selection path transfers +0xABB8 to +0xABBC, sets +0xABB8=-1, and clears +0xA698. `teleportArmyArrival()` later consumes +0xABBC and calls ArmyInit on that index.
+- Other observed Sally cleanup paths (cancel, Bomb/Bombard, Betray, SetBaseUser, DamageCalculate settlement, and Script::setBaseSoldierScript) clear the Sally byte as part of the relevant ArmyInit/cleanup flow.
+- ArmyInit only conditionally clears +0xA800, not +0xABB8. Therefore a stale integer in +0xABB8 after a deactivation is expected and must not be treated as an active army without +0xA698 and the rest of the Sally predicate.
+
+Suspend nuance: suspendSave checks +0xA698; when active it edits the temporary saved BASE_DATA/ARMY_DATA copies using +0xA620 and +0xABB8 (including setting the saved army record's +0x00/+0x04 to -1). The +0xABB8 scalar itself is not present in the observed serialized copy, and no direct scalar restore was found in suspendLoad. Do not claim active Sally mode is round-tripped by this path.
+
+Thus the normal activation route explains why DamageCalculate can use +0xABB8 after IsSallyBase without a second sentinel check. The residual limit is temporal: the full control-flow invariant that no intervening path frees/reassigns the row while +0xA698 remains set has not been exhaustively proven. Do not treat arbitrary or stale +0xABB8 values as safe array indices outside the Sally-gated path.
 
 ### Remaining limits
 
 - The exact meaning of Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC remains unresolved.
 - The allowed runtime domain of the pending-send word (especially negative nonzero values) is not established. The machine-code branch is simply `!= 0`.
-- The invariant guaranteeing a valid current army index at the Sally read/ArmyInit sites is not yet proven.
+- The normal Sally activation path guarantees a valid allocator result before setting +0xA698; stale +0xABB8 values can remain after the mode is disabled. A fully exhaustive temporal proof against every intervening invalidation path is not yet established.
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
 - Random parity still requires the same MT seed and draw-consumption order, including unrelated random calls.
