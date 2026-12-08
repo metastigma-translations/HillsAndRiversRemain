@@ -108,9 +108,54 @@ For `DamageCalculate`, the side selector starts at 0 and the outer loop incremen
 
 The ARMv6 call-site addresses are respectively 0x2F3E8, 0x16214/0x16234/0x16254, and 0x113EC. The same n values, early exits and branch structure are present in ARMv6. Only the addresses differ.
 
-The remaining 15 direct Game-local call sites still need the same guard/bound/path analysis. A call-site address alone does not establish that it runs in a particular turn.
+## 7. Remaining direct Game-local RNG call sites: guards and bounds
 
-## 7. Remaining work before an exact battle replay
+The remaining 15 direct call sites have now been mapped at the branch/argument level in both slices. A callsite can execute repeatedly inside its enclosing loop; counts below are per reached call instruction, not a promise that a whole method always draws a fixed number of values.
+
+| Caller / ARMv7 call VA | ARMv6 call VA | Bound passed as n | Native path condition / repeat behavior |
+|---|---:|---|---|
+| `SetFreeItem(int)` / 0x12924 | 0x13364 | Remaining sum of the 30-entry local weight array | After clearing the five item slots to -1, the function checks the supplied state's entered bit in Game +0xA7EC. A clear bit returns without reaching the draw. When entered, it builds the 30 weights and loops up to the value read from Game +0xA82C. Each pass draws from the remaining total weight, stores the selected item, zeroes that item's weight, and subtracts it from the residual total. The meaning/source of +0xA82C is not decoded yet. The Random wrapper consumes no MT output if a residual total is <=0. |
+| `ComputerUseItem()` / 0x1A064 | 0x1ACA8 | Number of gathered candidate states | Builds a local candidate list from the four state slots using the native item-usability checks. The code tests the final count and returns without a draw when it is <=0; otherwise it draws one candidate index. `updateComputer()` calls this overload when Game +0xA850 equals -1, before the per-state ComputerFunc pass. |
+| `ComputerUseItem(int,int)` / 0x1A5FC | 0x1B24C | Game +0xA7F0 | One draw when this site is reached; if the field is <=0, the Random wrapper returns 0 without advancing MT. This site follows the accumulated army-strength calculation. |
+| same / 0x1A7E4 | 0x1B434 | 100 | Reached on the relevant item-use branch. It can be reached as the enclosing state/item logic iterates; it is not a guaranteed once-per-invocation draw. |
+| same / 0x1A880 | 0x1B4D0 | 100 | Reached only when the preceding `GetItemIndex(state, slot)` result is not -1. |
+| same / 0x1ABF0 | 0x1B83C | 100 | Reached only when the first scored base candidate is not the -1 sentinel. |
+| same / 0x1AE1C | 0x1BA68 | 100 | Reached only when the second scored base candidate is not the -1 sentinel. |
+| same / 0x1B1A8 | 0x1BDF4 | 30 | Reached only when the route/destination candidate index is not -1. |
+| same / 0x1B4BC | 0x1C140 | 2 | Reached only on an exact equality/tie between the two compared scores; the non-tie branch skips the random call. |
+| `BombardFunc()` / 0x1C074 | 0x1CCEC | 100 | The function exits immediately when the byte at Game +0xA804 is zero. Its map-index-39 special branch can also exit before the ordinary bombard loop. In the active ordinary path, the call is inside a loop whose count is held in the local stack slot `sp+0x7C`; one n=100 draw is made per reached iteration. |
+| `ComputerRetreat(int)` / 0x23474 | 0x24288 | 200 | Inside the base-list scan, the path first requires a free army (`GetFreeArmy() != -1`) and `GetArmy(state) <= Game+0xA7F0`; further base/path/reservation checks govern the rest of the candidate logic. A qualifying loop pass reaches one draw. It is not a fixed one-draw-per-method rule. |
+| `ComputerSendArmy(int)` / 0x23740 | 0x2455C | Dynamic signed integer derived from the selected base's owner-specific soldier slot and `(5 - Game+0xA7F0)`, divided by 3 | The method scans up to 100 bases. If no target survives candidate evaluation (target remains -1), it returns without reaching the call. Otherwise it reaches the random call once; a non-positive computed bound returns 0 without advancing MT. |
+| `ComputerInroad(int,int&)` / 0x24A48 | 0x25870 | Dynamic signed integer computed by the route-scoring/division path immediately before the call | One call whenever this particular candidate-evaluation path reaches the instruction. A non-positive bound consumes no MT output. The full route-scoring gate and loop interaction are still being reconstructed; do not treat it as one guaranteed draw per ComputerInroad invocation. |
+| `ComputerAvoidBomb(int)` / 0x24C74 | 0x25AA4 | 100 | One draw at function entry. Its direct caller is `ComputerFunc(int)`; that caller invokes `ComputerMoveHead(int)` followed by `ComputerAvoidBomb(int)` only when `Game+0xA744 == 1 + 9 * (5 - Game+0xA7F0)`. |
+| `SetComputerBase(int,bool)` / 0x2F6A8 | 0x30670 | Candidate-vector size | Scans all 100 bases and adds a base only when owner at BASE_DATA +0x04 is -1 and type at +0x00 is 0. It tests `vector.empty()` before calling Random(size), so an empty candidate set consumes no MT output; otherwise one draw selects the candidate. |
+
+### AI call ordering visible in the update path
+
+`updateComputer()` first checks the script/process guards. If Game +0xA850 is -1, it calls the no-argument `ComputerUseItem()` before processing the entered-state AI slots.
+
+For each state whose entered bit and per-state update conditions pass, `ComputerFunc(state)` runs the following direct sequence:
+
+1. Optional `ComputerMoveHead(state)` then `ComputerAvoidBomb(state)`, only under the Game +0xA744 equality above.
+2. `ComputerInroad(state, ...)`.
+3. `ComputerSendArmy(state)`.
+4. `ComputerRetreat(state)`.
+5. `ComputerUseItem(state, ...)`; this routine may additionally call `SetFreeItem(state)`, which has its own residual-weight draw loop.
+
+This gives the order within a ComputerFunc invocation, not the global order of all turn/update systems. BombardFunc, SetComputerBase, item drops, and DamageCalculate must still be placed relative to this AI pass using their actual update callers before a complete chronological RNG replay can be claimed.
+
+ARMv6 uses the paired addresses in the table and has the same branch decisions and passed bounds at these sites. The differences are code addresses, not a different random-consumption formula.
+
+## 8. Remaining work before an exact battle replay
+
+The six translation-unit-local streams, 30 direct call sites, and caller-level bounds/early exits for all 20 Game-local sites are now documented. This is still not an exact replay. The remaining bounded analysis is:
+
+1. Trace the higher-level update/turn call graph to order `ComputerFunc`, `BombardFunc`, `ItemDrop`, `SetComputerBase`, and `DamageCalculate` on a real ordinary battle path.
+2. Verify whether Game-local MT state is reset, copied, persisted, or left untouched by fresh start, save/load, suspend/resume, retry, and battle restart.
+3. Recover the exact source/value of Game +0xA82C and finish the route-scoring gates for `ComputerInroad`.
+4. Only then add a serialized MT-state or native-observed output fixture. Seed 5489 remains a reproducible unit-test seed, not a reconstruction of the original `time(0)` seed.
+
+Do not merge the translation-unit streams, assume that separate calls to `time(0)` produce different values, or replace the native modulo path.
 
 The stream ownership and static seeding paths are now known, but exact replay is not yet established. The next bounded analysis is to trace the guards, argument `n`, and dynamic execution conditions for the 20 Game-local call sites, then determine which can run between the Game initializer and a given `DamageCalculate` pair of N-trial loops.
 
