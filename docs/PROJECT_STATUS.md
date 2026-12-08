@@ -18,6 +18,8 @@ The repository contains read-only YAS, indexed-DAT, native-confirmed map-record,
 
 - Bomb's remaining two per-faction words are now identified: STATE_DATA +0x08 is the pending Bomb target BASE_DATA index, and +0x0C stores the item variant 0/1/2 (Bomb/BombA/BombS), not a literal percentage. UseItem() initializes them with the three-turn counter at +0x3C[7]. turnEnd() changes that counter to -1 at expiry and starts BombAnimation; updateBombItem() resolves troop/army values and clears +0x08 and the timer to -1/0. The English [rate] macro is now traced through getMacro/getAfter/replaceMacro: Bomb/BombA/BombS display 1/2, 1/4, and 1 (remaining troops). updateBombItem() removes floor(n/2), floor(3n/4), or n for nonnegative n, then applies the shared integer amount through the ordered five-slot/army update with an owner-slot n-1 clamp; this is not five independent percentage multiplications. ARMv6 and ARMv7 reduction instructions match.
 
+- The remaining constructor-known STATE_DATA words +0x14/+0x18/+0x1C/+0x20 now have bounded meanings: +0x14 is the faction general/character ID loaded from StoryStageData and returned by Game::getGeneral(); +0x18 is the AI-selected inventory slot override (GetItemIndex honors it, then ComputerUseItem clears it); +0x1C is the AI-selected item target BASE_DATA index (Teleporter source); +0x20 is the AI Teleporter destination BASE_DATA index validated by IsTeleport(). These are not item timers. Full writer/consumer addresses and the separate BASE_DATA +0x20 caution are in MAP_RECORD_NOTES.md.
+
 ## Stage breakdown
 
 | Stage | Status | Evidence / exit condition |
