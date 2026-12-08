@@ -1,6 +1,6 @@
 # ARMY_DATA — army record and movement lifecycle
 
-Status: the fixed 14-word runtime layout and the normal send → route-segment → arrival/relay/merge path are traced in ARMv6 and ARMv7. This note does not claim that the full battle-damage formula, all AI route scoring, or the meanings of raw words +0x2C/+0x30 have been recovered.
+Status: the fixed 14-word runtime layout and the normal send → route-segment → arrival/relay/merge path are traced in ARMv6 and ARMv7. The ComputerInroad source/direction scoring, selected-amount formula, and its interaction with SetArmyMove are separately documented in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md). Other AI candidate models, the complete battle-damage/game-state replay, and the meanings of raw words +0x2C/+0x30 are not all recovered.
 
 ## Record layout and array
 
@@ -192,7 +192,7 @@ The snapshot preserves all fourteen words, including raw +0x2C/+0x30 and any ina
 | `singleTapEnd(CGPoint const&)` | 0x30DF8 | 0x2FE30 |
 | `updateCharacter()` | 0x30504 | 0x2F544 |
 
-The field arithmetic, segment boundaries, arrival handoff, and reservation ownership agree in both executable slices. The meanings of raw +0x2C and +0x30 remain unresolved.
+The field arithmetic, segment boundaries, arrival handoff, and reservation ownership agree in both executable slices. ComputerInroad is now additionally traced in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md); note its confirmed double debit of the source dispatch pool before/inside SetArmyMove. The meanings of raw +0x2C and +0x30 remain unresolved.
 
 ## Modeling cautions
 
