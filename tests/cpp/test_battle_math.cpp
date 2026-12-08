@@ -145,6 +145,121 @@ bool testGetUpParamRejectsUnboundedNativeInputsSafely() {
                   "unknown original-slice profile is rejected");
 }
 
+
+bool testGetUnionParamNativePartnerGatesAndAverage() {
+    BaseTypeOwnerRecords bases{};
+    // Distinct per-state GetUpParam results in the two original slices.
+    bases[0] = {0, 0};
+    bases[1] = {4, 0}; // ARMv7 state 0 => 102; ARMv6 => 100.
+    bases[2] = {1, 1};
+    bases[3] = {2, 1}; // ARMv7 state 1 => 100; ARMv6 => 150.
+    bases[4] = {2, 2}; // State 2 is a different team and must be excluded.
+    bases[5] = {4, 3}; // ARMv7 state 3 => 101; ARMv6 => 100.
+
+    UnionParamContext context{};
+    context.enteredStateMask = 0x0F;
+    context.states = {{
+        {7, false}, // Anchor state 0.
+        {7, false}, // Partner 1: same team and eligible.
+        {8, false}, // Partner 2: different team.
+        {7, false}  // Partner 3: same team and eligible.
+    }};
+    context.baseSoldiers = {{40, 20, 90, 10}};
+
+    const auto armv7 = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, context);
+    const auto armv6 = getUnionParamForState(
+        NativeBattleSlice::armv6, 42, 0, 1, bases, context);
+    if (!expect(armv7 == 101,
+                "ARMv7 averages anchor 102, partner 1 value 100 and partner 3 value 101") ||
+        !expect(armv6 == 116,
+                "ARMv6 averages anchor 100, partner 1 value 150 and partner 3 value 100")) {
+        return false;
+    }
+
+    // Each native exclusion gate must independently remove a partner.
+    UnionParamContext excluded = context;
+    excluded.enteredStateMask &= ~(std::uint32_t{1} << 1);
+    const auto notEntered = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    if (!expect(notEntered == 101,
+                "missing entered-state bit excludes partner 1")) {
+        return false;
+    }
+
+    excluded = context;
+    excluded.states[3].ruined = true;
+    const auto ruined = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    if (!expect(ruined == 101,
+                "ruined-state flag excludes partner 3")) {
+        return false;
+    }
+
+    excluded = context;
+    excluded.baseSoldiers[1] = 0;
+    const auto noSoldiers = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    if (!expect(noSoldiers == 101,
+                "zero soldier count at the selected base excludes partner 1")) {
+        return false;
+    }
+
+    excluded = context;
+    excluded.states[1].teamIndex = 99;
+    const auto notUnion = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    if (!expect(notUnion == 101,
+                "team-index mismatch excludes partner 1")) {
+        return false;
+    }
+
+    excluded = context;
+    excluded.enteredStateMask = 0;
+    const auto noneEntered = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    if (!expect(noneEntered == 102,
+                "anchor value is returned unchanged when no partners qualify")) {
+        return false;
+    }
+
+    // The anchor is not itself counted as a partner: IsUnion(state,state)
+    // is false, and the divisor begins at exactly one.
+    excluded = context;
+    excluded.enteredStateMask = 0x01;
+    const auto selfOnly = getUnionParamForState(
+        NativeBattleSlice::armv7, 42, 0, 1, bases, excluded);
+    return expect(selfOnly == 102,
+                  "self bit does not duplicate the anchor in the average");
+}
+
+bool testGetUnionParamNativeNeutralAndInvalidInputs() {
+    BaseTypeOwnerRecords bases{};
+    UnionParamContext context{};
+    context.enteredStateMask = 0x0F;
+    context.states = {{{1, false}, {1, false}, {1, false}, {1, false}}};
+    context.baseSoldiers = {{10, 10, 10, 10}};
+
+    return expect(getUnionParamForState(
+                      NativeBattleSlice::armv7, 0, -1, 99, bases, context) == 100,
+                  "neutral anchor returns 100 before validating selector or base")
+        && expect(getUnionParamForState(
+                      NativeBattleSlice::armv7, 0, -2, 1, bases, context) == 0,
+                  "native state index below -1 returns zero")
+        && expect(getUnionParamForState(
+                      NativeBattleSlice::armv7, 0, 4, 1, bases, context) == 0,
+                  "native state index above 3 returns zero")
+        && expect(!getUnionParamForState(
+                      NativeBattleSlice::armv7, -1, 0, 1, bases, context),
+                  "portable helper rejects an invalid non-neutral base index")
+        && expect(!getUnionParamForState(
+                      NativeBattleSlice::armv7, 100, 0, 1, bases, context),
+                  "portable helper rejects a base index outside 0..99")
+        && expect(!getUnionParamForState(
+                      NativeBattleSlice::armv7, 0, 0, 3, bases, context),
+                  "portable helper rejects selector outside extracted table");
+}
+
 bool testParticipantCapAndInitialRating() {
     return expect(participantCap(20, 7) == 7,
                   "side participant cap cannot exceed the coalition total")
@@ -352,6 +467,8 @@ int main() {
         && testGetUpParamTablesPreserveBothNativeSlices()
         && testGetUpParamAggregatesOwnedBaseTypesAndSelectors()
         && testGetUpParamRejectsUnboundedNativeInputsSafely()
+        && testGetUnionParamNativePartnerGatesAndAverage()
+        && testGetUnionParamNativeNeutralAndInvalidInputs()
         && testParticipantCapAndInitialRating()
         && testItemModifiersPreserveNativeOrder()
         && testCasualtyPercentagesUseIntegerTruncation()
@@ -363,6 +480,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 14 battle math tests\n";
+    std::cout << "[PASS] 16 battle math tests\n";
     return 0;
 }
