@@ -444,13 +444,26 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x18 | -1 | Selected AI inventory slot (0..4) override; reset by initState and after computer-item processing |
 | +0x1C | -1 | AI item target BASE_DATA index; source base in the Teleporter path |
 | +0x20 | -1 | AI Teleporter destination BASE_DATA index |
-| +0x24 | 0 | Constructor store |
+| +0x24 | 0 | AI item-use cooldown/cadence counter; initialized and updated by Game AI paths, decremented during updateComputer() processing |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
 | +0x3C..+0x63 | ten 32-bit entries set to 0 | Mixed item-effect counters; indices 0–4, 7, and 8 have confirmed uses. See the per-index cross-reference below. |
 | +0x64..+0x83 | eight 32-bit entries set to 0 | Per-base-type counts, incremented during map loading and summed by GetBaseNum() |
 | +0x84..+0xAB | ten 32-bit entries set to 0 | Retained as an uninterpreted array here |
 
 This is a partial layout, not a declaration that all unnamed integers have been semantically decoded. Keep unexplained values intact.
+
+## STATE_DATA +0x24 — AI item-use cooldown
+
+`STATE_DATA +0x24` is an AI item-use cooldown/cadence counter, not an item ID, inventory slot, or per-turn effect timer. Its operational meaning is established by the interaction of `initState(int)`, `ComputerUseItem()`, `GetItemIndex()`, and `updateComputer()`.
+
+- `STATE_DATA::STATE_DATA()` initializes +0x24 to 0 (ARMv7 0x6B5A8).
+- `Scene::Game::initState(int)` at ARMv7 0x1B744 seeds the selected state's +0x24 from `120 * (4 - Game+0xA7F0)` (0x1B784–0x1B7A0). This is an initialization delay derived from the current AI/turn index; it is not copied from the map section.
+- `Scene::Game::updateComputer()` at ARMv7 0x254F4 calls parameterless `ComputerUseItem()` when its computer-item process gate is idle (0x25520–0x25534). This path runs as part of computer update processing.
+- `Scene::Game::ComputerUseItem()` at ARMv7 0x19E3C visits the four faction-state records. For each record it subtracts one from +0x24, clamps the value at zero, and writes it back (e.g. state 0 at 0x19E68–0x19E94; corresponding blocks for states 1–3 at 0x19EE0–0x1A00C). When the AI has selected an item action, it seeds the chosen state's +0x24 to `4 * (4 - Game+0xA7F0)` (0x1A080–0x1A098).
+- `Scene::Game::GetItemIndex(int,int) const` at ARMv7 0xFE44 reads +0x24 after checking the explicit selected-slot override +0x18. If +0x24 is positive, it returns -1 instead of scanning the five inventory slots (0xFE80–0xFE88). Thus the cooldown temporarily suppresses automatic AI item selection; an explicit +0x18 slot override is checked first.
+- `Scene::Game::ComputerFunc(int)` calls `ComputerUseItem(int,int)` as part of its AI action processing (ARMv7 0x2545C, call at 0x254E8).
+
+**Modeling rule:** preserve +0x24 as a signed integer counter and decrement it only in the native computer-item update path. Do not convert it to turns or seconds: the evidence establishes per-`updateComputer()` countdown behavior and the initialization/reseed formulas, but not a stable real-time unit or an independent gameplay-facing timer.
 
 ### Initialization and map-load transfer order
 
