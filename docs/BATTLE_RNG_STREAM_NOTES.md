@@ -114,7 +114,7 @@ The remaining 15 direct call sites have now been mapped at the branch/argument l
 
 | Caller / ARMv7 call VA | ARMv6 call VA | Bound passed as n | Native path condition / repeat behavior |
 |---|---:|---|---|
-| `SetFreeItem(int)` / 0x12924 | 0x13364 | Remaining sum of the 30-entry local weight array | After clearing the five item slots to -1, the function checks the supplied state's entered bit in Game +0xA7EC. A clear bit returns without reaching the draw. When entered, it builds the 30 weights and loops up to the value read from Game +0xA82C. Each pass draws from the remaining total weight, stores the selected item, zeroes that item's weight, and subtracts it from the residual total. The meaning/source of +0xA82C is not decoded yet. The Random wrapper consumes no MT output if a residual total is <=0. |
+| `SetFreeItem(int)` / 0x12924 | 0x13364 | Remaining sum of the 30-entry local weight array | After clearing the five item slots to -1, the function checks the supplied state's entered bit in Game +0xA7EC. A clear bit returns without reaching the draw. When entered, it builds the 30 weights and loops up to the value read from Game +0xA82C. Each pass draws from the remaining total weight, stores the selected item, zeroes that item's weight, and subtracts it from the residual total. The field's fresh-game initialization/source remains unresolved; its suspend-save and suspend-load persistence is confirmed below. The Random wrapper consumes no MT output if a residual total is <=0. |
 | `ComputerUseItem()` / 0x1A064 | 0x1ACA8 | Number of gathered candidate states | Builds a local candidate list from the four state slots using the native item-usability checks. The code tests the final count and returns without a draw when it is <=0; otherwise it draws one candidate index. `updateComputer()` calls this overload when Game +0xA850 equals -1, before the per-state ComputerFunc pass. |
 | `ComputerUseItem(int,int)` / 0x1A5FC | 0x1B24C | Game +0xA7F0 | One draw when this site is reached; if the field is <=0, the Random wrapper returns 0 without advancing MT. This site follows the accumulated army-strength calculation. |
 | same / 0x1A7E4 | 0x1B434 | 100 | Reached on the relevant item-use branch. It can be reached as the enclosing state/item logic iterates; it is not a guaranteed once-per-invocation draw. |
@@ -180,37 +180,42 @@ The AI function order within one reached `ComputerFunc(state)` remains: optional
 
 The Game-local RNG object ownership, all 20 direct call-site bounds/gates, GameStart/retry/resume behavior, and the internal `updateGamePlay()` order are documented above. The scoped `ComputerInroad(state,int&)` route-score and send path is now reconstructed in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md), including the exact dynamic RNG bound and a confirmed duplicate dispatch-pool debit in both ARM slices. This does **not** make exact battle replay available.
 
-### Game +0xA82C: reader and suspend-save/load asymmetry
+### Game +0xA82C: reader, suspend serialization, and restoration
 
 `SetFreeItem(int)` (ARMv7 entry VA `0x127B8`) reads Game +0xA82C at `0x128F8–0x12900` and uses it as the maximum number of residual-weight item-selection passes. ARMv6 reads the same object word through a literal-pool load: the literal at `0x13668` is `0x0000A82C`, loaded at `0x13334`. The two executable slices agree on the field offset and use.
 
-The field is also explicitly included in the integer vector assembled by `Scene::Game::suspendSave(bool)`:
+The field is explicitly added to the integer vector assembled by `Scene::Game::suspendSave(bool)`:
 
-- ARMv7 `suspendSave` entry `0x2BBAC`; at `0x2C018` the code forms `Game + 0xA800 + 44` (= `Game + 0xA82C`) and passes that address to `std::vector<int>::push_back(int const&)` at `0x2C020`.
-- ARMv6 `suspendSave` entry `0x2CAEC`; the corresponding sequence is `0x2CF58–0x2CF60`, again passing `Game + 0xA82C` to `push_back(int const&)`.
+- ARMv7 `suspendSave` entry `0x2BBAC`; at `0x2C018` the code forms `Game + 0xA800 + 44` (= `Game + 0xA82C`) and calls `std::vector<int>::push_back(int const&)` at `0x2C020`.
+- ARMv6 `suspendSave` entry `0x2CAEC`; the corresponding push is at `0x2CF58–0x2CF60`.
 
-Thus +0xA82C is not merely read by SetFreeItem: its current integer value is copied into the suspend-save vector. The surrounding vector also receives other Game fields and arrays, so this is part of the structured suspend payload, not a pointer being serialized.
+Counting the vector entries from its beginning, including the two leading metadata integers (1 and 0), the nearby sequence is:
+- entry 28: `Game +0xA744`;
+- entry 29: `Game +0xA82C`;
+- entry 30: the byte at `Game +0xA828`, widened to an integer;
+- entry 31: `Game +0xA84C`.
 
-The inspected restore path is asymmetric:
+The load path **does restore +0xA82C**. It is not written using a literal `str [Game,#0xA82C]`; the destination address is calculated from the neighboring field:
 
-- ARMv7 `suspendLoad` entry is `0x389E8`; ARMv6 entry is `0x39BB8`.
-- In the explicit scalar/array restoration around the Game +0xA800 region, the loader restores Game +0xA800, normalizes/restores the byte at +0xA804, restores the two-int array at +0xA808, the four-bool array at +0xA810, the five-int array at +0xA814, the byte at +0xA828, and subsequent fields/arrays.
-- No direct destination store to Game +0xA82C was found in either `suspendLoad` body. The restore sequence does not copy a contiguous Game object block that would naturally include this word; its members are reconstructed field-by-field or through bounded array copies.
+- ARMv7 `suspendLoad` entry `0x389E8`: `0x38C78` loads the base offset `0xA744`; `0x38C7C` adds `232` (`0xE8`) to form `0xA82C`; `0x38C94` loads the saved integer following the `Game +0xA744` vector entry; `0x38C9C` stores it through the computed `Game +0xA82C` address.
+- ARMv6 `suspendLoad` entry `0x39BB8`: the matching calculation is at `0x39E48–0x39E4C`; the saved next integer is loaded at `0x39E64` and stored through the computed destination at `0x39E6C`.
 
-This is a confirmed **save/load asymmetry in the inspected code**: the value is pushed into the suspend vector, but no matching write to Game +0xA82C is present in the explicit loader path. It does not yet prove that no helper invoked during loading can write the field indirectly. A complete indirect-writer audit and the exact vector-element-to-reader mapping remain open.
+The next saved entry is then normalized to a byte at `Game +0xA828`, and the following value is restored at `Game +0xA84C`. This confirms that the value is restored in sequence between the +0xA744 and +0xA828-related fields. ARMv6 and ARMv7 use the same ordering and destination arithmetic.
 
-The constructor paths examined still show no direct initialization of +0xA82C:
+Therefore the earlier apparent save/load asymmetry was an error caused by overlooking the computed destination address. The proven behavior is: +0xA82C is read by SetFreeItem, serialized as integer vector entry 29, and restored by suspendLoad through `Game + (0xA744 + 0xE8)`.
+
+The fresh-game initial value remains unresolved. The constructor paths examined show no direct initialization of +0xA82C:
 
 - ARMv7 constructor bodies `0x32400` and delegating constructor `0x33BC4`; ARMv6 counterparts `0x334D0` and `0x34CB0`.
 - The constructor zero-fills `Game +0xA854..+0xA87B` and writes -1 to `Game +0xA830..+0xA843`; neither range includes +0xA82C.
 - `initState()` touches +0xA828, not +0xA82C. The examined `LoadMapData()` path also works with +0xA828 rather than writing +0xA82C.
 - The Game allocation requests `0xAC44` bytes (ARMv7 operator-new path `0xDF2EC–0xDF308`); this establishes object extent, not zero-initialization.
 
-Do not call +0xA82C a constant, an uninitialized value, or a particular item count until its full provenance is established. The current evidence is: read by SetFreeItem, copied into suspend-save, no matching explicit suspend-load restore found, and no direct constructor/initState/LoadMapData writer found.
+Do not infer that +0xA82C is a constant or assume its fresh-game value. The current open question is its initial writer/default before the first SetFreeItem or suspendSave; suspendLoad restoration is no longer an open issue.
 
 ### Remaining bounded analysis
 
-1. Finish the Game +0xA82C provenance/restore audit, especially possible indirect writers during suspendLoad and the vector-element index used by SetFreeItem. The direct constructor/initState/LoadMapData paths show no writer; suspendSave pushes the word, but the explicit suspendLoad path has no matching destination store.
+1. Finish the fresh-game initialization/provenance audit for Game +0xA82C. The save/load path is now proven: suspendSave stores it as integer vector entry 29 and suspendLoad restores it through the computed destination `Game + (0xA744 + 0xE8)`. The examined constructor/initState/LoadMapData paths show no direct fresh-game writer.
 2. Trace UIKit touch/action dispatch into the Manager/current Scene and Game handlers. The render→Manager→GameScene process chain and process table are now documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; callback frequency is still unknown.
 3. Reconstruct the remaining AI logic outside ComputerInroad: full candidate scoring in `ComputerSendArmy`, `ComputerRetreat`, and `ComputerAvoidBomb`, plus the meaning of the accumulator passed from ComputerInroad into `ComputerUseItem(state,int)`.
 4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
