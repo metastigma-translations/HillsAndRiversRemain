@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array and its combat/suspend-save paths, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
 ## Binary read path
 
@@ -214,6 +214,69 @@ The link data should be represented as references to other base indices, not col
 | 3 | Not passable |
 
 This is an exact description of the current function. It does not identify what the STATE_DATA counter at index 3 represents in gameplay terms. All 80 directional rule values in each of the four supplied map files are 0, so rules 1–3 are confirmed from code but are not exercised by these sample map records.
+
+### BASE_DATA +0x54..+0x60 — four directional outgoing-army reservation masks
+
+This contiguous 16-byte range is four independent 32-bit bitfields, one for each of the four numeric direction slots already used by the neighbor links at +0x34..+0x40 and passability rules at +0x44..+0x50.
+
+| Field offset | Direction slot | Confirmed role |
+|---:|---:|---|
+| +0x54 | 0 | Outgoing-army reservation mask for direction 0 |
+| +0x58 | 1 | Outgoing-army reservation mask for direction 1 |
+| +0x5C | 2 | Outgoing-army reservation mask for direction 2 |
+| +0x60 | 3 | Outgoing-army reservation mask for direction 3 |
+
+Each mask uses bit `1 << stateIndex`. A set bit means an army belonging to that STATE_DATA owner currently has a route segment reserved on this BASE_DATA record's corresponding outgoing direction. It is not a soldier count, a neighbor link, or a passability rule. Preserve the four masks separately and retain the original numeric direction identifiers; do not rename them to compass directions.
+
+#### Initialization
+
+`MapData::LoadMapData(bool)` explicitly writes zero to all four words for each BASE_DATA record after loading its neighbor/passability fields:
+
+| Field | ARMv6 | ARMv7 |
+|---|---:|---:|
+| +0x54 = 0 | 0x6E440 | 0x6CC7C |
+| +0x58 = 0 | 0x6E480 | 0x6CCBC |
+| +0x5C = 0 | 0x6E4C0 | 0x6CCFC |
+| +0x60 = 0 | 0x6E500 | 0x6CD3C |
+
+The 14-byte map input record does not populate these fields. They are runtime route-state, initialized empty when a map is loaded.
+
+#### Set and clear lifecycle
+
+`Scene::Game::SetArmyMove(int armyIndex, int direction, bool reserve)` is the positive writer. On the `reserve == true` path it:
+
+1. Reads the army's current/source BASE_DATA index from `ARMY_DATA+0x0C`.
+2. Validates the selected numeric direction against that base's neighbor link at `BASE_DATA+0x34+4*direction`.
+3. Stores the direction in `ARMY_DATA+0x10` and the linked next BASE_DATA index in `ARMY_DATA+0x14`.
+4. Reads the army owner's STATE_DATA index from `ARMY_DATA+0x00`, sets bit `1 << ownerState` in `BASE_DATA+0x54+4*direction`, and continues the send/event update.
+
+The actual set sequence is ARMv7 0x22E04–0x22E18 and ARMv6 0x23C08–0x23C1C. The boolean gate is significant: the mask bit is only set on the true/reserving path.
+
+`Scene::Game::ArmyArrival(int armyIndex)` clears the same owner bit from the same source-base/direction mask when that army completes its current route segment. It can then advance the army's current base and call SetArmyMove() again for the next segment, which reserves the next outgoing direction. Relevant bit-clear sequences are ARMv7 0x2C9AC–0x2C9B4 and 0x2CB4C–0x2CB54; ARMv6 0x2D924–0x2D92C and 0x2DAC4–0x2DACC.
+
+`Scene::Game::ArmyCarry(int,int,int,int,int,int)` has additional cleanup branches that zero the affected direction-mask word while reconciling carried/merged armies: ARMv7 0x2CCD4 and 0x2CDE8; ARMv6 0x2DC4C and 0x2DD60. These are whole-word clears of the selected direction field, not per-owner bit clears.
+
+#### Readers and behavioral effect
+
+- `Scene::Game::IsTroops(int,int,int,int) const` checks the mask at `BASE_DATA+0x54+4*direction` and tests the bit for the requested state index while walking passable directional neighbors. `Scene::Game::troop(int)` uses this predicate before allowing the active player's gauge/send path.
+- The computer route-selection routines also test the per-direction masks before selecting or continuing a route. The ARMv7 ComputerRetreat / ComputerSendArmy / ComputerInroad code reads these fields using the candidate direction, so the AI observes the same reservation state as the player-facing troop predicate.
+- Because SetArmyMove reserves the source base's selected outgoing slot, two candidate routes can be distinguished even when they share the same base but use different direction indices. The masks express route occupancy per owner and direction; they do not encode army size or arrival time.
+
+#### Suspend persistence and architecture comparison
+
+The full suspend snapshot preserves these fields as part of the 100 × 0xB4 BASE_DATA copy. This is necessary to restore outstanding route reservations together with the ARMY_DATA records. This does not imply that the separate ordinary StorySlot save path stores them.
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `MapData::LoadMapData(bool)` | 0x6D9B0 | 0x6C1E4 |
+| `IsTroops(int,int,int,int) const` | 0x11BE4 | 0x11200 |
+| `SetArmyMove(int,int,bool)` | 0x23AF8 | 0x22CF4 |
+| `ArmyArrival(int)` | 0x2D8AC | 0x2C934 |
+| `ArmyCarry(int,int,int,int,int,int)` | 0x2DB08 | 0x2CB90 |
+
+The direction selection, owner-bit arithmetic, and set/clear lifecycle agree in ARMv6 and ARMv7.
+
+
 
 
 ### BASE_DATA +0x2C — confirmed runtime flags
