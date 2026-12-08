@@ -8,11 +8,32 @@ The primary reference is `docs/BATTLE_RESOLUTION_NOTES.md`. The two executable s
 
 - `DamageCalculate(int)`: ARMv7 0x2DEFC, ARMv6 0x2EEA8 (symbol entry may precede the first body instruction by the usual prologue boundary).
 - `Common::Random::operator()(int)`: ARMv7 0x3EC68, ARMv6 0x3FF9C.
-- `GetUnionParam(..., 1)` supplies the side base coefficient; it depends on the still-un-tabulated `GetUpParam` table and the active union state.
+- `GetUnionParam(..., 1)` supplies the side base coefficient; its per-state `GetUpParam` contribution now has an extracted eight-row, three-column lookup table for each Mach-O slice. The ARMv6 and ARMv7 table values differ; see `docs/BATTLE_RESOLUTION_NOTES.md`.
 - The casualty trial loop starts at side index 0, performs N calls to `Common::Random(100)`, then advances to side index 1 and performs another N calls.
 - Each eligible partner's share uses integer multiplication/division, is capped at the partner's current soldier count, and is subtracted from both its BASE_DATA soldier slot and matching dispatch-pool slot. The anchor receives the remainder.
 - When the anchor slot reaches zero but `GetTotalSoldier()` still reports coalition soldiers, the native path restores one in the anchor slot and overwrites that dispatch-pool value with pending-send + 1.
 - The neutral defender uses the separate fifth soldier slot at BASE_DATA +0x18; it has no faction dispatch-pool slot.
+
+## Extracted GetUpParam lookup — not yet wired into the helper
+
+The original binary has architecture-specific constants. The eight rows below are in baseTypeIndex order; selector 1 is the middle value.
+
+| Type | ARMv7 (selector 0,1,2) | ARMv6 (selector 0,1,2) |
+|---:|---|---|
+| 0 | (1, 1, 0) | (50, 0, 0) |
+| 1 | (0, 0, 0) | (50, 50, 0) |
+| 2 | (1, 0, 0) | (50, 0, 100) |
+| 3 | (0, 0, 0) | (50, 0, 0) |
+| 4 | (0, 1, 0) | (50, 0, 0) |
+| 5 | (0, 0, 0) | (50, 0, 0) |
+| 6 | (0, 0, 0) | (50, 0, 0) |
+| 7 | (0, 0, 0) | (50, 0, 0) |
+
+Both slices compute `baseTypeIndex * 3 + selector`. `GetSolPow()` passes selector 1, and `GetUpParam(state,1)` starts at 100 then adds the middle-column value for each owned base. Exact pointer derivation, instructions, and resource hashes are in `docs/BATTLE_RESOLUTION_NOTES.md`.
+
+All 78 sections in the four supplied indexed map packs were checked: 13 map.dat, 12 trial_map.dat, 13 tgs2009_map.dat, and 40 freemap.dat. Across 7,800 seed slots there are 2,628 occupied BASE_DATA records, all with type indices 0..6; type 7 is present in the lookup table but absent from the bundled seed records. This does not exclude runtime/script type changes.
+
+**Do not implement one shared table.** The current battle helper still accepts a resolved union parameter as an input; no architecture-specific GetUpParam fixture is in the code yet. First confirm whether the script/base-type mutation path can assign type 7, then add explicit ARMv6 and ARMv7 owned-base aggregation fixtures and decide how the portable core selects its original-slice compatibility profile.
 
 ## What the helper models
 
@@ -68,10 +89,10 @@ The neutral fixture uses only slot 4 and verifies that faction dispatch pools ar
 
 ## Deliberately not claimed
 
-- Exact `GetUpParam` static table contents are not yet extracted into the helper.
+- The extracted architecture-specific `GetUpParam` tables are documented but are not yet wired into `core/battle/battle_math.hpp` or covered by owned-base aggregation fixtures.
 - The helper does not resolve `GetUnionParam`, alliance membership or option masks; those remain inputs from the recovered native state.
 - The harness does not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete Game object.
 - The fixed test seed does not equal the original time-based runtime seed or cross-system random stream.
 - These tests validate proven primitives; they are not yet end-to-end golden battles from a captured original-game state.
 
-Next bounded task: extract and document the static `GetUpParam` table, then add a fixture that derives the real side coefficients from base-type counts rather than passing synthetic unionParam values.
+Next bounded task: verify whether native script/runtime mutation can assign base type 7, then add explicit ARMv6 and ARMv7 fixtures that aggregate the matching table values across owned base types. Keep architecture selection explicit.
