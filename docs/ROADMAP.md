@@ -54,7 +54,7 @@ The current read-only milestones are tools/inspect_yas.py, tools/inspect_map_pac
 
 ## Stage 3 — Game rules and data model
 
-**Status: initial STATE_DATA structure, headBaseIndex/Field HQ target, and mixed per-item effect counters, Bomb resolution/rates, general identity, and AI item/Teleporter selection fields decoded; full state-machine reconstruction not started.**
+**Status: initial STATE_DATA structure, headBaseIndex/Field HQ target, mixed per-item effect counters, Bomb resolution/rates, general identity, AI item/Teleporter selection, and team/union identity decoded; full state-machine reconstruction not started.**
 
 Recover and document:
 - map grid, terrain, bases and sea routes;
