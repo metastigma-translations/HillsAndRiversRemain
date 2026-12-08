@@ -615,7 +615,7 @@ The player-facing placeholder is resolved by the original item text code, not by
 
 1. ExplainItem.strings key 7 contains: "Detonates three turns later, reducing the number of enemy troops to [rate]."
 2. Object::Item::getMacro(int), ARMv7 0x98180, dispatches on itemID modulo 10. Category 7 returns the literal macro [rate].
-3. Object::Item::getAfter(int), ARMv7 0x98250, dispatches on the full item ID. IDs 7, 17, and 27 select the variant-specific replacement string. In the English-locale branch the CFStrings resolve to "1/2", "1/4", and "1"; the Japanese branch returns the corresponding Japanese text for half and one-quarter.
+3. Object::Item::getAfter(int), ARMv7 0x98250, dispatches on the full item ID. IDs 7, 17, and 27 select the variant-specific replacement string. When getLocale() returns 0, the helper selects the Japanese CFStrings; the nonzero branch returns the ASCII values "1/2", "1/4", and "1" used by the supplied English localization.
 4. Object::Item::replaceMacro(NSString*, int), ARMv7 0x98444, calls getAfter() and getMacro(), then invokes NSString's stringByReplacingOccurrencesOfString:withString:. Object::Item::explain(int), at 0x9873C, supplies/caches the substituted explanation.
 
 The exact English display is therefore:
