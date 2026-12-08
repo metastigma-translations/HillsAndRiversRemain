@@ -204,18 +204,27 @@ The next saved entry is then normalized to a byte at `Game +0xA828`, and the fol
 
 Therefore the earlier apparent save/load asymmetry was an error caused by overlooking the computed destination address. The proven behavior is: +0xA82C is read by SetFreeItem, serialized as integer vector entry 29, and restored by suspendLoad through `Game + (0xA744 + 0xE8)`.
 
-The fresh-game initial value remains unresolved. The constructor paths examined show no direct initialization of +0xA82C:
+The fresh-game initial value remains unresolved, but the first-read path is now narrowed to specific numeric modes. `GameStart(bool)` calls `initState()` and then `LoadMapData(true)` in both slices. `initState()` calls `initState(int)` for state indices 0, 1, 2 and 3. That helper switches on `Game +0xA7E4`:
 
-- ARMv7 constructor bodies `0x32400` and delegating constructor `0x33BC4`; ARMv6 counterparts `0x334D0` and `0x34CB0`.
-- The constructor zero-fills `Game +0xA854..+0xA87B` and writes -1 to `Game +0xA830..+0xA843`; neither range includes +0xA82C.
-- `initState()` touches +0xA828, not +0xA82C. The examined `LoadMapData()` path also works with +0xA828 rather than writing +0xA82C.
-- The Game allocation requests `0xAC44` bytes (ARMv7 operator-new path `0xDF2EC–0xDF308`); this establishes object extent, not zero-initialization.
+- Selector 0 takes the StoryStageData path and copies staged inventory/general values into STATE_DATA; it does not call SetFreeItem from this initialization switch.
+- Selectors 1 and 4 branch to `SetFreeItem(stateIndex)` for each initialized state (ARMv7 call at `0x1B870`; ARMv6 call at `0x1C4D0`). This is the earliest proven read path for +0xA82C in those modes: SetFreeItem reads the field as its loop limit at entry, and the audited caller does not write it first.
+- Selectors 2 and 3 use their other explicit initialization branches and do not call SetFreeItem from this switch.
 
-Do not infer that +0xA82C is a constant or assume its fresh-game value. The current open question is its initial writer/default before the first SetFreeItem or suspendSave; suspendLoad restoration is no longer an open issue.
+This means the unresolved word is not necessarily read at the beginning of every new game: the fresh Story selector-0 initialization path does not reach SetFreeItem through `initState(int)`, while selector 1/4 initialization does. Do not assign player-facing names to numeric selectors 1 or 4 without separate evidence.
+
+The audited initialization paths still contain no proven write to +0xA82C:
+
+- ARMv7 Game constructor entry `0x32400` with delegating constructor `0x33BC4`; ARMv6 counterparts `0x334D0` and `0x34CB0`. The object is allocated by `operator new(0xAC44)` and passed to the constructor; the callsite contains no explicit zero-fill of the allocation. The constructor's known nearby initializations include `Game +0xA830..+0xA843` and `+0xA854..+0xA87B`, but neither range includes +0xA82C.
+- `initState()` clears byte +0xA828 in its mode-dependent branch, then invokes the per-state helper; no +0xA82C store is present.
+- `Game::GameSceneInit()` calls `initBase()` and initializes neighboring scene fields; no +0xA82C store is present in those routines.
+- `LoadMapData()` copies map/state data and the byte at +0xA828, but no +0xA82C destination is present.
+- `retryGameStart()` calls GameStart and GameSceneInit; it adds no observed +0xA82C initialization. Resume is different because suspendLoad explicitly restores the saved value before GameStart.
+
+The binary evidence therefore proves a missing **explicit initializer in the examined fresh-start path**, not the concrete runtime integer returned by the allocator. Do not call it zero, a constant, or allocator garbage without a runtime fixture. The remaining task is a full census of indirect/bulk writes and the actual fresh allocation contents before treating it as a native bug.
 
 ### Remaining bounded analysis
 
-1. Finish the fresh-game initialization/provenance audit for Game +0xA82C. The save/load path is now proven: suspendSave stores it as integer vector entry 29 and suspendLoad restores it through the computed destination `Game + (0xA744 + 0xE8)`. The examined constructor/initState/LoadMapData paths show no direct fresh-game writer.
+1. Finish the Game +0xA82C census of possible indirect/bulk writes and establish its fresh allocation contents. The save/load path is proven; selectors 1/4 call SetFreeItem during `initState(int)` and reach the read without a preceding write in that path, while the fresh Story selector-0 path does not call SetFreeItem there. The constructor/operator-new, initState, GameSceneInit/initBase, LoadMapData and retry paths examined show no explicit initializer.
 2. Trace UIKit touch/action dispatch into the Manager/current Scene and Game handlers. The render→Manager→GameScene process chain and process table are now documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; callback frequency is still unknown.
 3. Reconstruct the remaining AI logic outside ComputerInroad: full candidate scoring in `ComputerSendArmy`, `ComputerRetreat`, and `ComputerAvoidBomb`, plus the meaning of the accumulator passed from ComputerInroad into `ComputerUseItem(state,int)`.
 4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
