@@ -142,6 +142,104 @@ bool testProportionalAllyAndAnchorLossShares() {
                   "zero coalition total is rejected rather than divided");
 }
 
+
+bool testSeededMtEngineAndTwoLoopDrawConsumption() {
+    std::mt19937 engine(5489u);
+    BattleTrialCasualties casualties{};
+
+    if (!expect(tryRollBattleTrials(engine, 5, 40, 60, casualties),
+                "seeded MT engine battle trials are accepted")) {
+        return false;
+    }
+
+    if (!expect(casualties.side0 == 3 && casualties.side1 == 1,
+                "side 0 consumes first five outputs and side 1 consumes next five")) {
+        return false;
+    }
+
+    if (!expect(nativeRandomValue(engine, 100) == 2,
+                "exactly ten MT outputs were consumed by two N=5 loops")) {
+        return false;
+    }
+
+    std::mt19937 zeroChanceEngine(5489u);
+    std::int32_t zeroLosses = -1;
+    if (!expect(tryRollCasualties(zeroChanceEngine, 5, 0, zeroLosses),
+                "zero-chance trials are valid")) {
+        return false;
+    }
+    return expect(zeroLosses == 0 &&
+                      nativeRandomValue(zeroChanceEngine, 100) == 61,
+                  "zero-percent trials still consume all five engine outputs");
+}
+
+bool testStatefulCoalitionLossesUpdateBothSlotsAndDispatch() {
+    BattleLossState state{};
+    state.soldiers = {{50, 30, 20, 5, 0}};
+    state.dispatchPool = {{80, 45, 25, 9}};
+    state.pendingSend = {{9, 7, 3, 0}};
+
+    CoalitionLossRules rules{};
+    rules.anchorSlot = 0;
+    rules.sideTotal = 100;
+    rules.coalitionMembers = {{false, true, true, false}};
+    rules.eligiblePartnerLosses = {{false, true, true, false}};
+
+    CoalitionLossResult result{};
+    if (!expect(tryApplyCoalitionLosses(state, 31, rules, result),
+                "valid stateful coalition fixture is accepted")) {
+        return false;
+    }
+
+    return expect(result.partnerLosses == 15 && result.anchorLosses == 16 &&
+                      result.unappliedLosses == 0,
+                  "partner floors 9 and 6; anchor receives remainder 16")
+        && expect(state.soldiers == std::array<std::int32_t, 5>{{34, 21, 14, 5, 0}},
+                  "soldier slots reflect the actual assigned losses")
+        && expect(state.dispatchPool == std::array<std::int32_t, 4>{{64, 36, 19, 9}},
+                  "matching dispatch pools are debited by the same amounts");
+}
+
+bool testMinimumOneSafeguardAndNeutralLossSlot() {
+    BattleLossState state{};
+    state.soldiers = {{1, 99, 0, 0, 0}};
+    state.dispatchPool = {{8, 120, 0, 0}};
+    state.pendingSend = {{6, 0, 0, 0}};
+
+    CoalitionLossRules rules{};
+    rules.anchorSlot = 0;
+    rules.sideTotal = 100;
+    rules.coalitionMembers = {{false, true, false, false}};
+    rules.eligiblePartnerLosses = {{false, true, false, false}};
+
+    CoalitionLossResult result{};
+    if (!expect(tryApplyCoalitionLosses(state, 50, rules, result),
+                "minimum-one fixture is accepted")) {
+        return false;
+    }
+    if (!expect(result.anchorRestoredToOne && state.soldiers[0] == 1 &&
+                    state.soldiers[1] == 50 && state.dispatchPool[0] == 7 &&
+                    state.dispatchPool[1] == 71,
+                "native fallback restores one anchor soldier and sets pending + 1")) {
+        return false;
+    }
+
+    BattleLossState neutral{};
+    neutral.soldiers[4] = 13;
+    neutral.dispatchPool = {{4, 5, 6, 7}};
+    CoalitionLossRules neutralRules{};
+    neutralRules.anchorSlot = 4;
+    neutralRules.sideTotal = 13;
+
+    CoalitionLossResult neutralResult{};
+    return expect(tryApplyCoalitionLosses(neutral, 20, neutralRules, neutralResult),
+                  "neutral side can use the fifth soldier slot")
+        && expect(neutral.soldiers[4] == 0 && neutralResult.anchorLosses == 13,
+                  "neutral losses clamp at the available soldier count")
+        && expect(neutral.dispatchPool == std::array<std::int32_t, 4>{{4, 5, 6, 7}},
+                  "neutral slot has no faction dispatch-pool debit");
+}
+
 } // namespace
 
 int main() {
@@ -153,9 +251,12 @@ int main() {
         && testCasualtyPercentagesUseIntegerTruncation()
         && testNativeMtOutputMapping()
         && testOrderedAttackerThenDefenderTrialSlices()
-        && testProportionalAllyAndAnchorLossShares();
+        && testProportionalAllyAndAnchorLossShares()
+        && testSeededMtEngineAndTwoLoopDrawConsumption()
+        && testStatefulCoalitionLossesUpdateBothSlotsAndDispatch()
+        && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 8 battle math tests\n";
+    std::cout << "[PASS] 11 battle math tests\n";
     return 0;
 }
