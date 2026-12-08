@@ -45,6 +45,19 @@ Latest main commit observed when this handoff was written: `8fd5f56ee5041e27d6e6
 
 ## Technical and workflow rules
 
+### Mandatory immediate checkpointing — do not keep findings only in chat
+
+**The Git repository is the durable memory of this project. Verified work must be written there at the first useful opportunity, not postponed until the end of a long analysis.**
+
+1. As soon as one bounded analysis step produces a useful verified result, update the relevant canonical technical note (or add a focused note) before starting the next substantial step. Do not accumulate hours of findings in transient reasoning or rely on the conversation transcript as storage.
+2. A checkpoint must preserve enough evidence to resume independently: exact binary/function offsets, relevant instructions or byte ranges, ARMv6/ARMv7 agreement or differences, input/archive hashes where relevant, test commands/results, and what remains unknown. Link related source notes instead of duplicating large explanations.
+3. Keep facts, interpretations, and hypotheses explicitly separate. Unverified leads may be recorded as **unverified**, but must never be written as established mechanics.
+4. Commit each meaningful checkpoint as a small, focused Git commit as soon as it is recorded. Do not wait for an entire stage, subsystem, or feature to be completed. Prefer the current project branch when safe; first refresh the live branch and preserve any newer user commits. Never overwrite concurrent changes.
+5. After a checkpoint, verify that the commit is present on the remote. For code changes, run the narrow local tests and the relevant CI workflow; record the actual result, not an expectation.
+6. Keep this handoff's next-task pointer and project status current whenever the active checkpoint changes. At every resumed session, read the live handoff and inspect the latest remote branch before doing more analysis.
+7. If a long-running investigation discovers several independent facts, checkpoint them incrementally in the appropriate notes. **Never spend the whole session analysing and leave the useful findings only in temporary context.**
+
+
 - Python is for read-only inspection tools and tests, **not** the game runtime.
 - The intended game is a new native portable C++ core. At the handoff commit, no game runtime or desktop/Android executable had been implemented.
 - Work in small, bounded, reproducible steps. Report concrete results, not progress narration.
