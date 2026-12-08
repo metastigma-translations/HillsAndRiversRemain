@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <random>
 #include <string>
 
 using namespace hills_and_rivers::battle;
