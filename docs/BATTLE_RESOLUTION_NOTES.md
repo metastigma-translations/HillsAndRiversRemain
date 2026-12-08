@@ -69,6 +69,40 @@ The initial side coefficient is its cap multiplied by `GetUnionParam(baseIndex, 
 
 `GetUpParam(state, 1)` starts at 100 and adds a static table contribution for every BASE_DATA record owned by that state. The lookup index is `baseTypeIndex * 3 + 1`, where the base type is the first word of the BASE_DATA record. So the coefficient depends on the state’s owned base mix, not just the current battle base.
 
+#### Static lookup table extraction (checkpoint 1)
+
+The table pointer and indexing arithmetic have now been independently recovered from both universal-binary slices. The `GetUpParam` implementation is structurally the same in ARMv6 and ARMv7:
+
+- It validates the state index (first explicit argument) against 0..3. An invalid state logs and returns 0.
+- It scans the 100 BASE_DATA records at stride 0xB4, skips records whose first word (`baseTypeIndex`) is -1, and includes only records whose owner at +0x04 equals the requested state.
+- For each included base, it computes `baseTypeIndex * 3 + selector`, loads one signed 32-bit table word, and adds it to the accumulator.
+- The accumulator starts at 100 when selector is nonzero and at 0 when selector is zero. `GetSolPow()` passes selector 1 in both slices (ARMv7 0x18E8C–0x18E90; ARMv6 0x19ABC–0x19AC0), so battle's `GetUpParam(state,1)` starts at 100.
+
+Table pointer derivation:
+
+| Slice | `GetUpParam` | PC-relative literal load | Literal word | `add lr,pc,r12` result |
+|---|---:|---:|---:|---:|
+| ARMv7 | 0x18DD8 | 0x18E2C reads 0x18E70 | 0x000E5524 | `__TEXT,__const` VA 0x000FDD5C |
+| ARMv6 | 0x19A08 | 0x19A5C reads 0x19AA0 | 0x000E68F4 | `__TEXT,__const` VA 0x0010035C |
+
+The table is laid out as three consecutive signed 32-bit values per base type. The following eight rows correspond to the eight per-base-type counter slots rebuilt by `LoadMapData()`. The middle column is the value used by selector 1:
+
+| `baseTypeIndex` | ARMv7 selector 0 | ARMv7 selector 1 | ARMv7 selector 2 | ARMv6 selector 0 | ARMv6 selector 1 | ARMv6 selector 2 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 1 | 1 | 0 | 50 | 0 | 0 |
+| 1 | 0 | 0 | 0 | 50 | 50 | 0 |
+| 2 | 1 | 0 | 0 | 50 | 0 | 100 |
+| 3 | 0 | 0 | 0 | 50 | 0 | 0 |
+| 4 | 0 | 1 | 0 | 50 | 0 | 0 |
+| 5 | 0 | 0 | 0 | 50 | 0 | 0 |
+| 6 | 0 | 0 | 0 | 50 | 0 | 0 |
+| 7 | 0 | 0 | 0 | 50 | 0 | 0 |
+
+**Important confirmed discrepancy:** the ARMv6 and ARMv7 lookup contents are not equal. Do not copy one slice's values into a supposedly architecture-neutral table, normalize the values, or assume this is a disassembly error. The executable is a universal Mach-O; each slice has its own pointer and its own constant data. For selector 1, the extracted per-type additions are ARMv7 `[1,0,0,0,1,0,0,0]` and ARMv6 `[0,50,0,0,0,0,0,0]`.
+
+The exact 24-word windows were read from the original executable, whose SHA-256 is recorded in the handoff (`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The eight-row interpretation is supported by the matching eight per-base-type counter slots, but `GetUpParam` itself has no explicit bounds check on `baseTypeIndex`; the valid runtime domain still needs to be confirmed from the map/resource data. Until that is done, a portable implementation must reject type indices outside 0..7 rather than index beyond this extracted window.
+
+
 `GetUnionParam(baseIndex, state, 1)` begins with that state's GetUpParam value. It may add the corresponding GetUpParam values of enabled union partners, but only when:
 - the relevant union option/mask is enabled;
 - `IsUnion(state, partner)` succeeds;
@@ -280,7 +314,7 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
-- The exact static lookup table values used by GetUpParam have not been independently tabulated in this note.
+- The eight-row GetUpParam table window is now extracted for both slices (see the table above); the valid runtime baseTypeIndex domain and the reason for the ARMv6/ARMv7 value divergence still require confirmation from actual map/resource records.
 - Random parity requires the same MT seed and draw-consumption order, including calls made by unrelated game systems.
 - The isolated arithmetic kernels and eleven tests are documented below. They now include an explicitly seeded test-engine sequence and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
