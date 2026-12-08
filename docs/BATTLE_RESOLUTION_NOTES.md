@@ -116,7 +116,14 @@ The four indexed map packs in the original archive were scanned using the docume
 
 The resource SHA-256 values are: map.dat `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; trial_map.dat `4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c`; tgs2009_map.dat `aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca`; freemap.dat `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
 
-This confirms that every supplied seed record uses a table row within 0..6; the extracted row 7 is present but unused by these map seeds. It does **not** prove that scripts or later runtime mutations can never assign type 7. `GetUpParam` has no explicit bounds check on `baseTypeIndex`, so the runtime mutation path remains the final domain check before treating 0..6 as a universal invariant.
+This confirms that every supplied seed record uses a table row within 0..6; the extracted row 7 is present but unused by these map seeds. This is only the seed-resource domain, not a runtime invariant.
+
+#### Script mutation caveat: opcode 9 can write an unchecked signed type
+
+The native command dispatcher maps opcode 9 to `Script::setBaseTypeScript(std::string const&)`. The handler is present in both slices (ARMv7 0x6E8C4; ARMv6 0x700C0). It loads the command's signed byte at string offset +3 with `ldrsb` and stores that value directly to `BASE_DATA[baseIndex] +0x00`. The only check after the store is whether the new value equals -1; -1 enters the field-cleanup path, while every other signed-byte value returns without a type-range validation. The command argument layout and cleanup behavior are detailed in `docs/MAP_EVENT_NOTES.md` under opcode 9.
+
+Therefore type 7 can be assigned at runtime even though it is absent from all bundled seed records. Values greater than 7 are also not blocked by this handler, while the extracted lookup window has only eight rows. `GetUpParam` itself has no type bounds check, so a scripted value outside 0..7 can lead to an out-of-window table read if that base is later included in the calculation. This is a native-code risk/behavior, not permission for the portable implementation to perform an unchecked read. Preserve the observed data separately from a safe, explicit invalid-type policy.
+
 
 
 
