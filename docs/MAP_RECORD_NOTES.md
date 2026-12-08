@@ -440,7 +440,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 | +0x08 | -1 | Bomb target BASE_DATA index; reset by initState(int), cleared after Bomb resolution |
 | +0x0C | 0 | Bomb variant selector (item ID / 10: 0=Bomb, 1=BombA, 2=BombS); retained after resolution but inactive when +0x08 is -1 |
 | +0x10 | -1 | Constructor store; Field HQ target BASE_DATA index written by item category 8; paired with +0x5C[8] duration |
-| +0x14, +0x18, +0x1C, +0x20 | -1 | Constructor stores; semantic names not assigned |
+| +0x14 | -1 | General/character ID; initialized by StoryStageData or mode-specific defaults |\n| +0x18 | -1 | Selected AI inventory slot (0..4) override; reset by initState and after computer-item processing |\n| +0x1C | -1 | AI item target BASE_DATA index; source base in the Teleporter path |\n| +0x20 | -1 | AI Teleporter destination BASE_DATA index |
 | +0x24 | 0 | Constructor store |
 | +0x28..+0x3B | five 32-bit entries set to -1 | Five-slot inventory; ItemDrop() writes a reward code to the first free slot |
 | +0x3C..+0x63 | ten 32-bit entries set to 0 | Mixed item-effect counters; indices 0–4, 7, and 8 have confirmed uses. See the per-index cross-reference below. |
@@ -646,3 +646,57 @@ The computed d is then used while the routine walks the target's five soldier sl
 
 For BombS, the nominal removal is n, but the owner-slot guard can reduce the shared amount to n-1 when that guard is reached. The safe conclusion is the documented UI target of one and the observed native clamp—not a blanket claim that every one of the five soldier slots always ends at exactly one.
 
+
+
+## STATE_DATA +0x14 / +0x18 / +0x1C / +0x20 — general and AI item-selection state
+
+These four words do not form one homogeneous group. They hold the faction's general identity and the computer player's temporary item-selection parameters.
+
+| Offset | Recommended field name | Confirmed meaning |
+|---:|---|---|
+| +0x14 | generalIndex | General/character ID associated with this faction state |
+| +0x18 | selectedItemInventorySlot | Inventory slot index (0..4) selected by the computer-item-use path; -1 means no forced slot |
+| +0x1C | itemTargetBaseIndex | BASE_DATA index selected as the base for the current AI item-use attempt; for Teleporter it is the source base |
+| +0x20 | teleportDestinationBaseIndex | Destination BASE_DATA index paired with +0x1C specifically for the AI Teleporter path |
+
+### +0x14 — general identity
+
+- Scene::Game::initState(int) at ARMv7 0x1B744 initializes this field from the current story stage through StoryStageData::getGeneral(stageNo, stateIndex) (0x1B818..0x1B830). The current player's designated state uses general value 0 (0x1B7D0..0x1B7E4).
+- Mode-specific branches in the same function assign fixed values as well: one branch stores 0 (0x1B878..0x1B888), and another stores 6 (0x1B89C..0x1B8B8). Do not assume every mode obtains this value from StoryStageData.
+- Scene::Game::getGeneral(int) const at 0xFE0C returns the selected state's +0x14 word directly (0xFE14..0xFE24).
+- The value is consumed as a general/character identifier by the game's character-name and character-file lookup APIs (Text::getGeneralName(int) at 0xD20EC, Scene::CharacterSelect::getGeneralFileName(int) const at 0x950B8). The character-file helper has defined cases for IDs 0 through 10 and asserts for out-of-range values.
+
+This is an identifier, not a troop/base index and not the current owner number. The precise semantic role of every general ID (story protagonist versus other character classes) belongs to the separate character catalog; this field itself is confirmed.
+
+### +0x18 — selected inventory slot for computer item use
+
+- STATE_DATA::STATE_DATA() initializes it to -1; Scene::Game::initState(int) resets it to -1 (0x1B780).
+- Scene::Game::GetItemIndex(int stateIndex, int itemCategory) const at 0xFE44 first reads STATE_DATA[stateIndex] +0x18. If it is not -1, it returns that integer directly (0xFE68..0x10008).
+- If it is -1, the function searches the five inventory words at STATE_DATA +0x28..+0x3B and returns the slot 0..4 whose stored item ID has the requested category (itemID % 10).
+- Scene::Game::ComputerUseItem(int,int) uses that return value as the selected inventory slot and writes it back to STATE_DATA +0x18 (for example 0x1B228..0x1B230 and 0x1B528..0x1B530).
+- The parameterless Scene::Game::ComputerUseItem() reads the item ID from that inventory slot, checks whether it can be used on the selected base, then resets +0x18 to -1 for all four faction states (0x19E88..0x19EB4, 0x1A2C8..0x1A308).
+
+Therefore +0x18 is a selected inventory slot index, not an item ID, category number, active-effect timer, or BASE_DATA index.
+
+### +0x1C — selected base for AI item use
+
+- The computer-item planner Scene::Game::ComputerUseItem(int,int) at 0x1A324 evaluates candidate bases for the faction. In its item-specific branches it calls Scene::Game::IsItemUse(itemID, stateIndex, candidateBaseIndex) and, when accepted, stores the selected inventory slot in +0x18 and the selected candidate BASE_DATA index in +0x1C.
+- The parameterless Scene::Game::ComputerUseItem() at 0x19E3C reads +0x1C, passes it as the third argument to IsItemUse(), and copies it into Game +0xA888 before invoking the ordinary item-use path.
+- IsItemUse(int itemID, int stateIndex, int baseIndex) const at 0x19A94 uses its third argument to look up the candidate BASE_DATA record and check whether that item category is legal for that base. For Teleporter category 6, this base is the owned source base; category-specific checks for Bomb and other items also use this parameter as their selected target base.
+
+The neutral field name itemTargetBaseIndex describes the generic item-use role. In the Teleporter branch it is the source base, but do not rename the entire field teleportSourceBaseIndex: other item categories also pass it as the base under evaluation.
+
+### +0x20 — AI Teleporter destination base
+
+- The ComputerUseItem(int,int) category-6 branch is the positive writer for +0x20: after selecting the source item-use base in +0x1C, it selects a distinct destination BASE_DATA index and stores that destination in +0x20 (0x1B510..0x1B564).
+- The parameterless ComputerUseItem() reads both values for item category 6 and calls IsTeleport(stateIndex, sourceIndex, destinationIndex) (0x1A0F0..0x1A120).
+- Scene::Game::IsTeleport(int stateIndex, int sourceBaseIndex, int destinationBaseIndex) const at 0x10298 verifies that the destination exists, is not the source, and is either owned by the acting state or neutral and not currently being attacked (BASE_DATA +0x1C == -1). It does not interpret +0x20 as an item slot or a troop count.
+- After validation, the computer-item path stores the selected source/destination into the new ARMY_DATA record and updates soldiers at the source base (0x1A128..0x1A28C).
+
+The confirmed role of STATE_DATA +0x20 is therefore the destination base index for the AI Teleporter attempt. Do not conflate it with BASE_DATA +0x20, which is a separate unresolved raw word documented in the BASE_DATA section above.
+
+### Scope and persistence cautions
+
+initState(int) explicitly resets +0x18, but does not contain matching reset stores for +0x1C or +0x20; those two are initialized to -1 by the STATE_DATA constructor and filled by the computer item-selection branch. The item-use path gates the selection through +0x18, then clears that slot after processing. Preserve the observed lifecycle rather than adding speculative resets.
+
+The ordinary StorySlot copy already documented for inventory/effect arrays does not establish persistence for these four words. The general is reconstructed from StoryStageData during story initialization; the AI item-selection fields are transient selection state. No new save-format rule is inferred here.
