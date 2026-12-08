@@ -77,7 +77,7 @@ The unsigned byte at section offset 11 is stored as a control bitfield at MapDat
 |---|---|
 | 0x01 | Clears MapData byte +0x10, which disables the later optional scan branch |
 | 0x02 | Copies section bytes 3, 4, 5, and 6 as unsigned bytes into STATE_DATA[0..3] field +0x14 |
-| 0x04 | Copies section bytes 7, 8, 9, and 10 as unsigned bytes into the first field of STATE_DATA[0..3] |
+| 0x04 | Overrides `STATE_DATA[0..3] +0x00` (`teamIndex`) from unsigned section bytes 7, 8, 9, and 10 |
 | 0x08 | Set when section byte[1] is not -1; the code builds a low-N-bit mask at MapData +0x0C, where N is the count-like value at +0x18 |
 | 0x10 | Set when section byte[2] is not -1 |
 
@@ -435,7 +435,7 @@ STATE_DATA::STATE_DATA() (ARMv7 0x6B5A8) initializes a 172-byte record. The curr
 
 | Offset | Initial value / range | Evidence |
 |---:|---|---|
-| +0x00 | 0 | Constructor store |
+| +0x00 | 0 | Constructor store; mode-specific `initState(int)` writes the state index in modes 0, 2, and 3; `SetRegulation` can override it from section bytes 7–10 when control bit 0x04 is set |
 | +0x04 | -1 | Constructor store; subsequently used as headBaseIndex |
 | +0x08 | -1 | Bomb target BASE_DATA index; reset by initState(int), cleared after Bomb resolution |
 | +0x0C | 0 | Bomb variant selector (item ID / 10: 0=Bomb, 1=BombA, 2=BombS); retained after resolution but inactive when +0x08 is -1 |
@@ -494,6 +494,31 @@ All 51 set values point to an occupied BASE_DATA input record in their own secti
 
 The native state array and head-base field are now documented, but this does not complete the state machine: the remaining STATE_DATA fields, other mode-specific initialization, state switching, and their full gameplay consumers are still open.
 
+
+## STATE_DATA +0x00 — team assignment and union identity
+
+`STATE_DATA +0x00` is the faction's team identifier (`teamIndex`). It is used to determine whether two distinct faction-state records belong to the same union. It is not the base-owner index: BASE_DATA +0x04 continues to identify which one of the four state records owns an individual base.
+
+### Initialization and map override
+
+- `STATE_DATA::STATE_DATA()` at ARMv7 0x6B5A8 initializes +0x00 to 0.
+- `Scene::Game::initState(int)` at ARMv7 0x1B744 writes the supplied state index to +0x00 in the mode-0, mode-2, and mode-3 branches (stores at 0x1B7CC, 0x1B880, and 0x1B8B4). The mode-1 and mode-4 branches call `SetFreeItem()` and do not write +0x00 in this function. `Scene::Game::initState()` invokes the indexed initializer for state slots 0, 1, 2, and 3. Thus the usual initialized value is the state index in the branches that assign it, but +0x00 must not be assumed to equal the state-array index for every mode.
+- `MapData::SetRegulation(std::string const&)` reads the control byte at section offset 11 into MapData +0x50A0. When bit 0x04 is set, it writes the four unsigned bytes at section offsets 7, 8, 9, and 10 into `STATE_DATA[0..3] +0x00` in the temporary MapData state array. ARMv7: bit test at 0x6BCE0; state-record stores at 0x6BD08, 0x6BD24, 0x6BD40, and 0x6BD5C. The source loads are `LDRB`, so the values are 0..255 and are stored as 32-bit integers. ARMv6 performs the same override at 0x6D49C–0x6D518.
+- `Game::LoadMapData()` copies all four 0xAC-byte records from Game into the temporary MapData array before parsing, then copies the 688-byte array back after the parse (ARMv7 0x37BA4–0x37BBC and 0x37C10–0x37C1C). Therefore the optional map-header override becomes the live Game `STATE_DATA +0x00` value; when bit 0x04 is absent, this branch leaves the prior initialized value unchanged.
+
+### Consumers that confirm the team meaning
+
+| Method | ARMv7 address | Confirmed use |
+|---|---:|---|
+| `Scene::Game::getTeam(int) const` | 0xFE28 | Returns the selected state's +0x00 word directly |
+| `Scene::Game::IsUnion(int,int) const` | 0x10044 | Returns false for the same state or either argument -1; otherwise compares the two states' +0x00 values for equality |
+| `Scene::WarInfo::getUnionCount(int) const` | 0x8C870 | Counts other entered, non-ruined states whose team value matches the queried state |
+| `Scene::WarInfo::drawUnionColor(int,int) const` | 0x8D7E8 | Compares the selected states' team values when assigning a shared union color |
+| `Script::GetExpressionVariable(char,int)` | 0x70240 | Expression selector 3 returns `getTeam(stateIndex)` |
+
+`getTeam()` and `IsUnion()` have matching ARMv6 implementations at 0x10800 and 0x10A1C; the union comparison semantics are identical. WarInfo's corresponding ARMv6 consumer also calls `getTeam()` for the same-member comparisons.
+
+**Modeling rule:** retain `teamIndex` as its own integer field. Do not normalize map-provided values to 0..3 or alias them to BASE_DATA +0x04. The documented evidence establishes unsigned-byte map inputs and equality-based union membership; it does not establish a narrower global range or a separate save-format rule for this field.
 
 ## STATE_DATA +0x10 — Field HQ target base
 
