@@ -81,7 +81,7 @@ The unsigned byte at section offset 11 is stored as a control bitfield at MapDat
 | 0x08 | Set when section byte[1] is not -1; the code builds a low-N-bit mask at MapData +0x0C, where N is the count-like value at +0x18 |
 | 0x10 | Set when section byte[2] is not -1 |
 
-The bitfield and destination offsets are proven by the stores and bit tests. The meaning of each state field and each flag in gameplay terms remains open.
+The bitfield and destination offsets are proven by the stores and bit tests. Flags 0x02 and 0x04 seed the general identity at STATE_DATA +0x14 and the team assignment at STATE_DATA +0x00, respectively. The gameplay meaning of the other SetRegulation flags and MapData bytes remains open.
 
 ## Optional scan area beginning at section offset 31
 
@@ -503,7 +503,7 @@ The native state array and head-base field are now documented, but this does not
 
 - `STATE_DATA::STATE_DATA()` at ARMv7 0x6B5A8 initializes +0x00 to 0.
 - `Scene::Game::initState(int)` at ARMv7 0x1B744 writes the supplied state index to +0x00 in the mode-0, mode-2, and mode-3 branches (stores at 0x1B7CC, 0x1B880, and 0x1B8B4). The mode-1 and mode-4 branches call `SetFreeItem()` and do not write +0x00 in this function. `Scene::Game::initState()` invokes the indexed initializer for state slots 0, 1, 2, and 3. Thus the usual initialized value is the state index in the branches that assign it, but +0x00 must not be assumed to equal the state-array index for every mode.
-- `MapData::SetRegulation(std::string const&)` reads the control byte at section offset 11 into MapData +0x50A0. When bit 0x04 is set, it writes the four unsigned bytes at section offsets 7, 8, 9, and 10 into `STATE_DATA[0..3] +0x00` in the temporary MapData state array. ARMv7: bit test at 0x6BCE0; state-record stores at 0x6BD08, 0x6BD24, 0x6BD40, and 0x6BD5C. The source loads are `LDRB`, so the values are 0..255 and are stored as 32-bit integers. ARMv6 performs the same override at 0x6D49C–0x6D518.
+- `MapData::SetRegulation(std::string const&)` reads the control byte at section offset 11 into MapData +0x50A0. When bit 0x04 is set, it writes the four unsigned bytes at section offsets 7, 8, 9, and 10 into `STATE_DATA[0..3] +0x00` in the temporary MapData state array. ARMv7: bit test at 0x6BCE0; state-record stores at 0x6BD0C, 0x6BD28, 0x6BD44, and 0x6BD5C. The source loads are `LDRB`, so the values are 0..255 and are stored as 32-bit integers. ARMv6 performs the same override at 0x6D49C–0x6D518.
 - `Game::LoadMapData()` copies all four 0xAC-byte records from Game into the temporary MapData array before parsing, then copies the 688-byte array back after the parse (ARMv7 0x37BA4–0x37BBC and 0x37C10–0x37C1C). Therefore the optional map-header override becomes the live Game `STATE_DATA +0x00` value; when bit 0x04 is absent, this branch leaves the prior initialized value unchanged.
 
 ### Consumers that confirm the team meaning
