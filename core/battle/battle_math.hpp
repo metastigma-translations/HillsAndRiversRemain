@@ -16,6 +16,107 @@ struct CombatRatings {
     std::int32_t defense{0};
 };
 
+// GetUpParam's static table is different in the two original universal-binary
+// slices. Keep the executable slice explicit; do not merge or normalize these
+// values. Each base type has three consecutive signed 32-bit selector values.
+enum class NativeBattleSlice : std::uint8_t {
+    armv6,
+    armv7
+};
+
+inline constexpr std::size_t kGetUpParamBaseTypeCount = 8;
+inline constexpr std::size_t kGetUpParamSelectorCount = 3;
+inline constexpr std::size_t kBaseDataRecordCount = 100;
+
+using GetUpParamTable = std::array<
+    std::int32_t,
+    kGetUpParamBaseTypeCount * kGetUpParamSelectorCount>;
+
+inline constexpr GetUpParamTable kGetUpParamArmv7{{
+    1, 1, 0,
+    0, 0, 0,
+    1, 0, 0,
+    0, 0, 0,
+    0, 1, 0,
+    0, 0, 0,
+    0, 0, 0,
+    0, 0, 0
+}};
+
+inline constexpr GetUpParamTable kGetUpParamArmv6{{
+    50, 0, 0,
+    50, 50, 0,
+    50, 0, 100,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0,
+    50, 0, 0
+}};
+
+struct BaseTypeOwnerRecord {
+    std::int32_t baseTypeIndex{-1};
+    std::int32_t ownerStateIndex{-1};
+};
+
+using BaseTypeOwnerRecords =
+    std::array<BaseTypeOwnerRecord, kBaseDataRecordCount>;
+
+[[nodiscard]] inline const GetUpParamTable* getUpParamTable(
+    NativeBattleSlice slice) noexcept
+{
+    switch (slice) {
+    case NativeBattleSlice::armv6:
+        return &kGetUpParamArmv6;
+    case NativeBattleSlice::armv7:
+        return &kGetUpParamArmv7;
+    }
+    return nullptr;
+}
+
+// Safe reference to GetUpParam(state, selector). Native code scans all 100
+// BASE_DATA records, ignores empty baseTypeIndex==-1 records, filters by owner,
+// then looks up baseTypeIndex*3+selector. The original handler has no bounds
+// check on either the selector or baseTypeIndex; this portable helper rejects
+// values outside the extracted table window instead of reading out of bounds.
+[[nodiscard]] inline std::optional<std::int32_t> getUpParamForState(
+    NativeBattleSlice slice,
+    std::int32_t stateIndex,
+    std::int32_t selector,
+    const BaseTypeOwnerRecords& bases) noexcept
+{
+    const GetUpParamTable* table = getUpParamTable(slice);
+    if (table == nullptr || stateIndex < 0 || stateIndex >= 4 ||
+        selector < 0 ||
+        selector >= static_cast<std::int32_t>(kGetUpParamSelectorCount)) {
+        return std::nullopt;
+    }
+
+    std::int64_t result = selector != 0 ? 100 : 0;
+    for (const BaseTypeOwnerRecord& base : bases) {
+        if (base.baseTypeIndex == -1 || base.ownerStateIndex != stateIndex) {
+            continue;
+        }
+        if (base.baseTypeIndex < 0 ||
+            base.baseTypeIndex >= static_cast<std::int32_t>(
+                kGetUpParamBaseTypeCount)) {
+            return std::nullopt;
+        }
+
+        const std::size_t index =
+            static_cast<std::size_t>(base.baseTypeIndex) *
+                kGetUpParamSelectorCount +
+            static_cast<std::size_t>(selector);
+        result += (*table)[index];
+        if (result < std::numeric_limits<std::int32_t>::min() ||
+            result > std::numeric_limits<std::int32_t>::max()) {
+            return std::nullopt;
+        }
+    }
+
+    return static_cast<std::int32_t>(result);
+}
+
 // DamageCalculate builds a temporary five-slot sum. For the selected active
 // Sally Base only, the caller may add ARMY_DATA[index].soldiers to the active
 // faction's temporary slot before calling this function. Pass zero otherwise.
@@ -46,8 +147,9 @@ struct CombatRatings {
 }
 
 // Each side starts from min(N, coalition soldiers) * GetUnionParam(..., 1).
-// GetUnionParam is supplied by the game-state layer and is intentionally not
-// reconstructed from an unverified/static table here.
+// getUpParamForState() now provides the native per-state GetUpParam term for
+// either original slice. GetUnionParam's union/mask selection and averaging
+// remain inputs from the game-state layer.
 [[nodiscard]] inline std::optional<std::int32_t> participantCap(
     std::int32_t trialCount,
     std::int32_t coalitionSoldiers) noexcept
