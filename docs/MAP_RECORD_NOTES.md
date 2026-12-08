@@ -1,6 +1,6 @@
 # First map DAT record — native read-path findings
 
-Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, bombard transient/target state at +0x24/+0x28, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
+Status: the outer indexed-container format is known. The first map record is partially decoded from the ARMv7 reader: its format marker, directly consumed header bytes, SetRegulation control bits, conditional 33-row scan, and 100-entry BASE_DATA initialization are documented. Native gameplay consumers now prove the empty-slot sentinel, base-type index, owner-state index, five-slot faction/neutral soldier-count array, five-slot dispatch and pending-send arrays, four directional outgoing-army reservation masks, bombard transient/target state at +0x24/+0x28, per-base Shield duration/combat gate at +0x30, neutral count, and hit-test rectangle. Other BASE_DATA fields remain unresolved.
 
 ## Binary read path
 
@@ -589,6 +589,82 @@ Thus +0x28 is a pending selected target index, not a persistent target link or a
 | `turnEnd()` → `turnEndBombard()` call | 0x1E66C | 0x1D9CC |
 
 The target-index lifecycle and the +0x24 increment/reset sequence agree in ARMv6 and ARMv7.
+
+### BASE_DATA +0x30 — Shield duration, presentation, and combat gate
+
+`BASE_DATA +0x30` is the per-base Shield duration counter. Shield item categories 5 / 15 / 25 write this field on the selected base; the value is then consumed by the shield-position effect path, the gameplay-update timer pass, and BattleFunc. It is not a STATE_DATA timer: the item branch does not write `STATE_DATA +0x3C[5]`.
+
+#### Initialization and item writer
+
+The default `BASE_DATA::BASE_DATA()` constructor initializes +0x30 to zero. `MapData::LoadMapData(bool)` also explicitly writes zero to +0x30 for every one of the 100 records, so a newly loaded map starts with no active Shield duration in any base. Do not confuse this per-record store with the unrelated `MapData +0x30` field that receives the raw section byte at offset 15.
+
+| Operation | ARMv6 | ARMv7 | Effect |
+|---|---:|---:|---|
+| `BASE_DATA::BASE_DATA()` | 0x6CE10 | 0x6B658 | Initializes +0x30 = 0 |
+| Loader's per-record reset | 0x6E400 | 0x6CC3C | Initializes every BASE_DATA +0x30 = 0 |
+| `Scene::Game::UseItem(int,int)` | 0x229B0 | 0x21BBC | Shield category 5 updates selected base +0x30 |
+| Shield branch field read | 0x23058 | 0x22264 | Loads existing +0x30 value |
+| Shield branch field store | 0x230AC | 0x222B8 | Stores capped new duration |
+
+For Shield item IDs 5, 15, and 25, UseItem adds `900 + 300*tier` to the selected base's existing +0x30 value, where `tier = itemID / 10`, then clamps the result to a maximum of 1800. Thus the raw additions are 900, 1200, and 1500 respectively, but a prior positive value can make the resulting counter reach the cap. The same branch calls `getShieldPositions()` and refreshes the Shield ItemEffect positions after the write.
+
+The English help text describes Shield duration in seconds, but the native field stores an integer counter and is decremented by the update routine below. The exact conversion from counter units to displayed seconds is not established. Do not model 900/1200/1500/1800 as literal seconds.
+
+#### Presentation reader
+
+`Scene::Game::getShieldPositions() const` iterates the 100 BASE_DATA records and tests +0x30. Records with a positive value contribute their base position beginning at BASE_DATA +0x84 to the returned position vector; nonpositive values are omitted. The resulting list is passed to the Shield ItemEffect through `setShieldPositions()`.
+
+- ARMv7 getter: 0x1CCBC; positive-counter reads at 0x1CDA4 and 0x1CDF8.
+- ARMv6 getter: 0x1D950; positive-counter reads at 0x1DA38 and 0x1DA8C.
+- `updateGamePlay()` also calls `ItemEffect::updateShield()` (ARMv7 call site 0x30D80), independently updating the visual effect object.
+
+This confirms that +0x30 determines which bases are included in the active Shield presentation. It does not imply that the position vector itself stores duration.
+
+#### Counter update cadence
+
+`Scene::Game::TurnEndFunc()` walks all 100 BASE_DATA records and processes +0x30 for each record, independent of base owner or base type:
+
+1. Read the current signed counter.
+2. Subtract one.
+3. Clamp negative results to zero.
+4. Store the resulting value back to +0x30.
+
+The loop is unrolled in groups of four records and continues through the full 100-record array. Representative first-record load/store sites:
+- ARMv7: load 0x25AEC, decrement 0x25AF8, clamp selection 0x25B04, store 0x25B14.
+- ARMv6: load 0x2693C, decrement 0x26948, clamp selection 0x26954, store 0x26964.
+
+Important naming distinction: `TurnEndFunc()` is called from `Scene::Game::updateGamePlay()` (ARMv7: updateGamePlay 0x30B2C, call at 0x30DCC; ARMv6: updateGamePlay 0x31B5C, call at 0x31DFC). It is therefore decremented once per invocation of that gameplay-update path. This is not the separate logical player-turn function `turnEnd()`; do not describe the Shield counter as a number of turns. The exact wall-clock cadence of updateGamePlay and the displayed-seconds conversion are not established by this trace.
+
+After decrementing the base counters, TurnEndFunc rebuilds the active Shield positions with `getShieldPositions()` and passes them to `ItemEffect::setShieldPositions()`.
+
+#### Ownership change and combat consumer
+
+`Scene::Game::SetBaseUser(int,int,int)` clears the changed base's +0x30 field to zero in its ownership-update path:
+- ARMv7 SetBaseUser: 0x2CE2C; clear store: 0x2D0E8.
+- ARMv6 SetBaseUser: 0x2DDA4; clear store: 0x2E060.
+
+Thus a base does not retain its previous owner's Shield duration after a successful ownership change.
+
+`Scene::Game::BattleFunc()` is a separate gameplay reader:
+- ARMv7: BattleFunc 0x2EEE0, BASE_DATA +0x30 read/compare at 0x2EFEC.
+- ARMv6: BattleFunc 0x2FE9C, corresponding read/compare at 0x2FFA8.
+
+BattleFunc obtains the army's target BASE_DATA record and checks whether its +0x30 counter is positive. When positive, it compares the attacking state with the target base's owner via `IsUnion()`; an enemy non-union path enters a distinct army path/progress-handling branch. This proves that the counter participates in active army/battle update logic, not only drawing. The precise player-facing effect of that branch is not fully named by the retained symbols and should not yet be modelled as a direct damage multiplier or an independently proven damage-block percentage. `DamageCalculate()` has no confirmed BASE_DATA +0x30 read in the examined routine.
+
+#### Suspend persistence and save-path boundary
+
+The full suspend snapshot stores all 100 BASE_DATA records as raw 0xB4-byte records (0x4650 bytes total). Therefore +0x30 is preserved by suspendSave/suspendLoad together with every other field in each record. This does not establish that the normal StorySlot save copies this runtime field; no such ordinary-save path is claimed here.
+
+The writer, presentation reader, decrement path, ownership reset, and BattleFunc consumer agree in the ARMv6/ARMv7 slices.
+
+| Method | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `UseItem(int,int)` | 0x229B0 | 0x21BBC |
+| `getShieldPositions() const` | 0x1D950 | 0x1CCBC |
+| `TurnEndFunc()` | 0x264AC | 0x25658 |
+| `updateGamePlay()` | 0x31B5C | 0x30B2C |
+| `SetBaseUser(int,int,int)` | 0x2DDA4 | 0x2CE2C |
+| `BattleFunc()` | 0x2FE9C | 0x2EEE0 |
 
 ## Trailing map data after BASE_DATA
 
