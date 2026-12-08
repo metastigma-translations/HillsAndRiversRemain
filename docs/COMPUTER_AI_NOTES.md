@@ -149,3 +149,117 @@ Thus the duplicate dispatch-pool write is specific to the traced ComputerInroad 
 6. Exact runtime RNG replay, captured battle fixtures, complete turn-state reconstruction and exhaustive Sally invalidation proof remain open.
 
 ARMv6 and ARMv7 agree on the candidate order, score branches, random-bound arithmetic, amount clamp, and duplicate dispatch-pool debit. Their addresses and static `m_generalDat` base differ as recorded above.
+
+
+## 7. ComputerRetreat: evacuating an attacked owned base
+
+`ComputerRetreat(state)` is a distinct evacuation path. It does not choose an enemy target and it does not use ComputerInroad's weighted enemy-base score. It scans the acting state's own bases, looks for a base with an active attacker marker, and attempts to move almost all soldiers from that source to the strongest reachable friendly/union destination according to `GetBaseSolPow`.
+
+### Entry points and cross-slice addresses
+
+| Method / site | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `ComputerRetreat(int)` | `0x22F80` | `0x23D94` |
+| `MakeBaseList(int)` | `0x123D8` | `0x12E0C` |
+| `GetFreeArmy() const` | `0xFC38` | `0x10E70` |
+| `GetArmy(int) const` | `0xFAC4` | `0x10CFC` |
+| `GetBaseSolPow(int,int) const` | `0x18ED4` | `0x19B04` |
+| `IsPassable(int,int,int) const` | `0x11124` | `0x11B08` |
+| `IsUnion(int,int) const` | `0x10044` | `0x10A1C` |
+| Game-local `Random(200)` call | `0x23474` | `0x24288` |
+| `SetArmyMove(int,int,bool)` | `0x22CF4` | `0x23AF8` |
+| `updateSortedArmyData()` | `0x180C4` | `0x18DE8` |
+
+Both slices implement the same candidate scan, probability gate, source/route predicates, direction tie order, army-row writes, and call sequence. Only the instruction addresses differ.
+
+### 7.1 Candidate source list and per-base random gate
+
+At entry the function calls `MakeBaseList(state)`. That helper scans the 100 BASE_DATA records and appends each record whose owner field at +0x04 equals the requested state. It writes the resulting indices to the temporary list beginning at `Game +0xA898`; its count is `Game +0xA894`. There is no additional base-type filter in this list builder.
+
+For each listed source index, in list order, ComputerRetreat:
+
+1. Calls `GetFreeArmy()` and `GetArmy(state)`.
+2. Skips the candidate when `GetArmy(state) > Game +0xA7F0`. Equality is allowed; the native comparison is strict greater-than.
+3. Skips the candidate without a random draw when `GetFreeArmy()` returned -1.
+4. Otherwise consumes one Game-local `Random(200)` output and compares it with a per-general integer threshold:
+   - obtains the general ID from `STATE_DATA[state] +0x14`;
+   - indexes a 0x14-byte general-data row by that ID;
+   - reads the integer at row offset +0x10;
+   - continues evaluating this source only when `randomValue < row[+0x10]`.
+
+The native path does not clamp the +0x10 threshold in this function. Since the Random wrapper returns values 0..199 for bound 200, preserve the literal comparison; do not rename the value to a percentage or assume its valid data range without the table/data audit.
+
+**RNG consequence:** this random gate is reached before the source's +0x1C attacker-marker test. Therefore, for every listed owned base, one draw is consumed when a free ARMY_DATA row exists and the current army count is within the limit—even if that base later turns out not to be under attack or has no eligible retreat route. No draw is consumed when the army count is already above the limit or no free army row exists.
+
+### 7.2 Source must be under attack and numerically threatened
+
+After the random gate, the source BASE_DATA record must have `+0x1C != -1`. This is the runtime active-attacker-state marker documented in MAP_RECORD_NOTES; -1 means no active attacking state is recorded there.
+
+The source's own soldier slot for the acting state is read from:
+
+`source.BASE_DATA +0x08 + 4*state`.
+
+It must be strictly greater than 1. The routine also requires the signed result of this exact native expression to be negative:
+
+```
+GetBaseSolPow(sourceBase, state)
+    + source.BASE_DATA.soldiers[state] < 0
+```
+
+The implementation uses ARM `CMN` on those two values followed by a positive-or-zero branch to reject the candidate. Keep the signed addition and strict `< 0` condition as written. The code does not merely test that the source has an attacker marker, nor does it test a generic soldier percentage.
+
+`GetBaseSolPow` is the native helper used for the comparison. It calculates a state-relative base strength from the base owner's soldier slot (neutral slot 4 for owner -1), applies the applicable `GetSolPow` coefficient, includes direct union partners when their entered-state bits and `IsUnion` checks pass, and accounts for the active-attacker-state contribution at BASE_DATA +0x1C. For the retreat decision, preserve the helper's output rather than replacing it with a guessed “HP”, “defense”, or simple raw troop total.
+
+### 7.3 Destination scan and direction selection
+
+The function examines directions in numeric order 0, 1, 2, 3. For each direction:
+
+1. `IsPassable(sourceBase,state,direction)` must return true.
+2. The corresponding source outgoing-reservation mask at `BASE_DATA +0x54 + 4*direction` must not contain bit `1 << state`.
+3. The destination index is read from the matching neighbor field at `BASE_DATA +0x34 + 4*direction`.
+4. The destination owner at +0x04 must either equal `state` or pass `IsUnion(destinationOwner,state)`. An ordinary neutral base is not accepted by this owner/union gate.
+5. The candidate destination is scored with `GetBaseSolPow(destinationBase,state)`.
+
+The best score starts at zero and the best direction starts at -1. The first direction is accepted only when its score is positive; directions 1–3 replace the best only when their score is **strictly greater** than the current best. Equal scores therefore retain the earlier direction. A route is committed only if a direction was found.
+
+This path does not reuse ComputerInroad's `m_generalDat[generalId] +0x0C` direction weighting or its enemy/neutral target score. Retreat picks among own/union destinations by the native `GetBaseSolPow` result, with reservation and passability gates.
+
+### 7.4 Army creation and source debit
+
+For a successful retreat, the function initializes the selected free ARMY_DATA row:
+
+- `+0x00 = state`;
+- `+0x04 = -1`;
+- `+0x08 = sourceSoldiers[state] - 1`;
+- `+0x0C = source BASE_DATA index`.
+
+It then writes the source soldier slot to the remainder after subtracting the new army amount. Because the dispatched amount is exactly `sourceSoldiers[state] - 1`, the source retains one soldier.
+
+Finally it calls:
+
+```
+SetArmyMove(freeArmyIndex, selectedDirection, true)
+updateSortedArmyData()
+```
+
+SetArmyMove performs the route/neighbor/progress setup, sets the corresponding outgoing reservation bit, and debits the source dispatch pool. ComputerRetreat does not pre-debit `BASE_DATA +0x8C` before this call; this differs from the confirmed duplicate dispatch-pool debit in ComputerInroad. The source soldier-slot reduction is performed by ComputerRetreat itself, while the dispatch-pool reduction is performed by SetArmyMove.
+
+After this success path the outer candidate loop continues to its next list entry. It reacquires the free army slot and current `GetArmy(state)` count for that next candidate, so the routine is not hard-coded to create only one retreat army per invocation. The strict `GetArmy > Game +0xA7F0` guard is re-evaluated for each candidate.
+
+### 7.5 What is established and what remains unnamed
+
+Confirmed in ARMv6 and ARMv7:
+- MakeBaseList is an owner-equality scan over the 100 BASE_DATA records.
+- A free army row and the Game +0xA7F0 army-count limit gate the per-source random draw.
+- The probability draw uses bound 200 and compares against the acting general's raw general-data row +0x10 integer.
+- The source must have BASE_DATA +0x1C != -1, more than one soldier in the acting state's slot, and a negative signed sum of GetBaseSolPow(source,state) plus that soldier slot.
+- All four direction slots use IsPassable, the corresponding outgoing reservation bit, and a same-owner-or-IsUnion destination gate.
+- Destination scores use GetBaseSolPow and strict greater-than, so the earliest direction wins ties.
+- A successful retreat moves sourceSoldiers[state]-1 and leaves one soldier at the source, then delegates route setup and dispatch-pool debit to SetArmyMove.
+
+Not named by this trace:
+- the player-facing meaning of the general-data +0x10 probability threshold;
+- the semantic label, unit, or interpretation of the signed GetBaseSolPow balance used by the source gate and destination ranking;
+- any intended design rationale for retaining exactly one source soldier.
+
+The native arithmetic and branch conditions are recovered; the labels above deliberately remain at the level supported by the code.
