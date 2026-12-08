@@ -449,7 +449,7 @@ Selection:
 - Otherwise it indexes STATE_DATA[byte +1] and reads that record's head-base index at STATE_DATA +0x04. If that field is -1, it logs an error and returns without changing the map.
 - The selected BASE_DATA record is then addressed by the resolved base index.
 
-The routine writes signed byte +3 to BASE_DATA[baseIndex] +0x00, the base_type_index field recovered from the map loader and gameplay getters.
+The routine writes signed byte +3 to BASE_DATA[baseIndex] +0x00, the base_type_index field recovered from the map loader and gameplay getters. The same load/store sequence is present in ARMv6 at 0x70134–0x7013C (handler entry 0x700C0) and ARMv7 at 0x6E938–0x6E940 (handler entry 0x6E8C4): `ldrsb` reads command byte +3 and `str` writes it to BASE_DATA +0x00. There is no 0..7 type-range check in either handler.
 
 When the new type is not -1, the handler returns after that store. When the new type is -1, it takes a cleanup path:
 - sets BASE_DATA +0x1C and +0x28 to -1 and +0x30 to 0;
