@@ -219,7 +219,15 @@ The coalition total and the set that actually receives proportional losses are r
 
 The four unrolled entered-mask / `IsUnion` pairs are visible at ARMv7 0x2E57C–0x2E5A0 (candidate 0), 0x2E64C–0x2E668 (candidate 1), 0x2E714–0x2E730 (candidate 2), and 0x2E7DC–0x2E7F8 (candidate 3). The corresponding ARMv6 pairs are 0x2F534–0x2F54C, 0x2F5FC–0x2F614, 0x2F6C0–0x2F6DC, and 0x2F788–0x2F7A4. Both slices use the same bit order and predicates.
 
-A nearby check at ARMv7 0x2E460–0x2E48C / ARMv6 0x2F40C–0x2F438 compares the active state with the opposite-side anchor and conditionally calculates a separate temporary value. A failed comparison branches to the anchor path but still reaches the four partner-selection blocks for a faction anchor. It is not a gate on `eligiblePartnerLosses`; the exact high-level meaning of that separate temporary value remains open.
+A separate active-state calculation sits before the faction loss-partner blocks; it is not a gate on them. After the casualty loop has produced a positive count for the current side, native code compares `Game +0xA7E8` (active state) with that side's anchor (`BASE_DATA +0x04` for the defender side or `BASE_DATA +0x1C` for the attacker side). When the indices match, or `IsUnion(anchor, activeState)` succeeds, and that side's `GetTotalSoldier` value is positive, it stores:
+
+```text
+active_state_share = floor(temp_soldiers[active_state] * side_casualties / side_total)
+```
+
+in local stack slot `sp+0xA0`. The numerator comes from the same five-slot temporary array used for N; when the earlier Sally predicate adds the active army, that contribution is present in this slot. This is a separate active-state share calculation: it does not select the partners that receive proportional loss shares and is not an additional BASE_DATA soldier slot to debit.
+
+The check and calculation are at ARMv7 0x2E460–0x2E4C0 and ARMv6 0x2F40C–0x2F46C. Later, the local value is compared with a separate accumulator and feeds an update to an element of the two-int array at `Game +0xA808` (ARMv7 0x2EDD4–0x2EE0C; ARMv6 0x2FD7C–0x2FDB8). The name and gameplay meaning of that later aggregate remain unidentified; it should not be labelled a score or reward without further evidence.
 
 The casualty count for a side is allocated across the faction slots that form that side's coalition at this base. For an included union partner, the native proportional share is calculated with integer arithmetic:
 
@@ -390,11 +398,11 @@ The tests cover:
 - `resolveCasualtyLossPartnerSelection`: derive all direct same-team coalition members for `GetTotalSoldier`, then derive the loss-recipient subset by intersecting `IsUnion(anchor, partner)` with the entered-state mask; keep this distinct from `GetUnionParam`'s ruin/soldier gates.
 - `tryApplyCoalitionLosses`: distribute individually floored partner shares, debit matching soldier and dispatch slots, apply the anchor remainder, reproduce the minimum-one fallback and its pending-send + 1 dispatch overwrite, and keep the neutral fifth soldier slot separate.
 
-The stateful loss applier receives the two masks as inputs, but `resolveCasualtyLossPartnerSelection()` now reproduces their native construction from the anchor, team-index words, and entered-state mask. The helper does not model the separate active-state/opposite-anchor temporary calculation noted above, nor does it wire the arithmetic into the complete `DamageCalculate` state machine. All helpers reject invalid or overflowing inputs rather than depending on C++ signed-overflow behavior.
+The stateful loss applier receives the two masks as inputs, but `resolveCasualtyLossPartnerSelection()` now reproduces their native construction from the anchor, team-index words, and entered-state mask. The helper does not yet model the separate active-state share accumulator and its downstream `Game +0xA808` bookkeeping, although the native share formula is documented above; it also does not wire the arithmetic into the complete `DamageCalculate` state machine. All helpers reject invalid or overflowing inputs rather than depending on C++ signed-overflow behavior.
 
 Important random-state boundary: the Game-owned Common::Rand object is seeded by its own static initializer through `time(0)`; this is not the Random.mm-local object. The six per-translation-unit objects and the separate GameOver stack-local generator are documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md). The fixed seed 5489 is only a reproducible test-engine seed. Exact Game-local state after startup and the chronological sequence of guarded calls remain unmodeled, so the existing tests are not a full replay fixture.
 
-Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the separate active-state/opposite-anchor temporary calculation, and the complete `DamageCalculate` or Game state machine. eighteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
+Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the downstream semantic identity of the `Game +0xA808` aggregate, and the complete `DamageCalculate` or Game state machine. eighteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 

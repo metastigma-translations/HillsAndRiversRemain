@@ -108,7 +108,7 @@ The neutral fixture uses only soldier slot 4. A casualty request greater than it
 
 ## Deliberately not claimed
 
-- `resolveCasualtyLossPartnerSelection` covers the native direct-team/entered-mask gates, but not the separate active-state/opposite-anchor temporary calculation at ARMv7 0x2E460–0x2E48C / ARMv6 0x2F40C–0x2F438, nor a complete `DamageCalculate`/Game state machine.
+- The portable helper does not model the separate active-state casualty-share accumulator (its native formula is documented in `BATTLE_RESOLUTION_NOTES.md`). The downstream meaning of the `Game +0xA808` aggregate it feeds remains unidentified; the complete `DamageCalculate`/Game state machine is also outside this test layer.
 - The tests do not model Sally settlement/ownership side effects, ItemDrop, EventCheck, animations, or the complete `DamageCalculate` / Game state machine.
 - The fixed seed 5489 is not the original `time(0)` seed and does not reproduce the Game-local stream after startup or other Game calls. See [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md).
 - The helper uses safe bounds for the extracted lookup table and rejects invalid or overflowing inputs; it does not reproduce unchecked native out-of-range table reads.
