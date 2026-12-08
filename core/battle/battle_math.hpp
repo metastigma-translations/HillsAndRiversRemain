@@ -117,6 +117,102 @@ using BaseTypeOwnerRecords =
     return static_cast<std::int32_t>(result);
 }
 
+
+// Native state used by GetUnionParam's partner gates. teamIndex is STATE_DATA
+// +0x00; ruined mirrors Game +0xA810; entered membership is supplied separately
+// as Game +0xA7EC's bit mask.
+struct UnionParamState {
+    std::int32_t teamIndex{-1};
+    bool ruined{false};
+};
+
+struct UnionParamContext {
+    std::uint32_t enteredStateMask{0};
+    std::array<UnionParamState, 4> states{};
+    // The four faction counts from BASE_DATA +0x08..+0x14 at this base.
+    std::array<std::int32_t, 4> baseSoldiers{};
+};
+
+// Safe, data-driven reconstruction of GetUnionParam(baseIndex, state, selector).
+// Native partner order is 0,1,2,3. A partner contributes one equally weighted
+// GetUpParam value only if it is not ruined, its entered-mask bit is set, its
+// soldier slot at this base is positive, and IsUnion(anchor, partner) succeeds.
+// The result is a signed integer average (truncation toward zero). The neutral
+// anchor returns 100 before selector/base lookup; an invalid native state
+// index logs and returns 0. Invalid data outside the reconstructed domain is
+// rejected instead of indexing native arrays out of bounds.
+[[nodiscard]] inline std::optional<std::int32_t> getUnionParamForState(
+    NativeBattleSlice slice,
+    std::int32_t baseIndex,
+    std::int32_t stateIndex,
+    std::int32_t selector,
+    const BaseTypeOwnerRecords& bases,
+    const UnionParamContext& context) noexcept
+{
+    if (stateIndex < -1 || stateIndex >= 4) {
+        return 0;
+    }
+    if (stateIndex == -1) {
+        return 100;
+    }
+    if (baseIndex < 0 ||
+        baseIndex >= static_cast<std::int32_t>(kBaseDataRecordCount) ||
+        selector < 0 ||
+        selector >= static_cast<std::int32_t>(kGetUpParamSelectorCount)) {
+        return std::nullopt;
+    }
+
+    const auto anchorValue =
+        getUpParamForState(slice, stateIndex, selector, bases);
+    if (!anchorValue) {
+        return std::nullopt;
+    }
+
+    std::int64_t sum = *anchorValue;
+    std::int32_t divisor = 1;
+
+    for (std::size_t partner = 0; partner < 4; ++partner) {
+        const UnionParamState& candidate = context.states[partner];
+
+        // This order matches the native branches: ruin flag, entered mask,
+        // positive BASE_DATA soldier count, then IsUnion(teamIndex equality).
+        if (candidate.ruined) {
+            continue;
+        }
+        const std::uint32_t partnerBit =
+            std::uint32_t{1} << static_cast<unsigned int>(partner);
+        if ((context.enteredStateMask & partnerBit) == 0) {
+            continue;
+        }
+        if (context.baseSoldiers[partner] <= 0) {
+            continue;
+        }
+
+        // IsUnion rejects equal state indices and either index == -1; here
+        // partner is 0..3 and the anchor has already been validated likewise.
+        if (static_cast<std::int32_t>(partner) == stateIndex ||
+            context.states[static_cast<std::size_t>(stateIndex)].teamIndex !=
+                candidate.teamIndex) {
+            continue;
+        }
+
+        const auto partnerValue = getUpParamForState(
+            slice, static_cast<std::int32_t>(partner), selector, bases);
+        if (!partnerValue) {
+            return std::nullopt;
+        }
+        sum += *partnerValue;
+        if (sum < std::numeric_limits<std::int32_t>::min() ||
+            sum > std::numeric_limits<std::int32_t>::max()) {
+            return std::nullopt;
+        }
+        ++divisor;
+    }
+
+    // C++ signed division truncates toward zero, matching __divsi3.
+    return static_cast<std::int32_t>(sum / divisor);
+}
+
 // DamageCalculate builds a temporary five-slot sum. For the selected active
 // Sally Base only, the caller may add ARMY_DATA[index].soldiers to the active
 // faction's temporary slot before calling this function. Pass zero otherwise.
