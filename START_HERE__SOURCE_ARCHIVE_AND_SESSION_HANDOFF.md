@@ -1,7 +1,13 @@
 # START HERE — source archive and session handoff
 
 **This is the mandatory first-read file for every resumed ChatGPT session on this project.**
-Read it before asking the user for files, searching for binaries, or repeating reverse-engineering work.
+Read it before asking the user for files, searching for binaries, or repeating reverse-engineering work. Also read [docs/GAMEPLAY_OVERVIEW.md](docs/GAMEPLAY_OVERVIEW.md) before analyzing gameplay or proposing mechanics.
+
+## Canonical game model — do not replace with genre guesses
+
+The project owner's description in `docs/GAMEPLAY_OVERVIEW.md` is the authoritative high-level model: Hills and Rivers Remain is a tower-defense-style strategy game with a JRPG story. The strategic map consists of house-like bases connected by roads; players/opponents send troop counts between bases; armies meet at a destination base; the larger force wins and takes ownership. Bases can have neutral garrisons (for example five soldiers), grow stronger, produce more soldiers, and improve movement speed; infantry gives way to cavalry as progression advances. Scenario elements include opening/closing bridges, gold veins, and other effects.
+
+Do not import generic tower-defense/RTS/4X assumptions or invent towers, automatic waves, HP/DPS systems, economic rules, tie-breaks, upgrade thresholds, or other mechanics not established for this title. Keep the high-level game model separate from native-code facts: use the user description for what kind of game this is, and use ARMv6/ARMv7 evidence and data for exact implementation details. Unknown mechanics remain unknown until traced.
 
 ## Original source archive — already supplied
 
