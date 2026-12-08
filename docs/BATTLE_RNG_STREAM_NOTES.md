@@ -146,7 +146,46 @@ This gives the order within a ComputerFunc invocation, not the global order of a
 
 ARMv6 uses the paired addresses in the table and has the same branch decisions and passed bounds at these sites. The differences are code addresses, not a different random-consumption formula.
 
-## 8. Remaining work before an exact battle replay
+## 8. Higher-level update and start ordering
+
+### Game start / retry / resume
+
+`GameStart(bool)` (ARMv7 0x37F10, ARMv6 0x38F44) calls `initState()` and then `LoadMapData(true)`. It does not reseed the static Game-local Common::Rand object. On the `LoadMapData` path where the Game mode is 1 and the map/game-state guard at `Game +0xA404` is positive, it can call `SetComputerBase(state, setHeadBase)` in state order 0, 1, 2, 3. Each state call additionally requires its entered-state bit, requires it not be the current state, and passes `setHeadBase = (STATE_DATA[state].headBaseIndex == -1)`. `SetComputerBase` scans all 100 bases for neutral-owned type-0 candidates; when the candidate vector is non-empty it consumes exactly one Game-local draw with the vector size as n, then assigns the selected base. Thus fresh start, retry, or resume can advance the existing Game RNG during map initialization, but only on those gates and only for states with at least one candidate.
+
+`retryGameStart()` (ARMv7 0x38144) calls `GameStart(false)` then `GameSceneInit()`; it does not reseed the Game-local engine. `startResumeGame(int)` calls `suspendLoad()`; branches inside `suspendLoad()` call `GameStart(true)`, which can run the same conditional `LoadMapData` / `SetComputerBase` path. Do not equate resume with either “no RNG draws” or “RNG reset”.
+
+### What the suspend snapshot does not contain
+
+`suspendSave(bool)` copies explicit Game-owned fields and arrays (including the 100 × 0xB4 BASE_DATA array, ARMY_DATA, and other state vectors) into its save payload. The Game-local `Common::Rand` engine is a separate translation-unit-local static BSS object at ARMv7 0x104EF0 (ARMv6 0x106EF0), not a member of the Game instance or one of the copied Game arrays. The inspected suspend-save path does not serialize this BSS object or its 624-word MT state. `suspendLoad()` restores the Game-owned save fields but has no call to the Game RNG seed routine and no direct restoration of the Game-local MT state. Therefore an in-process suspend/resume normally leaves the static MT engine where it was, with a possible additional draw from conditional `SetComputerBase` during the `GameStart` map reload. The same applies to `retryGameStart()`: it resets Game scene state but not the static BSS RNG object. A fresh process runs static initialization again and seeds the object via `time(0)`; this is not a deterministic replay seed.
+
+The ordinary `SaveData::Story` 72-byte staging projection likewise contains no Game-local static RNG state. This finding is a scope statement about the inspected native save paths; it does not assume how a process may be terminated or restored by the operating system.
+
+### Per-update ordering around combat and AI
+
+The ARMv7 `updateGamePlay()` function (0x30B2C; ARMv6 equivalent at 0x31Bxx) calls the major Game paths in this order:
+
+1. `updateCharacter()` (ARMv7 0x30D4C), which calls `BattleFunc()` at 0x2F578 before updating the AttackAnimationList. Any `DamageCalculate` calls and capture-branch `ItemDrop` calls reached by this BattleFunc pass therefore precede the AI pass in this `updateGamePlay` invocation.
+2. `updateComputer()` at 0x30DC4, unless `Game +0xA7E4 == 5`. It returns immediately while Script is running or when Game +0xA87C is nonzero. When Game +0xA850 == -1 it first calls the no-argument `ComputerUseItem()`; then it visits entered state slots in order 0, 1, 2, 3. Each per-state `ComputerFunc(state)` requires the state to be different from the current state and its ruined-state flag at Game +0xA810 to be false.
+3. `TurnEndFunc()` at 0x30DCC.
+4. `SetGameEnd()` at 0x30DD4.
+5. The separate per-update `BombardFunc()` at 0x30DDC, followed by lava, bomb-item, and WarInfo updates.
+
+This is the call order inside one `updateGamePlay()` pass, not a claim that every called method performs its full action each frame. In particular `TurnEndFunc` decrements Game +0xA744 on its timer path and calls `turnEnd()` only when that countdown reaches zero (subject to the process/server branches). `turnEnd()` then calls `turnEndBombard()` at ARMv7 0x1D9CC. The latter is a different path from the per-update `BombardFunc()`.
+
+`turnEndBombard()` scans the 100 BASE_DATA entries in groups of four. For each record whose type at BASE_DATA +0x00 is 4, it increments +0x24; if the incremented signed value is positive, it resets +0x24 to zero and calls `GetBombardTarget(baseIndex)`. It may therefore call the target selector multiple times during one turn-end operation—once for each qualifying bombard base. Each call advances Game-local MT only when that base's target candidate list is non-empty; otherwise `GetBombardTarget` returns -1 without an operator draw. For the ordinary initialized +0x24 value of zero, the increment is positive, so each type-4 base reaches the target-selection call when `turnEndBombard` runs.
+
+The AI function order within one reached `ComputerFunc(state)` remains: optional `ComputerMoveHead` then `ComputerAvoidBomb`; `ComputerInroad`; `ComputerSendArmy`; `ComputerRetreat`; `ComputerUseItem(state,...)`. The full chronology of these GamePlay passes relative to user actions and the turn countdown still depends on the surrounding process/update dispatch.
+
+## 9. Remaining work before an exact battle replay
+
+The six translation-unit-local streams, 30 direct call sites, caller-level bounds/early exits for all 20 Game-local sites, start/retry/resume behavior, save-state boundary, and the per-update GamePlay call order are now documented. Exact replay is still not established. The remaining bounded analysis is:
+
+1. Recover the exact source/value of Game +0xA82C (SetFreeItem's maximum item-selection passes) and finish the route-scoring gates / precise dynamic bounds for `ComputerInroad`.
+2. Trace the surrounding process/update dispatch and the conditions that lead into each `updateGamePlay` pass, so the already-known internal order can be placed on a complete ordinary battle timeline.
+3. Confirm whether any other persistence mechanism outside the inspected Story save and suspend snapshot captures or reconstructs RNG state.
+4. Only then add a serialized MT-state or native-observed output fixture. Seed 5489 remains a reproducible unit-test seed, not a reconstruction of the original `time(0)` seed.
+
+Do not merge the translation-unit streams, assume that separate calls to `time(0)` produce different values, or replace the native modulo path.
 
 The six translation-unit-local streams, 30 direct call sites, and caller-level bounds/early exits for all 20 Game-local sites are now documented. This is still not an exact replay. The remaining bounded analysis is:
 
