@@ -4,7 +4,7 @@
 
 ## What kind of game this is
 
-**Hills and Rivers Remain is a tower-defense-style strategy game with a JRPG story.** Its strategic layer is about controlling a connected map of bases, moving troops between them, and taking territory. Do not model it as a conventional tower-defense game with buildable towers shooting automatically advancing waves unless direct evidence from this game proves such a mechanic.
+**Hills and Rivers Remain is a tower-defense game with a JRPG story.** Its central strategic loop is sending specified numbers of soldiers from one house/base to another along connecting roads, fighting at the destination, and taking ownership of the house. The map is full of these house-like bases and the roads between them. Do not model it as a conventional tower-defense game with buildable towers shooting automatically advancing waves unless direct evidence from this game proves such a mechanic.
 
 ## The map and its bases
 
@@ -15,9 +15,9 @@
 
 ## Meeting and taking a base
 
-- Armies travelling between bases meet at the destination base.
-- The side with the larger number of soldiers wins the encounter at that base.
-- The defeated/defended base changes ownership to the winner.
+- Armies travelling between bases meet at the destination house/base.
+- In the basic described case, the side with the larger number of soldiers wins the encounter.
+- The house/base changes ownership to the winner.
 - The precise tie rule and every low-level casualty/settlement detail must be recovered from native code; do not invent them from genre conventions.
 
 The native code model already has the corresponding concepts: BASE_DATA records represent map bases, directional neighbor links describe road connections, ARMY_DATA records represent travelling detachments, and arrival at a hostile base passes through SetBattle and the battle-resolution path. Those implementation facts are documented separately in MAP_RECORD_NOTES.md, ARMY_DATA_NOTES.md, and BATTLE_RESOLUTION_NOTES.md.
@@ -25,10 +25,10 @@ The native code model already has the corresponding concepts: BASE_DATA records 
 ## Progression and stronger bases
 
 As control of the map develops, bases become more advanced:
-- movement between bases becomes faster;
-- bases produce more soldiers;
-- the available/used attacking troop types progress, with cavalry replacing infantry;
-- bases and the strategic options associated with them become stronger.
+- movement along the roads between bases becomes faster;
+- each base produces more soldiers;
+- bases become stronger/more advanced;
+- later in progression, cavalry attacks in place of infantry.
 
 Treat these as game-level progression effects. Exact thresholds, per-base parameters, unit statistics, and the code paths that change them require evidence from the original data/code and must not be guessed.
 
