@@ -851,7 +851,7 @@ Texture::createText then maps the returned values to its fields as follows (the 
 | +0x00 | GL texture name | 0x58CCC | 0x5A258 |
 | +0x2C | Allocated backing width (POT bucket) | 0x58CC4 | 0x5A250 |
 | +0x30 | Allocated backing height (POT bucket) | 0x58CB8 | 0x5A24C |
-| +0x34 | Line count | 0x58CD8 | 0x5A268 |
+| +0x34 | Line count converted to float | 0x58CDC | 0x5A268 |
 | +0x38 | Logical measured height | 0x58CC8 | 0x5A264 |
 | +0x40 | Logical measured width | 0x58CBC | 0x5A248 |
 
