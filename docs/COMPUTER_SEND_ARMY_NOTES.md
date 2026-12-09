@@ -124,7 +124,7 @@ ARMv6 and ARMv7 agree on:
 
 1. The full purpose of the `Game +0xA890` field reuse in the AI comparator is unknown. Its scene/fade usage and its ComputerSendArmy comparator are both confirmed; do not infer an intended strategic meaning.
 2. The full `GetImportantBase` candidate ranking, integer score formulas, both base-type pair tables, strict -1000 initial threshold and stable tie order are now documented in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The user-facing meaning of the raw general-data +0x0C value remains unknown.
-3. The semantic label for `Game +0xA7F0` is still not established. This method uses it as a strict in-flight army count limit and in the random-bound multiplier; other AI routines also use it.
+3. `Game +0xA7F0` is the Free Map level/difficulty index 0–4, not an AI-only field. This method uses the selected difficulty as a strict in-flight army-count limit and in the random-bound multiplier; see [GAME_A7F0_AUDIT.md](GAME_A7F0_AUDIT.md) for its StageConfig/FreeModeData source and other consumers.
 4. Full candidate scoring for `ComputerRetreat` and `ComputerAvoidBomb`, plus the accumulated integer passed from `ComputerInroad` to `ComputerUseItem`, remain separate tasks.
 
 
