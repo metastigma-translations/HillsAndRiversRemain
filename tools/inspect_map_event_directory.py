@@ -107,7 +107,7 @@ def _s16be(data: bytes, offset: int) -> int:
 
 
 def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
-    """Trace mode-0 prefix bytes and 32×8 signed-BE16 cursor reads."""
+    """Trace terminating native prefix forms and 32×8 signed-BE16 cursor reads."""
     pack = parse_map_pack(data)
     if section_number < 1 or section_number > len(pack.sections):
         raise MapEventDirectoryError(
@@ -133,23 +133,25 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
     control_unsigned = payload[control_offset]
     control_signed = _s8(control_unsigned)
     selector = control_unsigned & 0x03
-    if selector != 0:
-        raise MapEventDirectoryError(
-            f"section {section_number} uses parser mode {selector} "
-            f"(control byte 0x{control_unsigned:02x} at 0x{control_offset:x}); "
-            "only mode 0 is currently decoded"
-        )
-
     prefix_byte_count = control_unsigned
     payload_cursor = control_offset + 1
-    # In mode 0 the native loop advances its counter by four per iteration.
-    # Supplied mode-0 control bytes are multiples of four.
-    if prefix_byte_count % 4:
+
+    if selector == 3 and prefix_byte_count > 3:
         raise MapEventDirectoryError(
-            f"mode-0 control byte {prefix_byte_count} is not divisible by four"
+            f"section {section_number} uses mode 3 with control byte "
+            f"0x{control_unsigned:02x}; native prefix loop resets its counter "
+            "to three on every iteration and therefore never reaches this bound"
         )
 
-    prefix_group_sizes = (4,) * (prefix_byte_count // 4)
+    # Native prefix group width: selector 0 -> 4 entries; selectors 1, 2,
+    # and 3 -> 1, 2, and 3 entries respectively. Supplied counts are divisible.
+    group_width = 4 if selector == 0 else selector
+    if prefix_byte_count % group_width:
+        raise MapEventDirectoryError(
+            f"mode-{selector} control byte {prefix_byte_count} is not divisible "
+            f"by native group width {group_width}"
+        )
+    prefix_group_sizes = (group_width,) * (prefix_byte_count // group_width)
     prefix_entries: list[PrefixEntry] = []
     entry_index = 0
     for group_index, group_size in enumerate(prefix_group_sizes):
@@ -241,13 +243,13 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
 
 
 def trace_mode0_event_directory(data: bytes, section_number: int = 1) -> MapEventDirectory:
-    """Compatibility alias for the mode-0-only native cursor tracer."""
+    """Compatibility alias for the native cursor tracer."""
     return trace_map_event_directory(data, section_number)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Trace native mode-0 map-data prefixes and the 256-entry cursor table"
+        description="Trace native map-data prefixes and the 256-entry cursor table"
     )
     parser.add_argument("file", type=Path, help="input map/freemap DAT file")
     parser.add_argument("--section", type=int, default=1, help="1-based DAT section number")
@@ -282,8 +284,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Signed BE16 cursor reads: {len(report.fields)}")
         print(f"Cursor after 256 fields / event-count offset: 0x{report.event_offset:x}")
         print(f"Script::LoadMapEvent event-count byte: {report.event_count_byte}")
-        print("Validation: all mode-0 prefix bytes, cursor reads and event-count byte fit the section")
-        print("Note: nonzero parser modes are intentionally not decoded by this tool yet.")
+        print("Validation: prefix bytes, cursor reads and event-count byte fit the section")
+        print("Note: mode 3 control values above 3 are rejected because the native loop does not advance.")
     return 0
 
 
