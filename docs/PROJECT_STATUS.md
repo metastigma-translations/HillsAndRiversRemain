@@ -326,7 +326,7 @@ RunStartScript (ARMv7 0x70CD0 / ARMv6 0x724FC) transfers a non--1 +0x118 value i
 
 Saved process 18 transfers to the Result scene after RunStartScript; no immediate ordinary EventCtrl execution is claimed there. Saved process 1 has a fallback after RunStartScript: on a failed nonzero-selector stage-mask gate it calls GameStart(false), which reloads the same stage and ScriptStackClear erases the first reservation. In the supplied data all type-1 descriptors have +6=0, so EventDataInit can reconstruct the pending +0x118 slot during that reload; it must later be released through a normal RunStartScript caller. Successful process-1 resume and the ordinary process-5/6 and generic process-9 branches do not take this second GameStart fallback. Saved processes 0, 2–4, 10–11 and 19–21 do not call RunStartScript immediately.
 
-This is static resume-path reconstruction, not a live device capture. It does not imply immediate activation for every saved process or execution of the pending event in the Result scene. The sequential Story mode-3/control-7-or-11 loader blocker remains unchanged.
+This is static resume-path reconstruction, not a live device capture. It does not imply immediate activation for every saved process. ARMv6/ARMv7 Game::draw also draw Result first and Script::DrawEventCtrl second (v7 0x3E528 then 0x3E59C; v6 0x3F83C then 0x3F8B0), so Script overlays can be drawn on top of the embedded Result view. The sequential Story mode-3/control-7-or-11 loader blocker remains unchanged.
 
 
 ## Script suspend command-cursor replay semantics — 2026-12-09
@@ -344,3 +344,12 @@ For a handler that already incremented +0x10C before yielding, the saved index p
 When the saved cursor is zero, the clamp keeps it at zero and the event starts from command zero. Synchronous handlers return zero and ScriptFunc advances/continues in the same EventCtrl invocation; a script that remains active across GameScene updates has reached a yielding command/state, so the rewind targets the command that last yielded. This is the observed native effect; no source-level intent is inferred.
 
 **Porting constraint:** do not add one back to the restored cursor or restore stale +0x110/+0x114 state. Doing so would skip the native replay of the last yielded command or continue an operation whose native state is intentionally not present in the suspend vector.
+
+
+## Saved process18 Result and Script execution/draw order — 2026-12-09
+
+The earlier interpretation that process18's Result restore has no ordinary EventCtrl execution was incorrect and is withdrawn. Game::toResultScene does not replace Manager's scene; it sets Game process18 and calls Result::show on the embedded Result object at Game +0x24DC. In both slices GameScene calls EventCtrl before isRun/process dispatch for process18 (ARMv7 0x38810/0x38818; ARMv6 0x399D4/0x399DC). While Script::isRun remains true, updateResult is delayed, but EventCtrl continues to advance the active event and its queue on subsequent eligible GameScene updates.
+
+The draw order also supports visible overlay composition: Game::draw calls embedded Result::draw then Script::DrawEventCtrl in the common tail. ARMv7 calls 0x3E528 then 0x3E59C; ARMv6 calls 0x3F83C then 0x3F8B0. Script messages/effects/fade/tone are drawn after Result in the same Game draw path, subject to their own state/visibility gates. Details and Result-vector separation are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
+
+After Script drains, updateResult proceeds with the restored Result flow. For selector0 at a non-final Story stage it increments the stage index and calls GameStart(false), whose LoadMapEvent/ScriptStackClear replaces the old Script event state; at final Story index9 it switches to process21/Congraturation. Selector1's Result exit uses Manager::setNextScene(2). This is static ARM control-flow, not a live screen capture.
