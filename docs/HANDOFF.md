@@ -157,7 +157,7 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
 - Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
 
-**Next bounded task:** finish the separate per-line text raster path (`Texture::createText` → `createTextTexture` → `drawText`). Recover exact measured width/height source and truncation/rounding, font baseline and line-height inputs, the logical-vs-bucket dimension stores, GL upload parameters and whether this path sets or inherits GL_TEXTURE_WRAP_S/T. Cross-check both ARM slices and preserve any VFP operations as raw bytes if not decoded. Keep the UIImage/gradation `GL_CLAMP_TO_EDGE` result separate from the text-raster path. After the first fact commit, continue into the remaining constructor/asset cleanup questions without waiting.
+**Next bounded task:** do a narrow whole-binary reference/call-path audit for GL texture parameters on IntroductionText per-line texture IDs after `Texture::createText`. We know createTextTexture does not set wrap S/T and `Texture::filter` changes only MIN/MAG. Check all remaining `glTexParameteri` sites and all callers of Texture::filter/draw on those same texture objects; establish whether any later code changes wrap S/T. Then close remaining UIKit baseline/dimension edge questions where the binary permits.
 
 ## Latest confirmed fact — IntroductionText touchMove coordinate delta and edge constraints
 
@@ -212,3 +212,16 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - Both supplied reduced ZIPs have 348 members and neither contains `gradationboard.png`; its actual pixels/alpha remain unavailable. `createTextureFromImage` does not read its second integer argument; do not claim the 0x2601 passed by Texture::load is where min/mag get set. drawGradationBoard applies GL_LINEAR.
 
 **Next bounded task:** finish the per-line text raster path and its own sampler state: Texture::createText → createTextTexture → drawText; exact measured dimensions, font baseline/line-height, logical-vs-bucket dimensions, upload formats/parameters and whether text textures set or inherit wrap S/T. Keep this separate from UIImage/gradation `GL_CLAMP_TO_EDGE`. Then continue remaining asset/lifetime questions.
+
+## Latest confirmed fact — two-pass IntroductionText text rasterization and sampler state
+
+- Technical fact commit: `7eef80a1974a0241415b72a4f9f481039a46b22b` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+- Status commit: `0a5a67ba7b02f2f23ce08161b9434f829ad5bdc7` (`docs/RESEARCH_STATUS.md`).
+- `createTextTexture` performs two NSString passes: measure/count, then reslice/draw. Measurement-pass callsites in ARMv7/ARMv6: `lineRangeForRange:` 0xB9E8/0xC310; `substringWithRange:` 0xBA14/0xC33C; `systemFontOfSize:` 0xBA34/0xC35C; `sizeWithFont:` 0xBA48/0xC370. Draw-pass line-range 0xBD50/0xC67C and substring 0xBD7C/0xC6A8.
+- The per-line y increment is `fontSize + trunc0(fontSize/4)` (signed division), stored in local +0x78. Actual IntroductionText fontSize16 therefore yields 20 logical points per line.
+- Logical measured dimensions are kept distinct from power-of-two backing buckets. Width and height independently use <=31→32, <=63→64, <=127→128, <=255→256, <512→512, otherwise1024. Exactly 512 selects1024.
+- Upload uses glGenTextures/glBindTexture/glTexImage2D with GL_RGBA/UNSIGNED_BYTE: ARMv7 0xBFB4/0xBFC0/0xBFF0; ARMv6 0xC8E0/0xC8EC/0xC91C.
+- No `glTexParameteri` calls occur in createTextTexture or its Texture::createText wrapper. The known UIImage/PVR CLAMP_TO_EDGE helpers are separate. The line draw path uses Texture::filter(GL_LINEAR) which writes MIN/MAG only.
+- Exact UIKit glyph baseline/ascent/descent and pathological dimensions remain Open. Preserve ARMv6 VFP blocks as raw byte intervals where undecoded.
+
+**Next bounded task:** audit every remaining `glTexParameteri` site and Texture::filter/draw caller to ensure no later path mutates S/T for an IntroductionText line texture after creation. Then address only those baseline/logical dimension questions that have a direct native consumer. Continue automatically after each verified checkpoint.
