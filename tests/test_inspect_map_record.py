@@ -196,6 +196,23 @@ class InspectMapRecordTests(unittest.TestCase):
         self.assertEqual(result.post_grid_payload_offset, 0x920)
         self.assertEqual(result.post_grid_first_word_be, 0x000C)
 
+    def test_mode_zero_cursor_consumes_four_prefix_bytes_then_256_signed_be16_values(self):
+        data_end = 0x59B + 4
+        payload = bytearray(data_end + 1 + 6 + 512)
+        payload[0] = ord("1")
+        payload[0x597:0x59B] = bytes([1, 1, 0, 0])
+        payload[data_end] = 4
+        payload[data_end + 1:data_end + 5] = bytes([0, 1, 0, 1])
+        result = inspect_map_record(make_pack([bytes(payload)]))
+        self.assertEqual(result.post_grid_control_offset, data_end)
+        self.assertEqual(result.post_grid_control_byte, 4)
+        self.assertEqual(result.post_grid_mode_selector, 0)
+        self.assertEqual(result.mode0_cursor_status, "complete")
+        self.assertEqual(result.mode0_prefix_byte_count, 4)
+        self.assertEqual(result.mode0_fixed_read_count, 256)
+        self.assertEqual(result.mode0_final_cursor, data_end + 1 + 6 + 512)
+        self.assertIsNone(result.mode0_first_oob_offset)
+
     def test_failed_tag_is_reported_without_rejecting_binary(self):
         payload = bytearray(80)
         payload[0] = 0x32
