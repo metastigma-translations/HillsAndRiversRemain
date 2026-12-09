@@ -19,7 +19,7 @@ This note records the target-ranking routine used by ComputerSendArmy and Comput
 
 The method returns the selected BASE_DATA index, not the candidate-list position. It returns -1 if no candidate score exceeds the initial best score.
 
-The general-data row is selected by `STATE_DATA[state] +0x14` (the general/character ID). Rows have a 0x14-byte stride. The raw integer `g` used by this ranking is row offset +0x0C. Its user-facing semantic name has not been established.
+The general-data row is selected by `STATE_DATA[state] +0x14` (the general/character ID). Rows have a 0x14-byte stride. The raw integer `g` used by this ranking is row offset +0x0C. The complete 12-row static table and all current +0x0C/+0x10 AI consumers are inventoried in [GENERAL_DATA_TABLE_NOTES.md](GENERAL_DATA_TABLE_NOTES.md); the user-facing semantic name of `g` has not been established.
 
 ## 2. Native base-count helper
 
