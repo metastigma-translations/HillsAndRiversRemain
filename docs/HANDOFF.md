@@ -26,6 +26,12 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
+## Next bounded task — Animation vector and callback producers
+
+A real +0xA8 producer is confirmed and documented in `docs/YAS_FORMAT_NOTES.md`: ItemEffect::setShieldPositions (V7 0x9AE24 / V6 0x9C850) copies ItemEffect +0x60 and calls `Animation::setPositions` for animation key 11; setHoldPositions (V7 0x9AEE8 / V6 0x9C918) copies ItemEffect +0x54 and calls it for key 10. Their update consumers are V7 0x9AE68/0x9AF2C and V6 0x9C894/0x9C984. Thus the nonempty vector branch is active in native Shield/Hold effect paths. The actual Vector2 contents/coordinate-space remain open.
+
+Next trace the producers of ItemEffect +0x60/+0x54 and all other `Animation::setPositions` call sites. Then resolve the callback object and true/false CGRect predicate installed by `AttackAnimation::play`, `CannonAnimation::playShotAnimation/playTargetAnimation/playHitAnimation`, `BombAnimation::playHitAnimation`, and `SplashAnimationList::add`. Also audit `Animation +0xA0/+0xAC`, `Texture +0x3C`, texture-record +8/+10/+24/+26 consumers outside Animation::draw, and `+31` colour against caller GL state. Save each proven producer/callback relation as its own checkpoint before expanding scope.
+
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
