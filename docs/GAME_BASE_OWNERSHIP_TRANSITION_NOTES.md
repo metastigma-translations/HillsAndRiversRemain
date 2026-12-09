@@ -17,7 +17,7 @@ The two-argument adapter computes signed `y = index / 10` and `x = index - y*10`
 
 An unused base record whose type at +0x00 is -1 returns immediately without running the transfer path.
 
-The owner counter array and all `STATE_DATA` lookups have four entries. The normal gameplay callsites pass a real faction/state index 0..3 (capture attacker, active player, AI state, or script byte +3). Do not infer from the entry assertion alone that -1 or 4 are valid indices for the four-element STATE_DATA array; their safety is not established by this routine.
+The owner counter array and all `STATE_DATA` lookups have four entries. Normal non-script call paths provide a real 0..3 state index: capture passes the stored attacker from `BASE_DATA +0x1C`, head-base selection passes `Game +0xA7E8`, and the AI path passes its selected state. Script opcode 11 forwards signed command byte +3 unchanged. The routine's entry assertion allows -1..4, but the subsequent count update indexes the four-element `STATE_DATA` array directly with that value and contains no local neutral/sentinel handling. Therefore -1 and 4 must not be treated as safe owner selectors based on the assertion; the actual opcode-11 values in supplied scenario data still require a complete data audit.
 
 ## 2. Difference-only event and popup
 
