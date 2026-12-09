@@ -462,6 +462,8 @@ The pending event index at Script +0x118 is part of the actual Script suspend ve
 
 ### Process 18 does run EventCtrl while the embedded Result display is active
 
+The Result exit timing and next-map Script replacement are traced in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. Result::show sets +0xC89/+0xC8A to zero; embedded toNextStage sets +0xC8B=1; updateFadeOut increments +0xC90 until >36, sets +0xC89=1, and Game::updateResult observes it through the exact alias Game +0x3165 = Result +0xC89. For a non-final Story stage, updateResult increments Game +0xA7E0, then GameStart(false) calls LoadMapData(true) synchronously. LoadMapEvent/ScriptStackClear therefore replaces the previous Script list during that call; type0 events reserve immediately, type1 repopulates +0x118. The current update's EventCtrl already ran before updateResult, so new records first dispatch on the following eligible GameScene update. Final stage9 goes to process21 without map reload/ScriptStackClear.
+
 The process-18 draw switch does **not** follow the common Script overlay path. ARMv7 GameSceneDraw calls Result::draw at 0x3E528 and branches to epilogue 0x3E640, bypassing Script::DrawEventCtrl at 0x3E59C and Game::drawDialog at 0x3E5B4. ARMv6 GameSceneDraw (entry 0x3F708, reached from Game::draw at 0x3F9B0) calls Result::draw at 0x3F83C and branches to epilogue 0x3F954, bypassing Script::DrawEventCtrl at 0x3F8B0 and Game::drawDialog at 0x3F8C8. Thus Script can execute during process18, but the normal Script event overlay is not drawn on this branch. See docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
 
 Game::toResultScene does not replace Manager's current scene. It sets Game process 18 and calls Result::show on the Result subobject at Game +0x24DC:
