@@ -1517,6 +1517,81 @@ The exact call order is `addEventText(byte[+3], byte[+1], signed(byte[+6]), byte
 The binary confirms that field 1 is a message lookup key and field 2 participates in name lookup. It does not yet establish stable semantic names for fields 0 and 3, or all special cases in the name-selection path. These should remain positional fields in a portable implementation until further callers or script examples prove their roles.
 
 
+
+## Command argument layout — opcode 1 (generalMessageScript)
+
+Script::generalMessageScript(std::string const&) is present in both executable slices:
+- ARMv7: 0x6F654
+- ARMv6: 0x70E80
+
+The handler obtains the selected state from command byte +4, then reads that state's STATE_DATA +0x14 value as generalId. It does not derive this value from the command itself.
+
+The four arguments passed to Scene::Game::addEventText(int,int,int,int) are:
+
+| addEventText argument | Native value |
+|---:|---|
+| 1 | unsigned command byte +3 |
+| 2 | unsigned command byte +1 + generalId |
+| 3 | generalId + 1 |
+| 4 | unsigned command byte [+6 + generalId] + generalOffset[generalId] |
+
+generalOffset is a read-only 32-bit lookup addressed through the static table base at VA 0xFE614 in both slices. Its first eight words are 0, 5, 10, 15, 24, 29, 34, 20. The handler indexes this table directly with generalId; the table contents are recorded as numeric offsets only. This does not establish a display name, message category, or allowed generalId domain. Preserve the command's dynamic [+6 + generalId] access and do not replace it with a fixed field offset.
+
+The addEventText call sites are ARMv7 0x6F6B8 and ARMv6 0x70EE4. The downstream EventText path is the same one already established for opcode 0:
+- EventData field 1 (the second addEventText argument) is passed to Event::Map::getMessageId(mapX,mapY,field1);
+- field 2 (the third argument) participates in Event::Map::getNameId(mapX,mapY,field2);
+- fields 0 and 3 remain positional values whose full game-facing semantics are not assigned here.
+
+After queuing the dialogue event, the handler sets Script +0x110 to 0, increments Script +0x10C exactly once, and returns 1. The nonzero return makes ScriptFunc return immediately without applying its common cursor increment. Thus this handler advances the nested-command index by one and yields after submitting the EventText data; it is not the synchronous-return path used by opcode 0.
+
+### Real command-string census
+
+The 66 sections that terminate the native cursor walk contain 605 opcode-1 command strings:
+- freemap.dat: 597;
+- tgs2009_map.dat: 8;
+- map.dat and trial_map.dat: none.
+
+Every observed string is 14 bytes including the opcode marker. In the 605 records:
+- byte +1 is always 12;
+- byte +3 is 31 in 177 records and 169 in 428;
+- byte +4 selects STATE_DATA indices 0, 1, 2, and 3 (221, 137, 125, and 122 records respectively);
+- byte +5 is not read by this handler;
+- byte +2 is not read by this handler;
+- the values at +6..+13 are data for the dynamic [+6 + generalId] read, but the handler does not read them as a fixed eight-byte array.
+
+The corpus census does not establish a universal range for generalId: that value comes from initialized runtime STATE_DATA, and the handler performs no local bounds check on the calculated string index or the static-table index. A portable implementation must validate the state index, generalId, and dynamic string index before indexing, while retaining the native raw values and making this safety boundary explicit. Do not silently clamp or infer a fallback ID.
+
+## Command argument layout — opcode 2 (sentenceScript)
+
+Script::sentenceScript(std::string const&) is:
+- ARMv7: 0x6F5FC;
+- ARMv6: 0x70E20.
+
+The handler does not read the supplied std::string pointer or any command operands. Its behavior is controlled by Game state:
+
+1. It increments Script +0x10C by one immediately on entry.
+2. It reads Game +0xA7E4. If this selector is not 0, it skips the Story-ending check.
+3. For selector 0, it reads Game +0xA7E0; the ending check continues only when the stage index equals 9.
+4. It calls Scene::Game::isOwnOnlyAlive() const (ARMv7 0xF6C4; ARMv6 0x10090).
+5. If that method returns true, it calls Scene::Game::toEndingProcess() (the call sites are ARMv7 0x6F648 and ARMv6 0x70E6C).
+6. It returns 0 in all paths.
+
+isOwnOnlyAlive() reads the four boolean ruin-state flags at Game +0xA810. It returns true only when exactly one of the four states has a zero ruin flag (is not marked ruined) and that remaining state index equals Game +0xA7E8. This is a state-derived terminal condition; it does not inspect the command payload.
+
+**Cursor behavior is important:** because sentenceScript increments Script +0x10C itself and returns 0, the common ScriptFunc postamble increments the same cursor once more. One opcode-2 command therefore advances the nested-command index by two positions. This double advance is present in both slices: ARMv7 postamble 0x73B94–0x73BC0, ARMv6 postamble 0x753D8–0x75404. The handler is synchronous (return 0), so the dispatcher may continue in that same EventCtrl call at the resulting cursor.
+
+### Real command-string census
+
+There are 40 opcode-2 strings in the 66 terminating sections:
+- map.dat: 11;
+- trial_map.dat: 10;
+- tgs2009_map.dat: 12;
+- freemap.dat: 7.
+
+All 40 sampled strings are 20 bytes including the marker. Their bytes vary between records, but the native handler does not inspect them. Preserve the complete raw strings; this analysis does not assign meanings to the unused payload bytes or claim that 20 bytes is a required length for unsupplied data.
+
+The handler's Story selector/stage/sole-survivor gate is distinct from the raw contents of the command record. In non-Story selectors and in Story stages other than index 9, the handler still performs the same internal cursor increment, returns 0, and therefore receives the common second increment.
+
 ## Command argument layout — opcode 3 (expressionScript)
 
 Opcode 3 dispatches to `Script::expressionScript(std::string const&)` at ARMv7 0x703A0. The handler first computes a signed integer value, then applies a numeric action selected from the command bytes.
