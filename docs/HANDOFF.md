@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `d7a1fb937dbae35a79dcabbc10805d4600257d7c` (`docs/YAS_FORMAT_NOTES.md`, all three CannonAnimation producer families); latest research summary: `73ed2849fe3b0f26581640790b83ca5adf914949` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `8a6355b3df38d7e6a74ec085b14013ca4f211e6f` (`docs/YAS_FORMAT_NOTES.md`, playLava input/coordinate comparisons); latest research summary: `173f1bc20081de331f1965f703476d6fa0196220` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,24 +26,26 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — trace CannonAnimation producer coordinates and dispatch consumers
+## Active bounded task — exact Vector2 construction in CannonAnimation producers
 
-The Game-owned vector producer audit has identified three distinct CannonAnimation instances and their confirmed producers. Full paired ARM details are in `docs/YAS_FORMAT_NOTES.md`.
+Three producer families are confirmed and saved in docs/YAS_FORMAT_NOTES.md:
+1. First Game CannonAnimation, Game +0x48D4: Game::turnEndBombard mode0; paired BASE_DATA +0x84 vectors to +0x25C/+0x268.
+2. Second Game CannonAnimation, Game +0x4B68: Script::playLava mode1; two one-element calculated vectors at +0x25C/+0x268; shot then hit.
+3. Script CannonAnimation, Script +0x888: Script::playCannonEffect mode2; one matched/fallback point vector at +0x268 only.
 
-**Confirmed producer/owner map:**
-1. First Game CannonAnimation at Game +0x48D4: `Game::turnEndBombard` V7 0x1D0A8 / V6 0x1DD3C selects mode0; writes paired BASE_DATA +0x84 vectors to object +0x25C/+0x268 and calls play. Game flag +0xA804. Vector assignment PCs V7 0x1D23C/0x1D250; V6 0x1DED0/0x1DEE4.
-2. Second Game CannonAnimation at Game +0x4B68: `Script::playLava` V7 0x728BC / V6 0x740E8 selects mode1, writes two one-element calculated vectors to +0x25C/+0x268, calls play and sets Game +0xA805. Assignment PCs V7 0x72ABC/0x72AF4; V6 0x742E8/0x74320. Shot consumes +0x25C and chains to hit using +0x268. This pair is calculated from args and must not be relabeled as the turnEndBombard source/target pair.
-3. Script CannonAnimation at Script +0x888 (absolute Game +0x88C): `Script::playCannonEffect` V7 0x72460 / V6 0x73C88 selects mode2 and writes only +0x268 with a one-element vector from a BASE_DATA point matched against command coordinates (args -1). Assignment V7 0x725AC; V6 0x73DD8. Draw wrapper `Script::drawCannonEffect` V7 0x70EE4 / V6 0x72710 is gated by Script +0xB14.
-4. CannonAnimation::play dispatcher V7 0xD7AF4 / V6 0xD9840 reads +0x278: 0=target; 1=shot; 2=hit. Other values return without selection.
+Technical checkpoints:
+- producer/owner map note: d7a1fb937dbae35a79dcabbc10805d4600257d7c.
+- playLava input compare note: 8a6355b3df38d7e6a74ec085b14013ca4f211e6f.
+- research status summary: 173f1bc20081de331f1965f703476d6fa0196220.
+These were committed sequentially and verified on main.
 
-Research checkpoint commits:
-- YAS technical note: `d7a1fb937dbae35a79dcabbc10805d4600257d7c`.
-- RESEARCH_STATUS: `73ed2849fe3b0f26581640790b83ca5adf914949`.
-The previous technical and status commits are verified on main.
+**Confirmed playLava input path:** both integer args are saved separately. The routine scans 100 BASE_DATA records in stride 0xB4, comparing arg1-1 to BASE_DATA +0x7C and arg2-1 to +0x80. On a match it loads +0x84/+0x88. After the scan, arg1 is compared with 1; arg2 with 1,3,4,5,7 and those branches select additional literal components for the local Vector2 construction. Therefore args serve in both the matrix-coordinate search and the numeric point-construction branch. Their higher-level names remain Open.
 
-**Next bounded task:** trace the local Vector2 construction in `Script::playLava` for each explicit second-argument branch (1, 3, 4, 5, 7) and the coordinate fallback branches in `Script::playCannonEffect`. Preserve the exact float arithmetic, BASE_DATA matrix match condition, BASE_DATA +0x84/+0x88 source, constants and architecture-specific instructions; do not guess labels like source, destination, center, or screen-space. Do this first for ARMv7, cross-check ARMv6; checkpoint the first proven branch immediately. Then map every caller of Script::playLava and playCannonEffect, including actual event/command selector fields, and trace the update/draw gates for the second Game-owned instance and Script-owned instance. Do not equate Game +0xA805 with Game +0xA804. After the first fact commit, continue the next branch/caller automatically.
+**Next bounded task:** decode the ARMv7 VFP arithmetic and literal float pool at playLava 0x729BC–0x72A58, then decode the corresponding ARMv6 raw .long VFP words at 0x741E8–0x74288. Reconstruct the exact two local Vector2 formulas for every branch pair, including default/no-match behavior. Record the arithmetic as equations over raw input and matched BASE_DATA floats; do not call the values screen/world/source/target coordinates without a caller/transform proof. First independently confirmed formula → update YAS note, this handoff and RESEARCH_STATUS → commit → verify → continue.
 
-Do not reopen the ARMv6 AttackAnimationList callback anomaly without a new concrete xref. Keep Event::Map/AttackAnimation/Scene::Config uses of the same raw offsets separate from CannonAnimation.
+Then resolve Script::playCannonEffect's matched and unmatched coordinate paths (V7 0x72460, V6 0x73C88); it searches matrix fields +0x7C/+0x80 and reads +0x84/+0x88, but also has fallback literals. Decode those exactly before deciding whether it has a fixed anchor or a fallback position. Then follow all callers/selectors of these Script functions and verify update/draw gates for each owner instance.
+
+Keep ARMv6 AttackAnimationList callback anomaly Open; do not attribute same numeric offsets in Event::Map/AttackAnimation/Scene::Config to CannonAnimation.
 
 ## Source evidence available locally
 
