@@ -243,3 +243,8 @@ Latest documentation commit: `b5c16b1b7988066e855677a6945463356741ad01`. CI run 
 ### Native loader disposition confirmed in both ARM slices
 
 The two 450-byte spans are skipped and not retained by the supplied native map-loading path in either architecture. ARMv7: only direct caller `Scene::Game::LoadMapData` calls `MapData::LoadMapData` at `0x37BDC`; it constructs/destroys temporary MapData at `0x37B28`/`0x37E88`; `Script::LoadMapEvent` receives the post-span cursor at `0x6D0F0`. ARMv6: corresponding loader call `0x38D04`, temporary construction `0x38C50`, destruction `0x39088`, and `LoadMapEvent` call `0x6E8B4`. No 900-byte copy or retained pointer is visible in the caller's transfer of parsed state into Game. Treat the block as ignored/reserved by this native loader, but keep its domain purpose unknown. Full details in `docs/MAP_RECORD_NOTES.md`.
+
+
+### stage.dat trailing 240 bytes — loader disposition
+
+The complete `StoryStageData::load()` path in both ARM slices reads only the first 180 bytes (ten 18-byte records), destroys its local resource string, and returns. There is no second parser phase or copy of offsets `0xB4..0x1A3` into the singleton. Its only direct call is from manager startup (ARMv7 `0xDFE8C`, ARMv6 `0xE1C7C`). The 240-byte tail is therefore ignored by this supplied native loader; its format purpose remains unknown and the inspector must preserve it. Details: `docs/STAGE_DATA_NOTES.md`.
