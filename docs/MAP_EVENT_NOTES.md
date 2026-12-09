@@ -119,7 +119,7 @@ EventDataInit selects the corresponding string from the vector at Script +0xB2C 
 | 2 | Returns without additional mutation in this helper |
 | 3 | Copies record byte +18 to byte +20, then clears byte +18 |
 | 4 | Returns without additional mutation in this helper |
-| 5 | Copies record byte +18 to byte +21, clears byte +18, reads a signed BE16 from record offset 0 and writes it back at offset +22, then clears byte +24 |
+| 5 | Copies record byte +18 to byte +21, clears byte +18, reads a signed BE16 at record offsets +19..+20 and writes it back at +22..+23, then clears byte +24 |
 | other / negative | Returns without additional mutation in this helper |
 
 The dispatch values are kept numeric. The available code does not establish human-readable names for these event categories.
@@ -596,7 +596,7 @@ The event descriptor is mutated in place by this consumer. The observed gate and
 6. If descriptor byte +21 is zero, set descriptor +24 to 1 and return true. This is the non-interval/one-shot path.
 7. If descriptor byte +21 is nonzero, read signed BE16 interval at +19. With count-up bit set, add the interval to the target; the native terminal-boundary check compares the result with 0xA44B and sets +24 when the boundary is exceeded. With count-up bit clear, subtract the interval and set +24 if the result becomes negative. The updated value is written back as signed BE16 at descriptor +22 and the function returns true.
 
-The bit-1 direction branch, target comparison, descriptor +21/+24 controls, and interval mutation are present in both ARM slices. This documents the numeric predicate and repeat/terminal update; it does not assign localized event labels, prove that the configured timer advances automatically, or convert the ×30 scale into wall-clock seconds.
+The bit-1 direction branch, target comparison, descriptor +21/+24 controls, and interval mutation are present in both ARM slices. The timer is not an autonomous wall-clock; its stored value is advanced by Game::TurnEndFunc as documented in the following subsection. No exact wall-clock duration is claimed.
 
 ### Real command-string census
 
@@ -607,6 +607,63 @@ The 66 terminating sections contain three opcode-6 strings:
 - freemap.dat: none.
 
 All three resulting command strings are exactly `06 00 00 00 02`. They select operation 0, set timer-on bit 0, clear count-up bit 1, and store 2 × 30 = 60 at Script +0x10. The corpus does not demonstrate selector 1, selector 2, unsupported selectors, or count-up=true. The sampled payload is real production data, but its eventual UI display and live event timing have not been captured.
+
+
+
+
+### Native timer event lifecycle — exact field alias and bundled trigger chain
+
+The Script object is an embedded subobject of Scene::Game beginning at Game +0x04. This is directly visible in the Scene::Game::EventCheck(int,int,int,int) wrapper: it adds 4 to the Game pointer and forwards the four arguments unchanged to Script::EventCheck (ARMv7 wrapper 0x14758; ARMv6 wrapper 0x15200). Therefore:
+
+- Script +0x0C is the timer flag byte at Game +0x10;
+- **Script +0x10 is the same 32-bit field as Game +0x14**, not a separate timer counter.
+
+The TurnEndFunc() timer block proves how this field advances:
+- ARMv7 Scene::Game::TurnEndFunc() entry 0x25658; timer block 0x258EC–0x25980.
+- ARMv6 entry 0x264AC; timer block 0x2672C–0x267D4.
+- The function first calls Script::isTimerOn(). If bit 0 is clear, it skips the timer mutation and type-5 EventCheck.
+- If timer-on is set, it calls isTimerCountUp(). With bit 1 set, it increments Game +0x14 by one and clamps against Script::getTimerMax(). With bit 1 clear, it subtracts one and clamps at zero.
+- After storing the updated Game +0x14 value, it calls EventCheck(5,0,0,0): ARMv7 call 0x25980; ARMv6 call 0x267D4. The call is made once on each eligible TurnEndFunc invocation while timer-on is set, after the increment/decrement. The check is not made on the timer-off path.
+
+TurnEndFunc() itself is called from updateGamePlay() only when GameScene reaches process 9 and its existing script/dialog gates permit that process. The dispatcher calls EventCtrl before checking isRun(). When a type-5 event is reserved during TurnEndFunc, that already-entered updateGamePlay pass completes; the active script then blocks later process-9 passes until it finishes. This is why the timer is measured in eligible TurnEndFunc passes, not every theoretical renderer callback.
+
+**The supplied section-11 data provides a matching timer setup and timer event:**
+
+| Pack | Event index (zero-based) | Section-relative descriptor offset | Descriptor / command facts |
+|---|---:|---:|---|
+| map.dat | 4 | 0x146C | Type 4; byte +6 = 0; byte +18 = 0; signed byte +19 = 5; one nested command 06 00 00 00 02 |
+| trial_map.dat | 4 | 0x146C | Same descriptor and command |
+| tgs2009_map.dat | 4 | 0x1475 | Same descriptor and command |
+| map.dat | 6 | 0x14E6 | Type 5; byte +6 = 0; byte +18 = 0; +19..+20 = 0; nested count 4 |
+| trial_map.dat | 6 | 0x14E6 | Same descriptor and four commands |
+| tgs2009_map.dat | 6 | 0x14F2 | Same descriptor and four commands |
+
+Both type-5 records pass through EventDataInit before checking. The type-5 initialization shown above sets:
+- descriptor +21 from the original +18 byte (zero in these records);
+- descriptor +18 to zero;
+- signed BE16 descriptor +22..+23 from the signed BE16 at +19..+20 (zero in these records);
+- descriptor +24 to zero.
+
+This is why the CheckTimerEvent target is zero in this sample. The earlier stale description saying EventDataInit copied a BE16 from descriptor offset 0 was incorrect; both ARM slices read at +19 and write at +22 (ARMv7 0x73FDC–0x73FF4; ARMv6 0x75818–0x75838).
+
+The type-4 setup record is matched by the actual UseItem caller:
+- Game::UseItem(itemID,stateIndex) first computes the category itemID % 10.
+- Before its category switch, it calls EventCheck(4,0,itemID,0). ARMv7 call setup 0x21C44–0x21C54; ARMv6 0x22A38–0x22A48. The third argument is the raw itemID; the stateIndex is not passed to this EventCheck.
+- Extra Event selector 0 compares the signed descriptor byte +19 with that third argument. Thus the section-11 type-4 descriptor with +19 = 5 matches raw itemID == 5. itemID % 10 == 5 is the Shield category; upgraded item IDs with the same category but a different raw ID do not match this exact descriptor.
+- The matching event contains only opcode 6 timerScript: 06 00 00 00 02. It turns timer-on on, selects count-down (bit 1 clear), and sets Game +0x14 / Script +0x10 to 60. The UseItem call is the proven native trigger signature for this event; actual selector-2 fixed-section runtime selection is not established by this static archive analysis.
+
+The matching type-5 record is a one-shot threshold check because initialized descriptor +21 is zero. Its four nested commands are:
+
+| Command index | Raw command | Native operation |
+|---:|---|---|
+| 0 | 1C 0A | Opcode 28 wait: 10 × 2 = 20 Script/EventCtrl wait-update passes |
+| 1 | 00 16 A0 00 14 01 01 | Opcode 0 queues addEventText(0,22,1,20) |
+| 2 | 1C 0A | Another 20 Script/EventCtrl wait-update passes |
+| 3 | 28 00 | Opcode 40 gameEndScript, selector/value 0 |
+
+For this count-down/target-zero fixture, after each timer-on TurnEndFunc pass the checker compares target 0 against (Game +0x14 + 29) / 30. While the counter is positive, the quotient is at least 1 and the event does not match. On the pass which decrements the counter from 1 to 0, the quotient becomes 0, so the one-shot type-5 descriptor matches; CheckTimerEvent sets +24 to 1 and returns true. EventCheck then reserves the event if no winner exists. The script body is advanced by EventCtrl on a later GameScene update, not inline in the TurnEndFunc call that found it.
+
+Consequently, the data contains a consistent numeric chain: raw item ID 5 can trigger the one-command timer setup event; its timer counts down by one per eligible process-9 TurnEndFunc pass; at zero the one-shot type-5 event reserves a four-command follow-up. This proves update-pass scheduling and descriptor behavior, not a live presentation capture. The ×30 configuration scale plus the app's configured 1/30-second EAGL interval makes 60 a nominal two-second timer under uninterrupted process-9 callbacks, but script gates, scene processes and delayed callbacks can extend wall-clock time. Do not model this as a guaranteed real-time two-second deadline.
 
 
 ## Command argument layout — opcode 7 (itemScript)
@@ -1827,7 +1884,7 @@ The turn-end reservation path was followed through the ARMv7 Script dispatcher a
 
 The call ordering in GameScene() is consequential: EventCtrl() runs before isRun(). A turn-end event detected from inside process-9 updateGamePlay() therefore cannot have its command body processed by the EventCtrl() call that already occurred earlier in that same scene update. If the event was reserved while idle, isRun() sees the newly active event later in the same GameScene() invocation; process 9 has already entered updateGamePlay() and completes that current invocation, but the next ordinary GameScene update processes the event through EventCtrl before the process switch. If another script was already active, the new event waits in the 16-slot queue and is activated by ScriptFuncEnd when the current script completes.
 
-For processes other than 20, GameScene() returns after EventCtrl whenever isRun() is true. Thus an active or newly activated event prevents subsequent process-9 updates, including further TurnEndFunc() countdown decrements, until the script controller becomes idle. Process 20 is the explicit exception and continues dispatching while a script is running. This is a static control-flow conclusion; the supplied completed event-table examples have zero event records, so no concrete bundled turn-end event or its duration has been observed.
+For processes other than 20, GameScene() returns after EventCtrl whenever isRun() is true. Thus an active or newly activated event prevents subsequent process-9 updates, including further TurnEndFunc() timer decrements, until the script controller becomes idle. Process 20 is the explicit exception and continues dispatching while a script is running. The supplied corpus does contain concrete nonzero event lists, including type-4 and type-5 timer records in fixed map.dat section 11; this static data/dispatch match is not a live runtime capture.
 
 ARMv7 addresses: EventCtrl 0x73BF8, ScriptFunc 0x73840, ScriptFuncEnd 0x70D00, isRun 0x6D734, ReserveScript 0x709CC, GameScene guard/calls 0x38808–0x38830. ARMv6 contains the corresponding control flow and was checked for the same behavior.
 
