@@ -231,3 +231,10 @@ Latest map-data checkpoint:
 - This is a bounded negative result, not a whole-binary proof of non-use. Next, inspect raw-buffer consumers outside the named MapData methods and compare with separately loaded map/render tables.
 
 Most recent checkpoint commit: `b836f9b15f70f62610ea5ea309db2a02098987af` (map note); status follow-up: `a7f84cd7441fe185a323b5f7aabc13985585af43`.
+
+
+### Follow-up on the trailing map block
+
+The exact 900-byte sequence was searched across every regular file in the supplied app bundle. It occurs in the four map packs only (at file-relative offsets 1491 in `trial_map.dat`, 1495 in `tgs2009_map.dat`, and 1603 in `freemap.dat`, plus the already known `map.dat` occurrence); no other bundle file contains an exact copy. This does not exclude transformed or runtime-generated equivalents. Details and hash are in `docs/MAP_RECORD_NOTES.md`.
+
+Latest documentation commit: `b5c16b1b7988066e855677a6945463356741ad01`. CI run #904 passed on the preceding handoff commit; run #905 for this latest commit was queued at the last check and must be verified before reporting the checkpoint as CI-green.
