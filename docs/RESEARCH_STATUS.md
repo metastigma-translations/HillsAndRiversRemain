@@ -565,3 +565,17 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 09095c00e1f988cabbe2f90ef85e656
 - suspendLoad reads the corresponding saved word from its scalar-vector cursor at V7 0x38B80–0x38B88 / V6 0x39D48–0x39D50, normalizes nonzero to1, and restores A804 at V7 0x38B94 / V6 0x39D64.
 
 The next audit is A805 persistence and process-specific GameSceneInit ordering after restore; do not assume A805 shares A804's vector element.
+
+
+## A804 suspend restore versus GameSceneInit process branches — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 56de9a691ec920d3134647b17152e1d4218de851.
+
+**Confirmed, ARMv7/ARMv6:** the saved Game +0xA804 byte is restored before the saved process switch. Within suspendLoad there are exactly three calls to GameSceneInit in each slice; all three occur after A804 is restored and reset both A804 and A805 to zero:
+- Saved process0: GameStart(false) then GameSceneInit (V7 0x393D8/0x393E0; V6 0x3A5A8/0x3A5B0), then process0/IntroductionText.
+- Saved process2,3,4: GameStart(false) then GameSceneInit (V7 0x39418/0x39420; V6 0x3A5E8/0x3A5F0), then process2.
+- Saved process1 only when nonzero-selector stage-mask gate fails after RunStartScript: GameStart(false) then GameSceneInit (V7 0x394F8/0x39500; V6 0x3A6C8/0x3A6D0), then process2.
+
+Branches without a later GameSceneInit preserve the restored A804: process1 selector0/pass-mask success; process5/6; generic process7–9/12–17; process18 Result special. Other result/end-game branches do not call GameSceneInit inside suspendLoad. This is post-restore behavior: the three GameSceneInit branches deliberately clear A804/A805 after the snapshot byte was restored.
+
+**Next:** finish A805 suspend serialization/omission with all scalar push and bulk-copy source-range evidence; don't infer omission from missing direct push alone.
