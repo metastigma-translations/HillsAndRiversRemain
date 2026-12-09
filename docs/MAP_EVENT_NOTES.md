@@ -22,7 +22,7 @@
 > | tgs2009_map.dat | 13 | 2 | 3 | 3 | 5 |
 > | freemap.dat | 40 | 38 | 1 | 1 | 0 |
 >
-> All 44 mode-0 sections (38 Free Map plus sections 3 and 4 in each scenario pack) complete all 256 reads in bounds. Their event payloads also parse completely and consume each containing section exactly. Across those 44 sections there are 372 event descriptors and 8,753 nested strings. Event descriptor type-byte values: 0 = 15, 1 = 28, 2 = 42, 3 = 40, 4 = 247.
+> All 66 terminating sections complete all 256 reads in bounds and their event payloads parse completely to section end. This includes all 44 mode-0 sections, all 11 mode-1 sections, all 8 mode-2 sections, and the three mode-3 sections with control byte 3. Across those 66 sections there are 548 event descriptors and 12,955 nested strings. Event descriptor type-byte values: 0 = 32, 1 = 50, 2 = 85, 3 = 40, 4 = 338, 5 = 3.
 >
 > All mode-1 and mode-2 sections, plus the three mode-3 sections whose control byte is exactly 3, complete their prefix and cursor traversal. Twelve mode-3 sections have control byte 7 or 11; the native branch counter stalls at 3 and cannot satisfy those bounds if the section is selected. Fresh-story startup selects map.dat section 1, control 0x05 (mode 1), and is now decoded: it reaches event count 6 and its event records parse to section end.
 >
@@ -76,16 +76,20 @@ The corrected mode census across the supplied archive is:
 
 All 66 terminating sections complete their native prefix logic, all 256 chained signed-BE16 reads, and Script::LoadMapEvent's event parsing. The nested parser consumes every byte through the end of each section; no trailing bytes remain in these 66 records.
 
-Event-count distribution across the 44 mode-0 sections:
+Event-count distribution across the 66 terminating sections:
 
 | Event count | Number of sections |
 |---:|---:|
-| 5 | 4 |
-| 6 | 18 |
-| 7 | 4 |
-| 8 | 11 |
+| 2 | 3 |
+| 5 | 5 |
+| 6 | 25 |
+| 7 | 5 |
+| 8 | 14 |
 | 9 | 1 |
+| 11 | 3 |
 | 12 | 1 |
+| 14 | 1 |
+| 15 | 3 |
 | 16 | 1 |
 | 17 | 1 |
 | 19 | 1 |
@@ -301,7 +305,7 @@ Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + t
 
 ### Read-only parser
 
-`tools/inspect_map_events.py` combines the mode-0 prefix/cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the 44 verified mode-0 sections, it parses 372 event descriptors and 8,753 nested strings and consumes every section exactly. Its JSON metadata reports the signed control byte, selector, prefix-byte count/grouping, table start, and event offset.
+`tools/inspect_map_events.py` combines the native prefix/cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the 66 terminating sections, it parses 548 event descriptors and 12,955 nested strings and consumes every section exactly. Its JSON metadata reports the signed control byte, selector, prefix-byte count/grouping, table start, and event offset.
 
 Run:
 
@@ -309,7 +313,7 @@ Run:
     python tools/inspect_map_events.py tgs2009_map.dat --section 11 --json
     python -m unittest discover -s tests -v
 
-Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite currently contains 50 tests (39 format/event inspector tests, seven Shake waveform reference-model tests, and four stage.dat tests).
+Eight event-parser tests cover multiple events, nested strings, zero-length payloads, malformed/truncated counts and lengths, mode-prefix metadata, and opaque tail preservation. The full GitHub Actions suite also includes native C++ progression/resource and battle reference tests.
 
 ## Nested marker byte — Script::ScriptFunc command dispatch
 
