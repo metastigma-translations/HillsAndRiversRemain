@@ -638,3 +638,28 @@ Name slot0 is empty; slot1 is `stage09_01.png`; all 1,015 texture records refere
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 43]` (49 references).
 
 **Runtime distinction:** the table maps Story stage index8 to map.dat section9 and this YAS resource. Section9 remains in the native mode3/control7-or11 non-advancing prefix loop. This is static resource metadata only. If process3 were reached, immediate play(1) update would consume frame0 before draw; first draw would use frame1 and at most118 frames would be visible.
+
+
+### Tenth clip checkpoint — map.dat section 10 / Story stage index 9 / stage10.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage10.yas`; source archive ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 66,132 bytes (`0x10254`) |
+| File SHA-256 | `382d73839d9cc67f742575f6795c919f030877fd1841c4bbb524a9716bbf34b0` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 37,952 bytes / 1,186 records |
+| Frame data | 28,084 bytes |
+| Fully parsed end | `0x10254`, exactly file end |
+
+Name slot0 is empty; slot1 is `stage10_01.png`; all 1,186 texture records reference slot1. Each of the 119 frames has duration1 and exactly57 texture references (6,783 total). The union is exactly texture indices0..1185; every record is referenced.
+
+- frame0: `[0, 1 × 56]` (57 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 51]` (57 references).
+
+**Runtime distinction:** Story stage index9 / map.dat section10 is the final Story stage. Its Result completion path selects process21/Congraturation rather than incrementing to another Story section. If its process3 animation path is reached, the native immediate update consumes frame0 before draw; first draw uses frame1 and at most118 frames are visible. This is static resource/call-flow evidence, not a live playthrough.
