@@ -674,3 +674,18 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit ec8da1840c92ef890122d361410ffd3
 - Both list producers preserve BASE_DATA index order; no sort, deduplication or coordinate transformation occurs before passing the vector to ItemEffect.
 
 **Next:** trace category5 / Shield path from getShieldPositions through ItemEffect::setPositions and the later `playShield` activation. Establish its point membership/order, whether it calls the same child Animation +0xA8 path, and the exact caller/trigger. Then trace the remaining CGPoint setters for updateItemCursor, Script effectScript and TutorialStatus.
+
+## Game::UseItem Shield category5 — two-stage YAS Animation +0xA8 pipeline — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 0872247f685020a6a360eb65d60328ff33f75de0.
+
+**Confirmed in ARMv7 and ARMv6:**
+- `Game::UseItem` category5 uses the selected BASE_DATA index from Game +0xA888 and updates that row's +0x30 counter as `min(old + 900 + 300*trunc_toward_zero(itemID/10), 1800)`. V7 branch 0x2221C; counter load/math/store 0x22264–0x222B8. V6 branch 0x23010; load/math/store 0x23054–0x230AC.
+- It calls `getShieldPositions` and generic `ItemEffect::setPositions`, then common `ItemEffect::play(itemID)` (V7 0x222D8/0x222EC/0x2259C; V6 0x230CC/0x230E0/0x23390). The generic child Animation map key is itemID%10=5.
+- `getShieldPositions` V7 0x1CCBC / V6 0x1D950 scans the 100 BASE_DATA records `[Game+0x5700, Game+0x9D50)` with 0xB4 stride. Its only predicate is signed BASE_DATA +0x30 >0; a pass adds the raw +0x84/+0x88 Vector2. No type, occupancy, owner, faction or union filter is used; ascending record order is preserved and the vector may grow beyond its initial reserve(10).
+- When the initial map-key-14 effect completes, updateItemEffect V7 0x30FB4 / V6 0x32030 sees ItemEffect +0x8C==5, recomputes getShieldPositions, and calls `setShieldPositions` followed by `playShield` (V7 0x31170/0x31184/0x311CC; V6 0x321EC/0x32200/0x32248).
+- `setShieldPositions` copies points into ItemEffect +0x60 and child Animation map key11's +0xA8 (V7 0x9AE24/0x9AE5C; V6 0x9C850/0x9C888). `playShield` only starts the overlay when +0x60 is nonempty; it calls shared `ItemEffect::play(11,2)` (V7 0x9B5C8 / V6 0x9CFF8). This second-stage shield overlay is distinct from initial generic map key5.
+- `updateGamePlay` calls `ItemEffect::updateShield` (V7 0x30D80 / V6 0x31DB0); `TurnEndFunc` refreshes the +0x60 position set via getShieldPositions/setShieldPositions (V7 0x25880/0x25894; V6 0x266D4/0x266E8) without calling playShield.
+- A suspendLoad restore branch reconstructs the overlay from restored BASE_DATA counters: getShieldPositions V7 0x39A24 / V6 0x3AC2C; if nonempty, setShieldPositions/playShield V7 0x39A58/0x39A60; V6 0x3AC60/0x3AC68. This is branch-conditional, not every saved-process path.
+
+**Open:** exhaustive writers/decrementers of BASE_DATA +0x30 and any time-unit interpretation. This producer note does not call the counter seconds or assign display names to animation keys 5/11.
