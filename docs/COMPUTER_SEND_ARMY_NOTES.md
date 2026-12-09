@@ -51,12 +51,12 @@ For each neighbor direction:
 5. The routine calls `GetBasePath(source,importantBase,state)`. A result of -1 rejects this source/neighbor candidate.
 6. It passes the **GetBasePath return value** (the route direction toward importantBase) to `IsTroops(source,state,pathDirection,1)`. The outer neighbor direction is only used for the IsPassable/neighbor-owner gate; it is not the direction stored for the final army.
 
-The best-source scratch value starts at 100. A candidate replaces the current selection only when the saved value is strictly greater than the integer currently stored at `Game +0xA890`. On replacement the routine saves:
+The best-source scratch value starts at 100. For each passing source/direction pair, `GetBasePath` has just written its path-search metric (`localDistance[destination] + 1`) to `Game +0xA890`. ComputerSendArmy then compares that freshly written value with its stack-local best metric. A candidate replaces the current selection only when the saved best is **strictly greater** than the new path metric. On replacement the routine saves:
 - the source BASE_DATA index;
 - the `GetBasePath` route direction;
-- the current `Game +0xA890` value.
+- the current `Game +0xA890` path metric.
 
-This comparator must be described literally. `Game +0xA890` is also written/read by Game scene/fade paths: `GameSceneInit` initializes it to zero (ARMv7 store at `0x3810C`, ARMv6 at `0x39278`), fade-out increments it toward 38, and rendering uses it in fade presentation. Its use as the ComputerSendArmy comparison value is confirmed, but it is not established as a dedicated AI aggression/priority parameter. In the normal initialized value of zero, the strict comparison preserves the first qualifying candidate in scan order; nonzero values can change whether a candidate replaces the current choice. Do not rename this field as an AI score.
+This is minimum-path selection, not an AI aggression/priority weight. Since the local best starts at 100 and the comparison is strict, only a new path metric below 100 can replace it; equal metrics retain the earlier candidate in the ascending source scan. The ARMv7 comparator is at `0x236B0–0x236C8`; ARMv6 uses the same sequence at `0x244CC–0x244E4`. `GetBasePath`'s write is at ARMv7 `0x12114–0x12124` and the matching ARMv6 path uses the literal-pool offset `0xA890`. The same Game word is reused by `GameSceneInit`, StageAnimation and fade transition/draw paths, so it has context-dependent roles. The route-search and scene-transition uses are documented in [GAME_A890_SHARED_FIELD_NOTES.md](GAME_A890_SHARED_FIELD_NOTES.md). Do not model it as a persistent AI configuration field.
 
 If no source/direction pair passes these gates, the stored source remains -1 and the routine returns without a random draw.
 
@@ -122,7 +122,7 @@ ARMv6 and ARMv7 agree on:
 
 ## 8. Remaining questions
 
-1. The full purpose of the `Game +0xA890` field reuse in the AI comparator is unknown. Its scene/fade usage and its ComputerSendArmy comparator are both confirmed; do not infer an intended strategic meaning.
+1. The operational use of `Game +0xA890` is resolved: GetBasePath writes its local path metric +1, and ComputerSendArmy chooses the smallest passing metric with strict tie retention. The same word is reused for scene-transition/fade progress. Only the original source-level design rationale for sharing the member across these contexts remains unknown; see [GAME_A890_SHARED_FIELD_NOTES.md](GAME_A890_SHARED_FIELD_NOTES.md).
 2. The full `GetImportantBase` candidate ranking, integer score formulas, both base-type pair tables, strict -1000 initial threshold and stable tie order are now documented in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The user-facing meaning of the raw general-data +0x0C value remains unknown.
 3. `Game +0xA7F0` is the Free Map level/difficulty index 0–4, not an AI-only field. This method uses the selected difficulty as a strict in-flight army-count limit and in the random-bound multiplier; see [GAME_A7F0_AUDIT.md](GAME_A7F0_AUDIT.md) for its StageConfig/FreeModeData source and other consumers.
 4. Full candidate scoring for `ComputerRetreat` and `ComputerAvoidBomb`, plus the accumulated integer passed from `ComputerInroad` to `ComputerUseItem`, remain separate tasks.
