@@ -1276,3 +1276,18 @@ A byte-for-byte search for the complete 900-byte block (SHA-256 `bb866d655d79d50
 | `freemap.dat` | 1603 |
 
 No exact 900-byte match was found in any other supplied bundle file. This supports that the identical block is shared specifically among these four map-pack records in the provided archive; it does not rule out transformed copies, generated runtime data, or code-level use without a byte-identical duplicate.
+
+
+### Loader ownership and disposition of the 900-byte spans
+
+A caller/callee audit narrows the negative result further:
+
+- The only ARMv7 direct caller of `MapData::LoadMapData(bool)` is `Scene::Game::LoadMapData(bool)` at `0x37BDC`. That function constructs a temporary `MapData` object on its stack at `sp+0x50` (constructor call at `0x37B28`), initializes it, calls the loader, copies selected parsed members into the live `Game` object, then destroys the temporary object at `0x37E88` on success.
+- The packed section is held as a local `std::string` at `sp+448` inside `MapData::LoadMapData`. The two 450-byte spans are skipped by advancing the string index from `0x59B` by `4 * (u8[0x597] * u8[0x598])`; no element load or store is performed for either span.
+- The next read is the signed control byte at the post-span cursor. The later call to `Script::LoadMapEvent(std::string const&, int)` at `0x6D0F0` receives the same local string and that post-span cursor (`sp+0x30`). It therefore starts after the two spans; it is not passed a pointer to either span.
+- The local string is destroyed before `MapData::LoadMapData` returns. The temporary `MapData` is subsequently destroyed by its caller. The caller copies known parsed members (including STATE_DATA / BASE_DATA and selected scalar/vector data), but there is no 900-byte copy or retained pointer to the skipped range in this path.
+- Cross-reference search in the ARMv7 disassembly finds no other direct call to `MapData::LoadMapData`; the corresponding Game loader is the only call site.
+
+**Conclusion, scoped to the supplied ARMv7 native loader:** the 900-byte spans are not consumed by this map-loading path and are not retained in the live Game state through the observed MapData object. They are skipped/reserved payload from the perspective of this implementation. This does not prove that no unrelated code can independently reopen a map pack and inspect the same offsets, nor does it establish what earlier/other game versions intended them to mean. The data format documentation should continue to preserve them as opaque bytes, while noting that the supplied native loader ignores them.
+
+ARMv7 anchors: Game caller `0x37A7C–0x37EE8`; temporary MapData construction `0x37B28`; loader call `0x37BDC`; destruction `0x37E88`; span cursor advance `0x6D024–0x6D058`; post-span control read `0x6D068–0x6D074`; `Script::LoadMapEvent` call `0x6D0F0`.
