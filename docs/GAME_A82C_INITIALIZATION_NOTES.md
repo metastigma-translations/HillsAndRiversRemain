@@ -144,14 +144,17 @@ The second null check in `TeamConfig::gameStart()` also resolves to a static lin
 | literal-pool word address | `0xB4948` | `0xB63F0` |
 | literal-pool word | `0x0004D6EC` | `0x0004DC44` |
 | second LDR instruction | `0xB3F34` | `0xB59DC` |
-| effective PC-relative load address | `0xFF028` | `0x101628` |
-| containing Mach-O section | `__DATA,__nl_symbol_ptr` | `__DATA,__mod_init_func` |
-| resolved target word | `0x00103EFC` | `0x000E09B0` |
-| associated local symbol | `__ZTVN5Scene10ItemSelectE` | `__GLOBAL__I__ZN8SaveData4ModeC2Ev` |
+| effective PC-relative load address | `0x00101628` | `0x00103628` |
+| containing Mach-O section | `__DATA,__data` | `__DATA,__data` |
+| resolved target word | `0x00060BAC` | `0x000476BC` |
+| resolved function symbol | `__ZNK5boost15optional_detail13optional_baseIiE14is_initializedEv` | `__ZNSt16invalid_argumentD1Ev` |
+| demangled target | `boost::optional_detail::optional_base<int>::is_initialized() const` | `std::invalid_argument::~invalid_argument()` |
 
-For ARMv7, the indirect-symbol table marks the pointer slot at `0xFF028` as `LOCAL`; it contains the ItemSelect vtable address `0x00103EFC`. For ARMv6, the effective address `0x101628` is a `__mod_init_func` entry containing the SaveData::Mode static initializer address `0x000E09B0`.
+The previous section-identity interpretation was incorrect. Recomputing the ARM PC-relative indexed loads gives data addresses `0x00101628` and `0x00103628`, not addresses in `__nl_symbol_ptr` or `__mod_init_func`. The words at those `__DATA,__data` addresses are code addresses resolved by the local symbol table:
+- ARMv7 `0x00101628 → 0x00060BAC`, the same Boost optional `is_initialized() const` function used by the StageConfig check.
+- ARMv6 `0x00103628 → 0x000476BC`, `std::invalid_argument::~invalid_argument()`.
 
-Both target words are nonzero in the supplied executable images. The branch compares these static addresses with zero; it does not dereference a runtime configuration pointer. Therefore the second check is statically true in each supplied slice and is not an independent game-state condition. The optional-present byte is the effective gate. The fact that the two slices use different symbols for this redundant non-null check remains a code/linkage discrepancy; no common source-level field name or design purpose is inferred.
+The targets differ across architectures, and the ARMv6 target does not have a demonstrated semantic connection to item availability. Both are nonzero function addresses in their respective executable images. The branch compares the loaded address with zero; it does not call the function or dereference a runtime configuration object. Thus it is not an independent game-state condition and does not change the result when the optional is engaged. The original C++ expression or build/link cause cannot be recovered from this final linked binary alone; do not infer that the ARMv6 destructor was deliberately used as an item gate.
 
 
 
