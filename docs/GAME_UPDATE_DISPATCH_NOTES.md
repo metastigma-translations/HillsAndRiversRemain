@@ -129,3 +129,13 @@ The active-script test is exact: Script::isRun() returns true iff Script +0x108 
 A turn-end EventCheck is called from inside process-9 updateGamePlay(), after the current update's EventCtrl/isRun guard has already passed. If it reserves an event while Script is idle, the active-event field becomes nonnegative during that process-9 call; that current updateGamePlay() invocation is not unwound. On the next GameScene update, EventCtrl advances the event and the subsequent isRun check blocks process 9 while the event remains active. If another event is already active, the new event is queued and becomes active when ScriptFuncEnd completes the current event. The pause therefore delays later process-9 passes and the +0xA744 TurnEndFunc countdown; it does not retroactively cancel the pass that detected the event.
 
 See MAP_EVENT_NOTES.md, “EventCtrl scheduling and the active-script gate”, for the traced queue promotion and controller order. This is confirmed static control flow in both ARM slices, not a runtime observation of a bundled turn-end event.
+
+## 8. Script command stepping and pause duration
+
+ScriptFunc does not impose a one-command-per-frame rule. For ordinary states it dispatches the current opcode; a handler returning zero is treated as synchronously complete, so ScriptFunc increments Script +0x10C and may execute the next command during the same EventCtrl call. A nonzero handler result returns early and leaves the active event running for later updates.
+
+The explicit wait command is a verified example. Its handler advances the command cursor, sets state Script +0x110 = 28, stores 2 * argument_byte_1 at Script +0x114, and returns nonzero. While state 28 is active, Script::wait() decrements +0x114 on each later ScriptFunc call; at post-decrement <= 0 it sets the state to -1. The next scene update can then resume the next command. These are update-call counts, not seconds.
+
+ScriptFunc also has explicit early-return gates for states 0, 18, 24, 36 and a wait-helper path for 28/29. State 18 is gated by byte +0xB48. Their broader meanings are not assigned here. The command dispatch jump table spans opcode bytes 0–42; named command handlers and still-unassigned entries are documented in MAP_EVENT_NOTES.md. When the per-event command limit loaded through +0xB20 is reached, ScriptFunc calls ScriptFuncEnd, which clears the active state and promotes the first queued event if present.
+
+Therefore an active event can pause process 9 for a variable number of GameScene updates: several synchronous commands may run in one EventCtrl call, while waits and asynchronous command handlers keep isRun() true across subsequent calls. No concrete event duration is claimed without a real nonzero event record.
