@@ -192,3 +192,16 @@ Story stage index3 / map.dat section4 selects `stage04.yas`. Archive member: `Hi
 Header: 119 frames; name table64 bytes / 2 slots; texture table25,280 bytes / 790 records; frame data19,516 bytes. Name slot0 empty, slot1 `stage04_01.png`; all texture records reference slot1. Each frame has duration1 and exactly39 refs (4,641 total); every record0..789 is used. Frame0 `[0,1×38]`; frame1 `[2,3,4,5,6,0,1×33]`. First draw sees frame1, giving at most118 frames on the static process-3 path.
 
 **Active:** compare stage04's complete ordered frame-reference stream and texture-record geometry with stage01 (same size/frame/ref counts). Do not infer identity from counts alone; if equivalence is confirmed, save that relation and then continue to stage05.
+
+
+## Stage01 / stage04 YAS frame-topology comparison — 2026-12-09
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 55fd2e7111b3f61f54361c9375e84f9b9b8a97df.
+
+Full record comparison confirms that stage01.yas and stage04.yas have identical 119-frame ordered reference streams: every corresponding frame has the same duration1 and exactly the same ordered 39 texture indices. All 790 record indices are referenced by both clips. This is stronger than matching counts; it is exact frame-reference topology equality.
+
+The 790 32-byte texture records are not all identical: 330 differ and 460 are byte-identical. All record name-slot words +0..+3 match (slot1); bytes +24..+31 match in every record, including both unknown halfwords, three opaque bytes and modulation byte. Differences are confined to geometry fields within +4..+23: draw X/Y differ in 330 records; draw width240, draw height210; source X300, source Y210, source width240, source height210. +8/+10 are unchanged. Slot1 points to different external files: stage01_01.png vs stage04_01.png.
+
+Confirmed: identical animation reference topology with stage-specific record geometry and resource name. Not inferred: same pixels, same appearance/theme, or file identity.
+
+Active: stage05.yas / Story index4 / map.dat section5. Continue the per-file census and checkpoint each clip before proceeding.
