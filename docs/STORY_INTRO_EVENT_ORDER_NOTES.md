@@ -1,0 +1,189 @@
+# Story introduction and map-event scheduling after Result
+
+This note follows the supplied non-final Story transition from the Result screen into the next map, through IntroductionText, map/fade setup, stage YAS animation, deferred type-1 release and process 1. The control-flow order was cross-checked in the retained ARMv7 and ARMv6 executable slices; command counts/bytes were checked against the actual DAT members in the supplied archive.
+
+## 1. Result exit reloads the next map synchronously
+
+For Story selector 0 at a non-final stage:
+
+1. Result::update completes its fade-out and causes Game::updateResult to observe the embedded Result completion byte through Game +0x3165 (alias Result +0xC89).
+2. Game::updateResult increments Game +0xA7E0, then calls GameStart(false). ARMv7 updateResult increment/call: 0x38744–0x38758; ARMv6: 0x398F0–0x39908.
+3. GameStart(false) calls LoadMapData(true) synchronously. The bool passed to LoadMapData is literal 1 in both slices (ARMv7 GameStart 0x37F10, call at 0x37F30; ARMv6 GameStart 0x39064, call at 0x39080).
+4. MapData loads the selected section and Script::LoadMapEvent decodes its event list. LoadMapEvent calls ScriptStackClear, ScriptInit, then EventDataInit for every descriptor.
+5. During this initialization pass, successful type-0 descriptors call ReserveScript immediately; successful type-1 descriptors store their index in the single Script +0x118 pending slot. All supplied type-0 and type-1 descriptors have appearance byte +6 equal to zero.
+6. Game::GameSceneInit is then called. It prepares the selected scene state and sets process 2. updateResult subsequently loads the map texture, sets process 0, and calls IntroductionText::show(Game +0xA7E0).
+
+The new map's reservations are therefore made before process 0 is entered. EventDataInit does not execute nested commands inline. Also, updateResult itself is reached from a process-18 handler after that GameScene invocation's EventCtrl call has already happened, so the first new-map command dispatch is on the next eligible GameScene update.
+
+The final Story stage is separate: when Game +0xA7E0 equals 9, updateResult takes process 21/Congraturation instead of incrementing the stage or calling GameStart/LoadMapData. The supplied mode-3/control-7-or-11 loader blocker in map.dat sections 6–9 remains a separate unresolved compatibility problem; the path described here is static control flow, not a live playthrough through those sections.
+
+## 2. What the immediate type-0 scripts actually contain
+
+The four supplied map packs contain 32 type-0 descriptors in the 66 sections whose native prefix/event cursors terminate. All 32 have descriptor byte +6 = 0, so their appearance check is immediate. The actual opcode census is:
+
+| Opcode | Count | Native handler / known role |
+|---:|---:|---|
+| 2 | 25 | sentenceScript; checks the Story final-stage/sole-unruined-state Ending condition, independent of command payload |
+| 4 | 4 | flagScript; direct EventFlag mutation |
+| 9 | 22 | setBaseTypeScript; changes a BASE_DATA type |
+| 28 | 25 | waitScript |
+| 31 | 24 | bgmPlayScript |
+| 33 | 3 | stopBgmScript |
+| 35 | 25 | skipGotoScript; configures a skip destination |
+| 37 | 25 | ifScript; conditional branch wrapper |
+| 41 | 18 | shared command advance |
+| 42 | 26 | ScriptFuncEnd |
+| **Total** | **197** | **nested command records** |
+
+No type-0 command in this corpus uses opcode 0 (messageScript) or opcode 1 (generalMessageScript). Therefore these immediate type-0 scripts do not themselves enqueue ordinary EventText messages through those two command handlers. They do perform conditional branches, flag/base-type changes, BGM changes, wait operations and script-end handling. They must not be described as replacing the Introduction narration with an EventText conversation.
+
+The type-0 descriptor/command census by pack is:
+
+| DAT member | Sections | Type-0 descriptors | Nested commands | SHA-256 |
+|---|---|---:|---:|---|
+| map.dat | 1–13 (four mode-3 sections stall before event parsing) | 8 | 55 | b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177 |
+| trial_map.dat | 1–12 (four mode-3 sections stall) | 7 | 46 | 4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c |
+| tgs2009_map.dat | 1–13 (four mode-3 sections stall) | 6 | 37 | aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca |
+| freemap.dat | 1–40 (all terminate) | 11 | 59 | 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089 |
+| **Total** | **78 indexed sections; 66 terminate** | **32** | **197** | |
+
+Per-pack type-0 section membership:
+- map.dat: 1, 2, 3, 4, 5, 10, 12, 13;
+- trial_map.dat: 1, 2, 3, 4, 5, 10, 12;
+- tgs2009_map.dat: 2, 3, 4, 5, 10, 12;
+- freemap.dat: 10, 19, 26, 30, 31, 32, 33, 34, 35, 37, 40.
+
+All five first Story sections in map.dat (sections 1–5, zero-based stage indexes 0–4) have one immediate type-0 record, and each includes exactly one waitScript command `1C 0F`. The stage-9 Story section (map.dat section 10) also has one immediate type-0 record and one `1C 0F`. Representative first-section script:
+
+`25 01 00 02 00 01 02 | 23 01 00 08 | 29 | 29 | 29 | 1C 0F | 2A`
+
+The commands remain numeric in the parser. Their known handler meanings are documented in MAP_EVENT_NOTES.md. In particular:
+- opcode 37's signed BE16 branch target is encoded as target-1 because ScriptFunc applies the common +1 cursor increment after a synchronous return;
+- opcode 35 only stores a skip target; the separate Script::skip() action consumes it;
+- opcode 28 stores twice its argument in Script +0x114 and yields;
+- opcode 42 ends the current event and clears/promotes the active Script context.
+
+For the first Story section, opcode 37 may branch over the skip-configuration command depending on the group-0 flag check; both paths still reach the BGM/sentence/advance sequence and the wait command. The first Story type-0 event therefore has no opcode-0/1 message, but it does hold the script controller across its native wait interval.
+
+## 3. Why IntroductionText waits for the type-0 event
+
+The normal GameScene update order is:
+
+1. updateFlagAnimation and updateDialog (the outer dialog guard can return early);
+2. except process 8, Script::EventCtrl();
+3. Script::isRun();
+4. only if the script is idle (or process 20), dispatch the selected Game process handler.
+
+Script::isRun() is exactly the test Script +0x108 != -1. EventCtrl therefore continues advancing the type-0 script while process 0 is selected, but the following isRun guard prevents updateIntroduction() from running while that script remains active.
+
+The Story type-0 scripts in map.dat sections 1–5 each reach waitScript with value 15:
+- the handler stores 15 × 2 = 30 at Script +0x114, sets Script +0x110 = 28, advances the command cursor and returns nonzero;
+- subsequent ScriptFunc calls decrement +0x114 once per EventCtrl wait-update pass;
+- when the post-decrement value reaches zero, Script::wait() clears the state to -1;
+- the next ScriptFunc dispatch processes opcode 42, whose ScriptFuncEnd clears active event +0x108;
+- on that GameScene update, the subsequent isRun check can now pass and process 0 may call updateIntroduction().
+
+Thus the first five Story type-0 scripts hold IntroductionText behind one 30-pass wait plus the later ScriptFuncEnd pass. Count these as Script/EventCtrl update calls, not seconds or guaranteed rendered frames. A type-0 script that completes synchronously without yielding would not impose the same multi-update delay; the first five supplied Story records do contain the explicit wait.
+
+## 4. IntroductionText process 0: update and draw are distinct from EventText
+
+Game::updateIntroduction() calls IntroductionText::update(), then checks IntroductionText::isEnd(). If false it returns. If true, it calls Game::createTexture(), sets process 2 and resets Game +0xA890 to zero.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::updateIntroduction entry | 0x175E8 | 0x181B4 |
+| IntroductionText::update call | 0x175FC | 0x181C8 |
+| IntroductionText::isEnd call | 0x17604 | 0x181D0 |
+| set process 2 | 0x1761C | 0x181E8 |
+
+The draw path is not a single combined Introduction/EventText function:
+- GameSceneDraw's process-0 branch calls IntroductionText::draw() (ARMv7 0x3E478; ARMv6 corresponding process-0 branch 0x3F78C).
+- It then enters the common tail, which calls Script::DrawEventCtrl() (ARMv7 0x3E59C; ARMv6 0x3F8B0).
+- If Game +0xA87C is nonzero, the common tail calls Game::drawDialog(). Dialog mode 7 calls EventText::draw(); other modes have their own dialogs.
+
+Consequently, process 0 draws the Introduction narration and may also draw a separately active common dialog according to Game +0xA87C. Do not claim that Game::drawDialog is categorically absent during process 0. The type-0 opcode census above only shows that those type-0 commands do not themselves create opcode-0/1 EventText records.
+
+Introduction.strings is a separate binary property-list resource from StoryTxt00.strings and StoryTxt01.strings. The supplied Introduction.strings has 17 numeric keys: 0–9, 29–34 and 36. IntroductionText::show(int) stores its argument and passes that same integer to loadText(int); this is confirmed by ARMv7 0x7D864–0x7D8C8. The dictionary's numeric keys should not be given an inferred story-stage mapping beyond the key values present in the resource. The StoryTxt dictionaries are separate event/dialogue resources, not interchangeable with Introduction.strings.
+
+## 5. Process 0 → 2 → 4 → 3: map/fade and stage YAS setup
+
+Once IntroductionText::isEnd() returns true, the next state transition is:
+
+### Process 2 — updateFadeIn
+
+Game +0xA890 is incremented once per eligible process-2 update. The routine returns while the incremented value is <=37; when it becomes 38 it resets the field and enters the mode-specific branch. For Story selector 0, it falls through to set process 4 and initializes MapView with the current stage index and native final-view position.
+
+- ARMv7 updateFadeIn: entry 0x17314; process-4 setProcess call 0x1743C; MapView::init call 0x174E0.
+- ARMv6 updateFadeIn: entry 0x17ED0; process-4 setProcess call 0x17FF8; MapView::init call 0x1809C.
+
+The 38 is an exact count of eligible process-2 update calls for this fade transition, not seconds.
+
+### Process 4 — updateMapView
+
+For Story selector 0, with Game byte +0x43A1 nonzero, updateMapView:
+- sets process 3;
+- opens the stage animation selected by Game +0xA7E0;
+- loads its texture into the Game YAS animation object.
+
+Addresses: ARMv7 updateMapView entry 0x17188 and process-3 set 0x17218; ARMv6 entry 0x17D38 and process-3 set 0x17DCC. The corresponding animation open/load sites are ARMv7 0x17240/0x17250 and ARMv6 0x17DF0/0x17E00.
+
+The nonzero +0x43A1 gate and the selector-0 branch are both native conditions; this is not a universal process-4 rule for every mode selector.
+
+### Process 3 — updateStageAnimation
+
+The stage YAS animation is stored at the Game animation member used by updateStageAnimation. While playback is not complete:
+- Game +0xA890 counts the preparation/update phases up to 4;
+- when the value reaches 4, it is set to 5, the animation is made visible and play(1) is called;
+- the method continues calling Animation::update() while the animation remains active.
+
+When the animation reports isPlayEnd():
+- Game +0xA890 is decremented toward zero;
+- at zero the animation is closed and its texture disposed;
+- process 1 is selected;
+- unless selector is 5, RunStartScript is called to transfer the pending type-1 event.
+
+The exact Story selector-0 type-1 release is:
+- ARMv7 updateStageAnimation entry 0x170C0; process1 at 0x1715C; RunStartScript at 0x17178.
+- ARMv6 entry 0x17C68; process1 at 0x17D08; RunStartScript at 0x17D20.
+
+This RunStartScript call happens inside the process-3 handler, after the current GameScene invocation's EventCtrl and isRun checks. It only reserves the pending event; it does not dispatch its commands inline. The first command dispatch is on the next eligible GameScene update.
+
+## 6. Process 1: the type-1 event drains before EventText::update
+
+The new map's type-1 event was stored in Script +0x118 during LoadMapEvent. Story selector 0 reaches RunStartScript from the stage-animation-completion branch above. It does not get a second release from toStartAnimation, because that routine calls RunStartScript only when Game +0xA7E4 equals 1.
+
+Once RunStartScript moves the pending event into ReserveScript:
+- Script::EventCtrl runs on the next eligible GameScene update;
+- if the Script event remains active, isRun is true and GameScene returns before calling process-1 updatePreEvent;
+- only after the Script event/queue drains can process 1 run updatePreEvent.
+
+updatePreEvent calls EventText::update() and waits for Game byte +0xBE0 to indicate completion. For Story selector 0 it then calls toStartAnimation. That method opens/plays the start YAS animation and sets process 8; it does not call RunStartScript again for selector 0. The later process-8 updateStartAnimation waits for the YAS animation to finish, then sets process 9 and starts BGM selector 3.
+
+Addresses:
+- ARMv7 updatePreEvent entry 0x1754C; EventText::update 0x17560; branch to toStartAnimation 0x175E0.
+- ARMv6 entry 0x18114; EventText::update 0x18128; branch 0x181A8.
+- ARMv7 toStartAnimation entry 0x151A4; RunStartScript gate/call 0x151B0–0x151C4; set process 8 at 0x15210.
+- ARMv6 entry 0x15C7C; RunStartScript gate/call 0x15C88–0x15C9C; set process 8 at 0x15CE8.
+- ARMv7 updateStartAnimation entry 0x17038; on YAS completion it sets process 9 at 0x1706C.
+- ARMv6 updateStartAnimation entry 0x17BD8; on YAS completion it sets process 9 at 0x17C0C.
+
+The type-1 Story payloads in map.dat sections 1–5 are materially different from the immediate type-0 setup script: each has dialogue/message commands (opcode 0 and/or 1), wait commands and effect/branch commands. Their exact raw command strings remain in the DAT; their message IDs and localized text resolution remain the responsibility of EventText/Event::Map consumers documented in MAP_EVENT_NOTES.md. Do not substitute StoryTxt00/StoryTxt01 text for Introduction.strings or label raw message IDs without their map-specific lookup.
+
+## 7. What this establishes and what remains separate
+
+Confirmed statically in both executable slices:
+- Result reload synchronously initializes the next map's Script event list before process 0.
+- The immediate type-0 Story script reaches its own native wait/end path and blocks IntroductionText::update while Script::isRun is true.
+- The type-0 corpus has no messageScript/generalMessageScript commands.
+- Process 0 draws IntroductionText; the common tail separately draws Script overlays and a dialog selected by Game +0xA87C.
+- After IntroductionText ends, Story selector 0 goes process 2 → process 4 → process 3.
+- updateStageAnimation completion sets process 1 and calls RunStartScript to release the pending type-1 event.
+- process 1's EventText::update waits behind the active Script controller; after the event queue drains, selector 0 proceeds to toStartAnimation/process 8 and then process 9.
+
+Not established:
+- A live Result-to-next-stage UI capture.
+- A guaranteed elapsed wall-clock duration for the 30 wait passes or the 38 process-2 update passes.
+- Player-facing labels for type-0/type-1 numeric event fields that remain undocumented.
+- Behavior past map.dat sections 6–9 with the supplied executable/data because the native mode-3/control-7-or-11 prefix loop remains non-advancing.
+
+Do not “fix” the mode-3 loader in this Story-sequence note, and do not collapse type-0 immediate reservation and type-1 deferred reservation into one load-time execution rule.
