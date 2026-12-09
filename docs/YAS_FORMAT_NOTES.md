@@ -538,3 +538,28 @@ Name slot0 is empty; slot1 is `stage05_01.png`; all 565 texture records referenc
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 23]` (29 references).
 
 **Stage-4 render consequence:** the native immediate update consumes frame0; first draw sees frame1, with at most118 frames visible on the static process-3 path. This is not a live playback capture.
+
+
+### Sixth clip checkpoint — map.dat section 6 / Story stage index 5 / stage06.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage06.yas`; source archive ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 52,068 bytes (`0xCB64`) |
+| File SHA-256 | `49375a01ef94349a168316f24137f93602f351b495e398e827aca10f59ec5e28` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 29,600 bytes / 925 records |
+| Frame data | 22,372 bytes |
+| Fully parsed end | `0xCB64`, exactly file end |
+
+Name slot0 is empty; slot1 is `stage06_01.png`; all 925 texture records reference slot1. Each of the 119 frames has duration1 and exactly45 texture references (5,355 total). The union is exactly texture indices0..924; every record is referenced.
+
+- frame0: `[0, 1 × 44]` (45 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 39]` (45 references).
+
+**Runtime distinction:** this YAS resource is selected by static Story stage index5 / map.dat section6 according to the ten-entry lookup table. However, map.dat section6 is one of the sequential Story sections whose native mode3/control7-or11 prefix loop does not advance. Successful parsing of stage06.yas does not prove that the Story path reaches process4/process3 or displays it. If that path were reached, the process-3 first draw would use frame1 and expose at most118 frames; this remains a conditional static render consequence, not runtime reachability proof.
