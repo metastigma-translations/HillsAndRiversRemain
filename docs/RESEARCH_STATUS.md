@@ -254,3 +254,16 @@ Header: 119 frames; name table64 bytes / 2 slots; texture table25,280 bytes / 79
 **Runtime remains blocked:** map.dat section8 is within the native mode3/control7-or11 non-advancing sequential Story prefix loop. This is static YAS file metadata only; process4/process3 execution or a visible animation is not established. If reached, first draw would see frame1 and expose at most118 frames.
 
 **Active:** stage09.yas / Story index8 / map.dat section9. Continue the static file census separately from runtime reachability.
+
+
+## Story stage09 YAS clip census — static file, runtime blocked — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `ecb9120014c8e1086f47796dc9a6efe346064e11`.
+
+Story stage index8 / map.dat section9 statically selects `stage09.yas`. Archive member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage09.yas`; size56,852 bytes; SHA-256 `3af20649b851cffbdeec88f8517440e541ae273af9d567a1b1018c7844cc89f3`. Parser cursor ends exactly at `0xDE14`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table32,480 bytes / 1,015 records; frame data24,276 bytes. Name slot0 empty, slot1 `stage09_01.png`; all texture records reference slot1. Each frame has duration1 and exactly49 refs (5,831 total); every record0..1014 is used. Frame0 `[0,1×48]`; frame1 `[2,3,4,5,6,0,1×43]`.
+
+**Runtime remains blocked:** map.dat section9 is within the native mode3/control7-or11 non-advancing sequential Story prefix loop. This is static resource metadata only; process4/process3 execution or a visible animation is not established. If reached, first draw would see frame1 and expose at most118 frames.
+
+**Active:** stage10.yas / Story index9 / map.dat section10. This is the final Story stage; its result transition goes to process21/Congraturation rather than incrementing to another Story section.
