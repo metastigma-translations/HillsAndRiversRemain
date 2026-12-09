@@ -180,6 +180,41 @@ Script::GetTargetEvent(int,int,int) is at ARMv7 address 0x73D18. It scans the lo
 
 This establishes that byte +18 is an input to event target matching for at least one path. EventDataInit types 3 and 5 move that byte into other slots and clear it, so any future event parser must preserve the original bytes before applying those mutations.
 
+## EventCheck — event search, type dispatch, and deferred reservation
+
+`Scene::Game::EventCheck(int,int,int,int)` is an adapter to the embedded Script object. It adds 4 to the Game pointer and forwards all four arguments unchanged:
+
+| Slice | Game wrapper | Script dispatcher |
+|---|---:|---:|
+| ARMv7 | `0x14758` | `0x73DAC` |
+| ARMv6 | `0x15200` | `0x755F0` |
+
+`Script::EventCheck` first calls `GetTargetEvent(startIndex, type, recordByte18)`. It begins at the supplied start index, considers only records that pass `IsEventAppear`, compares the signed descriptor byte +1 with the requested type, then compares signed descriptor byte +18 with the requested value. If a candidate does not satisfy its type-specific check, the search resumes at the next event record.
+
+The event type selects a distinct check routine:
+
+| Event type | Check routine |
+|---:|---|
+| 2 | `CheckBaseEvent` |
+| 3 | `CheckAreaEvent` |
+| 4 | `CheckExtraEvent` |
+| 5 | `CheckTimerEvent` |
+
+For type 4, `CheckExtraEvent` switches on its selector argument. Selector 1 reads signed descriptor byte +19 and compares it with the third EventCheck argument. The same branch is present at ARMv7 `0x6F978` and ARMv6 `0x711A8`.
+
+If the type-specific check succeeds, `Script::EventCheck` next tests `Scene::Game::hasWinner()`. When no winner exists, it calls `ReserveScript(eventIndex)`; otherwise it returns without reserving the event. `ReserveScript` scans the 16 integer slots at Script +0xC8 and stores the event index in the first slot whose value is -1. If no free slot exists, it follows a separate fallback path (including Tutorial-specific handling); it does not overwrite one of the occupied slots in the ordinary queue path.
+
+### Confirmed turnEnd trigger
+
+Both ARM slices show that `Scene::Game::turnEnd()` calls the Game wrapper with **`EventCheck(4,1,0,0)`**:
+
+- ARMv7 call site: `0x1D550`; ARMv6 call site: `0x1E1F0`.
+- The wrapper forwards the arguments unchanged to Script::EventCheck.
+- Thus the search requires an appearing event with descriptor byte +1 = 4 and signed byte +18 = 1. The Extra Event selector is 1, and its signed byte +19 must equal the third argument, 0.
+- On success, and only while no winner exists, the selected script is reserved for later EventCtrl processing.
+
+This corrects the former argument order `EventCheck(0,4,1,0)`. Do not describe the turnEnd call as event type 0. The archive's supplied common event-table examples that complete the parsed cursor walk have event count 0, so no concrete bundled event is known to satisfy this trigger.
+
 
 ## ConditionCheck — numeric condition-type dispatch
 
