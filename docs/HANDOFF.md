@@ -34,7 +34,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 **Completed scalar CGPoint producer — Game::updateItemCursor:** Game +0x444C is a standalone yas::Animation constructed in Game::GameC2 (V7 0x32744 / V6 0x33814). updateItemCursor reads Game +0xA624 as a signed BASE_DATA index, takes raw point (+0x84,+0x88), calls Animation::setPosition (V7 0x1FA68 / V6 0x20790), then Animation::update. updateGamePlay calls it at V7 0x30D5C / V6 0x31D8C; DrawGamePlay draws the same object at V7 0x3DE78 / V6 0x3F164 after drawSelectableBase/drawFlag and before drawShield, inside the map matrix. Full details are in docs/YAS_FORMAT_NOTES.md.
 
-**Next bounded step — Script::effectScript CGPoint producer:** trace the state-index/mode2/selector11 path that calls setPosition on Script +0x7C0 (V7 0x73164 / V6 0x749A0). Resolve signed command byte +5 → STATE_DATA head-base → BASE_DATA +0x84/+0x88 → Game::toLocalPoint; decode every subsequent VFP operation and static float literal into the final CGPoint formula. Cross-check both slices and keep mode0 direct coordinates separate. Then trace TutorialStatus::updateWait at V7 0xE624C / V6 0xE8094, setPosition call V7 0xE6360 / V6 0xE81A4, its animation map owner and numeric position formula.
+**Next bounded step — TutorialStatus::updateWait CGPoint producer:** trace its three wait counters and threshold, child Animation map at TutorialStatus +0x90, Texture member at +0x48, resource key/open/load path, exact setPosition x/y formula and play/update/draw order. Starting references: updateWait V7 0xE624C / V6 0xE8094; setPosition V7 0xE6360 / V6 0xE81A4. Derive which slot maps to which Animation key and how its position formula is formed. Keep this independent of Script::effectScript and preserve the update-pass unit.
 
 ## Source evidence available locally
 
@@ -446,3 +446,15 @@ Both ARM slices agree: suspendSave serializes A804 but has no source read/push f
 Game::GameC2 also does not initialize A804/A805: no direct references or broad clear cover them. Its two nearest fills are [A830,A844)=-1 and [A854,A87C)=0. GameSceneInit is the explicit reset for both. In suspendLoad this occurs only for process0, process2–4 and failed nonzero-selector process1 fallback; the other listed restore branches leave A805 without a constructor/suspend-provided value. Script::playLava sets A805; updateLavaAnimation clears it after second Cannon completion.
 
 Preserve the distinction: A804 is explicitly saved/restored; A805 is not saved and has a constructor/restore initialization gap. Do not allocate a normalized A805 value or silently force it to zero on every resume.
+
+## Latest confirmed checkpoint — Script::effectScript mode-2 selector-11 CGPoint — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `a37347cc6e7b2b22dbeaeaf525c8d406284b3769`. Research-status commit: `8f18df33dec7023ff8f245cb3213dcc767ce4973`.
+
+**Confirmed ARMv7:** mode2 + selector11 reads signed command byte +5 as STATE_DATA index; selected STATE_DATA +0x04 headBase resolves BASE_DATA; raw +0x84/+0x88 goes through Game::toLocalPoint. It then uses p=float32(Game +0xA644), scale=64*(1-p), final x=localX-scale+4 and y=localY-scale-4. Literal 32.0 is V7 0x73338. Script-owned Animation is +0x7C0; setPosition 0x73164, setVisible 0x73170, play(1) 0x7317C.
+
+**ARMv6 confirmed path:** effectScript 0x746A0; signed +5 0x74928; STATE_DATA[] 0x74934 and headBase load 0x7493C; BASE_DATA[] 0x74944; coordinates +0x84/+0x88 0x74950/0x74954; toLocalPoint 0x74964; setPosition 0x749A0; visible 0x749AC; play 0x749B8. VFP opcodes around 0x74910–0x7499C remain raw .long in the stored ARMv6 disassembly; only the V7 scalar formula has mnemonic-level decode, so do not overstate the V6 arithmetic proof.
+
+Portable bound rule: validate signed state index 0..3 and BASE_DATA headBase 0..99 before indexing; -1 is not a valid target. Game +0xA644's source/range and selector11's player-facing visual label remain open.
+
+**Next:** trace TutorialStatus::updateWait (V7 0xE624C / V6 0xE8094), its three wait counters, Animation map owner and Texture member, exact CGPoint formula and the key/open/load/play/update/draw chain. Do not mix it with the Script effect producer.
