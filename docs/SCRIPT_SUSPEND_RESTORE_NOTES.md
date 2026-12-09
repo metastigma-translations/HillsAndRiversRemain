@@ -261,3 +261,68 @@ If Game +0xA7E0 equals 9 after the Result completion gate:
 Selector 1 is also separate: after disposing Result, updateResult calls Manager::setNextScene(2) (ARMv7 0x3872C; ARMv6 0x398DC). Neither branch should be described as loading the next Story map.
 
 This is static ARMv6/ARMv7 order, not a live Result-to-next-stage screen capture. If the incremented non-final stage selects one of the known mode-3/control-7-or-11 sections, the existing loader non-advancing blocker is encountered synchronously during GameStart(false); the Result-to-map transition does not repair or bypass it.
+
+
+## Non-final Story resume: process0 Introduction → FadeIn → MapView → StageAnimation → type-1 release
+
+The post-Result new-map path has a deterministic process sequence in both executable slices. This section follows how immediate type-0 events interact with IntroductionText and where the new map's deferred type-1 event is released.
+
+### 1. GameStart returns into process 0 after creating the new map's Script event list
+
+On the non-final selector-0 Story route, Game::updateResult increments Game +0xA7E0 and calls GameStart(false). That synchronously calls initState, LoadMapData(true), MapData::LoadMapData and Script::LoadMapEvent. LoadMapEvent clears/reinitializes Script and runs EventDataInit across the new map's descriptors: type 0 + appearance success -> ReserveScript immediately; type 1 + appearance success -> store one event index at Script +0x118.
+
+After GameStart returns, updateResult runs GameSceneInit, sets process0 and shows IntroductionText for the incremented stage. All supplied type0/type1 records use byte +6=0, so their appearance succeeds in this corpus.
+
+The updateResult call is itself the process18 handler, which is reached only after that GameScene invocation already called EventCtrl. Therefore the just-created type0 reservation cannot execute in that same invocation.
+
+### 2. First eligible GameScene update gives type0 EventCtrl priority over IntroductionText
+
+The relevant GameScene order is outer dialog/flag gates -> EventCtrl -> isRun -> process handler dispatch.
+
+On the first eligible update after the new LoadMapEvent, EventCtrl/ScriptFunc can activate and execute the type0 event reserved during EventDataInit. If Script remains active, isRun returns true and GameScene exits before process0 updateIntroduction. After the Script queue drains, a later GameScene update reaches process0.
+
+Thus the new map's immediate type0 events run before IntroductionText advances. They can delay the introduction, but they are not executed inline by EventDataInit.
+
+### 3. process0 IntroductionText completes and selects process2
+
+Scene::Game::updateIntroduction():
+- ARMv7 entry 0x175E8; calls IntroductionText::update at 0x175FC and IntroductionText::isEnd at 0x17604.
+- ARMv6 entry 0x181B4; calls IntroductionText::update at 0x181C8 and IntroductionText::isEnd at 0x181D0.
+
+While isEnd is false, it returns and remains process0. When true, it calls Game::createTexture(), sets process2, resets Game +0xA890 to zero and returns: ARMv7 createTexture 0x17614, setProcess(2) 0x17620, clear +0xA890 0x1762C; ARMv6 createTexture 0x181E0, setProcess(2) 0x181EC, clear +0xA890 0x181F8.
+
+### 4. process2 FadeIn for Story selector0 builds MapView and selects process4
+
+Scene::Game::updateFadeIn increments Game +0xA890 each call. If the incremented value is <=37, it remains in process2. Once it exceeds 37, it resets +0xA890 to zero and branches on Game +0xA7E4. Selector3 releases +0x118 through RunStartScript and sets process9; selector2 sets process1 then releases +0x118; selector1 prepares its separate MapView path; selector0 sets process4 and calls MapView::init. The selector0 branch does not call RunStartScript.
+
+Addresses: ARMv7 updateFadeIn entry 0x17314; threshold compare/store 0x17370–0x17378; selector0 setProcess(4) 0x17430–0x1743C; MapView::init 0x174E0. ARMv6 entry 0x17ED0; threshold compare/store 0x17F2C–0x17F34; selector0 setProcess(4) 0x17FEC–0x17FF8; MapView::init 0x1809C.
+
+The +0xA890 value here is the FadeIn transition counter, distinct from the timer counters previously discussed.
+
+### 5. process4 MapView for selector0 loads the stage animation and selects process3
+
+Scene::Game::updateMapView first updates MapView::forward and checks its local active byte at Game +0x43A1. If that byte is zero it returns. On the Story selector0 branch it sets process3, reads the current stage index Game +0xA7E0, opens that stage's YAS animation and loads its texture into the Game animation object at Game +0x4514.
+
+Addresses: ARMv7 updateMapView entry 0x17188; selector0 test 0x1720C; setProcess(3) 0x17218; animation resource/open call 0x17244; loadTexture call 0x17250. ARMv6 entry 0x17D38; selector0 test 0x17DBC; setProcess(3) 0x17DC8; animation open 0x17DF4; loadTexture 0x17E00.
+
+This is the Story selector0 route. Other selectors have separate stage-index masks and can call RunStartScript directly; do not merge those branches with selector0.
+
+### 6. process3 StageAnimation completion releases the new type1 slot
+
+Scene::Game::updateStageAnimation updates the YAS animation and advances its local Game +0xA890 phase. It first advances to phase4, makes the animation visible and starts playback. Once isPlayEnd becomes true, it decrements the local completion countdown; while the countdown remains positive it returns. When it reaches zero, it closes/disposes the animation, sets process1, then calls Script::RunStartScript unless Game +0xA7E4 equals5.
+
+Addresses: ARMv7 function entry 0x170C0; isPlayEnd 0x170D8; completion branch 0x17128; close/dispose 0x1714C/0x17154; setProcess(1) 0x17160; selector check 0x1716C; RunStartScript 0x17178; final Animation::update 0x17180. ARMv6 entry 0x17C68; isPlayEnd 0x17C80; completion branch 0x17CD0; close/dispose 0x17CF4/0x17CFC; setProcess(1) 0x17D08; selector check 0x17D14; RunStartScript 0x17D20; final Animation::update 0x17D28.
+
+Story selector0 is not5, so the call reaches RunStartScript on this normal path. That transfers the new map's pending type1 index from Script +0x118 into ReserveScript and clears +0x118. The call occurs after the current GameScene EventCtrl invocation; therefore the newly reserved type1 script first runs at the next eligible GameScene EventCtrl pass. If a prior event were still active, ReserveScript would queue it, but process3 can only reach this completion path when isRun allowed process dispatch.
+
+### 7. process1 PreEvent then waits for EventText; no duplicate type1 release
+
+Scene::Game::updatePreEvent(): ARMv7 entry 0x1754C; EventText::update at 0x17560; byte Game +0xBE0 gate at 0x17564; Story selector0 goes to toStartAnimation at 0x175E0 after the EventText completion path. ARMv6 entry 0x18114; EventText::update at 0x18128; byte gate at 0x1812C; Story selector0 goes to toStartAnimation at 0x181A8.
+
+toStartAnimation itself calls RunStartScript only when Game +0xA7E4 == 1 (ARMv7 0x151C4; ARMv6 0x15C9C). For Story selector0 it skips that internal call. Thus the type1 event released by updateStageAnimation is not released a second time when the subsequent EventText completes and toStartAnimation runs.
+
+The complete non-final Story order is:
+
+updateResult -> GameStart(false) -> LoadMapEvent/EventDataInit -> process0 Introduction (after type0 Script queue drains) -> process2 FadeIn -> process4 MapView -> process3 StageAnimation -> RunStartScript releases type1 -> process1 PreEvent/EventText -> toStartAnimation (no second release for selector0).
+
+This is static control-flow evidence in both slices, not a live screen capture. It applies only if the selected map section loads successfully. The known sequential Story mode-3/control-7-or-11 loader blocker prevents this sequence from being reached on the affected supplied stage indexes; this sequence does not bypass that blocker.
