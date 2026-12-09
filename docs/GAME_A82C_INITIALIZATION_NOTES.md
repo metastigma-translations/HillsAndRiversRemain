@@ -117,7 +117,26 @@ The TeamConfig caller requires both the optional-present byte to be nonzero and 
 
 The ARMv7 instruction sequence is: call at `0xB3F20`, test optional flag at `0xB3F24–0xB3F2C`, test the global pointer at `0xB3F30–0xB3F3C`, obtain the optional value at `0xB3F4C`, then write it at `0xB3F58`. ARMv6 has the matching sequence at `0xB59C8`, `0xB59CC–0xB59D4`, `0xB59D8–0xB59E4`, `0xB59F4`, and `0xB5A00`.
 
-The exact global pointer's class/member name and the reason it is null in some configurations remain unknown; its branch predicate and write destination are now confirmed.
+### Address-level resolution of the additional global guard
+
+The guard can now be followed into the Mach-O data structures, but the two architecture slices resolve its indirect target differently. These are the exact address calculations for the instruction pair that follows the optional-present test:
+
+| Step | ARMv7 | ARMv6 |
+|---|---:|---:|
+| first LDR (literal-pool read) | `0xB3F30` | `0xB59D8` |
+| literal-pool word address | `0xB4948` | `0xB63F0` |
+| literal-pool word | `0x0004D6EC` | `0x0004DC44` |
+| second LDR instruction | `0xB3F34` | `0xB59DC` |
+| effective PC-relative load address | `0xFF028` | `0x101628` |
+| containing Mach-O section | `__DATA,__nl_symbol_ptr` | `__DATA,__mod_init_func` |
+| resolved local target | `0x103EFC` | `0x000E09B0` |
+| symbol associated with that target | `__ZTVN5Scene10ItemSelectE` | `__GLOBAL__I__ZN8SaveData4ModeC2Ev` |
+
+For ARMv7, the indirect-symbol table marks the pointer slot at `0xFF028` as `LOCAL`; its stored pointer is `0x00103EFC`, which the symbol table identifies as the ItemSelect vtable. For ARMv6, the effective load address `0x101628` is an entry in `__mod_init_func`; that entry contains `0x000E09B0`, the static initializer for `SaveData::Mode`.
+
+Both loaded values are nonzero in the supplied executable images. Therefore the branch does not behave like a variable Free Map option or a test of the map ID; it is an image/linkage-level non-null check in the retained binaries. However, the ARMv7 and ARMv6 targets are **not the same symbol or section**, so do not assign a common C++ member name or design purpose to this guard yet. The discrepancy may reflect architecture-specific code generation/linkage, but that explanation is not proven. The exact target and unresolved cross-slice mismatch are preserved here rather than silently treating it as one ordinary runtime flag.
+
+The semantic/source-level purpose of this guard remains unresolved because the two binary slices resolve the PC-relative load to different local symbols, as recorded above.
 
 
 
