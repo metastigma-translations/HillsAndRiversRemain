@@ -226,7 +226,7 @@ The object-lifetime path is explicit in the Manager and scene-factory code in bo
 | Apply queued scene change | `Manager::update()` calls `startChangeScene` when pending scene ID +0x11C is not -1 | `0xE03A8`, call `0xE03CC` | `0xE21A8`, call `0xE21CC` |
 | Drop current scene entry | `Manager::startChangeScene(int)` resets the currently mapped scene's shared_ptr and erases its map entry before adding the requested scene | `0xE0218`; reset/erase `0xE02D0–0xE02DC` | `0xE2018`; reset/erase `0xE20D0–0xE20DC` |
 | Create scene ID 4 | `Manager::sceneFactory(int) const` switch dispatches case 4 | `0xDF1A8`; case target `0xDF2EC` | `0xE0F74`; case target `0xE10B8` |
-| Allocate Game storage | `operator new(0xAC44)` | size immediate at `0xDF2EC`; call `0xDF2F8` | size literal at `0xE118C` (`0x0000AC44)); load at `0xE10BC`, call `0xE10C4` |
+| Allocate Game storage | `operator new(0xAC44)` | size immediate at `0xDF2EC`; call `0xDF2F8` | size literal at `0xE118C` (`0x0000AC44) load at `0xE10BC`, call `0xE10C4` |
 | Construct Game | `Scene::Game::Game()` C1 entry, which branches to C2 | call `0xDF308`; C1 `0x33BC4` → C2 `0x32400` | call `0xE10D4`; C1 `0x34CB0` → C2 `0x334D0` |
 | Invoke resume on the new scene | `Manager::startGame(Scene::Base*) const` sees Manager +0x41 and calls `Game::startResumeGame(Manager +0x44)` | `0xDF040`, call `0xDF060` | `0xE0E0C`, call `0xE0E2C` |
 | Enter Game resume body | `Scene::Game::startResumeGame(int)` then calls `GameSceneInit`, `createTexture`, and `suspendLoad` | `0x3A674` | `0x3B8CC` |
