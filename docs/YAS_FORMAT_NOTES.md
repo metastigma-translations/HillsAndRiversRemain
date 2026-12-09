@@ -765,3 +765,45 @@ For the changed fields, the number of indices where **all three values are diffe
 Thus every changed record changes its draw position for every pair of stages, while several size/source coordinates reuse one of the other stage values on part of the index set. The raw per-pair counts are retained above; no transform such as translation, scaling or shared atlas crop is inferred from these counts alone. The values are signed s16 and must remain signed, including negative source width/height flip semantics.
 
 This closes the exact changed-index-set question. The next geometry analysis should inspect actual signed values for those same indices across the three files and check whether any stable coordinate relation is present; do not rename the fields or infer image/theme semantics without that proof.
+
+
+## Numeric geometry relationships in the stage01 / stage04 / stage08 shared topology family
+
+The signed s16 values were compared directly for the common 330 changed texture-record indices, keeping source width/height signed. The test is per-index and integer-exact; no floating-point fit was used.
+
+### Exact relationships on all 330 stage-varying records
+
+For every changed index in each of stage01, stage04 and stage08:
+- `draw_width (+12) == source_width_signed (+20)`;
+- `draw_height (+14) == source_height_signed (+22)`;
+- both signed source sizes are positive (no flip flag is encoded by a negative source size on these 330 records).
+
+The vertical position relation is an exact stage-specific constant over all 330 changed records:
+- stage01: `draw_y (+6) - source_y (+18) == -51`;
+- stage04: the same difference is `-45`;
+- stage08: the same difference is `-46`.
+
+The horizontal relation is not a constant offset. Across the 330 changed indices, `draw_x - source_x` has 9 distinct values in stage01, 9 in stage04 and 8 in stage08:
+- stage01 values/runs: 44×60, 42×60, 54×30, 52×30, 50×30, 49×30, 46×30, 38×30, 33×30;
+- stage04: 33×60, 28×60, 45×30, 37×30, 34×30, 23×30, 39×30, 32×30, 30×30;
+- stage08: 43×60, 31×60, 24×60, 42×30, 35×30, 45×30, 37×30, 36×30.
+These counts sum to 330 per clip. Do not assign a meaning such as anchor, centering or screen offset without tracing the renderer's coordinate transform.
+
+When comparing one stage variant to another at the same changed record index:
+- draw-width delta equals signed source-width delta for all330;
+- draw-height delta equals signed source-height delta for all330;
+- draw-X delta does not equal source-X delta at any of the330 indices;
+- draw-Y delta does not equal source-Y delta at any of the330 indices.
+A single global affine `destination = a*source + b` relation does not fit all changed records for drawX, drawY, sizes or source positions across any pair of the three variants. The exact candidate relation that does hold is the equality of draw and signed source dimensions, plus the stage-specific vertical difference above.
+
+### Shared unchanged records carry the flip/size exceptions
+
+All stage01/04/08 variants have the same indices where draw size is not equal to signed source size; these entries are outside the changed 330-record set and their records are byte-identical across all three files:
+- 30 indices have `draw_width != source_width_signed`: 3,4,5,6,8,9,10,11,13,14,15,16,20,21,24,25,28,29,32,33,778,779,781,782,783,784,786,787,788,789.
+- 38 indices have `draw_height != source_height_signed`: 3,4,5,6,8,9,10,11,13,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,31,33,776,777,778,779,781,782,783,784,786,787,788,789.
+- 20 records have negative signed source width: 5,6,10,11,15,16,20,21,24,25,28,29,32,33,778,779,783,784,788,789.
+- 20 records have negative signed source height: 4,6,9,11,14,16,19,21,23,25,27,29,31,33,777,779,782,784,787,789.
+
+All four index sets are exactly the same in stage01, stage04 and stage08. This is consistent with the native signed-size flip encoding being carried in shared byte-identical records while the 330 stage-specific geometry records are unflipped one-to-one rectangles. It is not a player-facing classification of those records.
+
+**Confirmed numeric result:** the 330 changing records obey draw-size = positive source-size and a constant per-file vertical draw/source offset; the unchanged record set contains all observed negative-size flip cases and the size/destination exceptions. The role of the numeric horizontal difference remains open until the native draw path is examined.
