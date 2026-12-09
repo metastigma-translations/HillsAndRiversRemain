@@ -52,6 +52,8 @@ The `ARMY_DATA::ARMY_DATA()` constructor sets the fourteen words to:
 
 Important: `ArmyInit(index)` is a partial reset, not the full constructor. It sets +0x00=-1, +0x04=-1, and +0x08=0. It also compares the separate Game scalar +0xA800 with this index and sets +0xA800 to -1 if they match; this is not Game +0xABB8. It does **not** clear +0xABB8 or all remaining ARMY_DATA words +0x0C..+0x34. A newly allocated slot must therefore have the relevant route fields populated by the creation/send path; stale trailing values after ArmyInit are not evidence of an active army.
 
+See [GAME_SALLY_MODE_LIFECYCLE_AUDIT.md](GAME_SALLY_MODE_LIFECYCLE_AUDIT.md) for the full cleanup/transfer matrix, the ARMv6/ARMv7 direct-store census, suspend behavior and the important distinction between UIKit touch cancellation and explicit `cancelArmy()` rollback.
+
 ## Game +0xABB8 — transient Sally-army index
 
 `Game +0xABB8` is a raw index into the 30-record ARMY_DATA array during the manual selected-base/Sally flow. Do not treat it as a permanent “currently alive army” pointer.
