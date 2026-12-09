@@ -1211,18 +1211,20 @@ The loader computes:
 
 `elementCount = u8[0x597] * u8[0x598]`
 
-It then advances a local section cursor from `0x59B` by two bytes per product element and sets the next control-byte cursor to:
+It then skips **two consecutive spans**, each containing `2 * elementCount` bytes. The inner loop advances by two bytes per element; an outer loop executes that scan twice. The resulting cursor and next control-byte cursor are:
 
-`controlOffset = 0x59B + 2 * elementCount + 1`
+`dataEnd = 0x59B + 4 * elementCount`
+
+`controlOffset = dataEnd + 1`
 
 At `controlOffset`, it reads a signed byte, preserves its unsigned low-byte value for a loop bound, and branches according to its low two bits. When the low two bits are zero, the parser enters an initial variable-length block before the fixed-size follow-up parser; nonzero low-two-bit modes take a different path. The parser later makes repeated `FileManager::GetBuffTo2Byte()` calls, advancing its cursor by the returned values plus the two-byte field widths, and eventually passes the resulting cursor to `Script::LoadMapEvent()`.
 
 The fixed follow-up parser performs 256 iterations, advancing an internal record counter by eight each iteration and consuming eight variable-length 2-byte values per iteration. The cursor movement depends on the values returned by `GetBuffTo2Byte()`; these are not a flat fixed-width array of 256 × 8 words. The full value semantics and the meanings of the low-two-bit parser modes have not yet been established.
 
-**Do not assign guessed names** such as width, height, map dimensions, terrain count or event count to the two factors yet. What is proven is that they are unsigned factors whose product determines the initial skip over a 2-byte-per-element region. Likewise, `MapData +0x20` and `MapData +0x24` are distinct from the similarly numbered BASE_DATA fields; only their signed-byte / boolean storage is established here.
+**Do not assign guessed names** such as width, height, map dimensions, terrain count or event count to the two factors yet. What is proven is that they are unsigned factors whose product determines the size of two consecutive 2-byte-per-element spans. In all four supplied first sections (`map.dat`, `trial_map.dat`, `tgs2009_map.dat`, `freemap.dat`), the values are 15 and 15, giving 225 elements and two 450-byte spans. Likewise, `MapData +0x20` and `MapData +0x24` are distinct from the similarly numbered BASE_DATA fields; only their signed-byte / boolean storage is established here.
 
-ARMv7 anchors: byte reads and MapData stores `0x6CFC4–0x6D020`; product/cursor setup `0x6D024–0x6D070`; variable parser and 256×8 follow-up `0x6D0AC–0x6D3E8+`; eventual `Script::LoadMapEvent` call at `0x6D0F0` on the corresponding path.
+ARMv7 anchors: byte reads and MapData stores `0x6CFC4–0x6D020`; product/two-span cursor setup, including the outer two-pass loop, `0x6D024–0x6D070`; variable parser and 256×8 follow-up `0x6D0AC–0x6D3E8+`; eventual `Script::LoadMapEvent` call at `0x6D0F0` on the corresponding path.
 
-ARMv6 anchors: literal-pool offsets `0x6E98C–0x6E99C` resolve to section offsets `0x597–0x59B`; byte reads and MapData stores `0x6E788–0x6E7E4`; product/cursor setup `0x6E7E8–0x6E834`; variable parser and 256×8 follow-up `0x6E870–0x6EB84+`; eventual `Script::LoadMapEvent` call at `0x6E8B4` on the corresponding path.
+ARMv6 anchors: literal-pool offsets `0x6E98C–0x6E99C` resolve to section offsets `0x597–0x59B`; byte reads and MapData stores `0x6E788–0x6E7E4`; product/two-span cursor setup, including the outer two-pass loop, `0x6E7E8–0x6E834`; variable parser and 256×8 follow-up `0x6E870–0x6EB84+`; eventual `Script::LoadMapEvent` call at `0x6E8B4` on the corresponding path.
 
 The two architectures agree on the factor multiplication, signedness of the stored bytes, cursor formula, low-two-bit branch and fixed 256-iteration / eight-value follow-up structure. The parser's domain-level purpose remains open.
