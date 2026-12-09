@@ -148,3 +148,6 @@ The AI capture path selects only unowned type-0 bases, transfers the neutral gar
 
 
 The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`: player head-base selection, three branches of `singleTapEndSelectHeadBase`, AI neutral type-0 capture, and scenario opcode 11 all invoke the same common ownership transition, but each caller performs its own garrison/transient/event work before or after it. Preserve this two-layer behavior in the port.
+
+
+**Ownership-selector safety caveat:** the `SetBaseUser` entry assertion accepts -1..4, but the count update indexes a four-entry STATE_DATA array directly. Normal gameplay callers supply 0..3; script opcode 11 forwards signed byte +3 unchanged. Do not treat -1 or 4 as valid script owners until all supplied scenario command records are audited. See `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
