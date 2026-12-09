@@ -234,7 +234,7 @@ After `localizedStringForKey:value:table:` returns the localized NSString, `load
 
 | Operation | ARMv7 | ARMv6 | Confirmed behavior |
 |---|---:|---:|---|
-| `lineRangeForRange:` (first and loop calls) | 0x7D5F8, 0x7D624 | 0x7EE80, 0x7EEAC | Gets the complete line range at current cursor |
+| `lineRangeForRange:` (one call site, reused by the loop) | 0x7D5F8 | 0x7EE80 | Returns the complete line range at the current cursor |
 | `substringWithRange:` | 0x7D624 | 0x7EEAC | Extracts the line substring from the localized NSString |
 | `copy` | 0x7D628 | 0x7EEB4 | Takes an owned copy of that substring |
 | `autorelease` | 0x7D630 | 0x7EEBC | Returns the copied line to autorelease ownership before vector insertion |
@@ -265,3 +265,47 @@ The old element range is destroyed before resize and before the first per-line `
 **Confirmed:** identical destruction → logical-size reset → resize order in ARMv7 and ARMv6.
 
 **Open:** whether resize reuses existing vector capacity or allocates a new buffer depends on runtime vector capacity; constructor/capacity state and allocator branch are not yet established here. Texture destruction timing beyond shared_ptr reference release is also not asserted without a complete ownership census.
+
+
+### Correction to the line-range call-site table
+
+The prior table accidentally listed the `substringWithRange:` call as a second `lineRangeForRange:` call. That was an address-label error: the loop contains one `lineRangeForRange:` call site, which is revisited by the branch, followed by a separate `substringWithRange:` call. Correct paired addresses are ARMv7 0x7D5F8 / 0x7D624 and ARMv6 0x7EE80 / 0x7EEAC respectively.
+
+### Confirmed per-line Texture construction and member-vector lifecycle
+
+The temporary NSString line vector is consumed to populate the persistent texture vector at `IntroductionText +0x04`, a `std::vector<boost::shared_ptr<ipl::Texture>>`.
+
+Before creating new textures, `loadText` destroys every existing shared_ptr in the member vector's current [begin,end) range and then resets its end pointer to begin. This releases the old textures through boost shared ownership (the Texture is disposed/deleted when its final owner is released). It then resizes the member vector to exactly the number of extracted NSString lines, value-initializing empty shared_ptr slots:
+- ARMv7 destroy old entries: 0x7D690; reset end: 0x7D6C0; line-vector size: 0x7D6C8; texture-vector resize: 0x7D6F0.
+- ARMv6 destroy old entries: 0x7EF18; reset end: 0x7EF48; line-vector size: 0x7EF50; texture-vector resize: 0x7EF78.
+
+The per-line loop then:
+1. loads the NSString pointer for the current line index;
+2. calls `ipl::createTextPtr(line, 16, 1, rgb)`;
+3. assigns the returned shared_ptr into the corresponding member-vector slot;
+4. releases the temporary local shared_ptr after the assignment;
+5. increments the line index and continues until it reaches the NSString line-vector size.
+
+Call-site and store addresses:
+- ARMv7: line loop 0x7D724–0x7D7D8; `createTextPtr` call 0x7D768; shared_ptr assignment 0x7D778.
+- ARMv6: line loop 0x7EFAC–0x7F060; `createTextPtr` call 0x7EFF0; shared_ptr assignment 0x7F004.
+
+The arguments are independently visible at both call sites: r1 is the current NSString line, r2 is the integer 16, r3 is the integer 1, and the first stack argument is the RGB reference. The mode value 1 is retained as a numeric selector here; its alignment/layout meaning is not assigned yet.
+
+`ipl::createTextPtr` allocates a 72-byte `ipl::Texture`, constructs it, and calls `Texture::createText`:
+- ARMv7 wrapper: entry 0x7DBBC, allocation 0x7DC1C–0x7DC30, createText call 0x7DC78.
+- ARMv6 wrapper: entry 0x7F44C, allocation 0x7F4A8–0x7F4BC, createText call 0x7F508.
+
+`Texture::createText` first calls `Texture::dispose()`, then forwards the NSString, font-size integer, mode integer, and RGB reference into `ipl::createTextTexture`:
+- ARMv7: entry 0x58C30, dispose call 0x58C50, helper call 0x58C88.
+- ARMv6: entry 0x5A1BC, dispose call 0x5A1DC, helper call 0x5A214.
+
+Inside `ipl::createTextTexture`, the font-size integer is converted to float and passed to `UIFont.systemFontOfSize:`; the NSString is then measured with `sizeWithFont:`. For the IntroductionText call this is a native system font at size 16:
+- ARMv7 `systemFontOfSize:` call 0xBA30; first `sizeWithFont:` stret call 0xBA44.
+- ARMv6 `systemFontOfSize:` call 0xC35C; first `sizeWithFont:` stret call 0xC370.
+
+This proves 16 is the font-size argument used to create the per-line UIFont, not the texture width or line count. Further measurement/layout calls and the interpretation of mode 1 remain under investigation. The helper subsequently computes power-of-two bitmap dimensions, allocates/fills RGBA backing storage, creates a CoreGraphics bitmap context, draws the line, creates a GL texture and uploads it; exact extent/placement rules are the next target.
+
+**Confirmed:** member textures are destroyed/released before resize; the vector is resized to line count; every line gets a new shared Texture via createTextPtr(line,16,1,rgb); font parameter 16 reaches UIFont.systemFontOfSize:.
+
+**Open:** mode-1 layout semantics, all measurement passes, bitmap dimension bounds/failure paths, text origin/baseline, RGBA color values, GL texture settings, and final draw/lifetime behavior.
