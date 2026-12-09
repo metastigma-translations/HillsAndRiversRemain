@@ -413,4 +413,27 @@ The complete direct-reference and control-flow audit is in docs/MAP_EVENT_NOTES.
 
 CI runs for the immediate preceding event-type 0/1 checkpoint commits #48355399929 (c5575d5), #48355516799 (70bd4a1), #48355632275 (dd9d9c6) and #48355704805 (eba0197) passed. The new MAP_EVENT / status / roadmap / handoff commits have their own runs to verify.
 
-**Next bounded task:** audit the nine direct RunStartScript callers, exact branch conditions and order relative to GameScene/EventCtrl. Keep ordinary transition calls (toStartAnimation, updateStageAnimation, updateMapView, updateFadeIn) distinct from the four suspendLoad restoration calls. Record each caller's verified preconditions and mode selector separately; do not infer UI meaning from numeric process codes.
+The nine direct RunStartScript callers and their full transition gates/order are now documented in docs/MAP_EVENT_NOTES.md. Ordinary process-handler calls occur after EventCtrl in the current GameScene invocation; process8 bypasses EventCtrl during start YAS animation; suspendLoad reserves without executing ScriptFunc inline. **Next bounded task:** cross-check suspend snapshot preservation of type-1 pending +0x118 against the first restored transition's RunStartScript/ReserveScript call and subsequent EventCtrl pass. Do not reopen timer/spatial/EventDataInit type0/1 analyses without new contradictory evidence.
+
+
+## Latest checkpoint — 2026-12-09: RunStartScript callers and EventCtrl order
+
+The full nine direct callsites and their transition gates are now recorded in docs/MAP_EVENT_NOTES.md, including paired ARMv7/ARMv6 PCs and the indirect paths that reach toStartAnimation.
+
+Ordinary callers:
+- toStartAnimation: selector Game +0xA7E4 == 1 only; reserves the pending Script +0x118 event, plays the start YAS animation, then sets process8.
+- updateStageAnimation: after final stage YAS completion, sets process1 then calls RunStart unless selector5.
+- updateMapView: requires byte Game +0x43A1 nonzero and selector1/5; direct RunStart path requires stage index29..36 with (1 << (stage-29)) intersecting mask0xBF. Its fallback toStartAnimation only releases the deferred event in selector1.
+- updateFadeIn: after Game +0xA890 >37, selector3 queues then setProcess9; selector2 sets process1 then queues; selector1 prepares MapView/process4 and has no RunStart call in this routine.
+
+Indirect calls through toStartAnimation include updatePreEvent (after EventText::update completes and a stage-mask branch), singleTapEndSelectHeadBase (after successful head-base selection in selector1), updateWaitBaseSelect (when every entered state has a nonnegative STATE_DATA head-base and the count reaches GetEntryNum), and updateMapView fallback. These are not new direct RunStartScript references; they share toStartAnimation's selector1 gate.
+
+Suspend-load callsites are separate: saved process18 special Result return; saved process1 restore; saved process5/6 restore; and the generic branch for saved processes7–9/12–17 or values beyond the regular jump table. Other saved process paths (0,2–4,10–11,19–21) do not call RunStartScript. Full case behavior and address pairs are in MAP_EVENT_NOTES.md.
+
+GameScene ordering is updateFlagAnimation/updateDialog, then (except process8) EventCtrl, isRun guard (process20 exception), then selected process handler. Therefore a RunStartScript call made inside an ordinary process handler occurs after the frame's EventCtrl call; it only puts the event in ReserveScript, so its first possible ScriptFunc dispatch is the next eligible GameScene update. Process8 bypasses EventCtrl/isRun during the start YAS animation; when updateStartAnimation finishes it sets process9, and a later GameScene update processes the reservation. suspendLoad itself does not run EventCtrl.
+
+An address correction was made during cross-check: ARMv6 Game::updatePreEvent starts at 0x18114; its branch to toStartAnimation is at 0x181A8. ARMv7 entry/call are 0x1754C / 0x175E0.
+
+CI on the Script +0xB48 baseline commits passed: #48356546365 (MAP_EVENT c8a6b3c), #48356632888 (PROJECT_STATUS 0a788a8), #48356680914 (ROADMAP b6a3c96), and #48356781362 (handoff 19db1a8). The new direct RunStartScript caller audit and status/roadmap/handoff updates have their own runs to verify.
+
+**Next bounded task:** verify suspend-save serialization and resume restoration of pending type-1 Script +0x118 as an ordering path: getSuspendSaveData → setSuspendSaveData → RunStartScript → ReserveScript → next EventCtrl/ScriptFunc. Keep it separate from ordinary type-0 immediate reservation and from the four non-suspend caller transitions. This is static verification, not a live runtime capture. Do not reopen completed timer types4/5 or spatial types2/3 unless contradictory evidence appears. The sequential Story mode-3 blocker remains open.
