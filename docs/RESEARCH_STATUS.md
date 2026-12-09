@@ -434,3 +434,23 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 8a6355b3df38d7e6a74ec085b14013c
 Paired ARMv7/ARMv6 comparison addresses and the local vector stack fields are in docs/YAS_FORMAT_NOTES.md. ARMv6 VFP instructions are emitted as raw .long in the current llvm disassembly; the branch/compare/copy structure matches V7, but exact VFP arithmetic needs raw opcode decoding rather than assuming it.
 
 **Next:** decode the VFP words in the ARMv6 playLava path and literal float constants in both slices, reconstruct exact first/second local Vector2 formulas for every branch (arg1==1 and arg2==1/3/4/5/7), then perform the same coordinate/fallback analysis for Script::playCannonEffect unmatched BASE_DATA inputs. Keep values raw until the coordinate transform is proven.
+
+
+## CannonAnimation exact coordinate formula checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, latest fact commit dc50647703a4711f7dfa46f89c74399d46476bbb.
+
+**Confirmed, ARMv7/ARMv6 — Script::playLava:**
+- The first one-element vector (+0x25C) is BASE_DATA position (+0x84,+0x88) transformed to (x+80.0f,y+64.0f) when the matrix pair matches. If no BASE_DATA match is found, the VFP fallback inputs produce (160.0f,64.0f).
+- The second one-element vector (+0x268) starts as (0,0). It is replaced only for exact argument pairs (1,1)→(344,264), (3,3)→(664,552), (5,4)→(984,696), (7,5)→(1304,840); every other pair leaves (0,0).
+- ARMv7 float literal pool and VFP arithmetic PCs and ARMv6 matching literal values/raw VFP words are recorded in the YAS note. These results remain numeric vectors; no coordinate-frame or visual labels are assigned.
+
+**Confirmed, ARMv7/ARMv6 — Script::playCannonEffect:**
+- It initializes local point words at stack +0x50/+0x54 to zero.
+- It searches BASE_DATA for (arg1-1,arg2-1) against +0x7C/+0x80. On a match, it copies the selected BASE_DATA +0x84/+0x88 into the local point.
+- On no match the zero initialization is retained; the function still creates a one-element Vector2, assigns Script CannonAnimation +0x268, selects mode2 and calls CannonAnimation::play.
+- Exact paired PCs are in docs/YAS_FORMAT_NOTES.md.
+
+**Open:** screen/world/YAS coordinate conversion, meaning of the point tables beyond numeric behavior, and whether event callers always supply matching BASE_DATA points.
+
+Next: map exact event-script call inputs and corpus uses for effect selectors10/16, then trace how the resulting Game-owned/Script-owned Cannon instances are updated and drawn, including gating bytes +0xA804/+0xA805/+0xB14.
