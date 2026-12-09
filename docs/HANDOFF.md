@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `0872247f685020a6a360eb65d60328ff33f75de0` (`docs/YAS_FORMAT_NOTES.md`, Shield category5 two-stage Animation +0xA8 pipeline); latest research summary: `ff5e9fb3e1944c086e5afa16bd6319366413b4ed` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `6ea45c74d51ccfd654ad327e49349fea68be5d87` (`docs/YAS_FORMAT_NOTES.md`, Game::updateItemCursor scalar CGPoint producer into Animation at Game +0x444C); latest research summary: `2e02309e9e6f6b75b9121e31fe3e4ddc390f37a4` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -32,7 +32,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 **Completed A8 subtask — Shield category5:** Game::UseItem updates selected BASE_DATA +0x30 by `min(old + 900 + 300*trunc0(itemID/10),1800)`, then uses generic ItemEffect +0x48 → Animation map key5. `getShieldPositions` scans all 100 BASE_DATA records and includes only rows whose signed +0x30 >0; it copies raw +0x84/+0x88 in ascending index order, without owner/type/union filtering. When the initial map-key-14 effect completes, `updateItemEffect` recomputes the list, copies it to ItemEffect +0x60 and child Animation map key11 +0xA8, then `playShield` runs map-key11/mode2. `updateGamePlay` calls `updateShield`; `TurnEndFunc` refreshes the map-key11 position vector, and a suspendLoad restore branch reconstructs it from restored BASE_DATA counters if nonempty. Exact V7/V6 addresses and limits are in docs/YAS_FORMAT_NOTES.md.
 
-**Next bounded step:** trace the three remaining scalar CGPoint producers and their owners/data contracts: `Game::updateItemCursor` (V7 0x1FA68 / V6 0x20790), `Script::effectScript` (V7 0x73164 / V6 0x749A0), and `TutorialStatus::update` (V7 0xE6360 / V6 0xE81A4). Establish which Animation receives `setPosition`, how each CGPoint is constructed, and what the scalar offset is relative to. Then audit external sources of callback +0xB8 and consumers of texture-record fields +8/+10/+24/+26.
+**Completed scalar CGPoint producer — Game::updateItemCursor:** Game +0x444C is a standalone yas::Animation constructed in Game::GameC2 (V7 0x32744 / V6 0x33814). updateItemCursor reads Game +0xA624 as a signed BASE_DATA index, takes raw point (+0x84,+0x88), calls Animation::setPosition (V7 0x1FA68 / V6 0x20790), then Animation::update. updateGamePlay calls it at V7 0x30D5C / V6 0x31D8C; DrawGamePlay draws the same object at V7 0x3DE78 / V6 0x3F164 after drawSelectableBase/drawFlag and before drawShield, inside the map matrix. Full details are in docs/YAS_FORMAT_NOTES.md.
+
+**Next bounded step — Script::effectScript CGPoint producer:** trace the state-index/mode2/selector11 path that calls setPosition on Script +0x7C0 (V7 0x73164 / V6 0x749A0). Resolve signed command byte +5 → STATE_DATA head-base → BASE_DATA +0x84/+0x88 → Game::toLocalPoint; decode every subsequent VFP operation and static float literal into the final CGPoint formula. Cross-check both slices and keep mode0 direct coordinates separate. Then trace TutorialStatus::updateWait at V7 0xE624C / V6 0xE8094, setPosition call V7 0xE6360 / V6 0xE81A4, its animation map owner and numeric position formula.
 
 ## Source evidence available locally
 
