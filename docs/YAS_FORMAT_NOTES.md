@@ -1136,3 +1136,23 @@ This is the native positive/negative result predicate used by the four Game-boun
 **Confirmed:** Game constructor directly assigns the four inViewRect predicates plus a fifth distinct AttackAnimationList predicate; ARMv6/ARMv7 agree on the four matching method-pointer entries and rectangle test.
 
 **Open:** identify the different method bound to AttackAnimationList +0x1C; inspect how ItemEffect +0x38 is propagated to its child animations; follow Game::toLocalPoint to describe coordinate conversion only where its caller contract is proven; establish CGRectContainsPoint's exact edge behavior for the target runtime.
+
+
+
+### AttackAnimationList callback target — ARMv7 resolved, ARMv6 table still open
+
+The first Game-constructor callback has a different member-function pointer from the four inViewRect binds. ARMv7 can be resolved through the actual Boost member-function-pointer call ABI:
+
+- Constructor loads the two-word member pointer from constant data VA 0x103BC0: first word 0x0000D2E4, second word 0x0000D2E8; bind call 0x32EF8, assignment to Game +0x46C0 at 0x32F48.
+- boost::_mfi::cmf1<bool,Scene::Game,CGRect const&>::call at 0x427D8 interprets the first word as the direct code pointer and the second word as the encoded this-adjustment. Because 0xD2E8 is even, it takes the non-virtual branch, shifts the adjustment right by one and calls the first word with this = bound Game* + 0x6974.
+- The target 0xD2E4 is Scene::Base::connected() in ARMv7. Its complete body is a single bx lr at 0xD2E4; it does not dereference this, inspect CGRect, write r0, or otherwise alter the return register.
+- The Boost wrapper sets r0 to the adjusted this pointer immediately before BLX. The target returns without changing r0, so boost::function<bool(CGRect const&)> returns that same nonzero pointer value as bool for a valid Game instance.
+
+**Confirmed ARMv7 effect:** AttackAnimationList +0x1C is not an in-view rectangle test. It is an always-accepting/nonzero callback on the valid Game-object path: it ignores the CGRect and returns truthy because the no-op target leaves the adjusted this pointer in r0. Therefore the AttackAnimationList child animations do not get rejected by this callback's boolean result. This states the observable machine-level behavior; it does not infer the original source-level intention for the odd member-pointer construction.
+
+ARMv6 cross-check:
+- The generic Boost call shim has the same two-word member-pointer algorithm at 0x43AF4–0x43B28.
+- Scene::Base::connected() is a one-instruction bx lr stub at 0xDC1C.
+- **Open:** the ARMv6 constructor load at 0x33FA4 and bind at 0x33FC8 are not yet reconciled to a valid constant-data pair. A literal-address calculation from the currently disassembled LDR reaches 0x343A4, whose static word is an instruction encoding and does not yield the expected data-section address; do not substitute the V7 pair or claim ARMv6 always-true behavior until the actual constructor operand is resolved.
+
+The two architectures therefore have matching Boost call mechanics and no-op Scene::Base::connected stubs, but only the ARMv7 callback target/result is confirmed at this checkpoint.
