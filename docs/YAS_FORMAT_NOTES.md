@@ -408,3 +408,29 @@ Later frames have their own ordered indices; the parser validates every index ag
 **Stage-0 render consequence:** the already-confirmed immediate `play(1) → Animation::update() → Animation::draw()` path consumes frame0 before drawing. For this 119-frame clip, first draw uses frame1 and the static process-3 path can show at most 118 frames before the six-call terminal tail. This is not a live playback capture.
 
 
+
+
+### Second clip checkpoint — map.dat section 2 / Story stage index 1 / stage02.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage02.yas` from the supplied archive ZIP (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`).
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 59,244 bytes (`0xE76C`) |
+| File SHA-256 | `4f0df5ab810991a076d08d1710ada475d774ca0bb0cbcbd58f496cf3f1bef696` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 33,920 bytes / 1,060 records |
+| Frame data | 25,228 bytes |
+| Fully parsed end | `0xE76C`, exactly file end |
+
+The two name slots are slot0 = empty string and slot1 = `stage02_01.png`. All 1,060 texture records reference slot1. Every one of the 119 frames has duration 1 and exactly 51 texture references (6,069 references total). The union of the frame reference indices is exactly 0..1059, so every texture record is used.
+
+The first two ordered frame-reference lists are:
+- frame0: `[0, 1 × 50]` (51 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 45]` (51 references).
+
+**Stage-1 render consequence:** the native immediate update consumes frame0 before the same callback's draw. For this 119-frame clip, the first draw uses frame1 and the static process-3 path can show at most 118 frames before the six-call terminal tail. This is not live playback capture.
