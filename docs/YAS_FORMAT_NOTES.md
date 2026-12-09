@@ -1858,3 +1858,40 @@ The three `ItemEffect::play(int itemID)` callsites in `Game::UseItem` are presen
 The upstream `setPositions` calls are ARMv7 0x21E90 and 0x221F0; ARMv6 0x22C80 and 0x22FE8. The single-position calls are `ItemEffect::setPosition` at ARMv7 0x22590 / ARMv6 0x23384. Each caller uses the ItemEffect subobject at Game +0x4718, whose staging vector is therefore Game +0x4760/+0x4764/+0x4768.
 
 **Confirmed:** three Game::UseItem branches stage one or more Vector2 points in ItemEffect +0x48 and then call `ItemEffect::play(itemID)`. That method maps the raw ID to child Animation key `itemID % 10` and copies the staged points to that Animation's +0xA8 vector through `setPositions`. This is a concrete gameplay producer for the nonempty Animation-position-vector draw branch. The semantic classification and exact membership rules for the two multi-position temporary vectors are kept separate for the next callsite-level pass; no visual label is inferred from the numeric key.
+
+## Game::UseItem item-effect vectors — BASE_DATA membership for categories 1–4 — 2026-12-10
+
+The two multi-position producers in Game::UseItem (ARMv7 0x21BBC / ARMv6 0x229B0) have now been traced at the record-filter and iteration level in both executable slices. They fill the temporary Vector2 list in ascending BASE_DATA index order, then copy it to ItemEffect +0x48 and through ItemEffect::play(itemID) to the selected Animation +0xA8.
+
+### Categories 1, 2 and 3 — occupied bases owned by the selected state
+
+For itemID % 10 == 1, 2 or 3, the switch enters the common owner-base list path:
+- ARMv7 list scan starts at 0x21DD8; BASE_DATA base pointer is Game +0x5700 and exclusive end is Game +0x9D50; the per-record stride is 0xB4 (180 bytes).
+- ARMv6 matching scan starts at 0x22BCC; BASE_DATA begin is Game +0x5700 and exclusive end is Game +0x9D50, with the same 0xB4 stride.
+- Each candidate record is included only when BASE_DATA +0x00 != -1 (occupied) and signed owner at BASE_DATA +0x04 equals the supplied stateIndex (Game::UseItem's second argument, saved at stack +0x38).
+- The pushed Vector2 is read directly from BASE_DATA +0x84/+0x88 (`push_back(BASE_DATA_record + 0x84)`).
+- After all 100 records are tested, the temporary list is passed to ItemEffect::setPositions and ItemEffect::play(itemID): ARMv7 calls 0x21E90/0x21E9C; ARMv6 0x22C80/0x22C90.
+
+The loop has alignment/unroll paths for the fixed 100-record array, but all paths advance by the same 180-byte record stride and preserve BASE_DATA[0]…BASE_DATA[99] order. It does not sort, deduplicate, or transform the two coordinates in this producer.
+
+### Category 4 — occupied bases owned by a different, non-union state
+
+For itemID % 10 == 4, a separate list scan builds the effect positions:
+- ARMv7 list scan setup begins at 0x22134; BASE_DATA begins at Game +0x5700 and ends at Game +0x9D50. Each record advances by 0xB4.
+- ARMv6 matching setup begins at 0x22F2C; it uses the same Game +0x5700/+0x9D50 bounds and 0xB4 stride.
+- The candidate's signed owner is read from BASE_DATA +0x04. The loop excludes owner == stateIndex and owner == -1 before making the union call.
+- It calls `Game::IsUnion(owner, stateIndex)` and includes the base only when the return is false. The included Vector2 is again copied directly from BASE_DATA +0x84/+0x88.
+- It then calls ItemEffect::setPositions and ItemEffect::play(itemID): ARMv7 0x221F0/0x22200; ARMv6 0x22FE8/0x22FF4.
+
+`Game::IsUnion(int,int) const` is exactly the team comparison used by that filter:
+- ARMv7 entry 0x10044; ARMv6 entry 0x10A1C.
+- Equal state indexes or either argument == -1 return false immediately.
+- Otherwise it reads `STATE_DATA[owner].teamIndex` at +0x00 and `STATE_DATA[stateIndex].teamIndex` at +0x00, returning true only when the two values are equal.
+
+Since the category-4 loop has already excluded owner == stateIndex and owner == -1, its IsUnion false result means a valid different owner whose teamIndex differs from the selected state's teamIndex. Allied states are therefore omitted; only non-neutral bases of non-union owners are appended. No separate BASE_DATA +0x00 occupancy test is present in this category-4 loop: the owner sentinel and IsUnion gate are the tests actually performed.
+
+### Evidence boundary
+
+**Confirmed:** category1–3 lists are selected-state-owned occupied bases; category4 lists are non-neutral bases owned by another team. Both scan BASE_DATA in ascending index order and copy the raw +0x84/+0x88 coordinate pair, without deduplication or sorting. ARMv6 and ARMv7 agree on the filter, record stride, bounds and call order.
+
+**Not established by these list builders:** the visual/game-facing name of the selected Animation map key, any additional YAS-side spatial transformation after these raw positions are copied, or whether every valid category-specific temporary list is nonempty in actual gameplay.
