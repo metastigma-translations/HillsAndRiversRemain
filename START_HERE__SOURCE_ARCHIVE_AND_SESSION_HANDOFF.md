@@ -282,3 +282,6 @@ Latest commit: `41b7b8cc1560e6216b7296ea153fcd368c64b939`. GitHub Actions Valida
 ### Critical story-path reachability result
 
 The mode-3/control-7-or-11 loop is on the sequential Story path, not merely in unused map records. Game::LoadMapData copies Game +0xA7E0 into MapData +0x04 and calls MapData::LoadMapData; GameStart unconditionally calls LoadMapData(true) in both slices (ARMv7 0x37F34; ARMv6 0x39088). Story updateResult increments Game +0xA7E0 and calls GameStart(false) until index 9 (ARMv7 0x38744–0x38758; ARMv6 0x398F0–0x39908). Thus stage indices 5–8 select map.dat sections 6–9 (1-based), whose control bytes are 0x07, 0x07, 0x07, and 0x0B. Each enters the mode-3 prefix loop that cannot advance beyond counter 3. Static conclusion: with the supplied map.dat and this executable, sequential Story progression is blocked when it reaches stage index 5; no later cursor/event load occurs. This is not a live runtime capture. Do not silently normalize or bypass the native loop in the compatibility parser. Full call-path evidence is in docs/MAP_EVENT_NOTES.md.
+
+
+Latest CI verification after the story-path reachability note: Validate run #953 passed on commit 12f25fa8407a97e870878f7563ffe07a0463c188. Both python-tests and native-progression-tests succeeded.
