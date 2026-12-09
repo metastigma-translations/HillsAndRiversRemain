@@ -200,4 +200,13 @@ Opcode 1 generalMessageScript is traced in ARMv6/ARMv7 and called for 605 suppli
 
 Opcode 2 sentenceScript is traced in both slices and appears 40 times in the corpus (map 11, trial 10, tgs2009 12, freemap 7). The handler reads no command-string bytes. In Story selector 0 at stage index 9 it calls isOwnOnlyAlive() and transitions to Ending only when exactly one unruined state remains and it is Game +0xA7E8. The handler itself increments the command cursor and returns 0; ScriptFunc's common postamble increments it again, so the net advance is two. All 40 observed strings are 20 bytes, but payload bytes remain opaque.
 
-Next bounded task: inspect opcode 5 substituteScript and opcode 6 timerScript, their real payloads, and any downstream string/turn consumers.
+Opcodes 5 substituteScript and 6 timerScript are now traced and documented in docs/MAP_EVENT_NOTES.md. Next bounded task: inspect the three real type-5 timer-event descriptors in map.dat/trial_map.dat/tgs2009_map.dat section 11 and trace the native callers/update points that evaluate CheckTimerEvent, so the Script +0x10 threshold lifecycle can be explained without assuming wall-clock units. Preserve the observed numeric descriptor fields and record the next verified result immediately.
+
+
+## Event script opcode 5–6 checkpoint — 2026-12-09
+
+Opcode 5 substituteScript writes a computed BASE_DATA-derived integer to Script +0x78[slot], which is read by GetExpressionVariable type 6 and also written by expressionScript action 6. The native special selectors are 4 (sum all five soldier words) and -1 (neutral slot); other signed selectors read +0x08 + 4*selector without a native local range check. The real corpus has 12 commands, all writing Script slot 0 from soldier slot0 of BASE_DATA 12 or 22. ARMv6/ARMv7 behavior agrees.
+
+Opcode 6 timerScript has native selectors 0/1/2 for configure/clear-on/set-on. Selector0 sets isTimerOn, sets or clears isTimerCountUp from signed byte +2, and stores signed BE16 +3 × 30 into Script +0x10. The real corpus has three identical commands 06 00 00 00 02, one each in map/trial/tgs2009 section11, configuring the timer to 60 with count-up false. CheckTimerEvent's thresholds, one-shot flag and interval update are now mapped in both slices. No timer kernel or wall-clock interpretation is added.
+
+**Next bounded task:** analyze the three actual type-5 descriptors and the complete callers/scheduling of CheckTimerEvent to establish when its timer target is evaluated and how Script +0x10 changes in normal flow. Do not equate timer ticks with seconds without separate evidence.
