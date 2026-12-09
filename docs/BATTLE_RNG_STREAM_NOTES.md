@@ -221,21 +221,24 @@ The load path restores +0xA82C through a computed destination:
 
 #### Resume order: GameStart happens before restoring vector entry 29
 
-`startResumeGame(int)` operates on the existing Game scene object, sets `Game +0xA7E4` from its argument (asserted 0 or 1), then calls `suspendLoad()`. Inside `suspendLoad`, the code calls `GameStart(true)` before restoring the saved scalar fields:
+The resume path does **not** operate on the prior Game object. Manager's scene-ID-4 path releases the prior scene-map entry, allocates a new `Scene::Game` object with `operator new(0xAC44)`, and runs its constructor before invoking `startResumeGame(int)` on the new object. `startResumeGame` sets `Game +0xA7E4` from its argument (asserted 0 or 1), then calls `suspendLoad()`. The constructor's explicit fills are `[Game +0xA830, Game +0xA844)` = -1 and `[Game +0xA854, Game +0xA87C)` = 0; it does not initialize `Game +0xA82C`.
+
+Inside `suspendLoad`, the code calls `GameStart(true)` before restoring the saved scalar fields:
 
 - ARMv7 GameStart call at `0x38AE0`;
 - ARMv6 GameStart call at `0x39CB0`.
 
-The later vector entry-29 restore then writes the saved integer to Game +0xA82C through the computed destination above. Under selector 1, the pre-restore `GameStart(true)` pass can reach `SetFreeItem`; it therefore reads the current in-memory Game +0xA82C before the saved value is copied back. This is the native instruction order. It does not by itself prove a defect: the call uses the existing Game object, and the prior in-memory value may still be the same active session's value. Do not model this as “restore before GameStart” or claim the saved value is already loaded for that pre-restore SetFreeItem pass.
+Under selector 1, this pre-restore `GameStart(true)` pass reaches `SetFreeItem`, which reads the new object's `Game +0xA82C` before vector entry 29 is restored. Because the constructor does not initialize that word, the read is allocator-provided/statistically indeterminate. It is **not** the prior Game object's value and is **not** the saved snapshot value. The later vector entry-29 restore writes the saved integer to Game +0xA82C through the computed destination above. The native ordering and new-object lifecycle are documented in [GAME_A82C_INITIALIZATION_NOTES.md](GAME_A82C_INITIALIZATION_NOTES.md), section 6.1. Do not model the early value as zero, previous-session state, or the saved value; do not reorder the restoration before GameStart.
 
 The complete Free Map start source, other selector paths and resume ordering are recorded in [GAME_A82C_INITIALIZATION_NOTES.md](GAME_A82C_INITIALIZATION_NOTES.md).
 
 ### Remaining bounded analysis
 
-1. Finish the remaining Game +0xA82C edge audit: determine the separate numeric selector-4 entry route, the global-pointer guard used by `FixCondition::getDispInitItem`, and whether the pre-restore SetFreeItem call during suspend resume can consume an in-memory stale/previous-session value in a real object lifecycle. The new selector-1 Free Map path is initialized through StageConfig → TeamConfig → FreeModeData +0x08 → startFreeGame copy before GameStart. Preserve the observed suspendLoad ordering (GameStart before entry-29 restore).
-2. Trace UIKit touch/action dispatch into the Manager/current Scene and Game handlers. The render→Manager→GameScene process chain and process table are now documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; callback frequency is still unknown.
-3. Trace the accumulated integer passed from ComputerInroad into ComputerUseItem(state,int), and determine the remaining raw-field labels/design intent: general-data +0x0C (used by ComputerInroad/GetImportantBase), general-data +0x10 (used by ComputerRetreat/ComputerAvoidBomb), Game +0xA7F0 and Game +0xA890. The full ComputerSendArmy, GetImportantBase, ComputerRetreat and ComputerAvoidBomb algorithms are now documented in their respective notes. Exact runtime RNG replay, turn-state reconstruction, Sally invalidation and captured battle fixtures remain open.
-4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
-5. Capture full-state battle fixtures and finish the open turn-state and Sally invalidation audits.
+1. Establish what can and cannot be reproduced for the Game-local MT stream at runtime. The six translation-unit streams, all 20 Game-local call-site bounds/gates, `updateGamePlay()` internal order, start/retry/resume behavior and all traced AI draw calls are documented. The Game-local engine is seeded from `time(0)`, its BSS state is not in Story/suspend saves, and a seeded unit-test fixture (5489) is not an observed original runtime state. A native-observed seed/state/output fixture or a defensible capture method is still required before claiming exact replay.
+2. Complete the outer action/turn chronology around `updateGamePlay()`: map the input/event and process transitions that gate each pass, determine which native countdown/counters advance on each path, and keep drawView callback frequency explicitly unknown until runtime evidence exists. The render→Manager→GameScene process chain and process table are in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; internal per-pass call order is in this note.
+3. Finish the remaining turn-state reconstruction and exhaustive Sally invalidation audit, then capture full-state native battle fixtures to validate DamageCalculate and state transitions against actual game data.
+4. Keep general-data +0x0C/+0x10 as raw field names unless direct source/UI linkage is found. Their complete 12×0x14 table and all current consumers are documented in `docs/GENERAL_DATA_TABLE_NOTES.md`; `GeneralParameter::active/escape/item` are separate static lookup maps used by TeamConfig's presentation helper and are not proven aliases for these raw columns. Do not infer labels such as aggression or escape tendency from the consumers alone.
+
+Do not reopen the Game +0xA82C vector-index/resume lifecycle or the Game +0xA7E4 selector-4 writer audit: those have separate dedicated findings in `docs/GAME_A82C_INITIALIZATION_NOTES.md` sections 6.1 and 8–9.
 
 Do not merge the translation-unit streams, assume that separate `time(0)` calls produce different values, or replace the native `(output >> 4) % n` mapping.
