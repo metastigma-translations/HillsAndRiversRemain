@@ -637,3 +637,16 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 2e5851843cb79bc580f30c5c9dfb7c0
 The constructor default explains the fresh-object behavior: Animation::draw follows the empty-position-vector scalar-offset branch until `setPositions` populates +0xA8, and skips the CGRect callback until a caller installs +0xB8. The +0xA0=0 default is used only as the nonnegative-source-width fallback for Texture +0x44; this does not establish that no later writer changes +0xA0.
 
 **Next:** audit all non-constructor writes to Animation +0xA0 in both slices, then continue producer tracing for +0xA8 positions and +0xB8 callbacks. Keep the constructor's default separate from proof of whole-binary writer coverage.
+
+## Animation +0xA0 direct writer inventory — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 94b4c6f435c3a17dc49515bdcca26de222407df2.
+
+**Confirmed in ARMv7 and ARMv6:** the complete direct `strb [register,#0xA0]` inventory has exactly three stores per slice:
+- default constructor: V7 0x78D8C / V6 0x7A5E4, constant zero;
+- copy constructor: V7 0x81868 / V6 0x83128, copies source object's byte +0xA0 to destination +0xA0;
+- copy assignment: V7 0xDD814 / V6 0xDF5B8, copies source object's byte +0xA0 to destination +0xA0.
+
+Function entries: Animation C2 V7 0x78CAC / V6 0x7A504; copy C2 V7 0x81790 / V6 0x83050; operator= V7 0xDD6E0 / V6 0xDF484. The only other identified YAS draw access is a read at V7 0x79498 / V6 0x7ACF0, used as the nonnegative-source-width fallback for Texture +0x44.
+
+No fourth direct byte store, independent setter or gameplay-calculated writer appears in the complete direct-store list. This bounded xref result does not mathematically exclude every computed alias; do not invent a gameplay setter. Preserve +0xA0 in the Animation layout and copy operations.
