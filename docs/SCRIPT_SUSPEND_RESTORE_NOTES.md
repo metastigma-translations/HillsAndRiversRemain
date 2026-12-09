@@ -59,7 +59,7 @@ ReserveScript entry is ARMv7 0x709CC / ARMv6 0x721F4. The active-event test is a
 
 ## Why the suspend vector stores the cursor one command behind
 
-This is not a raw checkpoint of the current in-memory execution state. The serializer intentionally stores one less than Script +0x10C, while omitting both active operation-control fields:
+This is not a raw checkpoint of the current in-memory execution state. The native serializer stores one less than Script +0x10C and omits both active operation-control fields; the resulting runtime effect is command replay as described below:
 
 - Script +0x110 (current command/wait state) is not pushed into the suspend vector and is not restored by setSuspendSaveData.
 - Script +0x114 (the opcode-28 wait countdown) is also not pushed/restored.
