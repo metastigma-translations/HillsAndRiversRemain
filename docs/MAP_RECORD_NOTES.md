@@ -1293,3 +1293,42 @@ A caller/callee audit narrows the negative result further:
 ARMv7 anchors: Game caller `0x37A7C–0x37EE8`; temporary MapData construction `0x37B28`; loader call `0x37BDC`; destruction `0x37E88`; span cursor advance `0x6D024–0x6D058`; post-span control read `0x6D068–0x6D074`; `Script::LoadMapEvent` call `0x6D0F0`.
 
 The ARMv6 slice independently confirms the same ownership and cursor flow: the only direct call to `MapData::LoadMapData(bool)` is from `Scene::Game::LoadMapData(bool)` at `0x38D04`; the temporary object is constructed at `0x38C50`; the caller later destroys it at `0x39088`; the post-span cursor is passed to `Script::LoadMapEvent` at `0x6E8B4`. The two-span advance is at `0x6E7E8–0x6E834`, followed by the control-byte read at `0x6E838–0x6E848`. Thus the scoped “skipped and not retained by this loader” conclusion is consistent across ARMv6 and ARMv7.
+
+
+### Whole-pack structural census — all 78 indexed sections
+
+The existing read-only section parser was applied to every section in the four supplied indexed map packs, not just section 1. This is a byte-layout census, not proof that every section is selected by a reachable game mode.
+
+| Pack | Sections | Tag byte `0x31` | Complete 100 × 14-byte BASE_DATA region | Complete two-span region | Mode low bits |
+|---|---:|---:|---:|---:|---|
+| `map.dat` | 13 | 13 | 13 | 13 | 0 in all 13 |
+| `trial_map.dat` | 12 | 12 | 12 | 12 | 0 in all 12 |
+| `tgs2009_map.dat` | 13 | 13 | 13 | 13 | 0 in all 13 |
+| `freemap.dat` | 40 | 40 | 40 | 40 | 0 in all 40 |
+| **Total** | **78** | **78** | **78** | **78** | **0 in all 78** |
+
+All 78 sections contain enough bytes for the two skipped spans and the following two-byte control word. No section failed the structural extent check.
+
+The factor-pair frequency in the 40 Free Map sections is:
+
+| Factors at `0x597/0x598` | Sections |
+|---|---:|
+| 21 × 21 | 12 |
+| 30 × 30 | 11 |
+| 15 × 15 | 3 |
+| 21 × 30 | 2 |
+| 27 × 21 | 2 |
+| 18 × 18 | 1 |
+| 30 × 21 | 1 |
+| 27 × 27 | 1 |
+| 24 × 18 | 1 |
+| 21 × 27 | 1 |
+| 15 × 27 | 1 |
+| 15 × 30 | 1 |
+| 24 × 24 | 1 |
+| 27 × 30 | 1 |
+| 21 × 15 | 1 |
+
+Every Free Map section's first BE16 at the post-span mode offset is `0x0006`; the low-two-bit selector is therefore zero for all 40. In the three scenario packs, that first BE16 has a small set of values: `map.dat` = 12×0x000C, 3×0x0006, 2×0x0008, 1×0x000A; `trial_map.dat` = 6×0x000C, 3×0x0006, 2×0x0008, 1×0x000A; `tgs2009_map.dat` = 6×0x000C, 4×0x0006, 2×0x0008, 1×0x000A. The mode low bits remain zero in every case. The gap byte immediately before the mode word varies and is retained as raw data.
+
+These factor pairs may resemble rectangular extents, but because the supplied native loader skips both spans and does not retain them, their domain meaning is still not established. Do not convert them into board width/height fields in the core parser.
