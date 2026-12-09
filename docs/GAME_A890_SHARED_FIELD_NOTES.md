@@ -38,8 +38,9 @@ if previousBest > currentMetric:
     previousBest = currentMetric
 ```
 
-The native conditional stores are `strgt`: they run only when the old best is strictly greater than the current metric. Consequently:
+The local best metric is initialized to 100 before the second pass (the source-candidate scan has just reached its 100-entry bound). The native conditional stores are `strgt`: they run only when the old best is strictly greater than the current metric. Consequently:
 - the selected ComputerSendArmy source/direction has the smallest path-search metric among candidates that pass the preceding gates;
+- only path metrics below the initial sentinel 100 can replace the initial best; the comparator does not accept a metric equal to 100;
 - equal metrics do not replace the earlier candidate, preserving candidate scan order;
 - GetImportantBase's own signed neighbor/base score is a separate ranking step and must not be relabeled as path distance.
 
