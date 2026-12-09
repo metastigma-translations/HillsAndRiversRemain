@@ -79,6 +79,14 @@ Teleporter and Draft are immediate effects, not active clocks. Their application
 | `Game::TurnEndFunc()` | `0x25658` | `0x264AC` |
 | `Game::DamageCalculate(int)` | `0x2DEFC` | `0x2EEA8` |
 
-## 7. Remaining presentation-unit question
+## 7. Displayed seconds and nominal update conversion
 
-The English descriptions use a `[sec]` placeholder for Speed-up, Battle, Offense, Defense, Hold and Shield, while the native fields are driven by update passes. The exact conversion used to display a duration in seconds has not been recovered yet. Do not equate 600 update passes with 600 seconds or infer a wall-clock duration without tracing the localization macro and its runtime inputs.
+The macro trace is now complete; see `docs/ITEM_MACRO_EXPANSION_NOTES.md`. `Object::Item::getMacro()` selects `[sec]`, `[rate]` or `[num]`; `getAfter()` supplies static values by itemID; `replaceMacro()` performs the NSString replacement. The durations displayed by the English help are:
+
+- Speed-up / Battle / Offense / Defense: 20/30/40 seconds for base/A/S.
+- Hold: 15/20/25 seconds.
+- Shield: 30/40/50 seconds.
+
+These values match the native process-9 counter additions at exactly 30 eligible process-9 updates per displayed second. The multiple-use text also inserts 30 seconds as the Hold maximum and 60 seconds for the other categories handled by the helper, matching the native caps of 900 and 1800 updates.
+
+This resolves the nominal UI conversion: `displayedSeconds = effectCounter / 30`. It does **not** prove that the original device always executes exactly 30 eligible process-9 updates per wall-clock second. Active-script guards and runtime frame pacing can pause or vary the counter's cadence. Do not describe the nominal help value as a guaranteed real-time duration under those conditions.
