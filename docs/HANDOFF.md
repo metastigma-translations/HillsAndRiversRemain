@@ -134,3 +134,15 @@ Technical note commit: `30a9e0f393b21ab339b4c1e031b3dd66cc93f82f` (`docs/STORY_I
 - The returned color object receives `set` while the bitmap graphics context is current, before NSString text drawing. The actual `Rgb` initializer/source/values and factory receiver class remain Open; do not assume particular RGB values or name the class from the selector alone.
 
 **Next:** continue IntroductionText `update/isEnd/touch skip` and texture/object lifetime using ARMv6 and ARMv7 disassembly. Keep update-pass counts separate from wall-clock time.
+
+## Latest confirmed fact — IntroductionText scroll completion and skip persistence
+
+Technical note commit: `da3b9eb64683578863750577f92b932a62156d87` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+
+- `isEnd()` returns only byte `+0x7A`: ARMv7 0x7CAD4; ARMv6 0x7E338.
+- `update()` computes strict natural-scroll bound `-21 × (lineCount + 1)` and sets latch +0x79 when current +0x5C offset falls below it: ARMv7 0x7CE68–0x7CE98; ARMv6 0x7E6D8–0x7E708.
+- The next `update()` sees +0x79, sets +0x7A=1, calls `saveSkipData()`, then enables Manager multi-tap: ARMv7 0x7CE1C–0x7CE44; ARMv6 0x7E68C–0x7E6B4. Crossing and final completion are distinct update calls.
+- `saveSkipData()` uses stage/index +0x58 in the 40-entry `SaveData::Skip` bool array; an already-true entry returns, otherwise it sets true and calls save. ARMv7 0x7CAF8; ARMv6 0x7E35C.
+- `doubleTapEnd()` ends only if `SaveData::Skip[+0x58]` was already true; it sets +0x7A and enables multi-tap without another save. ARMv7 0x7CB40–0x7CB74; ARMv6 0x7E3A4–0x7E3D8.
+
+**Next:** trace `touchBegin`, `touchMove`, `touchEnd`, `touchCancel` and the update animation state for scroll offset +0x5C. Resolve the meaning of the velocity/target fields and mode flags from writers/consumers; leave fields numeric if no stable source name is proven. Then inspect constructor/destructor resource cleanup.
