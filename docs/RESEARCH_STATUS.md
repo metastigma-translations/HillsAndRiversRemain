@@ -612,3 +612,18 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 9954a4bd16021b5ea3f85cfc1bfd013
 Therefore the Game constructor does not guarantee initial zero for either owner byte. The first explicit zero stores identified are in GameSceneInit: A804 V7 0x380DC / V6 0x39250; A805 V7 0x380EC / V6 0x39244. Do not initialize these bytes to zero in a constructor-only portable model unless the GameSceneInit phase has also occurred.
 
 **Open:** final suspendLoad-side scalar/array cursor proof and global reconciliation of every outer payload block before declaring A805 omitted from suspend serialization.
+
+## Game +0xA805 — complete suspend omission and constructor initialization result — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit f07954d66fdc9c872aa638f57f886f9559efa0f0.
+
+**Confirmed in ARMv7 and ARMv6:**
+- `suspendSave`'s only two early Game `_memcpy` ranges are +0x5700/0x4650 and +0x9D50/0x690; neither reaches +0xA805.
+- The scalar/array sequence serializes +0xA800, +0xA804, the two-int array +0xA808/+0xA80C, then arrays at +0xA810 and +0xA814, plus other separately enumerated fields. No read/push covers +0xA805.
+- Later Game-specific vector data comes from getSuspendOverrideMapData, which serializes only OverrideMapChip vectors +0xA3E0/+0xA3EC. Other component vectors come from Script, Result and EventText getters. No whole-Game-object copy follows the initial two bulk copies.
+- `suspendLoad` normalizes/stores A804, then writes +A808/+A80C and copies arrays +A810/+A814; it contains no source read or destination write for A805. Component setters and the override-map setter do not restore A805 either.
+- Game::GameC2 (V7 0x32400 / V6 0x334D0) has no direct A804/A805 access or object-wide clear. Its nearby fill ranges are [A830,A844)=-1 and [A854,A87C)=0; neither includes A804/A805.
+- GameSceneInit explicitly clears A804/A805 (V7 0x380DC/0x380EC; V6 0x39250/0x39244). In suspendLoad it is called after restore only for saved process0, process2–4 and the failed nonzero-selector process1 stage-mask fallback. Those branches reset A805 to0. Successful process1, process5/6, generic7–9/12–17 and process18 do not invoke GameSceneInit inside suspendLoad.
+- The identified non-GameSceneInit runtime A805 setter is Script::playLava (V7 0x72B78 / V6 0x743A4); updateLavaAnimation clears it after second Cannon completion (V7 0x1639C / V6 0x16ED0).
+
+**Conclusion:** A805 is absent from the retained suspend-save payload and is not restored. Game::GameC2 does not initialize it either. Its post-resume value is reset by GameSceneInit only on the process branches listed above; on branches without that reset, neither constructor nor suspend vector defines it until an observed runtime writer changes it. Preserve this native initialization/persistence gap explicitly; do not silently force A805 to zero on every resume.
