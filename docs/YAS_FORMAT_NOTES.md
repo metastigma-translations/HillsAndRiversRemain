@@ -715,3 +715,53 @@ This is a different result from the stage01/04/08 family, where the final +24..+
 ### Limits
 
 The topology groups describe frame command/texture-reference reuse, not pixel identity or a player-facing stage theme. Stage01/04/08 have different slot-1 texture filenames and record geometry; they are not byte-identical clips. Stage06/07 share per-frame reference counts but not reference topology. All ten clips still have119 duration-1 frames; on the static process-3 path each would first draw frame1, but Story indices5–8 remain runtime-blocked by the native sequential map.dat prefix loop.
+
+
+## Stage01 / stage04 / stage08 — exact shared changed-record index set
+
+The three clips in the identical frame-reference topology group were compared record-by-record as a three-way set, not just as separate pair totals.
+
+**Confirmed:**
+- All three pair comparisons have exactly the same changed texture-record index set: 330 indices.
+- The other 460 of 790 indices are byte-identical across all three files.
+- At each of the 330 changed indices, the complete 32-byte record is pairwise distinct among stage01, stage04, and stage08; no two stage variants share the same full record at those indices.
+- The changed-index set spans 35..684. Its canonical index-list SHA-256 (ascending indices serialized as little-endian u32) is `2befaae527b9386177d56a29a280fe73d88e57e3b8c832533b8b4cb6bcef20eb`. The set begins 35,37,39,…,193; its final values are 612,613,615,617,619,621,623,624,625,626,627,628,629,631,633,635,637,639,641,643,645,647,649,651,653,655,657,659,661,664,666,668,670,672,674,676,678,680,682,684. The SHA is the unambiguous exact-set checkpoint; the middle entries are not implied to be a continuous range.
+
+### Three-way per-field differences across all 790 record indices
+
+For each field below, counts describe how many of the 790 corresponding indices have any difference among the three stage variants; the remaining counts are exact all-three equality.
+
+| Texture record field | Any difference | All three identical |
+|---|---:|---:|
+| name-slot u32 +0 | 0 | 790 |
+| draw X s16 +4 | 330 | 460 |
+| draw Y s16 +6 | 330 | 460 |
+| unknown s16 +8 | 0 | 790 |
+| unknown s16 +10 | 0 | 790 |
+| draw width s16 +12 | 330 | 460 |
+| draw height s16 +14 | 330 | 460 |
+| source X s16 +16 | 300 | 490 |
+| source Y s16 +18 | 300 | 490 |
+| source width s16 +20 | 330 | 460 |
+| source height s16 +22 | 330 | 460 |
+| unknown s16 +24 | 0 | 790 |
+| unknown s16 +26 | 0 | 790 |
+| opaque bytes +28..+30 | 0 | 790 |
+| modulation byte +31 | 0 | 790 |
+
+For the changed fields, the number of indices where **all three values are different** versus **exactly two values match** is:
+
+| Field | All three values distinct | Exactly two match |
+|---|---:|---:|
+| draw X +4 | 330 | 0 |
+| draw Y +6 | 330 | 0 |
+| draw width +12 | 30 | 300 |
+| draw height +14 | 120 | 210 |
+| source X +16 | 210 | 90 |
+| source Y +18 | 30 | 270 |
+| source width +20 | 30 | 300 |
+| source height +22 | 120 | 210 |
+
+Thus every changed record changes its draw position for every pair of stages, while several size/source coordinates reuse one of the other stage values on part of the index set. The raw per-pair counts are retained above; no transform such as translation, scaling or shared atlas crop is inferred from these counts alone. The values are signed s16 and must remain signed, including negative source width/height flip semantics.
+
+This closes the exact changed-index-set question. The next geometry analysis should inspect actual signed values for those same indices across the three files and check whether any stable coordinate relation is present; do not rename the fields or infer image/theme semantics without that proof.
