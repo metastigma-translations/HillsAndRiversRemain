@@ -33,6 +33,35 @@ The ARMv6 addresses for these objects are consistently ARMv7 address + 0x2000. T
 
 The fact that each initializer calls `time(0)` does not prove that the six seed values differ. Static initializers may run within the same second. What is proven is that the objects and their engine states are separate.
 
+### 2.1 Game-local static seed and native capture points
+
+The Game stream's seed initializer is now tied to the same BSS object used by the 20 Game call sites. This was checked by resolving the ARM PC-relative literal loads, rather than assigning a seed function to a translation unit from its nearby labels alone.
+
+**ARMv7:**
+
+- `0x4FB94` sets `r0 = 0` and `0x4FB98` calls `time(0)`.
+- `0x4FBA4` stores the returned word at `[sp + 0x60]`. `0x4FBA0` has set `r1 = sp + 0x60`, so `r1` points to that seed word at the seed call.
+- `0x4FB9C` loads the relative value from literal address `0x500CC`. Its word is `0x000B5340`. `0x4FBA8` forms `r0 = PC + r12` with ARM PC equal to `0x4FBB0`, yielding `r0 = 0x104EF0`.
+- `0x4FBAC` calls `boost::random::mersenne_twister::seed(unsigned int const&)`. The receiver exactly matches the Game `Common::Rand` BSS symbol at `0x104EF0` and the receiver derived independently from the Game call sites.
+
+**ARMv6:**
+
+- `0x50EB8` sets `r0 = 0` and `0x50EBC` calls `time(0)`.
+- `0x50EC8` stores the returned word at `[sp + 0x60]`. `0x50EC4` sets `r1 = sp + 0x60`.
+- `0x50EC0` loads the relative value from literal address `0x513F4`, whose word is `0x000B601C`. `0x50ECC` forms `r0 = PC + r12` with ARM PC equal to `0x50ED4`, yielding `r0 = 0x106EF0`.
+- `0x50ED0` calls the same Boost seed function. The receiver matches the ARMv6 Game `Common::Rand` symbol at `0x106EF0` and the ARMv6 Game call-site receivers.
+
+At entry to either seed call, the exact 32-bit seed passed by the original process is `*(uint32_t *)r1`; `r0` is the engine address. It is the value returned by this initializer's `time(0)` call. Separate `time(0)` calls for other translation units must still be treated independently; equal timestamps are possible.
+
+**Debugger capture procedure (not yet run against the original app):**
+
+1. Launch the original app under LLDB with a breakpoint set before static initialization at the seed call: ARMv7 `image-slide + 0x4FBAC` or ARMv6 `image-slide + 0x50ED0`. Account for the Mach-O ASLR slide.
+2. On the breakpoint, record `r0`, `r1`, `pc`, `lr` and read one 32-bit word at `r1`. Verify that `r0` equals `image-slide + 0x104EF0` (ARMv7) or `image-slide + 0x106EF0` (ARMv6). This captures the process's actual time-derived seed before Boost applies it.
+3. For an exact snapshot at a chosen battle boundary, break at `Common::Random::operator()(int)` entry (`0x3EC68` ARMv7 / `0x3FF9C` ARMv6). There, `r0` is the Game engine, `r1` is the requested bound, and `lr` identifies the caller return site. Save the complete engine block beginning at `r0`: the Boost implementation reads/writes state words through index 1247 and stores its index at `r0 + 0x1380`, so capture `0x1384` bytes (`1249` 32-bit words), not merely 624 words plus a counter.
+4. A seed-only replay must reproduce every earlier positive-bound Game-stream draw since process initialization. A captured engine block at the target boundary avoids having to infer that complete prefix, provided the battle's subsequent call bounds and branch decisions are also reproduced.
+
+The seed/receiver relationship and register-level capture method above are statically verified in both slices. **No LLDB session or live runtime seed/state dump has been performed yet.** The existing seed-5489 fixture remains a deterministic test seed, not a captured native run.
+
 ## 3. Direct Common::Random call-site ownership
 
 There are 30 direct calls to `Common::Random::operator()(int)` in each architecture slice. Their `this` pointers resolve to five of the six objects above.
