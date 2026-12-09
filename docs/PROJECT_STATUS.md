@@ -107,3 +107,7 @@ The turn-end EventCheck(4,1,0,0) path is now traced through ReserveScript, Event
 ## Script stepping refinement — 2026-12-09
 
 ScriptFunc command stepping is now traced in ARMv6/ARMv7. A handler returning zero completes synchronously and allows the dispatcher to advance through further commands in the same EventCtrl call; a nonzero handler result yields until a later update. The wait command advances the command cursor, sets state 28, and stores twice its first argument byte as a wait counter; the wait helper decrements this on subsequent update calls and releases state at <= 0. Other explicit state gates (0, 18, 24, 36 and 29) are recorded without assigning unproven semantics. The per-event command limit triggers ScriptFuncEnd and queue promotion. This refines the previously documented variable process-9 pause; no actual event duration is known because no nonzero event table has been confirmed in the supplied completed examples.
+
+## Hold item application and duration
+
+See `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md` for the ARMv6/ARMv7 trace. Hold item IDs 4/14/24 add 450/600/750 to timer slot `STATE_DATA +0x3C[4]` for factions hostile to the selected faction (excluding its union allies), saturating at 900. `TurnEndFunc()` decrements each positive slot once per eligible process-9 update pass, not once per logical turn. Walking animation continues while `BattleFunc()` skips route-progress increments.
