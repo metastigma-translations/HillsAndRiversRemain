@@ -396,6 +396,34 @@ The selector string `drawAtPoint:withFont:` is present in `__DATA,__objc_selrefs
 **Confirmed:** mode 1 is horizontal center; mode 2 is right alignment; other modes use zero horizontal offset. The caller passes mode 1. ARMv6 and ARMv7 branch structure/formulas agree.
 
 **Open:** RGB source and conversion/alpha, vertical baseline semantics, line-wrap/truncation behavior across long NSString lines, full ARMv6/ARMv7 floating-coordinate equivalence, texture wrap state, and final scroll/update resource lifetime.
+
+### Confirmed RGB-to-UIKit fill-color conversion
+
+`createTextTexture` receives the fourth `createTextPtr` argument as a reference to a three-component `ipl::Rgb` value. The renderer reads three consecutive 32-bit components at offsets +0, +4 and +8. It converts each signed integer to `float`, divides each by the floating-point constant **255.0**, and supplies the results as red, green and blue. It supplies alpha **1.0** exactly (bit pattern `0x3F800000`).
+
+| Stage | ARMv7 | ARMv6 |
+|---|---:|---:|
+| RGB +0/+4 loaded together | 0xBC90–0xBC98 (`ldm r1,{r2,r9}`) | 0xC5B0 (`ldm r1,{r2,r9}`) |
+| RGB +8 loaded | 0xBC84 (`ldr r3,[lr,#8]`) | 0xC5B4 (`ldr r3,[lr,#8]`) |
+| Divisor 255.0 literal | 0xC024 = `0x437F0000` | 0xC950 = `0x437F0000` |
+| Alpha 1.0 supplied | 0xBC94–0xBCA8, `mov r0,#0x3F800000` and store at `[sp,#4]` | 0xC5C8–0xC5D8, same `mov` and store at `[sp,#4]` |
+| Factory selector call | 0xBCD0 | 0xC5FC |
+| Apply returned color with `set` | 0xBCE4 | 0xC610 |
+
+ARMv7 conversion and Objective-C argument layout:
+- The +8 component is converted with `vcvt.f32.s32` at 0xBC8C, divided by 255.0 at 0xBC9C, and placed in the first stack argument slot `[sp]` at 0xBCB8 (blue).
+- The +0 component is converted at 0xBCB4 and divided at 0xBCC0; the resulting float is moved to r2 at 0xBCC8 (red).
+- The +4 component is converted at 0xBCBC and divided at 0xBCC4; the result is moved to r3 at 0xBCCC (green).
+- Alpha 1.0 is written to `[sp,#4]`, immediately after blue. This matches the four-argument `colorWithRed:green:blue:alpha:` Objective-C ABI.
+- The call to `_objc_msgSend` is at 0xBCD0. The selector reference at `__DATA,__objc_selrefs` address 0x001005B4 resolves to `colorWithRed:green:blue:alpha:`. The returned object is retained in r0 and then sent selector `set` at 0xBCE4; selector ref 0x001005B0 resolves to `set`.
+
+ARMv6 has the same source-field loads at 0xC5B0/0xC5B4, the same 255.0 literal at 0xC950 and alpha bit-pattern/store at 0xC5C8/0xC5D8. The corresponding factory and `set` message sends are 0xC5FC and 0xC610. Its Objective-C selector references resolve at 0x001025B4 (`colorWithRed:green:blue:alpha:`) and 0x001025B0 (`set`). The VFP instruction words in the ARMv6 listing are emitted as raw `.long` records by the current disassembler, but their surrounding register/stack setup, shared divisor literal, selector identities and call sequence match the ARMv7 implementation.
+
+Calling `set` occurs after the bitmap context has been pushed and saved and before the NSString `drawAtPoint:withFont:` operation. Thus the converted `ipl::Rgb` is used as the current text drawing color for the per-line bitmap. The alpha argument is explicitly opaque; no per-line alpha parameter is read from the Rgb triplet.
+
+**Confirmed:** RGB field order is +0 red, +4 green, +8 blue; all three signed 32-bit values are converted to float and normalized by 255.0; alpha is 1.0; `colorWithRed:green:blue:alpha:` is followed by `set`. The call pattern and selectors agree in ARMv6/ARMv7.
+
+**Open:** the caller/source that initializes the `ipl::Rgb` object and its actual three values; any range clamp performed by UIKit after the call; and whether other IntroductionText paths reuse a different Rgb instance. The factory receiver's class-reference binding is left unnamed here rather than assuming a class name from the selector alone.
 ### Confirmed per-line filtering and IntroductionText draw order
 
 `ipl::Texture::filter(int)` sets exactly two OpenGL texture parameters on the currently bound texture:
