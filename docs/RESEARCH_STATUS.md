@@ -423,3 +423,14 @@ CannonAnimation::play dispatcher (V7 0xD7AF4 / V6 0xD9840) confirms +0x278 mode0
 **Open:** exhaustive owner-specific writer/copy census beyond these three confirmed producer families; exact coordinate conversions and selector-specific Vector2 formulas inside playLava; fallback-coordinate semantics in playCannonEffect; and all caller/resource cases that reach these functions. Matching raw +0x25C/+0x268 displacements in Event::Map, AttackAnimation or Scene::Config are other object types and are not CannonAnimation writes.
 
 The research-only progress estimate remains approximately 70%; this is a substantial YAS animation producer/owner clarification, not a playable-port milestone.
+
+
+## CannonAnimation local coordinate input checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 8a6355b3df38d7e6a74ec085b14013ca4f211e6f.
+
+**Confirmed, ARMv7/ARMv6:** Script::playLava(int,int) stores both arguments and scans the 100 BASE_DATA records in 0xB4-byte steps. Argument 1 minus one is compared with BASE_DATA +0x7C; argument 2 minus one with +0x80. On a match, it loads the record position at +0x84/+0x88. After the scan, the same arguments are also compared against numeric selectors 1,3,4,5,7 and select additional literal/local Vector2 components. Thus the inputs participate both in matrix-coordinate matching and in a later numeric point-construction branch. Their UI/coordinate-space labels are still Open.
+
+Paired ARMv7/ARMv6 comparison addresses and the local vector stack fields are in docs/YAS_FORMAT_NOTES.md. ARMv6 VFP instructions are emitted as raw .long in the current llvm disassembly; the branch/compare/copy structure matches V7, but exact VFP arithmetic needs raw opcode decoding rather than assuming it.
+
+**Next:** decode the VFP words in the ARMv6 playLava path and literal float constants in both slices, reconstruct exact first/second local Vector2 formulas for every branch (arg1==1 and arg2==1/3/4/5/7), then perform the same coordinate/fallback analysis for Script::playCannonEffect unmatched BASE_DATA inputs. Keep values raw until the coordinate transform is proven.
