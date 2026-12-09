@@ -506,3 +506,20 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 2e472b6ae555ecee25b1221ffaccc49
 The direct owner-specific update calls are exactly three, and direct draw calls exactly three, in the retained ARMv7/ARMv6 slices; their complete tables and paired addresses are in docs/YAS_FORMAT_NOTES.md. This keeps +0xA804, +0xA805 and +0xB14 separate.
 
 **Open:** exhaustive initialization/write sites for these three flags, exact writers of each CannonAnimation +0x28C completion byte, and any exceptional path beyond the direct update/draw calls.
+
+
+## CannonAnimation +0x28C completion lifecycle — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit ff07a40d39b50149e051026ec38ce4f317af00a6.
+
+**Confirmed, ARMv7/ARMv6:**
+- CannonAnimation constructor initializes object +0x28C to 1 (V7 0xD7724; V6 0xD9470).
+- CannonAnimation::play clears +0x28C to 0 and resets +0x290 (V7 0xD7B30; V6 0xD987C), then dispatches the selected mode (target/shot/hit).
+- Only final updateHitAnimation completion sets +0x28C back to 1 (V7 0xD7534; V6 0xD9280), after isPlayEnd() on the third child Animation at owner +0x194, before close().
+- Target completion chains target→shot; shot completion chains shot→hit. These transitions do not themselves write +0x28C. The final hit child sets the completed byte for all modes.
+- CannonAnimation::update short-circuits when +0x28C is nonzero (entry V7 0xD7BC0; V6 0xD990C). draw() const likewise short-circuits (V7 0xD75A4; V6 0xD92F0).
+- Exhaustive direct access list in each slice is constructor store, play reset, final hit-completion store, update load, draw load; no other direct CannonAnimation +0x28C accesses found.
+
+This confirms +0x28C is the common object-local completion/inactive byte, distinct from Game +0xA804/+0xA805 owner presentation/update flags and Script +0xB14 update/draw suppression. The same completion function runs against whichever CannonAnimation object instance is being updated.
+
+**Next:** finish complete owner-gate provenance for Game +0xA804, Game +0xA805 and Script +0xB14. Preserve each pointer base; establish constructor/start/reload initialization, suspend-save persistence, writers/clearers and readers in both ARM slices. In particular determine whether Script +0xB14 has any writer or is only read.
