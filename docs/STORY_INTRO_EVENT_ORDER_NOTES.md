@@ -458,6 +458,26 @@ For ARMv7 `drawText`, each line is positioned using x = 240 − logicalWidth/2 a
 
 **Open:** wrap S/T state for text textures (no wrap parameter is set in `createTextTexture`, `filter`, or `Texture::draw`); exact RGB source/channel conversion and line baseline; full V6 float-coordinate parity; gradation asset identity/alpha; scroll/update behavior and drawing lifecycle.
 
+
+
+### Confirmed touch begin/cancel field writes
+
+`IntroductionText::touchBegin(CGPoint,CGPoint,int)` and `touchCancel()` make a small, identical set of member writes in both ARM slices. Preserve the member offsets as numeric state fields; their source-level names are not recovered.
+
+| Action | Member write | ARMv7 | ARMv6 |
+|---|---|---:|---:|
+| touchBegin | `+0x60 = 0` | 0x7CAA4 | 0x7E308 |
+| touchBegin | byte `+0x6C = 1` | 0x7CAA8 | 0x7E30C |
+| touchCancel | `+0x70 = 5` | 0x7CAB4–0x7CAC4 | 0x7E318–0x7E324 |
+| touchCancel | byte `+0x6D = 0` | 0x7CAC4–0x7CAC8 | 0x7E324–0x7E328 |
+| touchCancel | byte `+0x6C = 0` | 0x7CAC8–0x7CACC | 0x7E328–0x7E32C |
+| touchCancel | `+0x74 = -1` | 0x7CAC0–0x7CAD0 | 0x7E320–0x7E334 |
+
+`+0x6C` is directly used as the “touch currently active” gate in `update()` and `touchMove()`: while nonzero, update does not advance its ordinary inertial/settling branch; `touchMove()` also checks the active state before applying the movement delta. The value 1 written by touchBegin and 0 written by touchEnd/touchCancel therefore behaves as an active-touch latch.
+
+`touchCancel()` is not identical to `touchEnd()`: cancel explicitly sets the +0x70 settling/countdown field to 5 and disables the +0x74 double-tap timer with -1; touchEnd branches on movement distance and may start/check the double-tap window instead. Do not route cancellation through the touchEnd behavior.
+
+**Confirmed:** identical field writes in ARMv6 and ARMv7. **Open:** the precise motion/settling meaning of +0x60/+0x64/+0x70 and the movement threshold/velocity integration are traced in the adjacent touchMove/touchEnd subsection.
 ### Confirmed IntroductionText scroll completion and skip persistence
 
 `IntroductionText::isEnd()` is intentionally minimal: it returns the unsigned byte at `this +0x7A` and performs no additional comparison. `IntroductionText::update()` owns the natural-scroll completion test and advances that byte after a separate one-update latch.
