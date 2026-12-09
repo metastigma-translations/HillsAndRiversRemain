@@ -725,3 +725,79 @@ The two available reduced ZIP archives (`Hills and Rivers Remain.zip` and `Hills
 **Confirmed:** exact CFString/name in both slices; lazy load only when the embedded GL id is zero; load occurs after loadText on show; bundle read path; wrap S/T clamp-to-edge in createTextureFromImage; explicit GL_LINEAR at draw; 320×480 rectangle.
 
 **Open:** the PNG is absent from both reduced archives; its actual alpha/pixels and visual gradient are unavailable. The text-texture-specific wrap S/T path is separate and still needs its own native check. No extra shared_ptr owner of IntroductionText +0x10 was identified in this bounded lookup.
+
+### Confirmed two-pass NSString processing, dimensions, and text GL upload state
+
+This is the per-line text raster path only: `Texture::createText` calls `ipl::createTextTexture`; it does not use `createTextureFromImage` or the UIImage/gradation loader.
+
+#### Pass 1 — measure and count the input lines
+
+The first pass walks NSString line ranges and measures each extracted substring. The line-range query is made again at the same call instruction on each loop iteration; it is not a second callsite:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Pass-1 `lineRangeForRange:` | 0xB9E8 (loop returns to 0xB9B4) | 0xC310 (loop returns to 0xC2DC) |
+| Pass-1 `substringWithRange:` | 0xBA14 | 0xC33C |
+| `UIFont.systemFontOfSize:` using input fontSize | 0xBA34 | 0xC35C |
+| `NSString.sizeWithFont:` measurement | 0xBA48 | 0xC370 |
+| Pass-1 loop backedge while input remains | 0xBAE8 → 0xB9B4 | 0xC414 → 0xC2DC |
+
+For each line, the returned NSRange is used to construct a substring; that substring is measured using the UIFont returned by `systemFontOfSize:`. The CGSize components are converted to unsigned integer dimensions before the per-line aggregation. The code tracks the maximum measured line width, accumulates the line-height contribution, and counts the number of extracted lines. The independent logical width and height outputs remain distinct from the GL backing-store allocation dimensions.
+
+The width and height allocation buckets are selected independently using the same thresholds:
+
+| Measured dimension | Allocated bucket |
+|---:|---:|
+| 0–31 | 32 |
+| 32–63 | 64 |
+| 64–127 | 128 |
+| 128–255 | 256 |
+| 256–511 | 512 |
+| 512 or greater | 1024 |
+
+The boundary at exactly 512 selects 1024: the native final comparison is strict `<512`, not `<=512`. The earlier thresholds use the corresponding inclusive `<=31`, `<=63`, `<=127`, and `<=255` branches. The ARMv7 instructions are 0xBAEC–0xBBC0 for width and 0xBB60–0xBBC0 for height; ARMv6 equivalents are 0xC418–0xC48C and 0xC48C–0xC4E8. The allocated dimensions are used for the zero-filled RGBA buffer and CGContext; logical measured dimensions are returned separately to `Texture::createText`.
+
+#### Font-scaled vertical line increment
+
+The signed line increment remains:
+
+`lineAdvance = fontSize + trunc0(fontSize / 4)`
+
+ARMv7 computes it at 0xBCF4–0xBD10 and stores it in local +0x78. ARMv6 uses 0xC614–0xC63C. For the actual IntroductionText call `createTextPtr(line,16,1,rgb)`, this is 20. The second pass below increments the Y cursor by this value once per line, rather than hardcoding 20 in the rasterizer.
+
+#### Pass 2 — repeat line slicing and draw each line
+
+After the bitmap context is configured, the rasterizer starts a second NSString traversal. This pass has its own line-range and substring callsites:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Pass-2 `lineRangeForRange:` | 0xBD50 | 0xC67C |
+| Pass-2 `substringWithRange:` | 0xBD7C | 0xC6A8 |
+| Pass-2 loop backedge while input remains | 0xBF94 → 0xBD24 | 0xC8C0 → 0xC650 |
+| Per-line Y cursor increment by local +0x78 | 0xBF84–0xBF90 | 0xC8A8–0xC8B8 |
+
+The horizontal alignment mode is evaluated during this second pass. For mode 1, the helper measures the line again with a system font and uses half the allocated-width remainder; for mode 2, it uses the full remainder; other modes use zero horizontal inset. The additional mode-1 `systemFontOfSize:` / `sizeWithFont:` callsites are ARMv7 0xBD9C / 0xBDB0 and ARMv6 0xC6C8 / 0xC6DC. Mode 2 uses ARMv7 0xBE08 / 0xBE1C and ARMv6 0xC734 / 0xC748. For the Story caller's mode 1, the integer half-difference rule already documented in this note remains the applicable path.
+
+The per-line Y cursor is advanced by the font-scaled local +0x78 after each line. UIKit's `drawAtPoint:withFont:` call receives a point derived from the integer line cursor with a +1 inset on both axes; that is the text drawing origin, not a recovered glyph baseline. The font's internal ascent/descent/baseline behavior is delegated to UIKit and is not exposed as a separate numeric baseline constant by this function.
+
+#### GL upload — text texture has no explicit wrap writes
+
+After the bitmap context is restored/popped/released, the text path performs:
+
+1. `glGenTextures(1, &id)`;
+2. `glBindTexture(GL_TEXTURE_2D, id)`;
+3. `glTexImage2D` with level 0, internal format `GL_RGBA` (0x1908), allocated width/height buckets, border 0, format `GL_RGBA` (0x1908), type `GL_UNSIGNED_BYTE` (0x1401), and the zero-backed RGBA pixel vector.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `glGenTextures` | 0xBFB4 | 0xC8E0 |
+| `glBindTexture(GL_TEXTURE_2D, id)` | 0xBFC0 | 0xC8EC |
+| `glTexImage2D` | 0xBFF0 | 0xC91C |
+
+**Negative result:** there is no `glTexParameteri` call in either the primary `createTextTexture` body or its `Texture::createText` wrapper (ARMv7 wrapper 0x58C30–0x58CE8; ARMv6 wrapper 0x5A1BC–0x5A274). The wrapper stores the generated GL name and the returned logical/allocated dimensions but does not set wrap S/T. The separate `Texture::filter()` used by `drawText` changes only MIN_FILTER and MAG_FILTER to GL_LINEAR; it has no wrap-S/T write. The observed `GL_CLAMP_TO_EDGE` calls belong to the separate UIImage/PVR loaders and must not be copied onto this text-raster path.
+
+Accordingly, the native text creation path itself does not explicitly override the GL texture's initial wrap parameters. This is distinct from the confirmed CLAMP_TO_EDGE state of textures created through `createTextureFromImage` and `Texture::loadPvr`.
+
+**Confirmed:** two line traversals; exact pass-1/pass-2 NSString callsites in both slices; per-line font measurement; independent width/height bucket rules including the strict 512 boundary; font-size-derived line advance; repeated line drawing; RGBA/UNSIGNED_BYTE upload; and absence of text-path wrap-parameter writes.
+
+**Open:** exact UIKit font glyph baseline/ascent/descent; behavior for zero-length/pathological dimensions beyond the observed bucket arithmetic; text asset pixel output (not captured); and whether external code can mutate a created text texture's wrap state after creation. Do not equate UIImage/PVR clamp settings with the text texture.
