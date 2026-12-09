@@ -761,13 +761,7 @@ For all four supplied first records:
 - byte 0x599 is 8
 - byte 0x59A is 0
 
-After the two spans, the native code advances over section byte 0x91F without dereferencing it. Its raw value is 0x05 in map.dat, trial_map.dat, and tgs2009_map.dat, and 0x0C in freemap.dat; it is not a confirmed marker.
-
-- section byte 0x920 is the mode byte. Its low two bits select the following parser branch.
-- the mode byte is 0 in all four files, so the mode-0 branch is taken.
-- the big-endian u16 beginning at 0x920 is 12 for map.dat/trial_map.dat/tgs2009_map.dat, and 6 for freemap.dat.
-
-The mode byte is also the high byte of that u16 control word. The raw skipped byte at 0x91F and the actual contents of the two skipped spans have no established meaning yet. LoadMapData continues into the 256-read cursor table and passes its resulting offset to Script::LoadMapEvent; it does not revisit the skipped spans after that call. See MAP_EVENT_NOTES.md for the zero-count return boundary.
+The native parser reads the signed control byte at section offset 0x91F (the first byte immediately after the two spans). Its low two bits select the parser branch; its unsigned byte value is also the mode-0 prefix-byte count. The following payload begins at 0x920. The first signed-BE16 value there is 0x000C for map.dat/trial_map.dat/tgs2009_map.dat and 0x0006 for freemap.dat; this is parser data, not the mode byte. In the first sections, the control bytes are 0x05 for map.dat/trial_map.dat/tgs2009_map.dat (mode 1) and 0x0C for freemap.dat (mode 0). The two skipped spans remain ignored by this loader; the control byte and following parser payload are distinct from those spans.
 
 ## Comparison of supplied first sections
 
@@ -1215,20 +1209,20 @@ It then skips **two consecutive spans**, each containing `2 * elementCount` byte
 
 `dataEnd = 0x59B + 4 * elementCount`
 
-`controlOffset = dataEnd + 1`
+`controlOffset = dataEnd`
 
-At `controlOffset`, it reads a signed byte, preserves its unsigned low-byte value for a loop bound, and branches according to its low two bits. When the low two bits are zero, the parser enters an initial variable-length block before the fixed-size follow-up parser; nonzero low-two-bit modes take a different path. The parser later makes repeated `FileManager::GetBuffTo2Byte()` calls, advancing its cursor by the returned values plus the two-byte field widths, and eventually passes the resulting cursor to `Script::LoadMapEvent()`.
+At `controlOffset`, it reads a signed control byte, preserves its unsigned low-byte value for the mode-0 prefix-byte count, and branches according to its low two bits. The following payload begins at `controlOffset + 1`. In mode 0, the parser consumes the prefix bytes as four-entry variable-length groups, then performs 256 chained signed-BE16 reads and passes the resulting cursor to `Script::LoadMapEvent()`. Nonzero modes take separate branches.
 
 For the four supplied first sections, the observed tail values are:
 
-| File | factors at 0x597/0x598 | product | each skipped span | gap byte | mode byte | first BE16 at mode offset |
+| File | factors at 0x597/0x598 | product | each skipped span | control byte at dataEnd | low-two-bit mode | first BE16 at dataEnd+1 |
 |---|---:|---:|---:|---:|---:|---:|
 | `map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
 | `trial_map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
 | `tgs2009_map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
 | `freemap.dat` | 15 × 15 | 225 | 450 bytes | 0x0C | 0x00 | 0x0006 |
 
-For these files, both spans occupy `0x59B..0x91E`; the gap byte is at `0x91F`, the mode byte and first BE16 begin at `0x920`. The values 0x000C and 0x0006 are parser inputs, not yet assigned a gameplay name. The complete 900-byte region `0x59B..0x91E` is byte-identical across all four supplied first sections (SHA-256 `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`). This proves that the provided map variants share this exact trailing block; it does not identify what the two spans encode.
+For these files, both spans occupy `0x59B..0x91E`; the signed control byte is at `0x91F`; the following parser payload and first BE16 begin at `0x920`. The values 0x000C and 0x0006 are the first signed-BE16 payload values, not mode bytes. The complete 900-byte region `0x59B..0x91E` is byte-identical across all four supplied first sections (SHA-256 `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`). This proves that the provided map variants share this exact trailing block; it does not identify what the two spans encode.
 
 The fixed follow-up parser performs 256 iterations, advancing an internal record counter by eight each iteration and consuming eight variable-length 2-byte values per iteration. The cursor movement depends on the values returned by `GetBuffTo2Byte()`; these are not a flat fixed-width array of 256 × 8 words. The full value semantics and the meanings of the low-two-bit parser modes have not yet been established.
 
@@ -1329,6 +1323,44 @@ The factor-pair frequency in the 40 Free Map sections is:
 | 27 × 30 | 1 |
 | 21 × 15 | 1 |
 
-Every Free Map section's first BE16 at the post-span mode offset is `0x0006`; the low-two-bit selector is therefore zero for all 40. In the three scenario packs, that first BE16 has a small set of values: `map.dat` = 12×0x000C, 3×0x0006, 2×0x0008, 1×0x000A; `trial_map.dat` = 6×0x000C, 3×0x0006, 2×0x0008, 1×0x000A; `tgs2009_map.dat` = 6×0x000C, 4×0x0006, 2×0x0008, 1×0x000A. The mode low bits remain zero in every case. The gap byte immediately before the mode word varies and is retained as raw data.
+The signed control-byte mode distribution across all 78 sections is: `map.dat` 2 mode-0, 2 mode-2, 4 mode-1, 5 mode-3; `trial_map.dat` 2 mode-0, 2 mode-2, 3 mode-1, 5 mode-3; `tgs2009_map.dat` 2 mode-0, 3 mode-2, 3 mode-1, 5 mode-3; `freemap.dat` 38 mode-0, 1 mode-1, 1 mode-2. The first BE16 payload values are separate: all 40 Free Map sections begin with `0x0006`; scenario-pack frequency counts are recorded above. Do not derive parser mode from the first BE16 payload word.
 
 These factor pairs may resemble rectangular extents, but because the supplied native loader skips both spans and does not retain them, their domain meaning is still not established. Do not convert them into board width/height fields in the core parser.
+
+
+## Correction: native post-span control byte and mode-0 cursor walk (2026-12-09)
+
+This section supersedes earlier statements in this file that placed the parser mode byte at section offset 0x920 or derived its low-two-bit selector from the first BE16 there.
+
+After the two spans, define:
+
+- dataEnd = 0x59B + 4 * (u8[0x597] * u8[0x598])
+- controlOffset = dataEnd
+- payloadOffset = controlOffset + 1
+
+The ARMv7 code retains the post-loop r1 = dataEnd, stores r1 + 1 as the following payload cursor, then calls std::string::operator[](r1) and applies AND #3 to that byte. ARMv6 performs the same sequence. Thus the byte at dataEnd is the signed control byte; its low two bits select the branch. Its unsigned value is used as the mode-0 prefix-byte count. The first BE16 at payloadOffset is data consumed by the selected parser, not a control word.
+
+For mode 0, the native cursor walk is now reproduced:
+1. Start at payloadOffset.
+2. Consume controlByte prefix bytes. Each prefix byte is an unsigned length; advance by byte + 1. The loop processes these entries in groups of four, so mode-0 control values are multiples of four in the supplied files.
+3. Consume 256 signed big-endian 16-bit values. After each value, advance by value + 2. The native implementation groups these reads as 32 groups of eight; the chained cursor is continuous across group boundaries.
+4. Pass the resulting cursor to Script::LoadMapEvent.
+
+The signed BE16 behavior is confirmed by GetBuffTo2Byte: it sign-extends the first byte and combines it with the unsigned second byte.
+
+### Corrected mode census and mode-0 validation
+
+| Pack | Sections | Mode 0 | Mode 1 | Mode 2 | Mode 3 |
+|---|---:|---:|---:|---:|---:|
+| map.dat | 13 | 2 | 4 | 2 | 5 |
+| trial_map.dat | 12 | 2 | 3 | 2 | 5 |
+| tgs2009_map.dat | 13 | 2 | 3 | 3 | 5 |
+| freemap.dat | 40 | 38 | 1 | 1 | 0 |
+
+All 38 mode-0 Free Map sections complete the prefix and all 256 chained BE16 reads within their section bounds. Both mode-0 sections in each of the three scenario packs also complete all 256 reads within bounds. The other sections use modes 1–3 and are not classified by this mode-0 simulator; their branch-specific cursor logic remains a separate task.
+
+For the 15×15 first section, the control byte is at 0x91F and the first payload word at 0x920:
+- map.dat / trial_map.dat / tgs2009_map.dat: control 0x05 -> mode 1; first payload BE16 0x000C.
+- freemap.dat: control 0x0C -> mode 0 with 12 prefix bytes; first payload BE16 0x0006.
+
+This explains why the earlier calculation that treated 0x920 as the mode byte produced incorrect mode classifications and cursor bounds. Preserve the actual control byte separately from the first payload word in all parsers and reports.
