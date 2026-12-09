@@ -114,8 +114,8 @@ EventDataInit selects the corresponding string from the vector at Script +0xB2C 
 
 | Record byte +1 | Native behavior in EventDataInit |
 |---:|---|
-| 0 | Calls IsEventAppear(index); if true, calls ReserveScript(index) |
-| 1 | Calls IsEventAppear(index); if true, stores the event index at Script +0x118 |
+| 0 | Calls IsEventAppear(index); if true, calls ReserveScript(index) immediately during LoadMapEvent initialization |
+| 1 | Calls IsEventAppear(index); if true, stores the event index in the single deferred-start slot Script +0x118 |
 | 2 | Returns without additional mutation in this helper |
 | 3 | Copies record byte +18 to byte +20, then clears byte +18 |
 | 4 | Returns without additional mutation in this helper |
@@ -139,6 +139,114 @@ The condition expression itself is not decoded here. The exact source fields and
 Script::GetTargetEvent(int,int,int) is at ARMv7 address 0x73D18. It scans the loaded event list, skips events that fail IsEventAppear, compares the event type at byte +1 to the requested type, then compares signed byte +18 with the requested value. It returns the first matching event index or -1.
 
 This establishes that byte +18 is an input to event target matching for at least one path. EventDataInit types 3 and 5 move that byte into other slots and clear it, so any future event parser must preserve the original bytes before applying those mutations.
+
+## Event types 0 and 1 — immediate queueing and deferred start slot
+
+The complete EventDataInit load path for types 0 and 1 is now traced in both ARM slices. The numeric types remain unnamed; the distinction below is strictly their native scheduling behavior.
+
+### LoadMapEvent ordering
+
+Native entry points:
+- ARMv7 Script::LoadMapEvent: 0x74010;
+- ARMv6 Script::LoadMapEvent: 0x75854.
+
+After the event descriptors and nested command vectors have been decoded into the Script event list, LoadMapEvent prepares the runtime controller state before iterating the descriptors:
+1. Calls Script::ScriptStackClear (ARMv7 0x741D0; ARMv6 0x75A14).
+2. Writes -1 to Script +0x11C.
+3. Calls Script::ScriptInit (ARMv7 0x741E4; ARMv6 0x75A28).
+4. Loops through the decoded event records and calls EventDataInit for each one (ARMv7 call site 0x74324; ARMv6 0x75B68).
+
+ScriptStackClear clears all 16 pending event queue entries at Script +0xC8 to -1, sets Script +0x108 to -1, Script +0x110 to -1, and Script +0x118 to -1. Both slices implement the same order. Therefore the type-0 and type-1 actions below happen only after the pending queue and deferred-start slot have first been reset for the newly loaded map-event list.
+
+### Type 0 — immediate reservation
+
+EventDataInit reads the signed type byte at descriptor +1. For type 0 it calls IsEventAppear(eventIndex); when true it directly calls ReserveScript(eventIndex). It does not write Script +0x118.
+
+In the supplied 66 terminating sections there are **32 type-0 records**:
+- map.dat: 8 (sections 1, 2, 3, 4, 5, 10, 12, 13);
+- trial_map.dat: 7 (sections 1, 2, 3, 4, 5, 10, 12);
+- tgs2009_map.dat: 6 (sections 2, 3, 4, 5, 10, 12);
+- freemap.dat: 11 (sections 10, 19, 26, 30, 31, 32, 33, 34, 35, 37, 40).
+
+For all 32:
+- descriptor +6 = 0 and +7 = 0, so IsEventAppear takes its immediate-success branch;
+- +18, +19 and +20 are all zero;
+- +4 = 1 and +5 = 1;
+- nested command totals: 197, with per-event counts 6 (18 records), 1 (5), 12 (4), 9 (3), 7 (1), and 2 (1);
+- the signed descriptor byte +0 distribution is 0=19, 1=9, 2=1, 5=1, 8=1, 20=1. These values remain opaque.
+
+Thus every supplied type-0 descriptor passes its appearance gate and is reserved immediately while the event list is being initialized. ReserveScript inserts the event index into the 16-slot Script queue; it does not execute its nested command list inline within EventDataInit.
+
+### Type 1 — deferred start reservation
+
+For type 1, EventDataInit calls IsEventAppear(eventIndex); only when true it stores the current event index to Script +0x118:
+- ARMv7 conditional store: 0x73F44;
+- ARMv6 conditional store: 0x75788.
+
+The slot is a single 32-bit integer, not a queue. When several type-1 descriptors all pass during one LoadMapEvent pass, each later store would replace the earlier pending index. This is native slot behavior; the supplied event lists happen to contain at most one type-1 descriptor per section.
+
+In the supplied 66 terminating sections there are **50 type-1 records**:
+- map.dat: 9 (sections 1, 2, 3, 4, 5, 10, 11, 12, 13);
+- trial_map.dat: 8 (sections 1, 2, 3, 4, 5, 10, 11, 12);
+- tgs2009_map.dat: 9 (sections 1, 2, 3, 4, 5, 10, 11, 12, 13);
+- freemap.dat: 24 (sections 11, 12, 17–26, 28–38, 40; exact section membership is listed in the census output and retained as numeric resource indexes).
+
+For all 50:
+- descriptor +6 = 0 and +7 = 0, so their appearance check succeeds immediately;
+- +18, +19 and +20 are all zero;
+- +4 = 1 and +5 = 1;
+- nested command totals: 1,559. The per-event count distribution is 3=11, 37=6, 4=6, 26=3, 67=3, 145=3, 21=3, 50=2, and one each of 46, 44, 16, 8, 7, 38, 31, 42, 29, 36, 45, 27 and 34;
+- unique 30-byte descriptors: 31;
+- descriptor +0 frequency: 1=22, 0=7, 5=6, 6=6, 3=3, 2=2, 40=1, 7=1, 8=1, and 4=1. These values remain opaque.
+
+### Script +0x118 — complete native access and persistence map
+
+The Script subobject starts at Game +0x04. Direct accesses to its +0x118 word in the retained ARMv7/ARMv6 code identify five routines:
+
+| Routine | ARMv7 | ARMv6 | Native access |
+|---|---:|---:|---|
+| EventDataInit | 0x73F44 | 0x75788 | Conditional store of the current event index for type 1 |
+| ScriptStackClear | 0x6E7A8 | 0x6FFA0 | Store -1 |
+| RunStartScript | 0x70CD8 / 0x70CF0 | 0x72504 / 0x7251C | Load pending index; after reservation, store -1 |
+| getSuspendSaveData | 0x713A8 | 0x72BD4 | Adds 0x118 to the Script base and pushes the word into the returned integer vector |
+| setSuspendSaveData | 0x70F60 | 0x7278C | Loads serialized word 3 (byte offset +12) and restores it to Script +0x118 |
+
+The +0x118 save/load pair is symmetric: the getter serializes the Script word as integer-vector element 3 (zero-based), and the setter restores it from input pointer +0x0C. This is the suspend snapshot, not evidence that every ordinary StorySlot save format carries this field.
+
+No other direct read or write of the Script +0x118 field was found in the complete ARMv7/ARMv6 disassemblies. Other machine instructions using displacement 0x118 belong to unrelated objects/classes and are not Script references.
+
+### RunStartScript — the only runtime consumer
+
+RunStartScript is:
+- ARMv7: 0x70CD0;
+- ARMv6: 0x724FC.
+
+Its behavior is:
+1. Read Script +0x118.
+2. If the word is not -1, call ReserveScript(index), then write -1 back to +0x118.
+3. Set byte Script +0xB48 to 1.
+4. Return 1.
+
+It does not dispatch the nested command list or call ScriptFunc itself; it submits the pending event to the same 16-slot ReserveScript queue. Script/event processing remains in the later EventCtrl path. The semantics of byte +0xB48 are not assigned here.
+
+The nine direct Game::RunStartScript call sites (each pair is ARMv7 / ARMv6) are:
+- Game::toStartAnimation: 0x151C4 / 0x15C9C. The local caller checks Game +0xA7E4 == 1.
+- Game::updateStageAnimation: 0x17178 / 0x17D20. Called when the stage animation completes, except when the mode selector equals 5.
+- Game::updateMapView: 0x17288 / 0x17E38. Called in the selected map-view transition branch.
+- Game::updateFadeIn: two sites, 0x173A0 / 0x17F5C and 0x173E4 / 0x17FA0, under different numeric transition-state branches.
+- Game::suspendLoad: four restore branches, 0x392BC / 0x3A48C, 0x394AC / 0x3A67C, 0x39534 / 0x3A704, and 0x39630 / 0x3A838.
+
+The callers show that the deferred index is released at several transition/resume points, not during the initial EventDataInit call. This records call paths, not a player-facing name for type 1 or a guarantee that every resource mode reaches each caller. Exact per-caller transition meanings remain numeric unless separately established.
+
+### Type 0 / type 1 scheduling distinction
+
+For a map's decoded event list:
+- type 0: appearance-success → ReserveScript immediately during LoadMapEvent's EventDataInit loop;
+- type 1: appearance-success → store one index in Script +0x118 → later RunStartScript call → ReserveScript → clear +0x118.
+
+All 82 supplied type-0/type-1 descriptors have immediate appearance (+6=0). Neither group demonstrates a conditional appearance gate. The type-1 slot has only one pending index, and the current corpus has no section with multiple type-1 records. Nested command payload semantics are outside this bounded scheduling trace; their full raw records remain available in the parser/data archive.
+
+
 
 ## EventCheck — event search, type dispatch, and deferred reservation
 
