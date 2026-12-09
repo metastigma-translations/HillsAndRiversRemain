@@ -29,7 +29,7 @@
 > The nested event descriptor and Script command analyses later in this file remain useful as native code analysis, but their former sample section offsets/event-count examples must not be reused unless regenerated from a corrected cursor trace.
 
 
-Status: the ARMv7 mode prefix and common 32×8 signed-BE16 cursor walk are implemented as a bounds-checked read-only tracer for selectors 0–3. The raw mode byte is both the prefix-entry count and the source of the low-two-bit selector. Only map.dat, trial_map.dat, and tgs2009_map.dat sections 11 and 12 complete all 256 cursor reads in the supplied archive; every corrected event-count byte there is 0. The parser preserves the remaining section bytes as opaque tails.
+Status: the mode-0 native prefix and common 32×8 signed-BE16 cursor walk are implemented in a bounds-checked tracer. The control byte is at dataEnd (0x91F for the 15×15 case), not 0x920. All 44 supplied mode-0 sections complete the cursor walk and nested event parsing to section end. Modes 1–3 are explicitly not yet decoded; fresh-story map.dat section 1 is mode 1.
 
 ## Native call path
 
@@ -41,62 +41,21 @@ Status: the ARMv7 mode prefix and common 32×8 signed-BE16 cursor walk are imple
 
 GetBuffTo2Byte uses a signed-byte load for the first byte and combines it with the second byte as the low eight bits. Treat the result as signed big-endian int16, not unsigned length.
 
-## Mode byte, variable prefix, and common cursor table
+## Post-span control byte and mode-0 cursor
 
-The mode byte is at section offset 0x920. The native code first reads it as a signed byte, then uses its low two bits as the selector and its unsigned byte value as the number of variable-length prefix entries:
+Let the product of the two extent bytes be N:
 
-- `mode_selector = mode_byte & 3`
-- `prefix_entry_count = mode_byte & 0xFF`
+- dataEnd = 0x59B + 4 × N
+- control byte offset = dataEnd
+- payload cursor = dataEnd + 1
 
-This distinction matters for values such as 0x81, 0x84, 0x74, and 0xB7: they are not simply mode 1/0/0/3 values. The selector is the low two bits; the full unsigned byte is the number of entries to skip.
+The native code reads the signed byte at dataEnd and applies the low-two-bit mask to select the parser branch. It also retains the unsigned byte value as the prefix bound. The first BE16 at dataEnd + 1 is payload data, not a mode byte or control word.
 
-### Prefix entries
+For mode 0, the prefix loop advances its counter by four entries per iteration. Each entry consists of an unsigned length byte followed by that many bytes; the cursor advances by length + 1. In all supplied mode-0 records, the control value is 0, 4, 8, or 12 and therefore matches complete four-entry groups.
 
-When the raw mode byte is zero, there are no prefix entries and the common BE16 cursor table begins at 0x920.
+After the prefix, the native loader performs 256 chained signed-BE16 reads, emitted as 32 groups of eight. GetBuffTo2Byte sign-extends the first byte and combines it with the unsigned second byte. After each read, the next cursor is read_offset + signed_value + 2. The final cursor is passed directly to Script::LoadMapEvent, where the event-count byte is read.
 
-When it is nonzero, exactly `prefix_entry_count` entries are skipped. Each entry is:
-
-| Relative to current prefix cursor | Width | Native behavior |
-|---:|---:|---|
-| +0 | u8 | Entry payload length |
-| +1 | length bytes | Opaque payload, skipped without interpretation |
-
-The next entry begins at `cursor + 1 + length`. The first entry's length byte is the mode byte itself at 0x920.
-
-The low-two-bit selector controls how the native loop groups the entries, not a different payload encoding:
-
-| Selector | Native grouping |
-|---:|---|
-| 0 | Groups of four |
-| 1 | One entry first, then groups of four |
-| 2 | Two entries first, then groups of four |
-| 3 | Three entries first, then groups of four |
-
-The grouping is visible in the branches at ARMv7 0x6D2E4–0x6D43C. All payload bytes remain opaque in the current tool. Once the prefix is skipped, the current cursor is the start of the common signed-BE16 table.
-
-### Common 256-read cursor table
-
-The native loop performs exactly 32 groups × 8 reads = 256 calls to `FileManager::GetBuffTo2Byte`. For selector 0 with raw mode byte 0, the first BE16 read is the control word at section offset 0x920. For a nonzero raw mode byte, the first BE16 read is at the end of the variable prefix.
-
-Disassembly of `MapData::LoadMapData(bool)`:
-
-- 0x6D0BC clears the group counter at stack offset +0x10C.
-- 0x6D0D4 performs the first BE16 read at the current cursor.
-- 0x6D1C0–0x6D2B8 contains seven additional reads in the group.
-- 0x6D2C4–0x6D2DC increments the group counter by 8, compares it with 256, and repeats if necessary.
-- 0x6D2CC stores the next group's cursor.
-- After the 256th read, 0x6D0DC loads the saved cursor and 0x6D0F0 passes it to `Script::LoadMapEvent`.
-
-Let `table_start` be the position after the prefix (0x920 for raw mode byte 0). The exact cursor recurrence is:
-
-- `p[0] = table_start`
-- `value[i] = signed_be16(section, p[i])`
-- `p[i+1] = p[i] + value[i] + 2`
-- `event_offset = p[256]`
-
-Thus, for raw mode byte 0, the first value is the control word; if it is 12, the second read is at 0x92E. Group boundaries do not reset the cursor or add extra reads. The 16-bit values are relative cursor adjustments, not absolute offsets or ordinary lengths.
-
-The tracer records every prefix entry and all 256 signed BE16 reads. It stops with a bounds error as soon as a read would leave the containing section; it never silently truncates or pads data.
+Modes 1–3 branch to different prefix logic. Their cursor traversal is not yet decoded from the corrected control-byte location; do not use the historical offsets or results below the correction banner.
 
 ## Script::LoadMapEvent — confirmed outer behavior
 
@@ -104,76 +63,44 @@ At ARMv7 0x74010, Script::LoadMapEvent receives the offset computed by LoadMapDa
 
 The nonzero-event descriptor and nested-command wire boundaries are documented below. Their byte-level field semantics and command-specific argument layouts are still only partially decoded; do not interpret the cursor deltas as script event lengths.
 
-## Verified section examples — corrected event counts
+## Verified mode-0 section examples — corrected
 
-These sections complete all 256 reads and leave the final event-count byte inside the section. The offsets below are section-relative:
+The corrected mode census across the supplied archive is:
 
-| File | 1-based section | File bounds | Control | Initial cursor | Event offset | Event count | Trailing bytes after count |
-|---|---:|---|---:|---:|---:|---:|---:|
-| map.dat | 11 | 0x1622B–0x17856 | 12 | 0x92C | 0x1312 | 0 | 0x318 |
-| map.dat | 12 | 0x17856–0x18511 | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
-| trial_map.dat | 11 | 0x16271–0x1789C | 12 | 0x92C | 0x1312 | 0 | 0x318 |
-| trial_map.dat | 12 | 0x1789C–0x18557 | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
-| tgs2009_map.dat | 11 | 0x161DB–0x17812 | 12 | 0x92C | 0x1312 | 0 | 0x324 |
-| tgs2009_map.dat | 12 | 0x17812–0x184CD | 10 | 0x92A | 0x0BFA | 0 | 0x0C0 |
+| Pack | Sections | Mode 0 | Mode 1 | Mode 2 | Mode 3 |
+|---|---:|---:|---:|---:|---:|
+| map.dat | 13 | 2 | 4 | 2 | 5 |
+| trial_map.dat | 12 | 2 | 3 | 2 | 5 |
+| tgs2009_map.dat | 13 | 2 | 3 | 3 | 5 |
+| freemap.dat | 40 | 38 | 1 | 1 | 0 |
 
-The previously published offsets 0x1314 and 0x0BFC, and the counts 11 and 2, came from an extra cursor read and are withdrawn. At the corrected offsets, all six event-count bytes are zero. Script::LoadMapEvent therefore takes its zero-event return path for these examples; the remaining bytes are not event descriptors under this parse path.
-## Opaque bytes after the zero event-count byte
+All 44 mode-0 sections complete the four-entry prefix logic, all 256 chained signed-BE16 reads, and Script::LoadMapEvent's event parsing. The nested parser consumes every byte through the end of each section; no trailing bytes remain in these 44 records.
 
-The corrected event-count positions leave nonempty tails in the supplied sections. At ARMv7 0x741F4–0x74204, Script::LoadMapEvent reads the count byte and branches directly to 0x7454C when it is zero. That target only unregisters the unwind frame, restores the stack, and returns; it does not read the tail. Back in MapData::LoadMapData, the temporary section string is destroyed on the cleanup path and the function returns. Therefore these bytes are not consumed by either LoadMapData or LoadMapEvent in the verified zero-count path. They are preserved as opaque section data; their format and any other native reader have not yet been identified.
+Event-count distribution across the 44 mode-0 sections:
 
-| File | Section | Event-count offset | Count | Tail length | SHA-256 of tail |
-|---|---:|---:|---:|---:|---|
-| map.dat | 11 | 0x1312 | 0 | 792 (0x318) | 195d048628203bdff0beb20d23eef7fbdeac096e1abd159651e8ac22d101cab5 |
-| trial_map.dat | 11 | 0x1312 | 0 | 792 (0x318) | 451fe63b2f541c1b1adfc79b53dc12a9ffb4bddf6c4f275d00ebeaf97538caf9 |
-| tgs2009_map.dat | 11 | 0x1312 | 0 | 804 (0x324) | acc3e661b6e16e91f93d35dbe9f438358e62616d324a157f0c8c7bce8f83423a |
-| map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
-| trial_map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
-| tgs2009_map.dat | 12 | 0x0BFA | 0 | 192 (0x0C0) | fd0b4254a5f4e03ff4932f69dd808d97b5fb1476bbc1680a04faf76273f392ff |
+| Event count | Number of sections |
+|---:|---:|
+| 5 | 4 |
+| 6 | 18 |
+| 7 | 4 |
+| 8 | 11 |
+| 9 | 1 |
+| 12 | 1 |
+| 16 | 1 |
+| 17 | 1 |
+| 19 | 1 |
+| 23 | 1 |
+| 32 | 1 |
 
-Cross-file comparison:
-- Section 12's 192-byte tail is byte-identical across map.dat, trial_map.dat, and tgs2009_map.dat.
-- Section 11 tails in map.dat and trial_map.dat differ at exactly one byte: tail-relative offset 0x1CA (map.dat = 0x04; trial_map.dat = 0x08).
-- The tgs2009_map.dat section-11 tail is 12 bytes longer and differs at additional positions.
-- All six tails begin with structured-looking nonzero data and contain zero runs; they are not simply all-zero padding.
+Total: 372 event descriptors and 8,753 nested strings. Signed event-type byte distribution across those descriptors: type 0 = 15, type 1 = 28, type 2 = 42, type 3 = 40, type 4 = 247. These are numeric native values; names are not inferred from frequency.
 
-The event inspector now preserves the complete unused tail as trailing_data_hex in JSON output and shows its first 64 bytes in the CLI. This is a byte-preserving observation aid, not a format decoder. The same kind of non-consumption is observed for the two 15×15 spans before 0x920: LoadMapData advances over them without dereferencing their bytes.
+The two mode-0 scenario sections are sections 3 and 4 (1-based) in each of map.dat, trial_map.dat, and tgs2009_map.dat. Their event counts are 6 and 8 respectively, and their parsed records consume the section exactly.
 
-## Real-section failures and nonuniform examples
+The 38 mode-0 Free Map sections are all freemap.dat sections except 30 and 32. Sections 30 and 32 use modes 2 and 1 respectively and remain pending. The 38 decoded sections have event counts between 5 and 32 and parse exactly to section end.
 
-In map.dat, trial_map.dat, and tgs2009_map.dat, section 1 has raw mode byte 0, so no prefix is present and the BE16 table begins at 0x920. However:
+### Fresh-story section remains pending
 
-- the first read at 0x920 is the control word 12, setting initial cursor = 0x92C;
-- first relative read at 0x92E = 1667, moving cursor to 0xFB1;
-- second relative read at 0xFB3 = -32446, moving cursor to -0x6F0B;
-- the next attempted read would be at -0x6F09, outside the section.
-
-The same initial values occur in the first section of all three files. The common cursor walk leaves the section on its fourth BE16 read. This is an observed mismatch between the common cursor formula and the supplied first-section data; its cause is not yet established.
-
-Other nonuniform cases after prefix parsing:
-- map.dat section 8: raw mode 0x81, selector 1, 129 prefix entries, common table starts at 0xDE0; the checked cursor walk leaves bounds before read 32 at 0x3134.
-- map.dat section 9: raw mode 0x02, selector 2, two prefix entries, table starts at 0x924; the walk leaves bounds before read 3 at -0x6DD8.
-- map.dat section 10: raw mode 0x01, selector 1, one prefix entry, table starts at 0x922; the walk leaves bounds before read 4 at -0x46D7.
-- freemap.dat section 12: raw mode 0x84, selector 0, 132 prefix entries grouped as 33 groups of four, table starts at 0xD81; the walk leaves bounds before read 36 at 0x2EF3.
-- freemap.dat section 35: raw mode 0xAB, selector 3, 171 prefix entries (3 then 42 groups of four), table starts at 0xB8B; the walk leaves bounds before read 15 at -0x68BE.
-
-These examples show why the signed byte and unsigned count must not be conflated. The prefix entries themselves fit inside their sections; the later 256-read cursor walk is where the bounded tracer stops. This is an observed bounds result for the supplied bytes, not a claim that the original unchecked native code handles the invalid data safely.
-
-
-## Whole-archive mode-selector coverage
-
-The complete supplied archive was checked with the mode-aware prefix parser and the common 256-read cursor walk. The table below lists sections by low-two-bit selector (not by raw mode byte):
-
-| File | Section count | Selector 0 | Selector 1 | Selector 2 | Selector 3 | Sections completing all 256 reads |
-|---|---:|---|---|---|---|---|
-| map.dat | 13 | 1–7, 11–13 | 8, 10 | 9 | none | 11, 12 |
-| trial_map.dat | 12 | 1–7, 11, 12 | 8, 10 | 9 | none | 11, 12 |
-| tgs2009_map.dat | 13 | 1–7, 11–13 | 8, 10 | 9 | none | 11, 12 |
-| freemap.dat | 40 | 1–7, 11–12, 14–18, 21, 24–25, 27–28, 31–33, 37, 40 | 8, 10, 19, 20, 23, 26, 29–30, 34, 39 | 9, 13, 22, 36 | 35, 38 | none |
-
-Freemap sections 12, 16, 25, and 32 are selector 0 but have nonzero raw mode bytes 0x84, 0x34, 0x74, and 0x94. They therefore have variable prefixes even though their low-two-bit selector is zero. This confirms that selector and prefix count are distinct fields derived from the same raw byte.
-
-Only sections 11 and 12 in the three scenario-map files complete the common 256-read walk in this archive, and both supply event count 0. No freemap section completes the common walk. Prefix entries are now parsed for all four selectors; a section's presence in a selector class does not imply that its following cursor table is valid.
+Fresh-story startup selects map.dat section 1 (1-based). Its control byte is 0x05 at section offset 0x91F, selecting mode 1. The first BE16 at 0x920 is 0x000C, but it is payload. The mode-1 prefix/cursor path is not yet decoded; no event offset or event count is established for this section. The former claim that its common table exits bounds before read four is withdrawn.
 
 ## EventDataInit — event-type byte dispatch
 
