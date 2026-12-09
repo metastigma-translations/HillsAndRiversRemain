@@ -1718,3 +1718,18 @@ Both getter implementations iterate the vector object at Game +0xA3E0 (begin/end
 The other std::vector<int> payload appenders in this portion of suspendSave are returned by component getters: Script::getSuspendSaveData, Result::getSuspendSaveData, and EventText::getSuspendSaveData. None is a raw copy of the Game +0xA800 neighborhood. The fourth vector is getSuspendOverrideMapData, whose source is the two OverrideMapChip vectors above. The scalar A804/A808/A80C/A810/A814 sequence remains the only adjacent serialization of the relevant Game flag group found so far.
 
 **Confirmed, ARMv7/ARMv6:** the last Game-owned vector payload is built from Game +0xA3E0/+0xA3EC and restored back to those containers; it does not read or carry Game +0xA805. This closes the override-map-vector false lead. **Open:** constructor initialization of A805 and exhaustive final cross-check of all remaining suspend scalar/array cursor positions.
+
+## Game +0xA805 — Game constructor does not initialize either owner byte — 2026-12-10
+
+The full Game::GameC2 constructor body was checked in both retained slices. Entry points are ARMv7 0x32400 and ARMv6 0x334D0. The constructor contains no direct access to Game +0xA804 or Game +0xA805, no call to GameSceneInit, and no whole-object memset/memcpy that covers the A800 area. The only relevant nearby generic fills have the following exact, bounded destinations:
+
+| Constructor fill | Destination range | Fill value | ARMv7 call | ARMv6 call |
+|---|---|---:|---:|---:|
+| first Game-local vector/scalar initialization block | [Game +0xA830, Game +0xA844) | -1 | 0x33960 | 0x34A4C |
+| second Game-local block | [Game +0xA854, Game +0xA87C) | 0 | 0x3393C | 0x34A28 |
+
+The first fill uses a start pointer of Game +0xA830 and exclusive end Game +0xA844; its fill value is -1. The second uses Game +0xA854 through exclusive end +0xA87C; its fill value is 0. Neither range reaches +0xA804/+0xA805, and the gap between the first scalar owner flag pair and +0xA830 is not covered by either fill.
+
+These are explicit constructor fills, not evidence that the object allocator returns zeroed memory. Game objects are allocated separately and their constructor does not initialize A804 or A805. The first explicit initialization of both owner bytes remains Game::GameSceneInit: ARMv7 +0xA804 store 0 at 0x380DC and +0xA805 store 0 at 0x380EC; ARMv6 +0xA805 store 0 at 0x39244 and +0xA804 store 0 at 0x39250.
+
+**Confirmed, ARMv7/ARMv6:** Game::GameC2 does not initialize A804 or A805; neither byte is covered by its two generic fill ranges or a constructor-wide memory clear. Their values before the first GameSceneInit are therefore not guaranteed by this constructor and must not be modelled as zero. **Open:** complete suspendLoad restore-cursor proof for the neighbouring scalar/array block and final whole-payload reconciliation before stating A805 is absent from every serialized field.
