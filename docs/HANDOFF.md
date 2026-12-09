@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `f07954d66fdc9c872aa638f57f886f9559efa0f0` (`docs/YAS_FORMAT_NOTES.md`, complete A805 suspend omission and restore path); latest research summary: `63ed7ab08603292c25ff2bbe7e444a76868d1c1a` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `2e5851843cb79bc580f30c5c9dfb7c00e8d1d63c` (`docs/YAS_FORMAT_NOTES.md`, Animation constructor defaults for +0xA0/+0xA8/+0xB8); latest research summary: `7bc09cd4b5c808046c1661911e2d5cd706b74f29` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -24,7 +24,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Next bounded task — trace Animation producers and field access
 
-Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
+**First completed subtask:** `yas::Animation` C2 explicitly initializes +0xA0=0 (V7 0x78D8C / V6 0x7A5E4), +0xA8/+0xAC/+0xB0 to an empty Vector2 vector (V7 0x78D70/0x78D78/0x78D7C; V6 0x7A5CC/0x7A5D0/0x7A5D4), and +0xB8 to empty callback storage (V7 0x78D80 / V6 0x7A5D8). Scalar offsets +0x18/+0x1C start at zero. This confirms constructor defaults only; external +0xA0 writers remain open.
+
+**Next bounded step:** audit every non-constructor writer/initializer of Animation +0xA0 (horizontal-flip fallback) in both slices. Search direct member accesses and inline owner/caller stores, not just public YAS setters. Trace the +0xA0 value into Animation::draw's fallback to Texture +0x44, and record a negative whole-binary result only after the complete xref list is checked. Then proceed to remaining +0xA8 position producers and +0xB8 callback sources.
 
 ## Source evidence available locally
 
