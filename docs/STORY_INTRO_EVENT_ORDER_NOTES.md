@@ -540,3 +540,64 @@ The next `update()` invocation observes +0x79 != 0, sets +0x7A=1, calls `saveSki
 **Confirmed:** `isEnd()` reads only +0x7A; natural scroll completion tests `+0x5C < -21×(N+1)`, latches +0x79, then commits +0x7A and the SaveData::Skip[+0x58] bit on the next update. This and the separate saved-skip-gated doubleTapEnd path match in ARMv6 and ARMv7.
 
 **Open:** how +0x5C is animated each update, what touch gestures set/cancel its motion, the exact meaning of bytes +0x6C/+0x6D/+0x78 and integer +0x70, and object teardown of the gradation/per-line textures.true
+### Confirmed IntroductionText update step, boundary latch and settling transition
+
+The remaining `IntroductionText::update()` body integrates the numeric fields +0x60, +0x6D, +0x70 and +0x78 after the active-touch gate. Keep the following names descriptive only: `offset` means +0x5C, `step` means +0x60, and `settleCount` means +0x70. These are not asserted source-level member names.
+
+#### Main per-update offset and +0x78 boundary latch
+
+When byte +0x6C is nonzero, update exits before changing the scroll offset or the step integrator. When +0x6C is zero, it:
+
+1. Selects edge (E = 320) when byte +0x78 is zero, otherwise (E = 290) (literal 0x122).
+2. Computes the candidate offset `candidate = oldOffset - step`.
+3. If `candidate < E` (strict comparison), it sets byte +0x78 to 1.
+4. If the step is negative, it re-reads +0x78 and the corresponding edge (so a latch set in step 3 immediately changes the edge to 290). If `candidate > selectedEdge`, it clamps the offset to that edge and clears +0x60 to zero. Equality does not clamp. A nonnegative step skips this upper-edge clamp.
+5. The resulting offset is stored at +0x5C.
+
+The latch transition is therefore one-way in the observed update path: construction starts +0x78 at zero; update writes one when the candidate falls strictly below the current 320/290 threshold; touchBegin, touchEnd and touchCancel do not clear it. The complete direct-reference inventory below confirms no other IntroductionText method writes +0x78 in the retained two slices.
+
+#### +0x6D step-adjustment branch
+
+After the candidate offset and edge handling:
+
+- If byte +0x6D is zero, update skips the step-adjustment branch and proceeds to the +0x70 countdown.
+- If +0x6D is nonzero, it compares the current +0x60 step with float 1.0.
+  - For `step < 1.0`, it computes `newStep = step + candidateOffset`. If newStep remains strictly below 1.0, it stores the new step and continues to the countdown. If newStep is greater than or equal to 1.0, it takes the reset branch.
+  - For `step > 1.0`, it computes `newStep = step - candidateOffset`. If newStep remains strictly above 1.0, it stores the new step and continues to the countdown. If newStep is less than or equal to 1.0, it takes the reset branch.
+  - For `step == 1.0`, neither adjustment branch runs; it proceeds directly to the countdown.
+- The reset branch writes +0x6D=0, +0x60=0 and +0x70=4, then exits this update call without decrementing the newly stored count.
+
+These two adjustment formulas are asymmetric around 1.0 and use the newly computed +0x5C offset, not the raw finger delta +0x64. Preserve the float operation order and the strict/inclusive comparisons exactly; do not replace them with a generic friction or velocity-decay formula.
+
+#### +0x70 countdown and the one-unit automatic step
+
+When execution reaches the countdown block, it reads signed integer +0x70:
+- If the count is zero or negative, it performs no decrement.
+- If positive, it subtracts one and stores the result.
+- When the post-decrement value becomes exactly zero, it writes float 1.0 (`0x3F800000`) into +0x60.
+
+A count that was newly set to 4 by the +0x6D reset branch is not decremented on that same call, because the reset branch returns to the method exit. Subsequent inactive-touch updates count 4→3→2→1→0; on the 1→0 update +0x60 becomes 1.0. With +0x6D now zero, later updates use that step directly in `newOffset = oldOffset - step`. The update-pass counter is not assigned a wall-clock duration.
+
+#### Exact ARM addresses
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| update entry | 0x7CDD0 | 0x7E640 |
+| completion latch +0x79 branch / natural end bound | 0x7CE1C–0x7CE98 | 0x7E68C–0x7E708 |
+| active-touch (+0x6C) skip | 0x7CE9C–0x7CEA4 | 0x7E70C–0x7E714 |
+| choose 320/290 and calculate candidate +0x5C | 0x7CEA8–0x7CED0 | 0x7E718–0x7E740 |
+| candidate-below-edge sets +0x78=1 | 0x7CED4–0x7CEE4 | 0x7E744–0x7E758 |
+| negative-step edge recheck/clamp | 0x7CEF0–0x7CF28 | 0x7E760–0x7E79C |
+| +0x6D nonzero step adjustment | 0x7CF2C–0x7CF84 | 0x7E79C–0x7E7F4 |
+| +0x6D reset: +0x6D=0, +0x60=0, +0x70=4 | 0x7CF84–0x7CFA4 | 0x7E7F4–0x7E814 |
+| +0x70 countdown and step=1.0 on zero | 0x7CFA8–0x7CFC4 | 0x7E818–0x7E834 |
+| update return | 0x7CFD4 | 0x7E844 |
+
+ARMv6 branch/control instructions and state stores agree with ARMv7. Several VFP operations in its listing are emitted as raw `.long` words; their byte intervals are retained above. The ARMv7 slice supplies the decoded float operations and exact arithmetic, while ARMv6 provides the corresponding instruction positions, comparison-flag branches and stores.
+
+#### Confirmed / Open
+
+**Confirmed:** active-touch skips the integrator; +0x5C is updated by subtracting +0x60; +0x78 switches the edge from 320 to 290 when the candidate falls strictly below the current edge; negative steps alone receive the post-update edge clamp; +0x6D adjusts +0x60 asymmetrically around 1.0 and resets to +0x70=4; +0x70 decrements once per eligible update and sets +0x60=1.0 when it reaches zero. The same branch structure is present in ARMv6 and ARMv7.
+
+**Open:** the source-level intent/name of +0x60/+0x6D/+0x70/+0x78; whether every touch-input caller supplies the nonempty pair vector assumed by touchMove; complete constructor/destructor ownership of the per-line vector and gradation texture; gradation asset identity/alpha and wrap S/T state. Preserve offsets and equations as recovered rather than substituting intuitive gesture terminology.
+
