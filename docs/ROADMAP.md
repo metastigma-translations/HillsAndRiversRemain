@@ -283,4 +283,13 @@ The Script suspend vector includes active event +0x108, a normalized cursor max(
 
 RunStartScript transfers +0x118 into ReserveScript without inline execution. ReserveScript activates it if no active event exists; otherwise it queues behind the restored active event. The first ordinary EventCtrl/ScriptFunc pass is on the subsequent GameScene update. Process 18 transitions to Result instead, so no immediate EventCtrl execution is claimed. A saved-process-1 fallback can reload the same stage after RunStartScript; that reload's ScriptStackClear clears the reservation, but supplied immediate-appearance type-1 data re-derives +0x118 during EventDataInit.
 
-The remaining bounded question is the separate command cursor normalization: getSuspendSaveData serializes +0x10C-1 (clamped at zero), and setSuspendSaveData restores it directly, while ScriptFunc uses +0x10C as the command-vector index after its state gates. Trace how this intentionally affects the first resumed command across synchronous commands and handlers that yield, before implementing an active-script resume cursor.
+The +0x10C suspend-cursor behavior is now resolved: the Script vector omits +0x110/+0x114 and stores +0x10C-1; ScriptStackClear leaves +0x110=-1 and RunStartScript sets +0xB48=1, so ScriptFunc re-dispatches the command that last yielded. Opcode 1, 18, 20–24 and 28 examples confirm that active messages/effects/fades/flashes/tones/shakes/scrolls/waits restart from the command. Do not increment the restored cursor or restore the old wait remainder. Full detail is in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
+
+
+## Suspend cursor rewind and yielded-command replay — 2026-12-09
+
+The active Script snapshot is not a byte-for-byte continuation state. Its element 1 is max(+0x10C-1,0), and the vector omits Script +0x110 and +0x114. LoadMapEvent's ScriptStackClear leaves +0x110=-1; ordinary RunStartScript restore calls set +0xB48=1. ScriptFunc then dispatches the restored cursor index.
+
+For commands that advance +0x10C before returning nonzero, the saved index is that same yielded command. It is re-executed from its start after resume. This is proven for opcode1 generalMessageScript, opcode18 effect wait, opcodes20–24 transition/effect waits and opcode28 waitScript. In particular opcode28 restarts its full 2×argument update-pass count rather than resuming the old +0x114 remainder. Synchronous commands return zero and continue within the same ScriptFunc invocation; the cursor rewind targets the command that yielded and left the event active.
+
+Do not increment the restored cursor or restore stale +0x110/+0x114 operation state. That would skip the native replay of the last yielded command or continue an operation whose state the native snapshot omits. Full ARM evidence and limits are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
