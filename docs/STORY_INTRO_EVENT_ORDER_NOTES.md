@@ -930,3 +930,54 @@ Some strings also preserve single/trailing ASCII spaces on otherwise nonempty fr
 **Confirmed:** exact source encoding, CRLF count, per-key fragment counts, empty fragments and whitespace-only fragments from the plist bytes.
 **Inferred:** a native `lineRangeForRange:` traversal should preserve these CRLF-delimited paragraph fragments, including empty lines; exact NSRange results are still Foundation-defined and should not be equated to a Python split without a Foundation runtime comparison.
 **Open:** exact empty/whitespace CGSize and texture pixels in the original UIKit runtime, and whether a given device/font build renders two-space fragments as an entirely transparent texture after UIKit rasterization.
+
+### Foundation lineRangeForRange semantics applied to the actual Introduction.strings values
+
+Apple's NSString contract states that lineRangeForRange: returns the complete line range including line-termination characters; Apple's getLineStart:end:contentsEnd:forRange: discussion specifies that CRLF is preferred as the longest sequence, ahead of the individual CR or LF characters. References: https://developer.apple.com/documentation/foundation/nsstring/linerange%28for%3A%29?language=objc and https://developer.apple.com/documentation/foundation/nsstring/getlinestart%28_%3Aend%3Acontentsend%3Afor%3A?language=objc.
+
+The supplied 17 Introduction.strings values were independently enumerated with Swift Foundation 6.2 (Linux Corelibs Foundation) using NSString.lineRange(for: NSRange(location: cursor, length: 0)), advancing cursor to range.location + range.length exactly as the game does. The result matched the raw CRLF-fragment count for every key:
+
+| Key | Foundation ranges | Range text exactly CRLF | Range text exactly two spaces | Final cursor equals NSString.length |
+|---:|---:|---:|---:|---|
+| 0 | 11 | 2 | 0 | yes |
+| 1 | 14 | 3 | 0 | yes |
+| 2 | 15 | 2 | 0 | yes |
+| 3 | 10 | 1 | 0 | yes |
+| 4 | 16 | 2 | 1 | yes |
+| 5 | 11 | 2 | 0 | yes |
+| 6 | 9 | 2 | 0 | yes |
+| 7 | 8 | 1 | 0 | yes |
+| 8 | 19 | 4 | 0 | yes |
+| 9 | 15 | 3 | 2 | yes |
+| 29 | 10 | 0 | 0 | yes |
+| 30 | 9 | 0 | 2 | yes |
+| 31 | 11 | 0 | 3 | yes |
+| 32 | 8 | 0 | 1 | yes |
+| 33 | 8 | 0 | 0 | yes |
+| 34 | 7 | 0 | 1 | yes |
+| 36 | 5 | 0 | 1 | yes |
+| **Total** | **186** | **22** | **11** | **17/17** |
+
+The Corelibs probe confirms that each blank paragraph is returned as a range whose substring is the two-character terminator `\r\n`, not as a zero-length NSString. The eleven two-space-only fragments are ordinary nonempty substrings. The strings contain no lone CR, lone LF, NEL, U+2028 or U+2029 delimiters; CRLF is the only hard line terminator present.
+
+### Exact native loop effect and empty input
+
+The target binary's loadText loop is a do/while-style range traversal: it initializes cursor=0, calls lineRangeForRange: before comparing cursor with NSString.length, copies the substring and pushes it into the temporary line vector, then sets cursor=range.location+range.length and repeats only while cursor < length.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| First lineRangeForRange: call | 0x7D5F8 | 0x7EE80 |
+| substringWithRange: call | 0x7D624 | 0x7EEAC |
+| Push copied substring into temporary vector | 0x7D644 | 0x7EECC |
+| Advance cursor to range end | 0x7D658–0x7D65C | 0x7EEDC–0x7EEE0 |
+| Read NSString.length | 0x7D660 | 0x7EEE8 |
+| Compare cursor with length / loop backedge | 0x7D668–0x7D66C | 0x7EEF0–0x7EEF4 |
+| Per-line createTextPtr call | 0x7D768 | 0x7EFF0 |
+
+For a nonempty resource value, the Foundation line ranges consume the full string and the native second loop calls createTextPtr once per extracted substring. Thus the supplied 17 Introduction values are expected to produce 186 per-line createTextPtr/Texture creation attempts on the target Foundation implementation, including 22 CRLF-only blank-paragraph substrings and 11 two-space-only substrings. This is derived from the documented Apple range contract, the binary's use of that API, and the exact resource bytes; the 186-count runtime itself was not captured on device.
+
+For a completely empty NSString, the code still calls lineRangeForRange: once before testing cursor < length. Swift Foundation returns NSRange {0,0} for that probe; the native code then extracts/pushes the empty substring, the cursor remains zero, and 0 < 0 is false, so it stops after one line entry. This reconciles the earlier createTextTexture lineCount=1 observation: an empty source does not yield zero texture entries in loadText's do/while traversal, but the actual empty-string CGSize and resulting texture pixels remain Foundation/UIKit-dependent.
+
+**Confirmed:** Apple API semantics include line terminators and prefer the CRLF pair; exact target call order is do/while with the first extraction before the length comparison; the actual plist contains only CRLF hard line endings; a Swift Foundation 6.2 probe yields 186 nonzero line ranges, including blank-line terminator and whitespace-only fragments.
+**Inferred:** the target iOS Foundation path should produce the same 186 ranges because it uses the documented NSString method and the exact same zero-length-at-cursor iteration; this count is not presented as a live device capture.
+**Open:** exact target-device NSRange output, empty/CRLF-only/space-only CGSize values and resulting rendered alpha remain unmeasured.
