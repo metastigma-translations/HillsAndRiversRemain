@@ -171,3 +171,8 @@ Base ownership bookkeeping is now reverse-engineered in `docs/GAME_BASE_OWNERSHI
 
 
 The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`: player head-base selection, three branches of `singleTapEndSelectHeadBase`, AI neutral type-0 capture, and scenario opcode 11 all invoke the same common ownership transition, but each caller performs its own garrison/transient/event work before or after it. Preserve this two-layer behavior in the port.
+
+
+## Trailing map section parser
+
+`docs/MAP_RECORD_NOTES.md` now documents the two bytes immediately after the 100 BASE_DATA input records: unsigned bytes at section offsets `0x597` and `0x598` are multiplied; the product determines a two-byte-element skip from `0x59B`; signed byte `0x599` is stored at `MapData +0x20`; signed byte `0x59A` is converted to bool at `MapData +0x24`. The following parser uses the next control byte's low two bits, variable-length `GetBuffTo2Byte()` reads, and a fixed 256-iteration / eight-value follow-up. Exact domain meaning is still unknown; do not call the factors width/height or assign a map-grid meaning yet. These MapData fields are unrelated to BASE_DATA +0x20.
