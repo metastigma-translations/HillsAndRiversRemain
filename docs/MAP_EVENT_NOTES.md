@@ -200,17 +200,17 @@ The event type selects a distinct check routine:
 | 4 | `CheckExtraEvent` |
 | 5 | `CheckTimerEvent` |
 
-For type 4, `CheckExtraEvent` switches on its selector argument. Selector 1 reads signed descriptor byte +19 and compares it with the third EventCheck argument. The same branch is present at ARMv7 `0x6F978` and ARMv6 `0x711A8`.
+For type 4, `CheckExtraEvent` switches on its selector argument. Selector 1 (ARMv7 branch `0x6F8B0`, ARMv6 branch `0x710E0`) reads a two-byte value beginning at descriptor offset +19 through `FileManager::GetBuffTo2Byte`. That helper assembles a signed big-endian 16-bit value from the signed first byte and unsigned second byte. The branch returns true immediately for `0x270F`; otherwise it compares the value for equality with `Scene::Game::getTurnCount()`, which reads `Game +0xA7F8`. The third EventCheck argument is not used by this selector-1 branch. Selector 0 is a different branch: it reads the signed byte +19 and compares it with the third argument. Keep these selectors separate.
 
 If the type-specific check succeeds, `Script::EventCheck` next tests `Scene::Game::hasWinner()`. When no winner exists, it calls `ReserveScript(eventIndex)`; otherwise it returns without reserving the event. `ReserveScript` scans the 16 integer slots at Script +0xC8 and stores the event index in the first slot whose value is -1. If no free slot exists, it follows a separate fallback path (including Tutorial-specific handling); it does not overwrite one of the occupied slots in the ordinary queue path.
 
 ### Confirmed turnEnd trigger
 
-Both ARM slices show that `Scene::Game::turnEnd()` calls the Game wrapper with **`EventCheck(4,1,0,0)`**:
+Both ARM slices show that `Scene::Game::turnEnd()` calls the Game wrapper with **`EventCheck(4,1,0,0)`**. Because `turnEnd()` performs this check before incrementing `Game +0xA7F8`, the ordinary numeric comparison uses the pre-increment displayed turn count:
 
 - ARMv7 call site: `0x1D550`; ARMv6 call site: `0x1E1F0`.
 - The wrapper forwards the arguments unchanged to Script::EventCheck.
-- Thus the search requires an appearing event with descriptor byte +1 = 4 and signed byte +18 = 1. The Extra Event selector is 1, and its signed byte +19 must equal the third argument, 0.
+- Thus the search requires an appearing event with descriptor byte +1 = 4 and signed byte +18 = 1. The Extra Event selector is 1. Its signed BE16 value at descriptor offsets +19..+20 must equal `Game +0xA7F8` (the value returned by `getTurnCount()`), unless it is the special sentinel `0x270F`, which passes unconditionally. The third EventCheck argument, 0, is not read by this selector-1 path.
 - On success, and only while no winner exists, the selected script is reserved for later EventCtrl processing.
 
 This corrects the former argument order `EventCheck(0,4,1,0)`. Do not describe the turnEnd call as event type 0. The archive's supplied common event-table examples that complete the parsed cursor walk have event count 0, so no concrete bundled event is known to satisfy this trigger.
