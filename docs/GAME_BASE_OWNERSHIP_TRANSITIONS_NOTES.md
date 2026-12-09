@@ -112,10 +112,15 @@ The direct calls to the flat-index adapter are not limited to AI neutral capture
 | Caller / path | ARMv7 call | ARMv6 call | Observed purpose |
 |---|---:|---:|---|
 | `selectPlayerHeadBase(int)` | `0x2D964` | `0x2E8F8` | Transfers a selected neutral base to the active player after moving its neutral garrison into the player's soldier slot and clearing the neutral slot; then updates the selected head-base fields. |
-| `singleTapEndSelectHeadBase(CGPoint const&)` Sally branch | `0x2EA6C` | `0x2FA18` | Ownership adjustment in the manual Sally/base-selection interaction path. |
-| `singleTapEndSelectHeadBase(CGPoint const&)` army-init branch | `0x2EB14` | `0x2FAC0` | Ownership adjustment before ArmyInit and cleanup of the temporary selection/send state. |
-| `singleTapEndSelectHeadBase(CGPoint const&)` battle-result branch | `0x2EBAC` | `0x2FB58` | Assigns the resolved battle base to the result owner after the battle-result/item-drop/event handling and resets the base's transient `+0x1C` field. |
+| `updateBaseSelect()` Sally branch | `0x2EA6C` | `0x2FA18` | Ownership adjustment in the Sally/manual base-selection path, followed by garrison transfer and ArmyInit/temporary-state cleanup. |
+| `updateBaseSelect()` army-init branch | `0x2EB14` | `0x2FAC0` | Ownership adjustment before ArmyInit and cleanup of the temporary selection/send state. |
+| `updateBaseSelect()` battle-result branch | `0x2EBAC` | `0x2FB58` | Assigns the resolved battle base to the result owner after sound, ItemDrop and EventCheck handling; resets the base's transient `+0x1C` field. |
 | `SetComputerBase(int,bool)` | `0x2F75C` | `0x30724` | AI randomly captures an unowned type-0 base after transferring its neutral garrison. |
 | `Script::setBaseUserScript()` opcode 11 | `0x6F200` | `0x70A0C` | Scenario-script ownership change; AddSoldier runs before SetBaseUser, followed by clearing non-selected soldier slots and resetting `BASE_DATA +0x1C`. |
 
 The caller matters: SetBaseUser owns the common counter and ownership-sensitive cleanup, while the caller may first move garrisons, reset other transient fields, assign a head base, or queue an event. A portable implementation should preserve both layers rather than collapsing all capture flows into one identical sequence.
+
+
+### Battle-result capture ordering in updateBaseSelect
+
+The battle-result branch performs work on both sides of the common ownership call. It plays the capture/battle sound, runs `ItemDrop(baseIndex)`, and calls `EventCheck(2,4,baseIndex,baseTransientValue)`. It then sets the base's transient `BASE_DATA +0x1C` to -1 and calls `SetBaseUser(baseIndex,resultOwner)`. After the owner changes, it calls `EventCheck(2,6,baseIndex,resultOwner)`. If the result owner's `STATE_DATA +0x04` head-base field is still -1, it assigns the captured base there and calls `EventCheck(2,5,baseIndex,resultOwner)`. ARMv7 sequence: `0x2EB60–0x2EC08`; ARMv6 matching branch: `0x2FB0C–0x2FBB4` (the three SetBaseUser call sites are listed above). This order is significant: the common ownership routine runs after the pre-capture event and transient reset, but before the post-capture events and optional head-base assignment.
