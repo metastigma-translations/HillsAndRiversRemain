@@ -303,3 +303,17 @@ Game::draw confirms the composition order: process18 calls Result::draw, then th
 The Script queue is processed before Result transition can continue. For selector0 at a non-final Story stage, updateResult later increments the stage index and calls GameStart(false), whose LoadMapEvent/ScriptStackClear replaces the old Script event state; at final Story index9 it switches to process21/Congraturation. Selector1's Result exit uses Manager::setNextScene(2). This is static ARMv6/ARMv7 evidence, not a live Result UI capture.
 
 **Next bounded task:** trace the process18 Result exit into next-map GameStart/LoadMapEvent, proving exact order of Result fade completion, stage-index increment, ScriptStackClear, new EventDataInit reservation and first EventCtrl. Keep non-final Story and final stage9 branches separate.
+
+## Result fade completion and next-Story-map Script lifecycle — 2026-12-09
+
+The Result completion byte is an alias: Game +0x3165 == Result +0xC89 because Result is embedded at Game +0x24DC. Result::show resets +0xC89/+0xC8A; toNextStage starts fade-out by setting +0xC8B=1. Result::updateFadeOut increments +0xC90 and, after it exceeds36, sets +0xC89=1 for the embedded-Result case (+0xC8A=0). Game::updateResult observes this after Result::update in the same GameScene process18 call.
+
+For selector0 and a non-final Story stage, updateResult increments Game +0xA7E0, then calls GameStart(false). GameStart calls initState and LoadMapData(true) synchronously. The new stage section is loaded through MapData::LoadMapData/Script::LoadMapEvent; LoadMapEvent invokes ScriptStackClear, ScriptInit and EventDataInit, replacing the old Result-stage Script queue. Type0 events reserve immediately; type1 stores its index in +0x118 for a later RunStartScript transition caller (Story updateStageAnimation completion is one such path).
+
+The updateResult call occurs after the current GameScene EventCtrl call, so the newly loaded map's EventDataInit reservations are first processed by EventCtrl on the next eligible GameScene update. Immediate type0 events can block process0 Introduction until their queue drains. Type1 remains pending until its later RunStartScript release.
+
+At final Story stage index9, updateResult sets process21/Congraturation without incrementing stage, GameStart, LoadMapData or ScriptStackClear. Selector1's Result exit uses Manager::setNextScene(2). The active process18 Script queue must already be idle before updateResult can run because GameScene's isRun guard returns before process dispatch.
+
+Full ARMv6/ARMv7 addresses and sequence are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. The sequential mode3/control7-or11 loader blocker remains unchanged and is encountered synchronously by the non-final GameStart(false) if the incremented stage selects one of those sections. No live Result-to-stage screen capture is claimed.
+
+**Next bounded task:** trace the immediate process0 → process1 → process2 → process3 introduction path after the non-final Result reload, focusing on how the first EventCtrl type0 reservation interacts with IntroductionText and which exact updateStageAnimation call releases the new type1 slot. Keep mode-3 blocker implications separate.
