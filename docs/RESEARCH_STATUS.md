@@ -662,3 +662,15 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit a68f4a76decf6f0cd626a9414fda96d
 `Game::UseItem` has three direct item-effect callers: two multi-position routes which call ItemEffect::setPositions then play(itemID) (V7 0x21E90→0x21E9C and 0x221F0→0x22200; V6 0x22C80→0x22C90 and 0x22FE8→0x22FF4), and one single-position route which calls setPosition(Vector2) then play(itemID) (V7 0x22590→0x2259C; V6 0x23384→0x23390). All use the Game-owned ItemEffect subobject at Game +0x4718, so its staging vector is at Game +0x4760.
 
 **Next:** trace the predicate and source-record enumeration feeding each of those three UseItem vector builders; establish which BASE_DATA +0x84/+0x88 values are included, and whether either route can produce more than one point. Do not assign item/effect visual names from the numeric remainder alone.
+
+## Game::UseItem Vector2 membership — categories 1–4 — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit ec8da1840c92ef890122d361410ffd3704b5e6dd.
+
+**Confirmed in ARMv7 and ARMv6:**
+- For itemID%10 categories 1,2,3, Game::UseItem iterates all 100 BASE_DATA records in ascending index order, stride 0xB4, over Game +0x5700..+0x9D50. It appends raw Vector2 at BASE_DATA +0x84/+0x88 only if +0x00 != -1 and owner +0x04 equals stateIndex. V7 scan/call path 0x21DD8→0x21E90/0x21E9C; V6 0x22BCC→0x22C80/0x22C90.
+- For category4, the parallel scan includes a base when owner +0x04 is neither stateIndex nor -1 and Game::IsUnion(owner,stateIndex) returns false. It then appends the same raw +0x84/+0x88 Vector2. V7 list loop/setup and calls 0x22134/0x221F0/0x22200; V6 0x22F2C/0x22FE8/0x22FF4.
+- IsUnion V7 0x10044 / V6 0x10A1C returns false for equal indexes or either -1; otherwise compares STATE_DATA[index].teamIndex (+0x00) and returns true for equal teams. Thus category4 selects occupied/non-neutral bases owned by different non-union players, and omits the selected state and allies.
+- Both list producers preserve BASE_DATA index order; no sort, deduplication or coordinate transformation occurs before passing the vector to ItemEffect.
+
+**Next:** trace category5 / Shield path from getShieldPositions through ItemEffect::setPositions and the later `playShield` activation. Establish its point membership/order, whether it calls the same child Animation +0xA8 path, and the exact caller/trigger. Then trace the remaining CGPoint setters for updateItemCursor, Script effectScript and TutorialStatus.
