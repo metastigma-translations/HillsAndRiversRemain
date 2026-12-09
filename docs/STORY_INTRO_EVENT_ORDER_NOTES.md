@@ -613,7 +613,7 @@ The retained ARMv7/ARMv6 constructors show the member layout and initial values.
 | Per-line vector at +0x04 | Initializes begin/end/capacity pointers to empty/null state | 0x7D2C4–0x7D2D0 | 0x7EB50–0x7EB58 |
 | Embedded Texture at +0x10 | Calls ipl::Texture::Texture() | 0x7D2E0 | 0x7EB68 |
 | selected index +0x58 | Stores -1 | 0x7D334 | 0x7EBBC |
-| double-tap counter +0x74 | Stores -1 | 0x7D344 | 0x7EBCD |
+| double-tap counter +0x74 | Stores -1 | 0x7D344 | 0x7EBCC |
 | scroll offset +0x5C | Stores float 320.0 (0x43A00000) | literal load/store 0x7D32C/0x7D34C | literal/store 0x7EBB8/0x7EBD4 |
 | step +0x60 | Stores float 1.0 (0x3F800000) | 0x7D350 | 0x7EBD8 |
 | touch delta +0x64 | Stores 0 | 0x7D354 | 0x7EBDC |
