@@ -159,3 +159,14 @@ Name slot0 is empty; slot1 is `stage01_01.png`. All 790 texture records use slot
 **Active:** parse stage02.yas (Story stage index1 / map.dat section2) and checkpoint its frame/texture census separately, then proceed one file at a time through stage10.yas.
 
 **Open:** live device playback capture; Story stages whose map.dat sections hit the mode3/control7-or11 loader stall are not proven runtime reachable.
+
+
+## Story stage02 YAS clip census — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `7755ad9ca53fa3866abe3947dca5a651ae6c1d56`.
+
+Story stage index1 / map.dat section2 maps to `stage02.yas`. Archive member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage02.yas`; size 59,244 bytes; SHA-256 `4f0df5ab810991a076d08d1710ada475d774ca0bb0cbcbd58f496cf3f1bef696`. Parser cursor ends exactly at `0xE76C`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table33,920 bytes / 1,060 records; frame data25,228 bytes. Name slot0 empty, slot1 `stage02_01.png`; all texture records reference slot1. Each frame has duration1 and exactly51 refs (6,069 total); every record0..1059 is referenced. Frame0 ordered refs `[0,1×50]`; frame1 `[2,3,4,5,6,0,1×45]`. The immediate process-3 update consumes frame0, so first draw sees frame1 and this static path exposes118 frames.
+
+**Active:** stage03.yas / Story index2 / map.dat section3. Continue one resource at a time and checkpoint each clip before proceeding.
