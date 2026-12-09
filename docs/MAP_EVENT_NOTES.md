@@ -260,9 +260,18 @@ For condition type 0, the code resolves an expression value using a signed chara
 
 A signed byte at +12 controls an optional second expression-variable lookup. When it equals 1, the signed variable code at +13 is resolved using a signed BE32 operand beginning at +14; otherwise the signed BE32 operand at +14 is used directly. The dispatcher then compares the two resolved values with the operator at +11.
 
-For condition type 1, the function reads a signed BE16 value at the start of its condition payload and a signed byte at payload offset +2. It passes the low seven bits of the latter and the BE16 value into Script::EventFlag with selector 3, then compares the returned flag with the high bit of the byte.
+For condition type 1, the function reads a signed BE16 bit index at the start of its condition payload (event descriptor +8..+9) and the signed selector byte at payload offset +2 (descriptor +10). It calls:
 
-For condition types 2–5, the callee identities are confirmed, but the complete operand layouts are not yet documented. Preserve the raw condition bytes until those argument offsets are traced independently.
+`Script::EventFlag(groupSelector, bitIndex, operation)`
+
+with:
+- `groupSelector = descriptor[+10] & 0x7F`;
+- `bitIndex = signed_BE16(descriptor[+8..+9])`;
+- `operation = 3` (the native `flopCheck` operation).
+
+It then compares the returned 0/1 flag state with the high bit of descriptor byte +10. **The literal 3 is the operation argument, not the group selector.** This correction is cross-checked against the ARMv6 call at 0x74DCC and ARMv7 call at 0x735C8; both set r3=3, r1=byte&0x7F, and r2=the BE16 value before calling EventFlag.
+
+The type-2 through type-5 operand layouts are detailed in the following subsection; keep condition categories numeric rather than assigning unproven scenario names.
 
 No human-readable names are assigned to condition types. They are numeric script opcodes whose exact game meaning may be broader than the one consumer seen here.
 
@@ -443,6 +452,68 @@ The indexed dispatch instruction and table begin at ARMv7 0x738B8 / 0x738C0 and 
 
 This table establishes the role of the nested string's leading marker and the numeric dispatch target for each command. The argument layouts and native behavior of the handlers analysed so far are documented in the following sections; the fixed 30-byte event descriptor and its nested command list are separate layers and must not be conflated.
 
+
+
+
+## Event flag storage and opcode 4 (flagScript)
+
+The shared native implementation is \`Script::EventFlag(int group,int bitIndex,int operation)\`:
+- ARMv7: \`0x700C4\`;
+- ARMv6: \`0x718FC\`.
+
+The call arguments and bit-storage layout match in both slices. EventFlag rejects group indices outside 0..2, negative bit indices, and bit indices at or above the selected group's word count × 32. For a valid index it computes the 32-bit word and bit mask from \`bitIndex / 32\` and \`bitIndex % 32\`.
+
+| Numeric group | Script-relative storage | Native array type | Capacity |
+|---:|---:|---|---:|
+| 0 | +0x14 | \`boost::array<int,8>\` | 256 bits |
+| 1 | +0x34 | \`boost::array<int,1>\` | 32 bits |
+| 2 | +0x38 | \`boost::array<int,16>\` | 512 bits |
+
+The operation argument is a separate numeric field:
+
+| Operation | Native helper | Effect |
+|---:|---|---|
+| 0 | \`flopClear\` | Clear the selected bit |
+| 1 | \`flopSet\` | Set the selected bit |
+| 2 | \`flopXor\` | Toggle the selected bit |
+| 3 | \`flopCheck\` | Return 1 when the selected bit is set, otherwise 0 |
+
+The native helpers use the same group-to-array mapping and bit mask in ARMv6/ARMv7. An unsupported operation returns zero without applying one of the four helpers.
+
+**Save behavior:** after an EventFlag call for group 2 with any operation other than 3, the native common tail copies all 16 words at Script +0x38 into \`SaveData::Skip +0x28\` and calls \`SaveData::Skip::save()\`. The operation-3 check does not trigger this copy/save branch. Groups 0 and 1 do not take this EventFlag-specific save path. This describes the observed call path; it does not assert that every other save mechanism omits those flags.
+
+### Opcode 4 — direct flag mutation from event commands
+
+\`Script::flagScript(std::string const&)\` is:
+- ARMv7: \`0x701FC\`;
+- ARMv6: \`0x71A34\`.
+
+Its five-byte command string is read as follows:
+
+| Command offset | Type | EventFlag argument |
+|---:|---|---|
+| +1 | s8 | group selector |
+| +2..+3 | signed BE16 | bit index |
+| +4 | s8 | operation |
+
+The handler passes these three values, unchanged, to \`EventFlag(group,bitIndex,operation)\`, ignores the returned value, and returns synchronously to ScriptFunc.
+
+### Census of the supplied event commands
+
+The 66 sections that complete the native cursor path contain 1,290 opcode-4 commands:
+
+| Group | Clear (0) | Set (1) | XOR (2) | Check (3) | Total |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 552 | 641 | 0 | 0 | 1,193 |
+| 1 | 0 | 0 | 0 | 0 | 0 |
+| 2 | 0 | 97 | 0 | 0 | 97 |
+| **Total** | **552** | **738** | **0** | **0** | **1,290** |
+
+Observed command bit indices are 0..70 in group 0 and 1..57 in group 2; every observed value is inside its native capacity. These are corpus observations, not the complete set of values accepted by the executable.
+
+The 75 event descriptors that use a conditional appearance check all select ConditionCheck category 1. In every supplied example the group selector is 0; the stored bit index is one of 0..7, 11, 12, or 13. The high-bit expected state is 1 in 49 records and 0 in 26. The 75 checks therefore read group-0 flags; the corpus also contains group-0 and group-2 direct mutations. Group 1 and group-2 condition reads are supported by native code but are not demonstrated by this particular event-descriptor sample.
+
+This ties the command writer and condition reader to the same three native flag arrays without assigning story-specific names to individual bits. The numeric bit IDs remain data, not inferred labels.
 
 ## Command argument layout — opcode 7 (itemScript)
 
