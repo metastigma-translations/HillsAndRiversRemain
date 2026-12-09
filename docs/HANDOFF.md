@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `94b4c6f435c3a17dc49515bdcca26de222407df2` (`docs/YAS_FORMAT_NOTES.md`, exhaustive direct byte-store inventory for Animation +0xA0); latest research summary: `199f5117f6009777e94f36e747870b6811addd86` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `a68f4a76decf6f0cd626a9414fda96dfe1db3326` (`docs/YAS_FORMAT_NOTES.md`, ItemEffect/Game::UseItem position-vector pipeline into Animation +0xA8); latest research summary: `66267bcbbe2c44f12f2da5078f71aa849e4672aa` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,7 +26,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 **Completed +0xA0 constructor and direct-writer audit:** `yas::Animation` C2 initializes +0xA0=0 (V7 0x78D8C / V6 0x7A5E4), +0xA8/+0xAC/+0xB0 to an empty Vector2 vector, and +0xB8 to empty callback storage. The complete direct byte-store inventory contains exactly three stores per slice: default constructor, copy constructor (V7 0x81868 / V6 0x83128), and copy assignment (V7 0xDD814 / V6 0xDF5B8). Copy routines propagate source +0xA0; no independent direct setter/gameplay writer is present in the direct inventory. Animation::draw reads the byte at V7 0x79498 / V6 0x7ACF0 for the nonnegative-source-width fallback to Texture +0x44. Preserve +0xA0 in the layout and copy operations; do not invent a runtime setter.
 
-**Next bounded step — finish Animation +0xA8 producer inventory:** trace every non-constructor `setPositions` and `setPosition` call, including remaining ItemEffect producer at V7 0x9B6EC (paired ARMv6 call from the relevant ItemEffect function) and CGPoint callers V7 0x1FA68/0x73164/0xE6360 (ARMv6 0x20790/0x749A0/0xE81A4). For each caller establish the exact Animation owner, inputs, and whether it uses scalar +0x18/+0x1C or populates vector +0xA8. Then classify all resulting nonempty-vector draw branches by producer, keeping coordinate labels numeric unless the consumer proves them. After +0xA8, return to callback +0xB8 external source writers and texture-record unknown-field consumers.
+**First +0xA8 producer checkpoint:** Game::UseItem feeds a Game-owned ItemEffect staging vector at ItemEffect +0x48. ItemEffect::play(itemID) selects child Animation by itemID%10 and copies that vector into Animation +0xA8 via setPositions (V7 0x9B6EC / V6 0x9D11C). Game::UseItem has two multi-position routes (`setPositions` then `play`: V7 0x21E90→0x21E9C and 0x221F0→0x22200; V6 0x22C80→0x22C90 and 0x22FE8→0x22FF4) and one single-position route (`setPosition` then `play`: V7 0x22590→0x2259C; V6 0x23384→0x23390). The child map key is itemID%10; no visual label is inferred.
+
+**Next bounded step:** trace the predicate and source-record enumeration feeding these three Game::UseItem temporary Vector2 builders. Establish exactly which BASE_DATA records contribute their +0x84/+0x88 point, which filters (ownership/union/ruin/reservation/coordinates) apply, and whether order/duplicates are preserved. Then trace the remaining CGPoint callers Game::updateItemCursor (V7 0x1FA68 / V6 0x20790), Script::effectScript (V7 0x73164 / V6 0x749A0), and TutorialStatus::update (V7 0xE6360 / V6 0xE81A4) to their owning Animation maps and scalar offsets. After +0xA8 producer inventory, return to callback +0xB8 external sources and texture-record unknown-field consumers.
 
 ## Source evidence available locally
 
