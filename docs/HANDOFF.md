@@ -1,6 +1,6 @@
 # Current handoff
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Mandatory start
 
@@ -8,8 +8,8 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Current main base before this checkpoint: `bc1e203d9871d46d98f45cc446a8915f54fe9a67`.
-- Last technical YAS draw/address correction is recorded in `docs/YAS_FORMAT_NOTES.md` (main commit `bc1e203d9871d46d98f45cc446a8915f54fe9a67`).
+- Last technical checkpoint: `c7e2fe6124ec63b410d6fff547d6aec56185433b` (`docs/YAS_FORMAT_NOTES.md`); its concise research checkpoint is `bfb79e13e8ac267c0e72b68d1d72b44837f4b2cf`.
+- The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
 ## Completed YAS draw findings
@@ -26,18 +26,21 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — find actual CGRect predicate writers/targets
+## Next bounded task — identify the distinct AttackAnimationList predicate
 
-The producer/callback fan-out is documented in docs/YAS_FORMAT_NOTES.md and the research status.
+The prior “find external callback writers” task is complete in part and corrected. Game constructor directly assigns five owner callbacks; four are bound to Game::inViewRect and one is distinct:
 
-Confirmed:
-- AttackAnimationList +0x1C (constructor empty) → AttackAnimation +0x268 in add() → all three child Animation +0xB8 in AttackAnimation::play. V7 add/play 0x80614/0x7F60C; V6 0x81ECC/0x80EBC.
-- CannonAnimation +0x27C (constructor empty) → one selected child Animation +0xB8 in shot/target/hit paths. V7 setRange calls 0xD742C/0xD7850/0xD7A00; V6 0xD9178/0xD959C/0xD974C.
-- BombAnimation +0xD8 (constructor empty) → child Animation +4 callback; V7 setRange 0xD7CF8; V6 0xD9A4C.
-- SplashAnimationList +0x54 (constructor empty) → each newly appended Animation +0xB8 when the member and extra global guard pass; V7 setRange 0xDCD24; V6 0xDEAC8.
-- Separate YAS position paths: ItemEffect Shield/Hold and Cannon/Bomb use setPositions (nonempty +0xA8); Splash/Attack use scalar setPosition.
+- ItemEffect +0x38 ← Game::inViewRect;
+- first CannonAnimation +0x27C ← Game::inViewRect;
+- BombAnimation +0xD8 ← Game::inViewRect;
+- SplashAnimationList +0x54 ← Game::inViewRect;
+- AttackAnimationList +0x1C ← a different Game member-function pointer, not yet identified.
 
-Next: locate every write/assignment to these four callback owner members, determine the bound target object/function, follow the target body in both ARM slices, and record its actual CGRect test (including strict/inclusive edges, coordinate origin and transform). Do not label it culling/clipping until those comparisons establish that. Also resolve the exact Cannon target vector offset. Continue immediately after each verified callback target and save separate checkpoints.
+Technical evidence and exact ARMv7/ARMv6 constructor/assignment PCs are in docs/YAS_FORMAT_NOTES.md, checkpoint commit c7e2fe6124ec63b410d6fff547d6aec56185433b. docs/RESEARCH_STATUS.md has the concise update.
+
+Game::inViewRange tests the toLocalPoint-transformed point against CGRect(origin=(-w,-h), size=(480+2w,320+2h)) using CGRectContainsPoint in both slices. The rectangle math and constants are confirmed; edge convention and coordinate-contract interpretation remain Open.
+
+**Next:** resolve the different member-function pointer used for AttackAnimationList +0x1C at Game +0x46C0 (ARMv7 constant-data VA 0x103BC0; locate its ARMv6 counterpart), identify the target function and follow its CGRect predicate. Do not assume it is inViewRect. Then continue the still-open ItemEffect +0x38 child propagation audit and Cannon target-vector offset. Continue automatically after each checkpoint.
 
 ## Source evidence available locally
 
