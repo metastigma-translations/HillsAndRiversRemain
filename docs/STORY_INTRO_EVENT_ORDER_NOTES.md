@@ -478,6 +478,37 @@ For ARMv7 `drawText`, each line is positioned using x = 240 − logicalWidth/2 a
 `touchCancel()` is not identical to `touchEnd()`: cancel explicitly sets the +0x70 settling/countdown field to 5 and disables the +0x74 double-tap timer with -1; touchEnd branches on movement distance and may start/check the double-tap window instead. Do not route cancellation through the touchEnd behavior.
 
 **Confirmed:** identical field writes in ARMv6 and ARMv7. **Open:** the precise motion/settling meaning of +0x60/+0x64/+0x70 and the movement threshold/velocity integration are traced in the adjacent touchMove/touchEnd subsection.
+
+### Confirmed touchEnd movement classification and double-tap window
+
+`IntroductionText::touchEnd(CGPoint,CGPoint,int)` clears the active-touch latch and classifies the final drag using the signed float retained at +0x64. The threshold is a strict absolute-value comparison with 1.0:
+
+- If `abs(+0x64) > 1.0`, touchEnd sets byte +0x6D=1, copies the current +0x64 float into +0x60, and then clears +0x64 to 0. This preserves the final movement delta in +0x60 for the subsequent update path.
+- If `abs(+0x64) <= 1.0`, it sets +0x70=5 and byte +0x6D=0. The value exactly 1.0 is therefore classified as non-drag.
+- In both branches it first writes byte +0x6C=0, ending the active-touch state.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| touchEnd entry | 0x7CD0C | 0x7E578 |
+| clear active-touch +0x6C | 0x7CD3C | 0x7E5B0 |
+| absolute-value compare against 1.0 | 0x7CD40–0x7CD48 | 0x7E58C–0x7E5B4 (VFP words emitted as `.long`) |
+| moved: +0x6D=1, +0x60=+0x64, +0x64=0 | 0x7CD54–0x7CD64 | 0x7E5C0–0x7E5C8 plus adjacent VFP store at 0x7E5D0 |
+| not moved: +0x70=5, +0x6D=0 | 0x7CD58 and 0x7CD68 | 0x7E5CC and 0x7E5D4 |
+
+The separate double-tap window uses the integer update counter at +0x74:
+
+1. If +0x74 is negative, touchEnd resets it to 0 and returns. If it is exactly 0, touchEnd returns without calling `doubleTapEnd`.
+2. If it is positive, touchEnd calls `getDoubleTapDuration()` and compares the counter against the returned float duration.
+3. If the count is greater than or equal to the duration, it returns; the double-tap condition is strict `elapsedCount < getDoubleTapDuration()`.
+4. If the count is still below the duration, it sets +0x74=-1 and tail-calls `doubleTapEnd(CGPoint)`.
+
+ARMv7 addresses: +0x74 negative reset/zero exits 0x7CD6C–0x7CD7C; duration call 0x7CD80; conversion/compare 0x7CD84–0x7CD98; timer disable and branch 0x7CD9C–0x7CDBC. ARMv6: reset/zero exits 0x7E5D8–0x7E5E8; duration call 0x7E5EC; VFP compare through 0x7E604; timer disable and branch 0x7E608–0x7E628.
+
+`doubleTapEnd()` remains gated by the previously persisted `SaveData::Skip[+0x58]` bit. Thus a quick second tap is not by itself sufficient to skip the Introduction: the current stage/index must already have been marked skippable by a previous natural completion.
+
+**Confirmed:** drag threshold is strict >1.0; final drag delta is transferred +0x64→+0x60; non-drag sets +0x70=5 and +0x6D=0; double tap accepts only a positive elapsed counter strictly below the measured duration, then disables +0x74 with -1 before calling doubleTapEnd. ARMv6/ARMv7 behavior agrees.
+
+**Open:** touchMove's full movement-delta and edge-bound behavior, +0x60 inertia integration/decay, +0x70 settling countdown and +0x78 end-bound latch; the actual semantic names of these fields remain numeric.
 ### Confirmed IntroductionText scroll completion and skip persistence
 
 `IntroductionText::isEnd()` is intentionally minimal: it returns the unsigned byte at `this +0x7A` and performs no additional comparison. `IntroductionText::update()` owns the natural-scroll completion test and advances that byte after a separate one-update latch.
