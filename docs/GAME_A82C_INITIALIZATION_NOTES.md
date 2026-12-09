@@ -309,3 +309,65 @@ Remaining boundary:
 Do not create a player-facing mode name for selector 4. Keep it as a native switch case with no direct entry writer established.
 
 Keep +0xA82C separate from Game +0xA7F0 (difficulty). It is an initial-item-count limit for SetFreeItem in the Free Map configuration path, not an AI difficulty parameter.
+
+
+## 9. Bulk-memory and template-range audit for Game +0xA7E4
+
+The exact-offset writer census in section 8 is now cross-checked against the bulk-memory and template-copy/fill operations in the relevant Game methods in both ARM slices. This is specifically an audit of destinations: a memcpy whose **source** is inside Game does not write back to the Game object.
+
+### 9.1 Game-owned memcpy call sites
+
+| Method / data flow | ARMv7 call VA | ARMv6 call VA | Destination | Source / size |
+|---|---:|---:|---|---|
+| `Game::createSaveData()` | `0x14AB8` | `0x15564` | `SaveData::Story` singleton +`0x360` (decimal 864) | 72-byte stack-local StorySlot projection |
+| `Game::suspendSave(bool)` | `0x2BC64` | `0x2CBA4` | stack-local suspend staging buffer | `Game +0x5700`, `0x4650` bytes |
+| `Game::suspendSave(bool)` | `0x2BC8C` | `0x2CBCC` | stack-local suspend staging buffer | `Game +0x9D50`, `0x690` bytes (30 × 0x38-byte ARMY_DATA) |
+| `Game::LoadMapData(bool)` | `0x37BBC` | `0x38CE4` | temporary MapData +`0x764` | `Game +0x5450`, `0x2B0` bytes |
+| `Game::LoadMapData(bool)` | `0x37C0C` | `0x38D34` | `Game +0x5700` | temporary MapData +`0xA14`, `0x4650` bytes |
+| `Game::LoadMapData(bool)` | `0x37C1C` | `0x38D44` | `Game +0x5450` | temporary MapData +`0x764`, `0x2B0` bytes |
+| `Game::LoadMapData(bool)` | `0x37C4C` | `0x38D74` | `Game +0xA898` | temporary MapData +`0x444`, `0x190` bytes |
+| `Game::LoadMapData(bool)` | `0x37C6C` | `0x38D94` | `Game +0xAA28` | temporary MapData +`0x5D4`, `0x190` bytes |
+
+The two copies in `suspendSave` are outbound serialization: their Game ranges are **sources** and the destination is local staging memory. The StorySlot copy in `createSaveData` is also outbound: the stack-local 72-byte projection is copied into the SaveData singleton, not into Game.
+
+The five `LoadMapData` operations are the only direct memcpy destinations back into the Game object found in that method. Their exact Game destination intervals are:
+
+- `[Game +0x5450, Game +0x5700)`;
+- `[Game +0x5700, Game +0x9D50)`;
+- `[Game +0xA898, Game +0xAA28)`;
+- `[Game +0xAA28, Game +0xABB8)`.
+
+The first copy at `0x37BBC/0x38CE4` is the opposite direction: it copies the Game interval `[+0x5450,+0x5700)` into temporary MapData. None of the four Game destination intervals intersects `Game +0xA7E4`. In particular, the large `+0x5700` copy ends at `+0x9D50`; the later MapData copies begin only at `+0xA898`. They do not form one contiguous write spanning the selector.
+
+### 9.2 Constructor, GameStart, and initState template fills
+
+| Method / fill | ARMv7 call VA | ARMv6 call VA | Exact destination range | Fill value / data |
+|---|---:|---:|---|---|
+| `Game::Game()` | `0x3393C` | `0x34A28` | `[Game +0xA854, Game +0xA87C)` | zero |
+| `Game::Game()` | `0x33960` | `0x34A4C` | `[Game +0xA830, Game +0xA844)` | -1 |
+| `Game::GameStart(bool)` | `0x37FF0` | `0x39144` | `[Game +0xA810, Game +0xA814)` | four bool entries set from the local GameStart argument |
+| `Game::GameStart(bool)` | `0x38008` | `0x3915C` | `[Game +0xA814, Game +0xA828)` | five int entries set from the local GameStart argument |
+| `Game::initState(int)` | `0x1B8BC` | `0x1C51C` | `[STATE_DATA[state] +0x28, STATE_DATA[state] +0x3C)` | five inventory words |
+| `Game::DamageCalculate(int)` | `0x2DF7C` | `0x2EF28` | stack-local five-int temporary array | zero |
+| `Game::drawSelectableBase() const` | `0x27218, 0x27390, 0x274D4, 0x275C8` | `0x280C8, 0x28240, 0x28384, 0x2848C` | stack-local 16-byte vertex/color buffers | local float/color value |
+
+The two constructor fill ranges lie on opposite sides of the gap containing `+0xA7E4`; neither touches it. GameStart's adjacent bool/int fills begin at `+0xA810), also after the selector. The `initState(int)` fill is addressed from a STATE_DATA row returned by `boost::array<STATE_DATA,4>::operator[]`, not from the Game object. The DamageCalculate and drawSelectableBase fills target stack locals.
+
+The `ipl::copy` calls in `suspendSave` use `std::back_insert_iterator<std::vector<int>>` destinations. They append values from Game arrays/fields to the outgoing snapshot vector; they are not a reverse copy into Game. No direct `memmove`, `memset`, or `bzero` call was found in the inspected `Scene::Game` methods.
+
+### 9.3 Adjacent save/load field is not the mode selector
+
+`Game::loadSaveData()` restores the story map ID to `Game +0xA7E0` from the SaveData::StorySlot field. It separately reads the active-state selector at `Game +0xA7E8` to choose a STATE_DATA row for inventory restoration. The restore does not write `Game +0xA7E4`; the ordinary StorySlot projection does not contain that mode selector. The `Game +0xA7E0` map ID and `Game +0xA7E8` active-state index must not be mistaken for stores to the intervening mode selector word at `+0xA7E4`.
+
+### 9.4 Conclusion and remaining proof boundary
+
+Across ARMv6 and ARMv7:
+
+- all Game-owned direct memcpy calls in `createSaveData`, `suspendSave`, and `LoadMapData` have been classified by source and destination;
+- none of their Game destination intervals intersects `Game +0xA7E4`;
+- all template fills in the constructor, GameStart, initState, DamageCalculate, and drawSelectableBase have known destinations that exclude the selector;
+- the suspend serializer copies out of Game, and suspendLoad restores fields individually rather than copying a contiguous Game object image back over the selector.
+
+Together with the six exact-offset stores in section 8, this rules out a selector-4 writer through the identified bulk-memory and template-fill paths. It is not a mathematical proof against every conceivable hand-written alias pointer or unknown indirect helper elsewhere in the program; no such destination was identified in the traced mode-entry, constructor, initState, LoadMapData, or suspend paths.
+
+The TeamConfig static comparison is now also settled as far as the linked binary permits: both ARMv6 and ARMv7 compare against the address of the same `boost::optional_detail::optional_base<int>::is_initialized() const` function, without calling it. It is a nonzero function-address comparison and adds no runtime gate. The original C++ spelling or source-level reason for retaining that redundant comparison is **not recoverable from the final linked executable alone**; do not invent a design rationale.
