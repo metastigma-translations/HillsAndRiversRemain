@@ -254,3 +254,46 @@ Because every supplied YAS frame duration is 1, the common-tail update immediate
 **Confirmed:** native calls, flags, frame index consumption and update-before-draw order in both slices establish the skip. The number of rendered visible frames for a file with F>1 is F-1 under this stage path, while F=1 produces no visible frame.
 
 **Open:** the exact frame counts of the individual Story stage YAS resources selected by each map index have not yet been paired with this caller; no universal stage-animation runtime duration is asserted.
+
+## Story process-3 YAS timing: first-frame advance and post-terminal delay
+
+The Story path uses the Game-owned stage animation at Game +0xA6B4 (the Animation object address used by the process-3 methods). `Game::updateStageAnimation()` runs once when GameScene dispatches process3. The exact branch and the paired renderer establish two timing details.
+
+### Immediate first update after play(1)
+
+When Game +0xA890 reaches 4, `updateStageAnimation` sets it to 5, calls `setVisible(true)`, calls `play(1)`, and then falls through to its common-tail `Animation::update()` in that same method invocation:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| updateStageAnimation entry | 0x170C0 | 0x17C68 |
+| phase 4 → 5 | 0x17104–0x1710C | 0x17CAC–0x17CB0 |
+| setVisible(true) | 0x17110 | 0x17CBC |
+| play(1) | 0x17120 | 0x17CC8 |
+| common-tail update() | 0x17180 | 0x17D28 |
+
+`GameSceneDraw()` dispatches process3 to `Game::drawStageAnimation()` (ARMv7 0x3E490; ARMv6 0x3F7A4). The stage draw method renders the map/base/flags and fade first, then calls `Animation::draw()` (ARMv7 0x3E188; ARMv6 0x3F488). The outer application callback calls Manager::update before Manager::draw, so this draw occurs after the process3 update above.
+
+`Animation::draw()` refuses to render unless both +0x0C (playing) and +0x14 (visible) are nonzero: ARMv7 checks 0x79340–0x79358; ARMv6 checks 0x7AB94–0x7ABAC. Its frame loop reads current index +0x48 at ARMv7 0x79648 / ARMv6 0x7AE9C and uses it to select the frame descriptor and its texture references.
+
+With the supplied YAS corpus (all frame durations are 1), the common-tail update increments elapsed ticks to one and immediately advances current frame from 0 to 1 before the first normal process3 draw. Consequently, the first visible frame on this path is index1, not index0. If the clip has only one frame, that same update reaches the end of the list; mode1 hides it and enters terminal state5 before the first draw, so the one-frame clip renders no visible frame. For F>1, the visible sequence is indices 1 through F-1; frame0 is skipped.
+
+### Five-count A890 tail after Animation::isPlayEnd
+
+When a mode-1 animation consumes its last frame, `Animation::update()` hides it and sets Animation state +0x08=5. `Game::updateStageAnimation()` does not re-check `isPlayEnd()` after the common-tail update; the terminal state is observed at the beginning of the next process3 update.
+
+On every subsequent process3 invocation, the top-level `isPlayEnd()` succeeds and the method examines Game +0xA890. The branch is a compare-before-decrement sequence (`cmp current,#0; subgt; strgt; bgt`), so the branch condition is based on the original pre-decrement value. Starting from the retained value 5:
+
+| Process3 invocation after Animation reaches state5 | Entry +0xA890 | Stored after conditional decrement | Branch |
+|---:|---:|---:|---|
+| 1 | 5 | 4 | tail update; still waiting |
+| 2 | 4 | 3 | tail update; still waiting |
+| 3 | 3 | 2 | tail update; still waiting |
+| 4 | 2 | 1 | tail update; still waiting |
+| 5 | 1 | 0 | still takes `bgt` because flags came from pre-decrement compare; tail update |
+| 6 | 0 | 0 | no decrement/branch; close, dispose, set process1 and release pending script |
+
+ARMv7 compare/decrement/branch is at 0x1712C–0x1713C; ARMv6 at 0x17CD4–0x17CE4. The close/dispose/process1/RunStartScript sequence is ARMv7 0x17140–0x17178 and ARMv6 0x17CE8–0x17D20. The routine still reaches its common-tail `Animation::update()` after that sequence (V7 0x17180; V6 0x17D28); after close this is a no-op because close has cleared playing and state.
+
+Therefore process1 is selected on the **sixth process3 update after** the animation first enters state5, not on the fifth. The fifth call only decrements A890 from 1 to 0 and still branches to the tail because the condition flags reflect the comparison of the original value 1 against zero. On the sixth call the entry value is already zero, so the close/release branch executes.
+
+**Confirmed:** all addresses, state transitions and branch timing above match ARMv6 and ARMv7. Counts refer to process3 method invocations and Animation::update calls; they are not elapsed seconds or guaranteed device frames.
