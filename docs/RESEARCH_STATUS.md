@@ -406,3 +406,20 @@ The local source vector is assigned to Game +0x4B30 = CannonAnimation +0x25C (V7
 **Open:** exhaustive writes/assignments to both vectors; whether other CannonAnimation instances receive their own vector pairs; the exact transform between BASE_DATA +0x84 and the child YAS screen positions; and the full producer/caller set beyond turnEndBombard.
 
 The documented research estimate remains approximately 70%; this producer checkpoint narrows one active rendering gap but does not indicate playable-port completion.
+
+
+## CannonAnimation producer/owner map checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, latest producer commit d7a1fb937dbae35a79dcabbc10805d4600257d7c.
+
+Three distinct CannonAnimation instances and their confirmed runtime producer families are now identified in ARMv6 and ARMv7:
+
+1. First Game-owned instance at Game +0x48D4. Game::turnEndBombard (V7 0x1D0A8 / V6 0x1DD3C) provides paired source/target BASE_DATA +0x84 vectors at object +0x25C/+0x268, selects mode0, plays the animation, and sets Game +0xA804. It appends both entries only for a valid GetBombardTarget result, preserving paired order.
+2. Second Game-owned instance at Game +0x4B68. Script::playLava (V7 0x728BC / V6 0x740E8) assigns two one-element calculated Vector2 lists to +0x25C/+0x268, selects mode1, calls CannonAnimation::play, and sets Game +0xA805. Shot consumes +0x25C and its completion chains to hit using +0x268. The vectors are calculated locally from command args; do not relabel them source/target.
+3. Script-owned instance at Script +0x888 (absolute Game +0x88C when Script is embedded at Game +0x04). Script::playCannonEffect (V7 0x72460 / V6 0x73C88) finds a matching BASE_DATA matrix point from args minus one, reads its position +0x84/+0x88, assigns a one-element list only to +0x268, selects mode2 and calls CannonAnimation::play. The separate draw wrapper drawCannonEffect (V7 0x70EE4 / V6 0x72710) draws this object unless Script +0xB14 is nonzero.
+
+CannonAnimation::play dispatcher (V7 0xD7AF4 / V6 0xD9840) confirms +0x278 mode0=target, 1=shot, 2=hit. Game-owned instance #2 is updated through Game::updateLavaAnimation, gated by Game +0xA805; its child-completion byte aliases Game +0x4DF4. The Game draw path has separate calls for the Game-owned animation instances, while Script's draw wrapper is independent.
+
+**Open:** exhaustive owner-specific writer/copy census beyond these three confirmed producer families; exact coordinate conversions and selector-specific Vector2 formulas inside playLava; fallback-coordinate semantics in playCannonEffect; and all caller/resource cases that reach these functions. Matching raw +0x25C/+0x268 displacements in Event::Map, AttackAnimation or Scene::Config are other object types and are not CannonAnimation writes.
+
+The research-only progress estimate remains approximately 70%; this is a substantial YAS animation producer/owner clarification, not a playable-port milestone.
