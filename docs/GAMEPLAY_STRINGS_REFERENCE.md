@@ -101,7 +101,7 @@ The ten-element per-faction array at STATE_DATA +0x3C is not a one-to-one set of
 
 For item IDs 8/18/28, the native duration calculation yields 3/4/5 turns. Draft IDs 9/19/29 immediately add 10/15/20 troops. Speed-up, Battle, Offense, and Defense all add 600 + 300*tier to their state counter, capped at 1800. Hold adds 450 + 150*tier, capped at 900. Shield adds 900 + 300*tier, capped at 1800, to the selected BASE_DATA record's separate timer.
 
-The generic TurnEndFunc() path decrements positive per-faction +0x3C counters except 7 and 8. Bomb and Field HQ counters decrement only at the active faction's turn boundary in turnEnd(). The help strings describe several effects in seconds, but the exact mapping from the internal integer update-counter units to the displayed seconds remains unverified. See MAP_RECORD_NOTES.md section STATE_DATA +0x3C for ARMv7 function addresses and the full storage/consumer trace.
+The generic TurnEndFunc() path decrements positive per-faction +0x3C counters except 7 and 8. Bomb and Field HQ counters decrement only at the active faction's turn boundary in turnEnd(). The native macro mapping is now recovered in [ITEM_MACRO_EXPANSION_NOTES.md](ITEM_MACRO_EXPANSION_NOTES.md): Speed-up/Battle/Offense/Defense display 20/30/40 seconds, Hold 15/20/25, and Shield 30/40/50. These values match the native process-9 counter additions at 30 updates per displayed second. This proves the nominal display scale, not a guaranteed wall-clock cadence if process-9 updates pause or frame pacing changes. See MAP_RECORD_NOTES.md section STATE_DATA +0x3C for storage/consumer details.
 
 
 ## Native Bomb state fields and turn sequence
