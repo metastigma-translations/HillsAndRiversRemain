@@ -122,3 +122,15 @@ Technical note commit: `7dbc2bb2011a3483a84dd129ea5e6d00a63bc96d` (`docs/STORY_I
 - `drawAtPoint:withFont:` selector refs: ARMv7 0x001005A8; ARMv6 0x001025A8. Detailed dataflow and caveats are in the technical note.
 
 **Next:** trace the RGB argument source and conversion to RGBA bitmap bytes, including alpha and channel ordering, then continue IntroductionText update/skip/scroll state. Preserve numeric values if source labels remain unproven.
+
+## Latest confirmed fact — IntroductionText RGB normalization and opaque fill
+
+Technical note commit: `30a9e0f393b21ab339b4c1e031b3dd66cc93f82f` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+
+- `ipl::Rgb` fields +0/+4/+8 are loaded as signed 32-bit components and used as red/green/blue. Each is converted to float and divided by 255.0.
+- ARMv7: fields +0/+4 load 0xBC90–0xBC98; +8 load 0xBC84; 255.0 literal 0xC024; conversions/divisions around 0xBC8C–0xBCC4; color factory selector send 0xBCD0; `set` send 0xBCE4.
+- ARMv6: fields load 0xC5B0/+0 and +4, +8 at 0xC5B4; 255.0 literal 0xC950; alpha literal 1.0 at 0xC5C8 with stack store 0xC5D8; color factory at 0xC5FC; `set` at 0xC610. VFP opcodes display as raw `.long` in this disassembly, but register/stack setup and constant match the ARMv7 path.
+- Alpha is exactly 1.0 (`0x3F800000`) in `[sp,#4]`. ObjC selector references: ARMv7 0x001005B4 = `colorWithRed:green:blue:alpha:`, 0x001005B0 = `set`; ARMv6 refs 0x001025B4 / 0x001025B0.
+- The returned color object receives `set` while the bitmap graphics context is current, before NSString text drawing. The actual `Rgb` initializer/source/values and factory receiver class remain Open; do not assume particular RGB values or name the class from the selector alone.
+
+**Next:** continue IntroductionText `update/isEnd/touch skip` and texture/object lifetime using ARMv6 and ARMv7 disassembly. Keep update-pass counts separate from wall-clock time.
