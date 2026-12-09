@@ -8,42 +8,32 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Technical lookup finding committed in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`: commit `345e64251957ba1c5aa9018d201617f81abb71b8`.
-- Research status update: commit `43e32be30a783f33eb428691a16d328790a928e8`.
-- Verify current `main` after this handoff update and then continue automatically.
+- Current main base before this checkpoint: `e3979ad4c98242f59ffffa0608d9218e9fc496eb`.
+- Last YAS technical checkpoint: `b159e6c4d5bbc0cf30de01c4f7743dc0270b57eb`; research status: `b36b1411e22bc50d2b692268d2ea594fb9c353fc`.
+- The IntroductionText work below has been superseded by completed findings in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not resume its old “Next” lists.
 
-## Confirmed IntroductionText flow
+## Completed immediately preceding work
 
-- `IntroductionText::show(int)` passes its integer unchanged to `loadText(int)`: ARMv7 0x7D864–0x7D8C8; ARMv6 show begins 0x7F0EC and calls the matching loadText at the function tail.
-- `loadText(int)` entries in the retained disassembly: ARMv7 0x7D4C4; ARMv6 0x7ED4C.
-- The call chain uses `NSString stringWithFormat:` with `%d`, then `NSBundle mainBundle`, then `localizedStringForKey:value:table:`.
-- The table argument is the constant `Introduction`; the key is the decimal representation of the unchanged integer.
-- The `value:` constant resolves to `kEntryState` in both slices. The earlier claim that this fallback is a single space is explicitly withdrawn. Literal/object addresses and strings are in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
-- The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
-- Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
+- All ten Story YAS clips have a complete static file census; the 1,190 frame descriptors have duration 1 and all texture references are in range.
+- Stage01/04/08 share exact ordered frame-reference topology. Their same 330 texture-record indices differ across all three variants; the other 460 records are byte-identical.
+- For those 330, draw width/height equal the positive signed source width/height; drawY-sourceY is constant per clip (-51/-45/-46). The 460 unchanged records contain the observed negative source-size cases and draw/source size exceptions.
+- Full numeric details, digest and exception index sets are in `docs/YAS_FORMAT_NOTES.md`.
 
-## Next bounded task — IntroductionText update, scroll, skip and lifetime
+## Latest confirmed fact — Animation::draw frame-record lookup
 
-The per-line creation path, font, RGBA backing store, draw-time filtering and draw order are now documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md.
+Technical checkpoint being recorded now in `docs/YAS_FORMAT_NOTES.md`:
 
-**Confirmed:**
-- Each line uses `createTextPtr(line,16,1,rgb)`; 16 becomes UIFont.systemFontOfSize(16).
-- The helper measures the line, rounds width/height independently to 32/64/128/256/512/1024, creates a zeroed RGBA buffer and 8-bit DeviceRGB CGContext, then uploads GL_RGBA/GL_UNSIGNED_BYTE.
-- `IntroductionText::drawText` binds each line texture and calls `Texture::filter(0x2601)` = GL_LINEAR; `Texture::filter` sets MAG and MIN to the same value.
-- `Texture::draw(float,float)` uses the Texture's logical width/height at +0x2C/+0x30.
-- `IntroductionText::draw` orders background fill → text line textures → full-screen gradation board. The gradation board is bound, set to GL_LINEAR and drawn over 320×480.
-- ARMv7 per-line placement is x = 240 − logicalWidth/2, y = scrollOffset + lineIndex×20. Keep the float operations/order.
+- `yas::Animation::draw() const`: ARMv7 0x7932C / ARMv6 0x7AB80.
+- The current frame's ordered u32 texture-reference list yields a record index; native code multiplies it by 32 and adds Animation +0x58 to reach the 32-byte record.
+- The record's first u32 is used as a key into the integer→shared Texture map at Animation +0x68 when Animation +0x64 does not contain a direct Texture.
+- Byte +31 is expanded to 16 identical color bytes and passed to `glColorPointer(4, GL_UNSIGNED_BYTE, 0, ...)`.
+- Signed source rectangle fields +16/+18/+20/+22 are read; negative width/height drive writes to Texture +0x44/+0x45 before Texture::coord.
+- Signed draw fields +4/+6/+12/+14 feed CGRect values passed to Texture::draw(CGRect). The exact transform/cull/flip effects are still open.
 
-**Open:** RGB construction/conversion and alpha, bitmap font baseline/line-wrap measurement, texture wrap S/T state, gradation asset identity/alpha, complete ARMv6 float-placement parity. Horizontal mode semantics are now closed: mode1 centers via abs(allocatedWidth-measuredWidth)/2; mode2 uses the full remainder (right edge); other modes use zero offset. The actual Introduction caller passes mode1. The texture creation helper and reviewed draw path do not set wrap S/T; do not infer a wrap mode beyond that negative result.
+## Next bounded task — Texture UV and destination-rectangle consumers
 
-Now trace:
-1. `IntroductionText::update()` (ARMv7 entry 0x7CDD0; ARMv6 0x7E640): counter updates, scroll offset at +0x5C, line-count-dependent bounds, completion flag +0x7A, and any terminal/save-skip paths.
-2. `isEnd()` and touch/doubleTap/skip interactions: establish how manual skip and SaveData::Skip state affect update completion and multi-tap enable state; retain exact update-pass counts, not seconds.
-3. `drawText(float)` complete geometry: verify the ARMv6 float placement arithmetic against ARMv7 and resolve whether the 20-unit step is baseline/line spacing by following actual texture logical height and draw API. Keep dimensions as raw values if names remain unproven.
-4. `drawGradationBoard` resource string, texture creation lifetime, alpha and whether board texture is disposed in destructor.
-5. The IntroductionText destructor: prove vector/gradation Texture ownership and cleanup, including exceptional construction/load paths.
+Trace `ipl::Texture::coord` and `ipl::Texture::draw(CGRect)` in both ARM slices. Resolve the +0x44/+0x45 consumers and exact UV flip order; recover source-normalization divisors and final draw rectangle math, including Animation +0x18/+0x1C and optional +0xA8 Vector2 offsets. Determine the callback purpose at Animation +0xB8 from its invocation/return branches. Then inspect direct reads of texture-record fields +8/+10/+24/+26 and the alpha/blend state around the final draw. Preserve raw fields and negative results. Keep stage06–09 runtime reachability separate from static resource validity.
 
-Do not re-open the Story event queue / Introduction call order; it is already recorded. After the update/skip task is checkpointed, continue directly to RGB/layout and object resource lifetime.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
@@ -412,3 +402,10 @@ At the common330 changed record indices:
 - drawX-sourceX is not constant (9/9/8 unique values), and draw coordinate deltas between clips do not equal source coordinate deltas;
 - no single global affine transform fits all changed records.
 The remaining460 records are byte-identical across the trio and include all sign-flipped source sizes and size exceptions: 20 negative source widths,20 negative source heights,30 draw/source width mismatches,38 draw/source height mismatches. Exact common exception index sets are enumerated in the YAS note.
+
+
+## Latest checkpoint — first native Animation::draw pass
+
+The YAS render investigation has moved from file-to-file geometry comparison into the executable draw routine. The first pass is recorded in `docs/YAS_FORMAT_NOTES.md`; it establishes frame-reference → 32-byte texture record lookup, texture selection/cache, +31 color-array use, signed source/draw field reads, and Texture::coord / Texture::draw call paths in ARMv6/ARMv7.
+
+**Next:** follow Texture::coord and Texture::draw(CGRect) in both slices to prove UV normalization, signed flip consumption, destination CGRect transformation, +0xA8 offsets and +0xB8 predicate behavior. Then audit remaining record fields and blend/alpha state. Do not stop after this checkpoint.
