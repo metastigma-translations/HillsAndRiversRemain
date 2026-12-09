@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `9efc2182c6c10c847cf5065ce71e1137e99f5ff8` (`docs/YAS_FORMAT_NOTES.md`, Script +0xB14 alias correction); latest research summary: `028f7e5dbaedfcbc216b4c0a46a167de3f465508` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `3952f95f42cf26b8c499abd0f3d09ecec1d6a31d` (`docs/YAS_FORMAT_NOTES.md`, GameSceneInit reset and A804 suspend round-trip); latest research summary: `e1be794a7af5266aaae84da1a1da7f3eb1167079` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,27 +26,30 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — Game owner gate +0xA804 / +0xA805 lifecycle
+## Active bounded task — finish A804/A805 suspend and new-Game initialization
 
 **Latest confirmed checkpoint:**
-- YAS technical note: 9efc2182c6c10c847cf5065ce71e1137e99f5ff8.
-- RESEARCH_STATUS: 028f7e5dbaedfcbc216b4c0a46a167de3f465508.
-- Script +0xB14 is not a separate field. It aliases Script CannonAnimation +0x28C exactly: Script +0x888 object base +0x28C. Constructor sets1, CannonAnimation::play clears0, final hit completion sets1, and Script EffectFunc/drawCannonEffect read the same byte. Do not search for an independent Script writer or add a separate bool.
-- GameSceneInit explicitly clears Game +0xA804 and Game +0xA805: ARMv7 stores at 0x380DC and 0x380EC; ARMv6 at 0x39250 and 0x39244 (verify corresponding paired mapping carefully: A804 V6 0x39250, A805 V6 0x39244).
-- Game +0xA804 is serialized in suspendSave (ARMv7 load 0x2BF4C and push 0x2BF60) and restored from the saved integer as a bool in suspendLoad (ARMv7 load 0x38B88, normalize nonzero at 0x38B8C–0x38B90, store byte at 0x38B94). V6 matching instructions near 0x2D? / 0x3A? are to be verified.
-- Game +0xA804 runtime set/clear: turnEndBombard sets1 (V7 0x1D268; V6 matching 0x1DEFC); BombardFunc cleanup clears0 (V7 0x1C920; V6 paired writer to be proven). Stage-index39 BombardFunc special branch writes first Cannon +0x28C=1 at Game+0x4B60, then branches to the A804 cleanup path.
-- Game +0xA805 runtime set/clear: playLava sets1 (V7 0x72B78; V6 corresponding store from playLava), updateLavaAnimation clears it when second Cannon +0x28C at Game +0x4DF4 is nonzero (V7 0x1639C; V6 0x16ED0). GameSceneInit clears it too.
+- YAS technical note: 3952f95f42cf26b8c499abd0f3d09ecec1d6a31d.
+- RESEARCH_STATUS: e1be794a7af5266aaae84da1a1da7f3eb1167079.
+- Script +0xB14 is an alias of Script CannonAnimation +0x28C (Script +0x888 +0x28C); do not treat it as a third independent owner flag. The byte lifecycle is constructor1/play0/final-hit-complete1. YAS note commit 9efc2182c6c10c847cf5065ce71e1137e99f5ff8.
+- GameSceneInit (V7 0x38034 / V6 0x391A0) clears Game +0xA804 (V7 0x380DC / V6 0x39250) and Game +0xA805 (V7 0x380EC / V6 0x39244).
+- Game +0xA804 is serialized by suspendSave (V7 load 0x2BF4C/push 0x2BF60; V6 literal 0x2D848=0xA804, read 0x2CE90/push 0x2CEA0) and restored as bool in suspendLoad (V7 normalize 0x38B88–0x38B90/store 0x38B94; V6 0x39D50–0x39D5C/store 0x39D64).
+- Game +0xA805 direct lifecycle: GameSceneInit resets0; Script::playLava sets1 (V7 0x72B78 / V6 0x743A4); updateLavaAnimation reads gate (V7 0x16370 / V6 0x16EA8), updates second Game Cannon, then clears when its +0x28C/Game +0x4DF4 is1 (V7 0x1639C / V6 0x16ED0); DrawGamePlay reads gate at V7 0x3DEE0 / V6 0x3F1CC.
 
-**Next:** complete exact architecture-paired direct access inventory for A804 and A805 and establish suspend semantics:
-1. Extract the full ARMv6 code at GameSceneInit, suspendSave and suspendLoad to pair the known ARMv7 stores/loads. Do not use literal pattern search alone; trace r0/r1 base provenance and computed save-vector element.
-2. A804: establish the exact vector index (or serialized order), the saved boolean transformation on restore, and whether GameStart(GameSceneInit) later clears it after restore. Verify order of `GameStart(true)` → suspend field restore → `GameSceneInit`/RunStartScript per process branch, and whether a restored in-progress Cannon survives or is deliberately reset.
-3. A805: prove whether it is omitted from suspend serialization (search/trace complete vector writes and count) or saved indirectly through another object block. Find any other stores besides playLava set1, updateLavaAnimation clear0, GameSceneInit clear0; inspect Game constructor/initBase for bulk zeroing.
-4. Cross-check stage-index39 BombardFunc special case in both slices so it isn't mistaken for a normal +A804 set path.
-5. Update YAS note, RESEARCH_STATUS and this HANDOFF after the first verified save/restore fact; commit, verify main, then continue remaining gate facts.
+**Next:** continue the actual dataflow, not more status checks:
+1. Establish exact A804 suspend-vector element index. Count the vector pushes before the explicit A804 value in suspendSave in both slices; cross-reference the corresponding input cursor in suspendLoad and the normalization. Record element number and byte offset.
+2. Establish A805 persistence or omission. Audit the full suspendSave scalar vector and all contiguous memcpy ranges for any block containing Game +0xA805; inspect suspendLoad restore destinations. Do not equate 'no direct push' to omission if a bulk copy could include it. If the containing scalar block includes A804 but skips A805, document exact neighboring entries and negative result.
+3. Trace Game constructor / GameStart / LoadMapData / GameSceneInit ordering after resume. GameSceneInit clears both flags; prove which suspendLoad branches call it after A804 is restored or whether only specific process branches do. This determines if restored A804 survives for the branches that restore a moving/ongoing Cannon.
+4. Confirm A805 has no hidden initial writer besides GameSceneInit zero and playLava one by checking Game constructor's direct/bulk initialization range and all `strb`/memcpy destinations whose base is Game. Then decide whether its resumed state is cleared or restored.
+5. First new fact goes into docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff, commit and verify, then continue automatically.
 
-**Confirmed alias rule:** Script +0xB14 = Script +0x888 +0x28C; treat it as CannonAnimation completion byte. The only independent Game gates are +0xA804 (first Game Cannon at +0x48D4) and +0xA805 (second Game Cannon at +0x4B68). Preserve these owners separately from each CannonAnimation's own +0x28C.
+Keep aliases and owners distinct:
+- Game +0xA804 = first Game Cannon gate at Game +0x48D4.
+- Game +0xA805 = second Game Cannon gate at Game +0x4B68.
+- Script +0xB14 = Script CannonAnimation +0x28C completion byte (not an independent gate).
+- Each CannonAnimation's own +0x28C is constructor1/play0/final hit completion1.
 
-Real command data remains: four selector16 mode0 commands, all freemap.dat section28, pairs (1,1),(3,3),(5,4),(7,5); selector10 has no nested-command examples in the 66 terminating sections.
+Do not reopen Script +0xB14 writer search; it is resolved by exact object-relative alias. Do not claim A805 omission from suspend until bulk-copy ranges are checked.
 
 ## Source evidence available locally
 
