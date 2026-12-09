@@ -22,23 +22,28 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
 - Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
 
-## Next bounded task — text layout mode, line drawing and GL texture state
+## Next bounded task — IntroductionText update, scroll, skip and lifetime
 
-The helper's backing-store path is now documented in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`:
-- `createTextPtr(line,16,1,rgb)` constructs a 72-byte Texture and calls `Texture::createText`; 16 reaches `UIFont.systemFontOfSize:` (ARMv7 0xBA30; ARMv6 0xC35C).
-- It measures through `NSString sizeWithFont:` (ARMv7 0xBA44; ARMv6 0xC370), calculates logical width/height, then rounds the axes separately to 32/64/128/256/512/1024.
-- It allocates a zeroed RGBA byte vector of width×height×4 and creates a DeviceRGB 8-bit CGContext with row stride width×4.
-- It calls `glTexImage2D` as RGBA/UNSIGNED_BYTE; output logical dimensions are written separately from the power-of-two GL allocation size. Full paired addresses are in the Story note.
+The per-line creation path, font, RGBA backing store, draw-time filtering and draw order are now documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md.
 
-Now finish the parts between bitmap context creation and upload:
-1. Identify the Objective-C selector calls in the per-character/line-wrap loops; establish whether it uses drawAtPoint:withFont:, constrained measurements, line spacing, or truncation.
-2. Trace how numeric mode 1 affects the computed x/y positions compared with mode 2. Keep the mode numeric until the actual positioning effect is proved; preserve both call paths.
-3. Trace the RGB argument's source, channel conversion/clamping, alpha, and color-space values.
-4. Inspect the texture parameter setup after `glGenTextures`/`glBindTexture` and before/after `glTexImage2D`; determine min/mag filter, wrap mode, and error/empty-texture fallback.
-5. Verify the logical vs allocated dimensions stored in `ipl::Texture` (+0x2C/+0x30/+0x34/+0x38 etc.) and how draw callers use them.
+**Confirmed:**
+- Each line uses `createTextPtr(line,16,1,rgb)`; 16 becomes UIFont.systemFontOfSize(16).
+- The helper measures the line, rounds width/height independently to 32/64/128/256/512/1024, creates a zeroed RGBA buffer and 8-bit DeviceRGB CGContext, then uploads GL_RGBA/GL_UNSIGNED_BYTE.
+- `IntroductionText::drawText` binds each line texture and calls `Texture::filter(0x2601)` = GL_LINEAR; `Texture::filter` sets MAG and MIN to the same value.
+- `Texture::draw(float,float)` uses the Texture's logical width/height at +0x2C/+0x30.
+- `IntroductionText::draw` orders background fill → text line textures → full-screen gradation board. The gradation board is bound, set to GL_LINEAR and drawn over 320×480.
+- ARMv7 per-line placement is x = 240 − logicalWidth/2, y = scrollOffset + lineIndex×20. Keep the float operations/order.
 
-Then proceed to `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`, including skip/scroll state, text vector ownership and draw order. Do not stop after a commit.
+**Open:** RGB construction/conversion, exact layout mode 1/2 semantics, bitmap font baseline/line-wrap measurement, texture wrap S/T state, gradation asset identity/alpha, complete ARMv6 float-placement parity. The texture creation helper itself does not set wrap parameters; the native draw path does not either. Do not assume a texture wrap mode beyond that negative result.
 
+Now trace:
+1. `IntroductionText::update()` (ARMv7 entry 0x7CDD0; ARMv6 0x7E640): counter updates, scroll offset at +0x5C, line-count-dependent bounds, completion flag +0x7A, and any terminal/save-skip paths.
+2. `isEnd()` and touch/doubleTap/skip interactions: establish how manual skip and SaveData::Skip state affect update completion and multi-tap enable state; retain exact update-pass counts, not seconds.
+3. `drawText(float)` complete geometry: verify the ARMv6 float placement arithmetic against ARMv7 and resolve whether the 20-unit step is baseline/line spacing by following actual texture logical height and draw API. Keep dimensions as raw values if names remain unproven.
+4. `drawGradationBoard` resource string, texture creation lifetime, alpha and whether board texture is disposed in destructor.
+5. The IntroductionText destructor: prove vector/gradation Texture ownership and cleanup, including exceptional construction/load paths.
+
+Do not re-open the Story event queue / Introduction call order; it is already recorded. After the update/skip task is checkpointed, continue directly to RGB/layout and object resource lifetime.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
@@ -96,3 +101,12 @@ Correction: the line-extraction call table previously listed `substringWithRange
 - Research status commit: `68276fc6ef135fb826a96be2ed25d8eea4587406` (`docs/RESEARCH_STATUS.md`).
 - Confirmed in both slices: `createTextTexture` uses independent width/height buckets 32/64/128/256/512/1024, zero-fills width×height×4 bytes, creates an 8-bit DeviceRGB bitmap context with row stride width×4, then uploads GL_RGBA/GL_UNSIGNED_BYTE using glTexImage2D. Logical dimensions are returned separately from allocated bucket dimensions. Exact ARMv7/ARMv6 PCs are in the technical note.
 - Open: mode1/2 positioning, text drawing/wrapping selectors, RGB/alpha, GL min/mag filters and wrap state, then IntroductionText update/draw cadence.
+
+## Latest checkpoint — IntroductionText linear filtering and composition
+
+- Technical note commit: a2bd107e939a1567de7c5815870ee5add1eafec6 (docs/STORY_INTRO_EVENT_ORDER_NOTES.md).
+- Research status commit: a38582eafa5d6a865afdb935facf85eba1508e6d (docs/RESEARCH_STATUS.md).
+- Confirmed: IntroductionText::drawText binds each line Texture, calls filter(GL_LINEAR=0x2601), then draws it. Texture::filter writes that value to GL_TEXTURE_MAG_FILTER and GL_TEXTURE_MIN_FILTER (ARMv7 0x58984/0x58994; ARMv6 0x59EF8/0x59F08).
+- `drawText` iterates the texture vector and uses Texture logical dimensions (+0x2C/+0x30); ARMv7 placement is x=240-width/2, y=scrollOffset+20×lineIndex.
+- `drawGradationBoard` independently binds/filters/draws a 320×480 texture; `IntroductionText::draw` calls it after the text.
+- The previous task block's filter/wrap questions are partially closed: min/mag=GL_LINEAR at draw time; no wrap S/T writes occur in the reviewed creation/filter/draw methods. Do not infer more than that.
