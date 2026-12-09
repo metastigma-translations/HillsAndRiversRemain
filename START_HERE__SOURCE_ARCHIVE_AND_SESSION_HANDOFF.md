@@ -162,3 +162,8 @@ Read `docs/GAME_HOLD_ARMY_MOVEMENT_NOTES.md`. In both ARMv6 and ARMv7, `Scene::G
 ## Hold item application and duration — 2026-12-09
 
 Read `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`. `UseItem(itemId,targetFaction)` routes item IDs 4/14/24 through the remainder-4 Hold branch. It applies to each of the four factions except the selected faction and its union allies. The timer addition is `450 + 150 * floor(itemId/10)` (450/600/750), added to the existing `STATE_DATA +0x3C[4]` counter with a cap of 900. `TurnEndFunc()` decrements positive counters once per normal eligible process-9 update pass; it is not one decrement per logical turn and cannot be converted to seconds without runtime frame/pause data. Because battle progress runs earlier in the pass, a timer value of 1 blocks that pass and is decremented to zero later; movement resumes on the next eligible pass.
+
+
+## Hold item-use caller mapping — 2026-12-09
+
+The normal player item-use path is traced: `Scene::Game::updateItemUsed()` passes item ID `Game +0x11D8` and faction index `Game +0x11E0` to `UseItem(itemId,targetFaction)` (ARMv7 call `0x312C8`; ARMv6 call `0x3235C`). The second argument is used as a `STATE_DATA` faction index and as the target faction for `IsUnion()` filtering. See `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`.
