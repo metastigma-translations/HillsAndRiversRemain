@@ -1153,6 +1153,32 @@ The first Game-constructor callback has a different member-function pointer from
 ARMv6 cross-check:
 - The generic Boost call shim has the same two-word member-pointer algorithm at 0x43AF4–0x43B28.
 - Scene::Base::connected() is a one-instruction bx lr stub at 0xDC1C.
-- **Open:** the ARMv6 constructor load at 0x33FA4 and bind at 0x33FC8 are not yet reconciled to a valid constant-data pair. A literal-address calculation from the currently disassembled LDR reaches 0x343A4, whose static word is an instruction encoding and does not yield the expected data-section address; do not substitute the V7 pair or claim ARMv6 always-true behavior until the actual constructor operand is resolved.
+- **Open:** the ARMv6 constructor load at 0x33FA4 and bind at 0x33FC8 are not yet reconciled to a valid constant-data pair. From the extracted ARMv6 thin Mach-O (FAT slice offset 0x1000; thin size 0x1EE2D0), the LDR literal resolves to VA 0x343A4, whose raw word is 0x0AFFFF1D (the encoded branch to 0x34020 in the constructor's exception-state switch). The following ADD/LDM sequence therefore does not point at the candidate __DATA,__const pair. Separately, the actual ARMv6 __DATA,__const pair at VA 0x105BC0 is {0xDC1C,0xDC20}, matching Scene::Base::connected()/connectFailed() entries, and sits after four contiguous 0x4C4CC inViewRect member-pointer pairs at 0x1059A0–0x1059B8. This is a strong candidate for the fifth callback table entry, but no direct constructor xref to it has been proved. Keep the constructor target/result Open; do not substitute the table candidate for the actual operand.
 
 The two architectures therefore have matching Boost call mechanics and no-op Scene::Base::connected stubs, but only the ARMv7 callback target/result is confirmed at this checkpoint.
+
+
+### ARMv6 candidate member-pointer table — raw pair confirmed, constructor xref unresolved
+
+The ARMv6 thin Mach-O confirms that the relevant __DATA,__const region contains the four Game::inViewRect pairs followed immediately by the candidate fifth pair:
+
+| VA | Two little-endian words |
+|---:|---|
+| 0x1059A0 | {0x4C4CC, 0} |
+| 0x1059A8 | {0x4C4CC, 0} |
+| 0x1059B0 | {0x4C4CC, 0} |
+| 0x1059B8 | {0x4C4CC, 0} |
+| 0x105BC0 | {0xDC1C, 0xDC20} |
+
+The last pair's first word is the ARMv6 Scene::Base::connected() stub at 0xDC1C; the second word is Scene::Base::connectFailed() at 0xDC20. This is confirmed as a static data fact, and the contiguous placement strongly suggests the fifth Game constructor callback member-pointer entry.
+
+However, this pair is not yet linked to the bind call. The instruction sequence at Game constructor 0x33FA4–0x33FC8 is:
+- 0x33FA4: LDR r1,[pc,#0x398], which reads VA 0x343A4;
+- 0x343A4 raw word: 0x0AFFFF1D;
+- 0x33FB0: ADD r1,pc,r1;
+- 0x33FB8: LDM r1,{r1,r2};
+- 0x33FC8: boost::bind.
+
+The word at 0x343A4 belongs to the constructor's exception-state branch table, not a pointer literal to __DATA. The 0x105BC0 pair is present in __DATA but there is no immediate relocation/rebase entry connecting the constructor's LDR to it in this Mach-O. This may indicate a real V6 binary/code-path anomaly, an alternate interpretation of the constructor block, or another dataflow detail not yet recovered; leave all three possibilities Open. Do not write ARMv6 always-accepts from the candidate table alone.
+
+Raw byte verification used the extracted ARMv6 thin slice, not the FAT container: FAT ARMv6 slice starts at file offset 0x1000, thin Mach-O __TEXT has vmaddr 0x1000/fileoff 0, and __DATA starts at vmaddr 0x101000/fileoff 0x100000. This explicitly corrects the earlier scratch-check method that read VAs directly against the universal FAT file without adding the slice offset.
