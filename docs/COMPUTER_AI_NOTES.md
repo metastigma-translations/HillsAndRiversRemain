@@ -142,7 +142,7 @@ Thus the duplicate dispatch-pool write is specific to the traced ComputerInroad 
 ## 7. What remains unresolved
 
 1. The semantic label for `m_generalDat[generalId] +0x0C` is not established. Its raw lookup and use in both ComputerInroad and GetImportantBase signed integer score formulas are recovered.
-2. The caller's accumulated integer (sum of soldiers on source candidates with `BASE_DATA +0x1C != -1`) is passed to `ComputerUseItem(state,int)`, but its exact effect in item selection has not yet been decoded.
+2. The former ComputerInroad accumulator question is now resolved in section 8 below: it is a sum of acting-state garrisons at candidate bases with an active attack marker, and it scales the Random(100) threshold in the combat-bonus item-selection branch of ComputerUseItem(state,int). The threshold's exact formula, denominator and effect-timer deductions are recorded there.
 3. `ComputerSendArmy`'s source candidate collection, direction gates, GetBasePath-to-IsTroops route, exact divide-by-five random bound, draw-before-reservation ordering and single dispatch-pool debit are in [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md). Its delegated GetImportantBase ranking, both integer weight tables and tie behavior are in [GET_IMPORTANT_BASE_NOTES.md](GET_IMPORTANT_BASE_NOTES.md). The Game +0xA890 comparator design intent remains unknown. ComputerAvoidBomb's complete entry random threshold, Bomb target/counter matching, owned-base scan, nearest eligible direction, source troop/debit sequence and duplicate dispatch-pool debit are in [COMPUTER_AVOID_BOMB_NOTES.md](COMPUTER_AVOID_BOMB_NOTES.md).
 4. `Game +0xA82C`, read by SetFreeItem as its maximum residual-weight selection passes, still has no proven source/writer.
 5. The outer render/scene process path and internal per-update ordering are documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md` and `docs/BATTLE_RNG_STREAM_NOTES.md`; the actual drawView callback frequency and exact runtime RNG replay remain unproven.
@@ -263,3 +263,84 @@ Not named by this trace:
 - any intended design rationale for retaining exactly one source soldier.
 
 The native arithmetic and branch conditions are recovered; the labels above deliberately remain at the level supported by the code.
+
+## 8. ComputerInroad accumulator → ComputerUseItem combat-item gate
+
+The second argument passed from ComputerFunc(state) into ComputerUseItem(state,int) is now traced end-to-end in both ARM slices. It is neither an item ID nor a count of ARMY_DATA rows. It is a soldier total accumulated by ComputerInroad and subsequently used as an input to one probability threshold in the combat-bonus item-selection path.
+
+### 8.1 Initialization and call order
+
+ComputerFunc(state) allocates one stack-local integer, initializes it to zero, then passes its address as the second argument to ComputerInroad(state,int&). After that call returns, it calls ComputerSendArmy(state), then ComputerRetreat(state), then loads the same local integer and passes it by value to ComputerUseItem(state,int).
+
+| Function / operation | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| ComputerFunc(int) entry | 0x2545C | 0x26298 |
+| Zero local accumulator | 0x254B0–0x254B8 | 0x262EC–0x262F4 |
+| Call ComputerInroad(state, int&) | 0x254C0 | 0x262FC |
+| Load accumulator and call ComputerUseItem(state,int) | 0x254E4–0x254E8 | 0x26320–0x26324 |
+| ComputerInroad(int,int&) entry | 0x23BD0 | 0x249F8 |
+| ComputerUseItem(int,int) entry | 0x1A324 | 0x1AF74 |
+
+This ordering is material: the integer is computed during ComputerInroad and held unchanged while ComputerSendArmy and ComputerRetreat run. It is not recomputed after those two routines.
+
+### 8.2 Exact accumulation in ComputerInroad
+
+ComputerInroad first builds the source-candidate list from BASE_DATA records whose soldier slot for the acting state is positive. While walking that list, it tests each candidate's BASE_DATA +0x1C word:
+
+- If BASE_DATA +0x1C == -1, the base continues into the route-score calculation and does not add to this accumulator.
+- If BASE_DATA +0x1C != -1, ComputerInroad reads the acting state's soldier slot at BASE_DATA +0x08 + 4*state and adds that integer through the caller-supplied reference.
+
+Thus, for acting state s, the accumulated input is:
+
+A[s] = sum(BASE_DATA[b].soldier[s] for b in the ComputerInroad source-candidate list where BASE_DATA[b].activeAttackingState != -1).
+
+The candidate list itself was built using the positive-soldier test for that same state. The accumulator therefore sums positive acting-state soldier counts at candidate bases whose +0x1C attack-state marker is active. It does not sum army records, route scores, or the number of armies in transit. BASE_DATA +0x1C is the transient active attacking-state index documented in MAP_RECORD_NOTES.md.
+
+### 8.3 How ComputerUseItem uses the argument
+
+At ComputerUseItem(state,int) entry the second argument is copied to r6 and retained until the probability calculation at the addresses below. This incoming value is read once in the function body, as the multiplier in:
+
+threshold = trunc_toward_zero(A[state] * (40 + 4*d) / totalSoldiers)
+
+Then the native code applies three fixed deductions:
+
+- If STATE_DATA[state].+0x3C[3] > 0 (Defense active), subtract 10.
+- If STATE_DATA[state].+0x3C[2] > 0 (Offense active), subtract 10.
+- If STATE_DATA[state].+0x3C[1] > 0 (Battle active), subtract 10.
+
+Here d = Game +0xA7F0, and totalSoldiers = GetSoldier(state). The function then calls Common::Random::operator()(100) and accepts this candidate only when threshold > randomResult. If accepted, it resolves the candidate prepared by the preceding category-3/2/1 inventory and active-effect checks through GetItemIndex(state,candidate), then writes the returned raw inventory slot to STATE_DATA +0x18. The parameterless ComputerUseItem() path later consumes that selected-slot override and performs the actual IsItemUse/item-application flow. A failed comparison does not write this combat-candidate override.
+
+This is a specific selection gate for the Battle/Offense/Defense candidate path, not a global multiplier over every AI item category. The other item paths in ComputerUseItem have their own independent gates and random draws. In particular, do not claim that this accumulator directly chooses a Teleporter destination or the item ID.
+
+### 8.4 GetSoldier denominator
+
+GetSoldier(state) for state indices 0–3 sums:
+1. the acting state's soldier slot across each occupied BASE_DATA record; and
+2. ARMY_DATA +0x08 for each army row whose owner at ARMY_DATA +0x00 equals the acting state.
+
+The denominator therefore includes both garrisoned and in-flight soldiers. The numerator is narrower: it counts only the acting state's garrisons at ComputerInroad candidate bases with BASE_DATA +0x1C != -1. This defines the ratio used by the threshold without relabeling it as a count of moving armies.
+
+### 8.5 Arithmetic and RNG boundaries
+
+- Game +0xA7F0 is the Free Map difficulty index: 0 Easy, 1 Normal, 2 Hard, 3 Harder, 4 Hardest. The multiplier 40 + 4*d is therefore 40, 44, 48, 52 or 56 respectively.
+- The division is native signed integer division (___divsi3), truncating toward zero. It is not floating-point division.
+- The threshold is not clamped to 0–100 in this sequence. The signed result is compared directly to Random(100).
+- The comparison is strict: equality fails. Since the Random result is in 0..99, a threshold <= 0 always fails; a threshold > 99 always passes.
+- Random(100) consumes one Game-local MT output when this instruction is reached.
+- The active-timer deductions occur after the ratio is calculated, and each eligible timer subtracts exactly ten regardless of its positive magnitude.
+
+### 8.6 ARMv6/ARMv7 agreement and addresses
+
+| Operation | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| ComputerInroad attack-marker test BASE_DATA +0x1C | 0x23CB0–0x23CD0 | 0x24AD8–0x24AFC |
+| ComputerFunc accumulator zero / Inroad call | 0x254B0–0x254C0 | 0x262EC–0x262FC |
+| ComputerFunc forwards same local value to ComputerUseItem | 0x254E4–0x254E8 | 0x26320–0x26324 |
+| Difficulty multiplier and incoming accumulator multiply | 0x1A73C–0x1A750 | 0x1B38C–0x1B3A0 |
+| GetSoldier(state) denominator call | 0x1A754–0x1A764 | 0x1B3A4–0x1B3B4 |
+| Active timer deductions, indices 3/2/1 | 0x1A770–0x1A7E0 | 0x1B3C0–0x1B430 |
+| Random(100) and strict comparison | 0x1A7E4–0x1A7EC | 0x1B434–0x1B43C |
+| Selected-slot override write after success | 0x1A7F0–0x1A810 | 0x1B440–0x1B460 |
+| GetSoldier(int) entry | 0x130DC | 0x13B24 |
+
+Both slices agree on the accumulator source, zero initialization, call order, difficulty multiplier, GetSoldier denominator, timer deductions, Random bound and strict threshold comparison. The value is accurately described as the active-attack-base garrison total; preserve the raw summation source and integer formula rather than substituting total ARMY_DATA troops or a generic item-use probability.
