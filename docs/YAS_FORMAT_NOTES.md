@@ -1080,3 +1080,59 @@ Confirmed chain: `SplashAnimationList +0x54 → each added Animation +0xB8`. The
 **Open:** who assigns AttackAnimationList +0x1C, CannonAnimation +0x27C, BombAnimation +0xD8 and SplashAnimationList +0x54; whether those function objects contain the same target or distinct bound predicates; what CGRect fields each predicate tests; whether the Splash global guard is a Boost optional/static pointer check or a different condition; and the exact Cannon target-path vector offset.
 
 Do not rename the callback “screen culling” or “viewport clipping” yet. That name requires the concrete bound function body and the Game/renderer values it reads. Next trace the writers/constructors/callers that populate these four owner fields and follow at least one callback target body to its return predicate, in both ARM slices.
+
+
+## Game constructor callback bindings — five owner fields, four share Game::inViewRect
+
+A whole-constructor cross-check shows that these CGRect predicates are not all supplied by external writers. Scene::Game::Game() builds Boost member-function binds and assigns them directly into five callback owner fields. The receiver is the current Game object; the final Boost argument is the CGRect placeholder.
+
+### Four fields bound to Scene::Game::inViewRect
+
+The member-function pointer data entries resolve to:
+- ARMv7: Scene::Game::inViewRect(CGRect const&) const at 0x4B1AC; the corresponding member-pointer table entries carry this method address with zero this-adjustment.
+- ARMv6: the same method at 0x4C4CC; its four member-pointer table entries likewise have zero this-adjustment.
+
+The four assignments and owner-relative offsets are:
+
+| Owner object/member | Destination in Game | ARMv7 bind → assignment | ARMv6 bind → assignment |
+|---|---:|---:|---:|
+| ItemEffect +0x38 | Game +0x4750 | 0x32F94 → 0x32FE4 | 0x34064 → 0x340B0 |
+| First CannonAnimation +0x27C | Game +0x4B50 | 0x33030 → 0x3307C | 0x34100 → 0x3414C |
+| BombAnimation +0xD8 | Game +0x4ED4 | 0x330CC → 0x33118 | 0x3419C → 0x341E0 |
+| SplashAnimationList +0x54 | Game +0x4F3C | 0x33168 → 0x331B4 | 0x34238 → 0x3427C |
+
+The owner object bases are confirmed by the constructor calls:
+- ItemEffect constructor at Game +0x4718 (Game +0x4700 + 0x18);
+- first CannonAnimation constructor at Game +0x48D4;
+- BombAnimation constructor at Game +0x4DFC;
+- SplashAnimationList constructor at Game +0x4EE8.
+
+The Game constructor entries are ARMv7 0x32400 and ARMv6 0x334D0. Each bind produces a boost::function<bool(CGRect const&)> and assigns it using boost::function::operator=. The method-pointer table in ARMv7 __DATA,__const contains four pairs with function address 0x4B1AC and adjustment 0; ARMv6 __DATA,__const contains the paired 0x4C4CC entries and zero adjustments. This confirms the callback target rather than inferring it from a function template name.
+
+### AttackAnimationList is a fifth, different constructor binding
+
+The constructor also assigns a CGRect callback at Game +0x46C0, which is AttackAnimationList +0x1C (the list object starts at Game +0x46A4). The assignment sites are:
+- ARMv7 bind 0x32EF8; boost::function assignment 0x32F48;
+- ARMv6 bind 0x33FC8; boost::function assignment 0x34018.
+
+This fifth bind has the same callable type and Game* receiver, but its member-function pointer is loaded from a different constant-data pair (ARMv7 address 0x103BC0; ARMv6 matching pair to be decoded separately). It is **not** one of the four inViewRect member-pointer entries above. The exact target member/address and its body remain Open. The former claim that AttackAnimationList +0x1C is populated by an unidentified external writer is withdrawn: its initial callback is assigned in the Game constructor; only its bound method identity remains unresolved.
+
+### Scene::Game::inViewRect and the rectangle test
+
+The wrapper is:
+- ARMv7 0x4B1AC: adds 8 to the incoming CGRect pointer (the size field) and tail-calls inViewRange;
+- ARMv6 0x4C4CC: same argument forwarding and member behavior.
+
+Scene::Game::inViewRange(CGPoint const&, CGSize const&) is ARMv7 0x1FA88 / ARMv6 0x207B8. Both slices:
+1. call Game::toLocalPoint(point) to convert the incoming point into Game-local coordinates;
+2. form a CGRect whose origin is (-width,-height) and whose size is (480 + 2*width, 320 + 2*height);
+3. call CGRectContainsPoint with that expanded rectangle and the transformed point;
+4. return the containment result.
+
+ARMv7 VFP sequence: width load/negate at 0x1FAB0–0x1FAB4; height at 0x1FAB8–0x1FAC8; doubled dimensions at 0x1FAD0–0x1FAD4; constants at literal addresses 0x1FB10=480.0f and 0x1FB14=320.0f; CGRect stores at 0x1FACC–0x1FAF8; CGRectContainsPoint call 0x1FB04. ARMv6 has the same raw VFP instruction sequence at 0x207E0–0x2082C and the same literal float values at 0x20840=480.0f and 0x20844=320.0f; the CGRectContainsPoint call is 0x20834.
+
+This is the native positive/negative result predicate used by the four Game-bound callbacks. The rectangle expansion is confirmed, but the boundary convention of Apple's CGRectContainsPoint and the exact origin/transform contract of every caller remain separate questions. Do not assign inclusive/exclusive edge behavior without checking Foundation/CoreGraphics behavior. Do not assume the callback is used by every Animation that happens to have a +0xB8 field: the owner-to-child copies already documented determine which child instances receive it.
+
+**Confirmed:** Game constructor directly assigns the four inViewRect predicates plus a fifth distinct AttackAnimationList predicate; ARMv6/ARMv7 agree on the four matching method-pointer entries and rectangle test.
+
+**Open:** identify the different method bound to AttackAnimationList +0x1C; inspect how ItemEffect +0x38 is propagated to its child animations; follow Game::toLocalPoint to describe coordinate conversion only where its caller contract is proven; establish CGRectContainsPoint's exact edge behavior for the target runtime.
