@@ -552,3 +552,16 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 3952f95f42cf26b8c499abd0f3d09ec
 - A805 direct current paths: GameSceneInit clear above; Script::playLava sets1 (V7 0x72B78 / V6 0x743A4); updateLavaAnimation reads gate (V7 0x16370 / V6 0x16EA8), updates second Game Cannon, then clears it when second Cannon +0x28C/Game +0x4DF4 is nonzero (V7 0x1639C / V6 0x16ED0). DrawGamePlay gate reads at V7 0x3DEE0 / V6 0x3F1CC.
 
 **Open:** no direct A805 push/load pair analogous to A804 was found in the scalar suspend sequence examined so far. This is not yet a proof of absence from a bulk-copied block or indirect snapshot. Continue reconciling full suspend payload ranges and Game constructor initialization before claiming A805 is not persisted.
+
+
+## Game +0xA804 exact suspend-vector element index — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 09095c00e1f988cabbe2f90ef85e656479b28336.
+
+**Confirmed, ARMv7/ARMv6:** the Game +0xA804 byte is suspend scalar-vector element 15 (zero-based), i.e. the 16th int at byte offset 0x3C.
+- The stack-backed vector object is at sp +19712 +156 in both suspendSave slices. reserve occurs first (V7 0x2BD90, V6 0x2CCCC) and does not change size.
+- ARMv7 has exactly 15 preceding push_back calls in order: 0x2BDB0, 0x2BDD0, 0x2BDE8, 0x2BE00, 0x2BE18, 0x2BE30, 0x2BE48, 0x2BE60, 0x2BE78, 0x2BE90, 0x2BEA8, 0x2BECC, 0x2BF0C, 0x2BF24, 0x2BF38. A804 byte is loaded at0x2BF4C and pushed at0x2BF60, element15.
+- ARMv6 has exactly 15 preceding push_back calls: 0x2CCF0, 0x2CD10, 0x2CD28, 0x2CD40, 0x2CD58, 0x2CD70, 0x2CD88, 0x2CDA0, 0x2CDB8, 0x2CDD0, 0x2CDE8, 0x2CE0C, 0x2CE4C, 0x2CE64, 0x2CE78. A804 byte is loaded at0x2CE90 and pushed at0x2CEA0, element15.
+- suspendLoad reads the corresponding saved word from its scalar-vector cursor at V7 0x38B80–0x38B88 / V6 0x39D48–0x39D50, normalizes nonzero to1, and restores A804 at V7 0x38B94 / V6 0x39D64.
+
+The next audit is A805 persistence and process-specific GameSceneInit ordering after restore; do not assume A805 shares A804's vector element.
