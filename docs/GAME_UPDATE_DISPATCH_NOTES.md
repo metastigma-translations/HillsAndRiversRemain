@@ -118,3 +118,14 @@ Not established:
 - The semantic name of `Game +0xABC0`.
 
 For the unresolved touch/action dispatch, continue from the Objective-C event handlers and their calls into Manager/current Scene. Do not equate the render callback with a fixed simulation timestep before that path is fully established.
+
+
+## 7. EventCtrl scheduling and process-9 pause
+
+GameScene() calls Script::EventCtrl() and then Script::isRun() before dispatching the process selector. EventCtrl() advances the current Script command and related message/selection/effect/fade controllers; it does not merely poll the event queue.
+
+The active-script test is exact: Script::isRun() returns true iff Script +0x108 != -1 (ARMv7 0x6D734). For a true result, GameScene() returns without reaching the process switch unless Game +0xA844 == 20. Process 20 is the only explicit exception.
+
+A turn-end EventCheck is called from inside process-9 updateGamePlay(), after the current update's EventCtrl/isRun guard has already passed. If it reserves an event while Script is idle, the active-event field becomes nonnegative during that process-9 call; that current updateGamePlay() invocation is not unwound. On the next GameScene update, EventCtrl advances the event and the subsequent isRun check blocks process 9 while the event remains active. If another event is already active, the new event is queued and becomes active when ScriptFuncEnd completes the current event. The pause therefore delays later process-9 passes and the +0xA744 TurnEndFunc countdown; it does not retroactively cancel the pass that detected the event.
+
+See MAP_EVENT_NOTES.md, “EventCtrl scheduling and the active-script gate”, for the traced queue promotion and controller order. This is confirmed static control flow in both ARM slices, not a runtime observation of a bundled turn-end event.
