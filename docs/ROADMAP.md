@@ -176,3 +176,10 @@ The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TR
 ## Trailing map section parser
 
 `docs/MAP_RECORD_NOTES.md` now documents the two bytes immediately after the 100 BASE_DATA input records: unsigned bytes at section offsets `0x597` and `0x598` are multiplied; the product determines two consecutive spans of `2*product` bytes each, starting at `0x59B`; the control byte is at `0x59C + 4*product`; signed byte `0x599` is stored at `MapData +0x20`; signed byte `0x59A` is converted to bool at `MapData +0x24`. All four supplied first sections have factors 15×15 (225 entries; two 450-byte spans). The following parser uses the next control byte's low two bits, variable-length `GetBuffTo2Byte()` reads, and a fixed 256-iteration / eight-value follow-up. Exact domain meaning is still unknown; do not call the factors width/height or assign a map-grid meaning yet. These MapData fields are unrelated to BASE_DATA +0x20.
+
+
+## Bundled turnEnd event validation — 2026-12-09
+
+The supplied map.dat fixed section index 10 (one-based section 11) contains 11 fully parsed events. Event index 5 has type 4, immediate appearance, descriptor byte +18 = 1 and signed BE16 +19 = 0, matching turnEnd()'s EventCheck(4,1,0,0) at displayed turn count zero. Its nine nested commands parse exactly to section end. The same descriptor predicate is present in the corresponding section 11 records of trial_map.dat and tgs2009_map.dat. ARMv6/ARMv7 call setup and EventCheck path agree. Full descriptor, raw command strings and boundaries are in docs/MAP_EVENT_NOTES.md.
+
+This is a fixed selector-2 resource section, not sequential Story progression. It does not resolve the mode-3/control-7-or-11 Story blocker. Next bounded data task: audit condition operands and command patterns across the already-parsed nonzero event records, without inventing meanings for opaque numeric fields. Live runtime execution remains unverified.
