@@ -61,3 +61,10 @@ jobs:
           -o /tmp/test_battle_math
       - name: Run native battle math tests
         run: /tmp/test_battle_math
+      - name: Build native MT19937 tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_mt19937.cpp
+          -o /tmp/test_native_mt19937
+      - name: Run native MT19937 tests
+        run: /tmp/test_native_mt19937
