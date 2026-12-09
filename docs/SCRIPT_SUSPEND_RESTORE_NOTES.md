@@ -196,3 +196,68 @@ For the ordinary Story selector-0 path, if Game +0xA7E0 is not 9, updateResult i
 Because GameScene blocks Game::updateResult while Script::isRun is true, the restored active/queued Script sequence gets processed before these Result-completion branches can run. Thus the process-18 branch does not abandon the pending type-1 event merely because it restores a Result display. On the normal GameScene path, it is released and executed by EventCtrl while process 18 remains selected; after the Script queue drains, the Result process can continue. A subsequent Story GameStart(false), if any, then clears/rebuilds the Script state as part of loading the next map.
 
 This is a static ARMv6/ARMv7 control-flow conclusion, not a live UI capture. It depends on GameScene reaching the ordinary process-18 path (including passing the outer dialog gate), and on ReserveScript's normal available-slot behavior; queue-full fallback remains the separately documented native exceptional path.
+
+
+## Result completion and next-map Script replacement
+
+This closes the transition after the process18 Result display. The important completion flag is an alias between the Game and embedded Result object:
+
+- Result is embedded at Game +0x24DC.
+- Game +0x3165 is exactly (Game +0x24DC) + 0xC89, i.e. Result +0xC89.
+- Game::updateResult reads it as the completion gate only after calling Result::update.
+
+### Fade-out and completion flag
+
+When the embedded Result view is shown:
+- ARMv7 Result::show entry 0x538F8; ARMv6 0x54C70.
+- Both slices explicitly set Result +0xC89=0 and Result +0xC8A=0 during show. They initialize the Result fade-out progress +0xC90 to zero and the fade-out state +0xC8B to zero as part of the wider reset.
+- Result::toNextStage (ARMv7 0x53B80; ARMv6 0x54F00) records the current Story completion in SaveData::Stage and SaveData::NewStage where required, then sets +0xC8B=1 and clears the pending reward-item field +0xC74 to -1. This starts the Result fade-out path.
+
+Result::update dispatches to Result::updateFadeOut when +0xC8B is nonzero:
+- ARMv7 Result::update 0x540C0; ARMv6 0x55458.
+- ARMv7 updateFadeOut 0x52394; ARMv6 0x536F8.
+- Each updateFadeOut call increments Result +0xC90.
+- When the incremented value is <=36, it returns without signaling completion.
+- Once it exceeds 36, it tests Result +0xC8A. Embedded toResultScene called Result::show, which set +0xC8A=0; therefore this path sets Result +0xC89=1 and returns. The nonzero +0xC8A branch instead calls Manager::setNextScene(1), which is not the embedded process18 configuration.
+
+Game::updateResult calls Result::update, then reads Game +0x3165. Since this byte aliases Result +0xC89, updateResult remains pending until Result::updateFadeOut has advanced past 36 and sets +0xC89=1. The check is not an unrelated Game flag.
+
+### Non-final Story stage: old Script state is replaced synchronously by the next map load
+
+For selector 0 and current Story stage index other than 9, Game::updateResult takes this sequence:
+
+1. Calls Result::update, sees Result +0xC89 complete, then calls Result::dispose. ARMv7 updateResult entry 0x386A4; ARMv6 entry 0x39854. The completion read is ARMv7 0x386C0 (Game +0x3165) / ARMv6 0x39870.
+2. Increments Game +0xA7E0 by one and clears Game +0xA84C to zero:
+   - ARMv7 0x38744–0x38750;
+   - ARMv6 0x398F0–0x39900.
+3. Calls GameStart(false):
+   - ARMv7 call 0x38758;
+   - ARMv6 0x39908.
+4. GameStart first calls initState(), then calls Game::LoadMapData(true), regardless of the false boolean passed to GameStart:
+   - ARMv7 GameStart 0x37F10; initState call 0x37F28; LoadMapData(true) call 0x37F34.
+   - ARMv6 GameStart 0x39064; initState call 0x3907C; LoadMapData(true) call 0x39088.
+5. Game::LoadMapData constructs/initializes MapData, copies the incremented Game +0xA7E0 stage index to MapData +0x04, and calls MapData::LoadMapData(true):
+   - ARMv7 Game::LoadMapData 0x37A7C; MapData call 0x37BDC.
+   - ARMv6 Game::LoadMapData 0x38B90; MapData call 0x38D2C.
+6. MapData's selected section load calls Script::LoadMapEvent. That loader invokes ScriptStackClear, sets Script +0x11C=-1, calls ScriptInit, then runs EventDataInit for every new descriptor (ARMv7 LoadMapEvent 0x74010; ARMv6 0x75854). This is the exact replacement boundary for the previous process18 Script active/queue state.
+7. During EventDataInit on the new section, qualifying type-0 records immediately call ReserveScript; qualifying type-1 records write their index to Script +0x118. In the supplied data, all type-0/type-1 records have +6=0. Other event types undergo their own existing initialization behavior.
+8. After GameStart returns, updateResult resets transition/game UI fields, calls GameSceneInit (ARMv7 0x387A0 / ARMv6 0x39950), loads the stage texture, sets process 0, and shows IntroductionText for the incremented stage (ARMv7 process0 0x387B4 / ARMv6 0x39964).
+
+The same GameScene invocation that called updateResult had already performed EventCtrl at its entry, before dispatching process18. The synchronous GameStart/map-load path therefore creates new Script reservations after that update's EventCtrl call. It does not execute new EventDataInit events inline. On the next eligible GameScene update:
+- EventCtrl runs first and can dispatch any type-0 event that LoadMapEvent reserved immediately;
+- if Script is active, isRun then prevents process0 Introduction update until the active event/queue drains;
+- a type-1 event remains pending in +0x118 until a later RunStartScript transition caller releases it. For the Story path, updateStageAnimation is one such direct caller after its stage-animation completion path (unless selector 5); the earlier caller inventory documents the exact gate.
+
+Thus the old process18 script list is not continued into the next Story map. The next map's LoadMapEvent calls ScriptStackClear and rebuilds its active queue and deferred start slot from the new map records. New type-0 scripts can start on the first EventCtrl after the transition; type-1 scripts wait for a later RunStartScript call.
+
+### Final Story stage index 9 is a separate branch
+
+If Game +0xA7E0 equals 9 after the Result completion gate:
+- Game::updateResult sets process 21 and calls Congraturation::show with the Game +0xA854 ten-integer result array (ARMv7 setProcess call 0x386FC / show 0x38714; ARMv6 0x398AC / show 0x398C4).
+- It does not increment the stage index.
+- It does not call GameStart(false), LoadMapData, LoadMapEvent or ScriptStackClear in this branch.
+- The process18 Script queue has already been drained before updateResult can run, because GameScene's isRun guard returns before process dispatch whenever the Script controller is active.
+
+Selector 1 is also separate: after disposing Result, updateResult calls Manager::setNextScene(2) (ARMv7 0x3872C; ARMv6 0x398DC). Neither branch should be described as loading the next Story map.
+
+This is static ARMv6/ARMv7 order, not a live Result-to-next-stage screen capture. If the incremented non-final stage selects one of the known mode-3/control-7-or-11 sections, the existing loader non-advancing blocker is encountered synchronously during GameStart(false); the Result-to-map transition does not repair or bypass it.
