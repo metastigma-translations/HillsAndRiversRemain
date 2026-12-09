@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `938804db019a5d0e982f0bd809960483e5faad2f` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `372db4371b31231a8d5f258575edfe899e89031f`.
+- Last technical checkpoint: `05432538194cf89cb570a7e176699f67eb7fec80` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `b22db8ae7789ef4e56b49d646a76c80bb2b8a1fc`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,15 +26,18 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — CannonAnimation target-vector member offset
+## Next bounded task — locate CannonAnimation vector producers (+0x268 / +0x25C)
 
-The ItemEffect +0x38 callback path is now closed and documented in docs/YAS_FORMAT_NOTES.md, technical commit 938804db019a5d0e982f0bd809960483e5faad2f; research status checkpoint 372db4371b31231a8d5f258575edfe899e89031f.
+The CannonAnimation target vector offset is now confirmed in both ARM slices; technical note docs/YAS_FORMAT_NOTES.md commit 05432538194cf89cb570a7e176699f67eb7fec80, research checkpoint b22db8ae7789ef4e56b49d646a76c80bb2b8a1fc.
 
-Confirmed in both ARM slices: ItemEffect::play(int,int) reads ItemEffect +0x38; if nonempty, it copies the boost::function to the selected child YAS Animation +0xB8 before setVisible(true)/play(). Shield wrapper passes map key11/play mode2 after requiring positions +0x60; Hold passes key10/mode2 after requiring +0x54. TeleportOut key13/mode1, TeleportMove key12/mode2, and TeleportIn key6/mode1 also use the same callback path. Paired ARM addresses and callsites are in YAS_FORMAT_NOTES.md.
+- playTargetAnimation V7 0xD7760 / V6 0xD94AC checks owner vector +0x268, installs callback +0x27C on the first embedded YAS Animation +0x04, passes +0x268 to setPositions and plays mode1.
+- playHitAnimation uses the same +0x268 vector on the third embedded Animation +0x194/+404.
+- playShotAnimation uses the other vector +0x25C on middle child +0xCC/+204.
+- CannonAnimation constructor initializes two std::vector triples: +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270.
 
-**Next:** resolve CannonAnimation::playTargetAnimation() exact function range and position-vector member offset. Start from V7 setRange callback call 0xD7850 and V6 0xD959C; trace the selected child Animation (one of embedded offsets +4/+204/+404) and the vector passed to setPositions. Compare the ARMv6/ARMv7 loads before the setPositions call. Then determine which setter/caller populates that target vector and save each confirmed relation separately.
+**Next:** find all writes/assignments/copy operations to CannonAnimation +0x268 and +0x25C; identify the source object/caller and any event/item/battle code that populates them before playTargetAnimation/playHitAnimation/playShotAnimation. Compare both slices. Do not assign coordinate-space semantics until caller input is proven. Save the first independently confirmed producer/call fact immediately, update this handoff and RESEARCH_STATUS, commit, verify, then continue.
 
-After Cannon, continue a bounded inventory of any other ItemEffect::play(int,int) wrappers/callers not yet recorded, and trace the outstanding SplashAnimationList callback guard only if it yields a distinct owner/callback path. Do not reopen ARMv6 AttackAnimationList constructor mismatch without a new code xref.
+After locating Cannon vectors, audit remaining ItemEffect::play(int,int) callers/keys if not yet exhaustively catalogued. Keep the ARMv6 AttackAnimationList callback anomaly Open; do not loop back to it without a concrete new xref/alias.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
