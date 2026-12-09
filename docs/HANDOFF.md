@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** compare `stage04.yas` against `stage01.yas` at the full frame-reference sequence and per-texture-record geometry level (not merely frame/texture counts). The basic stage04 census is already saved: 119 frames, 790 records, 4,641 refs (39/frame), name `stage04_01.png`, all durations1 and all records referenced; SHA-256 `e8bdc62b343818322097b4e9b5ae26235fbadd6838c957be6cc3312193777986`. If sequence/geometry relations are confirmed, document them and then continue stage05.yas (Story index4 / map.dat section5), one file at a time through stage10. Preserve SHA/member path and first-draw visible count. Do not equate similar counts with identical assets. Map.dat sections6–9 remain blocked in the native prefix loop; static YAS file metadata is not proof of runtime reachability.
+**Next bounded task:** continue the actual stage YAS census at `stage05.yas` (zero-based Story stage index4 / map.dat section5). Stage01–stage04 clip records are now checkpointed in `docs/YAS_FORMAT_NOTES.md`. Stage01:119 frames/790 records/4,641 refs (39/frame), stage01_01.png; stage02:119/1,060/6,069 (51/frame), stage02_01.png; stage03:119/745/4,403 (37/frame), stage03_01.png; stage04:119/790/4,641 (39/frame), stage04_01.png. All four have 1-tick durations, all texture records are referenced, and first normal draw starts at frame1 (118 visible for each). Stage01 and stage04 also have identical full 119-frame ordered reference streams; 330 texture records differ only in geometric fields, while name-slot/modulation/opaque bytes are unchanged (detailed in YAS_FORMAT_NOTES.md). Parse stage05, save frame count/texture names/reference distribution/SHA immediately, update status and handoff, then continue stage06…stage10 file-by-file without waiting. Preserve member paths and do not infer themes. Map.dat sections6–9 remain blocked in the native mode3/control7-or11 prefix loop; static YAS metadata does not prove runtime reachability.
 
 ## Stage03 YAS clip checkpoint
 
@@ -304,3 +304,16 @@ Story stage index2 / map.dat section3 selects stage03.yas. SHA-256 `7cce8df5df0d
 Technical note commit: `53aafdb7e35b692b904643705209ef57a8d78dc1`; status commit: `774ca5464d07195ac7d50afa53d1173730a63572`.
 
 Story stage index3 / map.dat section4 selects stage04.yas. SHA-256 `e8bdc62b343818322097b4e9b5ae26235fbadd6838c957be6cc3312193777986`, size44,892, parsed exactly to0xAF5C. 119 frames;790 records;4,641 refs;39 per frame; all indices0..789 used. Name slot0 empty, slot1 `stage04_01.png`; every duration1. Frame0 `[0,1×38]`; frame1 `[2,3,4,5,6,0,1×33]`. First draw sees index1; at most118 frames visible on the static process-3 path.
+
+
+## Stage04 YAS clip checkpoint
+
+Technical note commit: 53aafdb7e35b692b904643705209ef57a8d78dc1; research status commit: 774ca5464d07195ac7d50afa53d1173730a63572.
+
+Story stage index3 / map.dat section4 selects stage04.yas. SHA-256 e8bdc62b343818322097b4e9b5ae26235fbadd6838c957be6cc3312193777986, size44,892, parser ends exactly at0xAF5C. 119 frames;790 records;4,641 refs;39 per frame; all indices0..789 used. Name slot0 empty, slot1 stage04_01.png; all durations1. Frame0 [0,1×38]; frame1 [2,3,4,5,6,0,1×33]. First draw sees index1; at most118 frames visible.
+
+## Stage01 / stage04 frame-topology comparison
+
+Technical note commit: 55fd2e7111b3f61f54361c9375e84f9b9b8a97df; research status commit: d1edb9c89b71edd1ff8ad97dede0be05453f199e.
+
+Full 119-frame ordered duration/reference streams are identical in stage01 and stage04 (39 refs per frame); all 790 record indices are referenced by both. 330/790 texture records differ, but only in geometry fields +4..+23: draw X/Y all330; width240; height210; source X300; source Y210; source width240; source height210. +8/+10 remain unchanged. Name-slot word and +24..+31 unknown/opaque/modulation tail match for all records. Slot1 is a different file name (stage01_01.png vs stage04_01.png). This proves same frame-reference topology, not same image pixels, theme, or file identity.
