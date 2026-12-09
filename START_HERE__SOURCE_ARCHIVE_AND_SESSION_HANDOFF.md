@@ -195,3 +195,8 @@ Read `docs/ITEM_MACRO_EXPANSION_NOTES.md`. ARMv7: `getMacro 0x98180`, `getAfter 
 ## EAGLView timer cadence — 2026-12-09
 
 Read `docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md`. Both ARMv7 and ARMv6 `shogunAppDelegate::startGame()` pass the exact double `0x3FA1111111111111` (=1/30 second) into `EAGLView::setAnimationInterval()`, then call `startAnimation()`. `startAnimation()` creates a repeating NSTimer using that interval and `updateView` callback. `updateView` calls `drawView` when the timer exists; `drawView` calls `Manager::update()` once. This confirms the configured nominal 30Hz app update and corroborates the item counter / displayed-second mapping. It does not prove exact delivery under run-loop stalls, rendering delays, backgrounding or process/script gates; live callback cadence remains unmeasured.
+
+
+## Shield movement behavior — 2026-12-09
+
+Read `docs/GAME_SHIELD_ENTRY_BARRIER_NOTES.md`. BattleFunc reads the destination base's `BASE_DATA +0x30`; for a hostile non-union army before `progressLimit - segmentSpan`, it caps progress at `progressLimit - segmentSpan - 1`, blocking entry into the protected base. Same-owner and IsUnion armies pass. The check is not retroactive: an army already at/beyond that boundary continues. Network selector 5 bypasses the check on a non-server instance. Shield does not modify DamageCalculate. The counter is per-base, decremented once per eligible process-9 pass, and cleared by SetBaseUser on ownership change.
