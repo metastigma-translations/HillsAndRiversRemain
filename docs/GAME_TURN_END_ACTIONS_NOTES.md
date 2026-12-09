@@ -150,3 +150,16 @@ Not established by these routines alone:
 - whether an unusual nonstandard caller reaches these helpers outside the normal logical turn-end path.
 
 Do not map `BASE_DATA +0x24` to one universal timer: it is reused by different base-type-specific turn-end logic, including Cannon/Bombard, Fort and Gold Mine.
+
+
+## 8. Deferred event execution and its effect on later turn countdowns
+
+The EventCheck(4,1,0,0) call described in section 1 only reserves an event; its command body is not executed inline by turnEnd(). The follow-on path is:
+
+1. ReserveScript makes the event active immediately when Script +0x108 == -1; otherwise it places it in the first free of 16 pending slots.
+2. The current GameScene() invocation has already called EventCtrl() and passed its isRun() guard before process 9 enters updateGamePlay() and reaches turnEnd(). The just-reserved event therefore cannot be advanced by that invocation's earlier EventCtrl call.
+3. The current process-9 updateGamePlay() invocation finishes. On the next GameScene update, EventCtrl() advances the active event, then isRun() detects Script +0x108 != -1.
+4. For ordinary processes, the active-script guard returns before process dispatch. Process 20 is the explicit exception. Consequently process 9—and therefore later TurnEndFunc() countdown decrements—does not run while the script remains active.
+5. If an event was queued behind another active script, ScriptFuncEnd() promotes the first queued event when the current script ends; the active-script gate remains in effect across the handoff if another event becomes active.
+
+The relevant ARMv7 routines are Script::ReserveScript 0x709CC, Script::isRun 0x6D734, Script::EventCtrl 0x73BF8, Script::ScriptFunc 0x73840, Script::ScriptFuncEnd 0x70D00, and Game::GameScene 0x387C8. ARMv6 has the same scheduling and pause behavior. This establishes how a matching turn-end event can delay later logical turn countdowns; it does not establish that any supplied scenario currently contains such an event (the completed archive event-table examples have count zero).
