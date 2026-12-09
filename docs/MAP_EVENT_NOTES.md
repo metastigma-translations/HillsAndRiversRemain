@@ -206,7 +206,7 @@ The Script subobject starts at Game +0x04. Direct accesses to its +0x118 word in
 | Routine | ARMv7 | ARMv6 | Native access |
 |---|---:|---:|---|
 | EventDataInit | 0x73F44 | 0x75788 | Conditional store of the current event index for type 1 |
-| ScriptStackClear | 0x6E7A8 | 0x6FFA0 | Store -1 |
+| ScriptStackClear | entry 0x6E68C; store 0x6E7A8 | entry 0x6FE84; store 0x6FFA0 | Store -1 |
 | RunStartScript | 0x70CD8 / 0x70CF0 | 0x72504 / 0x7251C | Load pending index; after reservation, store -1 |
 | getSuspendSaveData | 0x713A8 | 0x72BD4 | Adds 0x118 to the Script base and pushes the word into the returned integer vector |
 | setSuspendSaveData | 0x70F60 | 0x7278C | Loads serialized word 3 (byte offset +12) and restores it to Script +0x118 |
@@ -237,6 +237,36 @@ The nine direct Game::RunStartScript call sites (each pair is ARMv7 / ARMv6) are
 - Game::suspendLoad: four restore branches, 0x392BC / 0x3A48C, 0x394AC / 0x3A67C, 0x39534 / 0x3A704, and 0x39630 / 0x3A838.
 
 The callers show that the deferred index is released at several transition/resume points, not during the initial EventDataInit call. This records call paths, not a player-facing name for type 1 or a guarantee that every resource mode reaches each caller. Exact per-caller transition meanings remain numeric unless separately established.
+
+### Script +0xB48 — RunStartScript completion-mode byte
+
+The byte at Script +0xB48 has exactly three direct references in each retained executable slice:
+
+| Operation | ARMv7 | ARMv6 | Native instruction |
+|---|---:|---:|---|
+| Constructor initializes byte to 0 | 0x712A0 | 0x72ACC | `strb r9,[Script,#0xB48]`, with r9=0 |
+| RunStartScript writes 1 | 0x70CF8 | 0x72524 | `strb r0,[Script,#0xB48]`, with r0=1 |
+| ScriptFunc reads byte | 0x73BE4 | 0x75428 | `ldrb` from Script +0xB48 |
+
+No other direct read or write of this Script member was found in the complete ARMv7/ARMv6 disassemblies. The similarly encoded ARMv6 instruction at 0x39C24 is an unrelated PC-relative literal load, not a Script +0xB48 access.
+
+**Initialization does not clear it.** Script::ScriptInit is ARMv7 0x6D814 / ARMv6 0x6F00C. It resets the timer flag byte +0x0C, values +0x120, +0x13C, +0x150, +0x10, +0x194, +0x198, +0x764, +0x760, +0x75C and +0xB44, and calls ShakeInit; it does not write +0xB48. ScriptStackClear is ARMv7 entry 0x6E68C / ARMv6 entry 0x6FE84. It clears the sixteen-entry queue and sets +0x108, +0x110 and +0x118 to -1, but does not touch +0xB48. Consequently, once RunStartScript sets the byte to 1, neither of these two initialization helpers resets it. A newly constructed Script starts at zero.
+
+RunStartScript sets +0xB48 to 1 on every call, even when +0x118 is -1 and no pending event is transferred to ReserveScript. The assignment is unconditional after the optional reservation branch. This means +0xB48 is not merely a “pending type-1 event” bit.
+
+**The byte changes ScriptFunc behavior, not EventCtrl admission.**
+
+ScriptFunc is ARMv7 0x73840 / ARMv6 0x75088. Its entry checks the active event index at +0x108 and the current operation state at +0x110. It returns immediately for no active event and for states 36, 0, 24 or 18. For other states, the control flow reads +0xB48:
+
+- When +0xB48 is zero, ScriptFunc branches directly to ScriptFuncEnd (ARMv7 0x73BD8–0x73BE0; ARMv6 0x7541C–0x75424).
+- When +0xB48 is nonzero, it does not take that immediate ScriptFuncEnd path. It checks the current state: values 28 and 29 go through Script::wait() (ARMv7 0x6D85C / ARMv6 0x6F054); other values proceed to the current command-index / per-event command-limit comparison at ARMv7 0x73BC4–0x73BD4 and ARMv6 0x75408–0x75418. If commands remain, it dispatches the next nested command; if the event command limit has been reached, it still calls ScriptFuncEnd.
+
+Thus +0xB48 is a gate on ScriptFunc's continuation/completion branch: zero ends the active script function on that path; nonzero permits the normal wait/cursor-limit path. It is not a global pause bit and does not itself block EventCtrl.
+
+EventCtrl is ARMv7 0x73BF8 / ARMv6 0x7543C. In both slices it calls ScriptFunc, then MessageFunc, calls SelectFunc only when Script +0x110 equals 36, and proceeds to ShakeFunc, MapScrollFunc, EffectFunc, FadeFunc and ToneFunc. EventCtrl does not read +0xB48 and has no separate +0xB48-based admission or early-return check.
+
+The byte is therefore named only by its numeric offset here. The exact source-level intention for the initial-zero versus RunStartScript-set state is not recovered; do not rename it to a type-1 pending flag or a wall-clock/start-animation timer. Its observed native effect is precisely the ScriptFunc branch behavior described above.
+
 
 ### Type 0 / type 1 scheduling distinction
 
