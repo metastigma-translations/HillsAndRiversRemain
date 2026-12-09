@@ -1477,3 +1477,54 @@ This is why the three producers must be kept separate:
 The CannonAnimation target path now has an exact owner-vector offset in both ARM slices. playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It checks CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), asserts if empty, installs owner callback +0x27C into the first embedded Animation at +0x04 (setRangeCheckFunction V7 0xD7850; V6 0xD959C), then calls setPositions from vector +0x268 (V7 0xD78DC; V6 0xD9628), setVisible(true), play(1).
 
 The same +0x268 vector is read by playHitAnimation and passed to the third embedded Animation at +0x194/+404 (V7 setRange call 0xD7A00 and setPositions 0xD7AA4; V6 0xD974C / 0xD97F0). The middle/shot child uses the distinct vector +0x25C and child +0xCC/+204. The constructor initializes two vector triples: +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. No producer of the second vector has been found yet; its source and meaning remain Open.
+
+
+## CannonAnimation update/draw dispatch and owner-specific gates — 2026-12-10
+
+The direct-call census of CannonAnimation::update() and CannonAnimation::draw() now identifies all three owner instances in the retained ARMv7/ARMv6 disassemblies. The same numeric fields are not shared across instances; each has its own update/draw path.
+
+### First Game-owned CannonAnimation — Game +0x48D4 / mode0
+
+- Runtime updater: Scene::Game::BombardFunc(), ARMv7 entry 0x1BE44 / ARMv6 0x1CABC.
+- Its Cannon-update gate reads byte Game +0xA804 at ARMv7 0x1BE58–0x1BE64; if zero, the Cannon update branch is skipped. The matching ARMv6 gate loads the +0xA804 offset from its literal and checks it at 0x1CACc–0x1CADC.
+- Normal update branch passes object pointer Game +0x48D4 to CannonAnimation::update(): ARMv7 call 0x1BEE0; ARMv6 call 0x1CB58. There is a separate stage-index-39 branch in BombardFunc; do not model that branch as an unconditional normal update.
+- After update, BombardFunc checks byte at Game +0x4B60 (CannonAnimation +0x28C). When the native completion/cleanup path is taken, it scans the BASE_DATA target markers at +0x28 and clears the Game +0xA804 presentation gate at ARMv7 0x1C914–0x1C920; the ARMv6 matching loop returns through its corresponding end/clear branch.
+- Draw path: Scene::Game::DrawGamePlay() ARMv7 entry 0x3DE00 reads Game +0xA804 at 0x3DEC0–0x3DECC and draws Game +0x48D4 at 0x3DED8 only when nonzero. ARMv6 DrawGamePlay entry 0x3F0EC reads the same byte at 0x3F1AC–0x3F1B8 and draws the same object at 0x3F1C4 only when nonzero.
+- Per-update caller: updateGamePlay() V7 0x30B2C calls BombardFunc at 0x30DDC; V6 0x31B5C calls it at 0x31E0C. The Cannon update is therefore in the eligible process-9 GamePlay update sequence.
+
+### Second Game-owned CannonAnimation — Game +0x4B68 / mode1
+
+- Runtime updater: Scene::Game::updateLavaAnimation(), ARMv7 entry 0x16364 / ARMv6 0x16E98.
+- It reads Game +0xA805 and returns immediately when zero (V7 0x1636C–0x1637C; V6 0x16EA0–0x16EB0). When nonzero, it passes Game +0x4B68 to CannonAnimation::update() (V7 0x16388; V6 0x16EBC).
+- After update it checks Game +0x4DF4 (this CannonAnimation +0x28C); if nonzero, it clears Game +0xA805 (V7 0x1638C–0x1639C; V6 0x16EC0–0x16ED0).
+- Draw path: DrawGamePlay reads Game +0xA805 (V7 0x3DEE0–0x3DEE8; V6 0x3F1CC–0x3F1D4) and draws Game +0x4B68 at V7 0x3DEF4 / V6 0x3F1E0 only when nonzero.
+- Per-update caller: updateGamePlay() calls updateLavaAnimation after BombardFunc at V7 0x30DE4 and V6 0x31E14. Game +0xA805 is independent from the first instance's +0xA804.
+
+### Script-owned CannonAnimation — Script +0x888 / mode2
+
+- Runtime updater: Script::EffectFunc(), ARMv7 entry 0x733A8 / ARMv6 0x74BF0. It reads Script +0xB14 before checking Script +0x110. If +0xB14 is zero, it passes Script +0x888 to CannonAnimation::update() at V7 0x733C8 / V6 0x74C10. If +0xB14 is nonzero, it skips that Cannon update. Only after this update gate does EffectFunc test state +0x110 == 18 and dispatch its separate base-point/base-cursor effect updater.
+- EventCtrl calls EffectFunc on its ordinary update chain: V7 call 0x73C3C; V6 call 0x75480. This is independent of whether the current Script operation state is 18; the +0xB14 check and Cannon update precede that state comparison.
+- Draw path: Script::drawCannonEffect() const V7 0x70EE4 / V6 0x72710 reads the same Script +0xB14 byte. Nonzero returns without drawing; zero calls CannonAnimation::draw() on Script +0x888 at V7 0x70F00 / V6 0x7272C.
+- Game::DrawGamePlay invokes Script::drawCannonEffect at V7 0x3DF28 / V6 0x3F214. Therefore its draw path is in the GamePlay draw sequence, while its update path is reached through EventCtrl.
+
+### Direct update/draw caller census
+
+Direct owner-specific CannonAnimation::update() calls in the two retained slices are exactly:
+
+| Owner | ARMv7 call | ARMv6 call |
+|---|---:|---:|
+| Game +0x48D4 in BombardFunc | 0x1BEE0 | 0x1CB58 |
+| Game +0x4B68 in updateLavaAnimation | 0x16388 | 0x16EBC |
+| Script +0x888 in EffectFunc | 0x733C8 | 0x74C10 |
+
+Direct CannonAnimation::draw() calls are exactly:
+
+| Owner | ARMv7 call | ARMv6 call |
+|---|---:|---:|
+| Game +0x48D4 in DrawGamePlay | 0x3DED8 | 0x3F1C4 |
+| Game +0x4B68 in DrawGamePlay | 0x3DEF4 | 0x3F1E0 |
+| Script +0x888 via drawCannonEffect | 0x70F00 | 0x7272C |
+
+No fourth CannonAnimation owner-specific direct update/draw call was found in the complete retained ARMv7/ARMv6 call lists. The matching +0x25C/+0x268 data members on Event::Map, AttackAnimation and Scene::Config remain separate object types.
+
+**Confirmed:** all three owners have distinct update/draw routes and gate bytes. **Open:** full writer/initializer inventory for Game +0xA804, Game +0xA805 and Script +0xB14; exact callback that sets each CannonAnimation +0x28C completion byte; and whether any exceptional scene path invokes a draw/update wrapper outside the listed direct owners.
