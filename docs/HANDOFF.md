@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `ff07a40d39b50149e051026ec38ce4f317af00a6` (`docs/YAS_FORMAT_NOTES.md`, CannonAnimation +0x28C complete lifecycle); latest research summary: `3f5a770b6cd4dc894cba82836c54d9e4179aa932` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `9efc2182c6c10c847cf5065ce71e1137e99f5ff8` (`docs/YAS_FORMAT_NOTES.md`, Script +0xB14 alias correction); latest research summary: `028f7e5dbaedfcbc216b4c0a46a167de3f465508` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,24 +26,27 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — owner-gate initialization and writer census
+## Active bounded task — Game owner gate +0xA804 / +0xA805 lifecycle
 
 **Latest confirmed checkpoint:**
-- YAS technical note: ff07a40d39b50149e051026ec38ce4f317af00a6.
-- RESEARCH_STATUS: 3f5a770b6cd4dc894cba82836c54d9e4179aa932.
-- CannonAnimation +0x28C constructor sets1 (V7 0xD7724 / V6 0xD9470), play resets0 (V7 0xD7B30 / V6 0xD987C), and final hit-child isPlayEnd sets1 (V7 0xD7534 / V6 0xD9280). update/draw short-circuit while +0x28C is nonzero (update V7 0xD7BC0/V6 0xD990C; draw V7 0xD75AC load/V6 0xD92F8 load). No other direct +0x28C references were found in either slice.
-- +0x28C is object-local shared completion state and is distinct from owner-side Game +0xA804/+0xA805 and Script +0xB14 gates.
+- YAS technical note: 9efc2182c6c10c847cf5065ce71e1137e99f5ff8.
+- RESEARCH_STATUS: 028f7e5dbaedfcbc216b4c0a46a167de3f465508.
+- Script +0xB14 is not a separate field. It aliases Script CannonAnimation +0x28C exactly: Script +0x888 object base +0x28C. Constructor sets1, CannonAnimation::play clears0, final hit completion sets1, and Script EffectFunc/drawCannonEffect read the same byte. Do not search for an independent Script writer or add a separate bool.
+- GameSceneInit explicitly clears Game +0xA804 and Game +0xA805: ARMv7 stores at 0x380DC and 0x380EC; ARMv6 at 0x39250 and 0x39244 (verify corresponding paired mapping carefully: A804 V6 0x39250, A805 V6 0x39244).
+- Game +0xA804 is serialized in suspendSave (ARMv7 load 0x2BF4C and push 0x2BF60) and restored from the saved integer as a bool in suspendLoad (ARMv7 load 0x38B88, normalize nonzero at 0x38B8C–0x38B90, store byte at 0x38B94). V6 matching instructions near 0x2D? / 0x3A? are to be verified.
+- Game +0xA804 runtime set/clear: turnEndBombard sets1 (V7 0x1D268; V6 matching 0x1DEFC); BombardFunc cleanup clears0 (V7 0x1C920; V6 paired writer to be proven). Stage-index39 BombardFunc special branch writes first Cannon +0x28C=1 at Game+0x4B60, then branches to the A804 cleanup path.
+- Game +0xA805 runtime set/clear: playLava sets1 (V7 0x72B78; V6 corresponding store from playLava), updateLavaAnimation clears it when second Cannon +0x28C at Game +0x4DF4 is nonzero (V7 0x1639C; V6 0x16ED0). GameSceneInit clears it too.
 
-**Next:** continue the exhaustive owner-gate audit, not the CannonAnimation +0x28C code (now closed).
-1. Trace Game +0xA804 every store/load in ARMv7 and ARMv6; establish constructor/GameStart/LoadMapData/Scene restore initialization and suspend vector location. The visible known writers are turnEndBombard set1 and BombardFunc cleanup clear0; confirm all other stores and the suspendSave/suspendLoad pair.
-2. Trace Game +0xA805 every store/load and object provenance; visible known writer playLava set1 and updateLavaAnimation completion clear0. Establish Game constructor/start/reload initialization and whether suspend save persists it.
-3. Script +0xB14 has only two direct reads in both slices so far: EffectFunc (V7 0x733B0/V6 0x74BF8) and drawCannonEffect (V7 0x70EEC/V6 0x72718). Search all direct/alias writes. If there are none, prove whether it is covered by a parent zero-fill/copy, left at allocator state, or restored from suspend data. Do not assign a meaning such as disabled/hidden until its initialization is proved.
-4. Search constructor/destructor, GameStart, ScriptInit, LoadMapEvent, suspendSave/suspendLoad, Game scene rebuild for all three fields. For every direct access preserve register base/pointer provenance and paired architecture addresses.
-5. First new independent fact goes immediately into docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md, and this file; commit, verify main, then continue automatically.
+**Next:** complete exact architecture-paired direct access inventory for A804 and A805 and establish suspend semantics:
+1. Extract the full ARMv6 code at GameSceneInit, suspendSave and suspendLoad to pair the known ARMv7 stores/loads. Do not use literal pattern search alone; trace r0/r1 base provenance and computed save-vector element.
+2. A804: establish the exact vector index (or serialized order), the saved boolean transformation on restore, and whether GameStart(GameSceneInit) later clears it after restore. Verify order of `GameStart(true)` → suspend field restore → `GameSceneInit`/RunStartScript per process branch, and whether a restored in-progress Cannon survives or is deliberately reset.
+3. A805: prove whether it is omitted from suspend serialization (search/trace complete vector writes and count) or saved indirectly through another object block. Find any other stores besides playLava set1, updateLavaAnimation clear0, GameSceneInit clear0; inspect Game constructor/initBase for bulk zeroing.
+4. Cross-check stage-index39 BombardFunc special case in both slices so it isn't mistaken for a normal +A804 set path.
+5. Update YAS note, RESEARCH_STATUS and this HANDOFF after the first verified save/restore fact; commit, verify main, then continue remaining gate facts.
 
-Keep fields separate: +0xA804 gates first Game Cannon at Game +0x48D4; +0xA805 gates second Game Cannon at Game +0x4B68; +0xB14 gates Script Cannon at Script +0x888. CannonAnimation +0x28C is the common object-local completion byte whose lifecycle is already closed and saved. Do not treat same offsets on other object types as these fields.
+**Confirmed alias rule:** Script +0xB14 = Script +0x888 +0x28C; treat it as CannonAnimation completion byte. The only independent Game gates are +0xA804 (first Game Cannon at +0x48D4) and +0xA805 (second Game Cannon at +0x4B68). Preserve these owners separately from each CannonAnimation's own +0x28C.
 
-Latest real-payload evidence: 4 selector16/mode0 commands in freemap.dat section28 call playLava using pairs (1,1),(3,3),(5,4),(7,5); selector10/playCannonEffect has no event corpus examples. BASE_DATA index34 is empty but its initialized matrix coordinate still matches; native producer intentionally does not check occupancy.
+Real command data remains: four selector16 mode0 commands, all freemap.dat section28, pairs (1,1),(3,3),(5,4),(7,5); selector10 has no nested-command examples in the 66 terminating sections.
 
 ## Source evidence available locally
 
