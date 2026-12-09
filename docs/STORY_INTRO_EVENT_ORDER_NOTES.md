@@ -457,3 +457,35 @@ For ARMv7 `drawText`, each line is positioned using x = 240 − logicalWidth/2 a
 **Confirmed:** per-line text textures get `GL_LINEAR` min/mag filtering at draw time; `Texture::filter` does not set wrap S/T; `Texture::draw` uses stored logical dimensions; IntroText draws background, text lines, then full-screen gradation board. Both slices have matching bind/filter/draw call ordering.
 
 **Open:** wrap S/T state for text textures (no wrap parameter is set in `createTextTexture`, `filter`, or `Texture::draw`); exact RGB source/channel conversion and line baseline; full V6 float-coordinate parity; gradation asset identity/alpha; scroll/update behavior and drawing lifecycle.
+
+### Confirmed IntroductionText scroll completion and skip persistence
+
+`IntroductionText::isEnd()` is intentionally minimal: it returns the unsigned byte at `this +0x7A` and performs no additional comparison. `IntroductionText::update()` owns the natural-scroll completion test and advances that byte after a separate one-update latch.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `IntroductionText::update()` entry | 0x7CDD0 | 0x7E640 |
+| test completion latch byte +0x79 | 0x7CE1C–0x7CE24 | 0x7E68C–0x7E694 |
+| set +0x7A=1 after latch | 0x7CE28–0x7CE30 | 0x7E698–0x7E6A0 |
+| call `saveSkipData()` | 0x7CE34 | 0x7E6A4 |
+| call `Manager::changeMultiTapEnable(true)` | 0x7CE38–0x7CE40 | 0x7E6A8–0x7E6B0 |
+| `isEnd()` getter | 0x7CAD4 | 0x7E338 |
+| `saveSkipData()` entry | 0x7CAF8 | 0x7E35C |
+
+Before the latch path, update checks whether the per-line texture vector at +0x04 is empty. For a nonempty vector of N lines, it calculates `-21 × (N + 1)` using integer multiply/shift/add operations, converts that bound to float, and compares it with the current vertical offset at +0x5C. If the current offset is **strictly less** than the calculated bound, it sets byte +0x79 to 1 and exits the current update call:
+
+- ARMv7: vector-size query 0x7CE5C–0x7CE60; `(N+1)*21` construction 0x7CE68–0x7CE7C; offset load 0x7CE64; float comparison 0x7CE84–0x7CE8C; latch store `+0x79=1` at 0x7CE94.
+- ARMv6: vector-size query 0x7E6CC–0x7E6D0; matching integer construction 0x7E6D8–0x7E6EC; float compare 0x7E6F0–0x7E6FC; latch store at 0x7E704.
+
+The next `update()` invocation observes +0x79 != 0, sets +0x7A=1, calls `saveSkipData()` and enables Manager multi-tap. This is a two-step completion path: crossing the scroll boundary sets the latch; the following update commits `isEnd` and skip persistence. The tested threshold is strict `<`, not `<=`. The factor 21 is the native computed line-count spacing bound; this note does not rename it to a font line-height or claim that each update equals a rendered frame.
+
+`saveSkipData()` uses the stage/index field at IntroductionText +0x58 to access the corresponding entry in `SaveData::Skip`'s 40-element boolean array. If the entry is already true it returns without writing; otherwise it sets that entry to true and calls `SaveData::Skip::save()`:
+
+- ARMv7: singleton at 0x7CB04; index load +0x58 at 0x7CB08; array access 0x7CB10; already-set early return 0x7CB18–0x7CB1C; set true at 0x7CB2C–0x7CB30; save call 0x7CB38.
+- ARMv6: singleton 0x7E368; index load 0x7E36C; array access 0x7E374; already-set early return 0x7E378–0x7E380; set true 0x7E38C–0x7E394; save call 0x7E39C.
+
+`doubleTapEnd(CGPoint)` is a separate early-completion path: it also looks up `SaveData::Skip[+0x58]`, but returns without setting +0x7A if that saved skip entry is false. When it is already true, it sets +0x7A=1 and calls `Manager::changeMultiTapEnable(true)` without calling `saveSkipData()` again (ARMv7 0x7CB40–0x7CB74; ARMv6 0x7E3A4–0x7E3D8). Thus natural completion persists the current stage's skip entry; the double-tap path is gated by a previously persisted entry.
+
+**Confirmed:** `isEnd()` reads only +0x7A; natural scroll completion tests `+0x5C < -21×(N+1)`, latches +0x79, then commits +0x7A and the SaveData::Skip[+0x58] bit on the next update. This and the separate saved-skip-gated doubleTapEnd path match in ARMv6 and ARMv7.
+
+**Open:** how +0x5C is animated each update, what touch gestures set/cancel its motion, the exact meaning of bytes +0x6C/+0x6D/+0x78 and integer +0x70, and object teardown of the gradation/per-line textures.
