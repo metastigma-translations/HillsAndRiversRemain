@@ -154,3 +154,7 @@ Evidence and architecture addresses are in docs/MAP_EVENT_NOTES.md (“EventCtrl
 ## Script command stepping — 2026-12-09
 
 ScriptFunc (ARMv7 0x73840, ARMv6 0x75088) dispatches the current command for the active event. A handler returning zero is synchronous: the command cursor at Script +0x10C advances and further commands may execute in the same EventCtrl call. A nonzero result yields to a later update. The wait opcode sets state +0x110 to 28, stores twice its first argument byte at +0x114, and advances the command cursor; the wait helper decrements +0x114 on later calls and clears state to -1 when the post-decrement value is <=0. These are update counts, not seconds. Explicit state gates 0, 18, 24, 36 and 29 remain conservatively unnamed. The per-event command limit is loaded through +0xB20; reaching it calls ScriptFuncEnd, which clears active state and promotes queue slot 0 if present. See MAP_EVENT_NOTES.md and GAME_UPDATE_DISPATCH_NOTES.md section 8. No concrete scenario event duration is established without a real nonzero event record.
+
+## Latest verified gameplay finding — Hold items
+
+Read `docs/GAME_HOLD_ARMY_MOVEMENT_NOTES.md`. In both ARMv6 and ARMv7, `Scene::Game::BattleFunc()` checks the faction Hold counter `STATE_DATA +0x3C[4]`; when positive, it branches around the increment of `ARMY_DATA +0x1C`, the army's route-progress counter. Walking animation continues independently. Do not describe Hold as freezing animation. Exact loop-to-faction index mapping remains a follow-up verification item.
