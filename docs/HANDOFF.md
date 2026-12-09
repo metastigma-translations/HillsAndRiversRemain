@@ -157,7 +157,7 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
 - Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
 
-**Next bounded task:** trace the embedded gradation Texture at IntroductionText +0x10 from every load/assignment call through drawGradationBoard and the destructor. Identify its resource name/path, load flags/filtering, whether there are any extra/shared owners, and whether it is disposed/reloaded during loadText or only at object destruction. Search both ARM slices and archive resources; preserve numeric names if the asset cannot be found. Then continue text baseline/wrap and texture wrap S/T.
+**Next bounded task:** finish the separate per-line text raster path (`Texture::createText` → `createTextTexture` → `drawText`). Recover exact measured width/height source and truncation/rounding, font baseline and line-height inputs, the logical-vs-bucket dimension stores, GL upload parameters and whether this path sets or inherits GL_TEXTURE_WRAP_S/T. Cross-check both ARM slices and preserve any VFP operations as raw bytes if not decoded. Keep the UIImage/gradation `GL_CLAMP_TO_EDGE` result separate from the text-raster path. After the first fact commit, continue into the remaining constructor/asset cleanup questions without waiting.
 
 ## Latest confirmed fact — IntroductionText touchMove coordinate delta and edge constraints
 
@@ -199,3 +199,16 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - No gradation asset name/alpha or extra +0x10 shared owner is asserted yet. Address typo in ARMv6 +0x74 ctor store corrected to 0x7EBCC in commit 04f939a.
 
 **Next bounded task:** follow the +0x10 gradation Texture through all load/assignment call sites, drawGradationBoard, resource path constants and archive. Determine exact asset and load/filter/wrap behavior if supported, whether it can be shared, and whether loadText reuses/disposes it. Then close remaining text baseline/wrap and texture wrap S/T questions. Continue automatically after each confirmed checkpoint.
+
+
+## Latest confirmed fact — IntroductionText gradation image and sampler path
+
+- Technical fact commit: `d1163754e40d5f64bb2ce0d3ba2141793486b196` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+- `loadGradationBoard`: ARMv7 0x7CB7C / ARMv6 0x7E3E0. It checks the GLuint at `[this+0x10]`; a nonzero ID returns, otherwise it calls `ipl::Texture::load` with the CFString `gradationboard.png`.
+- CFString objects: ARMv7 0x10248C -> cstring 0x0F81B4, length 18; ARMv6 0x10448C -> cstring 0x0FA1B4, length 18. Both strings are exactly `gradationboard.png`.
+- `IntroductionText::show` calls `loadText` then `loadGradationBoard`: V7 show 0x7D864 / loadText 0x7D8C8 / gradation branch 0x7D8D4; V6 show 0x7F0EC / loadText 0x7F150 / branch 0x7F15C.
+- `Texture::load` first disposes current texture then `createTexture`; bundle data is read via `File::readAllFileBundle` (V7 0xB7E4; V6 0xC10C). `createTextureFromImage` sets GL_TEXTURE_WRAP_S=GL_CLAMP_TO_EDGE (0x812F) and GL_TEXTURE_WRAP_T=GL_CLAMP_TO_EDGE. This is the UIImage upload helper, not the separate text-raster upload path.
+- `drawGradationBoard` binds the embedded Texture, applies `filter(GL_LINEAR=0x2601)` and draws (0,0,320,480): V7 0x7CBA8/0x7CBB8/0x7CBC0/0x7CBD8; V6 0x7E40C/0x7E41C/0x7E424/0x7E43C.
+- Both supplied reduced ZIPs have 348 members and neither contains `gradationboard.png`; its actual pixels/alpha remain unavailable. `createTextureFromImage` does not read its second integer argument; do not claim the 0x2601 passed by Texture::load is where min/mag get set. drawGradationBoard applies GL_LINEAR.
+
+**Next bounded task:** finish the per-line text raster path and its own sampler state: Texture::createText → createTextTexture → drawText; exact measured dimensions, font baseline/line-height, logical-vs-bucket dimensions, upload formats/parameters and whether text textures set or inherit wrap S/T. Keep this separate from UIImage/gradation `GL_CLAMP_TO_EDGE`. Then continue remaining asset/lifetime questions.
