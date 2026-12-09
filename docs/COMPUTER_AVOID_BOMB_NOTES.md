@@ -50,7 +50,7 @@ threshold = 5*d + g
 continueScanning only when r < threshold
 ```
 
-The general-data rows use a 0x14-byte stride. The raw integer at row +0x10 has not been given a user-facing semantic name. It is not the +0x0C value used by ComputerInroad/GetImportantBase.
+The general-data rows use a 0x14-byte stride. The raw integer at row +0x10 has not been given a user-facing semantic name. It is not the +0x0C value used by ComputerInroad/GetImportantBase. The complete 12-row table and the separate +0x0C/+0x10 consumers are documented in [GENERAL_DATA_TABLE_NOTES.md](GENERAL_DATA_TABLE_NOTES.md).
 
 The comparison is strict: if `r >= threshold`, the routine returns. No clamp is applied to `threshold` before the compare. The Game-local Random wrapper receives the positive bound 100, so each actual function invocation consumes exactly **one** Game-local MT output here, even when the result then fails the threshold comparison.
 
@@ -170,7 +170,7 @@ Both executable slices agree on:
 
 ## 9. Remaining questions
 
-1. The semantic label for the general-data row +0x10 threshold is unknown.
+1. The semantic label for the general-data row +0x10 threshold is unknown; its values and use in both ComputerAvoidBomb and ComputerRetreat are inventoried in [GENERAL_DATA_TABLE_NOTES.md](GENERAL_DATA_TABLE_NOTES.md).
 2. `Game +0xA7F0` is the Free Map level/difficulty index 0–4. This function uses it as an army-count limit and as the multiplier input to its entry threshold; see [GAME_A7F0_AUDIT.md](GAME_A7F0_AUDIT.md) for the UI, persistence and cross-routine consumers.
 3. The gameplay-level design intent of the ComputerAvoidBomb and ComputerInroad duplicate dispatch-pool debits remains unproven. Keep the two call paths separate from ComputerSendArmy, which debits the dispatch pool only through SetArmyMove.
 4. Exact runtime RNG replay still requires a native-observed Game-local MT state/output fixture and the complete outer update/input sequence.
