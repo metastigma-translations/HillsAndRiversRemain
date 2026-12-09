@@ -128,3 +128,6 @@ The native state model supplements the user-facing strings with these additional
 - STATE_DATA +0x20 is the separate destination BASE_DATA index for the AI Teleporter attempt. IsTeleport(state, source, destination) validates that destination as friendly or neutral and not under attack.
 
 This is AI/runtime selection state, not four more item-duration counters. ARMv7 addresses, lifecycles, and reset cautions are documented in MAP_RECORD_NOTES.md, section STATE_DATA +0x14 / +0x18 / +0x1C / +0x20.
+
+
+The 30:1 nominal timer conversion is corroborated by the application startup code, not just inferred from the macro and effect-table numbers: `EAGLView::setAnimationInterval(1/30)` is called before starting its repeating NSTimer. See [EAGLVIEW_UPDATE_CADENCE_NOTES.md](EAGLVIEW_UPDATE_CADENCE_NOTES.md). This remains a configured cadence rather than a guarantee that every timer callback arrives on time.
