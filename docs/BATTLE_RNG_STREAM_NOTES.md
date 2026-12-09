@@ -62,6 +62,26 @@ At entry to either seed call, the exact 32-bit seed passed by the original proce
 
 The seed/receiver relationship and register-level capture method above are statically verified in both slices. **No LLDB session or live runtime seed/state dump has been performed yet.** The existing seed-5489 fixture remains a deterministic test seed, not a captured native run.
 
+### 2.2 Native Boost MT19937 memory layout
+
+The engine block captured above is a two-bank implementation, not a single 624-word array plus a cursor:
+
+| Offset from engine `r0` | Size | Meaning |
+|---:|---:|---|
+| `0x0000` | `624 * 4 = 0x9C0` | Bank A, 624 32-bit words |
+| `0x09C0` | `624 * 4 = 0x9C0` | Bank B, 624 32-bit words |
+| `0x1380` | `4` | Current word index |
+| total | `0x1384` | Complete engine object extent used by the generator |
+
+The disassembly establishes the bank alternation:
+
+- `seed()` writes the initial 624 words into Bank A and stores index `624` at `r0 + 0x1380`.
+- In `operator()()`, index `624` selects `twist(0)`. That path uses Bank A as input and fills Bank B at offsets `0x09C0..0x137F`; the index remains `624`, so the next output is read from absolute word index 624.
+- The index increments once for every generated word. When it reaches `1248`, `operator()()` selects `twist(1)`. That path uses Bank B to refill Bank A and resets the index to zero.
+- Thus the engine alternates between the two 624-word banks. A snapshot containing only Bank A and a cursor cannot resume a stream captured while Bank B is active.
+
+The total extent is `0x9C0 + 0x9C0 + 4 = 0x1384` bytes, or 1,249 32-bit words. The dump procedure in section 2.1 captures both banks and the index. This is a verified static layout; no live process memory dump has yet been obtained.
+
 ## 3. Direct Common::Random call-site ownership
 
 There are 30 direct calls to `Common::Random::operator()(int)` in each architecture slice. Their `this` pointers resolve to five of the six objects above.
