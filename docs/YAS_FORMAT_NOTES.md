@@ -1588,3 +1588,43 @@ The child constructor at Script +0x888 calls CannonAnimation::C2 (constructor en
 EffectFunc's pre-check and CannonAnimation::update's own +0x28C check are consequently redundant reads of the same state. drawCannonEffect's wrapper and CannonAnimation::draw's own early return likewise read the same storage. There is no separate Script-owned visibility/disable state at +0xB14.
 
 **Confirmed:** exact address alias, full writer lifecycle and redundant wrapper/member gates. This corrects the former note/handoff framing that treated +0xB14 as a separate owner gate. Preserve the alias explicitly in a portable layout; do not allocate another bool for +0xB14.
+
+## Game Cannon owner gates — GameSceneInit reset and A804 suspend round-trip — 2026-12-10
+
+The owner-side Game bytes +0xA804 and +0xA805 are initialized by Game::GameSceneInit(). This reset is distinct from the embedded CannonAnimation +0x28C constructor/play/completion lifecycle.
+
+### GameSceneInit clears both Game owner flags
+
+Game::GameSceneInit entries:
+- ARMv7: 0x38034.
+- ARMv6: 0x391A0.
+
+Within the common setup block:
+- Game +0xA804 is cleared to zero at ARMv7 0x380DC and ARMv6 0x39250.
+- Game +0xA805 is cleared to zero at ARMv7 0x380EC and ARMv6 0x39244.
+
+ARMv7 computes the second byte offset as A804+1; ARMv6 loads A804 from literal 0x392B8, derives A805 by +1, then stores zero through both offsets. The two clears are separate stores to adjacent Game bytes. GameSceneInit also sets process 2 near its tail (V7 0x38134; V6 0x392A0). Thus whenever GameSceneInit runs, any prior Cannon owner-level presentation gate is reset before the new Game process begins.
+
+### Game +0xA804 is explicitly included in the suspend scalar vector
+
+Game::suspendSave entries: ARMv7 0x2BBAC / ARMv6 0x2CAEC.
+- ARMv7 loads byte Game +0xA804 at 0x2BF4C and calls vector<int>::push_back at 0x2BF60 (the saved byte has been widened through the vector value slot).
+- ARMv6 loads offset 0xA804 from literal 0x2D848 at 0x2CE80, reads the byte from the Game object at 0x2CE90, stores it into the temporary vector value at 0x2CE9C, then pushes it at 0x2CEA0.
+
+During Game::suspendLoad, the saved integer is normalized to a boolean before it is written back:
+- ARMv7: load saved value at 0x38B88, compare with zero and produce 0/1 at 0x38B8C–0x38B90, then store byte to Game +0xA804 at 0x38B94.
+- ARMv6: load saved value at 0x39D50, compare with zero and produce 0/1 at 0x39D58–0x39D5C, offset literal 0x3A790 supplies 0xA804, and store byte at 0x39D64.
+
+This is an exact save/restore path for the first Game Cannon owner gate. Preserve it as a normalized boolean in the suspend model, not as the CannonAnimation +0x28C byte.
+
+### Game +0xA805 — current direct path and persistence scope
+
+Direct current writers/readers:
+- Game::GameSceneInit clears it: V7 0x380EC; V6 0x39244.
+- Script::playLava sets it to1 after the second Game Cannon vectors are assigned and play() is called: V7 0x72B78; V6 paired store in playLava at 0x743A4.
+- Game::updateLavaAnimation reads it as the update gate and clears it when the second Cannon object's +0x28C at Game +0x4DF4 is nonzero: V7 read 0x16370 / clear 0x1639C; V6 read 0x16EA8 / clear 0x16ED0.
+- Game::DrawGamePlay reads it to gate drawing of Game +0x4B68: V7 0x3DEE0; V6 0x3F1CC.
+
+No direct A805 scalar push/load pair analogous to the explicitly traced A804 access was found in the suspendSave/suspendLoad field sequence examined so far. The absence of that direct byte path is a **negative direct-reference result**, not yet a claim that no containing bulk copy or other indirect representation could preserve it. Keep A805 suspend persistence Open until its full surrounding vector/block layout is reconciled.
+
+**Confirmed:** GameSceneInit resets both owner bytes; A804 is directly serialized and restored as a boolean; A805 is set/cleared by the expected playLava/updateLavaAnimation lifecycle and drawn separately. **Open:** complete proof that A805 is excluded from all save blocks or survives by another route, plus the full Game constructor/initial object memory initialization for the two flags.
