@@ -292,4 +292,23 @@ The remaining behavior of Script +0xB48 is now traced in both slices and recorde
 
 The only direct Script member accesses found in both complete slices are constructor write, RunStartScript write, and ScriptFunc read. Do not assign a source-level name or infer the full design intention. The supported description is a ScriptFunc continuation/completion control byte.
 
-**Next bounded task:** inspect the nine RunStartScript call sites in their owning Game functions, including all selector/process/transition conditions and their relative order against EventCtrl. Record which transitions release a deferred type-1 event, and keep suspend-load restoration branches distinct from ordinary map/start animations.
+The nine RunStartScript caller gates and their ordering against GameScene/EventCtrl are now documented in MAP_EVENT_NOTES.md. Next: verify any remaining edge-case of deferred type-1 restoration against EventCtrl and save/restore, without reopening the closed timer and spatial handlers.
+
+
+## RunStartScript caller and EventCtrl-order checkpoint — 2026-12-09
+
+All nine direct RunStartScript call sites are now documented with ARMv7/ARMv6 addresses and caller-side conditions in docs/MAP_EVENT_NOTES.md. This closes the previous caller-gate task.
+
+Ordinary call sites:
+- toStartAnimation runs RunStartScript only when Game +0xA7E4 == 1, then plays its start YAS animation and sets process 8.
+- updateStageAnimation calls it after the stage YAS completion path and process 1 transition, except selector 5.
+- updateMapView requires byte +0x43A1 nonzero and selector 1 or 5; its direct RunStart call requires stage index 29..36 with bit (stageIndex-29) intersecting mask 0xBF. Its fallback to toStartAnimation can invoke RunStart only for selector1.
+- updateFadeIn waits until Game +0xA890 > 37 and resets it. Selector3 calls RunStart then setProcess9; selector2 sets process1 then calls RunStart; selector1 builds MapView/process4 and does not call RunStart here.
+
+Indirect callers through toStartAnimation are also catalogued: updatePreEvent after EventText completes and its stage-mask branch; singleTapEndSelectHeadBase after a successful head-base selection in selector1; updateWaitBaseSelect when every entered state has a nonnegative STATE_DATA head-base field and that count reaches GetEntryNum; and updateMapView's fallback. The indirect method still applies its internal selector1 gate.
+
+Four suspendLoad calls are separate from the ordinary process switch: saved process18 special Result restore, saved process1, saved process5/6, and the generic restore branch for saved processes7–9/12–17 or values beyond the ordinary jump table. Exact ARM addresses and follow-on UI/state restoration are in MAP_EVENT_NOTES.md. Other saved process cases take GameStart/scene-init, Result/GameOver, Ending or Congraturation branches without RunStartScript.
+
+GameScene order remains decisive: dialog/flag updates; EventCtrl; isRun guard (process20 exception); then process-specific dispatch. Thus RunStartScript called inside process handlers queues after this frame's EventCtrl and can first be consumed on the next GameScene update. Process8 is an early special branch that bypasses EventCtrl/isRun while updateStartAnimation runs; once that YAS animation ends it sets process9, and the next eligible GameScene update resumes EventCtrl. suspendLoad itself does not run EventCtrl.
+
+These are static ARM control-flow and call-order findings, not live runtime captures. They do not prove that every resource's deferred event reaches every listed transition. The next verification is a narrow cross-check of deferred type-1 queue restoration against the suspend snapshot and subsequent EventCtrl entry, with no reopening of completed timer/spatial predicates.
