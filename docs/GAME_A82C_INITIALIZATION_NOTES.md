@@ -46,11 +46,28 @@ When StageConfig is shown, it calls `initStateCount(mapID)`, `initSpecialBase(ma
 | 31 | 5 |
 | all other IDs | no value |
 
-The caller accepts the optional override only when the optional is engaged **and** an additional global pointer guard is non-null. When both conditions pass, it stores the returned value in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 1`.
+The caller accepts the override when the Boost optional is engaged. It also executes a second non-null test, but that test is against a static code address rather than a mutable game-state pointer (resolved below); in the supplied executable slices that address is nonzero. The effective runtime condition is therefore the optional-present byte. When engaged, it stores the returned value in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 1`.
 
-Otherwise it stores `2` in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 0`.
+When the optional is empty, it stores `2` in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 0`.
 
-The name `initItemCount` is the native method name, and `createInitItemCountText()` reads +0xB00 to build the displayed text. `StageConfig::updateCount(value, 2)` also updates +0xB00 and regenerates this text. The exact semantic purpose of the additional global pointer guard is not established; therefore, the values in the table are conditional overrides, not unconditional values for every runtime configuration of those map IDs.
+The name `initItemCount` is the native method name, and `createInitItemCountText()` reads +0xB00 to build the displayed text. `StageConfig::updateCount(value, 2)` also updates +0xB00 and regenerates this text. The map-specific values are therefore unconditional for an engaged optional in the supplied binary; the fallback value 2 applies when the helper returns no value.
+
+### StageConfig's second test is a static function-address check
+
+The second load in `StageConfig::initItemCount` does not read a StoryStageData member. Correct PC-relative arithmetic gives the same function address in both architecture slices:
+
+| Step | ARMv7 | ARMv6 |
+|---|---:|---:|
+| optional-present test | `0x94828–0x94830` | `0x961C8–0x961D0` |
+| first LDR (literal-pool read) | `0x94834` | `0x961D4` |
+| literal-pool word address | `0x948D4` | `0x96274` |
+| literal-pool value | `0x0006CDBC` | `0x0006D41C` |
+| second LDR instruction | `0x94838` | `0x961D8` |
+| effective load address | `0x1015FC` | `0x1035FC` |
+| word stored at that address | `0x00060BAC` | `0x000622D8` |
+| resolved symbol | `boost::optional_detail::optional_base<int>::is_initialized()` | same method in the ARMv6 slice |
+
+The effective addresses are each `StoryStageData::instance()` object's base plus `0x68C`, but the word at that offset is a code pointer to `optional_base<int>::is_initialized()`; it is not a StoryStageData flag/value. Both words are nonzero in the supplied executable. The ARM code compares the loaded address with zero and does not call through it. Thus this extra test is statically true in both slices; it is not an independent runtime condition. The real conditional is the optional-present byte immediately before it. The earlier reading of this load as a pointer/field whose value varies with StoryStageData was incorrect and is superseded by this address-and-symbol resolution.
 
 ### Count display/update path
 
@@ -113,13 +130,13 @@ The second helper's return table and the TeamConfig call/store sites are now res
 
 This is **not** the same table as `FixCondition::getDispInitItem(mapID)` in section 2: that helper returns 11 → 0, 18 → 4, 31 → 5. In other words, the item-count value displayed/configured by StageConfig can differ from the value later copied into FreeModeData by TeamConfig::gameStart. For map 18, StageConfig's display/config path offers 4, while the later TeamConfig override returns 3 when its guard passes.
 
-The TeamConfig caller requires both the optional-present byte to be nonzero and the separately loaded global pointer to be non-null. Only then does it call `optional<int>::get()` and write the returned int to `TeamConfig +0x1DC`. If either condition fails, it skips the store and preserves the earlier value from `setStageConfig()`. The global pointer is checked as a raw null/non-null condition; its semantic identity and why it gates this override remain unknown. Do not silently identify it with the separate global guard in `StageConfig::initItemCount()` without an address/symbol comparison.
+The TeamConfig caller checks the optional-present byte, then performs a second non-null test against a static link-time address. In the retained executable that address is nonzero in both slices, so the effective runtime gate is the optional-present byte. When the optional is engaged it calls `optional<int>::get()` and writes the returned int to `TeamConfig +0x1DC`; when it is empty the store is skipped and the earlier value from `setStageConfig()` is preserved. The raw link-time targets differ between architecture slices, as documented below; this is a cross-slice code/linkage discrepancy, not evidence of a dynamic game-state flag.
 
 The ARMv7 instruction sequence is: call at `0xB3F20`, test optional flag at `0xB3F24–0xB3F2C`, test the global pointer at `0xB3F30–0xB3F3C`, obtain the optional value at `0xB3F4C`, then write it at `0xB3F58`. ARMv6 has the matching sequence at `0xB59C8`, `0xB59CC–0xB59D4`, `0xB59D8–0xB59E4`, `0xB59F4`, and `0xB5A00`.
 
-### Address-level resolution of the additional global guard
+### Address-level resolution of TeamConfig's second test
 
-The guard can now be followed into the Mach-O data structures, but the two architecture slices resolve its indirect target differently. These are the exact address calculations for the instruction pair that follows the optional-present test:
+The second null check in `TeamConfig::gameStart()` also resolves to a static link-time symbol in each slice, not to mutable game-state storage:
 
 | Step | ARMv7 | ARMv6 |
 |---|---:|---:|
@@ -129,14 +146,13 @@ The guard can now be followed into the Mach-O data structures, but the two archi
 | second LDR instruction | `0xB3F34` | `0xB59DC` |
 | effective PC-relative load address | `0xFF028` | `0x101628` |
 | containing Mach-O section | `__DATA,__nl_symbol_ptr` | `__DATA,__mod_init_func` |
-| resolved local target | `0x103EFC` | `0x000E09B0` |
-| symbol associated with that target | `__ZTVN5Scene10ItemSelectE` | `__GLOBAL__I__ZN8SaveData4ModeC2Ev` |
+| resolved target word | `0x00103EFC` | `0x000E09B0` |
+| associated local symbol | `__ZTVN5Scene10ItemSelectE` | `__GLOBAL__I__ZN8SaveData4ModeC2Ev` |
 
-For ARMv7, the indirect-symbol table marks the pointer slot at `0xFF028` as `LOCAL`; its stored pointer is `0x00103EFC`, which the symbol table identifies as the ItemSelect vtable. For ARMv6, the effective load address `0x101628` is an entry in `__mod_init_func`; that entry contains `0x000E09B0`, the static initializer for `SaveData::Mode`.
+For ARMv7, the indirect-symbol table marks the pointer slot at `0xFF028` as `LOCAL`; it contains the ItemSelect vtable address `0x00103EFC`. For ARMv6, the effective address `0x101628` is a `__mod_init_func` entry containing the SaveData::Mode static initializer address `0x000E09B0`.
 
-Both loaded values are nonzero in the supplied executable images. Therefore the branch does not behave like a variable Free Map option or a test of the map ID; it is an image/linkage-level non-null check in the retained binaries. However, the ARMv7 and ARMv6 targets are **not the same symbol or section**, so do not assign a common C++ member name or design purpose to this guard yet. The discrepancy may reflect architecture-specific code generation/linkage, but that explanation is not proven. The exact target and unresolved cross-slice mismatch are preserved here rather than silently treating it as one ordinary runtime flag.
+Both target words are nonzero in the supplied executable images. The branch compares these static addresses with zero; it does not dereference a runtime configuration pointer. Therefore the second check is statically true in each supplied slice and is not an independent game-state condition. The optional-present byte is the effective gate. The fact that the two slices use different symbols for this redundant non-null check remains a code/linkage discrepancy; no common source-level field name or design purpose is inferred.
 
-The semantic/source-level purpose of this guard remains unresolved because the two binary slices resolve the PC-relative load to different local symbols, as recorded above.
 
 
 
@@ -212,7 +228,7 @@ Confirmed for suspend resume:
 
 Still open:
 - the complete entry/use route for numeric selector 4, which also calls SetFreeItem but is not one of the identified fresh top-level entry selectors;
-- the semantic purpose of the global pointer guard in StageConfig::initItemCount;
+- the source-level reason for the redundant StageConfig static function-address check, which is statically nonzero in both slices and does not gate the optional override;
 - any source-level member name beyond the native StageConfig method `initItemCount` and the traced FreeModeData/Game offsets.
 
 Keep +0xA82C separate from Game +0xA7F0 (difficulty). It is an initial-item-count limit for SetFreeItem in the Free Map configuration path, not an AI difficulty parameter.
