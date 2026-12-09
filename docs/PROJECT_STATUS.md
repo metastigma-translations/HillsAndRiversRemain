@@ -166,3 +166,8 @@ The two 450-byte spans in the first map section (`0x59B..0x91E`) are still opaqu
 ## Map trailing-span disposition — 2026-12-09
 
 The 900-byte 15×15×2 tail is now traced through both native slices. In ARMv7 and ARMv6, `MapData::LoadMapData` advances the local section-string cursor across both 450-byte spans without reading or storing their elements; it then passes the string and post-span cursor to `Script::LoadMapEvent`. The only direct caller is `Scene::Game::LoadMapData`, which constructs a temporary `MapData`, copies selected parsed state into Game, and destroys the temporary. No 900-byte copy or retained pointer is present in this path. Scoped conclusion: the supplied native map loader ignores these spans; their format purpose remains unknown. See `docs/MAP_RECORD_NOTES.md`.
+
+
+## stage.dat tail disposition — 2026-12-09
+
+The 240-byte suffix at `stage.dat` offsets `0xB4..0x1A3` is confirmed ignored by the complete native `StoryStageData::load()` path in ARMv6 and ARMv7. The loader reads ten 18-byte records into 72-byte runtime rows, then destroys its local resource string; there is no second parse phase or tail copy into the singleton. The only direct load call is the manager startup path in each slice. Keep the suffix in the inspector and format model as opaque bytes; purpose remains unknown. See `docs/STAGE_DATA_NOTES.md`.
