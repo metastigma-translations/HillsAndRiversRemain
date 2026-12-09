@@ -172,6 +172,21 @@ The process-18 branch does not fall through to Script::DrawEventCtrl or Game::dr
 
 ARMv6 GameSceneDraw is reached from Game::draw at 0x3F9B0. The process-18 Result branch is the call at 0x3F83C and branch at 0x3F840; the common overlay calls are at 0x3F8B0 and 0x3F8C8. The entry address for the ARMv6 GameSceneDraw body is the branch target from Game::draw and is not needed to establish this call ordering.
 
+### Draw order — Script UI is drawn after the embedded Result view
+
+The Game renderer's process switch has a dedicated process-18 Result draw call. After the process-specific draw branch returns, it calls Script::DrawEventCtrl() unconditionally, then optionally draws the Game dialog. Both slices preserve that order:
+
+| Draw operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::draw entry | 0x3E658 | 0x3F960 |
+| embedded Result::draw | 0x3E528 | 0x3F83C |
+| Script::DrawEventCtrl | 0x3E59C | 0x3F8B0 |
+| Game::drawDialog (conditional) | 0x3E5B4 | 0x3F8C8 |
+
+The process18 arm calls Result::draw on the subobject at Game +0x24DC, then branches to the common draw tail. The common tail passes Game +0x04 (the embedded Script object) to Script::DrawEventCtrl. Thus Result draws first and Script's own dialogue/effect/fade/tone overlays draw afterwards in the same Game::draw call. This confirms overlay ordering on Result in both architectures; it is not merely inferred from the update path.
+
+This draw ordering does not guarantee that a message is present on every frame: Script::DrawEventCtrl and the Message/Select controllers still apply their own state and visibility checks. It does establish that process18 does not suppress Script drawing and that script visuals can be composited after the embedded Result view.
+
 ### What happens after the Result process finishes
 
 Result::toNextStage is driven by the Result UI/update sequence. For selector 0, it records the relevant Story completion flag in SaveData::Stage and NewStage, then sets the Result fade-out byte +0xC8B and clears Result +0xC74. Game::updateResult continues calling Result::update and waits for Game byte +0x3165 before disposing the Result display and choosing the next Game flow.
