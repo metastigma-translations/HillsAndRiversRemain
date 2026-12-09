@@ -230,3 +230,27 @@ ARMv7 mode branch is at 0x78758–0x78798; ARMv6 counterpart at 0x79FB0–0x79FF
 ### Frame-duration unit
 
 The update routine increments +0x4C once per `Animation::update()` call and compares that count with the current 12-byte frame descriptor's duration word. Every one of the 5,269 frame records in the supplied 87 YAS files has duration byte 1 (already recorded in this note). Thus each reached `Animation::update()` call advances one frame in this supplied corpus. This is a count of method calls; it is not a proven millisecond or rendered-frame duration.
+
+## Stage-animation first-frame visibility under play(1)
+
+The stage-animation caller's first frame update is not deferred to a later process-3 pass. In `Scene::Game::updateStageAnimation`, when Game +0xA890 reaches 4, the method sets the animation visible and calls `Animation::play(1)`, then branches to the common tail which calls `Animation::update()` before returning:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| setVisible(true) | 0x17114 | 0x17CBC |
+| play(1) | 0x17120 | 0x17CC8 |
+| common-tail Animation::update() | 0x17180 | 0x17D28 |
+
+The drawing path follows the update in the same `EAGLView::drawView` callback. Process 3 selects `Game::drawStageAnimation()` in GameSceneDraw (ARMv7 process-3 branch at 0x3E490; ARMv6 0x3F7A4). That method calls `Animation::draw()` only after its map/base/flag and fade drawing (ARMv7 Animation::draw call 0x3E188; ARMv6 0x3F488).
+
+`Animation::draw()` has two early gates: it returns unless playing flag +0x0C and visibility +0x14 are both nonzero (ARMv7 0x79340–0x79358; ARMv6 0x7AB? entry block 0x7AB? exact raw block starts from symbol `0x7AB?`, same loads +0x0C/+0x14). In its frame loop it loads current frame index +0x48 (ARMv7 0x79648; ARMv6 0x7AE9C) and uses that index to select the corresponding YAS frame descriptor and its texture references.
+
+Because every supplied YAS frame duration is 1, the common-tail update immediately consumes the first frame's one update tick. Starting from frame index 0 set by play(1), the update advances +0x48 to 1 before GameSceneDraw invokes Animation::draw. Therefore:
+
+- For an animation with at least two frames, frame index 0 is skipped by the stage-animation render path; the first draw after starting sees current frame index 1.
+- For a one-frame animation, that same first update reaches the end of the frame list. Mode 1 hides the animation (+0x14=0), resets frame index to 0 and sets terminal state5. The subsequent Animation::draw fails its visibility gate, so no frame of a one-frame animation is drawn.
+- This conclusion is specific to the stage process3 path, `play(1)`, duration-1 supplied YAS records, and the confirmed update-before-draw ordering. Other Animation callers can have different update/draw schedules or modes.
+
+**Confirmed:** native calls, flags, frame index consumption and update-before-draw order in both slices establish the skip. The number of rendered visible frames for a file with F>1 is F-1 under this stage path, while F=1 produces no visible frame.
+
+**Open:** the exact frame counts of the individual Story stage YAS resources selected by each map index have not yet been paired with this caller; no universal stage-animation runtime duration is asserted.
