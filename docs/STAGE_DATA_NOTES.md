@@ -105,3 +105,17 @@ Run:
     python -m unittest discover -s tests -v
 
 Four tests cover signed-byte decoding, the exact disk ordering, runtime expansion dimensions, tail preservation, and rejection of a file shorter than the 180 bytes read by the native loader.
+
+
+## Tail ownership and whole-loader disposition — 2026-12-09
+
+The 240-byte suffix is not merely absent from the ten-row decoder; the complete resource-loading path shows that it is discarded:
+
+- `StoryStageData::load()` obtains the `stage.dat` bytes into a local `std::string` (ARMv7 `0xBDD44`, ARMv6 `0xBF828`).
+- Its only record loop executes ten iterations. Each iteration consumes 18 signed bytes and advances the destination by 72 bytes. The loop terminates at stage index 10 (ARMv7 `0xBDE00–0xBDE18`; ARMv6 `0xBF8E0–0xBF8FC`).
+- The function then destroys the local string and returns. There is no cursor advance to `0x1A4`, second parse phase, or copy of the `0xB4..0x1A3` suffix into StoryStageData.
+- The only direct call to `StoryStageData::load()` in each supplied executable slice is the startup call from the manager initializer (ARMv7 `0xDFE8C`; ARMv6 `0xE1C7C`). No alternate stage.dat loader is identified in the disassembly.
+
+**Scoped conclusion:** all 240 trailing bytes are ignored by the supplied native `StoryStageData::load()` implementation in both ARMv6 and ARMv7. They are not retained in the singleton through this load path. Their purpose in the file format, or in other versions/tools, remains unknown. Preserve them in the inspector and any future read/write format model; do not delete or reinterpret them merely because this executable ignores them.
+
+This is analogous to the 900-byte map tail: both are real on-disk bytes, but the inspected native loader skips/omits them. It does not imply the two tails share a format or purpose.
