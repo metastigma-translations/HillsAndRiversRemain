@@ -157,7 +157,7 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
 - Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
 
-**Next bounded task:** finish `IntroductionText::update()` integration for +0x60/+0x70/+0x78 after the confirmed `touchMove` delta transfer. Reconstruct the exact update equations, branch conditions, negative/positive handling, settling counter and latch transition in both ARM slices; preserve numeric fields and do not infer source names. Then inspect constructor/destructor resource cleanup.
+**Next bounded task:** inspect the IntroductionText constructor/destructor and all owned texture lifetimes: member vector at +0x04, gradation Texture at +0x10, Base subobject, initialization/destruction order, release of shared_ptr elements, and whether gradation texture is loaded/cleared elsewhere. Trace both ARM slices and preserve exception-unwind paths. After that, close remaining text baseline/wrap and texture wrap/gradation asset questions where the binary permits.
 
 ## Latest confirmed fact — IntroductionText touchMove coordinate delta and edge constraints
 
@@ -172,3 +172,17 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - No source-level names are assigned to +0x60/+0x64/+0x70/+0x78.
 
 **Next bounded task:** reconstruct the remaining `IntroductionText::update()` transform after touchEnd releases the active latch: exact +0x60 integration/change, +0x70 countdown/transition, +0x78 latch behavior, and how +0x6D affects the update branches. Work through ARMv7 instructions first and cross-check ARMv6 branch structure/raw VFP words. After checkpointing that, continue to constructor/destructor texture cleanup. Do not pause after the next documentation commit.
+
+
+## Latest confirmed fact — IntroductionText update integrator
+
+- Technical fact commit: `d4b24eb6ed0de8df7db40be449f69cf6ec45158a` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`); correction commit: `d451129d233801973adfb16a3db237710d510036`.
+- Research-status commit: `2316929a8e481620855666fbb79d71230c31842e`.
+- `IntroductionText::update()`: ARMv7 entry 0x7CDD0 / ARMv6 0x7E640. The active-touch latch +0x6C skips the integrator. Otherwise it computes candidate offset = old +0x5C − step +0x60.
+- The upper-edge latch +0x78 correction is essential: it is set when the **old step +0x60 is negative**. The VFP flags from candidate-vs-edge are overwritten by the later compare of +0x60 against zero before the conditional store. It is not set by candidate-offset crossing the edge. Once +0x78 is 1, the selected edge is 290 instead of 320; negative-step candidate offsets above the selected edge are clamped and +0x60 is cleared.
+- If +0x6D is nonzero, the step is adjusted around 1.0: below 1.0 it adds candidateOffset, above 1.0 it subtracts candidateOffset; equality bypasses adjustment. Crossing conditions clear +0x6D/+0x60 and set +0x70=4. This asymmetric arithmetic is native and must not be replaced with generic friction.
+- +0x70 counts down on later eligible updates; when it reaches zero, +0x60 is set to 1.0. With +0x6D cleared, later updates subtract that one-unit step from +0x5C. Counts are update calls, not milliseconds/seconds.
+- ARMv6 has the same branch/store structure and addresses listed in the technical note; VFP operation words are retained as raw bytes where the tool does not decode them.
+- Explicit correction in technical note: the earlier initial interpretation that +0x78 set on candidate-offset crossing was wrong; the final conditional store depends on negative +0x60. Preserve the corrected statement only.
+
+**Next bounded task:** analyze the IntroductionText constructor/destructor to establish the lifetime and cleanup of the per-line `vector<boost::shared_ptr<Texture>>` at +0x04, the gradation `ipl::Texture` object at +0x10, and the Base subobject. Include normal destruction, exception/unwind paths and any shared ownership of the gradation resource. Record paired ARMv6/ARMv7 addresses. Then continue the still-open texture wrap S/T and gradation asset/alpha investigation if binary references permit. Do not stop after the documentation checkpoint.
