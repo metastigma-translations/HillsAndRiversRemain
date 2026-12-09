@@ -1965,3 +1965,44 @@ The suspendLoad path independently reconstructs the Shield overlay from the rest
 **Confirmed:** category5 adds 900 + 300×truncated itemID/10 to the selected base's +0x30 counter, capped at 1800; the first effect uses generic map key5 with all currently positive-counter base positions; after completion, a second shield overlay uses map key11 and its own ItemEffect +0x60/Animation +0xA8 vector. `getShieldPositions` uses only +0x30>0 and preserves ascending BASE_DATA order. TurnEndFunc refreshes the positions, and the inspected suspendLoad restore path rebuilds the key11 overlay when the list is nonempty.
 
 **Open:** the full writer/decrement lifecycle of BASE_DATA +0x30 remains separate from this producer trace; this section does not assign the counter a wall-clock duration or visual name to the numeric Animation keys.
+
+## Game::updateItemCursor — standalone Game Animation at +0x444C — 2026-12-10
+
+`Game::updateItemCursor()` is the first of the three remaining scalar CGPoint producers. It positions a standalone `yas::Animation` embedded in the Game object; it does not populate that Animation's +0xA8 Vector2 list.
+
+### Owner and constructor
+
+The Animation object is at `Game +0x444C`:
+- ARMv7 `Scene::Game::GameC2` computes Game +0x4400, then +0x4C, and calls `yas::Animation::Animation()` at 0x32744. The constructor target is `Game +0x444C`.
+- ARMv6 `Scene::Game::GameC2` uses the same member address and calls the Animation constructor at 0x33814.
+
+This is a single Game-owned Animation object, not an ItemEffect unordered-map child or a vector element.
+
+### Position producer
+
+`Scene::Game::updateItemCursor()` entries are ARMv7 0x1FA04 and ARMv6 0x2072C. The routine:
+1. Reads signed Game +0xA624. A negative value takes `___assert_rtn`; the nonnegative value is used as the `boost::array<BASE_DATA,100>` index.
+2. Calls `boost::array<BASE_DATA,100>::operator[]` with the array beginning at Game +0x5700.
+3. Loads the selected record's two 32-bit values at BASE_DATA +0x84 and +0x88.
+4. Constructs a CGPoint directly from those values: X is +0x84 and Y is +0x88; no `Game::toLocalPoint` call occurs in this setter path.
+5. Calls `yas::Animation::setPosition(CGPoint const&)` on Game +0x444C, then immediately calls `yas::Animation::update()` on the same object.
+
+Exact instruction sequence:
+- ARMv7: read index at 0x1FA10–0x1FA18; resolve BASE_DATA at 0x1FA40–0x1FA48; form Animation pointer at 0x1FA4C; read coordinates at 0x1FA54/0x1FA58; place CGPoint at 0x1FA60/0x1FA64; call setPosition at 0x1FA68 and update at 0x1FA70.
+- ARMv6: read index at 0x20738–0x20740; resolve BASE_DATA at 0x20768–0x20770; form Animation pointer at 0x20774; read coordinates at 0x2077C/0x20780; place CGPoint at 0x20788/0x2078C; call setPosition at 0x20790 and update at 0x20798.
+
+The direct scalar setter writes Animation +0x18/+0x1C through `setPosition(float,float)`; it does not populate +0xA8/+0xAC/+0xB0. Consequently Animation::draw follows the empty-vector scalar-offset branch for this object unless a separate owner path copies positions into its vector.
+
+### Update and draw scheduling
+
+`updateGamePlay()` calls `updateItemCursor()` once along its per-update sequence after `updateSelectableBase()` and before `updateSeaRoute()`:
+- ARMv7 call at 0x30D5C;
+- ARMv6 call at 0x31D8C.
+
+The GamePlay draw path calls `yas::Animation::draw()` on the same Game +0x444C object after `drawSelectableBase()` and `drawFlag()`, before the ItemEffect Shield overlay:
+- ARMv7 `DrawGamePlay`: `drawSelectableBase` at 0x3DE68, `drawFlag` at 0x3DE70, Animation draw at 0x3DE78, then `drawShield` at 0x3DE88.
+- ARMv6 `DrawGamePlay`: `drawSelectableBase` at 0x3F154, `drawFlag` at 0x3F15C, Animation draw at 0x3F164, then `drawShield` at 0x3F174.
+
+DrawGamePlay is inside the Game map matrix push/pop region in both slices, so this Animation's direct BASE_DATA map point is consumed under that caller's map transform. The YAS draw routine still applies the ordinary per-record CGRect and scalar Animation offsets; the update setter itself has not converted the map-space coordinate.
+
+**Confirmed:** `Game +0x444C` is the Animation owner; `Game +0xA624` selects the BASE_DATA record; its raw +0x84/+0x88 pair becomes CGPoint X/Y; `setPosition` and `update` run together in updateItemCursor; DrawGamePlay draws the same object inside the map matrix at the stated order. **Open:** the full writer/range of Game +0xA624 and the resource/open/play lifecycle that makes this Animation visible; do not infer a player-facing cursor name solely from the method name.
