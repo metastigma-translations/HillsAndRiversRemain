@@ -212,6 +212,6 @@ The table addresses are different because the slices have different layouts, but
 ## 9. Remaining questions
 
 1. The semantic name of general-data row +0x0C (`g`) remains unknown. Its numeric use in both ComputerInroad and GetImportantBase is recovered.
-2. The semantic role of `Game +0xA7F0` remains unknown. Here it contributes the signed `d - 10` union adjustment; ComputerSendArmy also uses it as an army-count gate and in the Random bound.
+2. `Game +0xA7F0` is the Free Map level/difficulty index 0–4. Here it contributes the signed `d - 10` union adjustment; ComputerSendArmy also uses it as an army-count gate and in the Random bound. Its UI/save source and full consumer list are in [GAME_A7F0_AUDIT.md](GAME_A7F0_AUDIT.md).
 3. ComputerSendArmy compares its candidate-list ranking scratch values against `Game +0xA890`, a field also used by GameScene/fade rendering. The exact design intent of that field reuse remains unknown; see [COMPUTER_SEND_ARMY_NOTES.md](COMPUTER_SEND_ARMY_NOTES.md).
 4. ComputerAvoidBomb's full decision path and the meaning of ComputerInroad's accumulated integer passed to `ComputerUseItem(state,int)` remain open.
