@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `3952f95f42cf26b8c499abd0f3d09ecec1d6a31d` (`docs/YAS_FORMAT_NOTES.md`, GameSceneInit reset and A804 suspend round-trip); latest research summary: `e1be794a7af5266aaae84da1a1da7f3eb1167079` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `09095c00e1f988cabbe2f90ef85e656479b28336` (`docs/YAS_FORMAT_NOTES.md`, exact A804 suspend element index15); latest research summary: `4e9e737df1b948607cd6d889e09b9ef34b6afe17` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,30 +26,30 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — finish A804/A805 suspend and new-Game initialization
+## Active bounded task — A805 snapshot omission and suspendLoad process ordering
 
 **Latest confirmed checkpoint:**
-- YAS technical note: 3952f95f42cf26b8c499abd0f3d09ecec1d6a31d.
-- RESEARCH_STATUS: e1be794a7af5266aaae84da1a1da7f3eb1167079.
-- Script +0xB14 is an alias of Script CannonAnimation +0x28C (Script +0x888 +0x28C); do not treat it as a third independent owner flag. The byte lifecycle is constructor1/play0/final-hit-complete1. YAS note commit 9efc2182c6c10c847cf5065ce71e1137e99f5ff8.
-- GameSceneInit (V7 0x38034 / V6 0x391A0) clears Game +0xA804 (V7 0x380DC / V6 0x39250) and Game +0xA805 (V7 0x380EC / V6 0x39244).
-- Game +0xA804 is serialized by suspendSave (V7 load 0x2BF4C/push 0x2BF60; V6 literal 0x2D848=0xA804, read 0x2CE90/push 0x2CEA0) and restored as bool in suspendLoad (V7 normalize 0x38B88–0x38B90/store 0x38B94; V6 0x39D50–0x39D5C/store 0x39D64).
-- Game +0xA805 direct lifecycle: GameSceneInit resets0; Script::playLava sets1 (V7 0x72B78 / V6 0x743A4); updateLavaAnimation reads gate (V7 0x16370 / V6 0x16EA8), updates second Game Cannon, then clears when its +0x28C/Game +0x4DF4 is1 (V7 0x1639C / V6 0x16ED0); DrawGamePlay reads gate at V7 0x3DEE0 / V6 0x3F1CC.
+- YAS technical note: 09095c00e1f988cabbe2f90ef85e656479b28336.
+- RESEARCH_STATUS: 4e9e737df1b948607cd6d889e09b9ef34b6afe17.
+- Script +0xB14 is an alias of Script CannonAnimation +0x28C and is not an independent flag.
+- GameSceneInit (V7 0x38034/V6 0x391A0) resets A804 (V7 0x380DC/V6 0x39250) and A805 (V7 0x380EC/V6 0x39244).
+- Game +0xA804 is suspend vector zero-based element15 / byte offset0x3C. V7: 15 prior pushes then byte load0x2BF4C/push0x2BF60. V6: 15 prior pushes then load0x2CE90/push0x2CEA0. suspendLoad restores same slot via V7 cursor0x38B80–0x38B88, normalization and store0x38B94; V6 cursor0x39D48–0x39D50, normalize, store0x39D64.
+- A805 direct lifecycle remains GameSceneInit clear, Script::playLava set1, updateLavaAnimation read/clear on child completion, DrawGamePlay draw gate. No direct scalar push/load pair found yet.
 
-**Next:** continue the actual dataflow, not more status checks:
-1. Establish exact A804 suspend-vector element index. Count the vector pushes before the explicit A804 value in suspendSave in both slices; cross-reference the corresponding input cursor in suspendLoad and the normalization. Record element number and byte offset.
-2. Establish A805 persistence or omission. Audit the full suspendSave scalar vector and all contiguous memcpy ranges for any block containing Game +0xA805; inspect suspendLoad restore destinations. Do not equate 'no direct push' to omission if a bulk copy could include it. If the containing scalar block includes A804 but skips A805, document exact neighboring entries and negative result.
-3. Trace Game constructor / GameStart / LoadMapData / GameSceneInit ordering after resume. GameSceneInit clears both flags; prove which suspendLoad branches call it after A804 is restored or whether only specific process branches do. This determines if restored A804 survives for the branches that restore a moving/ongoing Cannon.
-4. Confirm A805 has no hidden initial writer besides GameSceneInit zero and playLava one by checking Game constructor's direct/bulk initialization range and all `strb`/memcpy destinations whose base is Game. Then decide whether its resumed state is cleared or restored.
-5. First new fact goes into docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff, commit and verify, then continue automatically.
+**Next:** continue real suspend-save analysis:
+1. Inspect remaining suspendSave pushes and `ipl::copy` back-insert ranges after A804. Confirm the scalar vector's entire element layout and whether any operation inserts Game +0xA805 or any block spanning +0xA805. A804 is element15; next is to prove whether adjacent A805 is omitted.
+2. Search every `_memcpy`, `ipl::copy`, vector insert, and array serialization in suspendSave for input base and length. Confirm A805 at Game+0xA805 is outside all copied contiguous Game ranges and not packed in a larger word/bitfield. Then inspect suspendLoad corresponding destinations and record the negative proof as scoped to this native suspend format.
+3. Map every `GameSceneInit` call inside suspendLoad for both architectures and its saved-process branch. Critical: A804 is restored before process dispatch around V7 0x38B94 / V6 0x39D64; a later GameSceneInit clears it. Determine exactly which saved process values call GameSceneInit after restoration and which keep the restored A804.
+4. Trace all process branches after restored A804 and RunStartScript, including process18/Result, process5/6 BaseSelectInfo, generic process9, and process1 fallback. Establish which branches can leave the A804 flag set long enough for BombardFunc/DrawGamePlay to use it.
+5. Record each first verified new fact to docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff, commit and verify; immediately continue to remaining branches.
 
-Keep aliases and owners distinct:
-- Game +0xA804 = first Game Cannon gate at Game +0x48D4.
-- Game +0xA805 = second Game Cannon gate at Game +0x4B68.
-- Script +0xB14 = Script CannonAnimation +0x28C completion byte (not an independent gate).
-- Each CannonAnimation's own +0x28C is constructor1/play0/final hit completion1.
+Preserve distinct state:
+- A804 element15 is a bool in the suspend vector and restore normalizes it.
+- A805 has no direct scalar serialization yet; omission cannot be claimed until all bulk append/copy paths are excluded.
+- Script +0xB14 aliases Script CannonAnimation +0x28C; no independent Script flag.
+- Each CannonAnimation +0x28C is its own object-local completion byte.
 
-Do not reopen Script +0xB14 writer search; it is resolved by exact object-relative alias. Do not claim A805 omission from suspend until bulk-copy ranges are checked.
+Do not repeat the +0x28C or +0xB14 analysis. The next open issue is A805 representation and GameSceneInit-after-restore ordering.
 
 ## Source evidence available locally
 
