@@ -319,6 +319,35 @@ bool testNativeMtOutputMapping() {
                   "nonpositive bounds return zero");
 }
 
+bool testMt19937Seed5489GoldenOutputSequence() {
+    // Canonical MT19937 reference seed. This is a deterministic engine test,
+    // not a claim that the original game was observed using seed 5489.
+    const std::array<std::uint32_t, 10> expectedRaw{{
+        3499211612U, 581869302U, 3890346734U, 3586334585U, 545404204U,
+        4161255391U, 3922919429U, 949333985U, 2715962298U, 1323567403U
+    }};
+
+    std::mt19937 rawEngine(5489U);
+    for (std::size_t i = 0; i < expectedRaw.size(); ++i) {
+        if (!expect(rawEngine() == expectedRaw[i],
+                    "seed 5489 produces the canonical MT19937 raw output")) {
+            return false;
+        }
+    }
+
+    // The native wrapper discards the low four bits before modulo reduction.
+    const std::array<std::int32_t, 4> bounds{{100, 255, 255, 255}};
+    const std::array<std::uint32_t, 4> expectedMapped{{25, 6, 90, 146}};
+    std::mt19937 mappedEngine(5489U);
+    for (std::size_t i = 0; i < bounds.size(); ++i) {
+        if (!expect(nativeRandomValue(mappedEngine, bounds[i]) == expectedMapped[i],
+                    "seeded MT output follows the native shift-four modulo mapping")) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool testOrderedAttackerThenDefenderTrialSlices() {
     // These are injected raw MT engine outputs, not a claimed native seed.
     // DamageCalculate consumes the attacker N-trial loop before the defender.
@@ -549,6 +578,7 @@ int main() {
         && testItemModifiersPreserveNativeOrder()
         && testCasualtyPercentagesUseIntegerTruncation()
         && testNativeMtOutputMapping()
+        && testMt19937Seed5489GoldenOutputSequence()
         && testRandomNonpositiveBoundDoesNotAdvanceAndCertainTrialsConsumeNDraws()
         && testOrderedAttackerThenDefenderTrialSlices()
         && testProportionalAllyAndAnchorLossShares()
@@ -558,6 +588,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 18 battle math tests\n";
+    std::cout << "[PASS] 19 battle math tests\n";
     return 0;
 }
