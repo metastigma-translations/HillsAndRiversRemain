@@ -26,29 +26,6 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — prove A805 omission/persistence in suspend payload
-
-**Latest confirmed checkpoint:**
-- YAS technical note: 56de9a691ec920d3134647b17152e1d4218de851.
-- RESEARCH_STATUS: bcc9cb316d030041098ac8334c092b9f01c6ab64.
-- A804 is suspend vector zero-based element15 / byte offset0x3C (15 prior pushes, then A804 push); exact ARMv7/ARMv6 call lists and cursor restore are in docs/YAS_FORMAT_NOTES.md.
-- First A805 exclusion checkpoint: suspendSave's two initial Game data copies are Game +0x5700 length0x4650 and Game +0x9D50 length0x690 (exclusive ends +0x9D50/+0xA3E0); neither reaches +0xA805. After A804 is pushed, the scalar sequence reads +0xA808/+0xA80C and copies from +0xA810/+0xA814, skipping +0xA805. Paired ARM addresses and exact callsites are in docs/YAS_FORMAT_NOTES.md.
-- A804 is restored before process dispatch. The only GameSceneInit calls inside suspendLoad are three paired ARM sites: saved process0 (V7 393E0/V6 3A5B0), process2–4 (V7 39420/V6 3A5F0), and process1 failed nonzero-selector stage-mask fallback (V7 39500/V6 3A6D0). They clear A804/A805 after restoration. Successful process1, process5/6, generic7–9/12–17 and process18 do not call GameSceneInit inside suspendLoad, so restored A804 survives those branches.
-
-**Closed conclusion:** A805 is absent from the complete suspendSave scalar/array/component payload and suspendLoad never restores it. Game::GameC2 also does not initialize it. GameSceneInit explicitly clears it on restore branches process0, process2–4 and failed nonzero-selector process1 fallback; branches successful process1, process5/6, generic7–9/12–17 and process18 do not invoke GameSceneInit inside suspendLoad. Script::playLava is the identified runtime set writer; updateLavaAnimation clears it after second Cannon completion. Full evidence and paired addresses are in docs/YAS_FORMAT_NOTES.md. This is a native initialization/persistence gap; do not zero A805 globally on resume.
-
-**A805 task complete. Next bounded task — YAS Animation producer/field audit:**
-
-1. Trace whole-binary readers/writers and callsites for Animation +0xA0 (horizontal-flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start from setter calls `setPositions`, `setPosition`, `setRangeCheckFunction`, then follow supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated.
-2. Audit texture-record fields +8/+10/+24/+26 for consumers outside Animation::draw, and trace record byte +31's colour array through caller GL state. Keep ARMv6 and ARMv7 separate where constructor/callback evidence differs.
-3. For each independently confirmed result, update docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff, commit, verify main, and continue automatically. Do not assign player-facing coordinate/culling names without producer evidence.
-
-**Known process implications:**
-- Process0, process2–4, and failed process1 nonzero-selector stage-mask branch call GameSceneInit after scalar A804 restore, so both A804 and A805 are reset to0.
-- Successful process1, process5/6, generic process7–9/12–17 and process18 do not call GameSceneInit after restore; A804 retains its saved bool. A805 is not serialized and is not initialized by GameC2, so those branches do not receive a defined A805 value from constructor/suspend restoration; runtime writers remain Script::playLava and the updateLavaAnimation completion clear.
-
-Keep A804 (first Game Cannon presentation flag), A805 (second Game Cannon presentation flag) and Script +0xB14 alias (Script CannonAnimation +0x28C completion) distinct.
-
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
