@@ -1228,7 +1228,7 @@ For the four supplied first sections, the observed tail values are:
 | `tgs2009_map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
 | `freemap.dat` | 15 × 15 | 225 | 450 bytes | 0x0C | 0x00 | 0x0006 |
 
-For these files, both spans occupy `0x59B..0x91E`; the gap byte is at `0x91F`, the mode byte and first BE16 begin at `0x920`. The values 0x000C and 0x0006 are parser inputs, not yet assigned a gameplay name.
+For these files, both spans occupy `0x59B..0x91E`; the gap byte is at `0x91F`, the mode byte and first BE16 begin at `0x920`. The values 0x000C and 0x0006 are parser inputs, not yet assigned a gameplay name. The complete 900-byte region `0x59B..0x91E` is byte-identical across all four supplied first sections (SHA-256 `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`). This proves that the provided map variants share this exact trailing block; it does not identify what the two spans encode.
 
 The fixed follow-up parser performs 256 iterations, advancing an internal record counter by eight each iteration and consuming eight variable-length 2-byte values per iteration. The cursor movement depends on the values returned by `GetBuffTo2Byte()`; these are not a flat fixed-width array of 256 × 8 words. The full value semantics and the meanings of the low-two-bit parser modes have not yet been established.
 
