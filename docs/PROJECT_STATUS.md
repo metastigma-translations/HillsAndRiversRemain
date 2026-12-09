@@ -189,3 +189,16 @@ Opcode 4 `flagScript` is traced at ARMv7 0x701FC / ARMv6 0x71A34. Its command fi
 Corpus validation across the 66 terminating sections found 1,290 opcode-4 commands: 1,193 group-0 commands (552 clear, 641 set) and 97 group-2 set commands. No group-1 writes or opcode-4 xor/check commands occur in the supplied event lists. All observed bit indexes are within the native ranges. The 75 event descriptors with conditional appearance all use ConditionCheck category 1 and group 0; 49 expect a set flag and 26 expect a clear flag. The bits remain numeric and are not given story-specific names.
 
 Local C++ compile used `g++ -std=c++17 -Wall -Wextra -Werror -pedantic`; the native EventFlag test executable passed. CI includes the new test target in `.github/workflows/validate.yml`; run #48341913659 passed on the code/workflow integration commit. Subsequent documentation-only README/status/handoff changes each trigger normal CI. No game runtime or UI integration is implied by this isolated rule module.
+
+
+## Event script opcodes 1–2 checkpoint — 2026-12-09
+
+Two more event-command handlers are now traced in ARMv6/ARMv7 and documented in docs/MAP_EVENT_NOTES.md.
+
+Opcode 1 generalMessageScript is ARMv7 0x6F654 / ARMv6 0x70E80. It reads command byte +4 as a STATE_DATA index, loads the selected record's generalId from STATE_DATA +0x14, and calls addEventText with arguments: byte +3; byte +1 + generalId; generalId + 1; and byte [+6 + generalId] + generalOffset[generalId]. The static lookup base is VA 0xFE614 in both slices; its first eight 32-bit entries are 0,5,10,15,24,29,34,20. The handler sets Script +0x110 to 0, increments +0x10C once, and returns 1 (yield). EventData field 1 is the message lookup key; field 2 participates in name lookup; fields 0/3 remain positional/unassigned. The handler has no local bounds check for generalId or the dynamic string/table indexes.
+
+The corpus contains 605 opcode-1 command strings: 597 in freemap.dat and 8 in tgs2009_map.dat; none in map.dat or trial_map.dat. All are 14 bytes. Byte +1 is always 12; byte +3 is 31 (177 records) or 169 (428); byte +4 selects STATE_DATA indices 0..3. The other fields are preserved, with byte +6+generalId used dynamically. Since generalId is runtime state rather than a fixed command byte, its universal range is not claimed.
+
+Opcode 2 sentenceScript is ARMv7 0x6F5FC / ARMv6 0x70E20. It reads no command-string bytes. It increments Script +0x10C at entry and returns 0. For Game selector +0xA7E4 == 0 and stage index +0xA7E0 == 9, it calls isOwnOnlyAlive(); if that method finds exactly one state with a zero ruin flag in Game +0xA810 and that state equals Game +0xA7E8, it calls toEndingProcess(). Because the handler increments the cursor and returns 0, the shared ScriptFunc postamble increments +0x10C a second time: net advancement is two command positions. ARMv6/ARMv7 postambles agree.
+
+There are 40 opcode-2 strings in the corpus (map 11, trial 10, tgs2009 12, Free Map 7), all 20 bytes in these samples. Their payload bytes are not consumed by this handler and remain opaque. These findings do not establish live dialog rendering or wall-clock timing.
