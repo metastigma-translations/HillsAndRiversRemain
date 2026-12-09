@@ -1589,3 +1589,9 @@ The ARMv7 Script::ScriptFunc() dispatcher (0x73840) and the matching ARMv6 dispa
 This is static dispatcher behavior in both ARM slices. It establishes how immediate and waiting commands affect the script pause, but not the exact duration of a real scenario event: no nonzero event table from the supplied completed examples has been confirmed. In particular, do not convert wait counts into wall-clock seconds or assume every opcode's argument/side effects are fully understood.
 
 ARMv7 addresses: ScriptFunc 0x73840, wait 0x6D85C, waitScript 0x6DA08, ScriptFuncEnd 0x70D00. ARMv6: ScriptFunc 0x75088, wait 0x6F054; corresponding handlers were checked in the ARMv6 slice.
+
+
+## Base ownership transition cross-reference
+
+The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
+Script opcode 11 remains a distinct path: it transfers the soldier count with AddSoldier before SetBaseUser, then clears non-selected owner soldier slots and resets the base's transient +0x1C field.
