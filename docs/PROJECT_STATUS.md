@@ -171,3 +171,10 @@ The 900-byte 15×15×2 tail is now traced through both native slices. In ARMv7 a
 ## stage.dat tail disposition — 2026-12-09
 
 The 240-byte suffix at `stage.dat` offsets `0xB4..0x1A3` is confirmed ignored by the complete native `StoryStageData::load()` path in ARMv6 and ARMv7. The loader reads ten 18-byte records into 72-byte runtime rows, then destroys its local resource string; there is no second parse phase or tail copy into the singleton. The only direct load call is the manager startup path in each slice. Keep the suffix in the inspector and format model as opaque bytes; purpose remains unknown. See `docs/STAGE_DATA_NOTES.md`.
+
+
+## Bundled turnEnd event validation — 2026-12-09
+
+A real production-data example now exercises the previously static-only turnEnd event predicate. In the supplied map.dat (SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`), fixed zero-based section index 10 / one-based section 11 has control byte 0x02, mode 2, and an event count of 11 at section offset 0x1314. Event index 5 begins at section offset 0x1492 and has descriptor type 4, immediate appearance byte +6 = 0, byte +18 = 1, and signed BE16 +19 = 0. Its nine nested commands parse to section end. This is eligible for the native turnEnd() call EventCheck(4,1,0,0) at displayed turn count zero, provided no winner exists. ARMv6 and ARMv7 call setup, wrapper forwarding, target search, and Extra Event selector-1 comparison were checked in the executable. The event and command bytes are documented in MAP_EVENT_NOTES.md.
+
+This section is the fixed selector-2 map.dat section 10; it is not sequential Story stage index 10. The Story mode-3/control-7-or-11 blocker at sequential section indices 5–8 remains unresolved and is not repaired by this finding. The next data-side task is to inspect other real nonzero records' condition operands and command patterns, preserving numeric meanings where native consumers are not proven. Exact live runtime timing and user-visible branch labels remain unverified.
