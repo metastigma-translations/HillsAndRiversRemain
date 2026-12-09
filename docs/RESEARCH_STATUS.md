@@ -322,3 +322,18 @@ Three-way field summary across all790 indices:
 All fields remain numeric signed/unsigned as parsed. No translation/scale/atlas transform formula is yet asserted.
 
 **Active:** compare the actual signed coordinate/size values at the common330 indices across all three variants; test candidate relations using exact integer arithmetic, and record negative results as well. Keep source-width/height signs intact because they control flip behavior.
+
+
+## Stage01 / stage04 / stage08 numeric texture geometry relations — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `b159e6c4d5bbc0cf30de01c4f7743dc0270b57eb`.
+
+For the shared 330 record indices:
+- all three clips have `draw_width(+12) == signed_source_width(+20)` and `draw_height(+14) == signed_source_height(+22)`; all these source sizes are positive;
+- `draw_y(+6) - source_y(+18)` is constant over all330 records per file: -51 (stage01), -45 (stage04), -46 (stage08);
+- `draw_x - source_x` is not constant: 9 distinct values in stage01, 9 in stage04, 8 in stage08. A single global affine relation does not fit the x/y/size mappings across all changed indices;
+- between stage variants, draw-size deltas equal corresponding source-size deltas at all330 indices, but draw-coordinate deltas never equal source-coordinate deltas at the same indices.
+
+The unchanged 460 texture records are byte-identical across the three files and contain all observed negative source-size flip records and draw/source size exceptions: 20 negative widths, 20 negative heights; 30 width-equality exceptions and38 height-equality exceptions. Exact common index sets are enumerated in the YAS note. The changed330 have no negative source-size entries.
+
+**Active:** verify how Animation::draw consumes draw X/Y/size and signed source rect/flip fields in ARMv6/ARMv7. Trace from YAS record lookup through coordinate conversion/vertex/UV setup to the texture draw call. Use raw instructions; do not infer coordinate system or pivot from values alone.
