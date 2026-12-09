@@ -462,6 +462,8 @@ The pending event index at Script +0x118 is part of the actual Script suspend ve
 
 ### Process 18 does run EventCtrl while the embedded Result display is active
 
+The draw switch follows the same layering: ARMv7 Game::draw calls embedded Result::draw at 0x3E528, then Script::DrawEventCtrl at 0x3E59C; ARMv6 calls Result::draw at 0x3F83C, then Script::DrawEventCtrl at 0x3F8B0. The process18 Result screen is therefore painted before the Script overlays. Full draw-tail detail is in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
+
 Game::toResultScene does not replace Manager's current scene. It sets Game process 18 and calls Result::show on the Result subobject at Game +0x24DC:
 - ARMv7 toResultScene entry 0x34AB4; setProcess(18) call 0x34DA4; Result::show call 0x34D58.
 - ARMv6 entry 0x35BA0; setProcess(18) call 0x35DA4; Result::show call 0x35E38.
