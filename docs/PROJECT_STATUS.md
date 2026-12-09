@@ -119,3 +119,8 @@ See `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md` for the ARMv6/ARMv7 trace. Hold ite
 ## Item effect clocks and combat modifiers
 
 See `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md` for the category 0–9 ARMv6/ARMv7 mapping. Categories 0–3 add `600+300*tier` (cap 1800) to the using faction's process-9 counters; Speed-up recalculates moving armies with an additive +200 movement-parameter adjustment and again at expiry, preserving proportional route progress. Battle/Offense/Defense change the DamageCalculate ratings. Hold is a hostile-faction process-pass effect; Shield is a per-base process-pass timer at `BASE_DATA +0x30`; Bomb and Field HQ are logical-turn effects; Teleporter and Draft are immediate. The exact conversion of localized `[sec]` labels to process-pass counts remains unresolved.
+
+
+## Sally/manual provisional army lifecycle
+
+`docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` now provides the ARMv6/ARMv7 direct-store census and distinguishes commit-to-movement, Teleporter/SetBattle transfers, explicit rollback, zero-troop cleanup, scripted adjustment and suspend normalization. UIKit touch cancellation is not equivalent to `cancelArmy()`.
