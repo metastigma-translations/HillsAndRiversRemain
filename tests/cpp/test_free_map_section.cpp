@@ -23,8 +23,8 @@ bool expect(bool condition, const std::string& message) {
 std::vector<std::uint8_t> makeSection(std::uint8_t width, std::uint8_t height) {
     const std::size_t spanSize =
         static_cast<std::size_t>(width) * height * 2;
-    const std::size_t modeOffset = kFreeMapSkippedSpanStart + spanSize * 2 + 1;
-    std::vector<std::uint8_t> bytes(modeOffset + 4, 0);
+    const std::size_t controlOffset = kFreeMapSkippedSpanStart + spanSize * 2;
+    std::vector<std::uint8_t> bytes(controlOffset + 4, 0);
     for (std::size_t i = 0; i < kFreeMapBaseDataCount; ++i) {
         bytes[kFreeMapBaseDataOffset + i * kFreeMapBaseDataRecordSize] = 0xFF;
     }
@@ -43,11 +43,10 @@ std::vector<std::uint8_t> makeSection(std::uint8_t width, std::uint8_t height) {
     bytes[kFreeMapBaseDataEnd + 1] = height;
     bytes[kFreeMapBaseDataEnd + 2] = 0xFC;
     bytes[kFreeMapBaseDataEnd + 3] = 0x01;
-    bytes[modeOffset - 1] = 0x0C;
-    bytes[modeOffset] = 0;
-    bytes[modeOffset + 1] = 0xAA;
-    bytes[modeOffset + 2] = 0xBB;
-    bytes[modeOffset + 3] = 0xCC;
+    bytes[controlOffset] = 0x0C;
+    bytes[controlOffset + 1] = 0xAA;
+    bytes[controlOffset + 2] = 0xBB;
+    bytes[controlOffset + 3] = 0xCC;
     return bytes;
 }
 
@@ -134,12 +133,12 @@ bool testRetainsHeaderAndOpaqueSpanBytes() {
                   "each native skipped span has 2 * extent0 * extent1 bytes")
         && expect(section.skippedSpan0.data[5] == 5 && section.skippedSpan1.data[0] == 0x80,
                   "both skipped spans are exposed without interpretation")
-        && expect(section.rawGapByte == 0x0C && section.rawModeByte == 0,
-                  "gap byte and mode byte remain raw")
-        && expect(section.modeByteOffset == kFreeMapSkippedSpanStart + spanSize * 2 + 1,
-                  "mode-byte position follows both skipped spans and the gap byte")
-        && expect(section.bytesAfterMode.size == 3 && section.bytesAfterMode.data[0] == 0xAA,
-                  "bytes after the mode byte are retained as an opaque view");
+        && expect(section.rawControlByte == 0x0C,
+                  "signed native control byte is retained as its raw unsigned byte")
+        && expect(section.controlByteOffset == kFreeMapSkippedSpanStart + spanSize * 2,
+                  "control-byte position immediately follows both skipped spans")
+        && expect(section.bytesAfterControl.size == 3 && section.bytesAfterControl.data[0] == 0xAA,
+                  "bytes after the control byte are retained as an opaque view");
 }
 
 bool testDoesNotRejectNeighborReferencesToEmptySlots() {
