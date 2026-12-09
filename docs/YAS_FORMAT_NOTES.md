@@ -1700,3 +1700,21 @@ The following source reads are:
 No source operation in this adjacent scalar/copy sequence reads Game +0xA805. The two words at +0xA808/+0xA80C are word-aligned array elements; they are not a four-byte copy beginning at +0xA804 and do not include +0xA805. The next copied bool array begins at +0xA810, after the gap.
 
 **Confirmed, ARMv7 and ARMv6:** the two early bulk copies and the adjacent scalar/array serialization region omit Game +0xA805. **Open:** complete whole-function proof across every later vector append, other payload blocks, and any indirect/aliased source representation. Do not yet label the flag “not saved” globally.
+
+## Game +0xA805 — suspend override-map vector is a separate Game-owned payload — 2026-12-10
+
+The final Game-owned vector appended by suspendSave is not an alias or bulk copy of the A800 scalar region. It is produced by Scene::Game::getSuspendOverrideMapData() and represents two OverrideMapChip containers.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| getSuspendOverrideMapData entry | 0x18884 | 0x194B4 |
+| suspendSave getter call | 0x2C6EC | 0x2D62C |
+| append returned integer vector | 0x2C724 | 0x2D664 |
+| setSuspendOverrideMapData entry | 0x36C2C | 0x37D40 |
+| suspendLoad setter call | 0x38350 | 0x3A4F0 |
+
+Both getter implementations iterate the vector object at Game +0xA3E0 (begin/end/capacity at +0xA3E0/+0xA3E4/+0xA3E8) and the second at Game +0xA3EC (begin/end/capacity at +0xA3EC/+0xA3F0/+0xA3F4). The V7 base is formed as Game +0xA300 +0xE0 / +0xEC; V6 uses the paired literal/address sequence. setSuspendOverrideMapData reconstructs the same two vectors from the restored integer stream; its V7 entry loads +0xA3E0 at 0x36C3C and offsets the second container by +0x0C, with matching V6 source/member setup.
+
+The other std::vector<int> payload appenders in this portion of suspendSave are returned by component getters: Script::getSuspendSaveData, Result::getSuspendSaveData, and EventText::getSuspendSaveData. None is a raw copy of the Game +0xA800 neighborhood. The fourth vector is getSuspendOverrideMapData, whose source is the two OverrideMapChip vectors above. The scalar A804/A808/A80C/A810/A814 sequence remains the only adjacent serialization of the relevant Game flag group found so far.
+
+**Confirmed, ARMv7/ARMv6:** the last Game-owned vector payload is built from Game +0xA3E0/+0xA3EC and restored back to those containers; it does not read or carry Game +0xA805. This closes the override-map-vector false lead. **Open:** constructor initialization of A805 and exhaustive final cross-check of all remaining suspend scalar/array cursor positions.
