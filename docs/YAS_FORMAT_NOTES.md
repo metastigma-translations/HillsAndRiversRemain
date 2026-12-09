@@ -859,3 +859,95 @@ Their values feed one or more CGRect constructions before `Texture::draw(CGRect)
 **Inferred:** +0x44/+0x45 act as source-axis flip controls because their writes are derived from negative source width/height. This will only be upgraded to Confirmed after their consumers in Texture::coord/Texture::draw are traced.
 
 **Open:** exact normalized-UV argument order; coordinate transform for draw X/Y; how the +0xA8 Vector2 list offsets/repeats records; the +0xB8 predicate's source-level purpose; whether record bytes +8/+10/+24/+26 are read elsewhere in Animation or Texture; downstream alpha/blend state; live rendered pixels.
+
+
+## Native YAS Animation::draw — UV mapping, signed flips, destination CGRect and optional filtering
+
+This is the second instruction-level checkpoint for the same draw path. ARMv7 and ARMv6 have matching dataflow; ARMv6's VFP arithmetic is emitted as raw instruction words in the disassembly, but the object offsets, branch structure, calls and resulting argument placement match.
+
+### Source rectangle → normalized UV rectangle
+
+Animation::draw reads the signed source rectangle from the 32-byte texture record:
+- source X = signed s16 at +16;
+- source Y = signed s16 at +18;
+- source width = signed s16 at +20;
+- source height = signed s16 at +22.
+
+The code calculates absolute width and height for UV endpoints, while separately preserving the sign bits for flip selection. With the selected Texture's stored backing dimensions at Texture +0x2C (width) and +0x30 (height), it calls:
+
+`Texture::coord(u0, v0, u1, v1)`
+
+where:
+- `u0 = sourceX / textureWidth`;
+- `v0 = sourceY / textureHeight`;
+- `u1 = (sourceX + abs(sourceWidth)) / textureWidth`;
+- `v1 = (sourceY + abs(sourceHeight)) / textureHeight`.
+
+ARMv7 argument construction is at 0x794A8–0x794F4; the call is 0x794F8. ARMv6's matching VFP/register sequence is at 0x7AD00–0x7AD48 and the call at 0x7AD4C. The divisions use the selected Texture's +0x2C/+0x30 values; this is backing-texture pixel normalization, not a division by the logical sprite destination dimensions.
+
+Texture::setCoord(float,float,float,float) at ARMv7 0x58700 / ARMv6 0x59C74 stores the four normalized boundaries into an eight-float, four-corner sequence:
+`(u0,v0), (u0,v1), (u1,v1), (u1,v0)`.
+The storage positions are Texture +0x04, +0x08, +0x0C, +0x10, +0x14, +0x18, +0x1C, +0x20. Texture::getCoord() returns those eight values directly when its mode byte +0x3C is zero; when +0x3C is nonzero it assembles a reordered set from the boost::array<float,8> at Texture +0x04. That alternate-coordinate mode is not used to rename the YAS source record fields.
+
+### Signed-size flip controls are now confirmed by their consumers
+
+Before calling Texture::coord, Animation::draw writes:
+- Texture +0x44 = 1 when signed source width is negative; otherwise it copies Animation byte +0xA0;
+- Texture +0x45 = the sign bit of signed source height (1 for negative, 0 for nonnegative);
+- Texture +0x3D = 1, enabling the subsequent Texture::draw path.
+
+ARMv7 stores: +0x45 at 0x794A0, +0x3D at 0x794AC, +0x44 at 0x794C0. ARMv6 matching stores: 0x7AD04, 0x7ACFC, 0x7AD20. The +0x44 fallback to Animation +0xA0 means it is not correct to say that all nonnegative source widths force horizontal flip off; the native per-animation flag can request it.
+
+The consumer proves the exact axes and operation. Texture::draw(float x,float y,float width,float height):
+- ARMv7 entry 0x589A0; ARMv6 entry 0x59F1C;
+- gets the eight UV floats through Texture::getCoord;
+- if Texture +0x44 is nonzero, swaps UV array elements 0↔6 and 2↔4;
+- if Texture +0x45 is nonzero, swaps elements 1↔3 and 5↔7.
+
+Given the four-corner ordering above, the first pair of swaps reverses the horizontal (U) assignment across left/right vertices; the second reverses the vertical (V) assignment across top/bottom vertices. These flags therefore perform horizontal and vertical UV flips by swapping texture coordinates; they do not negate the destination CGRect or rewrite bitmap pixels.
+
+Paired ARMv6 swap ranges are 0x59F84–0x59FE4 (horizontal) and 0x59FE8–0x5A048 (vertical). ARMv7 ranges are 0x58A04–0x58A68 and 0x58A6C–0x58ACC.
+
+### Destination CGRect and per-instance offsets
+
+Animation::draw reads destination geometry as signed s16 values:
+- draw X: record +4;
+- draw Y: record +6;
+- draw width: record +12;
+- draw height: record +14.
+
+For the ordinary one-quad path (Animation +0xA8 vector empty), it converts these values to float and forms a CGRect with:
+- `origin.x = drawX + Animation.float[+0x18]`;
+- `origin.y = drawY + Animation.float[+0x1C]`;
+- `size.width = drawWidth`;
+- `size.height = drawHeight`.
+
+The CGRect is assembled in ARMv7 0x7950C–0x79560 and passed to Texture::draw(CGRect) at 0x79690 / 0x796AC depending on the optional predicate branch. ARMv6 uses the corresponding sequence 0x7AD60–0x7ADB4 and calls 0x7AEE0 / 0x7AEFC. Texture::draw(CGRect) itself is only a field-forwarding wrapper: ARMv7 0x58B48–0x58B60 and ARMv6 0x5A0CC–0x5A0E4 unpack the CGRect fields and tail-branch to Texture::draw(float,float,float,float). It does not apply an extra transform.
+
+When Animation's vector at +0xA8 is nonempty, it iterates its 8-byte Vector2 elements. For each item it adds element.x to drawX and element.y to drawY, then adds Animation +0x18/+0x1C; width and height remain the record's signed draw dimensions. A separate CGRect is tested/drawn for each vector element. The item offsets therefore duplicate/translate the same record's destination rectangle; they do not alter its source UV rectangle.
+
+### Animation +0xB8 callback is a positive draw predicate
+
+Animation +0xB8 is invoked as `boost::function1<bool, CGRect const&>` with each candidate destination CGRect:
+- if the function object is empty, the candidate proceeds directly to Texture::draw;
+- if it is nonempty, a return value of true takes the draw branch;
+- a return value of false skips that candidate and advances to the next record/vector item.
+
+ARMv7 ordinary path: call at 0x79570, compare result 0x79574, true→0x7967C draw; false→0x7957C skip. Vector path calls at 0x795C4 and 0x79748; true reaches 0x79698/0x79724 draw, false advances without draw. ARMv6 corresponding calls/branches are 0x7ADC4–0x7ADD0 (ordinary), 0x7AE18–0x7AE24 and 0x7AF98–0x7AFA0 (vector path).
+
+This proves a rectangle-acceptance predicate at this call boundary. It does not identify which component supplies the function object or assign a clipping/UI name to it.
+
+### Final quad submission and field-use boundary
+
+Texture::draw(float,float,float,float) first tests Texture byte +0x3D; zero returns without drawing. Otherwise it prepares four 2D vertices from the supplied x/y/width/height, provides the eight UV floats after applying the two flip swaps, and submits:
+- `glTexCoordPointer(2, GL_FLOAT, 0, uvArray)`;
+- `glVertexPointer(2, GL_FLOAT, 0, vertexArray)`;
+- `glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, indexData)`.
+
+ARMv7 sites: vertex/UV setup and draw at 0x58AD0–0x58B0C. ARMv6: 0x5A04C–0x5A088. The static element list supplies two triangles for the four-vertex quad. The CGRect wrapper passes components through without modification.
+
+The following texture-record fields are not loaded by Animation::draw in either slice: +8, +10, +24, +26. Byte +31 is loaded and used only to fill the local color array consumed by glColorPointer on this path. This is a whole-function negative result, not a claim that those unused fields have no consumers anywhere else in the executable.
+
+**Confirmed:** UV normalization, U/V flip behavior, Animation base offsets, per-instance Vector2 translation, callback true/false semantics, CGRect forwarding and indexed two-triangle submission all match in ARMv6 and ARMv7.
+
+**Still open:** identify all writers/initializers of Animation +0xA0 and +0xA8/+0xB8; determine the origin/coordinate-space convention of record draw X/Y and Animation +0x18/+0x1C from producers/callers; trace who sets Texture +0x3C alternate-coordinate mode; audit texture-record +8/+10/+24/+26 for consumers outside Animation::draw; trace GL blend/alpha state at the Animation caller boundary and whether byte +31 values act as colour, opacity, or both. Do not invent semantics from field placement.
