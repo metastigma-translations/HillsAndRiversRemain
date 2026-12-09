@@ -8,31 +8,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Current main base before this checkpoint: `e3979ad4c98242f59ffffa0608d9218e9fc496eb`.
-- Last YAS technical checkpoint: `b159e6c4d5bbc0cf30de01c4f7743dc0270b57eb`; research status: `b36b1411e22bc50d2b692268d2ea594fb9c353fc`.
-- The IntroductionText work below has been superseded by completed findings in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not resume its old “Next” lists.
+- Current main base before this checkpoint: `bc1e203d9871d46d98f45cc446a8915f54fe9a67`.
+- Last technical YAS draw/address correction is recorded in `docs/YAS_FORMAT_NOTES.md` (main commit `bc1e203d9871d46d98f45cc446a8915f54fe9a67`).
+- The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
-## Completed immediately preceding work
+## Completed YAS draw findings
 
-- All ten Story YAS clips have a complete static file census; the 1,190 frame descriptors have duration 1 and all texture references are in range.
-- Stage01/04/08 share exact ordered frame-reference topology. Their same 330 texture-record indices differ across all three variants; the other 460 records are byte-identical.
-- For those 330, draw width/height equal the positive signed source width/height; drawY-sourceY is constant per clip (-51/-45/-46). The 460 unchanged records contain the observed negative source-size cases and draw/source size exceptions.
-- Full numeric details, digest and exception index sets are in `docs/YAS_FORMAT_NOTES.md`.
+- Animation::draw V7 0x7932C / V6 0x7AB80 selects each frame's ordered u32 reference, multiplies by 32, and indexes the texture-record table at Animation +0x58.
+- The record's first u32 selects a Texture from the shared map at Animation +0x68 when no direct Texture is set at +0x64. Record +31 feeds a 4×RGBA `glColorPointer` array.
+- Signed source s16 fields +16/+18/+20/+22 become normalized UV boundaries using Texture +0x2C/+0x30. Negative width/height control U/V flips through Texture +0x44/+0x45 UV-array swaps.
+- Signed destination s16 fields +4/+6/+12/+14 produce CGRects. Crucial branch correction: if Animation +0xA8 vector is empty, x/y add scalar +0x18/+0x1C; if the vector is nonempty, each Vector2 replaces those scalar offsets (do not add both).
+- Callback +0xB8 is a positive CGRect predicate: true draws; false skips. Empty callback draws directly.
+- Texture::draw(CGRect) forwards to float draw; four vertices are ordered (x,y),(x,y+h),(x+w,y+h),(x+w,y). Stage/start YAS draws are outside the map matrix; GamePlay YAS draws are inside it.
+- Animation/Texture draw do not set GL_BLEND; global Manager blend setup exists but each caller's state must be respected. The note records exact paired V7/V6 addresses and corrections.
 
-## Latest confirmed fact — Animation::draw frame-record lookup
+## Next bounded task — trace Animation producers and field access
 
-Technical checkpoint being recorded now in `docs/YAS_FORMAT_NOTES.md`:
-
-- `yas::Animation::draw() const`: ARMv7 0x7932C / ARMv6 0x7AB80.
-- The current frame's ordered u32 texture-reference list yields a record index; native code multiplies it by 32 and adds Animation +0x58 to reach the 32-byte record.
-- The record's first u32 is used as a key into the integer→shared Texture map at Animation +0x68 when Animation +0x64 does not contain a direct Texture.
-- Byte +31 is expanded to 16 identical color bytes and passed to `glColorPointer(4, GL_UNSIGNED_BYTE, 0, ...)`.
-- Signed source rectangle fields +16/+18/+20/+22 are read; negative width/height drive writes to Texture +0x44/+0x45 before Texture::coord.
-- Signed draw fields +4/+6/+12/+14 feed CGRect values passed to Texture::draw(CGRect). The exact transform/cull/flip effects are still open.
-
-## Next bounded task — Texture UV and destination-rectangle consumers
-
-Trace `ipl::Texture::coord` and `ipl::Texture::draw(CGRect)` in both ARM slices. Resolve the +0x44/+0x45 consumers and exact UV flip order; recover source-normalization divisors and final draw rectangle math, including Animation +0x18/+0x1C and optional +0xA8 Vector2 offsets. Determine the callback purpose at Animation +0xB8 from its invocation/return branches. Then inspect direct reads of texture-record fields +8/+10/+24/+26 and the alpha/blend state around the final draw. Preserve raw fields and negative results. Keep stage06–09 runtime reachability separate from static resource validity.
+Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
 ## Source evidence available locally
 
