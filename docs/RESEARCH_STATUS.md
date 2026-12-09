@@ -36,9 +36,11 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 - Animation/Texture draw do not set GL_BLEND or glBlendFunc; they inherit caller state. Manager's constructor establishes glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA) and enables texture/blend/client arrays. Do not assume those states remain enabled across every scene draw path.
 - Exact paired addresses, setter locations, constructor defaults and negative results are in `docs/YAS_FORMAT_NOTES.md`.
 
-**Confirmed callback propagation:** the CGRect function consumed by Animation::draw is injected by owning animation/list objects. AttackAnimationList +0x1C copies into AttackAnimation +0x268, then AttackAnimation::play copies into its three child Animation objects; CannonAnimation +0x27C copies into the selected shot/target/hit child; BombAnimation +0xD8 copies into its single child; SplashAnimationList +0x54 copies into each appended Animation when its extra guard passes. Constructors for these four owner callback fields initialize them empty. Paired ARMv6/ARMv7 member/call addresses and exact conditions are in docs/YAS_FORMAT_NOTES.md. External writers and predicate target bodies are not yet identified.
+**Confirmed callback construction and target:** Scene::Game constructor (ARMv7 0x32400 / ARMv6 0x334D0) creates five Boost binds and writes five owner callback fields directly. Four binds are proved to target Scene::Game::inViewRect(CGRect const&) const (ARMv7 0x4B1AC / ARMv6 0x4C4CC): ItemEffect +0x38 at Game +0x4750; first CannonAnimation +0x27C at Game +0x4B50; BombAnimation +0xD8 at Game +0x4ED4; SplashAnimationList +0x54 at Game +0x4F3C. The fifth assignment is AttackAnimationList +0x1C at Game +0x46C0, but its member-function pointer comes from a distinct constant-data pair and its target is still Open. This corrects the former claim that all these owner callbacks were written externally or that there were only four fields. Exact bind/assignment PCs and table evidence are in docs/YAS_FORMAT_NOTES.md.
 
-**Next:** find the actual assignments/bind targets for those four owner callback members and inspect the target function(s) to decode their CGRect return predicate. Keep “screen culling”/“viewport clipping” as Open until the function body proves the rectangle bounds and coordinate space.
+Game::inViewRect forwards CGRect origin/size to inViewRange. The latter calls toLocalPoint, then tests the converted point against CGRect(origin=(-w,-h), size=(480+2w,320+2h)) using CGRectContainsPoint in both slices. The native rectangle and constants are confirmed; CGRectContainsPoint edge behavior and coordinate-contract interpretation are still Open.
+
+**Next:** identify the different method bound to AttackAnimationList +0x1C from its ARMv7/ARMv6 constant-data pair and follow that target body. Do not call it the same inViewRect predicate without proof.
 
 ## Open / not yet proven
 
@@ -340,3 +342,12 @@ For the shared 330 record indices:
 The unchanged 460 texture records are byte-identical across the three files and contain all observed negative source-size flip records and draw/source size exceptions: 20 negative widths, 20 negative heights; 30 width-equality exceptions and38 height-equality exceptions. Exact common index sets are enumerated in the YAS note. The changed330 have no negative source-size entries.
 
 **Active:** verify how Animation::draw consumes draw X/Y/size and signed source rect/flip fields in ARMv6/ARMv7. Trace from YAS record lookup through coordinate conversion/vertex/UV setup to the texture draw call. Use raw instructions; do not infer coordinate system or pivot from values alone.
+
+
+## YAS callback binding checkpoint — Game constructor targets — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit c7e2fe6124ec63b410d6fff547d6aec56185433b.
+
+The Game constructor assigns five CGRect callback members directly. Four use Game::inViewRect at V7 0x4B1AC / V6 0x4C4CC; the fifth (AttackAnimationList +0x1C) uses a distinct method pointer and is not yet resolved. Game::inViewRange builds the expanded 480×320 logical-view rectangle after toLocalPoint and calls CGRectContainsPoint. Exact destination offsets, paired assignment PCs, literal pointer tables and remaining unknowns are in docs/YAS_FORMAT_NOTES.md.
+
+**Next:** resolve the different member function bound to AttackAnimationList +0x1C from its constructor constant-data pair (ARMv7 data VA 0x103BC0; cross-check corresponding ARMv6 data), then inspect the target predicate. Preserve the distinction from the four inViewRect callbacks.
