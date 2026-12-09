@@ -146,15 +146,17 @@ The second null check in `TeamConfig::gameStart()` also resolves to a static lin
 | second LDR instruction | `0xB3F34` | `0xB59DC` |
 | effective PC-relative load address | `0x00101628` | `0x00103628` |
 | containing Mach-O section | `__DATA,__data` | `__DATA,__data` |
-| resolved target word | `0x00060BAC` | `0x000476BC` |
-| resolved function symbol | `__ZNK5boost15optional_detail13optional_baseIiE14is_initializedEv` | `__ZNSt16invalid_argumentD1Ev` |
-| demangled target | `boost::optional_detail::optional_base<int>::is_initialized() const` | `std::invalid_argument::~invalid_argument()` |
+| resolved target word | `0x00060BAC` | `0x000622D8` |
+| resolved function symbol | `__ZNK5boost15optional_detail13optional_baseIiE14is_initializedEv` | `__ZNK5boost15optional_detail13optional_baseIiE14is_initializedEv` |
+| demangled target | `boost::optional_detail::optional_base<int>::is_initialized() const` | `boost::optional_detail::optional_base<int>::is_initialized() const` |
 
-The previous section-identity interpretation was incorrect. Recomputing the ARM PC-relative indexed loads gives data addresses `0x00101628` and `0x00103628`, not addresses in `__nl_symbol_ptr` or `__mod_init_func`. The words at those `__DATA,__data` addresses are code addresses resolved by the local symbol table:
-- ARMv7 `0x00101628 → 0x00060BAC`, the same Boost optional `is_initialized() const` function used by the StageConfig check.
-- ARMv6 `0x00103628 → 0x000476BC`, `std::invalid_argument::~invalid_argument()`.
+Both TeamConfig PC-relative indexed loads resolve to the **same function** as the StageConfig check:
+- ARMv7: `0x00101628 → 0x00060BAC`, `boost::optional_detail::optional_base<int>::is_initialized() const`.
+- ARMv6: `0x00103628 → 0x000622D8`, the same demangled Boost optional member function at its ARMv6 address.
 
-The targets differ across architectures, and the ARMv6 target does not have a demonstrated semantic connection to item availability. Both are nonzero function addresses in their respective executable images. The branch compares the loaded address with zero; it does not call the function or dereference a runtime configuration object. Thus it is not an independent game-state condition and does not change the result when the optional is engaged. The original C++ expression or build/link cause cannot be recovered from this final linked binary alone; do not infer that the ARMv6 destructor was deliberately used as an item gate.
+The previous ARMv6 destructor interpretation was an adjacent-word error. The word at `0x00103624` is `0x000476BC` (`std::invalid_argument::~invalid_argument())); the actual load address is `0x00103628`, whose word is `0x000622D8`. Likewise, these effective addresses are in `__DATA,__data`, not `__nl_symbol_ptr` or `__mod_init_func`.
+
+Therefore both StageConfig and TeamConfig perform a non-null comparison against the address of `boost::optional_detail::optional_base<int>::is_initialized() const`. The disassembly does **not** call that function at this site; it loads its function address and compares the address to zero. Since the linked function address is nonzero in both slices, this does not add a runtime game-state condition beyond the optional-present byte. The most that can safely be said about the source is that the compiled expression has become a function-address test rather than a call to `is_initialized()`; the exact original C++ spelling or reason for retaining the redundant test is not recoverable from the final linked binary alone.
 
 
 
