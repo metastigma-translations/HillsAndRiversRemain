@@ -1617,6 +1617,23 @@ During Game::suspendLoad, the saved integer is normalized to a boolean before it
 
 This is an exact save/restore path for the first Game Cannon owner gate. Preserve it as a normalized boolean in the suspend model, not as the CannonAnimation +0x28C byte.
 
+### Exact suspend-vector element index for Game +0xA804
+
+The vector object passed to each `std::vector<int>::push_back` call is the same stack-backed object at `sp + 19712 + 156` throughout this sequence. It is reserved before the first push (ARMv7 `0x2BD90`; ARMv6 `0x2CCCC`). `reserve()` allocates capacity but does not increment vector size. The first push is the following call, so the count starts at element zero.
+
+ARMv7 first 15 push_back call sites, in exact order:
+`0x2BDB0, 0x2BDD0, 0x2BDE8, 0x2BE00, 0x2BE18, 0x2BE30, 0x2BE48, 0x2BE60, 0x2BE78, 0x2BE90, 0x2BEA8, 0x2BECC, 0x2BF0C, 0x2BF24, 0x2BF38`.
+
+The next call at ARMv7 `0x2BF60` pushes the widened byte loaded from Game +0xA804 at `0x2BF4C`. Therefore +0xA804 is **zero-based vector element 15** (the 16th integer), at byte offset `15*4 = 0x3C` from the start of this vector's data.
+
+ARMv6 first 15 push_back call sites, in exact order:
+`0x2CCF0, 0x2CD10, 0x2CD28, 0x2CD40, 0x2CD58, 0x2CD70, 0x2CD88, 0x2CDA0, 0x2CDB8, 0x2CDD0, 0x2CDE8, 0x2CE0C, 0x2CE4C, 0x2CE64, 0x2CE78`.
+
+The next call at ARMv6 `0x2CEA0` pushes the byte read from Game +0xA804 at `0x2CE90`. This independently gives the same zero-based element 15 / byte offset 0x3C.
+
+The corresponding suspendLoad cursor has already advanced past the saved scalar fields to this slot when it reads the `+0x2C` word from its current vector reader pointer: ARMv7 `0x38B80–0x38B88`; ARMv6 `0x39D48–0x39D50`. It then normalizes to 0/1 and stores to Game +0xA804 at V7 `0x38B94` / V6 `0x39D64`. This cross-check confirms the writer's vector position and reader's position refer to the same entry.
+
+**Confirmed:** A804 is suspend vector element15 (byte offset0x3C), with fifteen preceding pushes and no hidden leading vector element. Preserve its bool normalization on restore.
 ### Game +0xA805 — current direct path and persistence scope
 
 Direct current writers/readers:
