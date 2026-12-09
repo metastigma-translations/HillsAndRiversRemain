@@ -454,3 +454,14 @@ Technical note: docs/YAS_FORMAT_NOTES.md, latest fact commit dc50647703a4711f7df
 **Open:** screen/world/YAS coordinate conversion, meaning of the point tables beyond numeric behavior, and whether event callers always supply matching BASE_DATA points.
 
 Next: map exact event-script call inputs and corpus uses for effect selectors10/16, then trace how the resulting Game-owned/Script-owned Cannon instances are updated and drawn, including gating bytes +0xA804/+0xA805/+0xB14.
+
+
+## Event-command caller contract for CannonAnimation — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 0d3255465014a2fa0c28d3c7b9bf92df914c83ce.
+
+**Confirmed, ARMv7/ARMv6:** opcode18 Script::effectScript reads selector as signed byte +2, placement mode as signed byte +4, and passes unsigned bytes +5/+6 as the two integer arguments for selector10 and selector16 only when mode +4 is exactly zero. Selector10 calls Script::playCannonEffect (V7 0x72F1C / V6 0x74758); selector16 calls Script::playLava (V7 0x72FE8 / V6 0x74824). The call setups reload the two bytes unchanged into r1/r2. Mode1 exits; mode2 has its separate selector-11 path.
+
+The producer callees then independently compare those values minus one with BASE_DATA +0x7C/+0x80. Do not subtract one in the event parser/caller layer. The optional wait flag remains byte +10 and is evaluated after the effect-specific call.
+
+**Next:** census actual opcode18 nested command strings for selector10 and selector16 from the 66 terminating DAT sections. Preserve per-pack/per-section counts, unique raw (+5,+6) pairs, and map each pair to the actual section's BASE_DATA matrix table to establish whether callee matching succeeds or takes its numeric fallback. Then trace the three owners' update/draw gates and flag writers/readers.
