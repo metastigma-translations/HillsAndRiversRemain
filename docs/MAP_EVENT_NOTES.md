@@ -515,6 +515,100 @@ The 75 event descriptors that use a conditional appearance check all select Cond
 
 This ties the command writer and condition reader to the same three native flag arrays without assigning story-specific names to individual bits. The numeric bit IDs remain data, not inferred labels.
 
+
+## Command argument layout — opcode 5 (substituteScript)
+
+Script::substituteScript(std::string const&) is:
+- ARMv7: 0x6F2C8;
+- ARMv6: 0x70AD4.
+
+The handler reads these command-string fields:
+
+| String offset | Type | Native use |
+|---:|---|---|
+| +1 | u8 | BASE_DATA index |
+| +2 | s8 | Soldier-word selector |
+| +3 | u8 | Destination slot in the Script substitution array |
+| +4 onward | — | Not read by this handler |
+
+The destination slot at +3 is checked against 19 before any BASE_DATA lookup. Values 0..19 are accepted; values above 19 return synchronously without a write. The handler then obtains BASE_DATA[byte+1] and computes a signed integer according to byte +2:
+
+- Selector 4: sum all five soldier words at BASE_DATA +0x08, +0x0C, +0x10, +0x14, and +0x18.
+- Selector -1: read only the neutral soldier word at BASE_DATA +0x18. This path skips the Sally check.
+- Any other selector: read the 32-bit word at BASE_DATA +0x08 + 4*selector. This is not locally range-checked by the native handler; preserve the signed value and bounds-check it in a portable implementation before reading the record.
+
+For selector 4, the handler proceeds to the Sally check. For another selector other than -1, it proceeds to that check only when the selector equals Game +0xA7E8 (the active state). When the check is reached and Game::IsSallyBase(baseIndex) returns true, the handler adds the provisional Sally army's ARMY_DATA +0x08 soldier count, using Game +0xABB8 as the army index. The Sally mode/army lifecycle and its normal activation precondition are documented in ARMY_DATA_NOTES.md and GAME_SALLY_MODE_LIFECYCLE_AUDIT.md.
+
+The computed value is stored in the 20-element integer array at Script +0x78, at index byte +3. This is the same array read by GetExpressionVariable type 6 (ARMv7 0x70240; ARMv6 0x71A78) and updated by expressionScript action selector 6. The earlier type-6/action-6 text above incorrectly labelled this as Game +0x78; it is Script +0x78. The array read/write path is therefore explicit: opcode 5 supplies a stored integer that expression-variable type 6 can later retrieve.
+
+The handler returns 0 without changing Script +0x10C itself, so the common ScriptFunc postamble advances the cursor once. Byte +4 is not inspected.
+
+### Real command-string census
+
+The 66 terminating sections contain 12 opcode-5 strings:
+- map.dat section 11: four;
+- trial_map.dat section 11: four;
+- tgs2009_map.dat section 11: four;
+- freemap.dat: none.
+
+All 12 resulting command strings are four bytes:
+- `05 16 00 00`: six occurrences;
+- `05 0C 00 00`: six occurrences.
+
+Thus every observed command uses destination Script slot 0 and selector 0, reading soldier slot zero from BASE_DATA index 22 or 12 respectively. The selected base indices are data, not inferred faction or house names. No observed command exercises selector 4, selector -1, another soldier-word selector, or the Sally addition path; those branches above are established from the native code, not claimed as corpus examples.
+
+## Command argument layout — opcode 6 (timerScript)
+
+Script::timerScript(std::string const&) is:
+- ARMv7: 0x6E1D4;
+- ARMv6: 0x6F9D0.
+
+The signed byte at command offset +1 selects the operation:
+
+| Selector +1 | Native mutation |
+|---:|---|
+| 0 | Set bit 0 of Script +0x0C. Read signed byte +2; set bit 1 when it is nonzero, otherwise clear bit 1. Read signed BE16 at +3 and store that value multiplied by 30 at Script +0x10. |
+| 1 | Clear bit 0 of Script +0x0C; preserve bit 1 and Script +0x10. |
+| 2 | Set bit 0 of Script +0x0C; preserve bit 1 and Script +0x10. |
+| Other | No timer-state mutation. |
+
+The operation returns 0 for every selector; it does not change Script +0x10C, so ScriptFunc's common postamble advances the nested command cursor once.
+
+The two bits have named native readers:
+- Script::isTimerOn() returns Script +0x0C bit 0 (ARMv7 0x6DA34; ARMv6 0x6F230).
+- Script::isTimerCountUp() returns Script +0x0C bit 1 (ARMv7 0x6DA40; ARMv6 0x6F23C).
+
+Thus for selector 0, any nonzero signed byte +2 selects the count-up bit; zero clears it. Do not silently interpret the signed operand as a positive-only boolean. The BE16 operand is multiplied by 30 using integer arithmetic; it is not itself a wall-clock duration.
+
+### CheckTimerEvent consumer
+
+Event type 5 dispatches to Script::CheckTimerEvent:
+- ARMv7: 0x6F730;
+- ARMv6: 0x70F5C.
+
+The event descriptor is mutated in place by this consumer. The observed gate and interval path are:
+
+1. If signed descriptor byte +24 is nonzero, return false immediately.
+2. Read signed BE16 at descriptor +22 as the current target value.
+3. Read the Script timer value at Script +0x10 and the count direction from bit 1 of Script +0x0C.
+4. When bit 1 is set, compare the target with the signed integer quotient of Script +0x10 divided by 30; the predicate passes when target <= quotient.
+5. When bit 1 is clear, compare target with the signed integer value (Script +0x10 + 29) / 30; for the ordinary nonnegative timer domain this is the ceiling in 30-unit steps. The predicate passes when target >= that value.
+6. If descriptor byte +21 is zero, set descriptor +24 to 1 and return true. This is the non-interval/one-shot path.
+7. If descriptor byte +21 is nonzero, read signed BE16 interval at +19. With count-up bit set, add the interval to the target; the native terminal-boundary check compares the result with 0xA44B and sets +24 when the boundary is exceeded. With count-up bit clear, subtract the interval and set +24 if the result becomes negative. The updated value is written back as signed BE16 at descriptor +22 and the function returns true.
+
+The bit-1 direction branch, target comparison, descriptor +21/+24 controls, and interval mutation are present in both ARM slices. This documents the numeric predicate and repeat/terminal update; it does not assign localized event labels, prove that the configured timer advances automatically, or convert the ×30 scale into wall-clock seconds.
+
+### Real command-string census
+
+The 66 terminating sections contain three opcode-6 strings:
+- map.dat section 11: one;
+- trial_map.dat section 11: one;
+- tgs2009_map.dat section 11: one;
+- freemap.dat: none.
+
+All three resulting command strings are exactly `06 00 00 00 02`. They select operation 0, set timer-on bit 0, clear count-up bit 1, and store 2 × 30 = 60 at Script +0x10. The corpus does not demonstrate selector 1, selector 2, unsupported selectors, or count-up=true. The sampled payload is real production data, but its eventual UI display and live event timing have not been captured.
+
+
 ## Command argument layout — opcode 7 (itemScript)
 
 Opcode 7 dispatches to `Script::itemScript(std::string const&)` at ARMv7 address 0x6EB8C.
@@ -1628,7 +1722,7 @@ When signed byte +4 is 3, it replaces the value with `Common::Random(value + 1)`
 | 5 | 0 | `Game::getEventArmyUser()`, if an event army exists |
 | 5 | 1 | `Game::getEventArmySoldier()`, if an event army exists |
 | 5 | 2 | `Game::getEventArmyDestBase()`, if an event army exists |
-| 6 | 0..19 | Game's 20-element integer array beginning at Game +0x78 |
+| 6 | 0..19 | Script's 20-element integer array beginning at Script +0x78 |
 
 Unsupported type/argument combinations return 0. Type 5 also returns 0 when there is no active event army.
 
@@ -1644,7 +1738,7 @@ The signed byte at command offset +1 selects a numeric action. The handler's bra
 | 3 | Uses BE16 selector +2 as a STATE_DATA index; if its first 32-bit field differs from the resolved value, calls `Game::BetrayFunc(stateIndex, value)`, then stores the value in that field |
 | 4 | Uses BE16 selector +2 as a STATE_DATA index and writes the resolved value to that record at +0x14 |
 | 5 | Enters the active event-army branch and updates an ARMY_DATA record; its internal byte+4 submodes remain numeric/opaque |
-| 6 | Uses the BE16 selector at +2 as an index 0..19 into the Game +0x78 integer array; signed byte +4 chooses assignment/add/subtract behavior (0 and 3 assign, 1 adds, 2 subtracts) |
+| 6 | Uses the BE16 selector at +2 as an index 0..19 into the Script +0x78 integer array; signed byte +4 chooses assignment/add/subtract behavior (0 and 3 assign, 1 adds, 2 subtracts) |
 
 Action selectors outside 0..6 return without changing the state. Some branches are conditional on valid STATE_DATA or active event-army state.
 
