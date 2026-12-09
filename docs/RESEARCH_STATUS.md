@@ -627,3 +627,13 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit f07954d66fdc9c872aa638f57f886f9
 - The identified non-GameSceneInit runtime A805 setter is Script::playLava (V7 0x72B78 / V6 0x743A4); updateLavaAnimation clears it after second Cannon completion (V7 0x1639C / V6 0x16ED0).
 
 **Conclusion:** A805 is absent from the retained suspend-save payload and is not restored. Game::GameC2 does not initialize it either. Its post-resume value is reset by GameSceneInit only on the process branches listed above; on branches without that reset, neither constructor nor suspend vector defines it until an observed runtime writer changes it. Preserve this native initialization/persistence gap explicitly; do not silently force A805 to zero on every resume.
+
+## yas::Animation constructor defaults — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 2e5851843cb79bc580f30c5c9dfb7c00e8d1d63c.
+
+**Confirmed in ARMv7 and ARMv6:** `yas::Animation` C2 entries are V7 0x78CAC / V6 0x7A504. Constructor stores zero to byte +0xA0 (V7 0x78D8C / V6 0x7A5E4), initializes the +0xA8/+0xAC/+0xB0 `std::vector<ipl::Vector2>` begin/end/capacity pointers to zero (V7 0x78D70/0x78D78/0x78D7C; V6 0x7A5CC/0x7A5D0/0x7A5D4), and initializes +0xB8 callback storage empty (V7 0x78D80; V6 0x7A5D8). Scalar destination offsets +0x18/+0x1C also start at zero.
+
+The constructor default explains the fresh-object behavior: Animation::draw follows the empty-position-vector scalar-offset branch until `setPositions` populates +0xA8, and skips the CGRect callback until a caller installs +0xB8. The +0xA0=0 default is used only as the nonnegative-source-width fallback for Texture +0x44; this does not establish that no later writer changes +0xA0.
+
+**Next:** audit all non-constructor writes to Animation +0xA0 in both slices, then continue producer tracing for +0xA8 positions and +0xB8 callbacks. Keep the constructor's default separate from proof of whole-binary writer coverage.
