@@ -346,3 +346,8 @@ touchesCancelled:withEvent: sends no CGPoint values. It calls Manager::touchCanc
 ARMv6 and ARMv7 agree on the four selector references (the ARMv6 addresses are the corresponding ARMv7 addresses +0x2000), Began's current/previous ordering, Moved's per-touch pair ordering, and Ended's duplicate-current Manager arguments.
 
 This resolves the semantic identity and ordering of the two CGPoint values. It does not establish a universal top-left/bottom-left origin convention, device pixel scaling, or a fixed callback interval. Those depend on the view/device coordinate conventions and runtime callback behavior, which are outside this binary-only argument trace.
+
+
+## Sally lifecycle cross-reference
+
+The complete ARMv6/ARMv7 lifecycle audit is in [GAME_SALLY_MODE_LIFECYCLE_AUDIT.md](GAME_SALLY_MODE_LIFECYCLE_AUDIT.md). In particular, do not treat UIKit `touchCancel` as the explicit game-level `cancelArmy()` rollback: map processes 9 and 15 return without restoring the dispatch pool, zeroing the pending send, freeing the provisional army or clearing `Game +0xA698`.
