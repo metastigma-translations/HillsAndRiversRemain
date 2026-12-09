@@ -650,3 +650,15 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 94b4c6f435c3a17dc49515bdcca26de
 Function entries: Animation C2 V7 0x78CAC / V6 0x7A504; copy C2 V7 0x81790 / V6 0x83050; operator= V7 0xDD6E0 / V6 0xDF484. The only other identified YAS draw access is a read at V7 0x79498 / V6 0x7ACF0, used as the nonnegative-source-width fallback for Texture +0x44.
 
 No fourth direct byte store, independent setter or gameplay-calculated writer appears in the complete direct-store list. This bounded xref result does not mathematically exclude every computed alias; do not invent a gameplay setter. Preserve +0xA0 in the Animation layout and copy operations.
+
+## ItemEffect producer into Animation +0xA8 — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit a68f4a76decf6f0cd626a9414fda96dfe1db3326.
+
+**Confirmed in ARMv7 and ARMv6:** ItemEffect staging vector is +0x48/+0x4C/+0x50. `ItemEffect::setPositions` assigns a supplied Vector2 vector there (V7 0x9AD24 / V6 0x9C750); `setPosition(Vector2)` clears the vector's end back to begin and pushes one point (V7 0x9AD38 / V6 0x9C764).
+
+`ItemEffect::play(int itemID)` (V7 0x9B628 / V6 0x9D058) validates itemID <=29, calculates signed itemID%10, stores it at +0x8C, selects the matching child Animation map entry, and calls `Animation::setPositions` from ItemEffect +0x48 (V7 0x9B6EC / V6 0x9D11C). It then tail-calls the common `play(int,int)` setup. The selected Animation's `setPositions` assignment writes its +0xA8 Vector2 array (V7 0x7879C / V6 0x79FF4).
+
+`Game::UseItem` has three direct item-effect callers: two multi-position routes which call ItemEffect::setPositions then play(itemID) (V7 0x21E90→0x21E9C and 0x221F0→0x22200; V6 0x22C80→0x22C90 and 0x22FE8→0x22FF4), and one single-position route which calls setPosition(Vector2) then play(itemID) (V7 0x22590→0x2259C; V6 0x23384→0x23390). All use the Game-owned ItemEffect subobject at Game +0x4718, so its staging vector is at Game +0x4760.
+
+**Next:** trace the predicate and source-record enumeration feeding each of those three UseItem vector builders; establish which BASE_DATA +0x84/+0x88 values are included, and whether either route can produce more than one point. Do not assign item/effect visual names from the numeric remainder alone.
