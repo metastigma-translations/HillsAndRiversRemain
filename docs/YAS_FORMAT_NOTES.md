@@ -959,13 +959,13 @@ The field writers establish two mutually exclusive positioning modes:
 
 | Routine | ARMv7 | ARMv6 | Confirmed effect |
 |---|---:|---:|---|
-| Animation constructor | 0x78CAC | 0x7A300 | Initializes +0xA8 vector empty, +0xA4=9728, +0xAC=0, +0xB8 callback empty, +0xA0 byte=0, +0x18/+0x1C=0 |
-| setPositions(vector const&) | 0x7879C | 0x79F? | Assigns the supplied vector to Animation +0xA8 |
-| setPosition(float,float) | 0x787B0 | 0x79F? | Stores its two float arguments at +0x18/+0x1C and copies the current +0xA8 vector begin pointer to +0xAC |
-| setPosition(CGPoint const&) | 0x787C8 | 0x79F? | Loads CGPoint x/y and tail-branches to setPosition(float,float) |
-| setRangeCheckFunction(function const&) | 0x78600 | 0x79? | Assigns the supplied boost::function to Animation +0xB8 |
+| Animation constructor | 0x78CAC | 0x7A504 | Initializes +0xA8 vector empty, +0xA4=9728, +0xAC=0, +0xB8 callback empty, +0xA0 byte=0, +0x18/+0x1C=0 |
+| setPositions(vector const&) | 0x7879C | 0x79FF4 | Assigns the supplied vector to Animation +0xA8 |
+| setPosition(float,float) | 0x787B0 | 0x7A008 | Stores its two float arguments at +0x18/+0x1C and copies the current +0xA8 vector begin pointer to +0xAC |
+| setPosition(CGPoint const&) | 0x787C8 | 0x7A020 | Loads CGPoint x/y and tail-branches to setPosition(float,float) |
+| setRangeCheckFunction(function const&) | 0x78600 | 0x79E64 | Assigns the supplied boost::function to Animation +0xB8 |
 
-The constructor constants are exact: +0xA4 receives integer 9728 (0x2600, GL_NEAREST), +0xA8/+0xAC are zeroed, +0xB8 is cleared, +0xA0 is zeroed, and +0x18/+0x1C are zero. The open ARMv6 symbol/address mapping is being kept numeric until the ARMv6 routine boundaries are taken directly from its disassembly; do not copy ARMv7 PCs into V6 columns.
+The constructor constants are exact: +0xA4 receives integer 9728 (0x2600, GL_NEAREST), +0xA8/+0xAC are zeroed, +0xB8 is cleared, +0xA0 is zeroed, and +0x18/+0x1C are zero. The ARMv6 entries above are taken from the matching symbols in the ARMv6 slice. Both constructors initialize the same members and both setter implementations have the same object offsets and copy/assignment behavior.
 
 This writer map explains the draw branch without assuming both position systems compose: a nonempty +0xA8 vector selects the per-element Vector2 offsets; an empty vector selects the two scalar position fields.
 
@@ -984,15 +984,15 @@ It then provides two-float GL_FLOAT vertex and texture-coordinate arrays and cal
 
 The same Animation::draw implementation is called from different matrix contexts; its record coordinates must not be assigned one universal coordinate-space label.
 
-- Stage YAS: Game::drawStageAnimation (ARMv7 entry 0x3E0E8; ARMv6 0x3F2B8) pushes the map matrix, translates/scales, draws map/base/flag, then calls glPopMatrix before base-count/PlayInfo and drawBlackFade. It calls Animation::draw at ARMv7 0x3E188 / ARMv6 0x3F4FC, after that pop. The YAS rectangles therefore do not receive that routine's map translation/scale transform.
-- Start YAS: Game::drawStartAnimation similarly pops the map transform at ARMv7 0x3E0C4 / ARMv6 0x3F2F4 before Animation::draw at ARMv7 0x3E0E0 / ARMv6 0x3F310.
-- GamePlay YAS: Game::DrawGamePlay calls Animation::draw at ARMv7 0x3DE78 / ARMv6 0x3F18C before the map transform is popped at ARMv7 0x3DF34 / ARMv6 0x3F248. In this caller the YAS quad is inside the map translate/scale matrix scope.
+- Stage YAS: Game::drawStageAnimation (ARMv7 entry 0x3E0E8; ARMv6 0x3F3E8) pushes the map matrix, translates/scales, draws map/base/flag, then calls glPopMatrix before base-count/PlayInfo and drawBlackFade. It calls Animation::draw at ARMv7 0x3E188 / ARMv6 0x3F488, after that pop. The YAS rectangles therefore do not receive that routine's map translation/scale transform.
+- Start YAS: Game::drawStartAnimation similarly pops the map transform at ARMv7 0x3E0C4 / ARMv6 0x3F3C4 before Animation::draw at ARMv7 0x3E0E0 / ARMv6 0x3F3E0.
+- GamePlay YAS: Game::DrawGamePlay calls Animation::draw at ARMv7 0x3DE78 / ARMv6 0x3F164 before the map transform is popped at ARMv7 0x3DF34 / ARMv6 0x3F220. In this caller the YAS quad is inside the map translate/scale matrix scope.
 
 This is a caller-specific matrix distinction. It does not by itself establish the top-level projection, UIKit view scaling, or world-origin convention; those remain governed by the caller/outer Game draw setup.
 
 ### GL blend state — Animation does not set it itself
 
-Whole-binary ARMv7 disassembly contains one glBlendFunc call at 0xDFDF8, in Manager::Manager, not in Manager::loadTexture. The constructor passes `GL_ONE (1)` and `GL_ONE_MINUS_SRC_ALPHA (0x0303)`, then enables GL_TEXTURE_2D (0x0DE1), GL_BLEND (0x0BE2), GL_VERTEX_ARRAY (0x8074) and GL_TEXTURE_COORD_ARRAY (0x8078). ARMv6's matching constructor configures the same function at 0xE1BE8; its loaded second argument resolves to 0x0303. Manager::~Manager disables GL_TEXTURE_2D, GL_BLEND and the vertex/texture-coordinate client arrays (ARMv7 0xDFA48–0xDFA6C; ARMv6 matching destructor around 0xE??).
+Whole-binary ARMv7 disassembly contains one glBlendFunc call at 0xDFDF8, in Manager::Manager (entry 0xDFC20), not in Manager::loadTexture. The constructor passes GL_ONE (1) and GL_ONE_MINUS_SRC_ALPHA (0x0303), then enables GL_TEXTURE_2D (0x0DE1), GL_BLEND (0x0BE2), GL_VERTEX_ARRAY (0x8074) and GL_TEXTURE_COORD_ARRAY (0x8078). ARMv6's matching constructor starts at 0xE1A10 and configures the same function at 0xE1BE8; its loaded second argument resolves to 0x0303. Manager::~Manager disables GL_TEXTURE_2D, GL_BLEND and the vertex/texture-coordinate client arrays (ARMv7 function entry 0xDF9FC, disable calls 0xDFA54–0xDFA6C; ARMv6 entry 0xE17DC, corresponding disable calls 0xE1834–0xE184C).
 
 There are additional GL_BLEND toggles in Game/scene draw methods, including Game::drawMap (ARMv7 disable 0x29DA8 and re-enable 0x29EA0) and WarInfo drawing (ARMv7 disable 0x8E9A0 and re-enable 0x8E9C0). The Animation::draw and Texture::draw routines themselves do not call glBlendFunc, glEnable(GL_BLEND), or glDisable(GL_BLEND). Their draw is therefore dependent on the GL state established by the surrounding renderer at that call site. The Manager constructor's blend function is confirmed global setup, but it must not be treated as proof that GL_BLEND is enabled at every later Animation draw without checking the caller path.
 
