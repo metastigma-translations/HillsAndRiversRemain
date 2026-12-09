@@ -371,6 +371,20 @@ For a map's decoded event list:
 
 All 82 supplied type-0/type-1 descriptors have immediate appearance (+6=0). Neither group demonstrates a conditional appearance gate. The type-1 slot has only one pending index, and the current corpus has no section with multiple type-1 records. Nested command payload semantics are outside this bounded scheduling trace; their full raw records remain available in the parser/data archive.
 
+### Suspend-save / resume round-trip for type-1 pending event
+
+The pending event index at Script +0x118 is part of the actual Script suspend vector; the complete instruction-level trace is in [SCRIPT_SUSPEND_RESTORE_NOTES.md](SCRIPT_SUSPEND_RESTORE_NOTES.md).
+
+- Game::suspendSave calls Script::getSuspendSaveData (ARMv7 0x2C5EC; ARMv6 0x2D52C) and copies the full returned vector into the outer save payload. The first four vector fields are Script +0x108, normalized max(+0x10C-1,0), +0x11C, and +0x118. The pending type-1 index is vector element 3 / byte offset +12.
+- Game::suspendLoad restores the saved Game stage index, calls GameStart(true) and initially reloads map/event data, then calls Script::setSuspendSaveData (ARMv7 0x3926C; ARMv6 0x3A43C). The setter restores vector word 3 into Script +0x118 at ARMv7 0x70F60 / ARMv6 0x7278C. Its subsequent getSuspendSaveData call is only used to measure vector size.
+- Ordinary suspendLoad restore branches then call RunStartScript. That transfers a pending index through ReserveScript and clears +0x118. ReserveScript activates it immediately when +0x108 is -1; otherwise it appends the pending event to the 16-entry queue while preserving the existing active event. The first ordinary GameScene EventCtrl/ScriptFunc pass occurs later, not inline in RunStartScript.
+- Saved process 18 is a Result-scene special path; this note does not claim the reserved event executes while the Result scene is active.
+- Saved process 1 has a fallback branch: after RunStartScript, a failed nonzero-selector stage-mask check calls GameStart(false), which reloads the same stage and calls ScriptStackClear, clearing the first reservation. In the supplied data all type-1 records are immediate (+6=0), so EventDataInit can re-derive +0x118 during that reload; the event then awaits a later normal RunStartScript caller. Do not generalize this fallback to successful process-1 resumes or other saved processes.
+- Saved processes 0, 2–4, 10–11 and 19–21 do not call RunStartScript immediately; do not claim immediate activation for them.
+
+This statically proves exact suspend-vector preservation and the different active-versus-queued resume behavior in both ARM slices. It is not a live device resume capture.
+
+
 
 
 ## EventCheck — event search, type dispatch, and deferred reservation
