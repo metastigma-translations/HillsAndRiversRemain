@@ -312,3 +312,18 @@ Four suspendLoad calls are separate from the ordinary process switch: saved proc
 GameScene order remains decisive: dialog/flag updates; EventCtrl; isRun guard (process20 exception); then process-specific dispatch. Thus RunStartScript called inside process handlers queues after this frame's EventCtrl and can first be consumed on the next GameScene update. Process8 is an early special branch that bypasses EventCtrl/isRun while updateStartAnimation runs; once that YAS animation ends it sets process9, and the next eligible GameScene update resumes EventCtrl. suspendLoad itself does not run EventCtrl.
 
 These are static ARM control-flow and call-order findings, not live runtime captures. They do not prove that every resource's deferred event reaches every listed transition. The next verification is a narrow cross-check of deferred type-1 queue restoration against the suspend snapshot and subsequent EventCtrl entry, with no reopening of completed timer/spatial predicates.
+
+
+## Script pending-event suspend/resume checkpoint — 2026-12-09
+
+A direct ARMv6/ARMv7 trace now closes the pending type-1 event snapshot path. Details are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md and cross-linked from docs/MAP_EVENT_NOTES.md.
+
+Game::suspendSave calls Script::getSuspendSaveData and copies the full returned vector into the outer suspend payload (ARMv7 call/copy 0x2C5EC/0x2C608; ARMv6 0x2D52C/0x2D548). The first four vector fields are Script +0x108, normalized max(+0x10C-1,0), +0x11C, and +0x118. Thus pending type-1 index is vector element 3 / byte offset +12; the active command cursor is deliberately serialized one less than its in-memory value (clamped at zero).
+
+suspendLoad restores the Game stage index and performs GameStart(true)/an initial map-event load before setSuspendSaveData overwrites the Script fields from the saved vector. The setter is ARMv7 0x70F34 / ARMv6 0x72760; word 3 at input +0x0C is restored into Script +0x118 (ARMv7 store 0x70F60; ARMv6 0x7278C). The following getSuspendSaveData call is only used for vector-size accounting. No ScriptStackClear intervenes before ordinary RunStartScript restore calls.
+
+RunStartScript (ARMv7 0x70CD0 / ARMv6 0x724FC) transfers a non--1 +0x118 value into ReserveScript, clears +0x118, sets +0xB48=1 and returns without executing ScriptFunc. ReserveScript activates it immediately if +0x108 == -1; otherwise it preserves the active script and appends the pending event to the 16-entry queue. First normal processing is a later GameScene EventCtrl/ScriptFunc pass.
+
+Saved process 18 transfers to the Result scene after RunStartScript; no immediate ordinary EventCtrl execution is claimed there. Saved process 1 has a fallback after RunStartScript: on a failed nonzero-selector stage-mask gate it calls GameStart(false), which reloads the same stage and ScriptStackClear erases the first reservation. In the supplied data all type-1 descriptors have +6=0, so EventDataInit can reconstruct the pending +0x118 slot during that reload; it must later be released through a normal RunStartScript caller. Successful process-1 resume and the ordinary process-5/6 and generic process-9 branches do not take this second GameStart fallback. Saved processes 0, 2–4, 10–11 and 19–21 do not call RunStartScript immediately.
+
+This is static resume-path reconstruction, not a live device capture. It does not imply immediate activation for every saved process or execution of the pending event in the Result scene. The sequential Story mode-3/control-7-or-11 loader blocker remains unchanged.
