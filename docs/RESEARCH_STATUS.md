@@ -579,3 +579,16 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 56de9a691ec920d3134647b17152e1d
 Branches without a later GameSceneInit preserve the restored A804: process1 selector0/pass-mask success; process5/6; generic process7–9/12–17; process18 Result special. Other result/end-game branches do not call GameSceneInit inside suspendLoad. This is post-restore behavior: the three GameSceneInit branches deliberately clear A804/A805 after the snapshot byte was restored.
 
 **Next:** finish A805 suspend serialization/omission with all scalar push and bulk-copy source-range evidence; don't infer omission from missing direct push alone.
+
+
+## Game +0xA805 — first suspend-save source-range exclusions — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit ce104f4bc7f36829f22d445d540e2ca056a285ee.
+
+**Confirmed in ARMv7 and ARMv6:**
+- The first Game suspend bulk copy is Game +0x5700 for 0x4650 bytes (exclusive end +0x9D50): calls V7 0x2BC64 / V6 0x2CBA4. V7 loads length 0x4650 directly; V6 reads the same literal value from 0x2D82C.
+- The second bulk copy is Game +0x9D50 for 0x690 bytes (exclusive end +0xA3E0): V7 0x2BC8C / V6 0x2CBCC. Neither early bulk copy reaches Game +0xA805.
+- The adjacent scalar vector pushes Game +0xA804 as element15, then reads the two words at +0xA808/+0xA80C. It does not read the intervening byte +0xA805.
+- The next copied fields begin at +0xA810 (4 bools) and +0xA814 (5 ints); neither copy range includes +0xA805. Paired calls: bool copy V7 0x2BFD8/V6 0x2CF18; int[5] V7 0x2BFF0/V6 0x2CF30.
+
+**Open:** these source ranges and the adjacent scalar block exclude A805, but the complete suspendSave vector/range inventory, other payload blocks, and Game constructor initialization still need proof before saying that A805 is not saved or that its pre-GameSceneInit initial value is unspecified.
