@@ -337,7 +337,7 @@ bool testMt19937Seed5489GoldenOutputSequence() {
 
     // The native wrapper discards the low four bits before modulo reduction.
     const std::array<std::int32_t, 4> bounds{{100, 255, 255, 255}};
-    const std::array<std::uint32_t, 4> expectedMapped{{25, 6, 90, 146}};
+    const std::array<std::int32_t, 4> expectedMapped{{25, 6, 90, 146}};
     std::mt19937 mappedEngine(5489U);
     for (std::size_t i = 0; i < bounds.size(); ++i) {
         if (!expect(nativeRandomValue(mappedEngine, bounds[i]) == expectedMapped[i],
