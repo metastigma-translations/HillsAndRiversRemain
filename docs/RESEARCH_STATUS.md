@@ -523,3 +523,16 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit ff07a40d39b50149e051026ec38ce4f
 This confirms +0x28C is the common object-local completion/inactive byte, distinct from Game +0xA804/+0xA805 owner presentation/update flags and Script +0xB14 update/draw suppression. The same completion function runs against whichever CannonAnimation object instance is being updated.
 
 **Next:** finish complete owner-gate provenance for Game +0xA804, Game +0xA805 and Script +0xB14. Preserve each pointer base; establish constructor/start/reload initialization, suspend-save persistence, writers/clearers and readers in both ARM slices. In particular determine whether Script +0xB14 has any writer or is only read.
+
+
+## Script Cannon +0xB14 alias correction — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 9efc2182c6c10c847cf5065ce71e1137e99f5ff8.
+
+**Confirmed:** Script::drawCannonEffect and Script::EffectFunc read Script +0xB14, but this is not a separate Script boolean. The Script-owned CannonAnimation begins at Script +0x888 and its own completion byte is +0x28C, so 0x888 + 0x28C = 0xB14 exactly. ARMv7 reads: EffectFunc 0x733B0, draw wrapper 0x70EEC. ARMv6 reads: EffectFunc 0x74BF8, draw wrapper 0x72718.
+
+The alias has the already proven CannonAnimation lifecycle: its constructor stores +0x28C=1 (V7 0xD7724 / V6 0xD9470); CannonAnimation::play clears it to0 (V7 0xD7B30 / V6 0xD987C); final hit child completion sets it back to1 (V7 0xD7534 / V6 0xD9280). EffectFunc's pre-check and CannonAnimation::update's internal guard read the same storage; drawCannonEffect's wrapper and CannonAnimation::draw likewise read the same byte. There is no independent Script +0xB14 writer to find.
+
+**Open:** owner-level Game +0xA804 and Game +0xA805 initialization, store, suspend persistence and restore. GameSceneInit has been found to clear both; +0xA804 is separately serialized/restored, while the +0xA805 save path still requires exact verification.
+
+The handoff now removes +0xB14 from independent gate writer work and keeps the address alias as a layout invariant.
