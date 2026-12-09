@@ -371,15 +371,15 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 - The normal Sally activation path guarantees a valid allocator result before setting +0xA698; stale +0xABB8 values can remain after the mode is disabled. A fully exhaustive temporal proof against every intervening invalidation path is not yet established.
 - BASE_DATA +0x20 remains an opaque word.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only.
-- Exact random parity still requires the same initial Game-local MT state and the same executed sequence of positive-bound calls. The six translation-unit-local Common::Rand instances and 30 direct call sites are mapped in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); the guards, bounds, and runtime ordering of the 20 Game-local sites still need tracing.
-- The isolated arithmetic kernels and eighteen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- Exact random parity still requires the same initial Game-local MT state and the same executed sequence of positive-bound calls. The six translation-unit-local Common::Rand instances and 30 direct call sites are mapped in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); all 20 Game-local call-site bounds/gates, GameStart/retry/resume behavior and the static `updateGamePlay()` ordering are now documented there. Still missing are a live original-process seed/state capture and observation of the actual branch choices/process-pass history for a complete battle replay.
+- The isolated arithmetic kernels and nineteen tests are documented below. They now include the two native GetUpParam tables, per-state owned-base aggregation, GetUnionParam's native partner gates and signed-integer average, explicit invalid-index rejection, seeded MT engine order, and stateful soldier/dispatch loss application; they are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 Other limits:
 - BASE_DATA +0x20 is still a raw field. DamageCalculate writes zero in multiple branches, but no semantic reader has been confirmed.
 - EventCheck action numbers 2/4, 2/5, and 2/6 are recorded in observed call order only; their higher-level script meanings are not renamed here.
 - Both eight-row GetUpParam tables are now encoded as separate ARMv6/ARMv7 profiles in `core/battle/battle_math.hpp`; `getUpParamForState()` safely aggregates the selected column over owned records. All supplied map seed records use types 0..6, but script opcode 9 can store any signed-byte type other than -1 without a range check. The original GetUpParam also has no table-index bounds check. The portable helper rejects matching types outside the extracted 0..7 window rather than reproducing an out-of-bounds read.
 - Random parity requires the same Game-local MT state and exact call sequence. Separate MapData, Script, TeamConfig, and StoryStageData Common::Rand objects do not directly advance that stream; other Scene::Game call sites do.
-- The isolated arithmetic kernels and eighteen tests are documented below. They include both architecture-specific GetUpParam tables, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
+- The isolated arithmetic kernels and nineteen tests are documented below. They include both architecture-specific GetUpParam tables, GetUnionParam partner averaging, an explicitly seeded MT test sequence, and stateful soldier/dispatch loss application, but are not integrated into a full DamageCalculate/Game state machine or a captured scenario fixture.
 
 ## 10. Portable arithmetic kernels and deterministic reference tests
 
@@ -402,7 +402,7 @@ The stateful loss applier receives the two masks as inputs, but `resolveCasualty
 
 Important random-state boundary: the Game-owned Common::Rand object is seeded by its own static initializer through `time(0)`; this is not the Random.mm-local object. The six per-translation-unit objects and the separate GameOver stack-local generator are documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md). The fixed seed 5489 is only a reproducible test-engine seed. Exact Game-local state after startup and the chronological sequence of guarded calls remain unmodeled, so the existing tests are not a full replay fixture.
 
-Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the downstream semantic identity of the `Game +0xA808` aggregate, and the complete `DamageCalculate` or Game state machine. eighteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
+Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the downstream semantic identity of the `Game +0xA808` aggregate, and the complete `DamageCalculate` or Game state machine. nineteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 
