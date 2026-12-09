@@ -2006,3 +2006,76 @@ The GamePlay draw path calls `yas::Animation::draw()` on the same Game +0x444C o
 DrawGamePlay is inside the Game map matrix push/pop region in both slices, so this Animation's direct BASE_DATA map point is consumed under that caller's map transform. The YAS draw routine still applies the ordinary per-record CGRect and scalar Animation offsets; the update setter itself has not converted the map-space coordinate.
 
 **Confirmed:** `Game +0x444C` is the Animation owner; `Game +0xA624` selects the BASE_DATA record; its raw +0x84/+0x88 pair becomes CGPoint X/Y; `setPosition` and `update` run together in updateItemCursor; DrawGamePlay draws the same object inside the map matrix at the stated order. **Open:** the full writer/range of Game +0xA624 and the resource/open/play lifecycle that makes this Animation visible; do not infer a player-facing cursor name solely from the method name.
+
+## Script::effectScript mode-2 selector-11 — exact head-base CGPoint formula — 2026-12-10
+
+This closes the next scalar CGPoint producer from the current handoff. It is distinct from mode 0, where command bytes +5/+6 are used as direct map coordinates.
+
+### Producer and object
+
+Script::effectScript(std::string const&) entries:
+- ARMv7: 0x72E64.
+- ARMv6: 0x746A0.
+
+The mode-2 path is selected only when signed command byte +4 equals 2. Within that path, the coordinate-producing branch requires signed selector byte +2 == 11. Other mode-2 selectors do not take this head-base Animation position path.
+
+The target is the Script-owned yas::Animation at Script +0x7C0 (decimal offset 1984). If the resource-loaded byte at Script +0x874 is zero, the handler calls Animation::open and Animation::loadTexture for this object before positioning it. It then sets the Animation visible and calls play(1). The position is installed through Animation::setPosition(CGPoint const&):
+- ARMv7 setPosition 0x73164; setVisible 0x73170; play 0x7317C.
+- ARMv6 setPosition 0x749A0; setVisible 0x749AC; play 0x749B8.
+
+### Input lookup chain
+
+1. Command byte +5 is read as signed s8 (ldrsb), not unsigned. It is passed as the index to the four-element STATE_DATA array at Game +0x5450.
+2. The selected STATE_DATA record's signed head-base index at +0x04 is read.
+3. That value is passed to the 100-element BASE_DATA array at Game +0x5700.
+4. The selected BASE_DATA record's raw 32-bit +0x84 and +0x88 fields are copied as a CGPoint {x,y}.
+5. The point is passed through Scene::Game::toLocalPoint(CGPoint const&) const, whose hidden result pointer writes the transformed CGPoint into the caller's stack output pair.
+6. effectScript applies a second, fixed native offset/scale operation described below, then passes the final pair to Animation::setPosition.
+
+ARMv7 instruction landmarks:
+- STATE_DATA base formation: 0x730D4–0x730E0; signed command state index at 0x730EC.
+- STATE_DATA[] call: 0x730F8; head-base field +0x04 at 0x73100.
+- BASE_DATA[] call: 0x73108; raw y/x loads +0x88/+0x84 at 0x73114/0x73118; temporary point stores at 0x73120/0x73124.
+- toLocalPoint call: 0x73128.
+- final setPosition: 0x73164.
+
+ARMv6 instruction landmarks:
+- signed state-index ldrsb at 0x74928; STATE_DATA[] call 0x74934; head-base +0x04 at 0x7493C.
+- BASE_DATA[] call 0x74944; raw +0x88/+0x84 loads 0x74950/0x74954; point stores 0x7495C/0x74960.
+- toLocalPoint call: 0x74964.
+- final setPosition: 0x749A0.
+
+The native code has no local friendly-state/head-base fallback in this branch: the signed state index and resolved head-base index are fed to fixed-size Boost arrays. A portable implementation must validate state index 0..3 and BASE_DATA index 0..99 before indexing; do not treat -1 headBase as a valid destination.
+
+### Exact post-toLocalPoint formula
+
+The ARMv7 VFP sequence establishes the following. Let p = Game +0xA644 interpreted as float32, and (lx,ly) be the CGPoint returned by toLocalPoint. Define:
+
+scale = 2 * (1 - p) * 32 = 64 * (1 - p)
+
+The final CGPoint passed to Animation::setPosition is:
+
+- x = lx - (scale - 4) = lx - 64*(1-p) + 4
+- y = ly - (scale + 4) = ly - 64*(1-p) - 4
+
+Exact ARMv7 dataflow:
+- vmov.f32 s16,#1.0 at 0x730D0.
+- Load Game +0xA644 into s8 at 0x730E8.
+- vsub.f32 d0,d8,d4 at 0x730F0 computes the low-lane 1.0-p; vadd.f32 d8,d0,d0 at 0x730F4 doubles it.
+- Literal at 0x73338 is 0x42000000 = float32 32.0; it is loaded into s14 at 0x73130.
+- vmul.f32 d6,d8,d7 at 0x73138 forms scale.
+- vmov.f32 s4,#4.0 at 0x7312C provides the signed four-unit offset.
+- After toLocalPoint, returned x/y words are loaded at 0x73144; y is moved to s6 at 0x73148 and x to s12 at 0x73158.
+- vadd.f32 d5,d6,d2 at 0x7314C forms scale+4; vsub.f32 d0,d3,d5 at 0x73154 writes ly-(scale+4) to the output y slot at sp+0x0C.
+- vsub.f32 d1,d6,d2 at 0x73150 forms scale-4; vsub.f32 d4,d6,d1 at 0x73160 writes lx-(scale-4) to the output x slot at sp+0x08.
+- The resulting CGPoint is passed to setPosition at 0x73164.
+
+This formula retains Game +0xA644 as a numeric float input; its source-level label/range is not inferred here. Preserve the float operation order; do not replace it with a rounded integer or derive a substitute from map dimensions.
+
+### ARMv6 cross-check and evidence boundary
+
+ARMv6 has the same branch gates, Script +0x7C0 target, signed +5 → STATE_DATA head-base → BASE_DATA +0x84/+0x88 → toLocalPoint → setPosition sequence, and matching visible/play calls. The VFP instruction words in the retained ARMv6 disassembly are emitted as raw .long rather than decoded mnemonics around 0x74910–0x7499C; the surrounding instructions/call contract are present at 0x7491C–0x749A0. The explicit scalar arithmetic above is decoded from ARMv7; do not claim independent mnemonic-level decoding of every ARMv6 VFP instruction.
+
+**Confirmed:** mode-2/selector-11 resolves the chosen state's head base and positions Script +0x7C0 at the formula above in ARMv7; ARMv6 uses the same lookup/transform/setPosition call path and agrees on branch and object ownership.
+
+**Open:** Game +0xA644 producer/range and the player-facing visual meaning of selector 11. Do not equate this head-base path with mode-0 direct coordinates or with the generic Animation +0xA8 multi-position vector.
