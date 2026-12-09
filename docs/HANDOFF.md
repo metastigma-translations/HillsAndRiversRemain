@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `ce104f4bc7f36829f22d445d540e2ca056a285ee` (`docs/YAS_FORMAT_NOTES.md`, A805 is excluded from the two early suspend bulk-copy ranges and the scalar sequence adjacent to A804); latest research summary: `2060af14ff2e843837c6474846f10a5c3b55df39` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `6248110c10924b59fcbe14837e1a45b1d0a7b193` (`docs/YAS_FORMAT_NOTES.md`, the final Game-owned suspend vector comes only from OverrideMapChip containers at +0xA3E0/+0xA3EC); latest research summary: `8ee322722408b947086d717a292f6bca96b99721` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -35,11 +35,13 @@ Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), 
 - First A805 exclusion checkpoint: suspendSave's two initial Game data copies are Game +0x5700 length0x4650 and Game +0x9D50 length0x690 (exclusive ends +0x9D50/+0xA3E0); neither reaches +0xA805. After A804 is pushed, the scalar sequence reads +0xA808/+0xA80C and copies from +0xA810/+0xA814, skipping +0xA805. Paired ARM addresses and exact callsites are in docs/YAS_FORMAT_NOTES.md.
 - A804 is restored before process dispatch. The only GameSceneInit calls inside suspendLoad are three paired ARM sites: saved process0 (V7 393E0/V6 3A5B0), process2–4 (V7 39420/V6 3A5F0), and process1 failed nonzero-selector stage-mask fallback (V7 39500/V6 3A6D0). They clear A804/A805 after restoration. Successful process1, process5/6, generic7–9/12–17 and process18 do not call GameSceneInit inside suspendLoad, so restored A804 survives those branches.
 
-**Next:** prove if Game +0xA805 is represented anywhere in the suspend format.
+**Current conclusion:** the two early Game bulk copies, the adjacent scalar/array sequence, and the final Game-owned OverrideMapChip vector all exclude A805. The other vector payloads come from Script, Result and EventText getters.
+
+**Next:** finish the constructor initialization proof, then inspect the remaining suspendLoad cursor/array restore blocks and perform the final whole-function source-range reconciliation before declaring A805 omitted.
 1. The adjacent block is now checked in both slices: A804 element15, then the +0xA808/+0xA80C word pair, a separate +0xA624 scalar, and copied ranges +0xA810..+0xA813 and +0xA814..+0xA827. Next, finish the later scalar-vector and all `ipl::copy<std::vector<int>>` blocks; establish the base pointer and full source begin/end for each. Check for any later range overlapping A805.
 2. Continue whole-function provenance through the end of suspendSave: enumerate remaining `_memcpy`, `ipl::copy`, `std::copy`, `push_back`, and back-insert source ranges. Two early `_memcpy` ranges already exclude A805; do not extend that negative result to other later payload blocks until each is inspected.
 3. Trace suspendLoad's corresponding vector cursor in the same order. Identify the slot where +0xA805 would have to be if saved, and prove that the reader moves from A804 to +0xA808 without reading A805. Check any whole-struct copy paths separately.
-4. Search the Game constructor for zero-fill/memset ranges that include A804/A805. Distinguish newly allocated Game constructor memory from the explicit GameSceneInit reset. Establish whether A805's initial value is guaranteed before GameSceneInit or only reset when the scene-init function runs.
+4. Complete constructor proof: inspect Game::GameC2 in both slices for direct stores, child constructors, std::fill/memset ranges or calls that cover the A804/A805 bytes. It has no direct A804/A805 references so far; verify no fill range overlaps +0xA805. Distinguish allocator-provided initial bytes from the explicit GameSceneInit reset.
 5. First independently confirmed fact: update docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff; commit and verify; continue automatically to any remaining branch implications.
 
 **Known process implications:**
@@ -432,3 +434,11 @@ Technical commit `ce104f4bc7f36829f22d445d540e2ca056a285ee`; status commit `2060
 Both ARM slices agree: the early `_memcpy` ranges are Game +0x5700 length0x4650 and Game +0x9D50 length0x690, so they end at +0x9D50 and +0xA3E0, well before A805. Later the scalar vector pushes A804 at element15, reads +0xA808/+0xA80C as a two-int array, then copies bool[4] from +0xA810 and int[5] from +0xA814. The adjacent serialization skips +0xA805. This is a confirmed exclusion for these ranges, not yet a whole-function claim that A805 is not saved.
 
 **Continue now:** audit the remaining vector-backed data blocks in suspendSave, then the matching suspendLoad cursor and Game constructor initialization. Keep A805 global persistence and pre-GameSceneInit initialization Open until those proofs are complete.
+
+### Second A805 payload checkpoint — OverrideMapChip vector
+
+Technical commit `6248110c10924b59fcbe14837e1a45b1d0a7b193`; status commit `8ee322722408b947086d717a292f6bca96b99721`.
+
+The final Game-owned integer vector in suspendSave comes from Game::getSuspendOverrideMapData (V7 0x18884 / V6 0x194B4), called by suspendSave at V7 0x2C6EC / V6 0x2D62C and appended at V7 0x2C724 / V6 0x2D664. It serializes only the two OverrideMapChip vectors at Game +0xA3E0 and +0xA3EC. The matching setSuspendOverrideMapData (V7 0x36C2C / V6 0x37D40) restores those same containers. The other vector payloads in the sequence are Script, Result and EventText component getters. This removes the OverrideMapChip vector as an indirect A805 save route.
+
+**Continue immediately:** inspect Game::GameC2 constructor and any field/member fill ranges around Game +0xA800. Prove whether A805 is initialized before GameSceneInit in either slice. Then trace suspendLoad's post-A804 reads and restore ranges to finish the omission claim.
