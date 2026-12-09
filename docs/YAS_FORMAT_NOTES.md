@@ -513,3 +513,28 @@ A complete record-by-record comparison was run over the parsed `stage01.yas` and
 - Both files use the same name-slot index, but slot1 resolves to different external names: `stage01_01.png` versus `stage04_01.png`.
 
 **Confirmed relation:** stage01 and stage04 have identical per-frame reference topology and per-record name-slot/modulation/opaque fields, while a subset of texture records has different placement and source rectangles. This is not file identity and does not prove pixel identity, shared visual content, or a common player-facing stage theme. For the process-3 animation kernel, the same frame-reference schedule can be exercised with stage-specific texture geometry and a different named image resource.
+
+
+### Fifth clip checkpoint — map.dat section 5 / Story stage index 4 / stage05.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage05.yas`; source archive ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 32,932 bytes (`0x80A4`) |
+| File SHA-256 | `98171629553e4fd7309288be6a1f1ea83cfc57d74157cfb4013c28e26fe0cfae` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 18,080 bytes / 565 records |
+| Frame data | 14,756 bytes |
+| Fully parsed end | `0x80A4`, exactly file end |
+
+Name slot0 is empty; slot1 is `stage05_01.png`; all 565 texture records reference slot1. Each of the 119 frames has duration1 and exactly29 texture references (3,451 total). The union is exactly texture indices0..564; every record is referenced.
+
+- frame0: `[0, 1 × 28]` (29 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 23]` (29 references).
+
+**Stage-4 render consequence:** the native immediate update consumes frame0; first draw sees frame1, with at most118 frames visible on the static process-3 path. This is not a live playback capture.
