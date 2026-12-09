@@ -165,3 +165,6 @@ The former `EventCheck(0,4,1,0)` description was an argument-order error and mus
 - [x] Confirm wait opcode setup and update-countdown semantics (state 28, counter = 2 × first argument byte).
 - [x] Confirm per-event command-limit completion and queue promotion through ScriptFuncEnd.
 - [ ] Obtain a real nonzero event record or runtime trace before claiming concrete scenario command sequences or event durations.
+
+
+Base ownership bookkeeping is now reverse-engineered in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`; implementation should preserve its type-specific cleanup and Stable speed recalculation rather than treating capture as a single owner-field write.
