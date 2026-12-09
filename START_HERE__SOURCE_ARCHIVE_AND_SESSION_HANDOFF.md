@@ -238,3 +238,8 @@ Most recent checkpoint commit: `b836f9b15f70f62610ea5ea309db2a02098987af` (map n
 The exact 900-byte sequence was searched across every regular file in the supplied app bundle. It occurs in the four map packs only (at file-relative offsets 1491 in `trial_map.dat`, 1495 in `tgs2009_map.dat`, and 1603 in `freemap.dat`, plus the already known `map.dat` occurrence); no other bundle file contains an exact copy. This does not exclude transformed or runtime-generated equivalents. Details and hash are in `docs/MAP_RECORD_NOTES.md`.
 
 Latest documentation commit: `b5c16b1b7988066e855677a6945463356741ad01`. CI run #904 passed on the preceding handoff commit; run #905 for this latest commit was queued at the last check and must be verified before reporting the checkpoint as CI-green.
+
+
+### Native loader disposition confirmed in both ARM slices
+
+The two 450-byte spans are skipped and not retained by the supplied native map-loading path in either architecture. ARMv7: only direct caller `Scene::Game::LoadMapData` calls `MapData::LoadMapData` at `0x37BDC`; it constructs/destroys temporary MapData at `0x37B28`/`0x37E88`; `Script::LoadMapEvent` receives the post-span cursor at `0x6D0F0`. ARMv6: corresponding loader call `0x38D04`, temporary construction `0x38C50`, destruction `0x39088`, and `LoadMapEvent` call `0x6E8B4`. No 900-byte copy or retained pointer is visible in the caller's transfer of parsed state into Game. Treat the block as ignored/reserved by this native loader, but keep its domain purpose unknown. Full details in `docs/MAP_RECORD_NOTES.md`.
