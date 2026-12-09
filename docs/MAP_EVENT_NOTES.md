@@ -1557,3 +1557,20 @@ This remains an address/data discrepancy, not proof of an original-game crash. T
 The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The fresh-story cursor discrepancy is now confirmed in both ARMv6 and ARMv7. The two slices use the same 0x59B → 0x920 skip calculation, the same signed-BE16 reader semantics, and the same eight-read groups up to 256. The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same first three values (12, 1667, -32446), so the fourth cursor goes negative in all three. Investigate whether a missing runtime/resource context changes which bytes are supplied; keep bounds checks and do not claim a runtime crash.
 
 A real section with a nonzero event count is still needed to cross-check nested-event parsing against production data. Selector 3 also needs its missing standalone `MapInfo` resource for a real-file test; the similarly named `English.lproj/MapInfo.strings` is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
+
+
+## EventCtrl scheduling and the active-script gate
+
+The turn-end reservation path was followed through the ARMv7 Script dispatcher and checked against the matching ARMv6 routines.
+
+- Script::ReserveScript (0x709CC) distinguishes an idle script controller (Script +0x108 == -1) from an already-active script. When idle, the selected event becomes the active event; otherwise it is placed in the first free slot of the 16-entry queue at Script +0xC8. If no queue slot is available, the separate fallback path is used.
+- Script::isRun() (0x6D734) is a direct test of the active-event field: it returns true exactly when Script +0x108 != -1.
+- Script::EventCtrl() (0x73BF8) calls, in order, ScriptFunc, MessageFunc, optional SelectFunc when Script +0x110 == 36, then ShakeFunc, MapScrollFunc, EffectFunc, FadeFunc, ToneFunc, and its final counter update.
+- ScriptFunc() (0x73840) advances the active event's current command according to its opcode and per-command wait state. On completion it calls ScriptFuncEnd().
+- ScriptFuncEnd() (0x70D00) clears the active-event field, takes queue slot 0 if occupied, passes that event back through ReserveScript to activate it, shifts the remaining queue entries down, clears slot 15, and calls Game::endEventScene().
+
+The call ordering in GameScene() is consequential: EventCtrl() runs before isRun(). A turn-end event detected from inside process-9 updateGamePlay() therefore cannot have its command body processed by the EventCtrl() call that already occurred earlier in that same scene update. If the event was reserved while idle, isRun() sees the newly active event later in the same GameScene() invocation; process 9 has already entered updateGamePlay() and completes that current invocation, but the next ordinary GameScene update processes the event through EventCtrl before the process switch. If another script was already active, the new event waits in the 16-slot queue and is activated by ScriptFuncEnd when the current script completes.
+
+For processes other than 20, GameScene() returns after EventCtrl whenever isRun() is true. Thus an active or newly activated event prevents subsequent process-9 updates, including further TurnEndFunc() countdown decrements, until the script controller becomes idle. Process 20 is the explicit exception and continues dispatching while a script is running. This is a static control-flow conclusion; the supplied completed event-table examples have zero event records, so no concrete bundled turn-end event or its duration has been observed.
+
+ARMv7 addresses: EventCtrl 0x73BF8, ScriptFunc 0x73840, ScriptFuncEnd 0x70D00, isRun 0x6D734, ReserveScript 0x709CC, GameScene guard/calls 0x38808–0x38830. ARMv6 contains the corresponding control flow and was checked for the same behavior.
