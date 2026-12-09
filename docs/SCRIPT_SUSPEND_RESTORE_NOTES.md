@@ -155,6 +155,23 @@ Consequently, on each eligible GameScene update after process18 has been restore
 
 The outer GameScene dialog guard can delay entry to EventCtrl for an update when updateDialog reports an active dialog (unless the Game selector is 5); that does not change the process-18/EventCtrl ordering once the guard permits the normal path. Result's own embedded TextWindow state is separate from Script's active-event queue.
 
+
+### Process-18 drawing does not invoke the ordinary Script overlay
+
+The process-18 GameSceneDraw case draws the embedded Result view and then jumps directly to the draw epilogue. It bypasses the common Script/dialog drawing calls:
+
+| Draw operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| GameSceneDraw entry | 0x3E3F4 | 0x3F? (see note below) |
+| Result::draw call | 0x3E528 | 0x3F83C |
+| Branch after Result::draw | 0x3E52C → 0x3E640 | 0x3F840 → 0x3F954 |
+| Common Script::DrawEventCtrl | 0x3E59C | 0x3F8B0 |
+| Common Game::drawDialog | 0x3E5B4 | 0x3F8C8 |
+
+The process-18 branch does not fall through to Script::DrawEventCtrl or Game::drawDialog. This is distinct from the update path: GameScene still invokes EventCtrl for process 18, and an active script can advance, but the normal Script event overlay/dialog draw path is not called by that process-18 draw branch. Do not claim that Script-generated EventText is visibly overlaid on Result based only on the fact that EventCtrl advances; Result::draw has its own internal UI, and their interaction has not been captured live.
+
+ARMv6 GameSceneDraw is reached from Game::draw at 0x3F9B0. The process-18 Result branch is the call at 0x3F83C and branch at 0x3F840; the common overlay calls are at 0x3F8B0 and 0x3F8C8. The entry address for the ARMv6 GameSceneDraw body is the branch target from Game::draw and is not needed to establish this call ordering.
+
 ### What happens after the Result process finishes
 
 Result::toNextStage is driven by the Result UI/update sequence. For selector 0, it records the relevant Story completion flag in SaveData::Stage and NewStage, then sets the Result fade-out byte +0xC8B and clears Result +0xC74. Game::updateResult continues calling Result::update and waits for Game byte +0x3165 before disposing the Result display and choosing the next Game flow.
