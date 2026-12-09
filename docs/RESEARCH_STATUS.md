@@ -36,7 +36,9 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 - Animation/Texture draw do not set GL_BLEND or glBlendFunc; they inherit caller state. Manager's constructor establishes glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA) and enables texture/blend/client arrays. Do not assume those states remain enabled across every scene draw path.
 - Exact paired addresses, setter locations, constructor defaults and negative results are in `docs/YAS_FORMAT_NOTES.md`.
 
-**Next:** trace the real producers/callers and all writers/readers for Animation +0xA0, +0xA8, +0xAC, +0xB8, and Texture +0x3C. Determine whether the range predicate is installed by supplied stage YAS load, and whether scalar/vector position branches are ever used by each Game Animation object. In parallel, whole-binary scan consumers of YAS record +8/+10/+24/+26 outside Animation::draw and identify how byte +31 color interacts with the caller's fixed-function state. Keep player-facing semantics and coordinate-origin naming Open until the writer/caller establishes them.
+**New Confirmed producer:** ItemEffect::setShieldPositions (ARMv7 0x9AE24 / ARMv6 0x9C850) copies ItemEffect +0x60 and calls Animation::setPositions on animation-map key 11; setHoldPositions (ARMv7 0x9AEE8 / ARMv6 0x9C918) copies ItemEffect +0x54 and calls setPositions on key 10. Their updateShield/updateHold consumers are 0x9AE68/0x9AF2C and 0x9C894/0x9C984 respectively. Thus Animation +0xA8's nonempty Vector2 branch is used by real Shield/Hold effect paths.
+
+**Next:** trace the actual producers of those two vectors and all other setPositions callsites; then trace callback target objects/rectangle predicates installed by AttackAnimation, CannonAnimation and BombAnimation into Animation +0xB8. Continue auditing Animation +0xA0/+0xAC and Texture +0x3C writers, record +8/+10/+24/+26 external consumers and GL colour/blend state. Keep Vector2 coordinate-space names and UI semantics Open until producer data proves them.
 
 ## Open / not yet proven
 
