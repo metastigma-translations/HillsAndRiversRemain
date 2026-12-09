@@ -301,7 +301,7 @@ Each event record is therefore 30 fixed bytes + 2 bytes for its nested count + t
 
 ### Read-only parser
 
-`tools/inspect_map_events.py` combines the mode-aware prefix/cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the six valid real sections above, it correctly returns an empty event list and preserves the remaining section bytes verbatim in trailing_data_hex. Its JSON metadata includes the raw mode byte, selector, prefix-entry count/grouping, and table start.
+`tools/inspect_map_events.py` combines the mode-0 prefix/cursor tracer with a bounds-checked parser for the event count, 30-byte descriptors, signed BE16 nested counts, and marker/length/payload subrecords. For the 44 verified mode-0 sections, it parses 372 event descriptors and 8,753 nested strings and consumes every section exactly. Its JSON metadata reports the signed control byte, selector, prefix-byte count/grouping, table start, and event offset.
 
 Run:
 
@@ -1446,8 +1446,8 @@ The data movement and called methods above are confirmed by the ARMv7 instructio
 
 ## Read-only tracer
 
-`tools/inspect_map_event_directory.py` parses raw mode-byte length-prefixed entries, groups them according to the low-two-bit selector, and then traces the common signed-BE16 cursor table. It reports:
-- raw mode byte, selector, and prefix-entry count;
+`tools/inspect_map_event_directory.py` currently parses mode 0 only: it reads the signed control byte at dataEnd, consumes the unsigned prefix count in groups of four, and traces the common 256 signed-BE16 cursor reads. Modes 1–3 are rejected explicitly until their branches are decoded. It reports:
+- signed/unsigned control byte, low-two-bit mode selector, and mode-0 prefix-byte count;
 - each prefix entry's offset, payload length, and next offset;
 - start of the BE16 table and signed control word;
 - all 256 BE16 read positions and signed deltas in JSON mode;
@@ -1460,7 +1460,7 @@ Run:
     python tools/inspect_map_event_directory.py freemap.dat --section 12 --json
     python -m unittest discover -s tests -v
 
-The tests use synthetic sections to verify raw mode-byte prefixes for selectors 0–3, grouping (initial 0–3 entries followed by groups of four), prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow runs `python -m unittest discover -s tests -v`; the suite currently contains 50 tests, including the four stage.dat parser tests.
+The tests use synthetic sections to verify the corrected control-byte offset, mode-0 prefix groups of four, prefix bounds, a valid 256-read path, signed relative movement, final event offset, nested-parser metadata, opaque tail preservation, and cursor bounds. The full GitHub Actions validation workflow runs `python -m unittest discover -s tests -v`.
 
 ## ARMv7 call-site audit — DAT readers and opaque tails
 
@@ -1498,13 +1498,13 @@ The same cursor implementation was independently checked in the ARMv6 and ARMv7 
 - start the two-pass skip loop at 0x59B;
 - advance by two bytes for each of two width×height passes;
 - add one byte and arrive at mode offset 0x920;
-- use the low two bits of the mode byte as the grouping selector and its unsigned byte value as the prefix-entry count;
+- read the signed control byte at dataEnd, use its low two bits as the parser selector, and in mode 0 use its unsigned value as the four-entry prefix bound;
 - call the same signed-BE16 reader implementation within their respective slices;
 - read eight signed BE16 values per group, update the cursor by `value + 2`, and repeat until the group counter reaches 256.
 
 The relevant entry points are ARMv7 `MapData::LoadMapData` 0x6C1E4 / first table read 0x6D0D4 / group loop 0x6D1C0–0x6D2DC, and ARMv6 `MapData::LoadMapData` 0x6D9B0 / first table read 0x6E898 / group loop 0x6E9A4–0x6EAC4. `GetBuffTo2Byte` is ARMv7 0x77CC8 and ARMv6 0x79524; both sign-extend the first byte and combine it with the following low byte.
 
-The first sections of `map.dat`, `trial_map.dat`, and `tgs2009_map.dat` share the same 15×15 extents and zero mode byte. More strongly, the entire section-relative slice `[0x59B, 0xFB5)` is byte-identical across all three: 2,586 bytes, SHA-256 `23da5414b6a19b897a6573ea5c8652f98eecfa3288fb42b8262b761af3ac1108`. This includes the skipped spans, mode byte, and the first three cursor records. Thus this is not an ARMv6/ARMv7 divergence or a map-variant-specific corruption. The fourth cursor position falls outside the section under the traced recurrence in all three.
+The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same 15×15 extents and the same control byte 0x05 at 0x91F (mode 1); the first BE16 payload word at 0x920 is 0x000C. The former analysis that treated 0x920 as a zero mode byte and found a negative fourth cursor is withdrawn. The three sections do share the same byte-identical slice `[0x59B, 0xFB5)` (2,586 bytes; SHA-256 `23da5414b6a19b897a6573ea5c8652f98eecfa3288fb42b8262b761af3ac1108`), but mode-1 traversal must be decoded before drawing any cursor or event conclusions.
 
 This remains an address/data discrepancy, not proof of an original-game crash. The native `std::string` indexing path is not bounded like the Python inspector. Preserve the bounds-checked rejection and do not infer missing semantics from the negative next cursor.
 
