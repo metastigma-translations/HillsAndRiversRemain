@@ -45,21 +45,23 @@ class InspectMapEventsTests(unittest.TestCase):
         self.assertEqual(parsed.trailing_data_hex, bytes(10).hex())
 
 
-    def test_inspection_exposes_raw_mode_prefix_metadata_and_tail(self):
-        table_start = 0x920
-        event_offset = 0x92E + 255 * 2
+    def test_inspection_exposes_control_prefix_metadata_and_tail(self):
+        data_end = 0x59B + 4
+        table_start = data_end + 1
+        event_offset = table_start + 512
         section = bytearray(event_offset + 1 + 4)
-        section[table_start:table_start + 2] = struct.pack(">h", 12)
+        section[0x597:0x59B] = bytes([1, 1, 0, 0])
+        section[data_end] = 0
         section[event_offset] = 0
         section[event_offset + 1:] = bytes.fromhex("aabbccdd")
         pack = struct.pack(">HHII", 1, 1, 12, 12 + len(section)) + section
 
         meta, payload = inspect_map_events(pack, 1)
-        self.assertEqual(meta["mode_byte_unsigned"], 0)
+        self.assertEqual(meta["control_byte_unsigned"], 0)
         self.assertEqual(meta["mode_selector"], 0)
-        self.assertEqual(meta["prefix_entry_count"], 0)
+        self.assertEqual(meta["prefix_byte_count"], 0)
         self.assertEqual(meta["prefix_group_sizes"], [])
-        self.assertEqual(meta["table_start_offset"], 0x920)
+        self.assertEqual(meta["table_start_offset"], table_start)
         self.assertEqual(meta["event_count_offset"], event_offset)
         self.assertEqual(payload.event_count, 0)
         self.assertEqual(payload.trailing_data_hex, "aabbccdd")
