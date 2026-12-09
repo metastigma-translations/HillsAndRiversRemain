@@ -588,3 +588,28 @@ Name slot0 is empty; slot1 is `stage07_01.png`; all 925 texture records referenc
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 39]` (45 references).
 
 **Runtime distinction:** the table maps Story stage index6 to this YAS and map.dat section7. Section7 is within the native mode3/control7-or11 non-advancing loader span, so this is static file metadata only. If process3 were reached, immediate play(1) update would consume frame0 before draw; first draw would use frame1 and at most118 frames would be visible.
+
+
+### Eighth clip checkpoint — map.dat section 8 / Story stage index 7 / stage08.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage08.yas`; source archive ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 44,892 bytes (`0xAF5C`) |
+| File SHA-256 | `e475609cd0ac1f0a1bd9349308626ed172220df1feb2f23270d692950f5f0e4d` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 25,280 bytes / 790 records |
+| Frame data | 19,516 bytes |
+| Fully parsed end | `0xAF5C`, exactly file end |
+
+Name slot0 is empty; slot1 is `stage08_01.png`; all 790 texture records reference slot1. Each of the 119 frames has duration1 and exactly39 texture references (4,641 total). The union is exactly texture indices0..789; every record is referenced.
+
+- frame0: `[0, 1 × 38]` (39 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 33]` (39 references).
+
+**Runtime distinction:** the table maps Story stage index7 to this YAS and map.dat section8, but section8 is in the native mode3/control7-or11 non-advancing sequential prefix loop. This is static resource metadata only. If process3 were reached, immediate play(1) update would consume frame0 before draw; first draw would use frame1 and at most118 frames would be visible.
