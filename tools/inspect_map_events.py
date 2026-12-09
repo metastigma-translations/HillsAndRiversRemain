@@ -215,14 +215,14 @@ def inspect_map_events(data: bytes, section_number: int) -> tuple[dict[str, Any]
         "section_start": section_info.start,
         "section_end": section_info.end,
         "section_size": section_info.size,
-        "mode_byte_signed": cursor_report.mode_byte_signed,
-        "mode_byte_unsigned": cursor_report.mode_byte_unsigned,
+        "control_byte_signed": cursor_report.control_byte_signed,
+        "control_byte_unsigned": cursor_report.control_byte_unsigned,
         "mode_selector": cursor_report.mode_selector,
-        "prefix_entry_count": cursor_report.prefix_entry_count,
+        "prefix_byte_count": cursor_report.prefix_byte_count,
         "prefix_group_sizes": list(cursor_report.prefix_group_sizes),
         "prefix_entries": [asdict(item) for item in cursor_report.prefix_entries],
         "table_start_offset": cursor_report.table_start_offset,
-        "control_word_signed": cursor_report.control_word_signed,
+        "first_table_value_signed": cursor_report.first_table_value_signed,
         "initial_cursor": cursor_report.initial_cursor,
         "event_count_offset": cursor_report.event_offset,
     }
@@ -250,11 +250,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"File: {args.file}")
         print(f"Section: {meta['section_number']} ({meta['section_size']} bytes)")
         print(
-            f"Raw mode byte: {meta['mode_byte_unsigned']} "
-            f"(selector {meta['mode_selector']}, prefix entries {meta['prefix_entry_count']})"
+            f"Control byte: {meta['control_byte_unsigned']} "
+            f"(mode {meta['mode_selector']}, prefix bytes {meta['prefix_byte_count']})"
         )
         print(f"Prefix groups: {meta['prefix_group_sizes']}")
-        print(f"BE16 table start / control: 0x{meta['table_start_offset']:x} / {meta['control_word_signed']}")
+        print(f"BE16 table start / first value: 0x{meta['table_start_offset']:x} / {meta['first_table_value_signed']}")
         print(f"Event-count offset: 0x{payload.event_count_offset:x}")
         print(f"Event count: {payload.event_count}")
         print(f"Fixed event descriptors: {EVENT_FIXED_SIZE} bytes each")
