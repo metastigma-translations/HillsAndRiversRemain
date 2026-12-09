@@ -893,3 +893,40 @@ The method sequence in createTextTexture therefore remains: systemFontOfSize: �
 **Confirmed negative result:** the retained game executable delegates actual font glyph ascent/descent/baseline and its placement relative to the passed CGPoint to UIKit/CoreText. Do not invent a numeric baseline or substitute an assumed UIFont metric in the port. The game-level origin and line cursor remain exactly as described in the rasterizer sections.
 
 **Open:** UIKit's internal metric values and glyph rasterization are not present in the game Mach-O and were not captured from an executing UIKit runtime. Absence of the selector strings in these two slices does not reveal UIKit's internal implementation.
+
+### Introduction.strings source structure — CRLF, empty paragraphs, and whitespace-only fragments
+
+The actual bundled `English.lproj/Introduction.strings` binary plist was read from the supplied archive/materialized audit copy. Its SHA-256 is `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`; size 5,915 bytes; it contains the same 17 numeric keys previously recorded (0–9, 29–34, 36).
+
+Every value uses CRLF (`0D 0A`) line separators: no bare LF was found. Across the 17 values there are 169 CRLF separators and therefore 186 CRLF-delimited fragments. Of these fragments, 22 are empty strings and 11 contain exactly two spaces. These are stored source-string properties, not invented visual blank-line labels.
+
+| Key | UTF-16/string chars | CRLF separators | CRLF fragments | Empty fragments | Two-space fragments |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 303 | 10 | 11 | 2 | 0 |
+| 1 | 458 | 13 | 14 | 3 | 0 |
+| 2 | 522 | 14 | 15 | 2 | 0 |
+| 3 | 341 | 9 | 10 | 1 | 0 |
+| 4 | 482 | 15 | 16 | 2 | 1 |
+| 5 | 361 | 10 | 11 | 2 | 0 |
+| 6 | 231 | 8 | 9 | 2 | 0 |
+| 7 | 283 | 7 | 8 | 1 | 0 |
+| 8 | 524 | 18 | 19 | 4 | 0 |
+| 9 | 367 | 14 | 15 | 3 | 2 |
+| 29 | 382 | 9 | 10 | 0 | 0 |
+| 30 | 311 | 8 | 9 | 0 | 2 |
+| 31 | 229 | 10 | 11 | 0 | 3 |
+| 32 | 215 | 7 | 8 | 0 | 1 |
+| 33 | 262 | 7 | 8 | 0 | 0 |
+| 34 | 256 | 6 | 7 | 0 | 1 |
+| 36 | 136 | 4 | 5 | 0 | 1 |
+| **Total** | **5,681** | **169** | **186** | **22** | **11** |
+
+Some strings also preserve single/trailing ASCII spaces on otherwise nonempty fragments; the source data was not trimmed before analysis. Keys 4, 9, 30, 31, 32, 34 and 36 have trailing/two-space fragments in the exact positions represented in the plist. Do not normalize these spaces or remove empty fragments in a compatibility parser unless native Foundation behavior is reproduced.
+
+### How this interacts with the native line splitter
+
+`loadText` passes the localized NSString to `createTextPtr` once per NSRange returned by `lineRangeForRange:` and extracts each substring with `substringWithRange:`. `createTextTexture` then has its own two passes over the line NSString. For an empty substring, the rasterizer's native control flow still starts lineCount at one, attempts the first line extraction/measurement, and routes the resulting integer dimensions through the ordinary minimum 32×32 backing bucket; it has no zero-width/zero-height early return. The actual `sizeWithFont:` CGSize for an empty substring remains a Foundation/UIKit runtime value and was not measured here.
+
+**Confirmed:** exact source encoding, CRLF count, per-key fragment counts, empty fragments and whitespace-only fragments from the plist bytes.
+**Inferred:** a native `lineRangeForRange:` traversal should preserve these CRLF-delimited paragraph fragments, including empty lines; exact NSRange results are still Foundation-defined and should not be equated to a Python split without a Foundation runtime comparison.
+**Open:** exact empty/whitespace CGSize and texture pixels in the original UIKit runtime, and whether a given device/font build renders two-space fragments as an entirely transparent texture after UIKit rasterization.
