@@ -114,7 +114,7 @@ The remaining 15 direct call sites have now been mapped at the branch/argument l
 
 | Caller / ARMv7 call VA | ARMv6 call VA | Bound passed as n | Native path condition / repeat behavior |
 |---|---:|---|---|
-| `SetFreeItem(int)` / 0x12924 | 0x13364 | Remaining sum of the 30-entry local weight array | After clearing the five item slots to -1, the function checks the supplied state's entered bit in Game +0xA7EC. A clear bit returns without reaching the draw. When entered, it builds the 30 weights and loops up to the value read from Game +0xA82C. Each pass draws from the remaining total weight, stores the selected item, zeroes that item's weight, and subtracts it from the residual total. The field's fresh-game initialization/source remains unresolved; its suspend-save and suspend-load persistence is confirmed below. The Random wrapper consumes no MT output if a residual total is <=0. |
+| `SetFreeItem(int)` / 0x12924 | 0x13364 | Remaining sum of the 30-entry local weight array | After clearing the five item slots to -1, the function checks the supplied state's entered bit in Game +0xA7EC. A clear bit returns without reaching the draw. When entered, it builds the 30 weights and loops up to Game +0xA82C. For a new Free Map start this limit is copied from StageConfig::initItemCount through TeamConfig/FreeModeData +0x08; map IDs 11/18/31 can conditionally override it to 0/4/5, fallback is 2. See `docs/GAME_A82C_INITIALIZATION_NOTES.md`. Each pass draws from the remaining total weight, stores the selected item, zeroes that item's weight, and subtracts it from the residual total. Suspend save/load persists the field as vector entry 29. The Random wrapper consumes no MT output if a residual total is <=0. |
 | `ComputerUseItem()` / 0x1A064 | 0x1ACA8 | Number of gathered candidate states | Builds a local candidate list from the four state slots using the native item-usability checks. The code tests the final count and returns without a draw when it is <=0; otherwise it draws one candidate index. `updateComputer()` calls this overload when Game +0xA850 equals -1, before the per-state ComputerFunc pass. |
 | `ComputerUseItem(int,int)` / 0x1A5FC | 0x1B24C | Game +0xA7F0 | One draw when this site is reached; if the field is <=0, the Random wrapper returns 0 without advancing MT. This site follows the accumulated army-strength calculation. |
 | same / 0x1A7E4 | 0x1B434 | 100 | Reached on the relevant item-use branch. It can be reached as the enclosing state/item logic iterates; it is not a guaranteed once-per-invocation draw. |
@@ -180,9 +180,29 @@ The AI function order within one reached `ComputerFunc(state)` remains: optional
 
 The Game-local RNG object ownership, all 20 direct call-site bounds/gates, GameStart/retry/resume behavior, and the internal `updateGamePlay()` order are documented above. The AI routines now covered by native reference notes are ComputerInroad/ComputerRetreat (`COMPUTER_AI_NOTES.md`), ComputerSendArmy (`COMPUTER_SEND_ARMY_NOTES.md`), GetImportantBase (`GET_IMPORTANT_BASE_NOTES.md`) and ComputerAvoidBomb (`COMPUTER_AVOID_BOMB_NOTES.md`). ComputerInroad and ComputerAvoidBomb both have a confirmed pre-debit plus SetArmyMove dispatch-pool debit; ComputerSendArmy and ComputerRetreat rely on the one debit inside SetArmyMove. This does **not** make exact battle replay available.
 
-### Game +0xA82C: reader, suspend serialization, and restoration
+### Game +0xA82C: Free Map source, suspend persistence, and resume ordering
 
 `SetFreeItem(int)` (ARMv7 entry VA `0x127B8`) reads Game +0xA82C at `0x128F8–0x12900` and uses it as the maximum number of residual-weight item-selection passes. ARMv6 reads the same object word through a literal-pool load: the literal at `0x13668` is `0x0000A82C`, loaded at `0x13334`. The two executable slices agree on the field offset and use.
+
+#### Fresh Free Map initialization
+
+The initial value for a **new Free Map session** is now traced end-to-end in [GAME_A82C_INITIALIZATION_NOTES.md](GAME_A82C_INITIALIZATION_NOTES.md):
+
+1. `StageConfig::show(mapID)` calls `StageConfig::initItemCount(mapID)`.
+2. `initItemCount` asks `FixCondition::getDispInitItem(mapID)`. The helper returns optional overrides for map ID 11 → 0, 18 → 4, and 31 → 5. The override is applied only when the optional is engaged and an additional global-pointer guard is non-null; otherwise StageConfig +0xB00 is set to 2.
+3. `StageConfig::updateCharacterSelect()` passes +0xB00 to `TeamConfig::setStageConfig`, which stores it at `TeamConfig +0x1DC`, i.e. embedded `FreeModeData +0x08`.
+4. `Scene::Game::startFreeGame(FreeModeData const&)` copies FreeModeData +0x08 to Game +0xA82C, checks the value is <=5, then calls `GameStart(false)`.
+5. Only after that copy does selector-1 `initState(int)` reach `SetFreeItem(state)`.
+
+Thus the ordinary new Free Map path initializes the SetFreeItem loop limit before its first read. Keep the optional/global-pointer gate; do not state that map IDs 11/18/31 always use their override regardless of the guard.
+
+Other top-level selectors examined:
+- selector 0 Story uses StoryStageData in `initState(int)` and does not call SetFreeItem there;
+- selector 2 Tutorial and selector 5 Network do not take the SetFreeItem branch;
+- selector 1 Free Map copies FreeModeData +0x08 as described;
+- selector 4 also reaches SetFreeItem inside `initState(int)`, but no distinct top-level entry that freshly establishes selector 4 was identified. Its route remains open.
+
+#### Suspend vector serialization and restore
 
 The field is explicitly added to the integer vector assembled by `Scene::Game::suspendSave(bool)`:
 
@@ -195,36 +215,24 @@ Counting the vector entries from its beginning, including the two leading metada
 - entry 30: the byte at `Game +0xA828`, widened to an integer;
 - entry 31: `Game +0xA84C`.
 
-The load path **does restore +0xA82C**. It is not written using a literal `str [Game,#0xA82C]`; the destination address is calculated from the neighboring field:
+The load path restores +0xA82C through a computed destination:
+- ARMv7 `suspendLoad` entry `0x389E8`: `0x38C78` loads base offset `0xA744`; `0x38C7C` adds 232 (`0xE8`) to form `0xA82C`; `0x38C94` loads the saved integer and `0x38C9C` stores it through the computed address.
+- ARMv6 `suspendLoad` entry `0x39BB8`: equivalent calculation at `0x39E48–0x39E4C`, load at `0x39E64`, store at `0x39E6C`.
 
-- ARMv7 `suspendLoad` entry `0x389E8`: `0x38C78` loads the base offset `0xA744`; `0x38C7C` adds `232` (`0xE8`) to form `0xA82C`; `0x38C94` loads the saved integer following the `Game +0xA744` vector entry; `0x38C9C` stores it through the computed `Game +0xA82C` address.
-- ARMv6 `suspendLoad` entry `0x39BB8`: the matching calculation is at `0x39E48–0x39E4C`; the saved next integer is loaded at `0x39E64` and stored through the computed destination at `0x39E6C`.
+#### Resume order: GameStart happens before restoring vector entry 29
 
-The next saved entry is then normalized to a byte at `Game +0xA828`, and the following value is restored at `Game +0xA84C`. This confirms that the value is restored in sequence between the +0xA744 and +0xA828-related fields. ARMv6 and ARMv7 use the same ordering and destination arithmetic.
+`startResumeGame(int)` operates on the existing Game scene object, sets `Game +0xA7E4` from its argument (asserted 0 or 1), then calls `suspendLoad()`. Inside `suspendLoad`, the code calls `GameStart(true)` before restoring the saved scalar fields:
 
-Therefore the earlier apparent save/load asymmetry was an error caused by overlooking the computed destination address. The proven behavior is: +0xA82C is read by SetFreeItem, serialized as integer vector entry 29, and restored by suspendLoad through `Game + (0xA744 + 0xE8)`.
+- ARMv7 GameStart call at `0x38AE0`;
+- ARMv6 GameStart call at `0x39CB0`.
 
-The fresh-game initial value remains unresolved, but the first-read path is now narrowed to specific numeric modes. `GameStart(bool)` calls `initState()` and then `LoadMapData(true)` in both slices. `initState()` calls `initState(int)` for state indices 0, 1, 2 and 3. That helper switches on `Game +0xA7E4`:
+The later vector entry-29 restore then writes the saved integer to Game +0xA82C through the computed destination above. Under selector 1, the pre-restore `GameStart(true)` pass can reach `SetFreeItem`; it therefore reads the current in-memory Game +0xA82C before the saved value is copied back. This is the native instruction order. It does not by itself prove a defect: the call uses the existing Game object, and the prior in-memory value may still be the same active session's value. Do not model this as “restore before GameStart” or claim the saved value is already loaded for that pre-restore SetFreeItem pass.
 
-- Selector 0 takes the StoryStageData path and copies staged inventory/general values into STATE_DATA; it does not call SetFreeItem from this initialization switch.
-- Selectors 1 and 4 branch to `SetFreeItem(stateIndex)` for each initialized state (ARMv7 call at `0x1B870`; ARMv6 call at `0x1C4D0`). This is the earliest proven read path for +0xA82C in those modes: SetFreeItem reads the field as its loop limit at entry, and the audited caller does not write it first.
-- Selectors 2 and 3 use their other explicit initialization branches and do not call SetFreeItem from this switch.
-
-This means the unresolved word is not necessarily read at the beginning of every new game: the fresh Story selector-0 initialization path does not reach SetFreeItem through `initState(int)`, while selector 1/4 initialization does. Do not assign player-facing names to numeric selectors 1 or 4 without separate evidence.
-
-The audited initialization paths still contain no proven write to +0xA82C:
-
-- ARMv7 Game constructor entry `0x32400` with delegating constructor `0x33BC4`; ARMv6 counterparts `0x334D0` and `0x34CB0`. The object is allocated by `operator new(0xAC44)` and passed to the constructor; the callsite contains no explicit zero-fill of the allocation. The constructor's known nearby initializations include `Game +0xA830..+0xA843` and `+0xA854..+0xA87B`, but neither range includes +0xA82C.
-- `initState()` clears byte +0xA828 in its mode-dependent branch, then invokes the per-state helper; no +0xA82C store is present.
-- `Game::GameSceneInit()` calls `initBase()` and initializes neighboring scene fields; no +0xA82C store is present in those routines.
-- `LoadMapData()` copies map/state data and the byte at +0xA828, but no +0xA82C destination is present.
-- `retryGameStart()` calls GameStart and GameSceneInit; it adds no observed +0xA82C initialization. Resume is different because suspendLoad explicitly restores the saved value before GameStart.
-
-The binary evidence therefore proves a missing **explicit initializer in the examined fresh-start path**, not the concrete runtime integer returned by the allocator. Do not call it zero, a constant, or allocator garbage without a runtime fixture. The remaining task is a full census of indirect/bulk writes and the actual fresh allocation contents before treating it as a native bug.
+The complete Free Map start source, other selector paths and resume ordering are recorded in [GAME_A82C_INITIALIZATION_NOTES.md](GAME_A82C_INITIALIZATION_NOTES.md).
 
 ### Remaining bounded analysis
 
-1. Finish the Game +0xA82C census of possible indirect/bulk writes and establish its fresh allocation contents. The save/load path is proven; selectors 1/4 call SetFreeItem during `initState(int)` and reach the read without a preceding write in that path, while the fresh Story selector-0 path does not call SetFreeItem there. The constructor/operator-new, initState, GameSceneInit/initBase, LoadMapData and retry paths examined show no explicit initializer.
+1. Finish the remaining Game +0xA82C edge audit: determine the separate numeric selector-4 entry route, the global-pointer guard used by `FixCondition::getDispInitItem`, and whether the pre-restore SetFreeItem call during suspend resume can consume an in-memory stale/previous-session value in a real object lifecycle. The new selector-1 Free Map path is initialized through StageConfig → TeamConfig → FreeModeData +0x08 → startFreeGame copy before GameStart. Preserve the observed suspendLoad ordering (GameStart before entry-29 restore).
 2. Trace UIKit touch/action dispatch into the Manager/current Scene and Game handlers. The render→Manager→GameScene process chain and process table are now documented in `docs/GAME_UPDATE_DISPATCH_NOTES.md`; callback frequency is still unknown.
 3. Trace the accumulated integer passed from ComputerInroad into ComputerUseItem(state,int), and determine the remaining raw-field labels/design intent: general-data +0x0C (used by ComputerInroad/GetImportantBase), general-data +0x10 (used by ComputerRetreat/ComputerAvoidBomb), Game +0xA7F0 and Game +0xA890. The full ComputerSendArmy, GetImportantBase, ComputerRetreat and ComputerAvoidBomb algorithms are now documented in their respective notes. Exact runtime RNG replay, turn-state reconstruction, Sally invalidation and captured battle fixtures remain open.
 4. Establish a native-observed RNG state/output fixture. Seed 5489 remains a reproducible unit-test seed, not the original runtime `time(0)` seed.
