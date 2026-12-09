@@ -157,4 +157,8 @@ ScriptFunc (ARMv7 0x73840, ARMv6 0x75088) dispatches the current command for the
 
 ## Latest verified gameplay finding — Hold items
 
-Read `docs/GAME_HOLD_ARMY_MOVEMENT_NOTES.md`. In both ARMv6 and ARMv7, `Scene::Game::BattleFunc()` checks the faction Hold counter `STATE_DATA +0x3C[4]`; when positive, it branches around the increment of `ARMY_DATA +0x1C`, the army's route-progress counter. Walking animation continues independently. Do not describe Hold as freezing animation. Exact loop-to-faction index mapping remains a follow-up verification item.
+Read `docs/GAME_HOLD_ARMY_MOVEMENT_NOTES.md`. In both ARMv6 and ARMv7, `Scene::Game::BattleFunc()` checks the faction Hold counter `STATE_DATA +0x3C[4]`; when positive, it branches around the increment of `ARMY_DATA +0x1C`, the army's route-progress counter. Walking animation continues independently. Do not describe Hold as freezing animation. The `STATE_DATA` lookup index is the current army record's faction/owner field (`ARMY_DATA +0x00`); the owner-index mapping is verified.
+
+## Hold item application and duration — 2026-12-09
+
+Read `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`. `UseItem(itemId,targetFaction)` routes item IDs 4/14/24 through the remainder-4 Hold branch. It applies to each of the four factions except the selected faction and its union allies. The timer addition is `450 + 150 * floor(itemId/10)` (450/600/750), added to the existing `STATE_DATA +0x3C[4]` counter with a cap of 900. `TurnEndFunc()` decrements positive counters once per normal eligible process-9 update pass; it is not one decrement per logical turn and cannot be converted to seconds without runtime frame/pause data. Because battle progress runs earlier in the pass, a timer value of 1 blocks that pass and is decremented to zero later; movement resumes on the next eligible pass.
