@@ -214,7 +214,44 @@ There is one ordering detail important for replay:
 3. That GameStart/initState pass therefore happens before the saved +0xA82C vector entry 29 is written back. Under selector 1, initState(int) reaches SetFreeItem during this earlier GameStart.
 4. The later suspendLoad restoration writes the saved +0xA82C value to the Game object.
 
-The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv6 at `0x39CB0`; the computed +0xA82C restore is later in each function). The Game object is the receiver of `startResumeGame`; the code path does not construct a new Game object at this point. The observed sequence consequently uses the current in-memory +0xA82C during the pre-restore GameStart, then reinstates the saved value. This note records the instruction order only; do not assume a cold-start allocator value is somehow recovered by suspendLoad before that first read.
+The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv6 at `0x39CB0`; the computed +0xA82C restore is later in each function). The Game object is **newly created by the scene manager before `startResumeGame` is called**; this is not a call into an already-live Game instance. The manager path and constructor evidence are detailed in section 6.1 below. Therefore the pre-restore `SetFreeItem` reads +0xA82C from the newly allocated object's storage before suspendLoad restores vector entry 29. The saved value is reinstated later; it is not the source of the earlier read.
+
+### 6.1. The resume route allocates a new Game object before loading the snapshot
+
+The object-lifetime path is explicit in the Manager and scene-factory code in both executable slices:
+
+| Step | Native method / instruction | ARMv7 | ARMv6 |
+|---|---|---:|---:|
+| Request resume | `Manager::startResumeGame(int)`; stores requested selector at Manager +0x44, sets resume flag +0x41, and queues scene ID 4 | `0xE000C–0xE001C` | `0xE1E0C–0xE1E1C` |
+| Apply queued scene change | `Manager::update()` calls `startChangeScene` when pending scene ID +0x11C is not -1 | `0xE03A8`, call `0xE03CC` | `0xE21A8`, call `0xE21CC` |
+| Drop current scene entry | `Manager::startChangeScene(int)` resets the currently mapped scene's shared_ptr and erases its map entry before adding the requested scene | `0xE0218`; reset/erase `0xE02D0–0xE02DC` | `0xE2018`; reset/erase `0xE20D0–0xE20DC` |
+| Create scene ID 4 | `Manager::sceneFactory(int) const` switch dispatches case 4 | `0xDF1A8`; case target `0xDF2EC` | `0xE0F74`; case target `0xE10B8` |
+| Allocate Game storage | `operator new(0xAC44)` | size immediate at `0xDF2EC`; call `0xDF2F8` | size literal at `0xE118C` (`0x0000AC44)); load at `0xE10BC`, call `0xE10C4` |
+| Construct Game | `Scene::Game::Game()` C1 entry, which branches to C2 | call `0xDF308`; C1 `0x33BC4` → C2 `0x32400` | call `0xE10D4`; C1 `0x34CB0` → C2 `0x334D0` |
+| Invoke resume on the new scene | `Manager::startGame(Scene::Base*) const` sees Manager +0x41 and calls `Game::startResumeGame(Manager +0x44)` | `0xDF040`, call `0xDF060` | `0xE0E0C`, call `0xE0E2C` |
+| Enter Game resume body | `Scene::Game::startResumeGame(int)` then calls `GameSceneInit`, `createTexture`, and `suspendLoad` | `0x3A674` | `0x3B8CC` |
+
+This establishes allocation of a new `Scene::Game` object for the resume scene. The manager does not simply invoke `startResumeGame` on the prior scene object.
+
+The Game constructors also do not initialize +0xA82C in their explicit bulk fills:
+
+| Constructor operation | ARMv7 | ARMv6 | Exact Game-relative range |
+|---|---:|---:|---|
+| Fill with 0 | call `0x3393C` | call `0x34A28` | [`+0xA854`, `+0xA87C`) |
+| Fill with -1 | call `0x33960` | call `0x34A4C` | [`+0xA830`, `+0xA844`) |
+
+The first range is formed from Game +0xA800 plus 0x54 through 0x7C; the second from Game +0xA800 plus 0x30 through 0x44. **Neither includes Game +0xA82C.** The two slices agree on the ranges and fill values.
+
+Combining this with the suspendLoad ordering above gives the exact boundary:
+
+1. Scene ID 4 causes allocation of a fresh 0xAC44-byte Game object.
+2. Game's constructor performs the two fills shown above but leaves +0xA82C outside both ranges; no direct constructor write to +0xA82C has been found.
+3. Manager calls `startResumeGame(1)` for a Free Map resume; its body reaches `suspendLoad()`.
+4. `suspendLoad()` calls `GameStart(true)` before restoring integer vector entry 29.
+5. Under selector 1, that pre-restore GameStart reaches `SetFreeItem`, which reads the new Game object's current +0xA82C value.
+6. Only later does suspendLoad restore the saved +0xA82C from entry 29.
+
+**Interpretation:** on the native Free Map resume path, the first pre-restore SetFreeItem reads storage in the newly allocated Game object that the examined constructor paths do not initialize. Its actual integer value depends on the allocator/reused memory contents and cannot be recovered as a fixed constant from this static binary trace. Do not model it as zero, do not assume it equals the previous session's saved value, and do not claim a specific number of items are generated on that early pass. The saved value is restored afterward. This is a confirmed ordering/initialization gap in the executable path, not proof by itself of a visible gameplay failure or a source-level intent.
 
 ## 7. Exact conclusion and remaining boundary
 
@@ -226,7 +263,7 @@ Confirmed for a new Free Map session:
 
 Confirmed for suspend resume:
 - the saved field is restored symmetrically as vector entry 29;
-- GameStart occurs before that restoration and reaches SetFreeItem for selector 1, so it uses the Game object's current in-memory value on that pre-restore pass.
+- GameStart occurs before that restoration and reaches SetFreeItem for selector 1. Section 6.1 proves this is a newly allocated Game object whose constructor does not initialize +0xA82C in its inspected writes; the pre-restore read is therefore allocator-provided/unspecified, not the saved value.
 
 Still open:
 - any indirect/bulk writer that could set numeric selector 4 despite the absence of a direct A7E4 writer in either slice; the current named entry paths do not set it, and startResumeGame accepts only 0/1;
