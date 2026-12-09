@@ -294,3 +294,14 @@ A real nonzero event record matching the native turnEnd predicate is now documen
 The old handoff statement that no real nonzero event list was available is superseded. Do not confuse this fixed selector-2 example with the sequential Story mode-3 blocker at map.dat section indices 5–8 (one-based sections 6–9); that blocker remains unresolved. Do not silently alter the native parser.
 
 **Next bounded task:** audit native condition operand layouts and command patterns across the already-parsed nonzero event records, preserving numeric/opaque fields until their consumers establish semantics. Record the next verified result in the relevant note immediately. The exact live execution timing, user-visible choice labels, and runtime reachability of this fixed section remain unverified.
+
+
+## Latest checkpoint — 2026-12-09: native EventFlag kernel
+
+The event flag storage/operation path is now documented in `docs/MAP_EVENT_NOTES.md` and implemented as `core/events/native_event_flags.hpp`. Native ARMv7/ARMv6 entries: EventFlag 0x700C4 / 0x718FC; opcode-4 flagScript 0x701FC / 0x71A34. The groups are Script +0x14 (8 words/256 bits), +0x34 (1 word/32 bits), and +0x38 (16 words/512 bits). Operations 0/1/2/3 are clear/set/xor/check. ConditionCheck category 1 passes group from descriptor +10 low seven bits, bit index from signed BE16 +8..+9, and literal operation 3; that literal is not a group selector. Group 2 mutations (any operation other than check) copy its 16 words into SaveData::Skip +0x28 and call save(). Both slices agree.
+
+The 66 terminating sections contain 1,290 opcode-4 commands: group0 clear=552/set=641; group2 set=97; no direct group1 writes and no opcode-4 xor/check commands in this archive. There are 75 event conditional-appearance descriptors; all use condition category 1 and group0, 49 expecting set and 26 expecting clear. Do not assign story-facing names to flag IDs.
+
+C++ reference and five test groups: `core/events/native_event_flags.hpp`, `tests/cpp/test_native_event_flags.cpp`. Local compile/test passed with `g++ -std=c++17 -Wall -Wextra -Werror -pedantic`; the Validate workflow includes it and passed at run #48341913659 on the integration commit. The repository test set is now 71 groups (41 progression/resource + 19 battle + 6 MT19937 + 5 event flags).
+
+The prior bounded task of checking native condition category 1 / opcode 4 is complete. **Next bounded task:** analyze real command strings and ARM handlers for opcodes 1 (`generalMessageScript`) and 2 (`sentenceScript`), beginning with exact operand lengths, downstream text lookup paths and actual data frequencies. Do not infer the final dialog labels from numeric IDs. After checkpointing those, proceed to opcodes 5 and 6. Keep the Story mode-3 blocker separate; nothing here changes sequential Story sections 6–9.
