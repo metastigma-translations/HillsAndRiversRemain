@@ -1233,6 +1233,40 @@ Additional Mach-O metadata check on the extracted ARMv6 thin executable:
 
 This closes those specific loader-fixup hypotheses as negative results; it does not explain the contradictory constructor path. Keep the ARMv6 runtime callback target Open.
 
+
+## CannonAnimation vector producer — Game::turnEndBombard source/target pairs — 2026-12-10
+
+**Confirmed in ARMv7 and ARMv6:** the first Game-owned CannonAnimation instance receives both vectors from Scene::Game::turnEndBombard(). This is the first concrete producer for the constructor-initialized CannonAnimation vector members +0x25C and +0x268.
+
+Function entry:
+- ARMv7: Scene::Game::turnEndBombard() at 0x1D0A8.
+- ARMv6: Scene::Game::turnEndBombard() at 0x1DD3C.
+
+The routine walks the 100-entry BASE_DATA array beginning at Game +0x5700. For a record whose type word at BASE_DATA +0x00 equals 4, it increments that record's counter at +0x24. If the incremented value is positive, it resets +0x24 to zero, calls GetBombardTarget(baseIndex), and stores the returned target index in source BASE_DATA +0x28. A return value of -1 does not append coordinates. A valid target appends two Vector2 values in the same iteration and in the same list order:
+
+1. Source list (local std::vector<ipl::Vector2> at ARMv7 stack +132 / ARMv6 stack +132): the source bombard base's stored Vector2 at BASE_DATA +0x84. Push sites ARMv7 0x1D18C, 0x1D34C, 0x1D3EC, 0x1D48C; ARMv6 0x1DE20 and corresponding repeated loop sites.
+2. Target list (second local vector at stack +120): the selected target BASE_DATA record's Vector2 at BASE_DATA +0x84. Push sites ARMv7 0x1D1A8, 0x1D368, 0x1D408, 0x1D4A8; ARMv6 0x1DE3C and corresponding repeated loop sites.
+
+The loop starts at base index 0, advances one record at a time through the 100 BASE_DATA records, and exits after index 99. In the disassembly this is implemented as three compact scan paths: an initial index-0 path, paired index+1 / index+2 paths, and an index += 3 loop back to the first path. The pair is appended only when the type-4 counter passes its positive threshold and GetBombardTarget returns a valid index. No placeholder is appended for a missing target, so the two local vectors remain aligned by pair insertion.
+
+When the source list is nonempty, the routine copies the two local vectors into the CannonAnimation object at Game +0x48D4:
+- First vector → Game +0x4B30 = (Game +0x48D4) +0x25C. This is the source-bombard-base position list.
+- Second vector → Game +0x4B3C = (Game +0x48D4) +0x268. This is the selected-target position list.
+
+Exact vector assignment and play calls:
+- ARMv7: source-list assignment 0x1D23C; target-list assignment 0x1D250; CannonAnimation::play() at 0x1D258.
+- ARMv6: source-list assignment 0x1DED0; target-list assignment 0x1DEE4; CannonAnimation::play() at 0x1DEEC.
+
+The object-relative offset arithmetic therefore matches the child-animation consumers already documented:
+- CannonAnimation +0x25C is the ordered source position list consumed by playShotAnimation's middle child at +0xCC.
+- CannonAnimation +0x268 is the ordered target position list consumed by playTargetAnimation's first child at +0x04 and playHitAnimation's third child at +0x194.
+
+The producer also stores the local source-vector empty() result into CannonAnimation +0x278 (ARMv7 0x1D224; ARMv6 0x1DEB8). Since the copy/play block is only reached when the source vector is nonempty, the value written on that path is zero. It then calls CannonAnimation::play() and sets Game byte +0xA804 to one (ARMv7 store 0x1D268; ARMv6 0x1DEFC). The resource pointer at Game +0x5064 is lazily loaded through ipl::Texture::load() if null before the vectors are assigned. These state/texture operations are documented as machine-level effects; their higher-level names are not inferred here.
+
+**Architecture agreement:** both slices use BASE_DATA +0x84 as the Vector2 source, preserve source/target insertion order, assign to Game +0x48D4-relative offsets +0x25C/+0x268, call the same CannonAnimation::play() entry, and set Game +0xA804. Paired ARM addresses are above.
+
+**Open:** this proves one producer for the first Game-owned CannonAnimation object. It does not yet identify every writer to these vector members, prove which other CannonAnimation instances receive vectors, or establish the precise coordinate transform applied between BASE_DATA +0x84/+0x88 and screen space. Keep the two Vector2 arrays numerically represented and paired; do not collapse them into one list or sort either list independently.
+
 ## CannonAnimation target/hit Vector2 list checkpoint — 2026-12-10
 
 The CannonAnimation target path now has an exact owner-vector offset in both ARM slices. playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It checks CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), asserts if empty, installs owner callback +0x27C into the first embedded Animation at +0x04 (setRangeCheckFunction V7 0xD7850; V6 0xD959C), then calls setPositions from vector +0x268 (V7 0xD78DC; V6 0xD9628), setVisible(true), play(1).
