@@ -263,13 +263,19 @@ Technical note: docs/STORY_INTRO_EVENT_ORDER_NOTES.md.
 - A second Foundation pass over every extracted substring returns exactly one inner line range for all 186 fragments. Blank paragraphs are the nonempty substring CRLF, not empty NSStrings. Each target per-line Texture is therefore inferred to have lineCount 1 and Texture +0x34 = 1.0; exact CGSize/pixels for CRLF and whitespace-only inputs remain Open. Technical commit a3e98f8703b7c66a474e4363e5d29dd53b2b204b.
 - show(index) resets scroll offset +0x5C=320, step +0x60=1.0 and clears touch/latch/settle fields (V7 0x7D890–0x7D8B8; V6 0x7F11C–0x7F144). Natural completion tests strict offset < -21×(N+1), latches +0x79 on the crossing update, then sets +0x7A/saveSkipData on the next. Each key loads only its own N=5–19 textures; key8 (N=19) takes 741 movement updates plus one latch update. These are native method calls, not seconds. Full table: commit 8f3681095999c09db62d429526ad491700a35b51.
 
-## Next bounded task — native YAS stage-animation playback and end condition
+## Latest confirmed checkpoint — native YAS Animation playback semantics
 
-Trace the Animation API used by Game::updateMapView/updateStageAnimation, especially the stage-animation calls already identified in the Story transition note:
-- Determine what `Animation::open`, `play(1)`, `update`, `isPlayEnd`, `close`, and `dispose` do to the current frame index, per-frame duration, repeat/loop flags and terminal state in both ARM slices.
-- Connect those methods to the parsed YAS frame records: all supplied YAS frame duration bytes are 1, but do not assume one frame per rendered update until the update routine proves how duration ticks are consumed.
-- Confirm whether `play(1)` is a loop/repeat selector or a start-mode flag; preserve it as numeric until the callee demonstrates meaning.
-- Apply the result to the already documented process3 path: completion → close/dispose → process1 → RunStartScript; then confirm why process1/Script::isRun defers updatePreEvent while the newly released type-1 event runs.
-- Keep every count in Animation::update calls and GameScene process3 updates; do not convert to seconds or drawView frequency without runtime cadence evidence.
+Technical note: docs/YAS_FORMAT_NOTES.md, commit af4d14db7247d5d70369e5e2bba77248bea73567.
 
-Save the first independently confirmed Animation field/branch result in the YAS/Introduction technical note, update docs/RESEARCH_STATUS.md and this handoff, commit, verify main, and immediately continue.
+Confirmed in both ARM slices:
+- Animation::play(int) V7 0x78538 / V6 0x79D9C: if state +0x08 is nonzero, stores mode +0x10, sets playing +0x0C=1, resets frame +0x48/ticks +0x4C=0 and sets state +0x08=3. If state is zero, it returns without starting.
+- isPlayEnd V7 0x785B4 / V6 0x79E18 checks exactly state +0x08==5. stop() clears only playing +0x0C; it does not set terminal state5. toEndFrame() jumps to last frame and sets state5.
+- update() V7 0x786E8 / V6 0x79F4C requires playing +0x0C and visible +0x14, increments elapsed ticks once per call, compares with the current 12-byte descriptor duration and advances when elapsed reaches it.
+- At end of frame list: mode0 holds last frame and sets state5; mode1 hides (+0x14=0), resets frame index0 and sets state5; mode2 resets frame index0 but remains active and loops. Thus caller's play(1) is one-shot with hide-at-end, not a looping animation.
+- All 5,269 supplied frame records in the 87 YAS resources have duration1, so each reached Animation::update advances one frame in this corpus. This is a per-method-call unit, not seconds.
+
+## Next bounded task — prove process-3 first-frame draw order
+
+The Story process3 update path calls Animation::play(1) at ARMv7 0x17120 / ARMv6 0x17CC8 and unconditionally calls Animation::update at the common tail (V7 0x17180 / V6 0x17D28). That means the just-started animation is updated once during the same process3 call. The normal GameSceneDraw path is called after Game update; stage rendering calls drawStageAnimation (V7 0x3E0E8 / V6 0x3F3E8), which calls Animation::draw (V7 0x3E188 / V6 0x3F488).
+
+**Determine now:** whether Animation::draw selects the frame at current index +0x48, and whether the stage renderer has any separate pre-update frame-0 draw. For duration1 assets, this will establish whether frame0 is visible or is advanced past before the first normal draw. Use both slices and the Manager/EAGL update→draw order already recorded. Then trace the exact number of process3 updates from last frame to `isPlayEnd`, including the Game +0xA890 post-end delay before close/process1/RunStartScript. Continue after committing each confirmed result.
