@@ -134,3 +134,8 @@ See `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md` for the category 0–9 AR
 ## EAGLView update cadence
 
 `docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md` closes the native configured interval: `shogunAppDelegate::startGame()` passes the exact `double 1/30` to `EAGLView::setAnimationInterval()` then starts the repeating NSTimer. `updateView → drawView → Manager::update` runs once per delivered timer callback in both ARMv6 and ARMv7. This corroborates 30 process updates per displayed item second as the nominal scale. Runtime timer delays, main-run-loop stalls and process/script gates can still extend actual wall-clock duration; live callback delivery has not been captured.
+
+
+## Shield movement semantics
+
+`docs/GAME_SHIELD_ENTRY_BARRIER_NOTES.md` resolves the BattleFunc consumer of `BASE_DATA +0x30`. A positive counter caps a hostile non-union army's progress at `progressLimit - segmentSpan - 1`, stopping it before the target base's final entry segment. Same-owner/union armies pass; an army already at/beyond that boundary is not rewound. The selector-5 network client bypasses this test; the server path retains it. Shield does not change DamageCalculate or casualty values. ARMv6/ARMv7 agree.
