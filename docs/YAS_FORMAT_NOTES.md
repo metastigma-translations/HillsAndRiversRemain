@@ -1895,3 +1895,73 @@ Since the category-4 loop has already excluded owner == stateIndex and owner == 
 **Confirmed:** category1–3 lists are selected-state-owned occupied bases; category4 lists are non-neutral bases owned by another team. Both scan BASE_DATA in ascending index order and copy the raw +0x84/+0x88 coordinate pair, without deduplication or sorting. ARMv6 and ARMv7 agree on the filter, record stride, bounds and call order.
 
 **Not established by these list builders:** the visual/game-facing name of the selected Animation map key, any additional YAS-side spatial transformation after these raw positions are copied, or whether every valid category-specific temporary list is nonempty in actual gameplay.
+
+## Game::UseItem Shield (category 5) — two-stage Animation +0xA8 pipeline — 2026-12-10
+
+The Shield item does not use a single persistent animation. Its path populates a generic item Animation first, then replaces that with a dedicated shield-overlay Animation once the first item animation completes. The underlying per-base counter at BASE_DATA +0x30 is the source of the overlay's positions.
+
+### 1. Category-5 item use updates the selected base's Shield counter
+
+`Scene::Game::UseItem(int itemID,int stateIndex)` is ARMv7 0x21BBC / ARMv6 0x229B0. The item category is itemID modulo 10; category5 enters:
+- ARMv7 category5 branch: 0x2221C;
+- ARMv6 category5 branch: 0x23010.
+
+The target BASE_DATA index comes from Game +0xA888. The code reads its signed counter at BASE_DATA +0x30 and computes:
+
+`newCounter = min(oldCounter + 900 + 300 * trunc_toward_zero(itemID / 10), 1800)`
+
+ARMv7 arithmetic and store: selected record's +0x30 read at 0x22264; q*300 assembled at 0x22270–0x22290; old+900+q*300 at 0x22294; cap comparison against 0x708 (1800) at 0x22298; selected value stored at +0x30 at 0x222B8. ARMv6 paired sequence: read 0x23058; q*300 at 0x23064–0x23084; sum at 0x23088; cap at 0x2308C; store at 0x230AC.
+
+The division is signed truncation toward zero, implemented by the same multiply/shift quotient sequence in both slices. For the supplied nonnegative item IDs this is floor(itemID/10). The selected counter is capped above at 1800; this branch applies no lower clamp. The field is an integer update counter; this routine does not label it as seconds.
+
+### 2. First-stage item effect — generic item Animation map key 5
+
+After updating the selected base, the category5 branch calls Game::getShieldPositions() and stages its returned vector in the generic ItemEffect +0x48 vector:
+- V7: getShieldPositions call 0x222D8; ItemEffect::setPositions 0x222EC.
+- V6: getShieldPositions call 0x230CC; ItemEffect::setPositions 0x230E0.
+
+The cleanup branch joins the common item-use tail, which calls ItemEffect::play(raw itemID) and sets Game process14:
+- V7: ItemEffect::play 0x2259C; setProcess(14) 0x225B0.
+- V6: ItemEffect::play 0x23390; setProcess(14) 0x233A4.
+
+`ItemEffect::play(itemID)` calculates itemID%10 and copies the staged +0x48 Vector2 list into the matching generic Animation map entry. For Shield category5, the first-stage child key is therefore 5, and its positions are held in that child Animation +0xA8 vector. This is distinct from the shield-specific map-key-11 overlay below.
+
+### 3. getShieldPositions — exact member filter and ordering
+
+`Scene::Game::getShieldPositions() const` is ARMv7 0x1CCBC / ARMv6 0x1D950. It reserves initial capacity for 10 Vector2 values, then scans the 100-record BASE_DATA array at Game +0x5700 through exclusive end Game +0x9D50, record stride 0xB4 (180 bytes).
+
+For each record, the sole inclusion predicate is the signed 32-bit value at BASE_DATA +0x30 being strictly greater than zero. A passing record contributes the raw Vector2 at BASE_DATA +0x84/+0x88 (`push_back(record + 0x84)`).
+
+No BASE_DATA type/occupancy test (+0x00), owner/faction test (+0x04), union test, selected-state test or coordinate-range test is applied by this function. The loop's unrolled blocks and remainder path preserve ascending BASE_DATA index order; it does not sort, deduplicate or transform coordinates. Initial `reserve(10)` is only vector capacity, not a result-count limit; the function may append any number of matching rows up to the 100-record array size.
+
+### 4. Completion replaces the generic animation with the dedicated Shield overlay
+
+`Scene::Game::updateItemEffect()` is ARMv7 0x30FB4 / ARMv6 0x32030. It calls ItemEffect::update() and waits for ItemEffect byte +0x90 (Game +0x47A8) to become nonzero after the map-key-14 effect animation reports `isPlayEnd()`. It then clears Game +0xA6A8, sets process9, and closes the initial effect before branching on ItemEffect +0x8C (the raw item category).
+
+For category5:
+- V7 calls getShieldPositions at 0x31170, copies it through ItemEffect::setShieldPositions at 0x31184, then calls ItemEffect::playShield at 0x311CC.
+- V6 calls getShieldPositions at 0x321EC, copies it through setShieldPositions at 0x32200, then calls playShield at 0x32248.
+
+`ItemEffect::setShieldPositions(vector const&)` copies the list into its separate staging vector at ItemEffect +0x60/+0x64/+0x68, then looks up the child Animation map key 11 and calls Animation::setPositions to assign those points to child Animation +0xA8:
+- ARMv7 entry 0x9AE24; vector assignment to +0x60 at 0x9AE3C; key11 lookup 0x9AE50; Animation::setPositions call 0x9AE5C.
+- ARMv6 entry 0x9C850; assignment at 0x9C868; key11 lookup 0x9C87C; Animation::setPositions call 0x9C888.
+
+`ItemEffect::playShield()` returns without starting an overlay if ItemEffect +0x60 is empty. Otherwise it tail-calls the shared `ItemEffect::play(11,2)` setup:
+- ARMv7 playShield entry 0x9B5C8; key11/mode2 arguments at 0x9B5E8–0x9B5F4.
+- ARMv6 entry 0x9CFF8; key11/mode2 at 0x9D014–0x9D024.
+
+Thus the second-stage Shield overlay uses Animation map key11 and the separately held position vector +0x60; it is not the generic key5 Animation used for the initial item-use visual.
+
+### 5. Position-list refresh and suspend reconstruction
+
+The `updateGamePlay()` process9 path calls `ItemEffect::updateShield()` once per GamePlay update (V7 0x30D80; V6 0x31DB0). The helper is ARMv7 0x9AE68 / ARMv6 0x9C894. It advances the key11 child Animation; its branch when the separate +0x60 vector is empty is handled by the key11 Animation's +0xB8 callback-presence test and may close the child instead of advancing it.
+
+`TurnEndFunc()` also refreshes ItemEffect +0x60 from the current `getShieldPositions()` result after its four-state update loop: V7 calls getShieldPositions/setShieldPositions at 0x25880/0x25894; V6 at 0x266D4/0x266E8. This callsite updates the existing overlay's position set; it does not itself call playShield.
+
+The suspendLoad path independently reconstructs the Shield overlay from the restored BASE_DATA counters. In the relevant restore branch, it calls getShieldPositions (V7 0x39A24; V6 0x3AC2C), checks the returned vector is nonempty, and only then calls setShieldPositions + playShield (V7 0x39A58/0x39A60; V6 0x3AC60/0x3AC68). This is a conditional restore branch, not proof that all saved-process paths enter it. The BASE_DATA bulk suspend copy includes each row's +0x30 counter, so the recomputed positions derive from the restored data; the transient Animation vector itself is rebuilt rather than being the source of the counter.
+
+### Evidence boundary
+
+**Confirmed:** category5 adds 900 + 300×truncated itemID/10 to the selected base's +0x30 counter, capped at 1800; the first effect uses generic map key5 with all currently positive-counter base positions; after completion, a second shield overlay uses map key11 and its own ItemEffect +0x60/Animation +0xA8 vector. `getShieldPositions` uses only +0x30>0 and preserves ascending BASE_DATA order. TurnEndFunc refreshes the positions, and the inspected suspendLoad restore path rebuilds the key11 overlay when the list is nonempty.
+
+**Open:** the full writer/decrement lifecycle of BASE_DATA +0x30 remains separate from this producer trace; this section does not assign the counter a wall-clock duration or visual name to the numeric Animation keys.
