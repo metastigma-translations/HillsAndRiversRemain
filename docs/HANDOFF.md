@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `92364710ab8dc06ffb6d13307ab9172a112377e0` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `6b64aed8541c3632d162fc2903b0ae0efb293768`.
+- Last technical checkpoint: `938804db019a5d0e982f0bd809960483e5faad2f` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `372db4371b31231a8d5f258575edfe899e89031f`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,17 +26,15 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — ItemEffect +0x38 child callback propagation
+## Next bounded task — CannonAnimation target-vector member offset
 
-The AttackAnimationList callback target has been resolved in ARMv7 and narrowed in ARMv6. Four owner members are definitely bound to Game::inViewRect and one to a distinct callback.
+The ItemEffect +0x38 callback path is now closed and documented in docs/YAS_FORMAT_NOTES.md, technical commit 938804db019a5d0e982f0bd809960483e5faad2f; research status checkpoint 372db4371b31231a8d5f258575edfe899e89031f.
 
-**ARMv7 Confirmed:** AttackAnimationList +0x1C (Game +0x46C0) receives {0xD2E4,0xD2E8} from VA 0x103BC0; Boost applies +0x6974 this-adjustment, calls Scene::Base::connected() at 0xD2E4 (bx lr), and returns the unchanged nonzero adjusted Game pointer. It ignores CGRect and accepts the child draw.
+Confirmed in both ARM slices: ItemEffect::play(int,int) reads ItemEffect +0x38; if nonempty, it copies the boost::function to the selected child YAS Animation +0xB8 before setVisible(true)/play(). Shield wrapper passes map key11/play mode2 after requiring positions +0x60; Hold passes key10/mode2 after requiring +0x54. TeleportOut key13/mode1, TeleportMove key12/mode2, and TeleportIn key6/mode1 also use the same callback path. Paired ARM addresses and callsites are in YAS_FORMAT_NOTES.md.
 
-**ARMv6 Open:** the candidate __DATA,__const pair {0xDC1C,0xDC20} at VA 0x105BC0 follows four {0x4C4CC,0} inViewRect pairs, but Game constructor LDR 0x33FA4 reads 0x343A4=0x0AFFFF1D and the following ADD/LDM does not directly reach 0x105BC0. The thin-slice raw offsets have been corrected; Mach-O has no LC_DYLD_INFO rebase stream, no local/text relocations, cryptid=0, and no external relocation entry in the constructor code range. Do not assert V6's runtime result from the candidate table.
+**Next:** resolve CannonAnimation::playTargetAnimation() exact function range and position-vector member offset. Start from V7 setRange callback call 0xD7850 and V6 0xD959C; trace the selected child Animation (one of embedded offsets +4/+204/+404) and the vector passed to setPositions. Compare the ARMv6/ARMv7 loads before the setPositions call. Then determine which setter/caller populates that target vector and save each confirmed relation separately.
 
-Technical note: docs/YAS_FORMAT_NOTES.md commit 92364710ab8dc06ffb6d13307ab9172a112377e0. Status: 6b64aed8541c3632d162fc2903b0ae0efb293768.
-
-**Next actual analysis:** trace ItemEffect +0x38 from Game constructor assignment through the ItemEffect producers and all child Animation play paths. Determine whether Shield key 11, Hold key 10 and other effect animations actually receive the bound Game::inViewRect callback; record owner/child offsets and ARMv6/ARMv7 PCs. Then resolve CannonAnimation::playTargetAnimation target-vector offset. Continue after each verified fact without waiting for approval. Revisit the V6 AttackAnimationList anomaly only when a concrete xref, store, or runtime capture provides new evidence.
+After Cannon, continue a bounded inventory of any other ItemEffect::play(int,int) wrappers/callers not yet recorded, and trace the outstanding SplashAnimationList callback guard only if it yields a distinct owner/callback path. Do not reopen ARMv6 AttackAnimationList constructor mismatch without a new code xref.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
