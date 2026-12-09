@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `dc50647703a4711f7dfa46f89c74399d46476bbb` (`docs/YAS_FORMAT_NOTES.md`, exact Cannon coordinate formulas/fallbacks); latest research summary: `e635e51194703bc2d4fd915df5a4a40be323daed` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `5ba438749a676100377442eee5d55fb8bfc3f02a` (`docs/YAS_FORMAT_NOTES.md`, real opcode18 Cannon payload census / BASE_DATA matches); latest research summary: `931a4b8aed819090f1d5732aeb85718c00b22bc3` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,34 +26,29 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Active bounded task — event callers, real payloads, and animation update/draw gates
+## Active bounded task — CannonAnimation update/draw lifecycle and gate fields
 
-Three CannonAnimation owners/producers and their exact Vector2 construction/fallback behavior are now documented in docs/YAS_FORMAT_NOTES.md.
+**Latest confirmed census:**
+- YAS technical checkpoint: 5ba438749a676100377442eee5d55fb8bfc3f02a.
+- Research status checkpoint: 931a4b8aed819090f1d5732aeb85718c00b22bc3.
+- Across 66 terminating DAT sections: selector10/mode0 has zero commands; selector16/mode0 has exactly four commands, all in freemap.dat section28, event descriptor index5/type4, nested command indices5,12,20,27.
+- Command pairs (1,1),(3,3),(5,4),(7,5) use every literal playLava second-vector branch. They resolve in the same section to BASE_DATA indices0,22,34,46. Their +0x84/+0x88 values and the two generated Cannon vectors are in docs/YAS_FORMAT_NOTES.md.
+- BASE_DATA index34 is empty (type -1), but its matrix coordinate fields are populated. playLava's native scan matches solely on +0x7C/+0x80 and reads +0x84/+0x88 without checking type +0x00; do not add an occupancy filter.
+- No selector10/playCannonEffect command is present in the supplied terminating event corpus; code path remains confirmed, runtime event reachability not demonstrated.
 
-**Confirmed owner/producer map**
-- First Game Cannon at Game +0x48D4: Game::turnEndBombard mode0; paired BASE_DATA +0x84 vectors -> +0x25C/+0x268.
-- Second Game Cannon at Game +0x4B68: Script::playLava mode1; vector +0x25C = matched BASE_DATA position +(80,64), or (160,64) on no match; vector +0x268 = one of four exact numeric pairs or (0,0).
-- Script Cannon at Script +0x888: Script::playCannonEffect mode2; vector +0x268 = matched BASE_DATA +0x84/+0x88 or (0,0) on no match. It does not write +0x25C.
-- CannonAnimation::play maps +0x278 mode0/1/2 to target/shot/hit; mode1 shot completion chains to hit via +0x268.
+**Next:** trace and record, in ARMv7 then cross-check ARMv6:
+1. Every direct CannonAnimation::update() caller and the instance pointer at each call. Separate first Game Cannon (Game +0x48D4), second Game Cannon (Game +0x4B68), and Script Cannon (Script +0x888). Determine whether Script-owned Cannon has any update path or relies on another owner update.
+2. Every CannonAnimation::draw() caller and the instance pointer. Confirm whether each Game-owned draw call has distinct gating predicates; trace Script::DrawEventCtrl → drawCannonEffect and byte Script +0xB14.
+3. Full direct readers/writers/initializers/clearers of Game +0xA804, Game +0xA805, Script +0xB14. Preserve aliases and object offsets: these are three distinct gates, not one shared cannon-active flag.
+4. Confirm lifecycle edges: which completion callback sets Game +0x4DF4 (second Game Cannon +0x28C), which caller observes it to clear +0xA805; whether first Game Cannon uses +0xA804 similarly; and whether Script +0xB14 is ever written by effectScript/playCannonEffect or controlled by separate script/UI paths.
 
-**Next bounded task:**
-1. In both ARM slices, trace Script::effectScript callsites and the exact operand bytes passed to playCannonEffect(int,int) and playLava(int,int). The existing opcode18 note says selector10 and selector16 call these functions; prove the actual byte offsets/values and any gates. Preserve the argument pair, not semantic names.
-2. Census actual opcode18 command strings in all 66 terminating sections for selector10 and selector16. Report per-pack/per-section counts and unique numeric argument pairs, including no-match/fallback cases only where the corresponding selected BASE_DATA matrix pair is actually absent. Do not infer a rendered result without the draw gate.
-3. Trace the second Game Cannon update/draw gates around Game +0xA805, Script Cannon draw gate at Script +0xB14 and any Script-side update gate. Compare both slices; do not merge these three owners. Then inspect where Game +0xA804 / +0xA805 / Script +0xB14 are initialized, set, cleared and read.
-4. Save the first independently confirmed call/data fact immediately to docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff. Commit, verify, then proceed automatically to the next fact.
+After the first independently proven caller/gate fact, immediately update docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff; commit and verify, then continue the next fact without waiting for user approval. Do not mix the three CannonAnimation owners. Keep selector10's zero-corpus result separate from the confirmed Script::playCannonEffect code path.
 
-Research checkpoint commits:
-- YAS coordinate note: dc50647703a4711f7dfa46f89c74399d46476bbb.
-- RESEARCH_STATUS: e635e51194703bc2d4fd915df5a4a40be323daed.
-Both commits are verified on main.
-
-**Known exact formulas to preserve:**
-- playLava first point: matched BASE_DATA (+0x84,+0x88) + (80,64); fallback (160,64).
-- playLava second point table: (1,1)->(344,264), (3,3)->(664,552), (5,4)->(984,696), (7,5)->(1304,840), otherwise (0,0).
-- playCannonEffect point: matched BASE_DATA position or (0,0) on no match.
-All are numeric Vector2 values; no screen/world label is proven.
-
-Keep same-offset fields on Event::Map, AttackAnimation and Scene::Config separate from CannonAnimation. Keep ARMv6 AttackAnimationList callback anomaly Open.
+Preserve these producer formulas:
+- First Game Cannon (Game +0x48D4): turnEndBombard mode0; paired BASE_DATA +0x84 points → object +0x25C/+0x268.
+- Second Game Cannon (Game +0x4B68): playLava mode1; first vector matched base point +(80,64), else (160,64); second vector table `(1,1)->(344,264)`, `(3,3)->(664,552)`, `(5,4)->(984,696)`, `(7,5)->(1304,840)`, else (0,0).
+- Script Cannon (Script +0x888): playCannonEffect mode2; matched BASE_DATA +0x84/+0x88 or (0,0); writes only object +0x268.
+All exact addresses, literals, raw commands, section hashes and BASE_DATA records are in docs/YAS_FORMAT_NOTES.md.
 
 ## Source evidence available locally
 
