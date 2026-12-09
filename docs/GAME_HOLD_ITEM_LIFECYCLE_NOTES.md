@@ -50,3 +50,12 @@ The timer count cannot be converted into a reliable wall-clock duration from sta
 | Call from `updateGamePlay()` | `0x30DCC` | `0x31DFC` |
 
 The per-faction timer addition, ally filtering, additive cap and decrement loop have matching control flow in both slices.
+
+## Item-use caller and target faction
+
+The normal player-side item-use path is also traced. `Scene::Game::updateItemUsed()` passes the pending item ID from `Game +0x11D8` and the faction index from `Game +0x11E0` to `UseItem(itemId, targetFaction)`:
+
+- ARMv7 caller: `updateItemUsed()` at `0x31228`, call to `UseItem` at `0x312C8`.
+- ARMv6 call to `UseItem`: `0x3235C`.
+
+The second argument is used directly as a `STATE_DATA[4]` array index and as the faction passed to `IsUnion()`. It is therefore a faction index, not a base index. The Hold logic excludes this faction and its union allies, applying the timer to opposing factions.
