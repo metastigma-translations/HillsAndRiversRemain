@@ -366,3 +366,36 @@ The upload uses target `GL_TEXTURE_2D` (0x0DE1), internal format `GL_RGBA` (0x19
 **Confirmed:** independent power-of-two dimension buckets; four-byte-per-pixel zero-initialized backing store; DeviceRGB/8-bit bitmap context; RGBA/unsigned-byte GL upload; logical dimensions separately returned from allocation dimensions. Both ARM slices use the same structure and thresholds.
 
 **Open:** exact NSString measurement variants/line wrapping; the numeric layout mode 1 and its alternate mode 2; per-line draw origins/baselines and RGB conversion; texture filtering/wrap parameters and any GL error fallback; final IntroductionText draw sizing/position and texture release at object teardown.
+### Confirmed per-line filtering and IntroductionText draw order
+
+`ipl::Texture::filter(int)` sets exactly two OpenGL texture parameters on the currently bound texture:
+
+| Parameter | OpenGL enum | ARMv7 call | ARMv6 call |
+|---|---:|---:|---:|
+| `GL_TEXTURE_MAG_FILTER` | 0x2800 (10240) | 0x58984 | 0x59EF8 |
+| `GL_TEXTURE_MIN_FILTER` | 0x2801 | 0x58994 | 0x59F08 |
+
+The argument is passed unchanged to both calls. `IntroductionText::drawText(float)` binds each per-line Texture, then calls `filter(0x2601)` before drawing it. `0x2601` is `GL_LINEAR`. Thus these text textures receive linear minification and magnification filtering at draw time; it is not configured in `createTextTexture` itself.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `IntroductionText::drawText(float)` entry | 0x7CBEC | 0x7E454 |
+| get shared_ptr / `Texture::bind()` | 0x7CC20/0x7CC28 | 0x7E48C/0x7E490 |
+| `Texture::filter(GL_LINEAR)` | 0x7CC30 | 0x7E498 |
+| `Texture::draw(float,float)` | 0x7CC74 | 0x7E4D8 |
+| line loop and vector-size test | 0x7CC78–0x7CC84 | 0x7E4DC–0x7E4E8 |
+
+`Texture::draw(float,float)` is a size-preserving overload: it loads the Texture object's logical width at +0x2C and logical height at +0x30, then forwards x, y, width and height to `Texture::draw(float,float,float,float)`. The underlying quad path calls `getCoord()` to build texture coordinates, sets `glTexCoordPointer` and `glVertexPointer`, and issues `glDrawElements`. It does not itself call `filter()` or change wrap parameters. The filtering call is explicitly made by the IntroductionText caller on every line draw.
+
+`IntroductionText::drawGradationBoard()` also binds its Texture member at +0x10, calls `filter(0x2601)`, then draws the board across the full 320×480 logical area at (0,0). ARMv7: bind 0x7CBB8, filter 0x7CBC0, draw 0x7CBD8; ARMv6: bind 0x7E41C, filter 0x7E424, draw 0x7E43C. `loadGradationBoard()` loads this separate Texture lazily only while the +0x10 Texture ID is zero (ARMv7 0x7CB7C–0x7CBA0; ARMv6 0x7E3E0–0x7E400).
+
+`IntroductionText::draw()` first rejects negative selected index at +0x58. On the active path it calls `ipl::Graphic::fillRect` for the background, then `drawText(scrollOffset)` using +0x5C, and finally `drawGradationBoard()`. The ordering is explicit:
+
+- ARMv7: background fill 0x7CCD8 → per-line text 0x7CCE4 → gradation board tail branch 0x7CCF4.
+- ARMv6: background fill 0x7E544 → per-line text 0x7E550 → gradation board tail branch 0x7E560.
+
+For ARMv7 `drawText`, each line is positioned using x = 240 − logicalWidth/2 and y = suppliedScrollOffset + (lineIndex × 20). The logical width is read from Texture +0x2C; lineIndex starts at zero and the vertical step is exactly 20. The method increments its integer line position by 20 each iteration. This is the code-level placement rule in ARMv7; preserve the float operations and order rather than replacing them with rounded integer coordinates. The matching ARMv6 loop also increments its line-position accumulator by 20 and uses the same filter/draw overload; VFP placement arithmetic should be retained separately as raw instruction evidence if a later parity test finds a discrepancy.
+
+**Confirmed:** per-line text textures get `GL_LINEAR` min/mag filtering at draw time; `Texture::filter` does not set wrap S/T; `Texture::draw` uses stored logical dimensions; IntroText draws background, text lines, then full-screen gradation board. Both slices have matching bind/filter/draw call ordering.
+
+**Open:** wrap S/T state for text textures (no wrap parameter is set in `createTextTexture`, `filter`, or `Texture::draw`); exact RGB source/channel conversion and line baseline; full V6 float-coordinate parity; gradation asset identity/alpha; scroll/update behavior and drawing lifecycle.
