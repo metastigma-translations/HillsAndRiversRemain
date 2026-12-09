@@ -1364,10 +1364,10 @@ This path writes +0x268 only; it does not populate Script-owned CannonAnimation 
 
 The Script draw wrapper is drawCannonEffect() const:
 - ARMv7 entry 0x70EE4; ARMv6 entry 0x72710.
-- It returns immediately when byte Script +0xB14 is nonzero.
+- It returns immediately when the aliased byte Script +0xB14 = (Script +0x888) +0x28C is nonzero. This is CannonAnimation's own completion/inactive byte, not a separately controlled draw flag.
 - Otherwise it calls CannonAnimation::draw() on Script +0x888 (ARMv7 call 0x70F00; ARMv6 0x7272C).
 
-The producer does not itself assign +0xB14; its draw-visibility gate remains separately controlled. Do not equate Script-owned Cannon drawing with the Game +0xA805 update/draw path used by playLava.
+Script::playCannonEffect calls CannonAnimation::play() on Script +0x888; that method clears the aliased +0xB14/+0x28C byte to zero. The final hit-animation completion sets it back to one. The draw gate is therefore driven by the CannonAnimation lifecycle itself, not by an independent Script field writer. Do not equate it with Game +0xA805.
 
 
 
@@ -1502,9 +1502,9 @@ The direct-call census of CannonAnimation::update() and CannonAnimation::draw() 
 
 ### Script-owned CannonAnimation — Script +0x888 / mode2
 
-- Runtime updater: Script::EffectFunc(), ARMv7 entry 0x733A8 / ARMv6 0x74BF0. It reads Script +0xB14 before checking Script +0x110. If +0xB14 is zero, it passes Script +0x888 to CannonAnimation::update() at V7 0x733C8 / V6 0x74C10. If +0xB14 is nonzero, it skips that Cannon update. Only after this update gate does EffectFunc test state +0x110 == 18 and dispatch its separate base-point/base-cursor effect updater.
+- Runtime updater: Script::EffectFunc(), ARMv7 entry 0x733A8 / ARMv6 0x74BF0. It reads Script +0xB14 = (Script +0x888) +0x28C before checking Script +0x110. If the aliased CannonAnimation completion byte is zero, it passes Script +0x888 to CannonAnimation::update() at V7 0x733C8 / V6 0x74C10. If it is nonzero, it skips the already-completed Cannon update. Only after this update gate does EffectFunc test state +0x110 == 18 and dispatch its separate base-point/base-cursor effect updater.
 - EventCtrl calls EffectFunc on its ordinary update chain: V7 call 0x73C3C; V6 call 0x75480. This is independent of whether the current Script operation state is 18; the +0xB14 check and Cannon update precede that state comparison.
-- Draw path: Script::drawCannonEffect() const V7 0x70EE4 / V6 0x72710 reads the same Script +0xB14 byte. Nonzero returns without drawing; zero calls CannonAnimation::draw() on Script +0x888 at V7 0x70F00 / V6 0x7272C.
+- Draw path: Script::drawCannonEffect() const V7 0x70EE4 / V6 0x72710 reads the same aliased Script +0xB14/CannonAnimation +0x28C byte. Nonzero returns without drawing; zero calls CannonAnimation::draw() on Script +0x888 at V7 0x70F00 / V6 0x7272C. CannonAnimation::draw() independently checks its own +0x28C too; both gates observe identical storage.
 - Game::DrawGamePlay invokes Script::drawCannonEffect at V7 0x3DF28 / V6 0x3F214. Therefore its draw path is in the GamePlay draw sequence, while its update path is reached through EventCtrl.
 
 ### Direct update/draw caller census
@@ -1527,7 +1527,7 @@ Direct CannonAnimation::draw() calls are exactly:
 
 No fourth CannonAnimation owner-specific direct update/draw call was found in the complete retained ARMv7/ARMv6 call lists. The matching +0x25C/+0x268 data members on Event::Map, AttackAnimation and Scene::Config remain separate object types.
 
-**Confirmed:** all three owners have distinct update/draw routes and gate bytes. **Open:** full writer/initializer inventory for Game +0xA804, Game +0xA805 and Script +0xB14; exact callback that sets each CannonAnimation +0x28C completion byte; and whether any exceptional scene path invokes a draw/update wrapper outside the listed direct owners.
+**Confirmed:** all three owners have distinct update/draw routes. The two Game-owned instances use separate Game-level presentation/update bytes +0xA804/+0xA805. The Script-owned instance's Script +0xB14 read is an exact alias of its own CannonAnimation +0x28C completion byte, so no independent Script writer exists. **Open:** full initializer/writer inventory for Game +0xA804/+0xA805 and any exceptional scene path invoking additional draw/update wrappers.
 
 ## CannonAnimation +0x28C completion byte — constructor, play reset, final hit writer — 2026-12-10
 
@@ -1571,4 +1571,20 @@ In the full ARMv7 listing the direct owner-relative byte accesses are: construct
 
 **Confirmed:** +0x28C is the CannonAnimation chain's completed/inactive byte: constructor sets it, play clears it, final hit completion sets it, and update/draw both short-circuit while it is set. This writer belongs to the CannonAnimation object itself, so the same function handles the first Game, second Game, and Script-owned instances. The owner-side Game +0xA804/+0xA805 bytes are separate presentation/update gates cleared by their respective Game owner paths after observing the embedded +0x28C.
 
-**Open:** exhaustive direct read/write inventory and initial values for the three owner-side gates Game +0xA804, Game +0xA805 and Script +0xB14; whether Script +0xB14 is explicitly initialized or simply inherits zeroed/previous object memory.
+**Open:** exhaustive read/write/save/restore and initialization inventory for Game +0xA804 and Game +0xA805. Script +0xB14 is no longer an independent field: it aliases Script CannonAnimation +0x28C exactly and inherits its constructor/play/completion lifecycle.
+
+## Script +0xB14 is an alias of Script CannonAnimation +0x28C — 2026-12-10
+
+This resolves the apparent missing Script +0xB14 writer without inventing a separate flag. The Script-owned CannonAnimation object begins at Script +0x888. Adding its native completion-byte offset +0x28C gives:
+
+`Script + 0x888 + 0x28C = Script + 0xB14`
+
+Thus the two Script-level loads documented in EffectFunc and drawCannonEffect are reads of the exact same byte already managed by CannonAnimation:
+- V7 EffectFunc read 0x733B0; drawCannonEffect read 0x70EEC.
+- V6 EffectFunc read 0x74BF8; drawCannonEffect read 0x72718.
+
+The child constructor at Script +0x888 calls CannonAnimation::C2 (constructor entries V7 0xD7614 / V6 0xD9360), which initializes +0x28C to1. Script::playCannonEffect calls CannonAnimation::play(), which clears that byte to0 (V7 0xD7B30 / V6 0xD987C). The final hit child sets it back to1 after isPlayEnd (V7 0xD7534 / V6 0xD9280). No additional store to Script +0xB14 is required or expected.
+
+EffectFunc's pre-check and CannonAnimation::update's own +0x28C check are consequently redundant reads of the same state. drawCannonEffect's wrapper and CannonAnimation::draw's own early return likewise read the same storage. There is no separate Script-owned visibility/disable state at +0xB14.
+
+**Confirmed:** exact address alias, full writer lifecycle and redundant wrapper/member gates. This corrects the former note/handoff framing that treated +0xB14 as a separate owner gate. Preserve the alias explicitly in a portable layout; do not allocate another bool for +0xB14.
