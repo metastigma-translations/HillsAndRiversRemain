@@ -328,3 +328,54 @@ ARMv7 compare/decrement/branch is at 0x1712C–0x1713C; ARMv6 at 0x17CD4–0x17C
 Therefore process1 is selected on the **sixth process-3 update after** the animation first enters state5, not on the fifth. The fifth call only decrements A890 from 1 to 0 and still branches to the tail because the condition flags reflect the comparison of the original value 1 against zero. On the sixth call the entry value is already zero, so the close/release branch executes.
 
 **Open:** exact YAS resource selection and frame count for each Story stage/map index; the reduced archive does not yet have a proved one-to-one pairing from the Story section index to each process-3 clip. Also open: target-device visual capture. The native object identity and update/draw order themselves are no longer open.
+
+
+## Story map index → stage YAS resource lookup — ARMv6/ARMv7
+
+The process-4 Story path selects the stage-animation filename by direct indexing with Game +0xA7E0. This is not a guessed naming convention: both executable slices load a ten-entry pointer table, multiply the current stage index by four, read the selected filename pointer, and pass it to yas::Animation::open.
+
+### Direct lookup path
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::startStoryGame entry | 0x3A420 | 0x3B664 |
+| startStoryGame stores Game +0xA7E0 = 0 | 0x3A444 | 0x3B68C |
+| Game::updateMapView entry | 0x17188 | 0x17D38 |
+| Begin copying the static filename-pointer table | 0x17198 | 0x17D48 |
+| Materialize table base in register | 0x171A0 | 0x17D54 |
+| Current Game +0xA7E0 load | 0x17224 | 0x17DE0 |
+| Multiply index by 4 | 0x17234 | 0x17DE8 |
+| Read selected filename pointer from the local ten-pointer array | 0x17240 | 0x17DF0 |
+| yas::Animation::open(char const*) | 0x17244 | 0x17DF4 |
+| yas::Animation::loadTexture(ipl::Texture*) | 0x17250 | 0x17E00 |
+
+The static pointer-array bases are ARMv7 0x00103968 and ARMv6 0x00105968. The code copies ten consecutive 32-bit pointers to a local stack array at updateMapView entry, then uses `filenameTable[Game +0xA7E0]`. The pointer-table index is direct: there is no add-one or subtract-one in the selection path.
+
+### Confirmed ten-entry table
+
+| Game +0xA7E0 (zero-based Story stage index) | YAS resource | ARMv7 cstring VA | ARMv6 cstring VA |
+|---:|---|---:|---:|
+| 0 | stage01.yas | 0x000F74A0 | 0x000F94A0 |
+| 1 | stage02.yas | 0x000F74AC | 0x000F94AC |
+| 2 | stage03.yas | 0x000F74B8 | 0x000F94B8 |
+| 3 | stage04.yas | 0x000F74C4 | 0x000F94C4 |
+| 4 | stage05.yas | 0x000F74D0 | 0x000F94D0 |
+| 5 | stage06.yas | 0x000F74DC | 0x000F94DC |
+| 6 | stage07.yas | 0x000F74E8 | 0x000F94E8 |
+| 7 | stage08.yas | 0x000F74F4 | 0x000F94F4 |
+| 8 | stage09.yas | 0x000F7500 | 0x000F9500 |
+| 9 | stage10.yas | 0x000F750C | 0x000F950C |
+
+The filename pointers were read from the static pointer arrays and matched against the actual null-terminated cstrings in each architecture slice. All ten names are exactly `stageNN.yas`; no stage title or player-facing name is inferred from the filename.
+
+### Story section-index distinction
+
+For Story selector 0, the existing Result/MapData path uses zero-based Game +0xA7E0 as the next stage index and loads the corresponding sequential map.dat section. In the map-event documentation, the physical DAT section number is one-based. Thus:
+- Game +0xA7E0 = 0 → map.dat section 1 and stage01.yas;
+- Game +0xA7E0 = 1 → map.dat section 2 and stage02.yas;
+- …
+- Game +0xA7E0 = 9 → map.dat section 10 and stage10.yas.
+
+This section/YAS pairing is the native Story selector-0 lookup path. It must not be generalized to Free Map selector 1, selector 5, or special map-view branches that use other stage-index masks and process transitions. The sequential Story loader blocker for map.dat sections 6–9 remains unchanged; the table identifies the intended filename lookup if that stage index reaches process 4, not proof that the synchronous map loader successfully reaches it.
+
+**Confirmed:** all ten pointer entries and direct index use match in ARMv6 and ARMv7. **Open:** frame counts and texture references per selected YAS clip are the next step; no live stage-animation capture is claimed.
