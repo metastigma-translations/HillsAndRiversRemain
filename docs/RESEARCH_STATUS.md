@@ -146,3 +146,16 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `b5d547751fe2fb6382d384457cc1
 **Active:** parse the actual ten stageNN.yas members from the supplied archive and record each clip's frame count and texture references. Use the already-confirmed all-duration-1 corpus fact to calculate visible-frame counts after the immediate process-3 update. Keep one-frame clips explicitly separate (they are hidden before the first draw).
 
 **Open:** target-device visual capture and actual per-clip runtime reachability for the Story stages blocked by map.dat mode3/control7-or11. This filename mapping is static binary/data evidence, not proof that the synchronous Story loader successfully reaches all ten sections.
+
+
+## Story stage01 YAS clip census — first per-stage checkpoint — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `b888a50c6a87cd8e193f57c44d6dc434b5bb39bb`.
+
+The exact ARM table maps Story stage index0 / map.dat section1 to `stage01.yas`. The English bundle member is 44,892 bytes, SHA-256 `60ee00a671dfd8f608f70730cda6740912457332b109500f5fe193aca166fb3d`. Its YAS header declares 119 frames, name table 64 bytes / 2 slots, texture table 25,280 bytes / 790 records, and frame data 19,516 bytes. The entire parser cursor ends exactly at file end `0xAF5C`.
+
+Name slot0 is empty; slot1 is `stage01_01.png`. All 790 texture records use slot1, every record is referenced, and all 119 frames have duration1 and 39 ordered texture references each (4,641 total). Frame0 refs begin `[0, 1×38]`; frame1 begins `[2,3,4,5,6,0,1×33]`. With the native immediate process-3 update after play(1), the first rendered frame is index1; this stage can show at most 118 frames on that static path.
+
+**Active:** parse stage02.yas (Story stage index1 / map.dat section2) and checkpoint its frame/texture census separately, then proceed one file at a time through stage10.yas.
+
+**Open:** live device playback capture; Story stages whose map.dat sections hit the mode3/control7-or11 loader stall are not proven runtime reachable.
