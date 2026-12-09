@@ -166,3 +166,67 @@ Six automated tests cover valid geometry, signed flip cases, malformed boundarie
 ## Next bounded task
 
 Audit whether unknown_u16_08 or the remaining opaque texture-record bytes are consumed outside the known Animation::draw path. If no native read exists, retain them as opaque. Then begin a separate read-only analysis of map.dat and trial_map.dat.
+
+
+## Animation playback modes and terminal state — ARMv6/ARMv7 checkpoint (2026-12-09)
+
+The native Animation object uses separate fields for playback state, playing, mode, visibility, current frame, elapsed frame ticks, frame count, and the per-frame descriptor array. The following offsets are confirmed by the paired ARM implementations:
+
+| Member offset | Observed role |
+|---:|---|
+| +0x08 | Playback state; 0 means closed/uninitialized, 3 means active, 5 is the terminal state reported by isPlayEnd |
+| +0x0C | Playing flag |
+| +0x10 | Numeric play mode argument |
+| +0x14 | Visibility flag; set separately by setVisible(bool) |
+| +0x44 | Frame count |
+| +0x48 | Current frame index |
+| +0x4C | Elapsed update ticks in the current frame |
+| +0x5C | Pointer to 12-byte internal frame descriptors |
+
+### play(int)
+
+| Slice | Entry |
+|---|---:|
+| ARMv7 | 0x78538 |
+| ARMv6 | 0x79D9C |
+
+The method first checks state +0x08. If it is zero, it returns without starting. Otherwise it stores the passed argument in +0x10, sets +0x0C=1, resets current frame +0x48=0 and elapsed ticks +0x4C=0, then sets playback state +0x08=3. Thus play(1) is not merely a generic start flag; the numeric argument is retained as a playback completion mode.
+
+### isPlayEnd(), stop(), and toEndFrame()
+
+- isPlayEnd(): ARMv7 0x785B4 / ARMv6 0x79E18. Returns true exactly when state +0x08 == 5. It does not inspect the playing flag +0x0C, visibility +0x14, current frame or elapsed ticks.
+- stop(): ARMv7 0x78594 / ARMv6 0x79DF8. If state is nonzero it only clears playing flag +0x0C. It does not set state 5; therefore stop() is not equivalent to isPlayEnd().
+- toEndFrame(): ARMv7 0x78568 / ARMv6 0x79DCC. Sets playing=1, current frame=frameCount-1, mode=0, elapsed ticks=0, and playback state=5. This places the animation directly in the terminal state while selecting its last frame.
+- setVisible(bool): ARMv7 0x785A8 / ARMv6 0x79E0C. Stores the argument's low byte at +0x14; visibility is an independent gate from playing/state.
+
+### update() and the three observed completion modes
+
+| Slice | Entry |
+|---|---:|
+| ARMv7 | 0x786E8 |
+| ARMv6 | 0x79F4C |
+
+Both implementations perform the same logic:
+
+1. Return immediately unless playing +0x0C != 0 and visible +0x14 != 0.
+2. Return immediately if playback state +0x08 == 5.
+3. Increment elapsed ticks +0x4C by one.
+4. Read the current frame descriptor's duration from the 12-byte descriptor array at +0x5C, indexed by currentFrame×12. If the incremented elapsed count is still less than the duration, return without advancing the frame.
+5. When duration is reached, increment current frame +0x48, reset elapsed +0x4C to zero, and compare the new frame index with frameCount +0x44.
+6. If more frames remain, return and let the next update consume the next frame.
+7. At end-of-frame-list, branch on mode +0x10:
+
+| Mode value | End-of-list behavior | Terminal state? |
+|---:|---|---|
+| 0 | Restore current frame index to frameCount-1 and set state +0x08=5; visibility is left unchanged | Yes |
+| 1 | Set visibility +0x14=0, reset current frame index +0x48=0, then set state +0x08=5 | Yes, hidden |
+| 2 | Reset current frame index +0x48=0 and return; state remains active and visibility unchanged | No; repeats from frame zero |
+| Other values | No matching mode-0/1/2 completion branch; return without a defined terminal transition in this code | Not established |
+
+ARMv7 mode branch is at 0x78758–0x78798; ARMv6 counterpart at 0x79FB0–0x79FF0. The mode-1 terminal path explicitly hides the animation before setting state 5. Mode 2 is the only one of these three branches that loops.
+
+**Confirmed:** `play(1)` means play through the frame list once, then hide and set terminal state 5. `play(2)` repeats by resetting to frame zero without entering terminal state. `play(0)` ends on the last frame and sets state 5 but does not hide it. This is the native branch behavior, not an interpretation of the numeric names.
+
+### Frame-duration unit
+
+The update routine increments +0x4C once per `Animation::update()` call and compares that count with the current 12-byte frame descriptor's duration word. Every one of the 5,269 frame records in the supplied 87 YAS files has duration byte 1 (already recorded in this note). Thus each reached `Animation::update()` call advances one frame in this supplied corpus. This is a count of method calls; it is not a proven millisecond or rendered-frame duration.
