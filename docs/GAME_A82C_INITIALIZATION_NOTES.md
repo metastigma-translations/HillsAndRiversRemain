@@ -270,4 +270,37 @@ Still open:
 - the source-level reason for the redundant StageConfig static function-address check, which is statically nonzero in both slices and does not gate the optional override;
 - any source-level member name beyond the native StageConfig method `initItemCount` and the traced FreeModeData/Game offsets.
 
+
+
+## 8. Complete direct-writer census for Game +0xA7E4
+
+The selector word at `Game +0xA7E4` was searched as an exact member offset in both executable slices. ARMv7 uses `movw reg,#0xA7E4` references; ARMv6 primarily loads the same value from PC-relative literal-pool words. The exact-offset reference census finds six direct stores through the Game receiver in each slice. All six correspond to named mode-entry functions:
+
+| Entry point | Selector value | ARMv7 store | ARMv6 store | Setter behavior |
+|---|---:|---:|---:|---|
+| `startStoryGame()` | 0 | `0x3A434` | `0x3B67C` | Fresh Story path; StoryStageData branch |
+| `startFreeGame(FreeModeData const&)` | 1 | `0x3A0F8` | `0x3B324` | Copies FreeModeData fields, including the final initial-item count at +0xA82C |
+| `startTutorial()` | 2 | `0x39C38` | `0x3AE40` | Tutorial initialization |
+| `startEpilogue()` | 3 | `0x382D0` | `0x39470` | Epilogue initialization |
+| `startNetworkGame(FreeModeData const&)` | 5 | `0x39C94` | `0x3AEAC` | Network initialization |
+| `startResumeGame(int)` | caller argument | `0x3A688` | `0x3B8E0` | Copies argument after asserting it is <= 1 |
+
+The selector-4 branch is **not** a hidden seventh named mode setter. The only dynamic setter copies the caller's argument, and its strict accepted range is 0–1. The other five stores use the fixed constants shown above. The corresponding store instructions and register setup agree across ARMv6 and ARMv7.
+
+The wider exact-offset reference scan contains many reads of +0xA7E4 in Game, Script and scene/UI consumers. A few literal-pool references occur in other object contexts or are followed by a different offset being loaded into the same register; they are not additional stores to the Game selector. In the retained slices, no other direct store through the Game +0xA7E4 offset was found.
+
+### What the census rules out—and what it does not
+
+Confirmed:
+- The complete set of **direct, exact-offset stores** to Game +0xA7E4 is the six-entry table above in both slices.
+- No direct named or anonymous exact-offset store writes selector 4.
+- `initState(int)` still contains selector 4 as a supported switch case and routes it to `SetFreeItem`; that switch case is not evidence that a launch path sets it.
+- `suspendLoad` restores the saved Game fields individually and does not restore +0xA7E4 as a bulk snapshot word; `startResumeGame` sets the selector before it calls `suspendLoad`.
+
+Remaining boundary:
+- This census does not mathematically exclude an alias-based store or an unrecognized bulk copy whose destination spans +0xA7E4. No such Game-object copy is present in the inspected mode-entry, constructor, `initState`, or suspend-resume paths, but a whole-binary proof against every possible indirect pointer write would require resolving all generic memory-copy destinations.
+- Therefore the correct conclusion is **“no direct writer for selector 4 is present in either slice or in any named launch/resume entry”**, not “selector 4 is impossible under every conceivable runtime memory mutation.”
+
+Do not create a player-facing mode name for selector 4. Keep it as a native switch case with no direct entry writer established.
+
 Keep +0xA82C separate from Game +0xA7F0 (difficulty). It is an initial-item-count limit for SetFreeItem in the Free Map configuration path, not an AI difficulty parameter.
