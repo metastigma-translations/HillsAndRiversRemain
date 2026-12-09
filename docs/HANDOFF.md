@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** complete the Story YAS census with `stage10.yas` (zero-based Story stage index9 / map.dat section10). Stage01–stage09 are checkpointed in `docs/YAS_FORMAT_NOTES.md`. Frame counts are 119 each; all durations1; every texture record is referenced. Texture records/ref count per frame and name slots: stage01 790/39 stage01_01.png; stage02 1060/51 stage02_01.png; stage03 745/37 stage03_01.png; stage04 790/39 stage04_01.png; stage05 565/29 stage05_01.png; stage06 925/45 stage06_01.png; stage07 925/45 stage07_01.png; stage08 790/39 stage08_01.png; stage09 1015/49 stage09_01.png. All would first draw frame1 and expose118 frames only if process3 is reached. Sections6–9 (stage indices5–8) are in the native mode3/control7-or11 non-advancing prefix loop, so their parsed YAS files are static-only/runtime-blocked. Parse stage10, preserve SHA/header/ref summary, and note the separate final-stage process21/Congraturation exit. Then update the combined stage table and research status/handoff with the full ten-file result.
+**Next bounded task:** compare the complete ordered frame-reference stream for all ten Story YAS files, not just frame/texture counts. The ten-file census is complete and recorded in `docs/YAS_FORMAT_NOTES.md` plus `docs/RESEARCH_STATUS.md`. Totals: 1,190 frame descriptors, 8,791 texture records, 51,170 texture references; every frame duration1, every reference is in bounds, and every texture record is used. Stage01/04 are already proven to have identical reference topology; establish exact equivalence groups among the remaining eight. Then inspect per-file texture geometry/resource mapping where streams match. Keep map.dat sections6–9 runtime blocked; do not infer playback reachability from the valid YAS files. After the structural comparison, continue the next unclosed YAS texture/renderer detail rather than stopping at the table.
 
 ## Stage03 YAS clip checkpoint
 
@@ -357,3 +357,16 @@ Story stage index7 / map.dat section8 statically selects stage08.yas. SHA-256 `e
 Technical note commit: `ecb9120014c8e1086f47796dc9a6efe346064e11`; research status commit: `2b5b8e7e3124b9f940f21a424da95ddcee1e703f`.
 
 Story stage index8 / map.dat section9 statically selects stage09.yas. SHA-256 `3af20649b851cffbdeec88f8517440e541ae273af9d567a1b1018c7844cc89f3`, size56,852, parsed exactly to0xDE14. 119 frames;1,015 records;5,831 refs;49 per frame; all indices0..1014 used. Name slot0 empty, slot1 stage09_01.png; all durations1. Frame0 [0,1×48]; frame1 [2,3,4,5,6,0,1×43]. If process3 were reached, first draw would use frame1 and expose at most118 frames. Map.dat section9 is blocked by the native mode3/control7-or11 prefix loop; this is static file metadata only.
+
+
+## Stage10 YAS clip checkpoint — final Story stage
+
+Technical note commit: `25c5d3a2961dbbd980c1aaac02cba05c33a08fa9`; research status commit: `a4d1e1a0c74ed998a836f275b2edf8e9077a98b1`.
+
+Story stage index9 / map.dat section10 selects stage10.yas. SHA-256 `382d73839d9cc67f742575f6795c919f030877fd1841c4bbb524a9716bbf34b0`, size66,132, parser ends exactly at0x10254. 119 frames;1,186 records;6,783 refs;57 per frame; all indices0..1185 used. Name slot0 empty, slot1 stage10_01.png; all durations1. Frame0 [0,1×56]; frame1 [2,3,4,5,6,0,1×51]. If process3 is reached, first draw sees frame1 and at most118 frames are visible. This is the final Story stage: its Result path goes to process21/Congraturation rather than incrementing to a further Story section.
+
+## Complete ten-file Story YAS census
+
+Research-status commit: `a4d1e1a0c74ed998a836f275b2edf8e9077a98b1`. All ten stage01–stage10 YAS files have been parsed to exact file end, with in-bounds frame refs, every texture record used, and all 1,190 frame durations=1. Aggregate: 10 files, 1,190 frames, 8,791 texture records, 51,170 frame references, total file size496,472 bytes. Complete per-file table and member SHA256 values are in docs/RESEARCH_STATUS.md and docs/YAS_FORMAT_NOTES.md.
+
+Story stage indices0–9 map to stage01.yas–stage10.yas and map.dat sections1–10. Important: indices5–8 / sections6–9 are static-resource-only because the native mode3/control7-or11 prefix loop stalls. Stage10 is the final Story stage; Result completion goes to process21/Congraturation. Process-3 first draw remains frame1 for each 119-frame duration1 clip, if that path is reached.
