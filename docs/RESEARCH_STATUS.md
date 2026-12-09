@@ -135,3 +135,14 @@ Because `play(1)` is followed by `Animation::update()` in the same process-3 met
 **Active:** pair the actual Story map/stage index selection with the exact YAS resource loaded by the process-3 path, then extract each selected clip's frame count and texture references. Keep map section index, Story stage index, and selector/mode distinct.
 
 **Open:** target-device visual confirmation, exact global drawView frequency, and any resource selection path not represented in the reduced archive.
+
+
+## Story stage → YAS filename mapping checkpoint — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `b5d547751fe2fb6382d384457cc1175f27bc3fe6`.
+
+**Confirmed in ARMv6 and ARMv7:** Story `startStoryGame` stores zero to Game +0xA7E0 (V7 0x3A444; V6 0x3B68C). Process-4 `updateMapView` loads that field, multiplies it by four, selects the same-index pointer from a ten-entry static filename table, then calls `yas::Animation::open(filename)` and `loadTexture`. ARMv7 table base 0x103968; ARMv6 base 0x105968. The entries are stage01.yas through stage10.yas in order, so zero-based Story stage index 0 → stage01.yas, index 1 → stage02.yas, … index9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index + 1 (sections1–10); this must not be generalized to Free Map/special selector paths.
+
+**Active:** parse the actual ten stageNN.yas members from the supplied archive and record each clip's frame count and texture references. Use the already-confirmed all-duration-1 corpus fact to calculate visible-frame counts after the immediate process-3 update. Keep one-frame clips explicitly separate (they are hidden before the first draw).
+
+**Open:** target-device visual capture and actual per-clip runtime reachability for the Story stages blocked by map.dat mode3/control7-or11. This filename mapping is static binary/data evidence, not proof that the synchronous Story loader successfully reaches all ten sections.
