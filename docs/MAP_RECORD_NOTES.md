@@ -1188,3 +1188,9 @@ The confirmed role of STATE_DATA +0x20 is therefore the destination base index f
 initState(int) explicitly resets +0x18, but does not contain matching reset stores for +0x1C or +0x20; those two are initialized to -1 by the STATE_DATA constructor and filled by the computer item-selection branch. The item-use path gates the selection through +0x18, then clears that slot after processing. Preserve the observed lifecycle rather than adding speculative resets.
 
 The ordinary StorySlot copy already documented for inventory/effect arrays does not establish persistence for these four words. The general is reconstructed from StoryStageData during story initialization; the AI item-selection fields are transient selection state. No new save-format rule is inferred here.
+
+
+## Base ownership transition cross-reference
+
+The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
+The eight `STATE_DATA +0x64..+0x83` base-type counters are maintained incrementally by SetBaseUser during ownership transitions; GetBaseNum sums all eight slots. Do not treat the counters as a fresh BASE_DATA scan on every query.
