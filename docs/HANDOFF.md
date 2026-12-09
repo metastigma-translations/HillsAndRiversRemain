@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `c7e2fe6124ec63b410d6fff547d6aec56185433b` (`docs/YAS_FORMAT_NOTES.md`); its concise research checkpoint is `bfb79e13e8ac267c0e72b68d1d72b44837f4b2cf`.
+- Last technical checkpoint: `dacd7f0db7776a0f389fe1122c1c70f2859c432b` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `5f921861bed9f290bf52dbbefebdee9be19e0cfd`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,22 +26,17 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — identify the distinct AttackAnimationList predicate
+## Next bounded task — resolve ARMv6 AttackAnimationList callback binding
 
-The prior “find external callback writers” task is complete in part and corrected. Game constructor directly assigns five owner callbacks; four are bound to Game::inViewRect and one is distinct:
+The Game constructor's five callback assignments are documented in docs/YAS_FORMAT_NOTES.md. Four fields use Game::inViewRect (ItemEffect +0x38, CannonAnimation +0x27C, BombAnimation +0xD8, SplashAnimationList +0x54). The fifth is resolved in ARMv7 but remains Open in ARMv6.
 
-- ItemEffect +0x38 ← Game::inViewRect;
-- first CannonAnimation +0x27C ← Game::inViewRect;
-- BombAnimation +0xD8 ← Game::inViewRect;
-- SplashAnimationList +0x54 ← Game::inViewRect;
-- AttackAnimationList +0x1C ← a different Game member-function pointer, not yet identified.
+**Confirmed ARMv7:** AttackAnimationList +0x1C (Game +0x46C0) receives member-pointer pair {0xD2E4,0xD2E8} from constant data VA 0x103BC0. Boost's member-call shim applies this adjustment +0x6974 and calls Scene::Base::connected() at 0xD2E4; the body is only bx lr. Since r0 remains the adjusted Game pointer, the callback returns truthy without reading CGRect. Thus the AttackAnimationList callback does not cull/reject child draws in ARMv7.
 
-Technical evidence and exact ARMv7/ARMv6 constructor/assignment PCs are in docs/YAS_FORMAT_NOTES.md, checkpoint commit c7e2fe6124ec63b410d6fff547d6aec56185433b. docs/RESEARCH_STATUS.md has the concise update.
+**Open ARMv6:** the matching constructor callback load at 0x33FA4 appears to resolve to 0x343A4 (an instruction word), not the apparent data pair {0xDC1C,0xDC20}. The generic Boost shim is at 0x43AF4–0x43B28 and Scene::Base::connected() is a bx lr stub at 0xDC1C, but the constructor operand must be resolved from actual ARMv6 mapping symbols/section VMAs/raw bytes before assigning its target. Do not infer the result from V7.
 
-Game::inViewRange tests the toLocalPoint-transformed point against CGRect(origin=(-w,-h), size=(480+2w,320+2h)) using CGRectContainsPoint in both slices. The rectangle math and constants are confirmed; edge convention and coordinate-contract interpretation remain Open.
+Technical checkpoints: docs/YAS_FORMAT_NOTES.md commit dacd7f0db7776a0f389fe1122c1c70f2859c432b; concise status commit 5f921861bed9f290bf52dbbefebdee9be19e0cfd.
 
-**Next:** resolve the different member-function pointer used for AttackAnimationList +0x1C at Game +0x46C0 (ARMv7 constant-data VA 0x103BC0; locate its ARMv6 counterpart), identify the target function and follow its CGRect predicate. Do not assume it is inViewRect. Then continue the still-open ItemEffect +0x38 child propagation audit and Cannon target-vector offset. Continue automatically after each checkpoint.
-
+**Next:** inspect raw ARMv6 Mach-O segment/section addresses, ARM/Thumb mapping symbols and literal load bytes around 0x33FA4/0x343A4. Establish which constant-data pair the constructor actually passes to boost::bind; then follow the target using the ARMv6 generic Boost call shim. Once saved, continue the still-open ItemEffect +0x38 child propagation and Cannon target-vector offset.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
