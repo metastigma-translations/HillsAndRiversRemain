@@ -387,6 +387,9 @@ This statically proves exact suspend-vector preservation and the different activ
 
 
 
+
+The same serializer also rewinds the active nested-command cursor for replay. It saves max(Script +0x10C - 1, 0) as vector element 1; the setter restores that value directly. The Script vector omits +0x110 (operation state) and +0x114 (opcode-28 wait remainder). LoadMapEvent's ScriptStackClear leaves +0x110=-1, and the ordinary RunStartScript branches set +0xB48=1; ScriptFunc therefore dispatches the saved cursor index. For a command that advanced +0x10C before yielding, that index is the same command that last yielded, so it is reinitialized after resume. Examples include generalMessageScript, effectScript wait, fade/flash/tone/shake/map-scroll wait paths, and waitScript; opcode28 therefore restarts its full 2×argument update-pass count rather than resuming the old remainder. Detailed state-by-state evidence and porting caveats are in [SCRIPT_SUSPEND_RESTORE_NOTES.md](SCRIPT_SUSPEND_RESTORE_NOTES.md).
+
 ## EventCheck — event search, type dispatch, and deferred reservation
 
 `Scene::Game::EventCheck(int,int,int,int)` is an adapter to the embedded Script object. It adds 4 to the Game pointer and forwards all four arguments unchanged:
