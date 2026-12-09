@@ -191,4 +191,13 @@ The native event-flag policy is now another isolated module: `core/events/native
 
 EventFlag and opcode 4 are traced in both ARM slices and implemented as a portable reference kernel. The corpus contains 1,290 direct flag commands and 75 conditional appearance checks; measured values, group usage and save behavior are in docs/MAP_EVENT_NOTES.md. Literal operation 3 is the check operation, while the event descriptor's byte +10 low seven bits is the group selector.
 
-The next bounded event-script task is to inspect the actual nonzero command strings and ARM handlers for opcodes 1 (generalMessageScript) and 2 (sentenceScript), keeping message lookup keys and text-selection behavior separate from guessed user-facing labels. Opcodes 5 and 6 remain subsequent candidates after those two are checkpointed.
+Opcodes 1 (generalMessageScript) and 2 (sentenceScript) are now traced and checkpointed in docs/MAP_EVENT_NOTES.md. Next bounded task: inspect the native handlers and real payloads for opcode 5 (substituteScript) and opcode 6 (timerScript). Preserve numeric fields and branch behavior; do not infer user-facing labels or timer units from names alone.
+
+
+## Event script opcode 1–2 checkpoint — 2026-12-09
+
+Opcode 1 generalMessageScript is traced in ARMv6/ARMv7 and called for 605 supplied commands (597 freemap, 8 tgs2009). It reads the selected state's STATE_DATA +0x14 generalId and constructs four addEventText arguments, including a dynamic command-byte index [+6 + generalId] plus the numeric static generalOffset table at VA 0xFE614. It sets script state 0, advances the cursor once itself and returns 1 (yield). Message/name consumers are cross-referenced to EventText; fields without proven meanings remain positional. The local bounds of generalId/table/string indexing remain a portability guard.
+
+Opcode 2 sentenceScript is traced in both slices and appears 40 times in the corpus (map 11, trial 10, tgs2009 12, freemap 7). The handler reads no command-string bytes. In Story selector 0 at stage index 9 it calls isOwnOnlyAlive() and transitions to Ending only when exactly one unruined state remains and it is Game +0xA7E8. The handler itself increments the command cursor and returns 0; ScriptFunc's common postamble increments it again, so the net advance is two. All 40 observed strings are 20 bytes, but payload bytes remain opaque.
+
+Next bounded task: inspect opcode 5 substituteScript and opcode 6 timerScript, their real payloads, and any downstream string/turn consumers.
