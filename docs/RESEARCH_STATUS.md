@@ -592,3 +592,13 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit ce104f4bc7f36829f22d445d540e2ca
 - The next copied fields begin at +0xA810 (4 bools) and +0xA814 (5 ints); neither copy range includes +0xA805. Paired calls: bool copy V7 0x2BFD8/V6 0x2CF18; int[5] V7 0x2BFF0/V6 0x2CF30.
 
 **Open:** these source ranges and the adjacent scalar block exclude A805, but the complete suspendSave vector/range inventory, other payload blocks, and Game constructor initialization still need proof before saying that A805 is not saved or that its pre-GameSceneInit initial value is unspecified.
+
+### Additional A805 check — suspend override-map vector
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 6248110c10924b59fcbe14837e1a45b1d0a7b193.
+
+**Confirmed, ARMv7/ARMv6:** the last Game-owned vector appended by suspendSave is returned by getSuspendOverrideMapData (V7 0x18884 / V6 0x194B4), called at V7 0x2C6EC / V6 0x2D62C and appended at V7 0x2C724 / V6 0x2D664. It iterates only the two OverrideMapChip vectors at Game +0xA3E0 and +0xA3EC. The matching setSuspendOverrideMapData (V7 0x36C2C / V6 0x37D40; suspendLoad callers V7 0x38350 / V6 0x3A4F0) restores those same two containers. This is not a copy of the Game +0xA800 flag region and does not include A805.
+
+Other vectors appended in this part come from Script, Result and EventText getters; no direct Game +0xA805 source has appeared in those paths.
+
+**Open:** final constructor/write-range proof and complete scalar/array cursor audit before concluding that A805 is omitted from the entire suspend payload.
