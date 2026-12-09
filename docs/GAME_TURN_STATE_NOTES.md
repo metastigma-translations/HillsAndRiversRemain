@@ -101,11 +101,61 @@ This is one countdown checkpoint per difficulty cycle. The actual call still dep
 
 **Correction:** an earlier RNG-note table recorded `1 + 9 * (5 - difficulty)`. That factor was incorrect. The native instructions perform `2*(5-d) + 8*(5-d) + 1`, i.e. `1 + 10*(5-d)`. The table in section 7 of [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md) is being corrected to match.
 
-## 6. What remains unknown
+## 6. HUD TimerEffect rendering linkage
+
+The +0xA744 countdown is directly consumed by the native HUD timer renderer. This is not inferred from the class name: the object layout and instructions connect the Game field to the draw calculation.
+
+### Game::DrawPlayInfo passes the displayed counter and the TimerEffect subobject
+
+| Function / call | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `Scene::Game::DrawPlayInfo() const` | `0x180B0` | `0x18CB4` |
+| `TimerEffect::draw(int) const` call | `0x180D0` | `0x18CD4` |
+| `Scene::GameDetail::TimerEffect::draw(int) const` | `0x6AA74` | `0x6C1F8` |
+| `TimerEffect::drawTurn(int) const` | `0x6A880` | `0x6C004` |
+| `TimerEffect::drawTimerEffect(int,int,int,int) const` | `0x6A740` | `0x6BEC4` |
+
+In both slices, `DrawPlayInfo()` computes the embedded TimerEffect address as:
+
+```
+timerEffect = Game + 0xA600 + 0xD4 = Game + 0xA6D4
+```
+
+It then loads `Game +0xA7F8` and passes that integer as the argument to `TimerEffect::draw(int)`.
+
+### TimerEffect::draw reads +0xA744 through its own object layout
+
+The embedded TimerEffect subobject begins at `Game +0xA6D4`. Inside `TimerEffect::draw`, the code loads the integer at `this + 0x70`:
+
+- ARMv7 load: `0x6AADC`, `ldr r9,[r5,#0x70]`;
+- ARMv6 load: `0x6C260`, same field-relative read.
+
+Because `this = Game +0xA6D4`, the address is exactly:
+
+```
+(Game + 0xA6D4) + 0x70 = Game + 0xA744
+```
+
+The draw routine calls `drawTimeIcon()`, draws the numeric value through `drawTurn()`, draws the timer frame, and then uses the value from `this+0x70` in its integer progress calculation before calling `drawTimerEffect(...)` to draw the segmented timer graphic. Therefore:
+
+- `Game +0xA744` is both the logical per-update countdown used by `TurnEndFunc()` and an input to the visible TimerEffect progress graphic.
+- `Game +0xA7F8` is the separate numeric value passed to `drawTurn()`.
+
+### +0xA7F8 is the displayed turn counter
+
+The value passed to `drawTurn()` has a distinct lifecycle in the same two slices:
+
+- `GameStart(bool)` stores its low-byte bool argument into both `Game +0xA744` and `Game +0xA7F8`. ARMv7 writes +0xA7F8 at `0x37F68` and +0xA744 at `0x37FA0`; ARMv6 writes the matching fields at `0x390BC` and `0x390F4`.
+- `turnEnd()` increments `Game +0xA7F8` by one at every logical turn-end entry. ARMv7 reads/adds/stores at `0x1D564–0x1D570`; ARMv6 does the same at `0x1E204–0x1E210`.
+- `TimerEffect::draw()` passes this value into `drawTurn()`. Values above 999 are clamped to 999 before the digit drawing path; `drawTurn()` renders one, two or three digits.
+
+This proves that the HUD combines two different pieces of state: the update-pass countdown's graphical progress and a displayed turn counter. The numeric value is not a seconds readout, and the progress graphic does not establish a wall-clock duration for +0xA744.
+
+## 7. What remains unknown
 
 - The conversion from +0xA744 update passes to wall-clock seconds is not established by the binary-only trace; `drawView` callback frequency is not proven.
 - The -7 bootstrap length and 400-count interval are directly observed, but the original source-level names/rationale for those constants are not recoverable.
 - The precise network protocol consequences of `sendTurnEnd()` are outside this countdown trace.
-- A UI timer/ring animation may visually track this countdown, but this note does not claim a pixel/frame mapping between the integer and its rendered progress.
+- The HUD relationship is now confirmed in section 6: TimerEffect reads +0xA744 at its subobject-relative +0x70 and uses it to calculate the segmented progress graphic. Exact wall-clock duration and a device-independent frame/second mapping remain unproven.
 
 Keep +0xA744 as a native update-pass countdown and preserve the mode/server guards. Do not rename it to seconds or turn-count without further runtime evidence.
