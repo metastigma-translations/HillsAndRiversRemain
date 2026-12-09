@@ -267,6 +267,101 @@ EventCtrl is ARMv7 0x73BF8 / ARMv6 0x7543C. In both slices it calls ScriptFunc, 
 
 The byte is therefore named only by its numeric offset here. The exact source-level intention for the initial-zero versus RunStartScript-set state is not recovered; do not rename it to a type-1 pending flag or a wall-clock/start-animation timer. Its observed native effect is precisely the ScriptFunc branch behavior described above.
 
+## RunStartScript callers — exact transition gates and EventCtrl ordering
+
+All nine direct Game::RunStartScript call sites (five in ordinary Game methods, four in suspendLoad) have now been checked against the surrounding ARMv6/ARMv7 control flow. This section distinguishes the direct calls from additional paths that reach RunStartScript indirectly through Game::toStartAnimation.
+
+### Ordinary Game transition call sites
+
+**1. Game::toStartAnimation — the common mode-1 start-animation entry**
+
+- ARMv7 direct RunStartScript call: 0x151C4; ARMv6: 0x15C9C.
+- Gate: Game +0xA7E4 must equal exactly 1.
+- On the passing path it calls RunStartScript first, opens/loads the start YAS animation, makes it visible, plays it, then sets process 8 (ARMv7 setProcess call at 0x15210; ARMv6 corresponding call at 0x15CE8).
+- For other selector values it skips RunStartScript but still enters the start animation.
+- RunStartScript's unconditional Script +0xB48 write occurs before process8 begins.
+
+This method has several indirect callers:
+- Game::updateMapView reaches toStartAnimation through its fallback branch at ARMv7 0x1729C / ARMv6 0x17E4C.
+- Game::updatePreEvent reaches it at ARMv7 0x175E0 / ARMv6 0x181A8 after EventText has completed and the local branch selects the start-animation path.
+- Game::singleTapEndSelectHeadBase calls it at ARMv7 0x2DAD0 / ARMv6 0x2EA6C only after a valid new head base has been selected and Game +0xA7E4 == 1.
+- Game::updateWaitBaseSelect calls it at ARMv7 0xBC4B0 / ARMv6 0xBDF70 after the entered-state/head-base completion check described below.
+
+These are not additional direct RunStartScript call sites. They pass through the same single internal selector-1 gate in toStartAnimation.
+
+**2. Game::updateStageAnimation — completed stage YAS transition**
+
+- ARMv7: RunStartScript 0x17178; ARMv6: 0x17D20.
+- Runs from process 3 after GameScene has already run EventCtrl and passed the isRun guard.
+- While the stage animation has not reached its completed phase, it updates Game +0xA890 through the transition sequence. At the final phase it makes the next animation visible/plays it, then on completion closes the animation and disposes its texture.
+- It sets process 1 before the optional RunStartScript call.
+- Gate: Game +0xA7E4 != 5. Selector 5 skips RunStartScript; all other selector values pass through this callsite.
+- The YAS animation update is then called before the method returns.
+
+The process transition and A890 progress are local to this animation routine. Do not equate A890 with Script +0x10 or the separate logical-turn countdown Game +0xA744.
+
+**3. Game::updateMapView — selected map-view transition**
+
+- ARMv7: RunStartScript 0x17288; ARMv6: 0x17E38.
+- An early byte gate at Game +0x43A1 must be nonzero.
+- The mode selector Game +0xA7E4 must be 1 or 5 to enter the direct call branch; other values take a separate map/stage-animation route.
+- The stage index Game +0xA7E0 must be in 29..36, and the bit 1 << (stageIndex - 29) must intersect mask 0xBF. If so, it sets process 1 and calls RunStartScript.
+- If the 29..36 mask test does not pass, the code goes through toStartAnimation; that method only calls RunStartScript for selector 1. Therefore selector 5 can reach this fallback animation without the indirect RunStartScript call.
+- Other branches test additional stage-index ranges/masks and may choose process 5 / BaseSelectInfo instead; those branches do not make a direct RunStartScript call.
+
+This makes the distinction explicit: the direct MapView call and the toStartAnimation fallback are not identical eligibility paths.
+
+**4–5. Game::updateFadeIn — two call sites with separate mode gates**
+
+Both calls are reached from process 2 after Game +0xA890 advances beyond 37; the routine resets +0xA890 to zero before choosing the mode branch.
+
+- Selector 3: ARMv7 RunStartScript at 0x173A0; ARMv6 0x17F5C. It calls RunStartScript and then sets process 9.
+- Selector 2: ARMv7 RunStartScript at 0x173E4; ARMv6 0x17FA0. It plays BGM selector 3, sets process 1, then calls RunStartScript.
+- Selector 1 does not call RunStartScript in this routine. It prepares the selected MapView and sets process 4; later MapView branch conditions decide what follows.
+- Other selector values leave via other initialization paths and do not reach either direct call.
+
+The branch order is native: selector 3 queues before process 9 is stored; selector 2 stores process 1 before queueing.
+
+### Additional indirect start-animation callers
+
+These callers reach the selector-1-gated Game::toStartAnimation method rather than invoking RunStartScript directly:
+
+- Game::updatePreEvent (process 1), ARMv7 entry 0x1754C / ARMv6 0x18208. It calls EventText::update() and returns until Game byte +0xBE0 becomes nonzero. If Game +0xA7E4 == 1, it checks stage-index masks and can choose BaseSelectInfo / process 5; otherwise, or when the relevant start-animation mask path is selected, it calls toStartAnimation. The inner method still requires selector 1 before it releases the pending type-1 event.
+- Game::singleTapEndSelectHeadBase (ARMv7 entry 0x2D9A4; ARMv6 entry 0x2E940). It selects the valid tapped head base. Only after selectPlayerHeadBase succeeds and selector Game +0xA7E4 == 1 does it call toStartAnimation. Selector 5 has a different WaitBaseSelect / process 7 branch.
+- Game::updateWaitBaseSelect (ARMv7 entry 0xBC3BC / ARMv6 0xBDE7C). It updates WaitBaseSelect, then for each of four states checks isEntryState(i); for entered states it counts STATE_DATA[i].headBase values >= 0. When that count reaches Game::GetEntryNum(), it calls toStartAnimation. Again, only selector 1 causes the nested RunStartScript call.
+- Game::updateMapView's nonqualifying 29..36 branch calls toStartAnimation as described above; selector 1 can therefore release the deferred event there, selector 5 cannot.
+
+The +0xBE0 byte's original source-level label, the meaning of individual stage-mask bits, and the design names of the transition categories remain unresolved; the numeric branch conditions above are the verified facts.
+
+### Four suspendLoad restore call sites
+
+These are reached from Game::suspendLoad, not from the ordinary GameScene per-process switch. The Script suspend data is restored earlier in this method (setSuspendSaveData call ARMv7 0x3926C / ARMv6 0x3A43C), then the saved Game process at Game +0xA844 chooses a restore branch.
+
+| Saved process / branch | ARMv7 RunStartScript | ARMv6 RunStartScript | Work around the call |
+|---|---:|---:|---|
+| Saved process 18 special pre-branch | 0x392BC | 0x3A48C | RunStartScript, then transfers restored Result pre-suspend data and changes to the Result scene; it is handled before the ordinary process jump table. |
+| Saved process 1 | 0x394AC | 0x3A67C | Sets process 1, then RunStartScript. Afterwards selector 0 proceeds through the restored path; nonzero selector checks stage IDs 29..36 against mask 0xBF. A failed gate performs GameStart(false), GameSceneInit, sets process 2 and plays BGM 3. |
+| Saved process 5 or 6 | 0x39534 | 0x3A704 | Calls RunStartScript, sets process 5, displays BaseSelectInfo, and plays BGM selector 3. |
+| Saved process 7–9, 12–17, or values above the ordinary jump table | 0x39630 | 0x3A838 | Calls RunStartScript, then checks Game +0xA87C: value 4 shows FullItemMessage; otherwise sets dialog mode 0. It then restores process 9 and the associated base/army state. Process 18 is already handled by the special pre-branch and does not reach this row. |
+
+Saved process values 0, 2, 3 and 4 take GameStart(false)/GameSceneInit restoration paths without RunStartScript. Saved process values 10 and 11 route to Result/GameOver; values 19, 20 and 21 route to GameOver, Ending and Congraturation respectively, without the generic RunStart call. Values outside the process jump table follow the generic default branch only where the native surrounding bound logic allows that path; do not treat the setter's maximum accepted value as proof of a valid switch case.
+
+### Relative order against EventCtrl
+
+GameScene's normal order is:
+1. updateFlagAnimation and updateDialog;
+2. except process 8, call Script::EventCtrl();
+3. call Script::isRun() and, if a script is active, return unless process is 20;
+4. dispatch the current Game process handler (including updatePreEvent=1, updateFadeIn=2, updateStageAnimation=3, updateMapView=4, updateWaitBaseSelect=7, updateGamePlay=9).
+
+Therefore a RunStartScript call made inside one of those process handlers happens **after that GameScene invocation's EventCtrl call**. RunStartScript puts the deferred event into ReserveScript but does not execute it inline. The earliest ordinary command dispatch is the next GameScene update's EventCtrl call.
+
+For Game::toStartAnimation specifically, RunStartScript is called before the method sets process 8. On subsequent GameScene updates, process 8 takes the early updateStartAnimation path and bypasses EventCtrl/isRun entirely. When the YAS animation ends, updateStartAnimation sets process 9. The next eligible GameScene update then enters the ordinary EventCtrl path and processes the reserved event.
+
+The four suspendLoad calls likewise only reserve the restored event; suspendLoad itself does not call EventCtrl or ScriptFunc. The next GameScene update processes the reservation according to the restored process and the normal dialog/script guards.
+
+This ordering explains when a deferred type-1 event becomes eligible for ScriptFunc execution, without assigning user-facing names to its descriptor type or claiming that every save/map path was exercised live.
+
 
 ### Type 0 / type 1 scheduling distinction
 
