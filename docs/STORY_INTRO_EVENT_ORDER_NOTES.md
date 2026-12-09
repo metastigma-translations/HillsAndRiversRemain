@@ -550,11 +550,11 @@ When byte +0x6C is nonzero, update exits before changing the scroll offset or th
 
 1. Selects edge (E = 320) when byte +0x78 is zero, otherwise (E = 290) (literal 0x122).
 2. Computes the candidate offset `candidate = oldOffset - step`.
-3. If `candidate < E` (strict comparison), it sets byte +0x78 to 1.
-4. If the step is negative, it re-reads +0x78 and the corresponding edge (so a latch set in step 3 immediately changes the edge to 290). If `candidate > selectedEdge`, it clamps the offset to that edge and clears +0x60 to zero. Equality does not clamp. A nonnegative step skips this upper-edge clamp.
+3. The code compares `candidate` against E, but then immediately performs a second VFP compare using the old step (+0x60) against zero; that second compare overwrites the first compare's condition flags before the conditional store. Byte +0x78 is therefore set to 1 when the old step is strictly negative, irrespective of whether the candidate crossed E. This is a direction/sign latch, not a candidate-offset crossing test.
+4. If the old step is negative, it re-reads +0x78 and the corresponding edge. Since the latch has just been set, the selected edge becomes 290. If `candidate > selectedEdge`, it clamps the offset to that edge and clears +0x60 to zero. Equality does not clamp. A nonnegative step skips this latch-set and upper-edge clamp path.
 5. The resulting offset is stored at +0x5C.
 
-The latch transition is therefore one-way in the observed update path: construction starts +0x78 at zero; update writes one when the candidate falls strictly below the current 320/290 threshold; touchBegin, touchEnd and touchCancel do not clear it. The complete direct-reference inventory below confirms no other IntroductionText method writes +0x78 in the retained two slices.
+The latch transition is therefore one-way in the observed update path: construction starts +0x78 at zero; update writes one on a strictly negative +0x60 step. It is not set by comparing candidate offset with 320/290. touchBegin, touchEnd and touchCancel do not clear it. The complete direct-reference inventory below confirms no other IntroductionText method writes +0x78 in the retained two slices.
 
 #### +0x6D step-adjustment branch
 
@@ -597,7 +597,7 @@ ARMv6 branch/control instructions and state stores agree with ARMv7. Several VFP
 
 #### Confirmed / Open
 
-**Confirmed:** active-touch skips the integrator; +0x5C is updated by subtracting +0x60; +0x78 switches the edge from 320 to 290 when the candidate falls strictly below the current edge; negative steps alone receive the post-update edge clamp; +0x6D adjusts +0x60 asymmetrically around 1.0 and resets to +0x70=4; +0x70 decrements once per eligible update and sets +0x60=1.0 when it reaches zero. The same branch structure is present in ARMv6 and ARMv7.
+**Confirmed:** active-touch skips the integrator; +0x5C is updated by subtracting +0x60; a strictly negative +0x60 step sets the one-way +0x78 latch, after which the selected edge is 290; negative steps alone receive the post-update edge clamp; +0x6D adjusts +0x60 asymmetrically around 1.0 and resets to +0x70=4; +0x70 decrements once per eligible update and sets +0x60=1.0 when it reaches zero. The candidate-vs-edge comparison flags are overwritten by the subsequent step-vs-zero comparison before the +0x78 conditional store. The same branch structure is present in ARMv6 and ARMv7.
 
 **Open:** the source-level intent/name of +0x60/+0x6D/+0x70/+0x78; whether every touch-input caller supplies the nonempty pair vector assumed by touchMove; complete constructor/destructor ownership of the per-line vector and gradation texture; gradation asset identity/alpha and wrap S/T state. Preserve offsets and equations as recovered rather than substituting intuitive gesture terminology.
 
