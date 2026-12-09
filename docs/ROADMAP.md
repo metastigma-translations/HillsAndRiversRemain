@@ -200,7 +200,7 @@ Opcode 1 generalMessageScript is traced in ARMv6/ARMv7 and called for 605 suppli
 
 Opcode 2 sentenceScript is traced in both slices and appears 40 times in the corpus (map 11, trial 10, tgs2009 12, freemap 7). The handler reads no command-string bytes. In Story selector 0 at stage index 9 it calls isOwnOnlyAlive() and transitions to Ending only when exactly one unruined state remains and it is Game +0xA7E8. The handler itself increments the command cursor and returns 0; ScriptFunc's common postamble increments it again, so the net advance is two. All 40 observed strings are 20 bytes, but payload bytes remain opaque.
 
-Opcodes 5 substituteScript and 6 timerScript are traced. The three real type-5 timer descriptors, the UseItem(itemID=5) setup trigger, exact EventDataInit +19..+20 → +22..+23 normalization, TurnEndFunc timer update and type-5 polling are now documented in docs/MAP_EVENT_NOTES.md. Next bounded task: trace the native operand/call behavior of CheckBaseEvent (type 2) and CheckAreaEvent (type 3) in ARMv6/ARMv7, then census their real descriptor layouts without assigning unsupported event names.
+Opcodes 5 substituteScript and 6 timerScript are traced. The three real type-5 timer descriptors, the UseItem(itemID=5) setup trigger, exact EventDataInit +19..+20 → +22..+23 normalization, TurnEndFunc timer update and type-5 polling are now documented in docs/MAP_EVENT_NOTES.md. CheckBaseEvent (type 2) and CheckAreaEvent (type 3) are now traced in both ARM slices and their 125 real descriptors are counted in docs/MAP_EVENT_NOTES.md. The remaining event-entry task is to audit EventDataInit types 0 and 1 and all readers/writers of Script +0x118.
 
 
 ## Event script opcode 5–6 checkpoint — 2026-12-09
@@ -209,7 +209,7 @@ Opcode 5 substituteScript writes a computed BASE_DATA-derived integer to Script 
 
 Opcode 6 timerScript has native selectors 0/1/2 for configure/clear-on/set-on. Selector0 sets isTimerOn, sets or clears isTimerCountUp from signed byte +2, and stores signed BE16 +3 × 30 into Script +0x10. The real corpus has three identical commands 06 00 00 00 02, one each in map/trial/tgs2009 section11, configuring the timer to 60 with count-up false. CheckTimerEvent's thresholds, one-shot flag and interval update are now mapped in both slices. No timer kernel or wall-clock interpretation is added.
 
-**Next bounded task:** reconstruct CheckBaseEvent (event type 2) and CheckAreaEvent (event type 3) operand layouts and their consumers in both ARM slices. Preserve raw descriptor bytes and keep all numeric selector fields opaque until each branch is traced.
+**Next bounded task:** trace EventDataInit event types 0 and 1, including the use of Script +0x118, and census their 32/50 real descriptors. Preserve numeric event values until their consumers are proven.
 
 
 ## Bundled type-5 timer-event lifecycle — 2026-12-09
@@ -223,4 +223,13 @@ The complete timer trigger/update chain is now recovered statically in both ARM 
 
 See docs/MAP_EVENT_NOTES.md and docs/PROJECT_STATUS.md. This gives a 60-update-pass chain and nominal two-second scale only under uninterrupted 1/30 callback conditions; it is not a guaranteed wall-clock deadline or live runtime capture. No timer implementation is added to the portable core.
 
-The previous bounded task is complete. Next: trace CheckBaseEvent (type 2) and CheckAreaEvent (type 3), including native argument readers and real event descriptor frequencies/values. Keep event numbers and opaque fields numeric until consumers are proven.
+The previous bounded task is complete. Next: trace EventDataInit type-0/type-1 entry behavior and all Script +0x118 references, then record the 32/50 descriptor census. Keep event numbers and opaque fields numeric until consumers are proven.
+
+
+## Event types 2–3 spatial predicates — 2026-12-09
+
+CheckBaseEvent and CheckAreaEvent are now decoded in both ARM slices. EventCheck starts GetTargetEvent at index 0 and passes (eventType, descriptor byte +18 filter, predicate value, auxiliary value). Type 2 uses a base index mapped to a 10×10 logical point, half-open rectangle containment and a numeric +18 dispatch (selector 3 packed nibbles; 4/5 auxiliary equality or wildcard 4; 6 all occupied bases in rectangle must match owner; other values return true after geometry). Type 3 uses the current interpolated ARMY_DATA position against a getEventPos map anchor and chip-sized extents, then checks army owner and optional same-event suppression. Its only direct Game caller is BattleFunc's 30-slot army loop in both slices. Raw handler addresses, argument mapping, return-side effects and caller inventory are in MAP_EVENT_NOTES.md.
+
+The real corpus contains 85 type-2 and 40 type-3 records. Type-3 appears only in Free Map sections 17, 19 and 33; all 40 use a group-0 set flag, owner bytes 0..3, and no +20 repeat-guard. Type-2 has 52 immediate and 33 group-0 flag-conditioned records; 24 expect clear and 9 set. All selector/dimension frequencies are in the note. No live playthrough capture is claimed.
+
+**Next:** trace EventDataInit types 0 and 1 and every reader/writer of Script +0x118; census the 32 type-0 and 50 type-1 descriptors. Timer types 4/5 and spatial types 2/3 are closed unless contradictory evidence appears.
