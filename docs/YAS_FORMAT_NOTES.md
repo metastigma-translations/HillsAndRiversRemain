@@ -807,3 +807,55 @@ All stage01/04/08 variants have the same indices where draw size is not equal to
 All four index sets are exactly the same in stage01, stage04 and stage08. This is consistent with the native signed-size flip encoding being carried in shared byte-identical records while the 330 stage-specific geometry records are unflipped one-to-one rectangles. It is not a player-facing classification of those records.
 
 **Confirmed numeric result:** the 330 changing records obey draw-size = positive source-size and a constant per-file vertical draw/source offset; the unchanged record set contains all observed negative-size flip cases and the size/destination exceptions. The role of the numeric horizontal difference remains open until the native draw path is examined.
+
+
+## Native YAS Animation::draw — frame reference to texture-record lookup (checkpoint 1)
+
+The first half of the native draw path is now traced in the retained ARMv7 and ARMv6 slices. This checkpoint deliberately stops before assigning a full coordinate-system or pivot interpretation.
+
+| Routine / operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `yas::Animation::draw() const` entry | `0x7932C` | `0x7AB80` |
+| Enable `GL_COLOR_ARRAY` client state (`0x8076`) | `0x7935C` | `0x7ABB0` (constant-pool load) |
+| `glColorPointer(4, GL_UNSIGNED_BYTE, 0, ...)` | `0x79460` | `0x7ACB4` |
+| `ipl::Texture::coord(float,float,float,float) const` | `0x794F8` | `0x7AD4C` |
+| `ipl::Texture::draw(CGRect) const` call family | `0x79690`, `0x796AC`, `0x79738`, `0x797D0` | `0x7AEE0`, `0x7AEFC`, `0x7AF88`, `0x7B020` |
+
+### Confirmed record-selection sequence
+
+1. The routine returns without issuing draw calls when either pointer at Animation +0x0C or the texture-table pointer at +0x14 is null (ARMv7 0x79340–0x79358; ARMv6 0x7AB94–0x7ABAC).
+2. The current frame's ordered 32-bit texture-reference list is read through the object member at +0x0C (its list data pointer is loaded from that member at +8). The current loop index selects one u32 record index from this list (ARMv7 0x79394–0x793A4; ARMv6 0x7ABE8–0x7ABF8).
+3. That record index is multiplied by 32 (`lsl #5`) and added to the texture-record table pointer at Animation +0x58. This is the exact 32-byte YAS texture-record stride, not a byte offset already present in the frame reference (ARMv7 0x793A8–0x793B4; ARMv6 0x7ABFC–0x7AC08).
+4. When Animation +0x64 does not supply a direct Texture object, the first u32 of the selected 32-byte record is used as a key into the integer-to-`shared_ptr<ipl::Texture>` hash map at Animation +0x68. The selected Texture is then bound and filtered using Animation +0xA4 (ARMv7 0x793B8–0x793E8; ARMv6 0x7AC0C–0x7AC3C). If +0x64 is nonzero, that Texture is bound/filtered directly at ARMv7 0x79364–0x79380 / ARMv6 0x7ABB8–0x7ABD4.
+5. The selected record's byte +31 is copied into all 16 bytes of a local 4-vertex × 4-channel color array. `glColorPointer` is configured with 4 components, `GL_UNSIGNED_BYTE (0x1401)`, stride 0, and that array pointer. Thus byte +31 is actually consumed by the native per-vertex color-array path; its higher-level modulation meaning is not named here (ARMv7 0x793F4–0x79460; ARMv6 0x7AC48–0x7ACB4).
+
+### Confirmed source/destination fields consumed
+
+The four source-rectangle fields are loaded from the selected 32-byte record as signed 16-bit values:
+- source X: +16;
+- source Y: +18;
+- source width: +20;
+- source height: +22 (loaded as halfword then explicitly sign-extended).
+
+The signed source width and height are therefore not reinterpreted as unsigned magnitudes at the record-reader boundary. The draw path also uses the sign bits to write two control bytes on the currently selected Texture object:
+- Texture +0x44 receives 1 when signed source width is negative; otherwise it receives Animation +0xA0;
+- Texture +0x45 receives the sign bit of source height;
+- Texture +0x3D is set to 1 on this path.
+
+ARMv7 writer sequence: 0x79464–0x794C0. ARMv6: 0x7ACB8–0x7AD20. The following `Texture::coord` call receives source-rectangle-derived normalized float arguments. The precise flip consumption inside Texture::coord / Texture::draw and the exact source-coordinate divisor/register order are the next subtask; do not yet rename +0x44/+0x45 or claim which UV vertex is swapped.
+
+The four destination fields are also loaded as signed halfwords:
+- draw X: +4;
+- draw Y: +6;
+- draw width: +12;
+- draw height: +14.
+
+Their values feed one or more CGRect constructions before `Texture::draw(CGRect)`. The draw path additionally references an optional `std::vector<ipl::Vector2>` at Animation +0xA8 and a `boost::function1<bool, CGRect const&>` object at +0xB8. Their effect on the destination rectangle / draw filtering is still being separated; no coordinate origin or pivot label is assigned yet.
+
+### Evidence classification
+
+**Confirmed:** entry addresses, early null guards, frame-reference lookup, 32-byte record stride, texture-cache lookup key source, filtering call, byte +31 color-array use, signed record field reads, sign-derived Texture +0x44/+0x45 writes, Texture::coord call, and Texture::draw(CGRect) call family all appear in both executable slices.
+
+**Inferred:** +0x44/+0x45 act as source-axis flip controls because their writes are derived from negative source width/height. This will only be upgraded to Confirmed after their consumers in Texture::coord/Texture::draw are traced.
+
+**Open:** exact normalized-UV argument order; coordinate transform for draw X/Y; how the +0xA8 Vector2 list offsets/repeats records; the +0xB8 predicate's source-level purpose; whether record bytes +8/+10/+24/+26 are read elsewhere in Animation or Texture; downstream alpha/blend state; live rendered pixels.
