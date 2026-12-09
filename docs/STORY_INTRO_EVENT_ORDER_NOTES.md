@@ -187,3 +187,42 @@ Not established:
 - Behavior past map.dat sections 6–9 with the supplied executable/data because the native mode-3/control-7-or-11 prefix loop remains non-advancing.
 
 Do not “fix” the mode-3 loader in this Story-sequence note, and do not collapse type-0 immediate reservation and type-1 deferred reservation into one load-time execution rule.
+
+
+## 8. IntroductionText::loadText — verified localized-string call
+
+The lookup is performed by `IntroductionText::loadText(int)` itself, not by the StoryTxt or HeadSelecting dialogue path. The call sequence is present in both executable slices.
+
+### Confirmed argument construction
+
+| Operation | ARMv7 | ARMv6 | Result |
+|---|---:|---:|---|
+| `NSString stringWithFormat:` | 0x7D538 | 0x7EDC0 | Builds a string using format `%d` and the integer parameter saved at `sp+0x08` |
+| `NSBundle mainBundle` | 0x7D550 | 0x7EDD8 | Obtains the main application bundle |
+| `localizedStringForKey:value:table:` | 0x7D574 | 0x7EDFC | Looks up the formatted key in the `Introduction` table |
+
+The format literal is a constant NSString/CFString:
+- ARMv7 CFString object 0x101F9C → cstring 0x0F76E8, length 2: `%d`.
+- ARMv6 CFString object 0x103F9C → cstring 0x0F96E8, length 2: `%d`.
+
+Therefore the key argument is the decimal representation of the unchanged integer passed to `loadText(int)`. This agrees with `IntroductionText::show(int)`, which forwards its stage/index argument unchanged.
+
+The third Objective-C argument (`table:`) is the literal `Introduction`:
+- ARMv7: stack argument points to CFString object 0x10249C → cstring 0x0F81C8, length 12.
+- ARMv6: stack argument points to CFString object 0x10449C → cstring 0x0FA1C8, length 12.
+
+This directly confirms that the active table is `Introduction`, not `HeadSelecting`.
+
+### Correction: the `value:` fallback is not the previously reported single space
+
+The register argument at the localized lookup call is a separate literal from the table argument. The `value:` register is prepared from the CFString object:
+- ARMv7: 0x1028FC → cstring 0x0F8864, length 11: `kEntryState`.
+- ARMv6: 0x1048FC → cstring 0x0FA864, length 11: `kEntryState`.
+
+The call ABI places the formatted key in the first explicit argument register, this `kEntryState` CFString in the second (`value:`) argument register, and the `Introduction` CFString at the stack argument slot (`table:`). Thus the earlier statement that the fallback value is a single space is withdrawn; the binary constants point to `kEntryState` in both slices. Do not silently substitute a space in a compatibility implementation.
+
+### Evidence classification
+
+**Confirmed:** decimal `%d` key formatting; main-bundle lookup; table literal `Introduction`; `value:` literal `kEntryState`; matching ARMv6/ARMv7 string contents and call ordering.
+
+**Open:** the remaining NSString processing after the localized lookup, including the precise line-splitting delimiter, per-line size calculation, font/texture creation, array ownership, and error/bounds handling. That is the next analysis target; it is not inferred from the selector or from the localized strings file alone.
