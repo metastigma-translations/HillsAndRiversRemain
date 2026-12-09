@@ -1370,6 +1370,19 @@ The Script draw wrapper is drawCannonEffect() const:
 The producer does not itself assign +0xB14; its draw-visibility gate remains separately controlled. Do not equate Script-owned Cannon drawing with the Game +0xA805 update/draw path used by playLava.
 
 
+
+### Event command caller contract — Script::effectScript to both producers
+
+The producer call inputs are now confirmed at the Script opcode-18 dispatcher in both slices:
+
+- ARMv7 Script::effectScript entry: 0x72E64; ARMv6 entry: 0x746A0.
+- It reads signed selector byte +2, signed placement/mode byte +4, and unsigned coordinate bytes +5/+6.
+- It reaches the coordinate producer branch only for selector >9 with mode byte +4 exactly 0. Mode1 exits without starting this effect path; mode2 has a separate selector-11-only branch.
+- Selector10 calls Script::playCannonEffect with the two coordinate bytes unchanged: ARMv7 call 0x72F1C; ARMv6 call 0x74758. The setup immediately before the call reloads r1 from command +5 and r2 from command +6.
+- Selector16 calls Script::playLava with those same two unsigned bytes unchanged: ARMv7 call 0x72FE8; ARMv6 call 0x74824. The call setup likewise reloads r1 from +5 and r2 from +6.
+
+Thus the event command wire fields are the raw unsigned pair (+5,+6), while the two producer routines independently perform their own matrix-match compare against (arg1-1,arg2-1). Do not apply a second subtract-one in the event parser or before calling the native-equivalent producer. Byte +10 remains the separate optional state-18 completion flag processed after the effect-specific branch.
+
 ### Exact matched-point and no-match behavior in Script::playCannonEffect
 
 The complete coordinate fallback is now confirmed in both ARM slices:
