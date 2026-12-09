@@ -226,3 +226,25 @@ The call ABI places the formatted key in the first explicit argument register, t
 **Confirmed:** decimal `%d` key formatting; main-bundle lookup; table literal `Introduction`; `value:` literal `kEntryState`; matching ARMv6/ARMv7 string contents and call ordering.
 
 **Open:** the remaining NSString processing after the localized lookup, including the precise line-splitting delimiter, per-line size calculation, font/texture creation, array ownership, and error/bounds handling. That is the next analysis target; it is not inferred from the selector or from the localized strings file alone.
+
+
+### Confirmed line extraction after localization
+
+After `localizedStringForKey:value:table:` returns the localized NSString, `loadText` builds a temporary `std::vector<NSString*>` by walking the NSString's native line ranges. The split is performed by Foundation's line-range API, not by a hand-coded newline scan and not by `componentsSeparatedByString:`.
+
+| Operation | ARMv7 | ARMv6 | Confirmed behavior |
+|---|---:|---:|---|
+| `lineRangeForRange:` (first and loop calls) | 0x7D5F8, 0x7D624 | 0x7EE80, 0x7EEAC | Gets the complete line range at current cursor |
+| `substringWithRange:` | 0x7D624 | 0x7EEAC | Extracts the line substring from the localized NSString |
+| `copy` | 0x7D628 | 0x7EEB4 | Takes an owned copy of that substring |
+| `autorelease` | 0x7D630 | 0x7EEBC | Returns the copied line to autorelease ownership before vector insertion |
+| `std::vector<NSString*>::push_back` | 0x7D644 | 0x7EECC | Stores the line pointer in the temporary line vector |
+| `length` on source string | 0x7D660 | 0x7EEE8 | Supplies total localized-string length for loop termination |
+
+At the beginning of each iteration, the native call passes an `NSRange` whose location is the current byte-independent NSString character index and whose length is zero. On the first iteration the cursor is zero. `lineRangeForRange:` returns the range containing that zero-length position; `substringWithRange:` extracts that entire line range. The loop then sets the cursor to `range.location + range.length` and compares it with the original NSString's `length`. It repeats while the cursor is strictly less than that length. The returned line range itself determines the advance, so line terminator handling is delegated to Foundation; do not replace it with a guessed one-character delimiter or strip line endings unless the downstream texture path proves that.
+
+The selector pointer addresses and instruction sequences agree in both slices. The ARMv7 line-range/substr/vector loop is 0x7D5CC–0x7D66C; the ARMv6 counterpart is 0x7EE54–0x7EEF4. The temporary vector's destructor is called on normal exit and on the exception unwind path (ARMv7 normal 0x7D800; ARMv6 normal 0x7F084), so the local vector owns its own storage while the NSString objects follow Objective-C copy/autorelease lifetime rules.
+
+**Confirmed:** line extraction is based on `lineRangeForRange:` + `substringWithRange:`, stored as autoreleased copied NSString pointers in a temporary vector, with cursor advance by each returned NSRange length.
+
+**Open:** downstream per-line layout/font parameters, texture creation and storage in the IntroductionText object, final rendering and resource lifetime of the resulting shared textures.
