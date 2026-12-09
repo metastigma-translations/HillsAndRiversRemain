@@ -536,3 +536,19 @@ The alias has the already proven CannonAnimation lifecycle: its constructor stor
 **Open:** owner-level Game +0xA804 and Game +0xA805 initialization, store, suspend persistence and restore. GameSceneInit has been found to clear both; +0xA804 is separately serialized/restored, while the +0xA805 save path still requires exact verification.
 
 The handoff now removes +0xB14 from independent gate writer work and keeps the address alias as a layout invariant.
+
+
+## Game Cannon owner-gate initialization and A804 suspend checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 3952f95f42cf26b8c499abd0f3d09ecec1d6a31d.
+
+**Confirmed, ARMv7/ARMv6:**
+- Game::GameSceneInit (V7 entry 0x38034; V6 0x391A0) explicitly clears adjacent Game owner flags:
+  - Game +0xA804: V7 0x380DC; V6 0x39250.
+  - Game +0xA805: V7 0x380EC; V6 0x39244.
+  V6 derives A805 as the A804 literal offset +1; these are separate stores.
+- A804 is explicitly serialized by suspendSave: V7 reads at 0x2BF4C and pushes at 0x2BF60; V6 literal 0x2D848 resolves to 0xA804, read 0x2CE90 and push 0x2CEA0.
+- suspendLoad restores A804 through a nonzero→1 / zero→0 normalization: V7 saved-value test at 0x38B88–0x38B90, byte store 0x38B94; V6 at 0x39D50–0x39D5C, byte store 0x39D64. This is the first Game Cannon owner gate, distinct from CannonAnimation +0x28C.
+- A805 direct current paths: GameSceneInit clear above; Script::playLava sets1 (V7 0x72B78 / V6 0x743A4); updateLavaAnimation reads gate (V7 0x16370 / V6 0x16EA8), updates second Game Cannon, then clears it when second Cannon +0x28C/Game +0x4DF4 is nonzero (V7 0x1639C / V6 0x16ED0). DrawGamePlay gate reads at V7 0x3DEE0 / V6 0x3F1CC.
+
+**Open:** no direct A805 push/load pair analogous to A804 was found in the scalar suspend sequence examined so far. This is not yet a proof of absence from a bulk-copied block or indirect snapshot. Continue reconciling full suspend payload ranges and Game constructor initialization before claiming A805 is not persisted.
