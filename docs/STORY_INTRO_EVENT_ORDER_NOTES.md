@@ -669,3 +669,59 @@ Consequences:
 **Confirmed:** member construction, default-empty text vector, direct gradation Texture member, normal destructor order, deleting-destructor deallocation, SjLj cleanup-state branches, and Texture::dispose GL deletion behavior match ARMv6 and ARMv7.
 
 **Open:** exact gradation-board asset identity/alpha, whether other code temporarily shares the embedded +0x10 Texture (no such owner is established here), and the remaining font baseline/wrap and texture wrap S/T settings.
+### Confirmed gradation-board resource, lazy load, and sampler state
+
+The embedded Texture at IntroductionText +0x10 is loaded by `IntroductionText::loadGradationBoard()` from the exact bundle resource name `gradationboard.png`. The filename is referenced by a CFString object, not synthesized from the stage key:
+
+| Evidence | ARMv7 | ARMv6 |
+|---|---:|---:|
+| loadGradationBoard entry | 0x7CB7C | 0x7E3E0 |
+| CFString object passed to Texture::load | 0x10248C | 0x10448C |
+| UTF-8 cstring payload | 0x0F81B4 | 0x0FA1B4 |
+| CFString byte length | 0x12 (18) | 0x12 (18) |
+| NSString passed to Texture::load | call 0x7CB9C | call 0x7E400 |
+
+The C strings at the listed payload addresses are exactly `gradationboard.png`. The CFString descriptors point to those bytes and carry length 18 in both slices.
+
+#### Lazy-load gate and show ordering
+
+`loadGradationBoard()` reads the GLuint at `[this + 0x10]` (the embedded Texture object's first word). If that value is nonzero, it returns immediately. Otherwise it computes `this + 0x10`, passes the CFString above to `ipl::Texture::load(NSString*)`, and returns. There is no unconditional reload on every `show()` call.
+
+`IntroductionText::show(stageIndex)` resets the per-show scroll/touch fields, calls `loadText(stageIndex)`, and then tail-branches to `loadGradationBoard()`:
+- ARMv7 show entry 0x7D864; loadText call 0x7D8C8; tail branch 0x7D8D4.
+- ARMv6 show entry 0x7F0EC; loadText call 0x7F150; tail branch 0x7F15C.
+
+Thus per-line textures are rebuilt for the selected Introduction string first; the gradation image is loaded afterwards only when the embedded texture's GL name is still zero. Its asset is not selected by the numeric stage key itself.
+
+#### Bundle read and image-upload path
+
+`ipl::Texture::load` first calls `Texture::dispose()` on the existing embedded texture, then calls `ipl::createTexture(NSString*, int, width&, height&)`:
+- ARMv7 Texture::load entry 0x58BD8; dispose call 0x58BEC; createTexture call 0x58C00.
+- ARMv6 Texture::load entry 0x5A160; dispose call 0x5A174; createTexture call 0x5A188.
+
+`createTexture` reads the named resource using `ipl::File::readAllFileBundle(NSString*)` (ARMv7 call 0xB7E4; ARMv6 0xC10C), constructs an image from the returned bundle data, and calls `ipl::createTextureFromImage` (ARMv7 0xB844; ARMv6 0xC16C). This establishes bundle lookup by the filename above; the reduced archive supplied for this project does **not** contain the image itself.
+
+`Texture::load` passes integer 0x2601 to `createTexture`; however, `createTextureFromImage(UIImage*,int,width&,height&)` does not read its second integer argument in the retained ARMv7 body. Do not attribute the sampler configuration to that parameter. The effective min/mag setting used by this IntroductionText draw path is applied explicitly later by `drawGradationBoard()`.
+
+#### Upload-time wrap and draw-time min/mag filters
+
+`ipl::createTextureFromImage` uploads the decoded UIImage through an 8-bit RGBA bitmap and `glTexImage2D`, then sets both wrap axes:
+
+| GL parameter | Value | Meaning | ARMv7 | ARMv6 |
+|---|---|---|---:|---:|
+| GL_TEXTURE_WRAP_S (0x2802) | GL_CLAMP_TO_EDGE (0x812F) | Clamp horizontal texture coordinates | 0xB6D8–0xB6E0 | 0xBFE4–0xBFF0 |
+| GL_TEXTURE_WRAP_T (0x2803) | GL_CLAMP_TO_EDGE (0x812F) | Clamp vertical texture coordinates | 0xB6E8–0xB6F0 | 0xBFF4–0xC000 |
+
+The paired calls occur in the generic UIImage-to-GL texture upload helper, so the clamp result applies to textures created through that helper, including this gradation image. It is not proof that the separate text-rasterization path sets wrap S/T: `Texture::createText` uses `createTextTexture` and its own upload route, whose reviewed code contains no wrap-S/T writes.
+
+`drawGradationBoard()` then sets the minification and magnification filters explicitly to GL_LINEAR (0x2601) and draws the embedded texture over the logical 320×480 surface at origin (0,0):
+- ARMv7: entry 0x7CBA8; bind 0x7CBB8; filter(0x2601) 0x7CBC0; draw(0,0,320,480) 0x7CBD8.
+- ARMv6: entry 0x7E40C; bind 0x7E41C; filter(0x2601) 0x7E424; draw(0,0,320,480) 0x7E43C.
+
+#### Archive availability and evidence boundary
+
+The two available reduced ZIP archives (`Hills and Rivers Remain.zip` and `Hills and Rivers Remain_2.zip`) each contain 348 members. Neither contains a member named `gradationboard.png` or a path ending with that filename. Therefore the resource name, bundle lookup path, sampler state and draw rectangle are **Confirmed**, but the PNG's pixel data, intrinsic dimensions, alpha channel, edge transparency and visual content remain **Open**. Do not fabricate an alpha/gradation model from the filename.
+
+**Confirmed:** exact CFString/name in both slices; lazy load only when the embedded GL id is zero; load occurs after loadText on show; bundle read path; wrap S/T clamp-to-edge in createTextureFromImage; explicit GL_LINEAR at draw; 320×480 rectangle.
+
+**Open:** the PNG is absent from both reduced archives; its actual alpha/pixels and visual gradient are unavailable. The text-texture-specific wrap S/T path is separate and still needs its own native check. No extra shared_ptr owner of IntroductionText +0x10 was identified in this bounded lookup.
