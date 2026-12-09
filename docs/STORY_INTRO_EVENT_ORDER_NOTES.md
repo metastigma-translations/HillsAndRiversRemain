@@ -800,4 +800,28 @@ Accordingly, the native text creation path itself does not explicitly override t
 
 **Confirmed:** two line traversals; exact pass-1/pass-2 NSString callsites in both slices; per-line font measurement; independent width/height bucket rules including the strict 512 boundary; font-size-derived line advance; repeated line drawing; RGBA/UNSIGNED_BYTE upload; and absence of text-path wrap-parameter writes.
 
+#### Whole-binary GL texture-parameter audit — no later S/T mutation of IntroductionText line textures
+
+A complete textual-disassembly reference scan of the retained ARMv7 and ARMv6 executable slices finds exactly three two-call regions for the imported glTexParameteri API (six call instructions per slice). No glTexParameterf, glTexParameteriv, or additional glTexParameteri callsite is present.
+
+| Native path | ARMv7 calls | ARMv6 calls | Parameters |
+|---|---|---|---|
+| ipl::createTextureFromImage (UIImage upload) | 0xB6E0, 0xB6F0 | 0xBFF0, 0xC000 | WRAP_S (0x2802)=CLAMP_TO_EDGE (0x812F); WRAP_T (0x2803)=CLAMP_TO_EDGE (0x812F) |
+| ipl::Texture::filter(int) | 0x58984, 0x58994 | 0x59EF8, 0x59F08 | MAG_FILTER (0x2800)=argument; MIN_FILTER (0x2801)=argument |
+| ipl::Texture::loadPvr(NSString*) | 0x58DD0, 0x58DE0 | 0x5A35C, 0x5A36C | WRAP_S (0x2802)=CLAMP_TO_EDGE (0x812F); WRAP_T (0x2803)=CLAMP_TO_EDGE (0x812F) |
+
+ARMv7 makes the PVR parameters explicit immediates at 0x58DC8–0x58DE0. ARMv6 loads the same target/pname/value triplets from the local literal pool: words at 0x5A3F8/0x5A410/0x5A414 and 0x5A3F8/0x5A418/0x5A414 resolve to GL_TEXTURE_2D/WRAP_S/CLAMP_TO_EDGE and GL_TEXTURE_2D/WRAP_T/CLAMP_TO_EDGE respectively. The paired instruction order and values match ARMv7. The generic UIImage path has the same S/T assignments in both slices.
+
+The IntroductionText line textures take a separate route:
+- IntroductionText::loadText creates each line through Texture::createText: ARMv7 call 0x7DC78; ARMv6 call 0x7F508.
+- Texture::createText entries are ARMv7 0x58C30 / ARMv6 0x5A1BC. They call createTextTexture, store the returned GL name at Texture +0 and logical dimensions at +0x2C/+0x30. There is no glTexParameteri call in either wrapper.
+- IntroductionText::drawText obtains each shared_ptr from the vector at this +0x04, calls Texture::bind, then Texture::filter(GL_LINEAR) and Texture::draw(float,float): ARMv7 bind/filter/draw calls 0x7CC28/0x7CC30/0x7CC74; ARMv6 0x7E490/0x7E498/0x7E4D8. These loop over the vector and do not route the line object to Texture::load, loadPvr, or createTextureFromImage.
+- Texture::filter changes MAG then MIN only; Texture::draw(float,float) forwards logical width/height to the four-float draw overload. The draw implementation uses texture-coordinate/vertex arrays and glDrawElements; it has no texture-parameter call.
+- PVR loader callsites are in Game map/stage resource setup, while the UIImage helper is the generic image-upload path. Neither is called with the IntroductionText per-line vector object from the audited IntroductionText flow.
+
+**Confirmed:** all GL texture-parameter callsites in both complete slices are accounted for. The only post-creation parameter operation reached by IntroductionText per-line textures is Texture::filter(GL_LINEAR), which sets MIN/MAG; neither it nor Texture::draw changes WRAP_S/T. No later native callsite mutates S/T for the line textures through the observed IntroductionText ownership/use path.
+
+**Open boundary:** the resulting initial/default wrap state is not assigned by this binary path. Native code leaves the text texture's S/T parameters untouched; do not claim a specific resulting wrap value without a separately established context/state initialization path. This negative result is limited to the retained ARMv6/ARMv7 executable and direct API callsites found there.
+
+
 **Open:** exact UIKit font glyph baseline/ascent/descent; behavior for zero-length/pathological dimensions beyond the observed bucket arithmetic; text asset pixel output (not captured); and whether external code can mutate a created text texture's wrap state after creation. Do not equate UIImage/PVR clamp settings with the text texture.
