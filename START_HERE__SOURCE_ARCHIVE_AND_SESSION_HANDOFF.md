@@ -167,3 +167,7 @@ Read `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`. `UseItem(itemId,targetFaction)` r
 ## Hold item-use caller mapping — 2026-12-09
 
 The normal player item-use path is traced: `Scene::Game::updateItemUsed()` passes item ID `Game +0x11D8` and faction index `Game +0x11E0` to `UseItem(itemId,targetFaction)` (ARMv7 call `0x312C8`; ARMv6 call `0x3235C`). The second argument is used as a `STATE_DATA` faction index and as the target faction for `IsUnion()` filtering. See `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`.
+
+## Hold persistence through suspend/resume — 2026-12-09
+
+Read `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. Confirmed in both ARMv7 and ARMv6: `suspendSave()` walks all four `STATE_DATA` records (stride `0xAC`) and serializes the full ten-int array at record `+0x3C`; Hold is element `[4]`. `suspendLoad()` copies that ten-int array back to each record at `+0x3C`. Thus an active Hold resumes with its saved remaining counter. Do not confuse this full suspend payload with the separate compact 72-byte `createSaveData()` / `loadSaveData()` StorySlot helper.
