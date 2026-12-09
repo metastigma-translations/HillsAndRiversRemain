@@ -1571,3 +1571,23 @@ The branch-specific counter updates are directly visible in both slices:
 ARMv7 mode-3 path: selector compare at 0x6D318; second entry path at 0x6D33C; the code stores 2 to the loop counter at 0x6D364, reads the third entry, increments that stored value to 3 at 0x6D39C, then branches back to the loop comparison at 0x6D3A0 → 0x6D0AC. On the next iteration the first entry temporarily increments the counter to 4, but the second-entry path resets it to 2 again. It therefore returns to 3 on every completed iteration.
 
 ARMv6 confirms the same structure: selector compare at 0x6EB18; second entry path at 0x6EB20; counter reset to 2 at 0x6EB4C; third-entry increment to 3 at 0x6EB80; loop branch at 0x6EB84 → 0x6E870. The native prefix loop cannot reach control bounds 7 or 11 in the supplied mode-3 sections. This is a static non-termination condition if one of those sections is passed through this loader; it is not evidence that every such section is selected during ordinary gameplay.
+
+
+## Story progression reachability of the mode-3 stall
+
+The non-advancing mode-3 records are not merely unused test sections. The supplied native story path statically selects map.dat sections by the same zero-based stage index:
+
+- ARMv7 Game::LoadMapData(bool) at 0x37A7C copies Game +0xA7E0 into the temporary MapData section-index field at +0x04 (0x37B60–0x37B7C), then calls MapData::LoadMapData with its bool argument.
+- ARMv7 GameStart(bool) at 0x37F10 unconditionally calls LoadMapData(true) at 0x37F30–0x37F34. The ARMv6 equivalent is GameStart at 0x39064 and the call at 0x39080–0x39088; it also passes 1.
+- The only direct call to Game::LoadMapData(bool) in each slice is this GameStart call. Thus the event/prefix parser's bool gate is true on this route.
+- In the Story branch of updateResult, Game +0xA7E0 is compared with 9; if it is not 9, the code increments it and calls GameStart(false). ARMv7: updateResult 0x386A4, index check 0x386E8–0x386F4, increment 0x38744–0x38748, GameStart call 0x38754–0x38758. ARMv6: updateResult 0x39854, check 0x39898–0x398A4, increment 0x398F0–0x398FC, GameStart call 0x39904–0x39908.
+- The same Game +0xA7E0 is used as the stage index by StoryStageData::getGeneral/getItem during initState. The story stage data contains ten rows, matching the 0..9 progression range.
+
+Consequently, the sequential Story path selects map.dat sections 1 through 10 (1-based) as stage indices 0 through 9. In the supplied map.dat:
+- section 6 / stage index 5: control 0x07, mode 3;
+- section 7 / stage index 6: control 0x07, mode 3;
+- section 8 / stage index 7: control 0x07, mode 3;
+- section 9 / stage index 8: control 0x0B, mode 3;
+- section 10 / stage index 9: control 0x0D, mode 1.
+
+The first four of these are exactly the mode-3/control-7-or-11 records whose native prefix loop counter cannot advance beyond 3. If the sequential Story progression reaches stage index 5 with the supplied map.dat and this executable, GameStart(true) enters MapData::LoadMapData(true), and the mode-3 loop cannot finish; the next map initialization and event loading are not reached. This is a static call/dataflow conclusion, not a live runtime capture. It strongly suggests a native data/code incompatibility or original-game progression blocker in the supplied archive; do not silently repair it in the compatibility parser. Keep it as a clearly surfaced validation error until a runtime capture or alternate resource explains the discrepancy.
