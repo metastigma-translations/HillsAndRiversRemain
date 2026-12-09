@@ -307,3 +307,18 @@ Important negative result: stage06 and stage07 both have45 references in every f
 For the stage01/04/08 topology family, all three pairwise comparisons show330 differing texture records (indices within the range35..684), while all 119 ordered frame-reference lists match exactly. More precise changed-index-set and three-way field comparisons are the next task. This relation proves same frame-reference topology, not same image pixels, visible theme, or file identity.
 
 **Active:** compare the exact set of 330 changed texture-record indices across stage01/04/08, and field-by-field whether each geometry record follows the same transform/selection relation in all three. Keep source geometry fields numeric; do not infer a stage theme from matching topology.
+
+
+## Stage01 / stage04 / stage08 exact shared geometry-index set — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `e6e46cf75b6b09deb9aa4efb8619c9ba1581efce`.
+
+The identical-topology trio has the **same exact set of 330 changed texture-record indices** in every pairwise comparison; the other460/790 records are byte-identical across all three. At each changed index, all three full records are pairwise distinct. The changed-index set spans35..684 and its ascending-u32-LE SHA-256 is `2befaae527b9386177d56a29a280fe73d88e57e3b8c832533b8b4cb6bcef20eb`.
+
+Three-way field summary across all790 indices:
+- name slot +0, unknown +8/+10, unknown +24/+26, opaque +28..+30 and modulation +31 are unchanged across all three;
+- draw X/Y (+4/+6) differ at all330 changed indices, and all three stage values are pairwise distinct at each one;
+- draw width/height (+12/+14), source X/Y (+16/+18), and signed source width/height (+20/+22) have the exact three-way difference counts recorded in the technical note; some indices reuse a value between two stages and others have three distinct values.
+All fields remain numeric signed/unsigned as parsed. No translation/scale/atlas transform formula is yet asserted.
+
+**Active:** compare the actual signed coordinate/size values at the common330 indices across all three variants; test candidate relations using exact integer arithmetic, and record negative results as well. Keep source-width/height signs intact because they control flip behavior.
