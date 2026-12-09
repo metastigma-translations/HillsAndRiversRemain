@@ -864,3 +864,32 @@ These fields have different consumers:
 For zero-valued measurements, the native bucket comparisons still select 32 for any width/height ≤31. There is no special zero-width or zero-height early return in this bucket/upload path. For a non-null empty NSString, the line counter still starts at one and the line loop makes one extraction/measurement pass; the actual empty-substring CGSize remains a UIKit result and is not hardcoded here.
 
 **Open:** UIKit's internal glyph ascent/descent/baseline is not exposed as a numeric member by this path. The code calls drawAtPoint:withFont: with a point formed from the integer line cursor plus one point on each axis; UIKit performs glyph placement internally. No claim is made about a universal font baseline beyond this explicit call origin.
+
+
+### Whole-Mach-O Objective-C selector audit — UIKit owns the glyph metrics
+
+The complete supplied universal Mach-O was scanned as a byte stream, covering both FAT slices, for the IntroductionText font/raster method-name strings and candidate numeric UIFont metric accessors. The three selectors used by the text-raster path are each present once in each slice:
+
+| Selector | ARMv6 absolute file offset | ARMv7 absolute file offset | Role in IntroductionText path |
+|---|---:|---:|---|
+| systemFontOfSize: | 0xFBE54 | 0x2E8E54 | obtains the system UIFont from requested size 16 |
+| sizeWithFont: | 0xFBE46 | 0x2E8E46 | returns CGSize for each NSString line |
+| drawAtPoint:withFont: | 0xF8299 | 0x2E5299 | draws the substring at the CGPoint supplied by createTextTexture |
+
+The same whole-file scan finds no byte-string occurrence in either slice for these candidate metric selectors:
+
+- ascender
+- descender
+- leading
+- lineHeight
+- capHeight
+- xHeight
+- baseline
+- fontDescriptor
+- pointSize
+
+The method sequence in createTextTexture therefore remains: systemFontOfSize: → sizeWithFont: for measurement, then drawAtPoint:withFont: for rasterization. The game passes a CGPoint derived from the integer line cursor plus one point on each axis. That is a drawing origin; it is not a native query for a glyph baseline. No separate UIFont ascent/descent/leading/lineHeight/baseline getter is invoked by this path, and the whole Mach-O contains no selector string for those candidate accessors.
+
+**Confirmed negative result:** the retained game executable delegates actual font glyph ascent/descent/baseline and its placement relative to the passed CGPoint to UIKit/CoreText. Do not invent a numeric baseline or substitute an assumed UIFont metric in the port. The game-level origin and line cursor remain exactly as described in the rasterizer sections.
+
+**Open:** UIKit's internal metric values and glyph rasterization are not present in the game Mach-O and were not captured from an executing UIKit runtime. Absence of the selector strings in these two slices does not reveal UIKit's internal implementation.
