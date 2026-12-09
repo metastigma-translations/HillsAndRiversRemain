@@ -10,9 +10,9 @@ This note records the native ownership-transition routine and its important call
 | flat-index adapter `SetBaseUser(int baseIndex,int newOwner)` | `0x2D890` | `0x2E824` |
 | `GetBaseNum(int state)` | `0x1363C` | `0x14094` |
 
-The flat-index adapter converts the BASE_DATA index into the 10×10 map coordinates and tail-branches to the three-argument implementation. The core routine reads the selected BASE_DATA record's base type at `+0x00` and old owner/state at `+0x04`; the new owner is the third argument.
+The flat-index adapter converts the BASE_DATA index into the 10×10 map coordinates and tail-branches to the three-argument implementation. The core routine reads the selected BASE_DATA record's base type at `+0x00` and old owner/state at `+0x04`; the new owner is the third argument. Its entry assertion accepts signed values -1..4, but the subsequent count update indexes the four-element STATE_DATA array directly with the new-owner value and has no local neutral/sentinel handling. Normal non-script callers supply 0..3; script opcode 11 forwards signed command byte +3 unchanged. Do not treat -1 or 4 as safe owner selectors based only on the assertion; actual scenario opcode-11 values require a complete data audit.
 
-The main transition writes the new owner to `BASE_DATA +0x04`. The same-owner path avoids the owner-change event/popup path; it still reaches common bookkeeping/cleanup code, so callers should not use it as a guaranteed no-op.
+The main transition writes the new owner to `BASE_DATA +0x04`. When old and new owner differ, it calls `EventCheck(4,5,newOwner,0)` and, for raw base types 1–6, `PopupSetIn(baseIndex,baseType,newOwner)`. The same-owner path skips this event/popup step but still reaches common bookkeeping/cleanup code, so callers should not use it as a guaranteed no-op. See the earlier detailed companion note `GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md` for exact branch addresses.
 
 ## 2. Per-state base-type counters
 
@@ -25,7 +25,7 @@ On a normal ownership transfer:
 2. `BASE_DATA +0x04` is written with the new owner;
 3. when the old owner is a valid state, its counter for the same base type is decremented.
 
-The native update is type-indexed; it does not rebuild all counts by scanning BASE_DATA at every capture.
+The native update is type-indexed; it does not rebuild all counts by scanning BASE_DATA at every capture. `SetBaseUser()` does not directly move or rewrite the five soldier-count slots at `BASE_DATA +0x08..+0x18`; callers such as script opcode 11 or AI neutral capture perform garrison transfer separately.
 
 `GetBaseNum(state)` reads and sums all eight slots (indices 0–7) for that state. It validates that the requested state index is at most 3; invalid indices log and return zero. `getNeutralBaseCount()` is independently computed as total occupied bases minus the four player-state totals.
 
@@ -124,3 +124,6 @@ The caller matters: SetBaseUser owns the common counter and ownership-sensitive 
 ### Battle-result capture ordering in updateBaseSelect
 
 The battle-result branch performs work on both sides of the common ownership call. It plays the capture/battle sound, runs `ItemDrop(baseIndex)`, and calls `EventCheck(2,4,baseIndex,baseTransientValue)`. It then sets the base's transient `BASE_DATA +0x1C` to -1 and calls `SetBaseUser(baseIndex,resultOwner)`. After the owner changes, it calls `EventCheck(2,6,baseIndex,resultOwner)`. If the result owner's `STATE_DATA +0x04` head-base field is still -1, it assigns the captured base there and calls `EventCheck(2,5,baseIndex,resultOwner)`. ARMv7 sequence: `0x2EB60–0x2EC08`; ARMv6 matching branch: `0x2FB0C–0x2FBB4` (the three SetBaseUser call sites are listed above). This order is significant: the common ownership routine runs after the pre-capture event and transient reset, but before the post-capture events and optional head-base assignment.
+
+
+The companion file `GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md` preserves the earlier instruction-level breakdown, including exact Cannon team-index comparisons, BGM count-selection thresholds, and per-operation ARMv6/ARMv7 address anchors. Keep both notes together until the details are consolidated without losing the low-level trace.
