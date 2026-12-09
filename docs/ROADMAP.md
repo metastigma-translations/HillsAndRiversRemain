@@ -168,3 +168,6 @@ The former `EventCheck(0,4,1,0)` description was an argument-order error and mus
 
 
 Base ownership bookkeeping is now reverse-engineered in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`; implementation should preserve its type-specific cleanup and Stable speed recalculation rather than treating capture as a single owner-field write.
+
+
+The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`: player head-base selection, three branches of `singleTapEndSelectHeadBase`, AI neutral type-0 capture, and scenario opcode 11 all invoke the same common ownership transition, but each caller performs its own garrison/transient/event work before or after it. Preserve this two-layer behavior in the port.
