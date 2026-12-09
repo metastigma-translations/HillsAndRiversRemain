@@ -157,7 +157,7 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
 - Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
 
-**Next bounded task:** inspect the IntroductionText constructor/destructor and all owned texture lifetimes: member vector at +0x04, gradation Texture at +0x10, Base subobject, initialization/destruction order, release of shared_ptr elements, and whether gradation texture is loaded/cleared elsewhere. Trace both ARM slices and preserve exception-unwind paths. After that, close remaining text baseline/wrap and texture wrap/gradation asset questions where the binary permits.
+**Next bounded task:** trace the embedded gradation Texture at IntroductionText +0x10 from every load/assignment call through drawGradationBoard and the destructor. Identify its resource name/path, load flags/filtering, whether there are any extra/shared owners, and whether it is disposed/reloaded during loadText or only at object destruction. Search both ARM slices and archive resources; preserve numeric names if the asset cannot be found. Then continue text baseline/wrap and texture wrap S/T.
 
 ## Latest confirmed fact — IntroductionText touchMove coordinate delta and edge constraints
 
@@ -186,3 +186,16 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - Explicit correction in technical note: the earlier initial interpretation that +0x78 set on candidate-offset crossing was wrong; the final conditional store depends on negative +0x60. Preserve the corrected statement only.
 
 **Next bounded task:** analyze the IntroductionText constructor/destructor to establish the lifetime and cleanup of the per-line `vector<boost::shared_ptr<Texture>>` at +0x04, the gradation `ipl::Texture` object at +0x10, and the Base subobject. Include normal destruction, exception/unwind paths and any shared ownership of the gradation resource. Record paired ARMv6/ARMv7 addresses. Then continue the still-open texture wrap S/T and gradation asset/alpha investigation if binary references permit. Do not stop after the documentation checkpoint.
+
+
+## Latest confirmed fact — IntroductionText constructor/destructor and texture ownership
+
+- Technical fact commit: `78091ac26ec3e54e4d3eb3ce830a3870752b8fa2` in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+- ARMv6 address correction: `04f939a591303a9e8ba0bbc22c302de073062848`.
+- Research-status commit: `736db29ba6a9be337c5e20ba1d11261e437f3b38`.
+- Constructor: ARMv7 0x7D254 / ARMv6 0x7EADC. Per-line vector starts at +0x04 and is initialized empty; separate embedded ipl::Texture is constructed at +0x10. Initial state includes selected index +0x58=-1, +0x74=-1, scroll offset +0x5C=320, step +0x60=1.0, touch delta +0x64=0, and touch/settle/latch bytes/fields initialized to zero. Exact member stores are in the technical note.
+- D2 normal destruction: embedded Texture +0x10 first, per-line shared_ptr vector +0x04 second, Base subobject last. D0 repeats this and then operator-deletes the allocation. ARMv7/ARMv6 PCs and SjLj exception-state cleanup paths are documented.
+- Texture destructor in both slices calls dispose(): if Texture +0x00 GLuint is nonzero it calls glDeleteTextures(1,&id), then writes zero. Destroying the vector decrements each per-line shared_ptr; actual Texture/GL deletion depends on whether the pointer was the final strong owner. The gradation Texture is a direct embedded object and is disposed directly.
+- No gradation asset name/alpha or extra +0x10 shared owner is asserted yet. Address typo in ARMv6 +0x74 ctor store corrected to 0x7EBCC in commit 04f939a.
+
+**Next bounded task:** follow the +0x10 gradation Texture through all load/assignment call sites, drawGradationBoard, resource path constants and archive. Determine exact asset and load/filter/wrap behavior if supported, whether it can be shared, and whether loadText reuses/disposes it. Then close remaining text baseline/wrap and texture wrap S/T questions. Continue automatically after each confirmed checkpoint.
