@@ -171,6 +171,6 @@ Both executable slices agree on:
 ## 9. Remaining questions
 
 1. The semantic label for the general-data row +0x10 threshold is unknown.
-2. The semantic label for `Game +0xA7F0` is unknown beyond its uses as an AI army-count limit and as a multiplier/threshold input in several routines.
+2. `Game +0xA7F0` is the Free Map level/difficulty index 0–4. This function uses it as an army-count limit and as the multiplier input to its entry threshold; see [GAME_A7F0_AUDIT.md](GAME_A7F0_AUDIT.md) for the UI, persistence and cross-routine consumers.
 3. The gameplay-level design intent of the ComputerAvoidBomb and ComputerInroad duplicate dispatch-pool debits remains unproven. Keep the two call paths separate from ComputerSendArmy, which debits the dispatch pool only through SetArmyMove.
 4. Exact runtime RNG replay still requires a native-observed Game-local MT state/output fixture and the complete outer update/input sequence.
