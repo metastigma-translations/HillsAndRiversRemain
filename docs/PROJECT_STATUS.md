@@ -327,3 +327,20 @@ RunStartScript (ARMv7 0x70CD0 / ARMv6 0x724FC) transfers a non--1 +0x118 value i
 Saved process 18 transfers to the Result scene after RunStartScript; no immediate ordinary EventCtrl execution is claimed there. Saved process 1 has a fallback after RunStartScript: on a failed nonzero-selector stage-mask gate it calls GameStart(false), which reloads the same stage and ScriptStackClear erases the first reservation. In the supplied data all type-1 descriptors have +6=0, so EventDataInit can reconstruct the pending +0x118 slot during that reload; it must later be released through a normal RunStartScript caller. Successful process-1 resume and the ordinary process-5/6 and generic process-9 branches do not take this second GameStart fallback. Saved processes 0, 2–4, 10–11 and 19–21 do not call RunStartScript immediately.
 
 This is static resume-path reconstruction, not a live device capture. It does not imply immediate activation for every saved process or execution of the pending event in the Result scene. The sequential Story mode-3/control-7-or-11 loader blocker remains unchanged.
+
+
+## Script suspend command-cursor replay semantics — 2026-12-09
+
+The +0x10C normalization has now been resolved against ScriptFunc and the yielded command handlers. Full details are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md and docs/MAP_EVENT_NOTES.md.
+
+The native Script serializer stores max(Script +0x10C - 1, 0) as vector element 1; setSuspendSaveData restores the value directly. The vector omits Script +0x110 (operation/control state) and +0x114 (opcode-28 wait remainder). On the resume path, LoadMapEvent's ScriptStackClear leaves +0x110=-1, and the ordinary RunStartScript branches set +0xB48=1. ScriptFunc then enters the ordinary dispatcher using the restored +0x10C index.
+
+For a handler that already incremented +0x10C before yielding, the saved index points back to that same yielded command. The first resumed ScriptFunc dispatch re-runs it; it does not resume the old operation state or remaining wait counter. ARM-confirmed examples:
+- opcode 1 generalMessageScript increments the cursor and yields; resume re-queues that message command;
+- opcode 18 effectScript with nonzero wait byte increments, sets state18 and yields; resume reinitializes the effect command;
+- opcode 20 fadeScript, opcode 21 flashScript, opcode 22 toneScript (wait mode), opcode 23 shakeScript (wait mode), and opcode 24 mapScrollScript similarly advance before yielding; their command is re-dispatched;
+- opcode 28 waitScript increments the cursor, stores state28 and 2×argument at +0x114, then yields. Since +0x110/+0x114 are not serialized, resume dispatches the same opcode28 and initializes the full wait again instead of continuing the pre-suspend remainder.
+
+When the saved cursor is zero, the clamp keeps it at zero and the event starts from command zero. Synchronous handlers return zero and ScriptFunc advances/continues in the same EventCtrl invocation; a script that remains active across GameScene updates has reached a yielding command/state, so the rewind targets the command that last yielded. This is the observed native effect; no source-level intent is inferred.
+
+**Porting constraint:** do not add one back to the restored cursor or restore stale +0x110/+0x114 state. Doing so would skip the native replay of the last yielded command or continue an operation whose native state is intentionally not present in the suspend vector.
