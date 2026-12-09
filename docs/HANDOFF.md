@@ -239,12 +239,21 @@ Confirmed in the complete ARMv6/ARMv7 disassemblies:
 
 The whole-binary sampler task is complete. Research status is docs/RESEARCH_STATUS.md; its current research-only coverage estimate remains approximately 70%. All changes are recorded on main through the sampler technical/status and compatibility commits.
 
-## Next bounded task — NSString logical dimension conversion
+## Latest confirmed checkpoint — CGSize conversion and Texture dimension map
 
-Resume from createTextTexture's NSString.sizeWithFont return and follow the dimensions into Texture::createText and IntroductionText::drawText:
-1. Confirm exact float-to-unsigned conversion/truncation for measured width/height in both ARM slices.
-2. Follow the returned logical dimensions through Texture +0x2C/+0x30 and their use in per-line draw(float,float).
-3. Check how empty lines, zero measured width/height and a zero-line NSString are handled. Distinguish observed branches from unsupported/pathological UIKit return values.
-4. Search the text path for explicit UIFont ascender/descender/lineHeight/baseline reads. If there is no native metric accessor and UIKit owns the glyph metrics, leave the actual baseline Open rather than inventing one.
+Technical note: docs/STORY_INTRO_EVENT_ORDER_NOTES.md, commits 7fc52af416e4b8152ed5088d03b64925766a3c90 and a586fb18661bf73d0fe448587ede3092affa1790. Research status checkpoint: 1c77c2d289f5d694e628b29d25d2ed808d6a8fd5.
 
-After the first confirmed fact, update the technical note, docs/RESEARCH_STATUS.md, and this docs/HANDOFF.md, commit, verify main, and immediately continue.
+Confirmed in ARMv6/ARMv7:
+- NSString.sizeWithFont returns CGSize width/height; both are converted to unsigned 32-bit values using VCVT.U32.F32, truncating toward zero. ARMv7 width 0xBA54–0xBA68, height 0xBA8C–0xBAA8. ARMv6 corresponding VFP words are retained as raw .long around 0xC384–0xC390 and 0xC3B4–0xC3F4.
+- The rasterizer independently tracks maxLineWidth and maxLineHeight. Logical width = maxLineWidth; logical height = lineCount * maxLineHeight. lineCount initializes to 1 before the first NSString line extraction.
+- Correct Texture field map: +0x2C allocated POT backing width, +0x30 allocated POT backing height, +0x34 lineCount converted to float, +0x38 logical measured height (float), +0x40 logical measured width (u32). Earlier +0x2C/+0x30-as-logical-dimensions statements are withdrawn.
+- Texture::draw(float,float) sizes its quad from backing +0x2C/+0x30. IntroductionText centers that backing using 240 - backingWidth/2; mode1 separately centers the measured line inside the backing bitmap. This is a two-stage center, not a logical-width direct draw.
+- A non-null empty NSString is not short-circuited before the first line extraction; lineCount is already 1. Its exact empty-substring CGSize remains a UIKit result. Zero values fall through the bucket logic to 32.
+
+## Next bounded task — audit UIKit font metrics and empty-string edge
+
+1. Search the complete ARMv6/ARMv7 executable for every Objective-C selector/message related to UIFont metrics: ascender, descender, leading, lineHeight, capHeight, xHeight, baseline, fontDescriptor, pointSize. Scope every direct consumer to the IntroductionText text path rather than merely finding selector strings elsewhere.
+2. Trace the actual createTextTexture call chain for NSString.sizeWithFont and drawAtPoint:withFont, distinguishing the CGPoint origin supplied by the game (+1 inset and line cursor) from UIKit's internal glyph baseline.
+3. Confirm whether any native code reads UIFont ascender/descender/leading/lineHeight or any baseline value for these line textures. If the binary only calls systemFontOfSize/sizeWithFont/drawAtPoint:withFont and no metric accessor is used, close native baseline derivation as Open/owned by UIKit; do not invent a numeric baseline.
+4. Record the empty NSString behavior from the native branches (one extraction attempt, lineCount starts at 1) separately from Foundation's actual returned CGSize, which is not established by this binary. Keep negative/NaN/out-of-range VCVT behavior Open unless the exact incoming values can be grounded.
+5. On the first new confirmed selector/callsite fact, update the technical note, docs/RESEARCH_STATUS.md and this handoff, commit, verify main, and continue automatically.
