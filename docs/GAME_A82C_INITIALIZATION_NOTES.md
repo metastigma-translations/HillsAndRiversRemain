@@ -91,7 +91,34 @@ A second writer to the same configuration field is present after the StageConfig
 
 This is a distinct lookup from `FixCondition::getDispInitItem(mapID)`, which is called by `StageConfig::initItemCount()` to prepare the displayed/configured StageConfig value. Do not conflate the two method names or assume they return the same optional value. The later TeamConfig write means the source passed to `startFreeGame()` is the final value currently stored at `FreeModeData +0x08`, not necessarily the untouched StageConfig value.
 
-**Not yet fully decoded in this checkpoint:** the complete return table/conditions of `FixCondition::getInitItem(mapID)`, the exact global gate predicate, and the precise ARMv6/ARMv7 call/store addresses. The existence and destination of the conditional write are established; its complete reachability rules are not yet claimed.
+The second helper's return table and the TeamConfig call/store sites are now resolved directly in both disassemblies:
+
+| Item | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `TeamConfig::gameStart()` | `0xB3D04` | `0xB57AC` |
+| `FixCondition::getInitItem(int)` | `0xD9624` | `0xDB390` |
+| call to `getInitItem` | `0xB3F20` | `0xB59C8` |
+| optional-present test | `0xB3F24–0xB3F2C` | `0xB59CC–0xB59D4` |
+| additional global-pointer test | `0xB3F30–0xB3F3C` | `0xB59D8–0xB59E4` |
+| final store to `TeamConfig +0x1DC` | `0xB3F58` | `0xB5A00` |
+
+`FixCondition::getInitItem(mapID)` returns a Boost optional with these exact values:
+
+| Map ID | Optional result |
+|---:|---:|
+| 11 | 0 |
+| 18 | 3 |
+| 31 | 0 |
+| all other IDs | none |
+
+This is **not** the same table as `FixCondition::getDispInitItem(mapID)` in section 2: that helper returns 11 → 0, 18 → 4, 31 → 5. In other words, the item-count value displayed/configured by StageConfig can differ from the value later copied into FreeModeData by TeamConfig::gameStart. For map 18, StageConfig's display/config path offers 4, while the later TeamConfig override returns 3 when its guard passes.
+
+The TeamConfig caller requires both the optional-present byte to be nonzero and the separately loaded global pointer to be non-null. Only then does it call `optional<int>::get()` and write the returned int to `TeamConfig +0x1DC`. If either condition fails, it skips the store and preserves the earlier value from `setStageConfig()`. The global pointer is checked as a raw null/non-null condition; its semantic identity and why it gates this override remain unknown. Do not silently identify it with the separate global guard in `StageConfig::initItemCount()` without an address/symbol comparison.
+
+The ARMv7 instruction sequence is: call at `0xB3F20`, test optional flag at `0xB3F24–0xB3F2C`, test the global pointer at `0xB3F30–0xB3F3C`, obtain the optional value at `0xB3F4C`, then write it at `0xB3F58`. ARMv6 has the matching sequence at `0xB59C8`, `0xB59CC–0xB59D4`, `0xB59D8–0xB59E4`, `0xB59F4`, and `0xB5A00`.
+
+The exact global pointer's class/member name and the reason it is null in some configurations remain unknown; its branch predicate and write destination are now confirmed.
+
 
 
 ## 4. FreeModeData → Game +0xA82C on a new Free Map start
@@ -156,7 +183,7 @@ The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv
 
 Confirmed for a new Free Map session:
 - +0xA82C is the final initial-item-count value carried in FreeModeData +0x08: normally populated from StageConfig +0xB00, but conditionally replaceable by TeamConfig::gameStart through FixCondition::getInitItem(mapID).
-- Map-specific overrides are returned only for IDs 11, 18 and 31 (0, 4 and 5), subject to the optional/global-pointer gate; fallback is 2.
+- StageConfig's `getDispInitItem` values for IDs 11/18/31 are 0/4/5, subject to its optional/global-pointer gate; fallback is 2. TeamConfig::gameStart has a separate `getInitItem` override for the same IDs with values 0/3/0, subject to its own optional and global-pointer gates. The final FreeModeData +0x08 value follows the TeamConfig override when both gates pass, otherwise it retains the earlier StageConfig value.
 - startFreeGame copies the field before GameStart and asserts its value is <=5.
 - the first selector-1 SetFreeItem call therefore reads an explicitly initialized value.
 
