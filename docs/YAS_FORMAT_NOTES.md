@@ -1021,6 +1021,44 @@ The nonempty Animation +0xA8 positioning branch is used by real native ItemEffec
 
 `ItemEffect::updateHold()` is ARMv7 0x9AF2C / ARMv6 0x9C984. It checks whether ItemEffect +0x54 is empty and follows its native key-10 animation update/close branch.
 
+### ItemEffect +0x38 → selected child Animation +0xB8
+
+The ItemEffect callback installed by the Game constructor is actually copied to the selected YAS Animation before it is made visible and played. This is a shared generic path, not a Shield/Hold-only special case.
+
+ItemEffect::play(int animationKey,int playMode):
+- ARMv7 entry 0x9B228; ARMv6 entry 0x9CC58.
+- It indexes the unordered Animation map at ItemEffect +0x8C with the first argument (animationKey). The map value contains the child yas::Animation at pair value +4.
+- After opening/loading the selected animation and loading its texture, it reads ItemEffect +0x38 (V7 ldr lr,[r3,#0x38] at 0x9B334; V6 same member read at 0x9CD64) and tests whether the callback object is nonempty.
+- When nonempty, it copies the whole boost::function<bool(CGRect const&)> from ItemEffect +0x38 via boost::function1::assign_to_own (V7 0x9B36C; V6 0x9CD9C), then calls yas::Animation::setRangeCheckFunction on the selected map child at pair value +4 (V7 0x9B384; V6 0x9CDB4). That setter writes the callback to child Animation +0xB8.
+- When ItemEffect +0x38 is empty, the temporary function is cleared and the child is not given a nonempty range callback.
+- After the callback branch, the same selected child is set visible and yas::Animation::play(playMode) is called (V7 setVisible/play 0x9B3EC/0x9B404; V6 0x9CE1C/0x9CE34). Thus the callback is installed before playback begins.
+
+### Shield/Hold wrappers prove map keys 11 and 10 use that generic path
+
+| Wrapper | ARMv7 | ARMv6 | Vector-presence gate | Generic call arguments |
+|---|---:|---:|---|---|
+| playShield() | 0x9B5C8 | 0x9CFF8 | return if ItemEffect +0x60 vector is empty | (this, 11, 2) |
+| playHold() | 0x9B5F8 | 0x9D028 | return if ItemEffect +0x54 vector is empty | (this, 10, 2) |
+
+Both wrappers tail-branch into the generic play(int,int) function after loading those arguments:
+- Shield: V7 0x9B5E4–0x9B5F4; V6 0x9D014–0x9D024.
+- Hold: V7 0x9B614–0x9B624; V6 0x9D044–0x9D054.
+
+Therefore, when the Shield/Hold position-vector gate passes, map key 11 / key 10 selects the corresponding child Animation, the generic path copies ItemEffect +0x38 to its +0xB8 callback, then calls setVisible(true) and play(2). This confirms that both the Shield key-11 and Hold key-10 YAS children receive Game::inViewRect on the supplied path, in both ARM slices.
+
+### Other ItemEffect paths sharing the same callback copy
+
+The same generic callback-install branch is also reached by three explicit wrappers in both slices:
+- playTeleportOut() passes map key 13 and play mode 1 (V7 call 0x9B454; V6 0x9CE84).
+- playTeleportMove() passes map key 12 and play mode 2 (V7 call 0x9B4C0; V6 0x9CEF0).
+- playTeleportIn() passes map key 6 and play mode 1 (V7 call 0x9B52C; V6 0x9CF5C).
+
+These are explicit callsite values, not semantic names inferred from the numeric map key. Each call goes through the same generic callback +0x38 copy branch before its child becomes visible/plays. The general ItemEffect::play(int) wrapper also tail-branches to play(int,int) after deriving its map key; further callsite inventory can be added separately if needed.
+
+**Confirmed:** ItemEffect +0x38 is not merely stored on the owner. Its generic play method copies it to the selected child Animation +0xB8 in ARMv6 and ARMv7. Shield key11, Hold key10, and the explicit ItemEffect keys 13,12,6 all pass through this path when invoked. The Game constructor provides a nonempty Game::inViewRect callback in both slices for this ItemEffect field.
+
+**Still Open:** whether every possible ItemEffect animation entry is reached exclusively through this generic method, whether any special branch replaces/clears the callback after play, and the actual Vector2 coordinate-space/ordering of the Shield/Hold lists.
+
 ### What this proves — and what it does not
 
 **Confirmed:** two independently named ItemEffect vector members (+0x60 Shield and +0x54 Hold) are copied into YAS Animation's +0xA8 vector, for animation map keys 11 and 10 respectively. Exact setter/caller/consumer addresses are present in both executable slices.
