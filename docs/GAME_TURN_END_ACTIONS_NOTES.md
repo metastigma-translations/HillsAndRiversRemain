@@ -8,15 +8,25 @@ This note records the work performed by `Scene::Game::turnEnd()` at a logical tu
 |---|---:|---:|
 | `Scene::Game::turnEnd()` | `0x1D4D8` | `0x1E178` |
 | `playSe(3)` | `0x1D534` | `0x1E1D4` |
-| `EventCheck(0,4,1,0)` | `0x1D550` | `0x1E1F0` |
+| `EventCheck(4,1,0,0)` | `0x1D550` | `0x1E1F0` |
 | Increment `Game +0xA7F8` | `0x1D564–0x1D570` | `0x1E204–0x1E210` |
 | Test `Game +0xA850 == -1` | `0x1D560–0x1D574` | `0x1E1F8–0x1E214` |
 
 At entry, turnEnd:
 1. plays sound effect 3;
-2. calls `EventCheck(0,4,1,0)`;
+2. calls `EventCheck(4,1,0,0)`;
 3. increments `Game +0xA7F8` by one;
 4. tests the raw integer at `Game +0xA850`.
+
+The four arguments are established from the call setup in both executable slices:
+
+- ARMv7 call at `0x1D550`: `r1=4`, `r2=1`, `r3=0`, and the fourth stack argument is 0.
+- ARMv6 call at `0x1E1F0`: the same argument values.
+- The Game wrapper forwards them unchanged to the embedded Script object: ARMv7 `Scene::Game::EventCheck` at `0x14758`, ARMv6 at `0x15200`; both add 4 to the Game pointer and call `Script::EventCheck`.
+
+This is a **type-4 Extra Event check**, not type 0. `Script::EventCheck` first searches from event index 0 for an appearing record whose signed byte +1 is 4 and signed byte +18 is 1. It then dispatches type 4 to `CheckExtraEvent` (ARMv7 `0x6F86C`, ARMv6 `0x7109C`) with selector 1 and third argument 0. That selector reads signed event-record byte +19 and requires it to equal 0. A passing event is reserved with `ReserveScript` only when `Game::hasWinner()` is false. The reserve function first places the event index in the first free slot of the 16-entry queue at Script +0xC8; this call reserves an event for later EventCtrl processing rather than executing the body inline.
+
+The supplied archive's valid common event-table examples have event count 0. Therefore this trace establishes the native trigger shape, but does not claim that a concrete bundled event currently matches it.
 
 Only when `Game +0xA850 == -1` does it enter the four-state loop that processes Bomb and Field HQ state. If the field is not -1, that state loop and its BombAnimation handoff are skipped. The routine still reaches the final special-base calls in section 4.
 
@@ -125,7 +135,7 @@ ARMv7's first-record path includes the +0x24 increment/threshold at `0x1B958–0
 ## 7. Cross-slice agreement and limits
 
 ARMv6 and ARMv7 agree on:
-- sound 3 and `EventCheck(0,4,1,0)` at turnEnd entry, followed by incrementing +0xA7F8;
+- sound 3 and `EventCheck(4,1,0,0)` at turnEnd entry, followed by incrementing +0xA7F8;
 - the `Game +0xA850 == -1` gate around the entered-state Bomb/Field HQ loop and BombAnimation handoff;
 - the per-entered-state Bomb slot-7 decrement and expiry marker -1;
 - the Field HQ slot-8 decrement, target +0x10 reinforcement, and target clear at expiry;
