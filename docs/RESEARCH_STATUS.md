@@ -294,3 +294,16 @@ The ten individual file SHA-256 values, parser section boundaries, first-frame r
 The process-3 animation uses one Animation object at Game +0x4514 for update and draw in both ARM slices. All supplied frame durations are1; stage path calls play(1) then update before draw. Therefore every 119-frame Story clip has the same upper-bound render result on that path: first draw frame1, then indices1..118 (118 frames); frame0 is consumed before draw. This remains a static rendering consequence, not a device capture.
 
 **Active follow-up:** compare full ordered frame-reference streams and the texture-record geometry between stage clips. Stage01 and stage04 are already confirmed to have identical frame-reference topology but 330/790 geometric record differences. Do not generalize that relation to the other clips solely from matching frame/ref counts.
+
+
+## Complete Story YAS frame-reference topology comparison — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `3f2b997144d59539f248477998b575df928356f3`.
+
+Canonical topology comparison used every frame's signed duration byte, u32 reference count, and complete ordered u32 texture-index list. Exactly one multi-file equivalence class exists: stage01.yas, stage04.yas and stage08.yas share the same 119-frame ordered reference stream (39 refs/frame), canonical topology SHA-256 `eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9`. The other seven files all have unique topology hashes; the exact per-file hashes are recorded in the technical note.
+
+Important negative result: stage06 and stage07 both have45 references in every frame, but they do **not** share the same frame topology. 72/119 frames differ and 719 individual reference positions differ; only47 frames match. Their texture tables each contain925 records, with419 byte-identical corresponding records and506 different. Name-slot index matches for all; differences include draw/source geometry, +8 unknown field on172 records, and modulation byte +31 on156. Details and mismatch frame ranges are in docs/YAS_FORMAT_NOTES.md.
+
+For the stage01/04/08 topology family, all three pairwise comparisons show330 differing texture records (indices within the range35..684), while all 119 ordered frame-reference lists match exactly. More precise changed-index-set and three-way field comparisons are the next task. This relation proves same frame-reference topology, not same image pixels, visible theme, or file identity.
+
+**Active:** compare the exact set of 330 changed texture-record indices across stage01/04/08, and field-by-field whether each geometry record follows the same transform/selection relation in all three. Keep source geometry fields numeric; do not infer a stage theme from matching topology.
