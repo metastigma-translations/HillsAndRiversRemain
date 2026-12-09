@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** compare the actual signed coordinate/size values at the common330 changed texture-record indices in stage01/04/08. Test exact integer relations for drawX/drawY, draw width/height, sourceX/sourceY, signed sourceWidth/sourceHeight; preserve negative size signs and verify records where values differ. Determine whether any axis/field is a constant translation, scale, shared transform, or has no simple relation. Record numerical distributions, exact examples and negative findings in `docs/YAS_FORMAT_NOTES.md`. No label/theme inference. After that, inspect the native YAS texture upload/draw path to validate how the geometry fields are consumed and transformed before drawing.
+**Next bounded task:** trace Animation::draw in ARMv7 and ARMv6 from the selected YAS frame record and texture-record index to the generated quad/vertices and final Texture/Graphic draw helper. The changed stage01/04/08 330-record subset now has exact numeric relations: drawW=positive signed sourceW, drawH=positive signed sourceH; drawY-sourceY is constant per file (-51/-45/-46); drawX-sourceX is variable; coordinate deltas do not simply mirror source deltas. The 460 unchanged records carry the 20 negative source-width/height flips and 30/38 draw-vs-source size exceptions. See docs/YAS_FORMAT_NOTES.md. Confirm instruction-by-instruction how signed source sizes select flip, how draw coordinates are transformed, whether +8/+10/+24/+26 and modulation +31 are read, and which state/alpha/blend path is used. Preserve unknown fields unless direct loads are seen.
 
 ## Stage03 YAS clip checkpoint
 
@@ -400,3 +400,15 @@ Three-way values:
 Name-slot index, unknown fields +8/+10/+24/+26, opaque bytes +28..+30 and modulation +31 are all identical across all three, at every record index. Full per-pair counts are in YAS_FORMAT_NOTES.md.
 
 **Next:** test actual numeric signed coordinate/size relationships across the shared330 indices; preserve flip signs. Then trace the native Animation draw path if required to understand coordinate consumption. Do not assign player-facing labels.
+
+
+## Numeric stage01/04/08 geometry checkpoint
+
+Technical note commit: `b159e6c4d5bbc0cf30de01c4f7743dc0270b57eb`; research status commit: `b36b1411e22bc50d2b692268d2ea594fb9c353fc`.
+
+At the common330 changed record indices:
+- draw width equals positive signed source width, and draw height equals positive signed source height in every clip;
+- drawY-sourceY is exactly -51 for stage01, -45 for stage04, -46 for stage08 across all330;
+- drawX-sourceX is not constant (9/9/8 unique values), and draw coordinate deltas between clips do not equal source coordinate deltas;
+- no single global affine transform fits all changed records.
+The remaining460 records are byte-identical across the trio and include all sign-flipped source sizes and size exceptions: 20 negative source widths,20 negative source heights,30 draw/source width mismatches,38 draw/source height mismatches. Exact common exception index sets are enumerated in the YAS note.
