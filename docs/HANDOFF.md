@@ -22,23 +22,22 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
 - Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
 
-## Next bounded task — createTextTexture measurement/layout and bitmap generation
+## Next bounded task — text layout mode, line drawing and GL texture state
 
-The per-line creation path is now confirmed in both ARM slices:
-- The current `NSString*` line is passed to `ipl::createTextPtr(line, 16, 1, rgb)` at ARMv7 0x7D768 / ARMv6 0x7EFF0.
-- `ipl::createTextPtr` allocates a 72-byte `ipl::Texture`, constructs it, calls `Texture::createText`, then wraps the raw pointer in a `boost::shared_ptr` (ARMv7 entry 0x7DBBC/createText 0x7DC78; ARMv6 0x7F44C/createText 0x7F508).
-- `Texture::createText` first calls `dispose()` and then `ipl::createTextTexture` (ARMv7 0x58C50/0x58C88; ARMv6 0x5A1DC/0x5A214).
-- The first integer 16 reaches `UIFont.systemFontOfSize:`; subsequent `NSString sizeWithFont:` confirms it is the system font size (ARMv7 0xBA30/0xBA44; ARMv6 0xC35C/0xC370). The second integer 1 is passed as a separate numeric layout selector; its semantic meaning remains open.
-- Before creating textures, `loadText` destroys previous shared_ptr elements at IntroductionText +0x04, resets end=begin, resizes to the number of extracted lines, then assigns one new shared_ptr per line. This is documented in the technical note; destruction releases ownership but final deletion depends on other owners.
+The helper's backing-store path is now documented in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`:
+- `createTextPtr(line,16,1,rgb)` constructs a 72-byte Texture and calls `Texture::createText`; 16 reaches `UIFont.systemFontOfSize:` (ARMv7 0xBA30; ARMv6 0xC35C).
+- It measures through `NSString sizeWithFont:` (ARMv7 0xBA44; ARMv6 0xC370), calculates logical width/height, then rounds the axes separately to 32/64/128/256/512/1024.
+- It allocates a zeroed RGBA byte vector of width×height×4 and creates a DeviceRGB 8-bit CGContext with row stride width×4.
+- It calls `glTexImage2D` as RGBA/UNSIGNED_BYTE; output logical dimensions are written separately from the power-of-two GL allocation size. Full paired addresses are in the Story note.
 
-Continue in `ipl::createTextTexture` and resolve:
-1. The NSString measurement passes and how it derives the maximum logical width/height of a line or block.
-2. The mode integer 1 branch compared with the alternate mode2 branch; keep these numeric until positioning semantics are proven.
-3. Power-of-two RGBA backing dimensions, caps/fallback for widths/heights above 512/1024, allocation and bitmap-context failure branches.
-4. The exact font drawing calls, origin/baseline placement, RGB/alpha values, GL texture parameters and output width/height writeback.
-5. Cross-check both slices: helper ARMv7 entry 0xB8FC, ARMv6 0xC224.
+Now finish the parts between bitmap context creation and upload:
+1. Identify the Objective-C selector calls in the per-character/line-wrap loops; establish whether it uses drawAtPoint:withFont:, constrained measurements, line spacing, or truncation.
+2. Trace how numeric mode 1 affects the computed x/y positions compared with mode 2. Keep the mode numeric until the actual positioning effect is proved; preserve both call paths.
+3. Trace the RGB argument's source, channel conversion/clamping, alpha, and color-space values.
+4. Inspect the texture parameter setup after `glGenTextures`/`glBindTexture` and before/after `glTexImage2D`; determine min/mag filter, wrap mode, and error/empty-texture fallback.
+5. Verify the logical vs allocated dimensions stored in `ipl::Texture` (+0x2C/+0x30/+0x34/+0x38 etc.) and how draw callers use them.
 
-After this helper is documented, continue `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`. Do not stop after a documentation commit.
+Then proceed to `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`, including skip/scroll state, text vector ownership and draw order. Do not stop after a commit.
 
 ## Source evidence available locally
 
@@ -89,3 +88,11 @@ Technical note commit: `4317c0ae510ada48ec4ccee6cbadba035bc689fd`; status commit
 Correction: the line-extraction call table previously listed `substringWithRange:` as a second `lineRangeForRange:` address. Correct: lineRange ARMv7 0x7D5F8 / ARMv6 0x7EE80; substring ARMv7 0x7D624 / ARMv6 0x7EEAC. There is one lineRange call site reused by the loop.
 
 `loadText` calls `createTextPtr(line,16,1,rgb)`. The 16 becomes UIFont.systemFontOfSize(16). Existing shared texture slots are destroyed/released before the vector is resized and repopulated. Mode 1's meaning is not yet established. Exact per-call addresses and evidence are in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+
+
+## Latest checkpoint — IntroductionText RGBA rasterization
+
+- Technical note commit: `bbba853dd623b765a02da255bc47124b557177c2` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+- Research status commit: `68276fc6ef135fb826a96be2ed25d8eea4587406` (`docs/RESEARCH_STATUS.md`).
+- Confirmed in both slices: `createTextTexture` uses independent width/height buckets 32/64/128/256/512/1024, zero-fills width×height×4 bytes, creates an 8-bit DeviceRGB bitmap context with row stride width×4, then uploads GL_RGBA/GL_UNSIGNED_BYTE using glTexImage2D. Logical dimensions are returned separately from allocated bucket dimensions. Exact ARMv7/ARMv6 PCs are in the technical note.
+- Open: mode1/2 positioning, text drawing/wrapping selectors, RGB/alpha, GL min/mag filters and wrap state, then IntroductionText update/draw cadence.
