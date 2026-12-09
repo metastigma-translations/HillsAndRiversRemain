@@ -23,7 +23,7 @@ Last updated: 2026-12-09
 
 Scroll completion is now traced: `isEnd()` returns byte +0x7A. `update()` computes strict bound `scrollOffset(+0x5C) < -21×(lineCount+1)`; crossing sets latch +0x79. On the following update +0x79 sets +0x7A, persists `SaveData::Skip[+0x58]` once and enables Manager multi-tap. `doubleTapEnd` has a separate gate: it only sets +0x7A if that skip entry is already true.
 
-Open: source/actual values of the Rgb object and color factory receiver class; +0x5C animation and touch gesture writer/consumer fields (+0x60/+0x64/+0x6C/+0x6D/+0x70/+0x74/+0x78); complete ARMv6 float-placement parity; text baseline/wrap/truncation; wrap S/T; gradation asset/alpha and object teardown. Next trace touchBegin/touchMove/touchEnd/touchCancel and scroll-state transitions.
+Touch paths now partly confirmed: `touchBegin` sets +0x60=0 and +0x6C=1; `touchCancel` sets +0x70=5, clears +0x6D/+0x6C and sets +0x74=-1. `touchEnd` clears +0x6C; if abs(+0x64)>1 it sets +0x6D=1, copies +0x64 to +0x60 and clears +0x64; otherwise it sets +0x70=5/+0x6D=0. Its double-tap path is strict elapsed(+0x74) < getDoubleTapDuration(), then +0x74=-1 and doubleTapEnd; the latter still requires a previously saved Skip bit. Source/actual values of Rgb and factory receiver class remain open; so do touchMove edge/inertia semantics, +0x60 decay, +0x70 settling, +0x78 boundary latch, complete ARMv6 float placement, text baseline/wrap, wrap S/T, gradation asset/alpha and object teardown. Next resolve touchMove and the update integrator.
 
 ## Open / not yet proven
 
