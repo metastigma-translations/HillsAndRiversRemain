@@ -22,23 +22,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
 - Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
 
-## Next bounded task — per-line IntroductionText font/texture creation
+## Next bounded task — createTextTexture measurement/layout and bitmap generation
 
-The post-lookup line extraction is now confirmed in both ARM slices and documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md: lineRangeForRange: → substringWithRange: → copy → autorelease → push into vector<NSString*>; the cursor advances by NSRange.location + NSRange.length until it reaches the source NSString length. It is not a manual newline splitter and does not call componentsSeparatedByString:.
+The per-line creation path is now confirmed in both ARM slices:
+- The current `NSString*` line is passed to `ipl::createTextPtr(line, 16, 1, rgb)` at ARMv7 0x7D768 / ARMv6 0x7EFF0.
+- `ipl::createTextPtr` allocates a 72-byte `ipl::Texture`, constructs it, calls `Texture::createText`, then wraps the raw pointer in a `boost::shared_ptr` (ARMv7 entry 0x7DBBC/createText 0x7DC78; ARMv6 0x7F44C/createText 0x7F508).
+- `Texture::createText` first calls `dispose()` and then `ipl::createTextTexture` (ARMv7 0x58C50/0x58C88; ARMv6 0x5A1DC/0x5A214).
+- The first integer 16 reaches `UIFont.systemFontOfSize:`; subsequent `NSString sizeWithFont:` confirms it is the system font size (ARMv7 0xBA30/0xBA44; ARMv6 0xC35C/0xC370). The second integer 1 is passed as a separate numeric layout selector; its semantic meaning remains open.
+- Before creating textures, `loadText` destroys previous shared_ptr elements at IntroductionText +0x04, resets end=begin, resizes to the number of extracted lines, then assigns one new shared_ptr per line. This is documented in the technical note; destruction releases ownership but final deletion depends on other owners.
 
-Now resolve the per-line layout and texture path from the actual implementation:
-1. Trace IntroductionText::loadText arguments passed to ipl::createTextPtr for each line. Confirm the integer constants and their actual meanings by following into ipl::Texture::createText and any font/layout helper; do not name 16 as font size until the consumer proves it.
-2. Determine how the existing vector<boost::shared_ptr<ipl::Texture>> at IntroductionText +0x04 is destroyed/cleared, resized to the line count, and indexed. Confirm whether stale textures are released before new per-line textures are assigned.
-3. Trace the loop bounds, empty string behavior, final newline/empty trailing line handling, createTextPtr exception/return behavior and vector lifetime/cleanup in both slices.
-4. Continue into IntroductionText::update/isEnd/draw/drawText/drawGradationBoard only after the load pipeline is saved.
+Continue in `ipl::createTextTexture` and resolve:
+1. The NSString measurement passes and how it derives the maximum logical width/height of a line or block.
+2. The mode integer 1 branch compared with the alternate mode2 branch; keep these numeric until positioning semantics are proven.
+3. Power-of-two RGBA backing dimensions, caps/fallback for widths/heights above 512/1024, allocation and bitmap-context failure branches.
+4. The exact font drawing calls, origin/baseline placement, RGB/alpha values, GL texture parameters and output width/height writeback.
+5. Cross-check both slices: helper ARMv7 entry 0xB8FC, ARMv6 0xC224.
 
-Useful anchors:
-- ARMv7 createTextPtr call 0x7D768; texture vector resize 0x7D6F0; per-line store to shared_ptr vector 0x7D778; line loop 0x7D724–0x7D7D8.
-- ARMv6 createTextPtr call 0x7EFF0; vector resize 0x7EF78; per-line store 0x7F004; line loop 0x7EFAC–0x7F060.
-- ipl::createTextPtr entries: ARMv7 0x7DBBC, ARMv6 0x7F44C.
-Derive and document the called Texture::createText implementation next.
-
-After the load pipeline is saved, continue IntroductionText::update/isEnd/draw/drawText/drawGradationBoard, including skip/scroll state and draw order. Do not stop after a documentation commit.
+After this helper is documented, continue `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`. Do not stop after a documentation commit.
 
 ## Source evidence available locally
 
@@ -81,3 +81,11 @@ In both ARM slices, after Foundation line extraction and before the first `creat
 This proves each previous shared_ptr element releases its ownership before the new per-line set is created. Actual Texture deletion at that point still depends on whether another shared owner exists. Vector capacity reuse is not yet established.
 
 **Next:** trace `ipl::createTextPtr` into `ipl::Texture::createText`; establish the semantics of the `16`, `4`, and `Rgb` arguments from the callee/font helper in both slices. Then continue the cleanup/allocation and update/draw analysis.
+
+## Latest checkpoint — IntroductionText system font and per-line Texture construction
+
+Technical note commit: `4317c0ae510ada48ec4ccee6cbadba035bc689fd`; status commit: `8d691a7d38790e94f64ac7f9bd9a1536fa6e4a40`.
+
+Correction: the line-extraction call table previously listed `substringWithRange:` as a second `lineRangeForRange:` address. Correct: lineRange ARMv7 0x7D5F8 / ARMv6 0x7EE80; substring ARMv7 0x7D624 / ARMv6 0x7EEAC. There is one lineRange call site reused by the loop.
+
+`loadText` calls `createTextPtr(line,16,1,rgb)`. The 16 becomes UIFont.systemFontOfSize(16). Existing shared texture slots are destroyed/released before the vector is resized and repopulated. Mode 1's meaning is not yet established. Exact per-call addresses and evidence are in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
