@@ -29,7 +29,9 @@ The separate text-raster path is now traced in both slices. createTextTexture ma
 
 The whole-binary sampler audit is complete. Exactly three glTexParameteri regions (six calls) exist in each slice: UIImage upload sets WRAP_S/T=CLAMP_TO_EDGE; Texture::loadPvr sets WRAP_S/T=CLAMP_TO_EDGE; Texture::filter writes only MAG_FILTER and MIN_FILTER. IntroductionText per-line objects are created by Texture::createText (V7 0x7DC78 / V6 0x7F508), then drawText binds/filters/draws them (V7 bind/filter/draw 0x7CC28/0x7CC30/0x7CC74; V6 0x7E490/0x7E498/0x7E4D8). The PVR and UIImage loaders do not receive that line-vector object. No subsequent native path mutates its S/T parameters. The resulting default wrap value is still Open; the binary proves only that it is left untouched.
 
-Still open: actual gradationboard.png alpha/pixels (asset absent); UIKit's internal glyph baseline/ascent/descent and whether any UIKit metric selector is invoked elsewhere in this path; exact Foundation CGSize values for empty/pathological strings; negative/NaN/out-of-range CGSize conversion behavior; and external state changes outside this retained executable. The native control flow does confirm that a non-null empty NSString is not short-circuited before the first line extraction and lineCount is initialized to 1. Remaining ARMv6 VFP instructions stay byte-preserved where disassembler output is raw.
+The native UIFont metric-accessor audit is closed as a negative result. Whole-Mach-O selector scanning found only systemFontOfSize:, sizeWithFont:, and drawAtPoint:withFont: in the text-raster path. No selector string occurs in either slice for ascender, descender, leading, lineHeight, capHeight, xHeight, baseline, fontDescriptor, or pointSize. The game passes a CGPoint to UIKit but does not request a numeric glyph baseline. Technical evidence: docs/STORY_INTRO_EVENT_ORDER_NOTES.md, commit f7aa103f8e00bee155ce4abfdc0b2f5d98417814.
+
+Still open: UIKit/CoreText internal glyph baseline/ascent/descent and actual glyph pixels (not recoverable from the game binary alone); actual gradationboard.png alpha/pixels (asset absent); Foundation's exact CGSize values for empty/pathological strings; negative/NaN/out-of-range CGSize conversion behavior; and external state changes outside this retained executable. The native control flow does confirm that a non-null empty NSString is not short-circuited before the first line extraction and lineCount is initialized to 1. Remaining ARMv6 VFP instructions stay byte-preserved where disassembler output is raw.
 
 ## Open / not yet proven
 
@@ -80,3 +82,8 @@ Confirmed:
 - For a non-null empty NSString, there is no pre-loop zero-length exit and lineCount begins at one; exact empty-substring CGSize values remain UIKit-dependent. Zero-valued dimensions fall through the native bucket comparisons and select 32.
 
 This remains reverse-engineering evidence, not a measured UIKit raster fixture. UIFont's actual glyph baseline/ascent/descent, Foundation's exact empty-string CGSize, and pathological negative/NaN values remain open.
+
+
+## IntroductionText UIFont metric selector audit — 2026-12-09
+
+Confirmed whole-Mach-O scan across both universal ARM slices: the text path uses systemFontOfSize: (ARMv6 absolute file offset 0xFBE54 / ARMv7 0x2E8E54), sizeWithFont: (0xFBE46 / 0x2E8E46), and drawAtPoint:withFont: (0xF8299 / 0x2E5299). No selector strings occur for ascender, descender, leading, lineHeight, capHeight, xHeight, baseline, fontDescriptor, or pointSize. The game obtains CGSize, converts it as documented, and supplies a CGPoint to drawAtPoint:withFont:; it does not read a numeric UIKit font metric. Native baseline derivation is closed as Open/owned by UIKit, not as a guessed constant. See docs/STORY_INTRO_EVENT_ORDER_NOTES.md, commit f7aa103f8e00bee155ce4abfdc0b2f5d98417814.
