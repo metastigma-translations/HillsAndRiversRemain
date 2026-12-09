@@ -1267,6 +1267,76 @@ The producer also stores the local source-vector empty() result into CannonAnima
 
 **Open:** this proves one producer for the first Game-owned CannonAnimation object. It does not yet identify every writer to these vector members, prove which other CannonAnimation instances receive vectors, or establish the precise coordinate transform applied between BASE_DATA +0x84/+0x88 and screen space. Keep the two Vector2 arrays numerically represented and paired; do not collapse them into one list or sort either list independently.
 
+
+## Additional CannonAnimation vector producers — Script playLava and playCannonEffect — 2026-12-10
+
+The whole-binary audit found two more real runtime producers, both in ARMv7 and ARMv6. They belong to different CannonAnimation owners; neither writes the first Game-owned instance at Game +0x48D4.
+
+### Second Game-owned CannonAnimation — Script::playLava(int,int)
+
+This object is based at Game +0x4B68:
+- Game constructor creates it at ARMv7 0x3283C / ARMv6 0x3390C.
+- Its vector triples are object-relative +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270.
+- It is distinct from the first CannonAnimation at Game +0x48D4.
+
+Script::playLava entry:
+- ARMv7: 0x728BC.
+- ARMv6: 0x740E8.
+
+The function obtains the parent Game pointer from the Script object and lazily loads the shared Game texture pointer at Game +0x5064 if it is null. It then prepares the second Game CannonAnimation:
+- stores mode 1 at Game +0x4DE0 = CannonAnimation(Game+0x4B68) +0x278 (ARMv7 0x72A88; ARMv6 0x742B8);
+- stores the Game +0x5064 texture pointer at Game +0x4B68 (ARMv7 0x72A8C; ARMv6 0x742B4);
+- creates a one-element Vector2 vector from its first local coordinate pair and assigns it to Game +0x4DC4 = object +0x25C (ARMv7 operator= 0x72ABC; ARMv6 0x742E8);
+- creates a second one-element Vector2 vector from a different local coordinate pair and assigns it to Game +0x4DD0 = object +0x268 (ARMv7 operator= 0x72AF4; ARMv6 0x74320);
+- calls CannonAnimation::play() on Game +0x4B68 (ARMv7 0x72B60; ARMv6 0x7438C);
+- sets Game byte +0xA805 to 1 (ARMv7 0x72B78; ARMv6 0x743A4).
+
+The two local coordinate pairs are constructed through create1Vector; their exact numeric branch logic remains in the raw function. The second argument selects several branches (values 1, 3, 4, 5 and 7 are explicitly compared in both slices); preserve the input selectors and generated Vector2 floats instead of assigning names such as source/target or compass positions without a separate consumer trace.
+
+Mode 1 is the CannonAnimation shot path. CannonAnimation::play() reads owner +0x278 and tail-dispatches mode 1 to playShotAnimation; when the shot child completes, updateShotAnimation calls playHitAnimation, which consumes the paired +0x268 list. Thus, for this producer, +0x25C feeds the shot child and +0x268 feeds the follow-up hit child. Unlike turnEndBombard, these one-element vectors are calculated locally from playLava arguments and must not be described as a BASE_DATA source/target pair.
+
+The second Game Cannon is updated from Game::updateLavaAnimation (ARMv7 entry 0x16364, CannonAnimation::update call 0x16388; ARMv6 entry 0x16E98, update call 0x16EBC). The Game byte +0xA805 gates the call; after update, a nonzero byte at Game +0x4DF4 (CannonAnimation +0x28C) clears +0xA805. Game::draw draws this instance when its corresponding presentation branch is active (ARMv7 draw call 0x3DEF4; ARMv6 0x3F1E0). Keep the update flag and the CannonAnimation object mode field as separate members.
+
+### Script-owned CannonAnimation — Script::playCannonEffect(int,int)
+
+A third, separate CannonAnimation is embedded in Script at +0x888:
+- Script constructor creates it at ARMv7 0x71204 / ARMv6 0x72A30.
+- With Script itself embedded in Game at Game +0x04, this owner's absolute Game-relative offset is Game +0x88C. This is not either of the two Game-owned CannonAnimation objects above.
+
+playCannonEffect entry:
+- ARMv7: 0x72460.
+- ARMv6: 0x73C88.
+
+It retrieves the parent Game pointer from Script, obtains the shared texture pointer at Game +0x5064 (loading it if necessary), and searches BASE_DATA for a record whose matrix coordinates at +0x7C/+0x80 match the two command arguments after subtracting one. When the matching record is found, the function reads its stored position at BASE_DATA +0x84/+0x88 to form a Vector2. The function then:
+- stores mode 2 at Script +0xB00 = Script-owned CannonAnimation +0x278 (ARMv7 0x72580; ARMv6 0x73DA8);
+- stores Game +0x5064 at Script +0x888 (ARMv7 0x7258C; ARMv6 0x73DB4);
+- creates a one-element Vector2 list and assigns it to Script +0xAF0 = object +0x268 (ARMv7 operator= 0x725AC; ARMv6 0x73DD8);
+- calls CannonAnimation::play() on Script +0x888 (ARMv7 0x725F4; ARMv6 0x73E1C).
+
+This path writes +0x268 only; it does not populate Script-owned CannonAnimation +0x25C. Mode 2 dispatches directly to playHitAnimation, which consumes +0x268. The raw function has additional fallback coordinate values for branches without a matching BASE_DATA point; the matched-base read above is confirmed, but do not claim every call must find a record.
+
+The Script draw wrapper is drawCannonEffect() const:
+- ARMv7 entry 0x70EE4; ARMv6 entry 0x72710.
+- It returns immediately when byte Script +0xB14 is nonzero.
+- Otherwise it calls CannonAnimation::draw() on Script +0x888 (ARMv7 call 0x70F00; ARMv6 0x7272C).
+
+The producer does not itself assign +0xB14; its draw-visibility gate remains separately controlled. Do not equate Script-owned Cannon drawing with the Game +0xA805 update/draw path used by playLava.
+
+### CannonAnimation::play mode dispatch — confirmed owner-relative meaning
+
+The dispatcher at ARMv7 0xD7AF4 / ARMv6 0xD9840 reads object +0x278:
+- 0 → playTargetAnimation (uses +0x268);
+- 1 → playShotAnimation (uses +0x25C; completion chains to playHitAnimation using +0x268);
+- 2 → playHitAnimation (uses +0x268);
+- any other value returns without selecting one of these animations.
+
+This is why the three producers must be kept separate:
+- first Game-owned instance (Game +0x48D4): turnEndBombard sets mode 0 and provides two aligned lists from BASE_DATA +0x84;
+- second Game-owned instance (Game +0x4B68): Script::playLava sets mode 1 and provides two one-element calculated lists;
+- Script-owned instance (Script +0x888): Script::playCannonEffect sets mode 2 and provides only +0x268.
+
+**Exhaustive-write status:** the owner-specific code paths above confirm three runtime producer families. Same numeric displacements +0x25C/+0x268 elsewhere in the whole binary belong to other types (including Event::Map, AttackAnimation and Scene::Config) and must not be attributed to CannonAnimation without proving the owner pointer. Additional indirect/alias writers, if any, remain Open until every class-specific copy/assignment path is accounted for.
+
 ## CannonAnimation target/hit Vector2 list checkpoint — 2026-12-10
 
 The CannonAnimation target path now has an exact owner-vector offset in both ARM slices. playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It checks CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), asserts if empty, installs owner callback +0x27C into the first embedded Animation at +0x04 (setRangeCheckFunction V7 0xD7850; V6 0xD959C), then calls setPositions from vector +0x268 (V7 0xD78DC; V6 0xD9628), setVisible(true), play(1).
