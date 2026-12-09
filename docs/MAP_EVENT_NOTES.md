@@ -454,9 +454,25 @@ The pending event index at Script +0x118 is part of the actual Script suspend ve
 - Game::suspendSave calls Script::getSuspendSaveData (ARMv7 0x2C5EC; ARMv6 0x2D52C) and copies the full returned vector into the outer save payload. The first four vector fields are Script +0x108, normalized max(+0x10C-1,0), +0x11C, and +0x118. The pending type-1 index is vector element 3 / byte offset +12.
 - Game::suspendLoad restores the saved Game stage index, calls GameStart(true) and initially reloads map/event data, then calls Script::setSuspendSaveData (ARMv7 0x3926C; ARMv6 0x3A43C). The setter restores vector word 3 into Script +0x118 at ARMv7 0x70F60 / ARMv6 0x7278C. Its subsequent getSuspendSaveData call is only used to measure vector size.
 - Ordinary suspendLoad restore branches then call RunStartScript. That transfers a pending index through ReserveScript and clears +0x118. ReserveScript activates it immediately when +0x108 is -1; otherwise it appends the pending event to the 16-entry queue while preserving the existing active event. The first ordinary GameScene EventCtrl/ScriptFunc pass occurs later, not inline in RunStartScript.
-- Saved process 18 is a Result-scene special path; this note does not claim the reserved event executes while the Result scene is active.
+- Saved process 18 restores the embedded Result view but retains the Game scene at process 18. GameScene still calls EventCtrl before isRun/process dispatch (ARMv7 0x38810/0x38818; ARMv6 0x399D4/0x399DC); therefore a restored active event and any deferred +0x118 event queued behind it execute through EventCtrl while process 18 remains selected. Game::updateResult is held back by isRun until the Script queue drains. Exact Result vector and Result completion path are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
 - Saved process 1 has a fallback branch: after RunStartScript, a failed nonzero-selector stage-mask check calls GameStart(false), which reloads the same stage and calls ScriptStackClear, clearing the first reservation. In the supplied data all type-1 records are immediate (+6=0), so EventDataInit can re-derive +0x118 during that reload; the event then awaits a later normal RunStartScript caller. Do not generalize this fallback to successful process-1 resumes or other saved processes.
 - Saved processes 0, 2–4, 10–11 and 19–21 do not call RunStartScript immediately; do not claim immediate activation for them.
+
+
+
+### Process 18 does run EventCtrl while the embedded Result display is active
+
+Game::toResultScene does not replace Manager's current scene. It sets Game process 18 and calls Result::show on the Result subobject at Game +0x24DC:
+- ARMv7 toResultScene entry 0x34AB4; setProcess(18) call 0x34DA4; Result::show call 0x34D58.
+- ARMv6 entry 0x35BA0; setProcess(18) call 0x35DA4; Result::show call 0x35E38.
+
+The subsequent GameScene path is ordinary for process18 (only process8 bypasses EventCtrl):
+- ARMv7 GameScene entry 0x387C8; EventCtrl at 0x38810; isRun at 0x38818; process18 updateResult branch at 0x38974.
+- ARMv6 entry 0x3998C; EventCtrl at 0x399D4; isRun at 0x399DC; process18 updateResult branch at 0x39B34.
+
+Thus EventCtrl/ScriptFunc is called before the active-script gate. While the restored Script event is active, GameScene returns before updateResult, but the Result display remains on process18 and EventCtrl gets subsequent update opportunities. If a saved active event exists, it runs/replays first and the released +0x118 event waits behind it in the Script queue; if none exists, the deferred event is activated by ReserveScript. The queue is advanced through ScriptFuncEnd as usual. The outer GameScene dialog guard may defer entry to EventCtrl for an update, but process18 itself is not a bypass.
+
+When the Script controller becomes idle, a later process18 update reaches Game::updateResult and Result::update. Result::toNextStage advances the Result transition; for Story selector0, a non-final stage increments Game +0xA7E0 and calls GameStart(false), whose next LoadMapEvent/ScriptStackClear replaces the old Script event state with the newly loaded map's EventDataInit state. At the final Story stage (index9), updateResult switches to process21/Congraturation instead of reloading the map. Details, including Result's own four-word suspend vector and its separate +0xC74 reward-item field, are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
 
 This statically proves exact suspend-vector preservation and the different active-versus-queued resume behavior in both ARM slices. It is not a live device resume capture.
 
