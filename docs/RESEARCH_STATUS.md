@@ -23,11 +23,20 @@ The IntroductionText lifecycle, localized table lookup, Foundation line extracti
 
 The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison are in `docs/YAS_FORMAT_NOTES.md`. All 10 clips parse to exact file end (1,190 frames, 8,791 texture records, 51,170 references). Stage01/04/08 share exact frame-reference topology; their common 330 changed records have draw dimensions equal to positive signed source dimensions and per-file drawY-sourceY offsets -51/-45/-46. The remaining 460 records carry the observed negative signed source-size cases and draw/source size exceptions. Stages with map.dat sections 6–9 remain statically valid resources but unreachable through the known sequential Story prefix-loop stall.
 
-## Active investigation — native YAS Animation::draw
+## Active investigation — native YAS Animation / Texture draw and producer fields
 
-**Confirmed first checkpoint:** `yas::Animation::draw() const` is ARMv7 0x7932C / ARMv6 0x7AB80. It reads a u32 record index from the current frame's ordered reference list, multiplies that index by the 32-byte YAS texture-record stride and adds Animation +0x58. The first u32 in the record is used as the key for the Animation +0x68 integer→shared Texture map when no direct Texture is set at +0x64. Record byte +31 is expanded into a 16-byte constant color array and supplied through glColorPointer(4, GL_UNSIGNED_BYTE, 0, ...). Signed source rectangle fields +16/+18/+20/+22 are read; sign-derived values are written to Texture +0x44/+0x45 before Texture::coord. Signed draw fields +4/+6/+12/+14 feed CGRects passed to Texture::draw(CGRect). Paired instruction addresses and evidence limits are recorded in `docs/YAS_FORMAT_NOTES.md`.
+**Confirmed:**
+- `yas::Animation::draw() const`: ARMv7 0x7932C / ARMv6 0x7AB80. Current frame's ordered u32 reference list provides a texture-record index; native code multiplies by 32 and adds Animation +0x58. The first u32 record field is the key into Animation +0x68's integer→shared Texture map when no direct Texture is set at +0x64.
+- Record byte +31 is copied into 16 color bytes and passed to `glColorPointer(4, GL_UNSIGNED_BYTE, 0, ...)`. The visual role (tint/opacity) remains open.
+- Signed source fields +16/+18/+20/+22 become normalized UV coordinates using the selected Texture backing dimensions +0x2C/+0x30. Negative source width/height set Texture +0x44/+0x45; these flags are confirmed to swap U/V entries in the four-corner UV array, not negate destination geometry.
+- Signed destination fields +4/+6/+12/+14 form CGRects. Empty Animation +0xA8 vector uses drawX/+0x18 and drawY/+0x1C; nonempty vector replaces those scalar offsets and uses each Vector2 directly. The old additive interpretation was corrected.
+- Animation +0xB8 is a `boost::function<bool(CGRect const&)>`: empty means draw; a nonempty predicate's true return draws; false skips that candidate.
+- Texture::draw(CGRect) only forwards to Texture::draw(float,float,float,float), which emits the four-vertex quad in top-left, bottom-left, bottom-right, top-right order and six GL_TRIANGLES indices.
+- Stage/start YAS draws occur after the relevant map matrix pop; GamePlay YAS draw occurs before its map matrix pop. Thus caller matrix context differs by process.
+- Animation/Texture draw do not set GL_BLEND or glBlendFunc; they inherit caller state. Manager's constructor establishes glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA) and enables texture/blend/client arrays. Do not assume those states remain enabled across every scene draw path.
+- Exact paired addresses, setter locations, constructor defaults and negative results are in `docs/YAS_FORMAT_NOTES.md`.
 
-**Next:** trace `ipl::Texture::coord` and `ipl::Texture::draw(CGRect)` in both slices. Confirm exactly how +0x44/+0x45 are consumed, how normalized UV coordinates are formed/swapped, which of +4/+6/+12/+14 and Animation +0x18/+0x1C/+0xA8 transform the final CGRect, and whether the callback at +0xB8 culls or otherwise filters rectangles. Then continue the same function for bytes +8/+10/+24/+26 and blend/alpha state. Do not assign player-facing meanings to fields without direct consumers.
+**Next:** trace the real producers/callers and all writers/readers for Animation +0xA0, +0xA8, +0xAC, +0xB8, and Texture +0x3C. Determine whether the range predicate is installed by supplied stage YAS load, and whether scalar/vector position branches are ever used by each Game Animation object. In parallel, whole-binary scan consumers of YAS record +8/+10/+24/+26 outside Animation::draw and identify how byte +31 color interacts with the caller's fixed-function state. Keep player-facing semantics and coordinate-origin naming Open until the writer/caller establishes them.
 
 ## Open / not yet proven
 
