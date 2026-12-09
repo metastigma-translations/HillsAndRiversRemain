@@ -19,7 +19,7 @@ Last updated: 2026-12-09
 
 ## Active investigation
 
-**IntroductionText::loadText(int):** verify, from both ARM slices and the actual binary plist, the string-format key construction and the exact `NSBundle.localizedStringForKey:value:table:` arguments; then trace text splitting, layout/texture creation, update, and drawing. The current evidence confirms `IntroductionText::show(int)` passes the stage index unchanged to `loadText(int)` (ARMv7 0x7D864–0x7D8C8; ARMv6 0x7F0EC onward) and the supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. Do not assign story-stage names from numeric key coincidences.
+**IntroductionText::loadText(int), post-lookup pipeline:** the localized lookup arguments have now been traced in both slices: `%d` decimal key formatting; `NSBundle.mainBundle`; table `Introduction`; the `value:` constant resolves to `kEntryState` (the earlier single-space claim is withdrawn). See `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. Next trace the returned NSString through splitting, line measurement, font choice, text texture creation, vector ownership and failure/bounds branches, then finish `update/isEnd/draw`. The input integer is passed unchanged by `show(int)` (ARMv7 0x7D864–0x7D8C8; ARMv6 0x7F0EC onward). The supplied `English.lproj/Introduction.strings` plist has 17 numeric keys: 0–9, 29–34, 36. Do not assign stage names from numeric coincidences.
 
 ## Open / not yet proven
 
