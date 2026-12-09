@@ -602,3 +602,13 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 6248110c10924b59fcbe14837e1a45b
 Other vectors appended in this part come from Script, Result and EventText getters; no direct Game +0xA805 source has appeared in those paths.
 
 **Open:** final constructor/write-range proof and complete scalar/array cursor audit before concluding that A805 is omitted from the entire suspend payload.
+
+### Game constructor omission of A804/A805 — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 9954a4bd16021b5ea3f85cfc1bfd0132c91ed5df.
+
+**Confirmed in ARMv7 and ARMv6:** Game::GameC2 (V7 0x32400 / V6 0x334D0) has no direct reference to Game +0xA804 or +0xA805, no GameSceneInit call and no whole-object memset/memcpy covering that A800 area. Its two generic fills near the A800 region are exactly [Game+0xA830, Game+0xA844) filled with -1 (V7 0x33960 / V6 0x34A4C) and [Game+0xA854, Game+0xA87C) filled with 0 (V7 0x3393C / V6 0x34A28). Neither range includes A804/A805.
+
+Therefore the Game constructor does not guarantee initial zero for either owner byte. The first explicit zero stores identified are in GameSceneInit: A804 V7 0x380DC / V6 0x39250; A805 V7 0x380EC / V6 0x39244. Do not initialize these bytes to zero in a constructor-only portable model unless the GameSceneInit phase has also occurred.
+
+**Open:** final suspendLoad-side scalar/array cursor proof and global reconciliation of every outer payload block before declaring A805 omitted from suspend serialization.
