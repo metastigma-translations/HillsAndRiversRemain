@@ -26,11 +26,18 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — Animation vector and callback producers
+## Next bounded task — find actual CGRect predicate writers/targets
 
-A real +0xA8 producer is confirmed and documented in `docs/YAS_FORMAT_NOTES.md`: ItemEffect::setShieldPositions (V7 0x9AE24 / V6 0x9C850) copies ItemEffect +0x60 and calls `Animation::setPositions` for animation key 11; setHoldPositions (V7 0x9AEE8 / V6 0x9C918) copies ItemEffect +0x54 and calls it for key 10. Their update consumers are V7 0x9AE68/0x9AF2C and V6 0x9C894/0x9C984. Thus the nonempty vector branch is active in native Shield/Hold effect paths. The actual Vector2 contents/coordinate-space remain open.
+The producer/callback fan-out is documented in docs/YAS_FORMAT_NOTES.md and the research status.
 
-Next trace the producers of ItemEffect +0x60/+0x54 and all other `Animation::setPositions` call sites. Then resolve the callback object and true/false CGRect predicate installed by `AttackAnimation::play`, `CannonAnimation::playShotAnimation/playTargetAnimation/playHitAnimation`, `BombAnimation::playHitAnimation`, and `SplashAnimationList::add`. Also audit `Animation +0xA0/+0xAC`, `Texture +0x3C`, texture-record +8/+10/+24/+26 consumers outside Animation::draw, and `+31` colour against caller GL state. Save each proven producer/callback relation as its own checkpoint before expanding scope.
+Confirmed:
+- AttackAnimationList +0x1C (constructor empty) → AttackAnimation +0x268 in add() → all three child Animation +0xB8 in AttackAnimation::play. V7 add/play 0x80614/0x7F60C; V6 0x81ECC/0x80EBC.
+- CannonAnimation +0x27C (constructor empty) → one selected child Animation +0xB8 in shot/target/hit paths. V7 setRange calls 0xD742C/0xD7850/0xD7A00; V6 0xD9178/0xD959C/0xD974C.
+- BombAnimation +0xD8 (constructor empty) → child Animation +4 callback; V7 setRange 0xD7CF8; V6 0xD9A4C.
+- SplashAnimationList +0x54 (constructor empty) → each newly appended Animation +0xB8 when the member and extra global guard pass; V7 setRange 0xDCD24; V6 0xDEAC8.
+- Separate YAS position paths: ItemEffect Shield/Hold and Cannon/Bomb use setPositions (nonempty +0xA8); Splash/Attack use scalar setPosition.
+
+Next: locate every write/assignment to these four callback owner members, determine the bound target object/function, follow the target body in both ARM slices, and record its actual CGRect test (including strict/inclusive edges, coordinate origin and transform). Do not label it culling/clipping until those comparisons establish that. Also resolve the exact Cannon target vector offset. Continue immediately after each verified callback target and save separate checkpoints.
 
 ## Source evidence available locally
 
