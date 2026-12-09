@@ -200,7 +200,7 @@ Opcode 1 generalMessageScript is traced in ARMv6/ARMv7 and called for 605 suppli
 
 Opcode 2 sentenceScript is traced in both slices and appears 40 times in the corpus (map 11, trial 10, tgs2009 12, freemap 7). The handler reads no command-string bytes. In Story selector 0 at stage index 9 it calls isOwnOnlyAlive() and transitions to Ending only when exactly one unruined state remains and it is Game +0xA7E8. The handler itself increments the command cursor and returns 0; ScriptFunc's common postamble increments it again, so the net advance is two. All 40 observed strings are 20 bytes, but payload bytes remain opaque.
 
-Opcodes 5 substituteScript and 6 timerScript are traced. The three real type-5 timer descriptors, the UseItem(itemID=5) setup trigger, exact EventDataInit +19..+20 → +22..+23 normalization, TurnEndFunc timer update and type-5 polling are now documented in docs/MAP_EVENT_NOTES.md. CheckBaseEvent (type 2) and CheckAreaEvent (type 3) are now traced in both ARM slices and their 125 real descriptors are counted in docs/MAP_EVENT_NOTES.md. The remaining event-entry task is to audit EventDataInit types 0 and 1 and all readers/writers of Script +0x118.
+Opcodes 5 substituteScript and 6 timerScript are traced. The three real type-5 timer descriptors, the UseItem(itemID=5) setup trigger, exact EventDataInit +19..+20 → +22..+23 normalization, TurnEndFunc timer update and type-5 polling are now documented in docs/MAP_EVENT_NOTES.md. CheckBaseEvent (type 2) and CheckAreaEvent (type 3) are now traced in both ARM slices and their 125 real descriptors are counted in docs/MAP_EVENT_NOTES.md. EventDataInit types 0/1 and all Script +0x118 accesses are now traced; see the checkpoint below.
 
 
 ## Event script opcode 5–6 checkpoint — 2026-12-09
@@ -209,7 +209,7 @@ Opcode 5 substituteScript writes a computed BASE_DATA-derived integer to Script 
 
 Opcode 6 timerScript has native selectors 0/1/2 for configure/clear-on/set-on. Selector0 sets isTimerOn, sets or clears isTimerCountUp from signed byte +2, and stores signed BE16 +3 × 30 into Script +0x10. The real corpus has three identical commands 06 00 00 00 02, one each in map/trial/tgs2009 section11, configuring the timer to 60 with count-up false. CheckTimerEvent's thresholds, one-shot flag and interval update are now mapped in both slices. No timer kernel or wall-clock interpretation is added.
 
-**Next bounded task:** trace EventDataInit event types 0 and 1, including the use of Script +0x118, and census their 32/50 real descriptors. Preserve numeric event values until their consumers are proven.
+The type-0/type-1 entry paths, Script +0x118 lifecycle and 32/50-record census are now complete. Next: determine how Script::ScriptInit and byte Script +0xB48 interact with the transition-gated RunStartScript callers and EventCtrl scheduling.
 
 
 ## Bundled type-5 timer-event lifecycle — 2026-12-09
@@ -223,7 +223,7 @@ The complete timer trigger/update chain is now recovered statically in both ARM 
 
 See docs/MAP_EVENT_NOTES.md and docs/PROJECT_STATUS.md. This gives a 60-update-pass chain and nominal two-second scale only under uninterrupted 1/30 callback conditions; it is not a guaranteed wall-clock deadline or live runtime capture. No timer implementation is added to the portable core.
 
-The previous bounded task is complete. Next: trace EventDataInit type-0/type-1 entry behavior and all Script +0x118 references, then record the 32/50 descriptor census. Keep event numbers and opaque fields numeric until consumers are proven.
+The type-0/type-1 entry paths and Script +0x118 lifecycle are now documented. Next: trace Script::ScriptInit, all consumers of Script +0xB48, and the nine RunStartScript caller gates to determine whether +0xB48 controls EventCtrl scheduling or a separate start-animation state.
 
 
 ## Event types 2–3 spatial predicates — 2026-12-09
@@ -232,4 +232,15 @@ CheckBaseEvent and CheckAreaEvent are now decoded in both ARM slices. EventCheck
 
 The real corpus contains 85 type-2 and 40 type-3 records. Type-3 appears only in Free Map sections 17, 19 and 33; all 40 use a group-0 set flag, owner bytes 0..3, and no +20 repeat-guard. Type-2 has 52 immediate and 33 group-0 flag-conditioned records; 24 expect clear and 9 set. All selector/dimension frequencies are in the note. No live playthrough capture is claimed.
 
-**Next:** trace EventDataInit types 0 and 1 and every reader/writer of Script +0x118; census the 32 type-0 and 50 type-1 descriptors. Timer types 4/5 and spatial types 2/3 are closed unless contradictory evidence appears.
+EventDataInit types 0/1, the Script +0x118 save/restore and runtime consumer map, and all 82 real descriptors are now documented in MAP_EVENT_NOTES.md. Next: trace Script::ScriptInit, consumers of byte Script +0xB48, and caller-side RunStartScript transition gates. Timer types 4/5 and spatial types 2/3 remain closed.
+
+
+## EventDataInit types 0–1 and deferred start slot — 2026-12-09
+
+EventDataInit's remaining type-0/type-1 entry paths are traced in both ARM slices. During LoadMapEvent, the native path decodes the event list, clears the Script queue and pending fields through ScriptStackClear, sets Script +0x11C=-1, calls ScriptInit, then calls EventDataInit for every record.
+
+Type 0 calls IsEventAppear and immediately ReserveScript on success. All 32 supplied type-0 records use +6=0 and therefore reserve during the initialization pass (197 nested commands total). Type 1 calls IsEventAppear and stores the index in the single Script +0x118 slot. All 50 supplied type-1 records also use +6=0 (1,559 nested commands total). Multiple qualifying type-1 records would overwrite the single slot, but no current section contains more than one.
+
+Script +0x118 is reset by ScriptStackClear, conditionally written by EventDataInit type1, consumed and cleared by RunStartScript, and round-tripped as suspend-save vector element 3 at byte offset +12. The complete ARM reference inventory, caller addresses and data census are in MAP_EVENT_NOTES.md. The ordinary runtime consumer RunStartScript transfers the pending event into ReserveScript; it does not execute ScriptFunc inline. Byte +0xB48 remains an unnamed state flag.
+
+**Next bounded task:** inspect Script::ScriptInit, all consumers of Script +0xB48, and the transition gates at the nine RunStartScript call sites to determine whether that flag controls when EventCtrl advances or whether it marks a separate start-animation state. Preserve the numeric flag name until the consumer behavior is fully proved. The 12-section sequential Story mode-3 blocker remains distinct.
