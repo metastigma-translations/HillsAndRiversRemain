@@ -205,3 +205,13 @@ The 790 32-byte texture records are not all identical: 330 differ and 460 are by
 Confirmed: identical animation reference topology with stage-specific record geometry and resource name. Not inferred: same pixels, same appearance/theme, or file identity.
 
 Active: stage05.yas / Story index4 / map.dat section5. Continue the per-file census and checkpoint each clip before proceeding.
+
+## Story stage05 YAS clip census — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `f6cd430a1ccf7258436dadabe82da1d46cfc8b4f`.
+
+Story stage index4 / map.dat section5 selects `stage05.yas`. Archive member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage05.yas`; size32,932 bytes; SHA-256 `98171629553e4fd7309288be6a1f1ea83cfc57d74157cfb4013c28e26fe0cfae`. Parser cursor ends exactly at `0x80A4`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table18,080 bytes / 565 records; frame data14,756 bytes. Name slot0 empty, slot1 `stage05_01.png`; all texture records reference slot1. Each frame has duration1 and exactly29 refs (3,451 total); every record0..564 is used. Frame0 `[0,1×28]`; frame1 `[2,3,4,5,6,0,1×23]`. First draw sees frame1, giving at most118 frames on the static process-3 path.
+
+**Active:** stage06.yas / Story index5 / map.dat section6. Continue the static byte census, but record separately that section6 is in the native sequential Story mode3/control7-or11 non-advancing loader loop. Successful YAS parsing does not prove process4 is reached at runtime.
