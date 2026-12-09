@@ -200,7 +200,7 @@ Opcode 1 generalMessageScript is traced in ARMv6/ARMv7 and called for 605 suppli
 
 Opcode 2 sentenceScript is traced in both slices and appears 40 times in the corpus (map 11, trial 10, tgs2009 12, freemap 7). The handler reads no command-string bytes. In Story selector 0 at stage index 9 it calls isOwnOnlyAlive() and transitions to Ending only when exactly one unruined state remains and it is Game +0xA7E8. The handler itself increments the command cursor and returns 0; ScriptFunc's common postamble increments it again, so the net advance is two. All 40 observed strings are 20 bytes, but payload bytes remain opaque.
 
-Opcodes 5 substituteScript and 6 timerScript are now traced and documented in docs/MAP_EVENT_NOTES.md. Next bounded task: inspect the three real type-5 timer-event descriptors in map.dat/trial_map.dat/tgs2009_map.dat section 11 and trace the native callers/update points that evaluate CheckTimerEvent, so the Script +0x10 threshold lifecycle can be explained without assuming wall-clock units. Preserve the observed numeric descriptor fields and record the next verified result immediately.
+Opcodes 5 substituteScript and 6 timerScript are traced. The three real type-5 timer descriptors, the UseItem(itemID=5) setup trigger, exact EventDataInit +19..+20 → +22..+23 normalization, TurnEndFunc timer update and type-5 polling are now documented in docs/MAP_EVENT_NOTES.md. Next bounded task: trace the native operand/call behavior of CheckBaseEvent (type 2) and CheckAreaEvent (type 3) in ARMv6/ARMv7, then census their real descriptor layouts without assigning unsupported event names.
 
 
 ## Event script opcode 5–6 checkpoint — 2026-12-09
@@ -209,4 +209,18 @@ Opcode 5 substituteScript writes a computed BASE_DATA-derived integer to Script 
 
 Opcode 6 timerScript has native selectors 0/1/2 for configure/clear-on/set-on. Selector0 sets isTimerOn, sets or clears isTimerCountUp from signed byte +2, and stores signed BE16 +3 × 30 into Script +0x10. The real corpus has three identical commands 06 00 00 00 02, one each in map/trial/tgs2009 section11, configuring the timer to 60 with count-up false. CheckTimerEvent's thresholds, one-shot flag and interval update are now mapped in both slices. No timer kernel or wall-clock interpretation is added.
 
-**Next bounded task:** analyze the three actual type-5 descriptors and the complete callers/scheduling of CheckTimerEvent to establish when its timer target is evaluated and how Script +0x10 changes in normal flow. Do not equate timer ticks with seconds without separate evidence.
+**Next bounded task:** reconstruct CheckBaseEvent (event type 2) and CheckAreaEvent (event type 3) operand layouts and their consumers in both ARM slices. Preserve raw descriptor bytes and keep all numeric selector fields opaque until each branch is traced.
+
+
+## Bundled type-5 timer-event lifecycle — 2026-12-09
+
+The complete timer trigger/update chain is now recovered statically in both ARM slices:
+- the type-4 setup descriptor in section 11 has +18=0 and +19=5, and matches Game::UseItem's exact EventCheck(4,0,itemID,0) call only for raw itemID 5 (not every variant in category 5);
+- its opcode-6 command turns the timer on, selects countdown and stores 60 at Script +0x10;
+- EventDataInit for the type-5 descriptor copies +18 to +21, clears +18, copies BE16 +19..+20 into +22..+23, and clears +24. The previous offset-0 description is withdrawn;
+- Script +0x10 aliases Game +0x14; TurnEndFunc updates this counter, clamps countdown at zero, then calls EventCheck(5,0,0,0). It is reached through eligible process-9 updateGamePlay passes; a timer-off path skips the poll;
+- the one-shot type-5 target zero becomes true at counter zero and reserves event index 6 when there is no winner.
+
+See docs/MAP_EVENT_NOTES.md and docs/PROJECT_STATUS.md. This gives a 60-update-pass chain and nominal two-second scale only under uninterrupted 1/30 callback conditions; it is not a guaranteed wall-clock deadline or live runtime capture. No timer implementation is added to the portable core.
+
+The previous bounded task is complete. Next: trace CheckBaseEvent (type 2) and CheckAreaEvent (type 3), including native argument readers and real event descriptor frequencies/values. Keep event numbers and opaque fields numeric until consumers are proven.
