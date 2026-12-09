@@ -209,3 +209,8 @@ The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSIT
 
 
 The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`: player head-base selection, three branches of `singleTapEndSelectHeadBase`, AI neutral type-0 capture, and scenario opcode 11 all invoke the same common ownership transition, but each caller performs its own garrison/transient/event work before or after it. Preserve this two-layer behavior in the port.
+
+
+## SetBaseUser safety — owner selector range
+
+Read `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md` alongside `docs/GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. The core SetBaseUser entry assertion accepts signed -1..4, but the subsequent count update directly indexes a four-entry STATE_DATA array. Normal non-script callers supply 0..3. Script opcode 11 forwards signed command byte +3 unchanged, so do not treat -1 or 4 as safe script owner selectors; audit actual scenario command data before relying on them. The core routine also does not move soldier slots: each caller owns its own garrison transfer and post-call cleanup.
