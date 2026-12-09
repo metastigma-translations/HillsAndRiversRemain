@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** continue the actual stage YAS census at `stage06.yas` (zero-based Story stage index5 / map.dat section6). Stage01–stage05 clip records are checkpointed in `docs/YAS_FORMAT_NOTES.md`. Stage01:119 frames/790 records/4,641 refs (39/frame), stage01_01.png; stage02:119/1,060/6,069 (51/frame), stage02_01.png; stage03:119/745/4,403 (37/frame), stage03_01.png; stage04:119/790/4,641 (39/frame), stage04_01.png; stage05:119/565/3,451 (29/frame), stage05_01.png. All have duration1, every texture record is referenced, and first draw starts at frame1 (118 visible). Stage01 and stage04 have identical 119-frame ordered reference streams but differ in 330 texture record geometry fields; do not generalize this relation to other clips. Parse stage06 and checkpoint it immediately. Preserve file SHA/member path and reference lists. Note runtime distinction: map.dat section6 (stage index5) is a native mode3/control7-or11 non-advancing prefix-loop blocker; its static YAS file can be parsed, but process3 runtime reachability is not established.
+**Next bounded task:** continue the static Story YAS census at `stage07.yas` (zero-based Story stage index6 / map.dat section7). Stage01–stage06 are checkpointed in `docs/YAS_FORMAT_NOTES.md`. Stage01:119 frames/790 records/4,641 refs (39/frame), stage01_01.png; stage02:119/1,060/6,069 (51/frame), stage02_01.png; stage03:119/745/4,403 (37/frame), stage03_01.png; stage04:119/790/4,641 (39/frame), stage04_01.png; stage05:119/565/3,451 (29/frame), stage05_01.png; stage06:119/925/5,355 (45/frame), stage06_01.png. All have duration1, every texture record is referenced, and first draw would start at frame1 (118 visible) **if** process3 were reached. Stage06/map section6 is confirmed statically blocked by the native mode3/control7-or11 prefix loop; parsing its YAS does not imply runtime reachability. Parse stage07 similarly, save all headers/names/ref distributions/SHA, keep the same static-vs-runtime distinction, then continue stage08–10 file-by-file.
 
 ## Stage03 YAS clip checkpoint
 
@@ -323,3 +323,16 @@ Full 119-frame ordered duration/reference streams are identical in stage01 and s
 Technical note commit: `f6cd430a1ccf7258436dadabe82da1d46cfc8b4f`; research status commit: `a5855cf03c26c7d8a0e2a32cab1e8438b30323af`.
 
 Story stage index4 / map.dat section5 selects stage05.yas. SHA-256 `98171629553e4fd7309288be6a1f1ea83cfc57d74157cfb4013c28e26fe0cfae`, size32,932, parser ends exactly at0x80A4. 119 frames;565 texture records;3,451 refs;29 per frame; all indices0..564 used. Name slot0 empty, slot1 stage05_01.png; all durations1. Frame0 [0,1×28]; frame1 [2,3,4,5,6,0,1×23]. First draw sees index1; at most118 frames visible. This is static metadata only; section5 is the first sequential Story stage known to hit the native mode3/control7-or11 stall.
+
+
+## Stage05 YAS clip checkpoint
+
+Technical note commit: `f6cd430a1ccf7258436dadabe82da1d46cfc8b4f`; research status commit: `a5855cf03c26c7d8a0e2a32cab1e8438b30323af`.
+
+Story stage index4 / map.dat section5 selects stage05.yas. SHA-256 `98171629553e4fd7309288be6a1f1ea83cfc57d74157cfb4013c28e26fe0cfae`, size32,932, parser ends exactly at0x80A4. 119 frames;565 texture records;3,451 refs;29 per frame; all indices0..564 used. Name slot0 empty, slot1 stage05_01.png; all durations1. Frame0 [0,1×28]; frame1 [2,3,4,5,6,0,1×23]. First draw sees index1; at most118 frames visible. This is static resource analysis, while map.dat section5 is within the native prefix-loop blocker span.
+
+## Stage06 YAS clip checkpoint — static resource, runtime blocked
+
+Technical note commit: `db30df11e4486664596e0395e6f618507513759a`; research status commit: `90c73040e6eee1e24389994e5dbe838355997cab`.
+
+Story stage index5 / map.dat section6 statically selects stage06.yas. SHA-256 `49375a01ef94349a168316f24137f93602f351b495e398e827aca10f59ec5e28`, size52,068, parser ends exactly at0xCB64. 119 frames;925 texture records;5,355 refs;45 per frame; all indices0..924 used. Name slot0 empty, slot1 stage06_01.png; all durations1. Frame0 [0,1×44]; frame1 [2,3,4,5,6,0,1×39]. If process3 were reached, first draw would use frame1 and expose at most118 frames, but map.dat section6 is one of the native mode3/control7-or11 non-advancing prefix-loop blockers. The YAS parsing does not prove runtime reachability.
