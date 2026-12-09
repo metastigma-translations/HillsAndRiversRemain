@@ -70,7 +70,7 @@ The temporary index +0xABBC is therefore part of the native consumption decision
 
 ## 4. UseItem dispatches by category and records the use
 
-`Game::UseItem(itemID,stateIndex)` begins by computing the item category as `itemID % 10`. It calls `EventCheck` with event type 4, item ID and state index, then increments the per-state item-use counter:
+`Game::UseItem(itemID,stateIndex)` begins by computing the item category as `itemID % 10`. Before the category switch it calls exactly `EventCheck(4,0,itemID,0)` (ARMv7 call setup 0x21C44–0x21C54; ARMv6 0x22A38–0x22A48). The third argument is the raw itemID; stateIndex is not passed to this event check. It then increments the per-state item-use counter:
 
 `STATE_DATA[stateIndex] +0x84 + 4*(itemID % 10)`.
 
@@ -87,6 +87,14 @@ The native category switch is:
 | 9 | Draft | `0x22500` | `0x232F4` |
 
 The first category group and the separate branches use the existing item-effect state described in [GAMEPLAY_STRINGS_REFERENCE.md](GAMEPLAY_STRINGS_REFERENCE.md). The focus of this note is category 6, whose actual troop resolution is delayed until the Teleporter effect completes.
+
+
+
+### UseItem's item-triggered type-4 event
+
+The ARMv7 setup loads the original first parameter from the saved stack slot into r3, sets r1=4 and r2=0, places zero in the fourth stack argument, then calls EventCheck. ARMv6 performs the same setup. In source-level argument order this is EventCheck(4,0,itemID,0), not a check keyed by stateIndex or by itemID modulo 10.
+
+This distinction matters for the bundled fixed section-11 descriptor documented in MAP_EVENT_NOTES.md: its type-4 byte +18 is 0 and byte +19 is 5, so Extra Event selector 0 matches raw itemID == 5 exactly. ItemID 5 belongs to category 5 (Shield), but another tier with the same category, such as raw ID 15, does not satisfy this exact descriptor comparison. This is native call/data matching; it does not prove that the fixed selector-2 section is selected during an ordinary live session.
 
 ## 5. Teleporter destination validation
 
