@@ -158,7 +158,7 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
         for _ in range(group_size):
             if payload_cursor < 0 or payload_cursor >= len(payload):
                 raise MapEventDirectoryError(
-                    f"mode-0 prefix entry {entry_index} starts at 0x{payload_cursor:x}, "
+                    f"mode prefix entry {entry_index} starts at 0x{payload_cursor:x}, "
                     f"beyond section size 0x{len(payload):x}"
                 )
             length = payload[payload_cursor]
@@ -178,7 +178,7 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
     table_start = payload_cursor
     if table_start < 0 or table_start + 2 > len(payload):
         raise MapEventDirectoryError(
-            f"mode-0 cursor table starts at 0x{table_start:x}, "
+            f"native cursor table starts at 0x{table_start:x}, "
             f"outside section size 0x{len(payload):x}"
         )
 
@@ -191,7 +191,7 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
         read_offset = cursor
         if read_offset < 0 or read_offset + 2 > len(payload):
             raise MapEventDirectoryError(
-                f"mode 0 after {prefix_byte_count} prefix bytes: cursor leaves section "
+                f"mode {selector} after {prefix_byte_count} prefix bytes: cursor leaves section "
                 f"before BE16 read {field_index + 1}/256 at {read_offset:#x}; "
                 f"section size 0x{len(payload):x}, cursor was {cursor:#x}"
             )
@@ -215,7 +215,7 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
     event_offset = cursor
     if event_offset < 0 or event_offset >= len(payload):
         raise MapEventDirectoryError(
-            f"mode-0 cursor walk completed 256 reads but event offset "
+            f"native cursor walk completed 256 reads but event offset "
             f"0x{event_offset:x} is outside section size 0x{len(payload):x}"
         )
 
