@@ -6,8 +6,6 @@ Its low two bits select the parser branch. Modes 0–2 and mode 3 with a raw
 control value of exactly three are mirrored, followed by 256 chained
 signed-BE16 cursor reads. Mode 3 with a larger control value is a native
 non-advancing loop and is rejected explicitly."""
-branch-specific cursor logic is separately verified.
-"""
 from __future__ import annotations
 
 import argparse
