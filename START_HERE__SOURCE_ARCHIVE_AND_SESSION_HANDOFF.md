@@ -219,3 +219,15 @@ Read `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md` alongside `docs/GAME_BASE_OW
 ## Trailing map section parser
 
 `docs/MAP_RECORD_NOTES.md` now documents the two bytes immediately after the 100 BASE_DATA input records: unsigned bytes at section offsets `0x597` and `0x598` are multiplied; the product determines two consecutive spans of `2*product` bytes each, starting at `0x59B`; the control byte is at `0x59C + 4*product`; signed byte `0x599` is stored at `MapData +0x20`; signed byte `0x59A` is converted to bool at `MapData +0x24`. All four supplied first sections have factors 15×15 (225 entries; two 450-byte spans). The following parser uses the next control byte's low two bits, variable-length `GetBuffTo2Byte()` reads, and a fixed 256-iteration / eight-value follow-up. Exact domain meaning is still unknown; do not call the factors width/height or assign a map-grid meaning yet. These MapData fields are unrelated to BASE_DATA +0x20.
+
+
+## Latest verified checkpoint — 2026-12-09
+
+Latest map-data checkpoint:
+- `docs/MAP_RECORD_NOTES.md` now records a bounded consumer audit of the two 450-byte spans at section offsets `0x59B..0x91E`.
+- The named ARMv7 `MapData` methods audited (`Initialize`, `indexToMatrix`, `GetBaseNum`, `SetRegulation`, `readPackData`, `LoadMapData`) contain no identified decoder/consumer for those entries. `LoadMapData` advances over both spans and continues parsing.
+- `indexToMatrix()` uses a separate 10-column mapping; it does not establish that the 15×15 values are board geometry.
+- The combined 900-byte region is identical in all four supplied map packs. Keep both spans opaque; no terrain/path/height/signedness interpretation is verified.
+- This is a bounded negative result, not a whole-binary proof of non-use. Next, inspect raw-buffer consumers outside the named MapData methods and compare with separately loaded map/render tables.
+
+Most recent checkpoint commit: `b836f9b15f70f62610ea5ea309db2a02098987af` (map note); status follow-up: `a7f84cd7441fe185a323b5f7aabc13985585af43`.
