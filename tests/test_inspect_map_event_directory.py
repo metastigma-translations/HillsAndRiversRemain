@@ -80,9 +80,29 @@ class InspectMapEventDirectoryTests(unittest.TestCase):
         self.assertEqual(report.event_offset, event_offset)
         self.assertEqual(report.event_count_byte, 6)
 
-    def test_nonzero_mode_is_explicitly_not_decoded(self):
-        payload, _table_start, _event_offset = make_valid_payload(5, 0, [0] * 5)
-        with self.assertRaisesRegex(MapEventDirectoryError, "only mode 0 is currently decoded"):
+    def test_modes_one_two_and_terminating_three_use_native_group_widths(self):
+        cases = (
+            (5, (1, 1, 1, 1, 1)),
+            (6, (2, 2, 2)),
+            (3, (3,)),
+        )
+        for control_byte, expected_groups in cases:
+            with self.subTest(control_byte=control_byte):
+                payload, table_start, event_offset = make_valid_payload(
+                    control_byte, 4, [0] * control_byte
+                )
+                report = trace_map_event_directory(make_pack(payload), 1)
+                self.assertEqual(report.control_byte_unsigned, control_byte)
+                self.assertEqual(report.mode_selector, control_byte & 3)
+                self.assertEqual(report.prefix_group_sizes, expected_groups)
+                self.assertEqual(report.table_start_offset, table_start)
+                self.assertEqual(len(report.fields), 256)
+                self.assertEqual(report.event_offset, event_offset)
+                self.assertEqual(report.event_count_byte, 4)
+
+    def test_mode_three_control_above_three_is_native_nonadvancing_loop(self):
+        payload, _table_start, _event_offset = make_valid_payload(7, 0, [0] * 7)
+        with self.assertRaisesRegex(MapEventDirectoryError, "native prefix loop resets its counter to three"):
             trace_map_event_directory(make_pack(payload), 1)
 
     def test_uses_signed_be16_relative_cursor_adjustments(self):
