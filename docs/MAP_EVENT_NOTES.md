@@ -1,5 +1,34 @@
 # Map event directory — mode prefix and 256-read cursor trace
 
+
+> **Correction, 2026-12-09 — supersedes the earlier mode-prefix/cursor sections below.**
+>
+> The parser control byte is not at section offset 0x920. It is at:
+>
+> - dataEnd = 0x59B + 4 × (u8[0x597] × u8[0x598])
+> - controlOffset = dataEnd
+> - payloadOffset = controlOffset + 1
+>
+> For the common 15×15 case, controlOffset is 0x91F and payloadOffset is 0x920. ARMv7 retains r1 = dataEnd after the two skip loops, reads the signed control byte through string::operator[](r1), and stores dataEnd + 1 as the payload cursor. ARMv6 independently performs the same operation. The low two bits of the signed control byte select the parser branch; its unsigned value is the prefix bound in that branch. The first BE16 at 0x920 is payload data, not a mode byte or control word.
+>
+> **Mode 0 is now decoded and validated.** It consumes the unsigned control-byte count as variable-length prefix entries in groups of four. Each prefix entry is one unsigned length byte followed by that many payload bytes; the cursor advances by length + 1. It then performs 256 chained signed-BE16 reads. Each read advances the next cursor by signed_value + 2. The 256 reads are emitted by native code as 32 groups of eight. The final cursor is passed directly to Script::LoadMapEvent.
+>
+> The corrected mode census across the supplied packs is:
+>
+> | Pack | Sections | Mode 0 | Mode 1 | Mode 2 | Mode 3 |
+> |---|---:|---:|---:|---:|---:|
+> | map.dat | 13 | 2 | 4 | 2 | 5 |
+> | trial_map.dat | 12 | 2 | 3 | 2 | 5 |
+> | tgs2009_map.dat | 13 | 2 | 3 | 3 | 5 |
+> | freemap.dat | 40 | 38 | 1 | 1 | 0 |
+>
+> All 44 mode-0 sections (38 Free Map plus sections 3 and 4 in each scenario pack) complete all 256 reads in bounds. Their event payloads also parse completely and consume each containing section exactly. Across those 44 sections there are 372 event descriptors and 8,753 nested strings. Event descriptor type-byte values: 0 = 15, 1 = 28, 2 = 42, 3 = 40, 4 = 247.
+>
+> The other 34 sections use modes 1–3. Their branch-specific prefix traversal is not yet revalidated under the corrected control-byte offset; the old mode-1/2/3 results, cursor offsets, event counts, and "real-section failure" conclusions later in this document are withdrawn pending a separate audit. In particular, fresh-story startup selects map.dat section 1, whose control byte is 0x05 (mode 1); its event cursor and event count are not yet established. Do not claim that fresh-story parsing crashes, succeeds, or has zero events based on the superseded trace.
+>
+> The nested event descriptor and Script command analyses later in this file remain useful as native code analysis, but their former sample section offsets/event-count examples must not be reused unless regenerated from a corrected cursor trace.
+
+
 Status: the ARMv7 mode prefix and common 32×8 signed-BE16 cursor walk are implemented as a bounds-checked read-only tracer for selectors 0–3. The raw mode byte is both the prefix-entry count and the source of the low-two-bit selector. Only map.dat, trial_map.dat, and tgs2009_map.dat sections 11 and 12 complete all 256 cursor reads in the supplied archive; every corrected event-count byte there is 0. The parser preserves the remaining section bytes as opaque tails.
 
 ## Native call path
