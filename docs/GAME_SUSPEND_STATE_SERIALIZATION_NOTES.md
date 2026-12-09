@@ -46,3 +46,17 @@ Consequently, the exact remaining Hold count is restored before normal gameplay 
 ## Scope
 
 This proves persistence through the native suspend-save / resume mechanism. It does not by itself establish behavior of any external/manual save format not routed through these functions, nor does it test a live device session. The matching serialization and restoration control flow is statically confirmed in both executable slices.
+
+## In-progress Sally/manual send normalization
+
+The same `suspendSave()` function also handles an uncommitted manual Sally preparation, but it does not persist it as an active mode. This is an explicit normalization of the **temporary save snapshot** after BASE_DATA and ARMY_DATA have been copied:
+
+1. If `Game +0xA698 == 0`, this branch is skipped.
+2. In the saved Game scalar block, the selected source index at `Game +0xA620` is replaced with -1.
+3. In the saved copy of the selected BASE_DATA row, soldier count at `+0x08` is replaced with that active faction's dispatch-pool value at `+0x8C`.
+4. The saved pending-send gauge at `BASE_DATA +0xA0 + 4*activeState` is set to 0.
+5. In the saved copy of `ARMY_DATA[Game +0xABB8]`, owner `+0x00` and source snapshot `+0x04` are set to -1.
+
+ARMv7 sequence: `0x2BC94–0x2BD64`. ARMv6 matching sequence: `0x2CBD4–0x2CCA4`. These stores target the stack-backed snapshot copies, not the live Game/BASE_DATA/ARMY_DATA objects. This makes an uncommitted send resume as cancelled/rolled back in the loaded snapshot: it does not resume as an active Sally selection. A committed send is different: after `troop()` calls `SetArmyMove()`, the army row is an ordinary moving army and goes through the normal array serialization.
+
+The preceding Teleporter handling is also distinct: if `Game +0xABBC != -1`, `suspendSave()` marks the saved handoff field -1 and calls `teleportArmyArrival()` on the live game before copying the arrays. That resolves the temporary Teleporter army before the snapshot is formed; it is not the Sally normalization path.
