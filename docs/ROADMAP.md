@@ -243,4 +243,13 @@ Type 0 calls IsEventAppear and immediately ReserveScript on success. All 32 supp
 
 Script +0x118 is reset by ScriptStackClear, conditionally written by EventDataInit type1, consumed and cleared by RunStartScript, and round-tripped as suspend-save vector element 3 at byte offset +12. The complete ARM reference inventory, caller addresses and data census are in MAP_EVENT_NOTES.md. The ordinary runtime consumer RunStartScript transfers the pending event into ReserveScript; it does not execute ScriptFunc inline. Byte +0xB48 remains an unnamed state flag.
 
-**Next bounded task:** inspect Script::ScriptInit, all consumers of Script +0xB48, and the transition gates at the nine RunStartScript call sites to determine whether that flag controls when EventCtrl advances or whether it marks a separate start-animation state. Preserve the numeric flag name until the consumer behavior is fully proved. The 12-section sequential Story mode-3 blocker remains distinct.
+Script::ScriptInit, Script +0xB48 and EventCtrl behavior are now traced: RunStartScript sets +0xB48=1, ScriptFunc uses it to select immediate ScriptFuncEnd versus its wait/cursor-limit continuation path, and EventCtrl does not inspect it. Next bounded task: inspect the nine RunStartScript caller-side transition gates and relative ordering against EventCtrl, distinguishing normal start/map transitions from suspend restoration.
+
+
+## Script +0xB48 continuation control — 2026-12-09
+
+The complete direct-reference map for Script +0xB48 is now documented in MAP_EVENT_NOTES.md. Constructor initializes it to 0; RunStartScript sets it to 1 unconditionally (even without a pending +0x118 event); ScriptInit and ScriptStackClear do not reset it. ScriptFunc reads it in its non-early-return state path: zero goes directly to ScriptFuncEnd, nonzero permits the normal wait-state or command-cursor/limit path and still ends at the per-event command limit. EventCtrl itself never reads the byte and always executes its normal chain (ScriptFunc, MessageFunc, conditional SelectFunc, ShakeFunc, MapScrollFunc, EffectFunc, FadeFunc, ToneFunc).
+
+This supports the narrow name "ScriptFunc continuation/completion control byte"; it does not prove a source-level name or global pause semantics.
+
+**Next bounded task:** audit each of the nine Game::RunStartScript call sites, its surrounding selector/process/transition gate, and ordering relative to GameScene/EventCtrl. Distinguish normal story/free map/start animation and map/fade transitions from suspendLoad restore paths.
