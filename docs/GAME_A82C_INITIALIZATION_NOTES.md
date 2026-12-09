@@ -1,0 +1,158 @@
+# Game +0xA82C — Free Map initialization and resume ordering
+
+This note resolves the fresh Free Map source of `Game +0xA82C`, which is read by `SetFreeItem(int)` as the maximum number of residual-weight item-selection passes. It also records the distinct suspend-resume ordering. ARMv6 and ARMv7 agree on the relevant field copies and branches.
+
+## 1. FreeModeData layout and constructor defaults
+
+`FreeModeData` is the configuration value passed through Manager/TeamConfig into the Game scene. Its constructor writes:
+
+| Field | Default |
+|---:|---:|
+| +0x00 | -1 |
+| +0x04 | 0 (byte) |
+| +0x08 | 0 (int32) |
+| +0x0C | 1 (int32) |
+
+The two integer arrays beginning at +0x10 and +0x30 are filled with -1.
+
+| Constructor | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `FreeModeData::FreeModeData()` | `0xAE478` | `0xAFEC0` |
+
+The default +0x08 value of zero is not necessarily the value passed to a new Free Map game: StageConfig writes the selected map's initial item count into this field before the Game scene starts.
+
+## 2. StageConfig obtains the initial item count
+
+The relevant StageConfig members are:
+
+- `StageConfig +0xB08`: selected map ID, set by `StageConfig::show(mapID)`;
+- `StageConfig +0xB00`: initial item count;
+- `StageConfig +0xB0E`: byte indicating whether the count came from the optional FixCondition override.
+
+When StageConfig is shown, it calls `initStateCount(mapID)`, `initSpecialBase(mapID)`, and `initItemCount(mapID)`, then creates its text/texture UI.
+
+| Function | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `StageConfig::show(int)` | `0x94934` | `0x962D4` |
+| `StageConfig::initItemCount(int)` | `0x947C4` | `0x96164` |
+| `FixCondition::getDispInitItem(int)` | `0xD966C` | `0xDB3D8` |
+
+`initItemCount(mapID)` calls `FixCondition::getDispInitItem(mapID)`. The helper returns an optional integer for only these map IDs:
+
+| Map ID | Optional value |
+|---:|---:|
+| 11 | 0 |
+| 18 | 4 |
+| 31 | 5 |
+| all other IDs | no value |
+
+The caller accepts the optional override only when the optional is engaged **and** an additional global pointer guard is non-null. When both conditions pass, it stores the returned value in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 1`.
+
+Otherwise it stores `2` in `StageConfig +0xB00` and sets `StageConfig +0xB0E = 0`.
+
+The name `initItemCount` is the native method name, and `createInitItemCountText()` reads +0xB00 to build the displayed text. `StageConfig::updateCount(value, 2)` also updates +0xB00 and regenerates this text. The exact semantic purpose of the additional global pointer guard is not established; therefore, the values in the table are conditional overrides, not unconditional values for every runtime configuration of those map IDs.
+
+### Count display/update path
+
+| Function | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `StageConfig::updateCount(int,int)` | `0x932E0` | `0x94A7C` |
+| `StageConfig::createInitItemCountText()` | `0x93218` | `0x949B4` |
+
+When the second argument to `updateCount` is 2, the method stores the first argument to +0xB00 and recreates the initial-item-count text. The method itself does not clamp the value; the Game entry point later asserts that the transferred FreeModeData value is at most 5.
+
+## 3. StageConfig → TeamConfig → FreeModeData
+
+When character selection completes, `StageConfig::updateCharacterSelect()` calls `TeamConfig::setStageConfig(int,int,int,int)`.
+
+| Function | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `StageConfig::updateCharacterSelect()` | `0x938C8` | `0x95260` |
+| `TeamConfig::setStageConfig(int,int,int,int)` | `0xAE5A4` | `0xAFFF0` |
+
+The embedded FreeModeData begins at `TeamConfig +0x1D4`. The caller passes `StageConfig +0xB00` as the third integer argument. The setter stores that argument at `TeamConfig +0x1DC`, exactly `FreeModeData +0x08`.
+
+Other relevant mappings in the setter:
+- third argument → `TeamConfig +0x1DC = FreeModeData +0x08`;
+- fourth stack argument, `StageConfig +0xB04` (difficulty/level selection), → `TeamConfig +0x1E0 = FreeModeData +0x0C`;
+- first argument → `TeamConfig +0x220`;
+- second argument is converted to a byte at `TeamConfig +0x1D8`.
+
+The selected initial item count is therefore copied as a value through the configuration object; it is not recomputed by Game::startFreeGame.
+
+## 4. FreeModeData → Game +0xA82C on a new Free Map start
+
+| Function | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::startFreeGame(FreeModeData const&)` | `0x3A0D8` | `0x3B300` |
+
+The function sets the Game mode selector `Game +0xA7E4 = 1`, then copies these configuration members:
+
+| FreeModeData source | Game destination | Meaning established by the source chain |
+|---:|---:|---|
+| +0x00 | +0xA7E0 | map ID/index |
+| +0x0C | +0xA7F0 | Free Map difficulty/level |
+| +0x04 | +0xA828 (byte) | configuration byte; not renamed here |
+| +0x08 | +0xA82C (int32) | StageConfig initial item count |
+
+The copy of +0x08 is explicit:
+- ARMv7: load `[FreeModeData +0x08]` at `0x3A128`, store to the computed Game +0xA82C address at `0x3A12C`.
+- ARMv6: load `[FreeModeData +0x08]` at `0x3B350`, store to the computed Game +0xA82C address at `0x3B354`.
+
+The function asserts:
+- map ID at +0x00 is at most 39;
+- difficulty at +0x0C is at most 4;
+- initial item count at +0x08 is at most 5.
+
+After these copies and checks, it initializes the player STATE_DATA records, clears the prior suspend snapshot, and calls `GameStart(false)`; only then does the initial `initState(int)` processing reach `SetFreeItem(state)` under selector 1. Thus on a **new Free Map start**, +0xA82C has already received the StageConfig-derived initial item count before the first SetFreeItem read.
+
+## 5. Other top-level launch paths
+
+The other examined Game entry points set different selectors:
+
+| Entry point | ARMv7 | ARMv6 | Selector written | SetFreeItem in initState(int)? |
+|---|---:|---:|---:|---|
+| `startStoryGame()` | `0x3A420` | `0x3B648` | 0 | No; StoryStageData branch |
+| `startTutorial()` | `0x39C20` | `0x3AEB0` | 2 | No |
+| `startFreeGame(FreeModeData const&)` | `0x3A0D8` | `0x3B300` | 1 | Yes, after +0xA82C is copied |
+| `startNetworkGame(FreeModeData const&)` | `0x39C78` | `0x3AE88` | 5 | No |
+
+The inspected `startNetworkGame` body does not copy FreeModeData +0x08 into Game +0xA82C. Its selector 5 does not take the SetFreeItem branch in `initState(int)`. Story selector 0 uses StoryStageData inventory initialization instead. Tutorial selector 2 follows its own initialization branch.
+
+The per-state `initState(int)` switch contains SetFreeItem calls for numeric selectors 1 and 4 (ARMv7 call at `0x1B870`; ARMv6 equivalent at `0x1C4D0`). The normal Free Map entry selector 1 is sourced above. No separate top-level launch entry that freshly writes selector 4 was identified in the examined start methods; treat the selector-4 entry path as a separate unresolved mode/re-entry case rather than extending the FreeModeData conclusion to it without evidence.
+
+## 6. Suspend resume: GameStart happens before the saved +0xA82C is restored
+
+The suspend persistence path remains symmetric:
+
+- `suspendSave` pushes Game +0xA82C as integer vector entry 29.
+- `suspendLoad` restores entry 29 to Game +0xA82C through the computed destination `Game + (0xA744 + 0xE8)`.
+- ARMv7 `suspendLoad` entry: `0x389E8`; ARMv6 entry: `0x39BB8`.
+
+There is one ordering detail important for replay:
+
+1. `Scene::Game::startResumeGame(int)` sets `Game +0xA7E4` from its argument (which is asserted to be 0 or 1), then calls `suspendLoad()`.
+2. `suspendLoad()` reconstructs selected map/state inputs and calls `GameStart(true)` before restoring the saved arrays and scalar fields.
+3. That GameStart/initState pass therefore happens before the saved +0xA82C vector entry 29 is written back. Under selector 1, initState(int) reaches SetFreeItem during this earlier GameStart.
+4. The later suspendLoad restoration writes the saved +0xA82C value to the Game object.
+
+The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv6 at `0x39CB0`; the computed +0xA82C restore is later in each function). The Game object is the receiver of `startResumeGame`; the code path does not construct a new Game object at this point. The observed sequence consequently uses the current in-memory +0xA82C during the pre-restore GameStart, then reinstates the saved value. This note records the instruction order only; do not assume a cold-start allocator value is somehow recovered by suspendLoad before that first read.
+
+## 7. Exact conclusion and remaining boundary
+
+Confirmed for a new Free Map session:
+- +0xA82C is the StageConfig initial item count carried in FreeModeData +0x08.
+- Map-specific overrides are returned only for IDs 11, 18 and 31 (0, 4 and 5), subject to the optional/global-pointer gate; fallback is 2.
+- startFreeGame copies the field before GameStart and asserts its value is <=5.
+- the first selector-1 SetFreeItem call therefore reads an explicitly initialized value.
+
+Confirmed for suspend resume:
+- the saved field is restored symmetrically as vector entry 29;
+- GameStart occurs before that restoration and reaches SetFreeItem for selector 1, so it uses the Game object's current in-memory value on that pre-restore pass.
+
+Still open:
+- the complete entry/use route for numeric selector 4, which also calls SetFreeItem but is not one of the identified fresh top-level entry selectors;
+- the semantic purpose of the global pointer guard in StageConfig::initItemCount;
+- any source-level member name beyond the native StageConfig method `initItemCount` and the traced FreeModeData/Game offsets.
+
+Keep +0xA82C separate from Game +0xA7F0 (difficulty). It is an initial-item-count limit for SetFreeItem in the Free Map configuration path, not an AI difficulty parameter.
