@@ -180,3 +180,8 @@ Read `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md`. Item categories 0–3 a
 ## Sally/manual provisional army lifecycle — 2026-12-09
 
 Read `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` before changing or porting the Sally/manual-send flow. It records all observed ARMv6/ARMv7 `Game +0xA698` store sites, distinguishes movement commit and Teleporter/SetBattle handoffs from ArmyInit cleanup, documents the zero-troop Bomb/Bombard/script exits, the Betray/team-change branch, explicit `cancelArmy()` rollback, the scene-init reset, and suspend-save normalization. Critical exception: UIKit `touchCancel` does not invoke `cancelArmy()` for map processes 9/15 and can leave the provisional Sally mode active.
+
+
+## Suspend snapshot: exact Sally rollback fields — 2026-12-09
+
+`docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` now records the exact save-copy normalization for an uncommitted Sally send. If `Game +0xA698 != 0`, `suspendSave()` writes saved `Game +0xA620=-1`; saved source-base soldier count `BASE_DATA +0x08` is replaced by active-state dispatch pool `+0x8C`; pending send at `BASE_DATA +0xA0 + 4*activeState` becomes 0; and the provisional saved army row has owner/source fields `+0x00/+0x04=-1`. These are stack-backed snapshot writes, not live-state mutations. Thus the saved snapshot restores the send as cancelled, not as an active Sally selection. A committed moving army follows ordinary ARMY_DATA serialization. A pending Teleporter handoff `+0xABBC` is handled differently: suspendSave resolves it by calling `teleportArmyArrival()` before snapshot copy.
