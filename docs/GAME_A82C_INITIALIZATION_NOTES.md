@@ -188,14 +188,16 @@ The other examined Game entry points set different selectors:
 
 | Entry point | ARMv7 | ARMv6 | Selector written | SetFreeItem in initState(int)? |
 |---|---:|---:|---:|---|
-| `startStoryGame()` | `0x3A420` | `0x3B648` | 0 | No; StoryStageData branch |
-| `startTutorial()` | `0x39C20` | `0x3AEB0` | 2 | No |
+| `startStoryGame()` | `0x3A420` | `0x3B664` | 0 | No; StoryStageData branch |
+| `startTutorial()` | `0x39C20` | `0x3AE28` | 2 | No |
+| `startEpilogue()` | `0x382B4` | `0x39454` | 3 | No; dedicated epilogue initialization branch |
 | `startFreeGame(FreeModeData const&)` | `0x3A0D8` | `0x3B300` | 1 | Yes, after +0xA82C is copied |
 | `startNetworkGame(FreeModeData const&)` | `0x39C78` | `0x3AE88` | 5 | No |
+| `startResumeGame(int)` | `0x3A674` | `0x3B8CC` | caller argument 0 or 1 | GameSceneInit then suspendLoad; argument asserted <=1 |
 
-The inspected `startNetworkGame` body does not copy FreeModeData +0x08 into Game +0xA82C. Its selector 5 does not take the SetFreeItem branch in `initState(int)`. Story selector 0 uses StoryStageData inventory initialization instead. Tutorial selector 2 follows its own initialization branch.
+The complete named Game mode entry set is now traced in both slices: Story writes selector 0, Free Map writes 1, Tutorial writes 2, Epilogue writes 3, and Network writes 5. `startEpilogue()` also clears the Story section/active-state selectors before calling GameStart; its numeric selector 3 takes the dedicated initialization branch, not SetFreeItem. `startResumeGame(int)` writes its argument to +0xA7E4 but asserts that the argument is <=1, so it only accepts Story/Free resume selectors.
 
-The per-state `initState(int)` switch contains SetFreeItem calls for numeric selectors 1 and 4 (ARMv7 call at `0x1B870`; ARMv6 equivalent at `0x1C4D0`). The normal Free Map entry selector 1 is sourced above. No separate top-level launch entry that freshly writes selector 4 was identified in the examined start methods; treat the selector-4 entry path as a separate unresolved mode/re-entry case rather than extending the FreeModeData conclusion to it without evidence.
+The per-state `initState(int)` switch contains SetFreeItem calls for numeric selectors 1 and 4 (ARMv7 call at `0x1B870`; ARMv6 equivalent at `0x1C4D0`). The normal Free Map entry selector 1 is sourced above. The selector-4 case is present in the switch and shares selector 1's SetFreeItem call, but **no direct writer of selector 4 was found** among the A7E4 setter references in either supplied architecture slice. All identified top-level writers use 0, 1, 2, 3 or 5; the only caller-argument writer (`startResumeGame`) is range-checked to 0/1. Therefore no normal launch/re-entry route to selector 4 is established. Treat it as a retained/dormant switch branch unless a bulk or indirect write outside the direct-reference set is demonstrated; do not invent a selector-4 mode name.
 
 ## 6. Suspend resume: GameStart happens before the saved +0xA82C is restored
 
@@ -227,7 +229,7 @@ Confirmed for suspend resume:
 - GameStart occurs before that restoration and reaches SetFreeItem for selector 1, so it uses the Game object's current in-memory value on that pre-restore pass.
 
 Still open:
-- the complete entry/use route for numeric selector 4, which also calls SetFreeItem but is not one of the identified fresh top-level entry selectors;
+- any indirect/bulk writer that could set numeric selector 4 despite the absence of a direct A7E4 writer in either slice; the current named entry paths do not set it, and startResumeGame accepts only 0/1;
 - the source-level reason for the redundant StageConfig static function-address check, which is statically nonzero in both slices and does not gate the optional override;
 - any source-level member name beyond the native StageConfig method `initItemCount` and the traced FreeModeData/Game offsets.
 
