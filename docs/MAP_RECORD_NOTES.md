@@ -1293,15 +1293,15 @@ The ARMv6 slice independently confirms the same ownership and cursor flow: the o
 
 The existing read-only section parser was applied to every section in the four supplied indexed map packs, not just section 1. This is a byte-layout census, not proof that every section is selected by a reachable game mode.
 
-| Pack | Sections | Tag byte `0x31` | Complete 100 × 14-byte BASE_DATA region | Complete two-span region | Mode low bits |
+| Pack | Sections | Tag byte `0x31` | Complete 100 × 14-byte BASE_DATA region | Complete two-span region | Mode 0 / 1 / 2 / 3 |
 |---|---:|---:|---:|---:|---|
-| `map.dat` | 13 | 13 | 13 | 13 | 0 in all 13 |
-| `trial_map.dat` | 12 | 12 | 12 | 12 | 0 in all 12 |
-| `tgs2009_map.dat` | 13 | 13 | 13 | 13 | 0 in all 13 |
-| `freemap.dat` | 40 | 40 | 40 | 40 | 0 in all 40 |
-| **Total** | **78** | **78** | **78** | **78** | **0 in all 78** |
+| `map.dat` | 13 | 13 | 13 | 13 | 2 / 4 / 2 / 5 |
+| `trial_map.dat` | 12 | 12 | 12 | 12 | 2 / 3 / 2 / 5 |
+| `tgs2009_map.dat` | 13 | 13 | 13 | 13 | 2 / 3 / 3 / 5 |
+| `freemap.dat` | 40 | 40 | 40 | 40 | 38 / 1 / 1 / 0 |
+| **Total** | **78** | **78** | **78** | **78** | **44 / 11 / 8 / 15** |
 
-All 78 sections contain enough bytes for the two skipped spans and the following two-byte control word. No section failed the structural extent check.
+All 78 sections contain enough bytes for the two skipped spans and the signed control byte at dataEnd. No section failed the structural extent check.
 
 The factor-pair frequency in the 40 Free Map sections is:
 
