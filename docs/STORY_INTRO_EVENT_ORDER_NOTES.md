@@ -539,4 +539,4 @@ The next `update()` invocation observes +0x79 != 0, sets +0x7A=1, calls `saveSki
 
 **Confirmed:** `isEnd()` reads only +0x7A; natural scroll completion tests `+0x5C < -21×(N+1)`, latches +0x79, then commits +0x7A and the SaveData::Skip[+0x58] bit on the next update. This and the separate saved-skip-gated doubleTapEnd path match in ARMv6 and ARMv7.
 
-**Open:** how +0x5C is animated each update, what touch gestures set/cancel its motion, the exact meaning of bytes +0x6C/+0x6D/+0x78 and integer +0x70, and object teardown of the gradation/per-line textures.
+**Open:** how +0x5C is animated each update, what touch gestures set/cancel its motion, the exact meaning of bytes +0x6C/+0x6D/+0x78 and integer +0x70, and object teardown of the gradation/per-line textures.true
