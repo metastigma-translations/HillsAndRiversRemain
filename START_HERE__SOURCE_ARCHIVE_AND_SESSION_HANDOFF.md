@@ -285,3 +285,12 @@ The mode-3/control-7-or-11 loop is on the sequential Story path, not merely in u
 
 
 Latest CI verification after the story-path reachability note: Validate run #953 passed on commit 12f25fa8407a97e870878f7563ffe07a0463c188. Both python-tests and native-progression-tests succeeded.
+
+
+## Latest checkpoint — 2026-12-09: bundled turnEnd event example
+
+A real nonzero event record matching the native turnEnd predicate is now documented in `docs/MAP_EVENT_NOTES.md`. The source is `map.dat`, fixed zero-based section index 10 / one-based section 11 (the selector-2 fixed-section branch, not sequential Story progression). Its 15×15 extent/control layout is mode 2, the event-count byte is section offset 0x1314 (=11), and event index 5 begins at section offset 0x1492. Its descriptor is `060401040101000100008000000000000000010000000000000000000000`: type 4, immediate appearance, byte +18 = 1, signed BE16 +19 = 0, nested count 9. The nine commands parse to section end. This matches `turnEnd()` → `EventCheck(4,1,0,0)` at displayed turn count zero when no winner exists. ARMv6 and ARMv7 call setup and dispatch/check paths agree. The same descriptor predicate exists in the corresponding section 11 records of trial_map.dat and tgs2009_map.dat.
+
+The old handoff statement that no real nonzero event list was available is superseded. Do not confuse this fixed selector-2 example with the sequential Story mode-3 blocker at map.dat section indices 5–8 (one-based sections 6–9); that blocker remains unresolved. Do not silently alter the native parser.
+
+**Next bounded task:** audit native condition operand layouts and command patterns across the already-parsed nonzero event records, preserving numeric/opaque fields until their consumers establish semantics. Record the next verified result in the relevant note immediately. The exact live execution timing, user-visible choice labels, and runtime reachability of this fixed section remain unverified.
