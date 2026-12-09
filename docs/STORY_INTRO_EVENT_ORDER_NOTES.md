@@ -248,3 +248,20 @@ The selector pointer addresses and instruction sequences agree in both slices. T
 **Confirmed:** line extraction is based on `lineRangeForRange:` + `substringWithRange:`, stored as autoreleased copied NSString pointers in a temporary vector, with cursor advance by each returned NSRange length.
 
 **Open:** downstream per-line layout/font parameters, texture creation and storage in the IntroductionText object, final rendering and resource lifetime of the resulting shared textures.
+
+### Confirmed texture-vector replacement order
+
+After the temporary NSString line vector has been built, loadText destroys the existing `boost::shared_ptr<ipl::Texture>` elements in the member vector at `IntroductionText +0x04` before sizing the vector for the new line count.
+
+| Native operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load old vector begin/end and call `std::_Destroy(begin,end)` over existing shared_ptr range | 0x7D67C–0x7D690 | 0x7EF04–0x7EF18 |
+| Reset vector end pointer to its begin pointer (`this +0x08 = begin`) | 0x7D6B8–0x7D6C0 | 0x7EF40–0x7EF48 |
+| Read temporary line-vector size and resize member texture vector | 0x7D6C4–0x7D6F0 | 0x7EF4C–0x7EF78 |
+| Begin per-line texture creation/assignment loop | 0x7D724 | 0x7EFAC |
+
+The old element range is destroyed before resize and before the first per-line `createTextPtr` call (ARMv7 0x7D768; ARMv6 0x7EFF0). This is a replacement sequence, not an in-place overwrite of live shared_ptrs. `std::_Destroy` releases each shared ownership; whether a particular Texture object is physically deleted at that moment depends on whether another shared owner exists.
+
+**Confirmed:** identical destruction → logical-size reset → resize order in ARMv7 and ARMv6.
+
+**Open:** whether resize reuses existing vector capacity or allocates a new buffer depends on runtime vector capacity; constructor/capacity state and allocator branch are not yet established here. Texture destruction timing beyond shared_ptr reference release is also not asserted without a complete ownership census.
