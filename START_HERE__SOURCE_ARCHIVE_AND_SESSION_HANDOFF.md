@@ -315,7 +315,7 @@ The complete bounded findings for opcodes 1 and 2 are in docs/MAP_EVENT_NOTES.md
 - Opcode 2 sentenceScript: ARMv7 0x6F5FC / ARMv6 0x70E20. It reads no command string bytes. Only when selector Game +0xA7E4=0 and Story stage Game +0xA7E0=9 does it test isOwnOnlyAlive(); on true it calls toEndingProcess(). isOwnOnlyAlive returns true only for exactly one zero ruin flag in Game +0xA810 and when that state index equals Game +0xA7E8. The handler increments Script +0x10C on entry and returns0; the shared ScriptFunc postamble increments again, so cursor advances by two. There are 40 raw strings (20 bytes each in the corpus): map 11, trial10, tgs2009 12, freemap7. Payload bytes are not consumed by this handler and remain opaque.
 - All findings were checked in ARMv6/ARMv7 and against all 66 terminating DAT sections. No live runtime capture, exact user-visible message labels, or wall-clock event duration is claimed.
 
-The opcode-5 and opcode-6 handler/data tasks are now complete. **Next bounded task:** inspect the three real type-5 timer-event descriptors in map.dat/trial_map.dat/tgs2009_map.dat section 11 and trace the native callers/update points that evaluate CheckTimerEvent, so the Script +0x10 threshold lifecycle can be explained without assuming wall-clock units. Preserve numeric descriptor fields; save each result immediately. Keep the mode-3 Story blocker separate.
+The opcode-5 and opcode-6 handler/data tasks and the bounded type-5 timer-event lifecycle audit are complete. **Next bounded task:** trace CheckBaseEvent (type 2) and CheckAreaEvent (type 3) in ARMv6/ARMv7, including exact descriptor operand offsets and real-data census. Preserve numeric fields and do not assign player-facing names from event type numbers. Keep the mode-3 Story blocker separate.
 
 
 ## Latest checkpoint — 2026-12-09: event script opcodes 5–6
@@ -330,3 +330,20 @@ The complete handler and data findings are in docs/MAP_EVENT_NOTES.md.
 - Exactly three opcode-6 commands appear in map/trial/tgs2009 section 11: 06 00 00 00 02. They set timer-on, leave count-up false and store 60 in Script +0x10. No supplied command demonstrates selector1/2 or count-up true. No wall-clock conversion or autonomous timer-advance claim is made.
 
 **Next bounded task:** inspect the three real type-5 timer-event descriptors in map.dat/trial_map.dat/tgs2009_map.dat section 11 and trace all native callers/update points that evaluate CheckTimerEvent; determine how Script +0x10 changes in normal flow before assigning any time unit. Do not treat 60 as seconds.
+
+
+## Latest checkpoint — 2026-12-09: bundled timer event lifecycle
+
+The timer chain has been checked against the real section-11 data and both native slices. Full descriptor bytes, command strings, raw offsets, and ARM call sites are in docs/MAP_EVENT_NOTES.md.
+
+- The earlier EventDataInit type-5 read offset was wrong and is corrected: the native branch reads signed BE16 from descriptor +19..+20, writes it at +22..+23, copies original +18 to +21, clears +18 and +24. It does not initialize target from descriptor offset 0.
+- The type-4 setup descriptor at section-11 event index 4 in map/trial/tgs has +18=0 and signed byte +19=5, with sole nested command 06 00 00 00 02. Game::UseItem(itemID,stateIndex) calls EventCheck(4,0,itemID,0) before category dispatch (ARMv7 call setup 0x21C44–0x21C54; ARMv6 0x22A38–0x22A48). The raw itemID is the third arg; stateIndex is not passed to this check. Thus this exact descriptor matches itemID==5, not every ID in category 5.
+- Opcode6 configures TimerOn, countdown, and Script +0x10=60. Script +0x10 aliases Game +0x14 because the Script subobject starts at Game +4.
+- TurnEndFunc is the only direct caller of the type-5 event poll, after updating the counter: count-up increments by1 capped at 0x001340CA; countdown subtracts1 and clamps at0. It then calls EventCheck(5,0,0,0) when TimerOn is set. Network clients return before this update path; servers proceed. ARMv7 TurnEndFunc entry 0x25658, timer block 0x258EC–0x25980; ARMv6 entry 0x264AC, timer block 0x2672C–0x267D4.
+- The only direct caller of TurnEndFunc is updateGamePlay (ARMv7 call 0x30DCC; ARMv6 0x31DFC), reached through eligible process-9 GameScene dispatch. The timer therefore counts eligible updateGamePlay/TurnEndFunc passes, not unconditionally every UIKit callback.
+- The type-5 descriptor at event index6 in each pack has initial +18=0, +19..+20=0, +21=0, +22..+23=0, +24=0. EventDataInit produces normalized target0 and one-shot flag0. Its countdown predicate first becomes true when the timer reaches0; EventCheck then reserves event index6 if no winner exists. Its four nested commands are wait/message/wait/gameEnd.
+- The bundled data therefore encodes a static itemID5 → 60-unit countdown → type-5 one-shot event chain. This is not a live runtime capture. 60 is not unconditionally 60 seconds. Under uninterrupted process-9 callbacks, the configured EAGL 1/30-second interval gives a nominal two-second scale, but active scripts/dialogs/process gates can extend elapsed wall time. Do not model this as a guaranteed real-time deadline.
+
+CI passed on commit 1779fb6710bc3cf2042778134e2c247842e4a7a9 (run #48350461207) and commit 261f2573c5fbdc1ea2d4014792e6a9c6ba7fc1cb (run #48350510906). The later status/roadmap/handoff checkpoint commits have their own CI runs to verify.
+
+**Next bounded task:** inspect type-2 CheckBaseEvent and type-3 CheckAreaEvent consumers in both ARM slices, determine exact argument/descriptor layouts, and census their real records across the 66 terminating sections. Keep opaque numeric selectors unnamed until the native callees prove their roles. Do not reopen completed opcode5/6 or type5 timer work unless new contradictory evidence appears. The sequential Story mode-3/control-7-or-11 blocker remains separate and unresolved.
