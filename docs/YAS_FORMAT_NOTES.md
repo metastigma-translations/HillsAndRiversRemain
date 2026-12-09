@@ -997,3 +997,34 @@ Whole-binary ARMv7 disassembly contains one glBlendFunc call at 0xDFDF8, in Mana
 There are additional GL_BLEND toggles in Game/scene draw methods, including Game::drawMap (ARMv7 disable 0x29DA8 and re-enable 0x29EA0) and WarInfo drawing (ARMv7 disable 0x8E9A0 and re-enable 0x8E9C0). The Animation::draw and Texture::draw routines themselves do not call glBlendFunc, glEnable(GL_BLEND), or glDisable(GL_BLEND). Their draw is therefore dependent on the GL state established by the surrounding renderer at that call site. The Manager constructor's blend function is confirmed global setup, but it must not be treated as proof that GL_BLEND is enabled at every later Animation draw without checking the caller path.
 
 Record byte +31 is expanded into a per-vertex four-channel color array and supplied through glColorPointer. The exact relationship between that byte and the final visual alpha/tint depends on the active fixed-function texture/color/blend state; keep its high-level meaning open pending caller-specific state verification.
+
+
+## Animation producer checkpoint — ItemEffect Shield/Hold position vectors
+
+The nonempty Animation +0xA8 positioning branch is used by real native ItemEffect routines; it is not merely an unused alternate path.
+
+### Shield position list → animation key 11
+
+- `ItemEffect::setShieldPositions(vector<ipl::Vector2> const&)`: ARMv7 0x9AE24; ARMv6 0x9C850.
+- The method copies the supplied vector into the ItemEffect member vector at `ItemEffect +0x60`.
+- It indexes the ItemEffect Animation map at `ItemEffect +0x8C` with integer key 11, obtains that Animation object and calls `yas::Animation::setPositions` (ARMv7 call 0x9AE5C; ARMv6 call 0x9C888).
+- setPositions assigns the supplied vector to Animation +0xA8. Animation::draw consequently takes the nonempty-vector branch and emits a separately translated destination rectangle for each supplied Vector2.
+
+`ItemEffect::updateShield()` is ARMv7 0x9AE68 / ARMv6 0x9C894. It checks whether ItemEffect +0x60 is empty and then selects the native update/close branch for animation key 11. The method is a consumer of the same position-list member; it does not rebuild the vector itself.
+
+### Hold position list → animation key 10
+
+- `ItemEffect::setHoldPositions(vector<ipl::Vector2> const&)`: ARMv7 0x9AEE8; ARMv6 0x9C918.
+- It copies the supplied vector into `ItemEffect +0x54`.
+- It indexes the Animation map at `ItemEffect +0x8C` with key 10 and calls `yas::Animation::setPositions` (ARMv7 0x9AF20; ARMv6 0x9C94C).
+- This also populates Animation +0xA8; the same per-Vector2 destination branch applies.
+
+`ItemEffect::updateHold()` is ARMv7 0x9AF2C / ARMv6 0x9C984. It checks whether ItemEffect +0x54 is empty and follows its native key-10 animation update/close branch.
+
+### What this proves — and what it does not
+
+**Confirmed:** two independently named ItemEffect vector members (+0x60 Shield and +0x54 Hold) are copied into YAS Animation's +0xA8 vector, for animation map keys 11 and 10 respectively. Exact setter/caller/consumer addresses are present in both executable slices.
+
+**Not yet confirmed:** the contents/order/coordinate space of the supplied Vector2 lists; whether they are absolute positions or offsets relative to record draw X/Y; whether key10/key11 are loaded by every item path; or the visual meaning of Shield/Hold animation keys. The draw code shows the vector entries replace scalar +0x18/+0x1C positioning rather than adding to it, but caller data is still needed before giving those entries a coordinate-system name.
+
+**Next:** trace the producers of the Shield/Hold vectors and the other `setPositions` callsites, then inspect the three callback installations in AttackAnimation::play and the Cannon/Bomb animation play methods. Determine each callback target and its true/false rectangle predicate from the bound object fields and call path. Preserve the numeric animation keys and offsets.
