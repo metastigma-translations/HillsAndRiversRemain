@@ -1028,3 +1028,55 @@ The nonempty Animation +0xA8 positioning branch is used by real native ItemEffec
 **Not yet confirmed:** the contents/order/coordinate space of the supplied Vector2 lists; whether they are absolute positions or offsets relative to record draw X/Y; whether key10/key11 are loaded by every item path; or the visual meaning of Shield/Hold animation keys. The draw code shows the vector entries replace scalar +0x18/+0x1C positioning rather than adding to it, but caller data is still needed before giving those entries a coordinate-system name.
 
 **Next:** trace the producers of the Shield/Hold vectors and the other `setPositions` callsites, then inspect the three callback installations in AttackAnimation::play and the Cannon/Bomb animation play methods. Determine each callback target and its true/false rectangle predicate from the bound object fields and call path. Preserve the numeric animation keys and offsets.
+
+
+## Animation callback producer checkpoint — owner-to-child propagation of CGRect predicates
+
+The callback consumed by Animation::draw is not created by the YAS renderer. It is an optional `boost::function<bool(CGRect const&)>` stored on the owning animation/list object and copied into one or more child Animation objects immediately before play. The following owner/member/child paths are confirmed in ARMv7 and ARMv6.
+
+### AttackAnimationList → AttackAnimation → three child YAS animations
+
+- `AttackAnimationList::AttackAnimationList()`: ARMv7 0x49658; ARMv6 0x4A974. Constructs the unordered map at +0 and initializes the callback object at +0x1C empty (zero store V7 0x496D4 / V6 0x4A9F0; Boost clear in exceptional cleanup V7 0x49700 / V6 0x4AA20).
+- `AttackAnimationList::add(int,int,int,int,int,CGPoint const&)`: V7 0x80614; V6 0x81ECC. Looks up/creates the AttackAnimation in the map, then calls setState and setPosition.
+- If AttackAnimationList callback +0x1C is nonempty, add copies it using `boost::function1<bool,CGRect const&>::assign_to_own` and assigns it to the AttackAnimation object at +0x268. The final assignment is V7 0x80708 / V6 0x81FC0. (The receiver is map pair value +4 plus AttackAnimation offset +0x268; the pair-base immediate is +620.)
+- AttackAnimation constructor V7 0x7F414 / V6 0x80CBC initializes +0x268 empty (V7 zero store 0x7F500; paired V6 constructor store in the same tail initialization block).
+- `AttackAnimation::play()`: V7 0x7F60C / V6 0x80EBC. When +0x268 is nonempty it copies that callback and calls Animation::setRangeCheckFunction for the three embedded YAS animations at AttackAnimation offsets +0, +200 and +400:
+  - V7 calls 0x7F6A4, 0x7F6F4, 0x7F748;
+  - V6 calls 0x80F54, 0x80FA4, 0x80FF8.
+  When the owner callback is empty, the three Animation callback fields are explicitly cleared instead.
+
+Confirmed chain: `AttackAnimationList +0x1C → AttackAnimation +0x268 → child Animation +0xB8` (three copies). The list constructor initializes the source callback empty; the external writer that populates list +0x1C is not yet identified.
+
+### CannonAnimation → the selected child animation for shot/target/hit
+
+CannonAnimation constructs three embedded YAS Animation objects at offsets +4, +204 and +404. Its shared CGRect callback member is +0x27C:
+- Constructor V7 0xD7614 / V6 0xD9360 constructs the three Animations and initializes vectors +0x25C/+0x260/+0x264/+0x268/+0x26C/+0x270 and callback +0x27C to zero. The related mode/progress bytes are initialized separately (+0x28C=1, +0x278=0, +0x28D=0, +0x290=0).
+- Shot path `playShotAnimation()`: V7 0xD733C / V6 0xD9088. Requires its position vector at +0x25C nonempty, then when callback +0x27C is nonempty copies it into child Animation +0xCC (= +204) using setRangeCheckFunction at V7 0xD742C / V6 0xD9178. It then loads/plays that child and calls setPositions from +0x25C (V7 0xD74B8; V6 0xD9204).
+- Target path `playTargetAnimation()`: V7 entry 0xD7790?; paired ARMv6 entry 0xD94AC. The method copies callback +0x27C to the selected child Animation (setRangeCheckFunction V7 0xD7850 / V6 0xD959C) and sets that child's position vector from the corresponding target-vector member. The exact V7 entry label and vector offset remain to be checked against the function heading before finalizing its member name.
+- Hit path `playHitAnimation()`: V7 0xD7928 / V6 0xD9674. Requires its vector at +0x268 nonempty; when callback +0x27C is nonempty it copies it to child Animation +0x194 (= +404), setRangeCheckFunction V7 0xD7A00 / V6 0xD974C, then calls setPositions from +0x268 (V7 0xD7AA4; V6 corresponding setPositions call at 0xD97F0).
+
+The confirmed member +0x27C is a shared optional CGRect predicate fanned into the child currently being played. The setter/source code that populates CannonAnimation +0x27C remains open; constructor initializes it empty.
+
+### BombAnimation → its single child YAS Animation
+
+- Constructor V7 0xD7ED0 / V6 0xD9C24 constructs the YAS Animation at +4 and initializes its vector triple at +0xCC/+0xD0/+0xD4 and callback object +0xD8 to zero; state byte +0xE8 is initialized to 1.
+- `BombAnimation::playHitAnimation()`: V7 0xD7C6C / V6 0xD99C0. If callback member +0xD8 is nonempty, it copies the function object from +0xD8 and installs it on child Animation +4 using setRangeCheckFunction at V7 0xD7CF8 / V6 0xD9A4C.
+- It then plays the hit animation with the child position vector at +0xCC via Animation::setPositions (V7 0xD7D94 / V6 0xD9AE8). This uses the same nonempty Animation +0xA8 destination-vector branch.
+- The function object source writer for BombAnimation +0xD8 and the caller that fills vector +0xCC remain open.
+
+### SplashAnimationList → each appended Animation
+
+- Constructor V7 0xDCB2C / V6 0xDE8D0 creates its Texture base/member, initializes the vector at +0x48 (begin/end/capacity +0x48/+0x4C/+0x50) empty, and clears callback +0x54 (V7 zero store 0xDCB50; V6 0xDE8F0).
+- `SplashAnimationList::add(ipl::Vector2 const&)`: V7 0xDCBC0 / V6 0xDE964. It builds a temporary Animation and appends it to the vector at +0x48, opens/loads its YAS, sets visible, and uses the supplied point with scalar Animation::setPosition(CGPoint const&) (V7 0xDCCDC; V6 0xDEA80). It does not populate Animation +0xA8; this call uses the empty-vector scalar +0x18/+0x1C mode.
+- If callback +0x54 is nonempty and the separate global guard loaded by the function is nonzero, it copies +0x54 into the new Animation with setRangeCheckFunction (V7 0xDCD24 / V6 0xDEAC8). If either condition fails, it clears the temporary function and leaves the child callback empty.
+- SplashAnimationList::draw iterates the YAS Animation vector at +0x48; update similarly advances/removes those animations.
+
+Confirmed chain: `SplashAnimationList +0x54 → each added Animation +0xB8`. The external writer of list +0x54 and the identity/purpose of the additional global guard are not yet established.
+
+### Evidence classification / next action
+
+**Confirmed:** all member offsets, constructors' empty-callback initialization, the conditional copy/assignment paths, selected child Animation offsets, setRangeCheckFunction callsites and the ARMv6/ARMv7 address pairs above.
+
+**Open:** who assigns AttackAnimationList +0x1C, CannonAnimation +0x27C, BombAnimation +0xD8 and SplashAnimationList +0x54; whether those function objects contain the same target or distinct bound predicates; what CGRect fields each predicate tests; whether the Splash global guard is a Boost optional/static pointer check or a different condition; and the exact Cannon target-path vector offset.
+
+Do not rename the callback “screen culling” or “viewport clipping” yet. That name requires the concrete bound function body and the Game/renderer values it reads. Next trace the writers/constructors/callers that populate these four owner fields and follow at least one callback target body to its return predicate, in both ARM slices.
