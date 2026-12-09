@@ -42,7 +42,9 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 
 **Confirmed negative loader-fixup audit:** extracted ARMv6 thin Mach-O has no LC_DYLD_INFO rebase stream; LC_ENCRYPTION_INFO cryptid=0; __TEXT,__text nreloc=0; LC_DYSYMTAB locreloff=0/nlocrel=0, and none of its 692 external relocation entries address the 0x32000–0x35000 constructor code range. Ordinary rebasing, encryption placeholders and relocations therefore do not explain the mismatch. Full raw/metadata evidence is in docs/YAS_FORMAT_NOTES.md, checkpoint 92364710ab8dc06ffb6d13307ab9172a112377e0. Keep ARMv6 runtime behavior Open.
 
-**Next:** continue with the independent ItemEffect +0x38 callback path: trace its owner-to-child copies and prove which Shield/Hold/other ItemEffect animation children receive Game::inViewRect. Then resolve CannonAnimation's target-path vector offset. Return to the ARMv6 constructor mismatch only if a concrete new xref/alias emerges.
+**Confirmed ItemEffect child propagation:** ItemEffect::play(int,int) reads owner +0x38, and when nonempty copies the bound function into the selected Animation +0xB8 before setVisible(true)/play(). ARMv7 entry 0x9B228; callback read/copy/setRange 0x9B334/0x9B36C/0x9B384. ARMv6 entry 0x9CC58; corresponding 0x9CD64/0x9CD9C/0x9CDB4. playShield uses map key11/play mode2 (V7 0x9B5C8→0x9B5F4; V6 0x9CFF8→0x9D024) after checking +0x60 vector nonempty. playHold uses key10/mode2 (V7 0x9B5F8→0x9B624; V6 0x9D028→0x9D054) after checking +0x54 vector nonempty. The same generic callback path serves explicit TeleportOut key13, TeleportMove key12, and TeleportIn key6 wrappers in both slices. Technical note docs/YAS_FORMAT_NOTES.md commit 938804db019a5d0e982f0bd809960483e5faad2f.
+
+**Next:** resolve CannonAnimation::playTargetAnimation target-vector member offset and its ARMv6/ARMv7 copy path; then continue auditing remaining ItemEffect generic map-key callers if they are not all covered by the same method.
 ## Open / not yet proven
 
 - The sequential Story loader stall for map.dat sections 6–9 (mode 3, control 7/11) remains unresolved; preserve bounded validation and do not patch around it without new native/runtime evidence.
@@ -375,3 +377,11 @@ The actual constructor sequence remains contradictory: 0x33FA4 LDR literal reads
 The candidate static AttackAnimationList member-pointer pair {0xDC1C,0xDC20} at __DATA,__const VA 0x105BC0 is confirmed, but no direct constructor xref is proven. The ARMv6 Game constructor's LDR at 0x33FA4 resolves to 0x343A4 (word 0x0AFFFF1D), so the following ADD/LDM does not point to the candidate pair. A complete Mach-O metadata check found no LC_DYLD_INFO rebase stream, no local relocations, no text-section relocations, cryptid=0, and no external relocation entry in the constructor code range. This excludes those ordinary fixup mechanisms as explanations; it does not explain the discrepancy. Keep ARMv6 behavior Open. See docs/YAS_FORMAT_NOTES.md, commit 92364710ab8dc06ffb6d13307ab9172a112377e0.
 
 **Next:** trace ItemEffect +0x38 owner-to-child callback propagation, then Cannon target-vector member offset. Do not pause after the next checkpoint.
+
+## ItemEffect range callback propagation checkpoint — 2026-12-10
+
+The Game-bound ItemEffect callback at +0x38 is copied to the currently selected child YAS Animation's +0xB8 by ItemEffect::play(int,int), before setVisible(true) and play(). This is confirmed in ARMv7 (entry 0x9B228; read/copy/setRange 0x9B334/0x9B36C/0x9B384) and ARMv6 (entry 0x9CC58; 0x9CD64/0x9CD9C/0x9CDB4). The child is looked up in ItemEffect's map at +0x8C by the first argument and accessed at map value +4.
+
+playShield() first requires ItemEffect +0x60 positions nonempty, then calls the generic routine with (key11,mode2): V7 0x9B5E4–0x9B5F4; V6 0x9D014–0x9D024. playHold() gates on +0x54 and passes (key10,mode2): V7 0x9B614–0x9B624; V6 0x9D044–0x9D054. Three more explicit wrappers share the callback path: TeleportOut (key13/mode1), TeleportMove (key12/mode2), TeleportIn (key6/mode1). Full details and paired callsites are in docs/YAS_FORMAT_NOTES.md, commit 938804db019a5d0e982f0bd809960483e5faad2f.
+
+**Next:** resolve CannonAnimation::playTargetAnimation target-vector member offset in both ARM slices; then inventory any remaining generic ItemEffect map-key callers where they add a distinct producer/use case.
