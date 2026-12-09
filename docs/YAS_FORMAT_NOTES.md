@@ -1369,6 +1369,18 @@ The Script draw wrapper is drawCannonEffect() const:
 
 The producer does not itself assign +0xB14; its draw-visibility gate remains separately controlled. Do not equate Script-owned Cannon drawing with the Game +0xA805 update/draw path used by playLava.
 
+
+### Exact matched-point and no-match behavior in Script::playCannonEffect
+
+The complete coordinate fallback is now confirmed in both ARM slices:
+
+- At entry the function initializes the local X/Y words at stack +0x50/+0x54 to integer zero (ARMv7 0x724E8–0x724F0; ARMv6 0x73D10–0x73D18).
+- It scans BASE_DATA, comparing argument 1 minus one with candidate +0x7C and argument 2 minus one with +0x80. The paired comparisons are ARMv7 0x72520–0x72530 and 0x72550–0x72564; ARMv6 0x73D48–0x73D58 and 0x73D78–0x73D8C.
+- On a match, it copies the selected record's +0x84 and +0x88 words into stack +0x50/+0x54 (ARMv7 0x72534–0x72540; ARMv6 0x73D5C–0x73D68).
+- If all 100 records are exhausted without a match, neither initialized word is replaced. The function still calls create1Vector with the stack pair and assigns the resulting one-element vector to Script +0xAF0 (CannonAnimation +0x268), selects mode2, and calls CannonAnimation::play.
+
+Therefore this producer's Vector2 is exactly the matched BASE_DATA stored position (+0x84,+0x88), or (0,0) on no match. A no-match path is not a skipped command and is not an invalid-vector branch. The current evidence does not establish whether the game-facing caller normally supplies coordinates that always match. Paired ARM code and object assignment details are listed above.
+
 ### CannonAnimation::play mode dispatch — confirmed owner-relative meaning
 
 The dispatcher at ARMv7 0xD7AF4 / ARMv6 0xD9840 reads object +0x278:
