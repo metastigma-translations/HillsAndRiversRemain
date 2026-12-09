@@ -67,3 +67,17 @@ At the first new independently confirmed fact: update the relevant technical not
 - Status commit: 0f05cecb8fea8f702c4bfff2c552824d4c2783af (docs/RESEARCH_STATUS.md).
 - Confirmed in both ARM slices: localized NSString is walked using lineRangeForRange: with a zero-length range at the current cursor; each returned range is extracted with substringWithRange:, copied/autoreleased, and appended to a temporary vector<NSString*>. Cursor advances by range location + range length and is compared with source string length. Exact PCs are in the Story note.
 - Per-line createTextPtr calls: ARMv7 0x7D768 / ARMv6 0x7EFF0. Wrapper entries: ARMv7 0x7DBBC / ARMv6 0x7F44C. Next resolve actual createText parameters and texture storage/lifetime before drawing/update analysis.
+
+
+## Latest confirmed fact — old IntroductionText textures are released before replacement
+
+Technical note: `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; fact commit `a5e778f9dab0d04073b99a5ac882210cf6d2861d`.
+
+In both ARM slices, after Foundation line extraction and before the first `createTextPtr`, `IntroductionText::loadText` destroys the existing `boost::shared_ptr<ipl::Texture>` elements in the member vector at +0x04, resets its end pointer to the begin pointer, then resizes to the new line count.
+
+- ARMv7: `_Destroy` 0x7D67C–0x7D690; end=begin 0x7D6B8–0x7D6C0; resize 0x7D6C4–0x7D6F0; first `createTextPtr` call 0x7D768.
+- ARMv6: `_Destroy` 0x7EF04–0x7EF18; end=begin 0x7EF40–0x7EF48; resize 0x7EF4C–0x7EF78; first `createTextPtr` call 0x7EFF0.
+
+This proves each previous shared_ptr element releases its ownership before the new per-line set is created. Actual Texture deletion at that point still depends on whether another shared owner exists. Vector capacity reuse is not yet established.
+
+**Next:** trace `ipl::createTextPtr` into `ipl::Texture::createText`; establish the semantics of the `16`, `4`, and `Rgb` arguments from the callee/font helper in both slices. Then continue the cleanup/allocation and update/draw analysis.
