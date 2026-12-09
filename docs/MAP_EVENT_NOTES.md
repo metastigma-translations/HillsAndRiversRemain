@@ -339,7 +339,7 @@ These are reached from Game::suspendLoad, not from the ordinary GameScene per-pr
 
 | Saved process / branch | ARMv7 RunStartScript | ARMv6 RunStartScript | Work around the call |
 |---|---:|---:|---|
-| Saved process 18 special pre-branch | 0x392BC | 0x3A48C | RunStartScript, then transfers restored Result pre-suspend data and changes to the Result scene; it is handled before the ordinary process jump table. |
+| Saved process 18 special pre-branch | 0x392BC | 0x3A48C | RunStartScript, restores the embedded Result view and sets Game process 18; it returns to the same Game scene and is handled before the ordinary process jump table. |
 | Saved process 1 | 0x394AC | 0x3A67C | Sets process 1, then RunStartScript. Afterwards selector 0 proceeds through the restored path; nonzero selector checks stage IDs 29..36 against mask 0xBF. A failed gate performs GameStart(false), GameSceneInit, sets process 2 and plays BGM 3. |
 | Saved process 5 or 6 | 0x39534 | 0x3A704 | Calls RunStartScript, sets process 5, displays BaseSelectInfo, and plays BGM selector 3. |
 | Saved process 7–9, 12–17, or values above the ordinary jump table | 0x39630 | 0x3A838 | Calls RunStartScript, then checks Game +0xA87C: value 4 shows FullItemMessage; otherwise sets dialog mode 0. It then restores process 9 and the associated base/army state. Process 18 is already handled by the special pre-branch and does not reach this row. |
@@ -462,7 +462,7 @@ The pending event index at Script +0x118 is part of the actual Script suspend ve
 
 ### Process 18 does run EventCtrl while the embedded Result display is active
 
-The draw switch follows the same layering: ARMv7 Game::draw calls embedded Result::draw at 0x3E528, then Script::DrawEventCtrl at 0x3E59C; ARMv6 calls Result::draw at 0x3F83C, then Script::DrawEventCtrl at 0x3F8B0. The process18 Result screen is therefore painted before the Script overlays. Full draw-tail detail is in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
+The process-18 draw switch does **not** follow the common Script overlay path. ARMv7 GameSceneDraw calls Result::draw at 0x3E528 and branches to epilogue 0x3E640, bypassing Script::DrawEventCtrl at 0x3E59C and Game::drawDialog at 0x3E5B4. ARMv6 GameSceneDraw (entry 0x3F708, reached from Game::draw at 0x3F9B0) calls Result::draw at 0x3F83C and branches to epilogue 0x3F954, bypassing Script::DrawEventCtrl at 0x3F8B0 and Game::drawDialog at 0x3F8C8. Thus Script can execute during process18, but the normal Script event overlay is not drawn on this branch. See docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
 
 Game::toResultScene does not replace Manager's current scene. It sets Game process 18 and calls Result::show on the Result subobject at Game +0x24DC:
 - ARMv7 toResultScene entry 0x34AB4; setProcess(18) call 0x34DA4; Result::show call 0x34D58.
@@ -470,7 +470,7 @@ Game::toResultScene does not replace Manager's current scene. It sets Game proce
 
 The subsequent GameScene path is ordinary for process18 (only process8 bypasses EventCtrl):
 - ARMv7 GameScene entry 0x387C8; EventCtrl at 0x38810; isRun at 0x38818; process18 updateResult branch at 0x38974.
-- ARMv6 entry 0x3998C; EventCtrl at 0x399D4; isRun at 0x399DC; process18 updateResult branch at 0x39B34.
+- ARMv6 entry 0x3998C; EventCtrl at 0x399D4; isRun at 0x399DC; process18 table branch to updateResult at 0x39B38.
 
 Thus EventCtrl/ScriptFunc is called before the active-script gate. While the restored Script event is active, GameScene returns before updateResult, but the Result display remains on process18 and EventCtrl gets subsequent update opportunities. If a saved active event exists, it runs/replays first and the released +0x118 event waits behind it in the Script queue; if none exists, the deferred event is activated by ReserveScript. The queue is advanced through ScriptFuncEnd as usual. The outer GameScene dialog guard may defer entry to EventCtrl for an update, but process18 itself is not a bypass.
 
