@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `05432538194cf89cb570a7e176699f67eb7fec80` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `b22db8ae7789ef4e56b49d646a76c80bb2b8a1fc`.
+- Last technical checkpoint: `c795d846366a20263e7dac8612eebd438abab633` (`docs/YAS_FORMAT_NOTES.md`, CannonAnimation vector producer); latest research summary: `2cadaecc821ba17aaff7d1889237c4a532c64da7` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,18 +26,19 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — locate CannonAnimation vector producers (+0x268 / +0x25C)
+## Active bounded task — exhaustive CannonAnimation vector writers and instance map
 
-The CannonAnimation target vector offset is now confirmed in both ARM slices; technical note docs/YAS_FORMAT_NOTES.md commit 05432538194cf89cb570a7e176699f67eb7fec80, research checkpoint b22db8ae7789ef4e56b49d646a76c80bb2b8a1fc.
+The first concrete producer is confirmed and saved:
+- Technical fact commit: `c795d846366a20263e7dac8612eebd438abab633` in `docs/YAS_FORMAT_NOTES.md`.
+- Research-status commit: `2cadaecc821ba17aaff7d1889237c4a532c64da7`.
+- Both slices agree: `Scene::Game::turnEndBombard()` V7 0x1D0A8 / V6 0x1DD3C scans BASE_DATA. For type-4 records whose +0x24 counter passes, it calls GetBombardTarget and appends paired BASE_DATA +0x84 vectors only for a valid target. Source positions are assigned to Game +0x4B30 = first CannonAnimation (+0x48D4) +0x25C; target positions are assigned to Game +0x4B3C = +0x268. It calls CannonAnimation::play() and sets Game +0xA804. Vector-assignment PCs: V7 0x1D23C/0x1D250; V6 0x1DED0/0x1DEE4. Play PCs: V7 0x1D258; V6 0x1DEEC.
+- Therefore, for this producer +0x25C is the ordered source-bombard-base list and +0x268 is the paired selected-target list. The insertion order of both vectors is identical; preserve pair identity.
+- Full evidence, repeated scan blocks, texture init, state write and all paired ARM addresses are in `docs/YAS_FORMAT_NOTES.md`.
 
-- playTargetAnimation V7 0xD7760 / V6 0xD94AC checks owner vector +0x268, installs callback +0x27C on the first embedded YAS Animation +0x04, passes +0x268 to setPositions and plays mode1.
-- playHitAnimation uses the same +0x268 vector on the third embedded Animation +0x194/+404.
-- playShotAnimation uses the other vector +0x25C on middle child +0xCC/+204.
-- CannonAnimation constructor initializes two std::vector triples: +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270.
+**Next:** perform an exhaustive whole-binary audit of writes/copy/assignment operations to CannonAnimation +0x25C and +0x268 in both slices. Determine whether turnEndBombard is the only producer for the Game-owned instance at +0x48D4, and identify any additional CannonAnimation instances (including the second Game-owned instance and Script-owned instance) and their producers. Search raw disassembly for the exact object-relative vector triples and std::vector assignment destinations; distinguish constructor empty-vector initialization from real writes. After the first new confirmed write/producer, immediately update the YAS note, this handoff, and RESEARCH_STATUS, commit, verify, then continue. Do not assign coordinate-space semantics until caller input/transform is traced.
 
-**Next:** find all writes/assignments/copy operations to CannonAnimation +0x268 and +0x25C; identify the source object/caller and any event/item/battle code that populates them before playTargetAnimation/playHitAnimation/playShotAnimation. Compare both slices. Do not assign coordinate-space semantics until caller input is proven. Save the first independently confirmed producer/call fact immediately, update this handoff and RESEARCH_STATUS, commit, verify, then continue.
+After the Game CannonAnimation instances, inventory remaining ItemEffect::play(int,int) callers/keys only if that closes a concrete animation-data producer. Keep the ARMv6 AttackAnimationList callback anomaly Open; do not loop back to it without a concrete new xref/alias.
 
-After locating Cannon vectors, audit remaining ItemEffect::play(int,int) callers/keys if not yet exhaustively catalogued. Keep the ARMv6 AttackAnimationList callback anomaly Open; do not loop back to it without a concrete new xref/alias.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
