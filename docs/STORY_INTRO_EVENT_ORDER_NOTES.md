@@ -1017,3 +1017,18 @@ The 186 ranges are the sum across all 17 resource keys; a single show(index) loa
 **Evidence:** the initial values and strict scroll bound are Confirmed in both ARM slices. Per-key N values are derived from the exact plist plus Apple's documented NSString line-range contract and the Swift Foundation 6.2 cross-check; therefore the numeric scroll table is an Inferred target-iOS result, not a measured runtime trace.
 
 **Timing limit:** these counts are IntroductionText::update invocations during eligible process-0 updates, not seconds or guaranteed render frames. Dialog/script gates, touches and other control paths can defer or alter that update cadence.
+
+### Nested createTextTexture line split for each IntroductionText fragment
+
+The outer `loadText` range result is then passed as a separate NSString to `createTextPtr(line,16,1,rgb)`, and `Texture::createText` calls `createTextTexture` on that per-line NSString. A second Swift Foundation 6.2 Corelibs probe applied the same zero-length-at-cursor `lineRange(for:)` traversal independently to every one of the 186 outer substrings:
+
+- all 186 outer substrings are nonempty (including the 22 whose complete contents are CRLF);
+- all 186 inner traversals return exactly one range and consume the substring to its length;
+- no extracted fragment contains a second inner line range;
+- the inner Foundation range count is 186 total, with zero multi-line fragments.
+
+Thus, under the Apple Foundation line-range contract and the tested Corelibs behavior, each of the 186 per-line Texture objects has one measured NSString line. The native createTextTexture initializes lineCount=1 and increments it only when the current inner NSRange end is still less than the per-line NSString length; for these one-range fragments it therefore remains one. Texture +0x34 is consequently expected to hold 1.0 for every supplied Introduction line Texture, and the per-texture backing height bucket is selected from one line's measured height rather than from the total number of paragraphs in the full Introduction value.
+
+The blank paragraphs are nonempty `\r\n` substrings, not empty NSString objects. The 11 two-space-only CRLF-delimited fragments comprise five substrings containing `  \r\n` and six final fragments containing only `  `; each is still one inner line in the Corelibs probe. Exact UIKit CGSize and pixel alpha for CRLF-only or whitespace-only substrings remain Open.
+
+**Evidence classification:** the 186 outer resource fragments and the one-range-per-fragment Corelibs result are Confirmed for the supplied resource and tested Swift Foundation 6.2 runtime. `Texture +0x34 == 1.0` for every target iOS line texture is Inferred from the documented Apple NSString contract and the native createTextTexture counter logic; no target iOS runtime capture is available.
