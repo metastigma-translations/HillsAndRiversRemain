@@ -1798,3 +1798,30 @@ Constructor entries are ARMv7 0x78CAC and ARMv6 0x7A504. The three vector pointe
 The +0xA0 byte is explicitly stored as zero in the constructor, independently of Texture +0x44. `Animation::draw` uses +0xA0 only as the nonnegative-source-width fallback for Texture +0x44; a negative source width selects the flip value directly. This proves the fresh-object default but does **not** prove that no later caller or inline store can change +0xA0. The external-writer audit remains open.
 
 **Confirmed:** both slices initialize +0xA0=0, +0xA8/+0xAC/+0xB0 as an empty vector, +0xB8 as empty callback storage, and +0x18/+0x1C scalar offsets to zero. **Open:** whole-binary non-constructor writer inventory for +0xA0, plus the outstanding producer map for +0xA8 positions and +0xB8 callbacks.
+
+## Animation +0xA0 — complete direct byte-writer inventory — 2026-12-10
+
+A complete instruction-level search for byte stores to owner-relative displacement +0xA0 in the retained ARMv7 and ARMv6 disassemblies found exactly three direct stores per slice. The two non-constructor stores belong to Animation's copy constructor and copy-assignment operator; they propagate the source object's byte rather than calculate a new setting.
+
+| Operation | ARMv7 | ARMv6 | Source/destination behavior |
+|---|---:|---:|---|
+| Animation default constructor | 0x78D8C | 0x7A5E4 | Stores constant zero to this +0xA0 |
+| Animation copy constructor | 0x81868 | 0x83128 | Loads source +0xA0 and stores that byte to destination +0xA0 |
+| Animation copy assignment | 0xDD814 | 0xDF5B8 | Loads source +0xA0 and stores that byte to destination +0xA0 |
+
+Function entries:
+- `yas::Animation::Animation()` C2: ARMv7 0x78CAC / ARMv6 0x7A504.
+- `yas::Animation::Animation(yas::Animation const&)` C2: ARMv7 0x81790 / ARMv6 0x83050.
+- `yas::Animation::operator=(yas::Animation const&)`: ARMv7 0xDD6E0 / ARMv6 0xDF484.
+
+In both copy routines the instruction pair is explicit: `ldrb` from the source object at +0xA0, followed by `strb` to the destination object at +0xA0. The assignment's adjacent copies also preserve source +0xA4, vector +0xA8/+0xAC/+0xB0, and callback +0xB8. The copy constructor initializes the same members as part of constructing its destination. Thus +0xA0 is copied as part of Animation value semantics.
+
+### Whole-binary direct-store result
+
+For the direct byte instruction form `strb ..., [register, #0xA0]`, the complete retained disassembly lists are:
+- ARMv7: 0x78D8C (default constructor), 0x81868 (copy constructor), 0xDD814 (copy assignment).
+- ARMv6: 0x7A5E4 (default constructor), 0x83128 (copy constructor), 0xDF5B8 (copy assignment).
+
+No fourth direct byte store to offset +0xA0 was found in either slice. The only other identified access in the YAS draw routine is the read at ARMv7 0x79498 / ARMv6 0x7ACF0, which uses the byte as the nonnegative-source-width fallback for Texture +0x44. This is a bounded result for direct object-relative byte accesses; it does not claim that every possible computed pointer/alias or external memory write has been mathematically excluded.
+
+**Confirmed:** Animation +0xA0 defaults to zero, is then only directly propagated by the native copy constructor/assignment stores found in the complete byte-store xref list, and is consumed by Animation::draw as the horizontal-flip fallback. No independent setter or gameplay-calculated writer is present in the direct inventory. Preserve the byte in the portable Animation layout and copy operations; do not model an invented setter.
