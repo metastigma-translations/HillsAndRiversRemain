@@ -485,3 +485,31 @@ Name slot0 is empty; slot1 is `stage04_01.png`; all 790 texture records referenc
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 33]` (39 references).
 
 **Stage-3 render consequence:** the native immediate update consumes frame0; first draw sees frame1, with at most118 frames visible on the static process-3 path. This is not a live playback capture.
+
+
+## Stage01 vs stage04 — identical frame-reference topology, different atlas geometry
+
+A complete record-by-record comparison was run over the parsed `stage01.yas` and `stage04.yas` members (same 119-frame / 790-record layout). This is a byte/data comparison, not a visual inference.
+
+**Frame stream — identical**
+- All 119 frame records match exactly in duration and ordered texture-index list.
+- Every frame has 39 references and duration1 in both files.
+- The complete 119-element `(duration, ordered refs)` sequence is identical, not merely the frame counts.
+- Both clips reference the same set of record indices, 0..789, with all 790 records used.
+
+**Texture records — partial difference**
+- 330 of 790 32-byte texture records differ; 460 records are byte-identical.
+- For all 790 records, the 32-bit name-slot index at +0..+3 matches (slot1 in both files).
+- All 330 changed records differ only inside the first 24 bytes. Bytes +24..+31 match for every record, so the two unknown halfwords at +24/+26, three opaque bytes +28..+30, and modulation byte +31 are unchanged.
+- The changing fields are geometric:
+  - signed halfwords +4/+6 (draw X/Y): each differs in 330 records;
+  - +8/+10 (unknown fields): no differences;
+  - +12 (draw width): differs in 240 records;
+  - +14 (draw height): differs in 210 records;
+  - +16 (source X): differs in 300 records;
+  - +18 (source Y): differs in 210 records;
+  - +20 (signed source width): differs in 240 records;
+  - +22 (signed source height): differs in 210 records.
+- Both files use the same name-slot index, but slot1 resolves to different external names: `stage01_01.png` versus `stage04_01.png`.
+
+**Confirmed relation:** stage01 and stage04 have identical per-frame reference topology and per-record name-slot/modulation/opaque fields, while a subset of texture records has different placement and source rectangles. This is not file identity and does not prove pixel identity, shared visual content, or a common player-facing stage theme. For the process-3 animation kernel, the same frame-reference schedule can be exercised with stage-specific texture geometry and a different named image resource.
