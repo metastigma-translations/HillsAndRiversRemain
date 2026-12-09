@@ -181,3 +181,14 @@ Story stage index2 / map.dat section3 selects `stage03.yas`. Archive member: `Hi
 Header: 119 frames; name table64 bytes / 2 slots; texture table23,840 bytes / 745 records; frame data18,564 bytes. Name slot0 empty, slot1 `stage03_01.png`; all texture records reference slot1. Each frame has duration1 and exactly37 refs (4,403 total); all indices0..744 are used. Frame0 `[0,1×36]`; frame1 `[2,3,4,5,6,0,1×31]`. First draw sees frame1, giving at most118 frames on the static process-3 path.
 
 **Active:** stage04.yas / Story index3 / map.dat section4. Continue one file at a time.
+
+
+## Story stage04 YAS clip census — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `53aafdb7e35b692b904643705209ef57a8d78dc1`.
+
+Story stage index3 / map.dat section4 selects `stage04.yas`. Archive member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage04.yas`; size44,892 bytes; SHA-256 `e8bdc62b343818322097b4e9b5ae26235fbadd6838c957be6cc3312193777986`. Parser cursor ends exactly at `0xAF5C`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table25,280 bytes / 790 records; frame data19,516 bytes. Name slot0 empty, slot1 `stage04_01.png`; all texture records reference slot1. Each frame has duration1 and exactly39 refs (4,641 total); every record0..789 is used. Frame0 `[0,1×38]`; frame1 `[2,3,4,5,6,0,1×33]`. First draw sees frame1, giving at most118 frames on the static process-3 path.
+
+**Active:** compare stage04's complete ordered frame-reference stream and texture-record geometry with stage01 (same size/frame/ref counts). Do not infer identity from counts alone; if equivalence is confirmed, save that relation and then continue to stage05.
