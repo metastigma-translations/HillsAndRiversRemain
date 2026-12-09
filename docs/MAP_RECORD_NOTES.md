@@ -1219,6 +1219,17 @@ It then skips **two consecutive spans**, each containing `2 * elementCount` byte
 
 At `controlOffset`, it reads a signed byte, preserves its unsigned low-byte value for a loop bound, and branches according to its low two bits. When the low two bits are zero, the parser enters an initial variable-length block before the fixed-size follow-up parser; nonzero low-two-bit modes take a different path. The parser later makes repeated `FileManager::GetBuffTo2Byte()` calls, advancing its cursor by the returned values plus the two-byte field widths, and eventually passes the resulting cursor to `Script::LoadMapEvent()`.
 
+For the four supplied first sections, the observed tail values are:
+
+| File | factors at 0x597/0x598 | product | each skipped span | gap byte | mode byte | first BE16 at mode offset |
+|---|---:|---:|---:|---:|---:|---:|
+| `map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
+| `trial_map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
+| `tgs2009_map.dat` | 15 × 15 | 225 | 450 bytes | 0x05 | 0x00 | 0x000C |
+| `freemap.dat` | 15 × 15 | 225 | 450 bytes | 0x0C | 0x00 | 0x0006 |
+
+For these files, both spans occupy `0x59B..0x91E`; the gap byte is at `0x91F`, the mode byte and first BE16 begin at `0x920`. The values 0x000C and 0x0006 are parser inputs, not yet assigned a gameplay name.
+
 The fixed follow-up parser performs 256 iterations, advancing an internal record counter by eight each iteration and consuming eight variable-length 2-byte values per iteration. The cursor movement depends on the values returned by `GetBuffTo2Byte()`; these are not a flat fixed-width array of 256 × 8 words. The full value semantics and the meanings of the low-two-bit parser modes have not yet been established.
 
 **Do not assign guessed names** such as width, height, map dimensions, terrain count or event count to the two factors yet. What is proven is that they are unsigned factors whose product determines the size of two consecutive 2-byte-per-element spans. In all four supplied first sections (`map.dat`, `trial_map.dat`, `tgs2009_map.dat`, `freemap.dat`), the values are 15 and 15, giving 225 elements and two 450-byte spans. Likewise, `MapData +0x20` and `MapData +0x24` are distinct from the similarly numbered BASE_DATA fields; only their signed-byte / boolean storage is established here.
