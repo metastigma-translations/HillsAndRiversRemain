@@ -22,7 +22,7 @@ The owner counter array and all `STATE_DATA` lookups have four entries. The norm
 ## 2. Difference-only event and popup
 
 When previous owner and requested owner differ, the core:
-1. calls `EventCheck(4,5,0,newOwner)`;
+1. calls `EventCheck(4,5,newOwner,0)`;
 2. for raw base types 1 through 6, calls `PopupSetIn(baseIndex,baseType,newOwner)`.
 
 If the requested owner is unchanged, it skips this event/popup step but continues through the remaining state normalization and derived-data refresh. Thus the absence of an ownership change does not mean this function is a no-op.
@@ -93,7 +93,7 @@ Finally, `updateSortedBaseData()` is called to refresh sorted base data after th
 |---|---:|---:|
 | Core owner transition entry | `0x2CE2C` | `0x2DDA4` |
 | Flat-index adapter entry | `0x2D890` | `0x2E824` |
-| Difference-only `EventCheck(4,5,0,newOwner)` | `0x2CF38` | `0x2DEB0` |
+| Difference-only `EventCheck(4,5,newOwner,0)` | `0x2CF38` | `0x2DEB0` |
 | Difference-only `PopupSetIn` call | `0x2CF58` | `0x2DED0` |
 | Type-5 `+0x24=0` | `0x2D0C4–0x2D0D4` | `0x2E03C–0x2E04C` |
 | Shield `+0x30=0` | `0x2D0E8` | `0x2E060` |
