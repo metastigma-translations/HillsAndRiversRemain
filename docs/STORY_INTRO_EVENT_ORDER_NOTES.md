@@ -443,7 +443,7 @@ The argument is passed unchanged to both calls. `IntroductionText::drawText(floa
 | `Texture::draw(float,float)` | 0x7CC74 | 0x7E4D8 |
 | line loop and vector-size test | 0x7CC78–0x7CC84 | 0x7E4DC–0x7E4E8 |
 
-`Texture::draw(float,float)` is a size-preserving overload: it loads the Texture object's logical width at +0x2C and logical height at +0x30, then forwards x, y, width and height to `Texture::draw(float,float,float,float)`. The underlying quad path calls `getCoord()` to build texture coordinates, sets `glTexCoordPointer` and `glVertexPointer`, and issues `glDrawElements`. It does not itself call `filter()` or change wrap parameters. The filtering call is explicitly made by the IntroductionText caller on every line draw.
+`Texture::draw(float,float)` is a backing-store-size overload, not a logical-measurement overload: it loads allocated width from Texture +0x2C and allocated height from +0x30, then forwards x, y, width and height to `Texture::draw(float,float,float,float)`. The logical measured width and height are stored separately at +0x40 and +0x38 respectively. The underlying quad path calls `getCoord()` to build texture coordinates, sets `glTexCoordPointer` and `glVertexPointer`, and issues `glDrawElements`. It does not itself call `filter()` or change wrap parameters. The filtering call is explicitly made by the IntroductionText caller on every line draw.
 
 `IntroductionText::drawGradationBoard()` also binds its Texture member at +0x10, calls `filter(0x2601)`, then draws the board across the full 320×480 logical area at (0,0). ARMv7: bind 0x7CBB8, filter 0x7CBC0, draw 0x7CBD8; ARMv6: bind 0x7E41C, filter 0x7E424, draw 0x7E43C. `loadGradationBoard()` loads this separate Texture lazily only while the +0x10 Texture ID is zero (ARMv7 0x7CB7C–0x7CBA0; ARMv6 0x7E3E0–0x7E400).
 
@@ -452,9 +452,9 @@ The argument is passed unchanged to both calls. `IntroductionText::drawText(floa
 - ARMv7: background fill 0x7CCD8 → per-line text 0x7CCE4 → gradation board tail branch 0x7CCF4.
 - ARMv6: background fill 0x7E544 → per-line text 0x7E550 → gradation board tail branch 0x7E560.
 
-For ARMv7 `drawText`, each line is positioned using x = 240 − logicalWidth/2 and y = suppliedScrollOffset + (lineIndex × 20). The logical width is read from Texture +0x2C; lineIndex starts at zero and the vertical step is exactly 20. The method increments its integer line position by 20 each iteration. This is the code-level placement rule in ARMv7; preserve the float operations and order rather than replacing them with rounded integer coordinates. The matching ARMv6 loop also increments its line-position accumulator by 20 and uses the same filter/draw overload; VFP placement arithmetic should be retained separately as raw instruction evidence if a later parity test finds a discrepancy.
+For ARMv7 `drawText`, each line's backing texture is horizontally positioned using x = 240 − allocatedWidth/2, where allocatedWidth is read from Texture +0x2C. The rasterizer's mode-1 pass has already centered the individual NSString line inside that backing width using (allocatedWidth − measuredLineWidth)/2. These are two distinct centering operations: text inside the power-of-two bitmap, then the bitmap on the 480-point horizontal center. The draw y is suppliedScrollOffset + (lineIndex × 20); lineIndex starts at zero and the vertical step is exactly 20. The method increments its integer line position by 20 each iteration. The matching ARMv6 loop also increments its line-position accumulator by 20; VFP placement arithmetic should be retained separately as raw instruction evidence if a later parity test finds a discrepancy.
 
-**Confirmed:** per-line text textures get `GL_LINEAR` min/mag filtering at draw time; `Texture::filter` does not set wrap S/T; `Texture::draw` uses stored logical dimensions; IntroText draws background, text lines, then full-screen gradation board. Both slices have matching bind/filter/draw call ordering.
+**Confirmed:** per-line text textures get `GL_LINEAR` min/mag filtering at draw time; `Texture::filter` does not set wrap S/T; `Texture::draw(float,float)` uses the allocated backing dimensions stored at +0x2C/+0x30; IntroductionText separately retains logical measured dimensions at +0x40/+0x38; IntroText draws background, text lines, then full-screen gradation board. Both slices have matching bind/filter/draw call ordering.
 
 **Open:** wrap S/T state for text textures (no wrap parameter is set in `createTextTexture`, `filter`, or `Texture::draw`); exact RGB source/channel conversion and line baseline; full V6 float-coordinate parity; gradation asset identity/alpha; scroll/update behavior and drawing lifecycle.
 
@@ -814,9 +814,9 @@ ARMv7 makes the PVR parameters explicit immediates at 0x58DC8–0x58DE0. ARMv6 l
 
 The IntroductionText line textures take a separate route:
 - IntroductionText::loadText creates each line through Texture::createText: ARMv7 call 0x7DC78; ARMv6 call 0x7F508.
-- Texture::createText entries are ARMv7 0x58C30 / ARMv6 0x5A1BC. They call createTextTexture, store the returned GL name at Texture +0 and logical dimensions at +0x2C/+0x30. There is no glTexParameteri call in either wrapper.
+- Texture::createText entries are ARMv7 0x58C30 / ARMv6 0x5A1BC. They call createTextTexture, store the returned GL name at Texture +0, allocated power-of-two backing width/height at +0x2C/+0x30, line count at +0x34, logical measured height (float) at +0x38, and logical measured width (unsigned integer) at +0x40. There is no glTexParameteri call in either wrapper.
 - IntroductionText::drawText obtains each shared_ptr from the vector at this +0x04, calls Texture::bind, then Texture::filter(GL_LINEAR) and Texture::draw(float,float): ARMv7 bind/filter/draw calls 0x7CC28/0x7CC30/0x7CC74; ARMv6 0x7E490/0x7E498/0x7E4D8. These loop over the vector and do not route the line object to Texture::load, loadPvr, or createTextureFromImage.
-- Texture::filter changes MAG then MIN only; Texture::draw(float,float) forwards logical width/height to the four-float draw overload. The draw implementation uses texture-coordinate/vertex arrays and glDrawElements; it has no texture-parameter call.
+- Texture::filter changes MAG then MIN only; Texture::draw(float,float) forwards allocated backing width/height from +0x2C/+0x30 to the four-float draw overload. Logical measurements are separate at +0x40/+0x38. The draw implementation uses texture-coordinate/vertex arrays and glDrawElements; it has no texture-parameter call.
 - PVR loader callsites are in Game map/stage resource setup, while the UIImage helper is the generic image-upload path. Neither is called with the IntroductionText per-line vector object from the audited IntroductionText flow.
 
 **Confirmed:** all GL texture-parameter callsites in both complete slices are accounted for. The only post-creation parameter operation reached by IntroductionText per-line textures is Texture::filter(GL_LINEAR), which sets MIN/MAG; neither it nor Texture::draw changes WRAP_S/T. No later native callsite mutates S/T for the line textures through the observed IntroductionText ownership/use path.
@@ -825,3 +825,42 @@ The IntroductionText line textures take a separate route:
 
 
 **Open:** exact UIKit font glyph baseline/ascent/descent; behavior for zero-length/pathological dimensions beyond the observed bucket arithmetic; text asset pixel output (not captured); and whether external code can mutate a created text texture's wrap state after creation. Do not equate UIImage/PVR clamp settings with the text texture.
+### Confirmed CGSize truncation and the four distinct Texture dimensions
+
+The NSString.sizeWithFont return is a CGSize (two 32-bit float components) in the stret result buffer. The rasterizer converts each component to unsigned 32-bit integer before comparing/aggregating it. ARMv7 uses VCVT.U32.F32, which truncates toward zero (not nearest-integer rounding):
+- Width component: stret result word in r2, vmov s2,r2 at 0xBA54, vcvt.u32.f32 s14,s2 at 0xBA58, integer staged at [sp,#0xB8] at 0xBA68.
+- Height component: stret result word in r3, vmov s0,r3 at 0xBA8C, vcvt.u32.f32 s6,s0 at 0xBA90, then transferred to r9 at 0xBAA8.
+- ARMv6 has the same two-component data flow around 0xC374–0xC3F4. The VFP conversion/move/store instructions at 0xC384–0xC390 and 0xC3B4–0xC3F4 are retained as raw .long words by the disassembler; the surrounding register/stack flow matches ARMv7. Do not silently substitute round-to-nearest.
+
+The pass-1 aggregates are independent:
+- maxLineWidth starts at zero and is updated with the larger truncated width for each extracted line (ARMv7 [sp,#0xC0], comparison/update 0xBABC–0xBACC; ARMv6 same local at 0xC0, 0xC3B4–0xC3E0).
+- maxLineHeight starts at zero and is updated with the larger truncated height (ARMv7 [sp,#0xD0], 0xBAB0–0xBAB8; ARMv6 [sp,#0xD0], 0xC3EC–0xC3F4).
+- lineCount is initialized to 1 (ARMv7 0xB9A4; ARMv6 0xC2CC). It increments only when the end of the processed NSRange is still strictly before the NSString length (ARMv7 0xBAD4–0xBAE8; ARMv6 0xC3FC–0xC414). Thus the native loop does not represent zero lines for a non-null empty NSString: it enters one line-extraction/measurement iteration, and lineCount starts at one. Exact CGSize values for an empty substring remain UIKit-dependent.
+- Logical width output = maxLineWidth (ARMv7 store through output pointer at 0xBAF8; ARMv6 0xC420).
+- Logical height output = lineCount * maxLineHeight (ARMv7 multiply/store 0xBB6C–0xBB74; ARMv6 0xC498–0xC4A0). This output is not lineCount * lineAdvance; lineAdvance is separately fontSize + trunc0(fontSize/4) and controls the second-pass drawing Y cursor.
+- The line count is returned through a separate integer reference (ARMv7 0xBB00–0xBB04; ARMv6 0xC428–0xC430).
+
+The helper also returns power-of-two backing dimensions separately. These are what it uses for CGBitmapContextCreate and glTexImage2D:
+- Backing width = the bucket selected from maxLineWidth and is returned through the first size reference (ARMv7 store 0xC06C; ARMv6 0xC9A4).
+- Backing height = the bucket selected from lineCount * maxLineHeight and is returned through the second size reference (ARMv7 0xC078; ARMv6 0xC9B0).
+
+Texture::createText then maps the returned values to its fields as follows (the output order is verified by its reference setup and stores):
+
+| Texture offset | Stored value | ARMv7 | ARMv6 |
+|---:|---|---:|---:|
+| +0x00 | GL texture name | 0x58CCC | 0x5A258 |
+| +0x2C | Allocated backing width (POT bucket) | 0x58CC4 | 0x5A250 |
+| +0x30 | Allocated backing height (POT bucket) | 0x58CB8 | 0x5A24C |
+| +0x34 | Line count | 0x58CD8 | 0x5A268 |
+| +0x38 | Logical measured height | 0x58CC8 | 0x5A264 |
+| +0x40 | Logical measured width | 0x58CBC | 0x5A248 |
+
+These fields have different consumers:
+- Texture::draw(float,float) loads +0x2C/+0x30 and uses the allocated backing width/height as the quad size (ARMv7 0x58B30–0x58B3C; ARMv6 0x5A0B4–0x5A0C0).
+- IntroductionText::drawText itself reads +0x2C to horizontally center the backing texture at 240 − allocatedWidth/2 (ARMv7 0x7CC60; ARMv6 corresponding load is part of the raw VFP block at 0x7E4AC–0x7E4D4). It does not use +0x40 for this placement.
+- The rasterizer's horizontal mode 1 independently centers the actual line drawing inside the allocated bitmap using half of allocatedWidth − truncatedLineWidth (ARMv7 0xBDC4–0xBDDC; ARMv6 0xC6E8–0xC70C). Mode 2 uses the full remainder; other modes use zero inset.
+- Consequently, the line text is centered inside its backing bucket first, and that bucket is then centered on the 480-point surface. Calling +0x2C/+0x30 logical dimensions was incorrect and is withdrawn.
+
+For zero-valued measurements, the native bucket comparisons still select 32 for any width/height ≤31. There is no special zero-width or zero-height early return in this bucket/upload path. For a non-null empty NSString, the line counter still starts at one and the line loop makes one extraction/measurement pass; the actual empty-substring CGSize remains a UIKit result and is not hardcoded here.
+
+**Open:** UIKit's internal glyph ascent/descent/baseline is not exposed as a numeric member by this path. The code calls drawAtPoint:withFont: with a point formed from the integer line cursor plus one point on each axis; UIKit performs glyph placement internally. No claim is made about a universal font baseline beyond this explicit call origin.
