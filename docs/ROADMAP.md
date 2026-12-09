@@ -158,3 +158,10 @@ The former `EventCheck(0,4,1,0)` description was an argument-order error and mus
 - [x] Confirm that EventCtrl advances the current script before isRun gates the process switch; process 20 is the exception.
 - [x] Confirm that a turn-end event reserved during process 9 cannot interrupt the current updateGamePlay() invocation, but can block later process-9 passes and therefore pause the +0xA744 countdown while active.
 - [ ] Obtain a nonzero event-table example or runtime capture to validate a concrete event descriptor and observe its actual script duration/branch behavior.
+
+## Script command stepping follow-up — 2026-12-09
+
+- [x] Trace ScriptFunc command dispatch and synchronous versus deferred handler returns in ARMv6/ARMv7.
+- [x] Confirm wait opcode setup and update-countdown semantics (state 28, counter = 2 × first argument byte).
+- [x] Confirm per-event command-limit completion and queue promotion through ScriptFuncEnd.
+- [ ] Obtain a real nonzero event record or runtime trace before claiming concrete scenario command sequences or event durations.
