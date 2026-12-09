@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** continue the actual stage YAS census at `stage02.yas` (zero-based Story stage index1 / map.dat section2). `stage01.yas` is already checkpointed: 119 frames, 790 texture records, 4,641 refs (39/frame), one nonempty name slot `stage01_01.png`, all durations1, all records referenced, and first-draw frame1 → 118 visible frames. Parse stage02 with the existing YAS inspector semantics, save frame count/texture names and ordered reference summary immediately, update research status and this handoff, then continue stage03…stage10 file-by-file without waiting. Preserve file SHA and source member path. Calculate first-draw visible count as F−1 for F>1 and 0 for F=1. Distinguish parse success from runtime reachability: map.dat sections6–9 remain blocked by the native mode3/control7-or11 prefix loop.
+**Next bounded task:** continue the actual stage YAS census at `stage03.yas` (zero-based Story stage index2 / map.dat section3). `stage01.yas` and `stage02.yas` are checkpointed in `docs/YAS_FORMAT_NOTES.md`. Stage01: 119 frames, 790 records, 4,641 refs (39/frame), `stage01_01.png`, all records used, all durations1, first draw frame1 →118 visible frames. Stage02:119 frames, 1,060 records, 6,069 refs (51/frame), `stage02_01.png`, all records used, all durations1, first draw frame1→118 visible frames. Parse stage03 with the same bounded YAS validation, save frame count/texture names and ordered reference summary immediately, update research status and this handoff, then continue stage04…stage10 file-by-file without waiting. Preserve file SHA and source member path. Calculate first-draw visible count as F−1 for F>1 and 0 for F=1. Distinguish parse success from runtime reachability: map.dat sections6–9 remain blocked by the native mode3/control7-or11 prefix loop.
 
 
 ## Latest checkpoint — first Story YAS clip census
@@ -302,3 +302,10 @@ Story stage index0 maps to map.dat section1 and `stage01.yas`. Exact member path
 Header: 119 frames; name table64 bytes / 2 slots; texture table25,280 bytes / 790 records; frame data19,516 bytes. Name slot0 empty, slot1 `stage01_01.png`; all texture records reference slot1. Each frame has duration1 and exactly39 refs (4,641 references total); the full ref-index union is0..789 (every record used). Frame0 ordered refs start `[0,1×38]`; frame1 `[2,3,4,5,6,0,1×33]`. Immediate play(1) update consumes frame0, so first draw sees frame1 and this clip shows 118 frames on the static process-3 path. This is not live device capture.
 
 **Next:** stage02.yas / Story index1 / map.dat section2. Record each file separately. Do not collect all ten before saving. Keep section6–9 runtime reachability blocker distinct from static file metadata.
+
+
+## Stage02 YAS clip checkpoint
+
+Technical note commit: `7755ad9ca53fa3866abe3947dca5a651ae6c1d56`; research status commit: `60049ac8044bed80d554be7af48c1d168c9b8863`.
+
+Story stage index1 / map.dat section2 selects stage02.yas. SHA-256 `4f0df5ab810991a076d08d1710ada475d774ca0bb0cbcbd58f496cf3f1bef696`, size59,244, parsed exactly to0xE76C. 119 frames, 1,060 texture records, 6,069 references; 51 refs/frame, all records0..1059 used. Name slot0 empty, slot1 `stage02_01.png`; every duration is1. Frame0 refs `[0,1×50]`; frame1 `[2,3,4,5,6,0,1×45]`. Native first draw uses index1, so at most118 frames are visible on the static process-3 path.
