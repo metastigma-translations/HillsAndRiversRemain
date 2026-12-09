@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `2e5851843cb79bc580f30c5c9dfb7c00e8d1d63c` (`docs/YAS_FORMAT_NOTES.md`, Animation constructor defaults for +0xA0/+0xA8/+0xB8); latest research summary: `7bc09cd4b5c808046c1661911e2d5cd706b74f29` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `94b4c6f435c3a17dc49515bdcca26de222407df2` (`docs/YAS_FORMAT_NOTES.md`, exhaustive direct byte-store inventory for Animation +0xA0); latest research summary: `199f5117f6009777e94f36e747870b6811addd86` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -24,9 +24,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Next bounded task — trace Animation producers and field access
 
-**First completed subtask:** `yas::Animation` C2 explicitly initializes +0xA0=0 (V7 0x78D8C / V6 0x7A5E4), +0xA8/+0xAC/+0xB0 to an empty Vector2 vector (V7 0x78D70/0x78D78/0x78D7C; V6 0x7A5CC/0x7A5D0/0x7A5D4), and +0xB8 to empty callback storage (V7 0x78D80 / V6 0x7A5D8). Scalar offsets +0x18/+0x1C start at zero. This confirms constructor defaults only; external +0xA0 writers remain open.
+**Completed +0xA0 constructor and direct-writer audit:** `yas::Animation` C2 initializes +0xA0=0 (V7 0x78D8C / V6 0x7A5E4), +0xA8/+0xAC/+0xB0 to an empty Vector2 vector, and +0xB8 to empty callback storage. The complete direct byte-store inventory contains exactly three stores per slice: default constructor, copy constructor (V7 0x81868 / V6 0x83128), and copy assignment (V7 0xDD814 / V6 0xDF5B8). Copy routines propagate source +0xA0; no independent direct setter/gameplay writer is present in the direct inventory. Animation::draw reads the byte at V7 0x79498 / V6 0x7ACF0 for the nonnegative-source-width fallback to Texture +0x44. Preserve +0xA0 in the layout and copy operations; do not invent a runtime setter.
 
-**Next bounded step:** audit every non-constructor writer/initializer of Animation +0xA0 (horizontal-flip fallback) in both slices. Search direct member accesses and inline owner/caller stores, not just public YAS setters. Trace the +0xA0 value into Animation::draw's fallback to Texture +0x44, and record a negative whole-binary result only after the complete xref list is checked. Then proceed to remaining +0xA8 position producers and +0xB8 callback sources.
+**Next bounded step — finish Animation +0xA8 producer inventory:** trace every non-constructor `setPositions` and `setPosition` call, including remaining ItemEffect producer at V7 0x9B6EC (paired ARMv6 call from the relevant ItemEffect function) and CGPoint callers V7 0x1FA68/0x73164/0xE6360 (ARMv6 0x20790/0x749A0/0xE81A4). For each caller establish the exact Animation owner, inputs, and whether it uses scalar +0x18/+0x1C or populates vector +0xA8. Then classify all resulting nonempty-vector draw branches by producer, keeping coordinate labels numeric unless the consumer proves them. After +0xA8, return to callback +0xB8 external source writers and texture-record unknown-field consumers.
 
 ## Source evidence available locally
 
