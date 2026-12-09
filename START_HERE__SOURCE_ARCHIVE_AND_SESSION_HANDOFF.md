@@ -253,3 +253,27 @@ The complete `StoryStageData::load()` path in both ARM slices reads only the fir
 ### All-section map-pack census
 
 The read-only map-record parser was applied to all 78 indexed sections in the four supplied packs: 13 `map.dat`, 12 `trial_map.dat`, 13 `tgs2009_map.dat`, and 40 `freemap.dat`. Every section has the ASCII `'1'` tag, the full 100×14-byte BASE_DATA input area, and enough bytes for both cursor-skipped spans plus the following control word. The signed control-byte mode distribution is: map.dat 2/4/2/5, trial_map.dat 2/3/2/5, tgs2009_map.dat 2/3/3/5, and freemap.dat 38/0/1/1 for modes 0/1/2/3 respectively. All 66 terminating sections complete their native prefix, 256 chained BE16 reads, and event payload parsing to section end (548 event descriptors, 12,955 nested strings). The first BE16 after the control byte is payload, not the mode selector. Twelve mode-3 sections with control byte 7 or 11 enter a native non-advancing prefix loop: the counter is reset to 2 then incremented to 3 on each iteration, so it cannot reach the requested bound. Fresh-story map.dat section 1 is mode 1 and has six events; the previous negative-fourth-cursor conclusion is withdrawn. The 40 Free Map factor pairs vary (15–30 range, including rectangular pairs), but remain opaque because the native loader ignores their two spans. Full frequency table in `docs/MAP_RECORD_NOTES.md`.
+
+
+## Latest verified map-event checkpoint — 2026-12-09
+
+The earlier map-event parser had an off-by-one control-byte assumption. It treated the first BE16 payload byte at 0x920 as the mode byte; native ARMv6/ARMv7 actually read the signed control byte at dataEnd (0x91F for the 15×15 sample) and start the payload at 0x920. The old mode classifications, event offsets, and fresh-story negative-fourth-cursor conclusion were withdrawn.
+
+Current verified behavior:
+- Prefix modes 0, 1, and 2 are decoded. Mode 3 with control value exactly 3 also terminates and is decoded.
+- Prefix group widths are 4, 1, 2, and 3 for selectors 0, 1, 2, and 3 respectively.
+- Mode 3 with control value 7 or 11 does not advance its native loop counter beyond 3: ARMv7 resets the counter to 2 then increments it to 3 (0x6D364–0x6D3A0); ARMv6 has the same sequence (0x6EB4C–0x6EB84). If one of these sections enters the branch, it cannot reach the requested prefix bound.
+- 66 sections terminate the prefix and all 256 signed-BE16 cursor reads, then parse their event payloads exactly to section end: 44 mode 0, 11 mode 1, 8 mode 2, and 3 mode-3/control-3.
+- Those 66 sections contain 548 event descriptors and 12,955 nested strings. Event-type byte counts: 0=32, 1=50, 2=85, 3=40, 4=338, 5=3.
+- Fresh-story map.dat section 1 is control 0x05/mode 1. It consumes five prefix entries, reaches event count 6, and its six event records parse to the end of the section.
+- The remaining 12 scenario sections (mode 3/control 7 or 11) are statically non-terminating in this loop if selected. This is not yet a claim that normal gameplay selects all of them.
+
+Updated implementation:
+- `tools/inspect_map_record.py` now reports the control byte at dataEnd and the first payload word separately.
+- `tools/inspect_map_event_directory.py` mirrors terminating prefix forms and explicitly rejects the non-advancing mode-3 cases.
+- `tools/inspect_map_events.py` uses the corrected cursor and event offset.
+- `core/resources/free_map_section.hpp` now exposes rawControlByte/controlByteOffset/bytesAfterControl rather than the old gap/mode split.
+
+See `docs/MAP_RECORD_NOTES.md`, `docs/MAP_EVENT_NOTES.md`, and `docs/DAT_FORMAT_NOTES.md`. The old negative-fourth-cursor statement is invalid.
+
+Latest commit: `41b7b8cc1560e6216b7296ea153fcd368c64b939`. GitHub Actions Validate run #948 passed: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48327033998
