@@ -151,7 +151,36 @@ The value passed to `drawTurn()` has a distinct lifecycle in the same two slices
 
 This proves that the HUD combines two different pieces of state: the update-pass countdown's graphical progress and a displayed turn counter. The numeric value is not a seconds readout, and the progress graphic does not establish a wall-clock duration for +0xA744.
 
-## 7. What remains unknown
+## 7. Logical turn-end work after the countdown reaches zero
+
+The full order inside `turnEnd()`, including Bomb/Field HQ handling and the timed Fort/Gold Mine base transitions, is recorded in [GAME_TURN_END_ACTIONS_NOTES.md](GAME_TURN_END_ACTIONS_NOTES.md). The confirmed top-level sequence is:
+
+```
+playSe(3)
+EventCheck(0, 4, 1, 0)
+Game +0xA7F8 += 1
+if Game +0xA850 == -1:
+    process entered states 0..3:
+        Bomb countdown / expiration target collection
+        Field HQ reinforcement / duration decrement
+    if Bomb target-position list is nonempty:
+        BombAnimation::play()
+        Game +0xA806 = 1
+turnEndBombard()
+turnEndFort()
+turnEndGoldMine()
+```
+
+The +0xA850 comparison gates the entered-state Bomb and Field HQ loop plus BombAnimation setup; it does not skip the three final helper calls. Its wider semantic label remains unknown.
+
+The same note records the newly confirmed active-Gold-Mine reinforcement multiplier and the two type transitions:
+- Fort (base type 5) increments its per-base +0x24 counter and becomes type 1 after the incremented value exceeds 4; the owning state's type counts transfer from 5 to 1.
+- Gold Mine (type 6) increments +0x24 and becomes type 7 after the incremented value exceeds 2; type counts transfer from 6 to 7. The routine proves type 7, but not its visual/source-level name.
+- Primary HQ reinforcement is based on `trunc((trunc(GetUpParam(state,0)/100)+3) * (ownedType6BaseCount+2) / 2)`. The Gold Mine count is read before `turnEndGoldMine()` runs, so the third logical turn-end still receives its +50% bonus before the mine changes from type 6 to type 7.
+
+These are logical turn-end actions, not per-update timer ticks. They run only when the +0xA744 countdown reaches its native zero boundary and `TurnEndFunc()` calls `turnEnd()`.
+
+## 8. What remains unknown
 
 - The conversion from +0xA744 update passes to wall-clock seconds is not established by the binary-only trace; `drawView` callback frequency is not proven.
 - The -7 bootstrap length and 400-count interval are directly observed, but the original source-level names/rationale for those constants are not recoverable.
