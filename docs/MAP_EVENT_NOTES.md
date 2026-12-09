@@ -149,7 +149,7 @@ This establishes that byte +18 is an input to event target matching for at least
 | ARMv7 | `0x14758` | `0x73DAC` |
 | ARMv6 | `0x15200` | `0x755F0` |
 
-`Script::EventCheck` first calls `GetTargetEvent(startIndex, type, recordByte18)`. It begins at the supplied start index, considers only records that pass `IsEventAppear`, compares the signed descriptor byte +1 with the requested type, then compares signed descriptor byte +18 with the requested value. If a candidate does not satisfy its type-specific check, the search resumes at the next event record.
+Script::EventCheck calls GetTargetEvent(0, eventType, descriptorByte18): the native routine hardcodes search start index 0. Its four external arguments are (eventType, descriptorByte18, predicateValue, auxiliaryValue). It considers only records that pass IsEventAppear, compares the signed descriptor byte +1 with eventType, then compares signed descriptor byte +18 with descriptorByte18. If a candidate does not satisfy its type-specific check, the search resumes at the next event record. The type-specific handlers receive different values: CheckBaseEvent gets descriptorByte18, predicateValue and auxiliaryValue; CheckAreaEvent gets the candidate event index and predicateValue (army index), and does not read auxiliaryValue.
 
 The event type selects a distinct check routine:
 
@@ -664,6 +664,144 @@ The matching type-5 record is a one-shot threshold check because initialized des
 For this count-down/target-zero fixture, after each timer-on TurnEndFunc pass the checker compares target 0 against (Game +0x14 + 29) / 30. While the counter is positive, the quotient is at least 1 and the event does not match. On the pass which decrements the counter from 1 to 0, the quotient becomes 0, so the one-shot type-5 descriptor matches; CheckTimerEvent sets +24 to 1 and returns true. EventCheck then reserves the event if no winner exists. The script body is advanced by EventCtrl on a later GameScene update, not inline in the TurnEndFunc call that found it.
 
 Consequently, the data contains a consistent numeric chain: raw item ID 5 can trigger the one-command timer setup event; its timer counts down by one per eligible process-9 TurnEndFunc pass; at zero the one-shot type-5 event reserves a four-command follow-up. This proves update-pass scheduling and descriptor behavior, not a live presentation capture. The ×30 configuration scale plus the app's configured 1/30-second EAGL interval makes 60 a nominal two-second timer under uninterrupted process-9 callbacks, but script gates, scene processes and delayed callbacks can extend wall-clock time. Do not model this as a guaranteed real-time two-second deadline.
+
+## Event types 2 and 3 — CheckBaseEvent and CheckAreaEvent
+
+The two non-timer spatial/event predicates are now traced from EventCheck through their ARMv6/ARMv7 implementations and real section data. The event type numbers remain numeric; they are not renamed as story-specific event categories.
+
+### Shared argument mapping
+
+Scene::Game::EventCheck(eventType,descriptorByte18,predicateValue,auxiliaryValue) adds 4 to the Game pointer and forwards all four parameters unchanged to the embedded Script object (Game wrappers: ARMv7 0x14758, ARMv6 0x15200). Script::EventCheck starts its target scan at event index 0.
+
+For event type 2:
+- The candidate descriptor is passed to CheckBaseEvent.
+- Its +18 value is the descriptorByte18 filter/selector.
+- predicateValue is interpreted as a BASE_DATA index and converted to a 10×10 base-grid point.
+- auxiliaryValue is consumed by the selector-specific ownership or packed-nibble comparisons.
+
+For event type 3:
+- The candidate descriptor and its matching event index are passed to CheckAreaEvent.
+- predicateValue is interpreted as an ARMY_DATA index.
+- auxiliaryValue is not read by CheckAreaEvent in either slice.
+
+### Type 2 — CheckBaseEvent
+
+Native functions:
+- ARMv7: Script::CheckBaseEvent at 0x6FCE4 (to 0x700BC).
+- ARMv6: Script::CheckBaseEvent at 0x7151C (to 0x718F4).
+
+The ARMv6 and ARMv7 instruction sequences have the same rectangle construction and selector dispatch.
+
+**Base-index to grid-point conversion**
+
+The third EventCheck argument is a linear BASE_DATA index. The routine computes signed integer quotient and remainder by 10 (truncation toward zero), then maps the base to the center point of its 3×3 logical cell:
+
+| Coordinate | Native formula |
+|---|---|
+| grid X | 3 * (baseIndex % 10) + 1 |
+| grid Y | 3 * trunc(baseIndex / 10) + 1 |
+
+The descriptor uses signed bytes:
+- +2 = rectangle start X;
+- +3 = rectangle start Y;
+- +4 = rectangle width;
+- +5 = rectangle height.
+
+Both coordinates must satisfy half-open bounds:
+- startX <= gridX < startX + width;
+- startY <= gridY < startY + height.
+
+A failed rectangle test returns false before selector handling.
+
+**Descriptor +18 selector behavior**
+
+After the rectangle test, the handler switches on the signed descriptor +18 value. The matching EventCheck argument has already required this byte to equal descriptorByte18.
+
+| Descriptor +18 | Native predicate after rectangle match |
+|---:|---|
+| 3 | Read signed bytes +19 and +20. Compare +19 with the high nibble of auxiliaryValue and +20 with its low nibble. A field value of 5 is a wildcard for that nibble. Both nibbles must match or be wildcard. |
+| 4 or 5 | Read signed byte +19. Value 4 is wildcard; otherwise it must equal auxiliaryValue. Descriptor +20 is not read by this branch. |
+| 6 | Evaluate an owner filter across every non-empty base in the same rectangle. Descriptor +19 is the owner filter; value 4 substitutes auxiliaryValue. Every occupied base found inside the rectangle must pass Game::isBaseUser(baseIndex,ownerFilter). A mismatch returns false; if the full 100-base scan completes, it returns true (including the no-occupied-base case). |
+| Other values | Return true after the rectangle match; no additional selector-specific predicate is applied. |
+
+Game::isBaseUser(baseIndex,ownerState) at ARMv7 0x10270 / ARMv6 0x10C4C simply compares BASE_DATA[baseIndex] +0x04 with ownerState and returns equality. In the +18=6 branch the native code tests all 100 base slots, skips isEmptyBase() entries, and checks only bases whose mapped grid point lies inside the same descriptor rectangle.
+
+**Direct caller examples**
+
+The native call sites show that the third argument is a base index selected by the caller, while the fourth argument depends on the caller's context:
+- SetNewHead: EventCheck(2,5,STATE_DATA[state].headBase,stateIndex) — ARMv7 0x149CC / ARMv6 0x15474.
+- ComputerMoveHead: EventCheck(2,5,selectedBase,stateIndex) — ARMv7 0x196BC / ARMv6 0x1A2F8.
+- turnEnd: head-base and Field HQ target checks use EventCheck(2,1,baseIndex,stateIndex) and EventCheck(2,1,fieldHQTarget,0) — ARMv7 0x1D7CC / 0x1D8AC; ARMv6 0x1E46C / 0x1E54C.
+- SetArmyMove: EventCheck(2,2,STATE_DATA[state].+0x0C,stateIndex) — ARMv7 0x22E28 / ARMv6 0x23C2C.
+- BattleFunc: before ArmyArrival, calls EventCheck(2,2,ARMY_DATA[armyIndex].+0x14,0) — ARMv7 0x2F1D8 / ARMv6 0x30194.
+- SetComputerBase: EventCheck(2,5,headBase,stateIndex) — ARMv7 0x2F7A0 / ARMv6 0x30768.
+- DamageCalculate also calls type 2 with descriptor-byte filters 4, 6, and 5 during the post-battle/capture path — ARMv7 0x2EB90, 0x2EBC4, 0x2EC08; ARMv6 0x2FB3C, 0x2FB70, 0x2FBB4.
+
+This is why the fourth argument must not be assigned one global meaning: the same predicate accepts a state index at some call sites, zero at others, and a packed nibble value on the selector-3 route. The supplied corpus contains no type-2 selector-3 record, so that packed-nibble branch has no bundled record exercising it.
+
+### Type 3 — CheckAreaEvent
+
+Native functions:
+- ARMv7: Script::CheckAreaEvent at 0x6FB18 (to 0x6FCDC).
+- ARMv6: Script::CheckAreaEvent at 0x7134C (to 0x71510).
+
+The native method receives the matching event index and the ARMY_DATA index to test.
+
+**Spatial test**
+
+1. Read signed descriptor bytes +2 and +3, subtract one from each, and call Script::getEventPos(x-1,y-1). The helper resolves the event anchor using the script's native base-position interpolation; retain its returned map-space point rather than replacing it with a base index or screen coordinate.
+2. Call Game::GetArmyPoint(armyIndex). This returns the current interpolated point of that travelling ARMY_DATA row using its route/progress state; see docs/ARMY_DATA_NOTES.md.
+3. Subtract the event anchor from the current army point to obtain relative X and Y.
+4. Read signed descriptor +4 and +5. The relative point must be inside the half-open rectangle:
+   - 0 <= relativeX < descriptor[+4] * Game::getChipWidth();
+   - 0 <= relativeY < descriptor[+5] * Game::getChipHeight().
+
+A negative relative coordinate or a coordinate at/after either extent fails the area test.
+
+**Army filter and side effects**
+
+- Signed descriptor +19 is an army-owner filter. Value 4 is wildcard; otherwise it must equal Game::getArmyUser(armyIndex).
+- If this owner check fails, the routine calls Game::setArmyEvent(armyIndex,-1) and returns false.
+- If signed descriptor +20 equals 1, it reads Game::getArmyEvent(armyIndex). An equality with the current event index changes the return result to false to suppress a repeat match for the same event.
+- On the geometry/owner-qualified path, it calls Game::setArmyEvent(armyIndex,eventIndex) and Game::setEventArmy(armyIndex) before returning the result. The writes still occur when the +20 duplicate check changes the return result to false; this is the literal native ordering.
+- If the spatial test fails, it clears the army's event attribution through setArmyEvent(armyIndex,-1) and returns false.
+
+The +20==1 duplicate-suppression branch is supported by code, but no supplied type-3 descriptor uses it (all forty records have +20=0).
+
+**Direct caller**
+
+The only direct type-3 Game::EventCheck call site in the retained code is in Scene::Game::BattleFunc's 30-entry army processing loop:
+- ARMv7 call at 0x2F174;
+- ARMv6 call at 0x30130.
+
+It invokes EventCheck(3,0,armyIndex,0) with the current loop index from local stack slot +0x8C. The matching data records all have descriptor +18=0. The type-3 predicate therefore ties the scripted area to a moving army's position and owner during BattleFunc processing; it is not the turn timer or a generic render callback.
+
+### Real-data census — 125 spatial event descriptors
+
+The 66 sections that terminate the native event parser contain 85 type-2 and 40 type-3 descriptors.
+
+**Type 2 — 85 descriptors**
+
+- map.dat, trial_map.dat, and tgs2009_map.dat: 11 each (five in section 10 and six in section 11), 33 total.
+- freemap.dat: sections 10 (5), 12 (12), 19 (7), 22 (2), 23 (2), 25 (11), 30 (9), 31 (1), 32 (1), and 33 (2), 52 total.
+- Descriptor +18 values: 1=6, 2=6, 4=68, 6=5. There are no bundled examples of selector 3 or 5.
+- For +18=4, descriptor +19 is 4 (wildcard auxiliary value) in 37 records; it is 0 in 19, 1 in 8, 2 in 2, and 3 in 2.
+- For +18=6, all five records have descriptor +19=4 and therefore use the caller's auxiliary value as owner filter.
+- Descriptor +20 is zero in all 85 records.
+- 52 records appear immediately (+6=0). The other 33 use appearance-condition category 1 (+6=1, +7=1): all read a group-0 event flag; 24 require it clear and 9 require it set. Their bit indices are 0–7, 11, 12, and 13.
+- Rectangle dimensions (+4 width, +5 height) occur as: 1×1 (71 records), 16×10 (5), 10×22 (4), 13×10 (4), and 16×13 (1).
+
+**Type 3 — 40 descriptors**
+
+- All forty are in freemap.dat: section 17 (24), section 19 (8), and section 33 (8).
+- Descriptor +18 is zero in all records.
+- Descriptor +19 owner filters: 0=12, 1=12, 2=8, 3=8.
+- Descriptor +20 is zero in all records, so the duplicate-event suppression branch is not exercised by these records.
+- All forty use appearance-condition category 1 and require a group-0 flag to be set. Bit indices are 0 (8 records), 1 (10), 2 (6), 3 (6), 4 (2), 5 (4), and 6 (4).
+- Rectangle dimensions: 1×1 (24), 2×1 (8), 3×1 (4), and 1×3 (4).
+- Nested command counts: 28 commands (8 records), 30 commands (23), and 33 commands (9).
+
+These are static file/ARM findings. The corpus proves the wire values and native predicate, but it does not demonstrate a live playthrough through each Free Map scenario or prove a player-facing name for any numeric event field.
 
 
 ## Command argument layout — opcode 7 (itemScript)
