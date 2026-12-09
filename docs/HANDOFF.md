@@ -274,8 +274,15 @@ Confirmed in both ARM slices:
 - At end of frame list: mode0 holds last frame and sets state5; mode1 hides (+0x14=0), resets frame index0 and sets state5; mode2 resets frame index0 but remains active and loops. Thus caller's play(1) is one-shot with hide-at-end, not a looping animation.
 - All 5,269 supplied frame records in the 87 YAS resources have duration1, so each reached Animation::update advances one frame in this corpus. This is a per-method-call unit, not seconds.
 
-## Next bounded task — prove process-3 first-frame draw order
+## Latest confirmed checkpoint — process-3 stage YAS receiver and first-frame consumption
 
-The Story process3 update path calls Animation::play(1) at ARMv7 0x17120 / ARMv6 0x17CC8 and unconditionally calls Animation::update at the common tail (V7 0x17180 / V6 0x17D28). That means the just-started animation is updated once during the same process3 call. The normal GameSceneDraw path is called after Game update; stage rendering calls drawStageAnimation (V7 0x3E0E8 / V6 0x3F3E8), which calls Animation::draw (V7 0x3E188 / V6 0x3F488).
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `e8326715ffc9d631ab7c99e21941f3e9e0ff3732`; research status commit `3cf3458b60f06ff899eb763b85652a7760d45d5e`.
 
-**Determine now:** whether Animation::draw selects the frame at current index +0x48, and whether the stage renderer has any separate pre-update frame-0 draw. For duration1 assets, this will establish whether frame0 is visible or is advanced past before the first normal draw. Use both slices and the Manager/EAGL update→draw order already recorded. Then trace the exact number of process3 updates from last frame to `isPlayEnd`, including the Game +0xA890 post-end delay before close/process1/RunStartScript. Continue after committing each confirmed result.
+- The Game constructor creates the stage YAS Animation at `Game +0x4514`: ARMv7 call `0x32764`, ARMv6 `0x33834`.
+- `updateStageAnimation` uses that receiver (V7 compute `0x170C8–0x170CC`; V6 `0x17C70–0x17C74`), calls play(1) at V7 `0x17120` / V6 `0x17CC8`, then Animation::update at V7 `0x17180` / V6 `0x17D28`.
+- `drawStageAnimation` uses the exact same `Game +0x4514` receiver (V7 compute `0x3E180–0x3E184`; V6 `0x3F480–0x3F484`), calls Animation::draw at V7 `0x3E188` / V6 `0x3F488`.
+- The old `Game +0xA614` draw-receiver claim was wrong and is withdrawn. +0xA614 is a separate scalar read/write by updateSelectableBase (V7 entry/load/store 0xE5A8/0xE5BC/0xE630; V6 0xEEF4/0xEF08/0xEF7C); its source-level meaning remains unnamed.
+- All supplied YAS frame durations are 1. play(1) immediately followed by update consumes frame 0 before same-callback draw. draw reads current +0x48. F>1 clips first draw frame1 and show F−1 frames; F=1 clips are hidden before their first draw. This is a static path conclusion, not a live-device visual capture.
+- The six-call A890 terminal tail and process1/RunStartScript release path remain as recorded in YAS_FORMAT_NOTES.md.
+
+**Next bounded task:** trace the process-3 resource-selection path from Story map/stage index to the exact YAS filename/resource passed to Animation::load, in both ARM slices. Build a concrete table for the actual Story maps (preserve distinction between one-based DAT section, zero-based stage index, and selector). Once the YAS resource pairing is established, parse the selected clips' frame counts and texture references so the first-frame skip result is specific per Story stage rather than only formulaic. Save the first confirmed mapping immediately; do not collect the full table before checkpointing. Do not infer stage names from YAS filenames.
