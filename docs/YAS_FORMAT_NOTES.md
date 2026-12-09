@@ -255,51 +255,76 @@ Because every supplied YAS frame duration is 1, the common-tail update immediate
 
 **Open:** the exact frame counts of the individual Story stage YAS resources selected by each map index have not yet been paired with this caller; no universal stage-animation runtime duration is asserted.
 
-## Story process-3 YAS timing: first-frame advance and post-terminal delay
+## Story process-3 YAS timing: confirmed receiver, first-frame advance and post-terminal delay
 
-The Story process-3 update and draw methods use two different computed Animation receiver addresses in the retained disassembly: updateStageAnimation uses Game +0x4514, while drawStageAnimation uses Game +0xA614. Do not assume these receivers alias or are the same Animation instance until the constructor/field relationship is traced. This address mismatch is important to interpreting first-frame visibility. `Game::updateStageAnimation()` runs once when GameScene dispatches process3.
+The earlier claim that updateStageAnimation used Game +0x4514 while drawStageAnimation used Game +0xA614 was an address-decoding error. **Both methods use the same Animation subobject at Game +0x4514.** This is directly confirmed by the constructor and both method callsites in ARMv7 and ARMv6; the first-frame advance described in the preceding section is therefore confirmed for the ordinary process-3 update/draw path.
 
-### Immediate first update after play(1)
+### One constructed Animation object at Game +0x4514
 
-When Game +0xA890 reaches 4, `updateStageAnimation` sets it to 5, calls `setVisible(true)`, calls `play(1)`, and then falls through to its common-tail `Animation::update()` in that same method invocation:
+The Scene::Game constructor explicitly constructs an Animation object at Game +0x4514:
 
 | Operation | ARMv7 | ARMv6 |
 |---|---:|---:|
-| updateStageAnimation entry | 0x170C0 | 0x17C68 |
-| phase 4 → 5 | 0x17104–0x1710C | 0x17CAC–0x17CB0 |
-| setVisible(true) | 0x17110 | 0x17CBC |
-| play(1) | 0x17120 | 0x17CC8 |
-| common-tail update() | 0x17180 | 0x17D28 |
+| Game constructor entry (C2) | 0x32400 | 0x334D0 |
+| Compute Game +0x4500 | 0x32754 | 0x33824 |
+| Add +0x14 → Game +0x4514 | 0x32758 | 0x33828 |
+| Pass receiver to Animation constructor | 0x32760 | 0x33830 |
+| Call yas::Animation::Animation() | 0x32764 | 0x33834 |
 
-`GameSceneDraw()` dispatches process3 to `Game::drawStageAnimation()` (ARMv7 0x3E490; ARMv6 0x3F7A4). The stage draw method renders the map/base/flags and fade first, then calls `Animation::draw()` (ARMv7 0x3E188; ARMv6 0x3F488). The outer application callback calls Manager::update before Manager::draw, so this draw occurs after the process3 update above.
+Other Animation subobjects are also constructed by Game's constructor at different offsets, but process 3's stage animation is the object at +0x4514. The constructor call above proves the storage's native object type rather than inferring it from a method receiver alone.
 
-`Animation::draw()` refuses to render unless both +0x0C (playing) and +0x14 (visible) are nonzero: ARMv7 checks 0x79340–0x79358; ARMv6 checks 0x7AB94–0x7ABAC. Its frame loop reads current index +0x48 at ARMv7 0x79648 / ARMv6 0x7AE9C and uses it to select the frame descriptor and its texture references. This proves which frame a given receiver draws, but not yet that the draw receiver Game+0xA614 is the same instance updated at Game+0x4514.
+### Update and draw use that same receiver
 
-With the supplied YAS corpus (all frame durations are 1), the common-tail update immediately advances the current frame index on the Animation instance at Game+0x4514. However, the subsequent drawStageAnimation path passes Game+0xA614 to Animation::draw. The following skip behavior would result if those receivers are shown to alias or share frame state, but their relationship is not established yet: a clip with F>1 would first draw index1, and F=1 would be hidden before its first draw.
+| Operation | ARMv7 | ARMv6 | Receiver |
+|---|---:|---:|---|
+| updateStageAnimation entry | 0x170C0 | 0x17C68 | this |
+| Compute stage Animation receiver | 0x170C8–0x170CC | 0x17C70–0x17C74 | Game +0x4514 |
+| setVisible(true) | 0x17114 | 0x17CBC | Game +0x4514 |
+| play(1) | 0x17120 | 0x17CC8 | Game +0x4514 |
+| common-tail Animation::update() | 0x17180 | 0x17D28 | Game +0x4514 |
+| drawStageAnimation entry | 0x3E0E8 | 0x3F3E8 | this |
+| Compute draw Animation receiver | 0x3E180–0x3E184 | 0x3F480–0x3F484 | Game +0x4514 |
+| Animation::draw() call | 0x3E188 | 0x3F488 | Game +0x4514 |
+
+The process-3 draw call appears after map/base/flag and fade drawing inside drawStageAnimation. GameSceneDraw dispatches process 3 to that method (ARMv7 branch 0x3E490; ARMv6 branch 0x3F7A4). The outer application path calls Manager::update before Manager::draw, so the common-tail update runs before this draw in the same EAGLView::drawView callback.
+
+The value Game +0xA614 is **not** the stage-animation receiver. It is separately read and written by Scene::Game::updateSelectableBase:
+- ARMv7 function entry 0xE5A8; load of +0xA614 at 0xE5BC; later store at 0xE630.
+- ARMv6 function entry 0xEEF4; load through the corresponding literal at 0xEF08; store at 0xEF7C.
+Its source-level name/purpose is not assigned here. The old +0xA614 animation receiver claim is withdrawn.
+
+### Immediate first update after play(1)
+
+When Game +0xA890 reaches 4, updateStageAnimation sets it to 5, makes the Animation visible, calls play(1), then reaches the common-tail Animation::update() in that same method invocation. play(1) resets current frame +0x48 and elapsed ticks +0x4C to zero. Every supplied YAS frame descriptor has duration 1, so that common-tail update consumes the first frame's full duration and advances or completes the same +0x4514 object before GameSceneDraw calls Animation::draw on it.
+
+Animation::draw returns unless playing +0x0C and visible +0x14 are both nonzero (ARMv7 gates 0x79340–0x79358; ARMv6 0x7AB94–0x7ABAC). Its frame loop reads current index +0x48 (ARMv7 0x79648; ARMv6 0x7AE9C) to select the frame descriptor and its texture references. There is only one Animation::draw call in the process-3 stage method and no second pre-update frame-0 draw path.
+
+Therefore, for the supplied duration-1 clips under the process-3 Story path:
+- For a clip with F > 1 frames, the first normal draw sees frame index 1. Frame index 0 is consumed by the immediate update before that draw.
+- For a one-frame clip, the immediate update reaches the end of the list. Mode 1 hides the Animation (+0x14=0), resets frame index to zero and sets terminal state +0x08=5. The subsequent draw fails its visibility gate, so no frame of that one-frame clip is drawn.
+- This is specific to the stage process-3 path, play(1), duration-1 YAS records and update-before-draw ordering. Other Animation callers can use different modes or schedules.
+
+**Confirmed:** constructor, update receiver, draw receiver, frame-index reader and update-before-draw ordering agree in both slices. The +0xA614 alternative is a corrected disassembly/field-identification error.
+
+**Static render-path consequence (not live device capture):** supplied clips with F > 1 first draw index 1 and expose F−1 frames through this path; F=1 exposes no visible frame. The individual Story-stage YAS resource and frame count still need to be paired to each Story map/stage index before assigning a clip-specific result.
 
 ### Five-count A890 tail after Animation::isPlayEnd
 
-When a mode-1 animation consumes its last frame, `Animation::update()` hides it and sets Animation state +0x08=5. `Game::updateStageAnimation()` does not re-check `isPlayEnd()` after the common-tail update; the terminal state is observed at the beginning of the next process3 update.
+When a mode-1 animation consumes its last frame, Animation::update hides it and sets Animation state +0x08=5. updateStageAnimation does not re-check isPlayEnd after the common-tail update; terminal state is observed at the beginning of the next process-3 update.
 
-On every subsequent process3 invocation, the top-level `isPlayEnd()` succeeds and the method examines Game +0xA890. The branch is a compare-before-decrement sequence (`cmp current,#0; subgt; strgt; bgt`), so the branch condition is based on the original pre-decrement value. Starting from the retained value 5:
+On each subsequent process-3 invocation, the top-level isPlayEnd succeeds and the method examines Game +0xA890. The branch is compare-before-decrement (cmp current,#0; subgt; strgt; bgt), so the branch condition is based on the original pre-decrement value. Starting from the retained value 5:
 
-| Process3 invocation after Animation reaches state5 | Entry +0xA890 | Stored after conditional decrement | Branch |
+| Process-3 invocation after Animation reaches state5 | Entry +0xA890 | Stored after conditional decrement | Branch |
 |---:|---:|---:|---|
 | 1 | 5 | 4 | tail update; still waiting |
 | 2 | 4 | 3 | tail update; still waiting |
 | 3 | 3 | 2 | tail update; still waiting |
 | 4 | 2 | 1 | tail update; still waiting |
-| 5 | 1 | 0 | still takes `bgt` because flags came from pre-decrement compare; tail update |
+| 5 | 1 | 0 | still takes bgt because flags came from pre-decrement compare; tail update |
 | 6 | 0 | 0 | no decrement/branch; close, dispose, set process1 and release pending script |
 
-ARMv7 compare/decrement/branch is at 0x1712C–0x1713C; ARMv6 at 0x17CD4–0x17CE4. The close/dispose/process1/RunStartScript sequence is ARMv7 0x17140–0x17178 and ARMv6 0x17CE8–0x17D20. The routine still reaches its common-tail `Animation::update()` after that sequence (V7 0x17180; V6 0x17D28); after close this is a no-op because close has cleared playing and state.
+ARMv7 compare/decrement/branch is at 0x1712C–0x1713C; ARMv6 at 0x17CD4–0x17CE4. The close/dispose/process1/RunStartScript sequence is ARMv7 0x17140–0x17178 and ARMv6 0x17CE8–0x17D20. The routine still reaches its common-tail Animation::update() after that sequence (V7 0x17180; V6 0x17D28); after close this is a no-op because close has cleared playing and state.
 
-Therefore process1 is selected on the **sixth process3 update after** the animation first enters state5, not on the fifth. The fifth call only decrements A890 from 1 to 0 and still branches to the tail because the condition flags reflect the comparison of the original value 1 against zero. On the sixth call the entry value is already zero, so the close/release branch executes.
+Therefore process1 is selected on the **sixth process-3 update after** the animation first enters state5, not on the fifth. The fifth call only decrements A890 from 1 to 0 and still branches to the tail because the condition flags reflect the comparison of the original value 1 against zero. On the sixth call the entry value is already zero, so the close/release branch executes.
 
-**Confirmed:** the update receiver is Game+0x4514; the draw receiver is Game+0xA614; the methods, gates, current-frame reads and process3 call order match both ARM slices. Counts refer to process3 method invocations and Animation::update calls; they are not elapsed seconds or guaranteed device frames.
-
-**Open:** whether the update and draw receivers alias/share state. Therefore the first-frame skip remains a hypothesis, not a confirmed visual result.
-
-### Open receiver identity for process-3 animation update versus draw
-
-The process-3 update receiver is computed in updateMapView/updateStageAnimation as Game +0x4514 (ARMv7 0x1722C–0x17240 and 0x170C8–0x170D0; ARMv6 0x17DD8–0x17DF4 and 0x17C70–0x17C7C). The process-3 draw receiver is computed in drawStageAnimation as Game +0xA614 (ARMv7 0x3E180–0x3E188; ARMv6 0x3F480–0x3F488). The Game object constructor has multiple Animation subobjects, so this is not a typo to normalize without proof. The actual field/receiver correspondence is Open; trace all constructor calls, field copies/aliases and direct method consumers of both locations before interpreting frame visibility.
+**Open:** exact YAS resource selection and frame count for each Story stage/map index; the reduced archive does not yet have a proved one-to-one pairing from the Story section index to each process-3 clip. Also open: target-device visual capture. The native object identity and update/draw order themselves are no longer open.
