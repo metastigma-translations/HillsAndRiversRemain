@@ -175,3 +175,8 @@ Read `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. Confirmed in both ARMv7 a
 ## Item clock/effect map — 2026-12-09
 
 Read `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md`. Item categories 0–3 add `600+300*tier` (cap 1800) to the using faction's process-9 counters `[0..3]`; category 0 recalculates its moving armies with `SetArmySpeed(false)`, adding exactly 200 to `GetUpParam(owner,2)` while active and preserving proportional route progress. On expiry the same armies are recalculated again without resetting progress. Battle/Offense/Defense counters change DamageCalculate ratings as recorded in `BATTLE_RESOLUTION_NOTES.md`. Hold category 4 affects non-allies with `450+150*tier` (cap 900). Shield category 5 stores `900+300*tier` (cap 1800) at selected `BASE_DATA +0x30`, not state timer `[5]`. Bomb [7] and Field HQ [8] use logical turns; Teleporter [6] and Draft [9] are immediate. Slots `[5]`, `[6]`, `[9]` are not persistent effect clocks. Native `[sec]` display conversion remains open; never equate update passes with seconds.
+
+
+## Sally/manual provisional army lifecycle — 2026-12-09
+
+Read `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` before changing or porting the Sally/manual-send flow. It records all observed ARMv6/ARMv7 `Game +0xA698` store sites, distinguishes movement commit and Teleporter/SetBattle handoffs from ArmyInit cleanup, documents the zero-troop Bomb/Bombard/script exits, the Betray/team-change branch, explicit `cancelArmy()` rollback, the scene-init reset, and suspend-save normalization. Critical exception: UIKit `touchCancel` does not invoke `cancelArmy()` for map processes 9/15 and can leave the provisional Sally mode active.
