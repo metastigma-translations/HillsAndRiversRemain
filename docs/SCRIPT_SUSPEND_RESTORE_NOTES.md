@@ -107,7 +107,7 @@ For the ordinary GameScene-returning branches (process 1 when no fallback reload
 
 This preserves the distinction between restoring a pending index and executing it. RunStartScript only reserves; it does not dispatch the nested command list.
 
-The saved-process-18 branch is different: after RunStartScript it transfers pre-suspend data to Scene::Result and calls toResultScene. suspendLoad does not then return through the ordinary GameScene/EventCtrl path. This audit does not claim that the event executes while the Result scene is active; its later Result/return behavior is outside this checkpoint.
+The saved-process-18 branch is different in how it restores the embedded Result view, but it does return to the existing Game scene. After RunStartScript it restores Result pre-suspend/suspend data and calls Game::toResultScene(), which sets Game process 18 and calls Result::show; it does not switch Manager to a separate Result scene. Process 18 still enters GameScene's normal EventCtrl path on later eligible updates. The corrected order and its consequences are detailed below.
 
 ## Process-1 fallback can clear the reservation and re-derive it
 
@@ -123,6 +123,44 @@ Saved process values 0, 2, 3 and 4 take GameStart/GameSceneInit restoration path
 
 ## Scope
 
-This is an ARMv6/ARMv7 static reconstruction of the Script vector, pending-index transfer, active-versus-queued ReserveScript behavior, and first GameScene dispatch ordering. It establishes that the saved type-1 index is serialized and restored exactly. It does not claim a live suspend/resume capture, successful execution in the saved-process-18 Result branch, or identical behavior for resources whose conditional type-1 appearance fields differ from the supplied data.
+This is an ARMv6/ARMv7 static reconstruction of the Script vector, pending-index transfer, active-versus-queued ReserveScript behavior, process-18 Result dispatch ordering, and yielded-command replay. It establishes the native control-flow path by which the restored type-1 event is processed while Game remains in process 18, subject to the ordinary GameScene outer dialog gate and EventCtrl scheduling. It is not a live suspend/resume capture and does not prove that every resource's conditional type-1 appearance fields qualify.
 
 The sequential Story mode-3/control-7-or-11 loader blocker remains a separate unresolved issue; this suspend path does not repair it.
+
+## Saved process 18 — the Result display is Game process 18, not a separate Manager scene
+
+The special saved-process-18 branch in Game::suspendLoad is a restore of the embedded Result view inside the existing Scene::Game object. It does not switch Manager to a separate Scene::Result object.
+
+1. suspendLoad calls RunStartScript before transferring the saved Result context: ARMv7 0x392BC; ARMv6 0x3A48C. Any restored pending type-1 index is therefore moved into the active Script slot or queued behind an already-active Script event.
+2. It calls Result::setPreSuspendSaveData with the first saved Result-vector word (ARMv7 0x392D4; ARMv6 0x3A4A4). The setter writes that word to Result +0xC74. The Result getter serializes +0xC74 as vector element 0; this is the item index used by Result::createItemText / Result::show, not a Script event index.
+3. Game::toResultScene runs (ARMv7 entry 0x34AB4; ARMv6 0x35BA0). It disposes the attack-animation textures, initializes Result data and sets Game process 18 (ARMv7 setProcess call 0x34DA4; ARMv6 0x35DA4). It then calls the embedded Result::show (ARMv7 0x34D58; ARMv6 0x35E38). Result is located at Game +0x24DC. This routine does not call Manager::setNextScene and does not call LoadMapEvent or ScriptStackClear.
+4. suspendLoad then calls Result::setSuspendSaveData with the remaining three Result-vector words (ARMv7 0x392EC; ARMv6 0x3A4BC). Those restore Result UI flags; they do not write the Script object. Result::getSuspendSaveData contains four words: Result +0xC74, byte +0xC94, byte +0xC8B, and byte +0xC9C. The separate pre-suspend setter consumes word 0; the suspend setter consumes the remaining three.
+
+### Why the restored Script still executes while Game is on Result process 18
+
+GameScene's dispatch order is unchanged for process 18. In both slices it performs the outer dialog guard, skips EventCtrl only for process 8, calls EventCtrl, checks Script::isRun, and only then dispatches the selected process handler:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| GameScene entry | 0x387C8 | 0x3998C |
+| EventCtrl call | 0x38810 | 0x399D4 |
+| isRun call | 0x38818 | 0x399DC |
+| process-18 updateResult dispatch | 0x38974 | 0x39B34 |
+
+Consequently, on each eligible GameScene update after process18 has been restored:
+- EventCtrl gets its normal opportunity to run ScriptFunc first, even though the selected Game process is 18.
+- If Script is active, GameScene then observes isRun()==true and returns before calling Game::updateResult (process 18 is not the process-20 exception). The embedded Result screen remains in its process-18 state while the event script executes through EventCtrl on later updates.
+- If the restored active Script event exists, it continues first. A pending +0x118 event was already queued behind it by RunStartScript and is promoted through ScriptFuncEnd. If no active event existed, ReserveScript activated the pending event directly and EventCtrl runs it.
+- Once the active event and any queued events have completed, isRun becomes false and a later GameScene update reaches Game::updateResult, which calls the embedded Result::update().
+
+The outer GameScene dialog guard can delay entry to EventCtrl for an update when updateDialog reports an active dialog (unless the Game selector is 5); that does not change the process-18/EventCtrl ordering once the guard permits the normal path. Result's own embedded TextWindow state is separate from Script's active-event queue.
+
+### What happens after the Result process finishes
+
+Result::toNextStage is driven by the Result UI/update sequence. For selector 0, it records the relevant Story completion flag in SaveData::Stage and NewStage, then sets the Result fade-out byte +0xC8B and clears Result +0xC74. Game::updateResult continues calling Result::update and waits for Game byte +0x3165 before disposing the Result display and choosing the next Game flow.
+
+For the ordinary Story selector-0 path, if Game +0xA7E0 is not 9, updateResult increments the stage index and calls GameStart(false) (ARMv7 0x38758; ARMv6 0x39908). That reload goes through LoadMapEvent/ScriptStackClear and replaces the Script event state with the next section's EventDataInit result. If the stage index is 9, updateResult changes to process 21 and starts Congraturation instead of reloading the map. The branch for selector 1 calls Manager::setNextScene(2) (ARMv7 0x3872C; ARMv6 0x398DC); other selector paths have their own result/scene transitions.
+
+Because GameScene blocks Game::updateResult while Script::isRun is true, the restored active/queued Script sequence gets processed before these Result-completion branches can run. Thus the process-18 branch does not abandon the pending type-1 event merely because it restores a Result display. On the normal GameScene path, it is released and executed by EventCtrl while process 18 remains selected; after the Script queue drains, the Result process can continue. A subsequent Story GameStart(false), if any, then clears/rebuilds the Script state as part of loading the next map.
+
+This is a static ARMv6/ARMv7 control-flow conclusion, not a live UI capture. It depends on GameScene reaching the ordinary process-18 path (including passing the outer dialog gate), and on ReserveScript's normal available-slot behavior; queue-full fallback remains the separately documented native exceptional path.
