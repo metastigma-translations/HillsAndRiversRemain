@@ -57,7 +57,7 @@ Thus a system gesture cancellation is not the native rollback operation. The pre
 
 ## 4. Suspend boundary
 
-When `suspendSave()` sees an active Sally byte, it normalizes a **temporary copy** of the selected ARMY_DATA row in the saved payload: the copied row's owner and source snapshot become -1. It also adjusts the saved selected base's soldier, dispatch-pool and pending-send fields so the provisional preparation is not serialized as a live moving army.
+When `suspendSave()` sees an active Sally byte, it normalizes only the **temporary save snapshot** after copying the arrays: saved `Game +0xA620` becomes -1; the saved selected base's soldier count `BASE_DATA +0x08` is replaced from its active-state dispatch pool `+0x8C`; pending send at `BASE_DATA +0xA0 + 4*activeState` becomes 0; and the saved provisional ARMY_DATA row has owner `+0x00` and source snapshot `+0x04` set to -1. ARMv7 sequence `0x2BC94–0x2BD64`; ARMv6 `0x2CBD4–0x2CCA4`. These are writes to stack-backed snapshot copies, not the live game objects, so the in-progress send resumes as cancelled/rolled back rather than as an active Sally selection.
 
 The scalar +0xABB8 is not directly serialized/restored in the observed path, and the active Sally mode is not reconstructed by `suspendLoad()`. Therefore do not promise that an in-progress manual Sally preparation resumes as the same active selection after suspend. The saved representation is a normalized/cancelled preparation, not a serialized active Sally pointer.
 
