@@ -394,3 +394,15 @@ playShield() first requires ItemEffect +0x60 positions nonempty, then calls the 
 playTargetAnimation reads the CannonAnimation +0x268 Vector2 list in both ARM slices (V7 entry 0xD7760; V6 0xD94AC). It installs callback +0x27C on the first child Animation +0x04 and passes +0x268 to setPositions before play(1). playHitAnimation uses the same vector +0x268 on child +0x194/+404; shot uses the separate vector +0x25C on child +0xCC/+204. The constructor zeroes two vector triples at +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. The +0x268 producer is not yet located. Full paired addresses are in docs/YAS_FORMAT_NOTES.md, commit 05432538194cf89cb570a7e176699f67eb7fec80.
 
 **Next:** trace writes/copy assignments to CannonAnimation +0x268 and +0x25C, identify their producers/callers, and compare target/hit vs shot data. Preserve coordinate values and ordering numerically.
+
+## CannonAnimation vector producer checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, producer commit c795d846366a20263e7dac8612eebd438abab633 (verified as main HEAD at checkpoint time).
+
+**Confirmed in ARMv7 and ARMv6:** Scene::Game::turnEndBombard() (V7 0x1D0A8 / V6 0x1DD3C) produces paired source/target coordinate lists for the first Game-owned CannonAnimation at Game +0x48D4. It scans the 100 BASE_DATA records. For type +0x00 == 4, the per-record +0x24 counter is incremented; when its incremented value is positive, it resets the counter, calls GetBombardTarget(baseIndex), stores the result in source BASE_DATA +0x28 and appends coordinates only if the target is not -1. Source and target positions are read from BASE_DATA +0x84 and appended to two local Vector2 vectors in matching order.
+
+The local source vector is assigned to Game +0x4B30 = CannonAnimation +0x25C (V7 0x1D23C; V6 0x1DED0). The target vector is assigned to Game +0x4B3C = CannonAnimation +0x268 (V7 0x1D250; V6 0x1DEE4). The routine then calls CannonAnimation::play() (V7 0x1D258; V6 0x1DEEC) and sets Game +0xA804. Thus +0x25C is the ordered bombard-source position list and +0x268 is the paired selected-target position list for this producer. The same +0x268 consumer is already proven by playTargetAnimation/playHitAnimation; +0x25C feeds playShotAnimation. No coordinate-space transform is inferred yet.
+
+**Open:** exhaustive writes/assignments to both vectors; whether other CannonAnimation instances receive their own vector pairs; the exact transform between BASE_DATA +0x84 and the child YAS screen positions; and the full producer/caller set beyond turnEndBombard.
+
+The documented research estimate remains approximately 70%; this producer checkpoint narrows one active rendering gap but does not indicate playable-port completion.
