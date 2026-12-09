@@ -22,24 +22,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
 - Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
 
-## Next bounded task — continue inside loadText after localized lookup
+## Next bounded task — per-line IntroductionText font/texture creation
 
-Trace the returned NSString, instruction by instruction, through the remainder of `IntroductionText::loadText(int)`:
-1. Resolve the actual Objective-C selectors and arguments after the localized lookup; distinguish string splitting from measurement calls.
-2. Establish the exact line delimiter, line-vector construction/iteration, substring/range boundaries, and all empty/invalid/bounds paths.
-3. Identify the selected font and size, the per-line width/height calculations, and the exact `ipl::createTextPtr` calls/arguments.
-4. Establish where each text texture is stored, vector resize/indexing behavior, ordering, and cleanup/lifetime rules.
-5. Cross-check both ARM slices and the actual plist values. Preserve raw key/value strings; do not infer meaning from numeric key alone.
+The post-lookup line extraction is now confirmed in both ARM slices and documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md: lineRangeForRange: → substringWithRange: → copy → autorelease → push into vector<NSString*>; the cursor advances by NSRange.location + NSRange.length until it reaches the source NSString length. It is not a manual newline splitter and does not call componentsSeparatedByString:.
 
-Useful ARMv7 path starts immediately after localized lookup:
-- return from lookup at 0x7D574;
-- Objective-C string/measurement/splitting path continues through 0x7D5F8–0x7D66C;
-- line texture creation uses `ipl::createTextPtr` at 0x7D768;
-- per-line loop and vector storage continue through 0x7D7D8;
-- function cleanup/return at 0x7D7F4–0x7D81C.
-ARMv6 matching function starts at 0x7ED4C; corresponding code is offset differently. Do not copy ARMv7 PCs to ARMv6; calculate and record the actual paired addresses from `/mnt/data/hrr_armv6.dis`.
+Now resolve the per-line layout and texture path from the actual implementation:
+1. Trace IntroductionText::loadText arguments passed to ipl::createTextPtr for each line. Confirm the integer constants and their actual meanings by following into ipl::Texture::createText and any font/layout helper; do not name 16 as font size until the consumer proves it.
+2. Determine how the existing vector<boost::shared_ptr<ipl::Texture>> at IntroductionText +0x04 is destroyed/cleared, resized to the line count, and indexed. Confirm whether stale textures are released before new per-line textures are assigned.
+3. Trace the loop bounds, empty string behavior, final newline/empty trailing line handling, createTextPtr exception/return behavior and vector lifetime/cleanup in both slices.
+4. Continue into IntroductionText::update/isEnd/draw/drawText/drawGradationBoard only after the load pipeline is saved.
 
-After this subtask, continue `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`, including skip/scroll state and draw order. Do not stop after a documentation commit.
+Useful anchors:
+- ARMv7 createTextPtr call 0x7D768; texture vector resize 0x7D6F0; per-line store to shared_ptr vector 0x7D778; line loop 0x7D724–0x7D7D8.
+- ARMv6 createTextPtr call 0x7EFF0; vector resize 0x7EF78; per-line store 0x7F004; line loop 0x7EFAC–0x7F060.
+- ipl::createTextPtr entries: ARMv7 0x7DBBC, ARMv6 0x7F44C.
+Derive and document the called Texture::createText implementation next.
+
+After the load pipeline is saved, continue IntroductionText::update/isEnd/draw/drawText/drawGradationBoard, including skip/scroll state and draw order. Do not stop after a documentation commit.
 
 ## Source evidence available locally
 
@@ -60,3 +59,11 @@ The sequential Story loader still stalls for map.dat sections 6–9 (mode3/contr
 ## Checkpoint discipline
 
 At the first new independently confirmed fact: update the relevant technical note, this handoff, and `docs/RESEARCH_STATUS.md`; commit; verify exact SHA and `main`; immediately continue to the next fact. Clearly separate Confirmed / Inferred / Open. Research percentage measures documented research only, not playability.
+
+
+## Latest checkpoint — IntroductionText line extraction
+
+- Technical note commit: 9d6a93b4596296f55ef0996396def376eae8deec (docs/STORY_INTRO_EVENT_ORDER_NOTES.md).
+- Status commit: 0f05cecb8fea8f702c4bfff2c552824d4c2783af (docs/RESEARCH_STATUS.md).
+- Confirmed in both ARM slices: localized NSString is walked using lineRangeForRange: with a zero-length range at the current cursor; each returned range is extracted with substringWithRange:, copied/autoreleased, and appended to a temporary vector<NSString*>. Cursor advances by range location + range length and is compared with source string length. Exact PCs are in the Story note.
+- Per-line createTextPtr calls: ARMv7 0x7D768 / ARMv6 0x7EFF0. Wrapper entries: ARMv7 0x7DBBC / ARMv6 0x7F44C. Next resolve actual createText parameters and texture storage/lifetime before drawing/update analysis.
