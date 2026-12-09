@@ -1555,3 +1555,19 @@ ARMv7 addresses: ScriptFunc 0x73840, wait 0x6D85C, waitScript 0x6DA08, ScriptFun
 
 The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
 Script opcode 11 remains a distinct path: it transfers the soldier count with AddSoldier before SetBaseUser, then clears non-selected owner soldier slots and resets the base's transient +0x1C field.
+
+
+### Native prefix-loop widths and mode-3 non-advancing case
+
+The branch-specific counter updates are directly visible in both slices:
+
+| Selector | Entries read per loop | Counter update |
+|---:|---:|---|
+| 0 | 4 | +4 |
+| 1 | 1 | +1 |
+| 2 | 2 | +2 |
+| 3 | 3 | special: counter is reset to 2, then incremented to 3 |
+
+ARMv7 mode-3 path: selector compare at 0x6D318; second entry path at 0x6D33C; the code stores 2 to the loop counter at 0x6D364, reads the third entry, increments that stored value to 3 at 0x6D39C, then branches back to the loop comparison at 0x6D3A0 → 0x6D0AC. On the next iteration the first entry temporarily increments the counter to 4, but the second-entry path resets it to 2 again. It therefore returns to 3 on every completed iteration.
+
+ARMv6 confirms the same structure: selector compare at 0x6EB18; second entry path at 0x6EB20; counter reset to 2 at 0x6EB4C; third-entry increment to 3 at 0x6EB80; loop branch at 0x6EB84 → 0x6E870. The native prefix loop cannot reach control bounds 7 or 11 in the supplied mode-3 sections. This is a static non-termination condition if one of those sections is passed through this loader; it is not evidence that every such section is selected during ordinary gameplay.
