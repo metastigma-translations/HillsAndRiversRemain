@@ -80,6 +80,20 @@ Other relevant mappings in the setter:
 
 The selected initial item count is therefore copied as a value through the configuration object; it is not recomputed by Game::startFreeGame.
 
+### Additional pre-launch override in TeamConfig::gameStart()
+
+A second writer to the same configuration field is present after the StageConfig → TeamConfig transfer:
+
+- `TeamConfig::gameStart()` obtains the map ID and calls `FixCondition::getInitItem(mapID)`.
+- When that lookup yields a value and a separate global-condition/pointer gate passes, the returned integer is written to `TeamConfig +0x1DC`.
+- `TeamConfig +0x1DC` is exactly the embedded `FreeModeData +0x08` field.
+- This call occurs in the TeamConfig launch path, after the earlier `setStageConfig()` transfer; it can therefore replace the value previously copied from `StageConfig +0xB00` before `startFreeGame()` reads the FreeModeData object.
+
+This is a distinct lookup from `FixCondition::getDispInitItem(mapID)`, which is called by `StageConfig::initItemCount()` to prepare the displayed/configured StageConfig value. Do not conflate the two method names or assume they return the same optional value. The later TeamConfig write means the source passed to `startFreeGame()` is the final value currently stored at `FreeModeData +0x08`, not necessarily the untouched StageConfig value.
+
+**Not yet fully decoded in this checkpoint:** the complete return table/conditions of `FixCondition::getInitItem(mapID)`, the exact global gate predicate, and the precise ARMv6/ARMv7 call/store addresses. The existence and destination of the conditional write are established; its complete reachability rules are not yet claimed.
+
+
 ## 4. FreeModeData → Game +0xA82C on a new Free Map start
 
 | Function | ARMv7 | ARMv6 |
@@ -93,7 +107,7 @@ The function sets the Game mode selector `Game +0xA7E4 = 1`, then copies these c
 | +0x00 | +0xA7E0 | map ID/index |
 | +0x0C | +0xA7F0 | Free Map difficulty/level |
 | +0x04 | +0xA828 (byte) | configuration byte; not renamed here |
-| +0x08 | +0xA82C (int32) | StageConfig initial item count |
+| +0x08 | +0xA82C (int32) | final FreeModeData initial-item-count value after any TeamConfig::gameStart override |
 
 The copy of +0x08 is explicit:
 - ARMv7: load `[FreeModeData +0x08]` at `0x3A128`, store to the computed Game +0xA82C address at `0x3A12C`.
@@ -104,7 +118,7 @@ The function asserts:
 - difficulty at +0x0C is at most 4;
 - initial item count at +0x08 is at most 5.
 
-After these copies and checks, it initializes the player STATE_DATA records, clears the prior suspend snapshot, and calls `GameStart(false)`; only then does the initial `initState(int)` processing reach `SetFreeItem(state)` under selector 1. Thus on a **new Free Map start**, +0xA82C has already received the StageConfig-derived initial item count before the first SetFreeItem read.
+After these copies and checks, it initializes the player STATE_DATA records, clears the prior suspend snapshot, and calls `GameStart(false)`; only then does the initial `initState(int)` processing reach `SetFreeItem(state)` under selector 1. Thus on a **new Free Map start**, +0xA82C has received the final FreeModeData +0x08 value before the first SetFreeItem read. That value is initially populated from StageConfig +0xB00 and may be conditionally overridden by TeamConfig::gameStart as described above.
 
 ## 5. Other top-level launch paths
 
@@ -141,7 +155,7 @@ The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv
 ## 7. Exact conclusion and remaining boundary
 
 Confirmed for a new Free Map session:
-- +0xA82C is the StageConfig initial item count carried in FreeModeData +0x08.
+- +0xA82C is the final initial-item-count value carried in FreeModeData +0x08: normally populated from StageConfig +0xB00, but conditionally replaceable by TeamConfig::gameStart through FixCondition::getInitItem(mapID).
 - Map-specific overrides are returned only for IDs 11, 18 and 31 (0, 4 and 5), subject to the optional/global-pointer gate; fallback is 2.
 - startFreeGame copies the field before GameStart and asserts its value is <=5.
 - the first selector-1 SetFreeItem call therefore reads an explicitly initialized value.
