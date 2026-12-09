@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** compare the complete ordered frame-reference stream for all ten Story YAS files, not just frame/texture counts. The ten-file census is complete and recorded in `docs/YAS_FORMAT_NOTES.md` plus `docs/RESEARCH_STATUS.md`. Totals: 1,190 frame descriptors, 8,791 texture records, 51,170 texture references; every frame duration1, every reference is in bounds, and every texture record is used. Stage01/04 are already proven to have identical reference topology; establish exact equivalence groups among the remaining eight. Then inspect per-file texture geometry/resource mapping where streams match. Keep map.dat sections6–9 runtime blocked; do not infer playback reachability from the valid YAS files. After the structural comparison, continue the next unclosed YAS texture/renderer detail rather than stopping at the table.
+**Next bounded task:** compare the per-record geometry across stage01.yas, stage04.yas and stage08.yas, which have identical full 119-frame ordered reference streams (39 refs/frame; topology SHA eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9). Establish whether the same exact 330 texture-record indices differ in each pair and compare the draw/source fields across all three, preserving signed source-size/flip fields and all opaque/modulation bytes. The exact all-ten topology audit is in `docs/YAS_FORMAT_NOTES.md`. Also retain the negative result: stage06/07 both have45 refs/frame but differ in72/119 frames and719 reference positions. After the triple comparison, inspect the YAS texture upload/draw path to understand whether stage-specific geometry is shared across Animation::draw and the image loader, using only binary-proven fields. Do not assign player-facing stage names. Sections6–9 remain runtime blocked.
 
 ## Stage03 YAS clip checkpoint
 
@@ -370,3 +370,14 @@ Story stage index9 / map.dat section10 selects stage10.yas. SHA-256 `382d73839d9
 Research-status commit: `a4d1e1a0c74ed998a836f275b2edf8e9077a98b1`. All ten stage01–stage10 YAS files have been parsed to exact file end, with in-bounds frame refs, every texture record used, and all 1,190 frame durations=1. Aggregate: 10 files, 1,190 frames, 8,791 texture records, 51,170 frame references, total file size496,472 bytes. Complete per-file table and member SHA256 values are in docs/RESEARCH_STATUS.md and docs/YAS_FORMAT_NOTES.md.
 
 Story stage indices0–9 map to stage01.yas–stage10.yas and map.dat sections1–10. Important: indices5–8 / sections6–9 are static-resource-only because the native mode3/control7-or11 prefix loop stalls. Stage10 is the final Story stage; Result completion goes to process21/Congraturation. Process-3 first draw remains frame1 for each 119-frame duration1 clip, if that path is reached.
+
+
+## Complete ten-file topology comparison checkpoint
+
+Technical note commit: `3f2b997144d59539f248477998b575df928356f3`; research status commit: `8c150a13ea3bc7fe487efc72542db9c3b1d08f65`.
+
+Across all ten Story clips, the only full frame-reference equivalence class is stage01/stage04/stage08 (119 frames,39 refs/frame), canonical topology SHA-256 `eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9`. stage02,03,05,06,07,09,10 all have unique full sequence hashes; exact values are in docs/YAS_FORMAT_NOTES.md. This canonical digest includes signed duration, reference count and every ordered texture index for every frame.
+
+stage06 and stage07 are an important counterexample to count-only classification: both have 45 refs/frame but differ in72 of119 frame lists and719 reference positions. Their records also differ (506/925), including geometry, +8 unknown field and modulation byte+31.
+
+**Next bounded task:** compare all three member texture-record tables for stage01/04/08. Determine whether the exact same 330/790 record indices differ in each pair, verify all other indices remain byte-identical, and preserve per-field signed values rather than deriving labels. Then compare the actual draw geometry/source rectangles and identify any stable index-to-frame use relation. Continue automatically after each verified checkpoint.
