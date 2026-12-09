@@ -1371,6 +1371,69 @@ The producer does not itself assign +0xB14; its draw-visibility gate remains sep
 
 
 
+## Real opcode-18 Cannon command census — all four playLava literal branches — 2026-12-10
+
+The four indexed source DATs were parsed with the repository's native event-directory/event-payload layout: post-span control byte, its mode prefix, 256 chained signed-BE16 cursor reads, then 30-byte descriptors and nested marker/length/payload strings. Exactly 66 of 78 sections reach event parsing; the other 12 are the already documented mode3/control7-or11 non-advancing sections.
+
+Source pack SHA-256 values used:
+- map.dat: b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177
+- trial_map.dat: 4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c
+- tgs2009_map.dat: aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca
+- freemap.dat: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089
+
+### Census result
+
+Across all 66 terminating sections:
+- selector10 / mode0 (playCannonEffect): **0 commands**;
+- selector16 / mode0 (playLava): **4 commands**, all in freemap.dat section 28 (one-based), event descriptor index5 (zero-based, event type4).
+- No selector10/16 commands were found in map.dat, trial_map.dat or tgs2009_map.dat. No other selector16 command occurs in the remaining Free Map sections.
+
+All four raw command strings are 12 bytes and use the exact same type-4 descriptor:
+
+`04041303010100000000000000000000000001270f000000000000000000`
+
+| Nested command index | Raw command hex | Selector +2 | Mode +4 | Bytes +5/+6 |
+|---:|---|---:|---:|---|
+| 5 | `120010000001010000000001` | 16 | 0 | (1,1) |
+| 12 | `120010000003030000000001` | 16 | 0 | (3,3) |
+| 20 | `120010000005040000000001` | 16 | 0 | (5,4) |
+| 27 | `120010000007050000000001` | 16 | 0 | (7,5) |
+
+This one bundled event therefore exercises all four literal argument-pair branches in Script::playLava. The observed four coordinates are not hypothetical branches only.
+
+### Matching each real command against its own section's BASE_DATA
+
+The same section's 100 input BASE_DATA records start at section offset 0x1F and are 14 bytes each. MapData::LoadMapData initializes every runtime record's matrix pair and position by index, including empty records:
+- matrix_x = index % 10, stored at BASE_DATA +0x7C;
+- matrix_y = index / 10, stored at BASE_DATA +0x80;
+- BASE_DATA +0x84 = 160*matrix_x + 240;
+- BASE_DATA +0x88 = 144*matrix_y + 160.
+
+The command callees compare (arg1-1,arg2-1) against those matrix fields. The four pairs resolve as follows in freemap.dat section28:
+
+| Command pair | Matched BASE_DATA index | Raw 14-byte record | Type / owner | Position at +0x84/+0x88 |
+|---|---:|---|---|---|
+| (1,1) | 0 | `02ff0aff0aff01000e000c000d00` | type2 / owner -1 | (240,160) |
+| (3,3) | 22 | `00ff050cffff1700000000000000` | type0 / owner -1 | (560,448) |
+| (5,4) | 34 | `ffff01ffffffff00000000000000` | type -1 (empty) / owner -1 | (880,592) |
+| (7,5) | 46 | `00ff0524ffff2f000d0a0f0a0000` | type0 / owner -1 | (1200,736) |
+
+**Important empty-slot result:** pair (5,4) maps to BASE_DATA index34, whose type byte is -1 (empty). Nevertheless the native playLava scan matches it by +0x7C/+0x80 and reads +0x84/+0x88; it does not test BASE_DATA +0x00 for occupancy before accepting the coordinate match. MapData initializes matrix coordinates and derived +0x84/+0x88 for the full 100-record array, including empty slots. This is confirmed by the scan's loads/compare at ARMv7 0x72974–0x72988 and 0x72998–0x729AC, paired ARMv6 0x741A0–0x741B8 and 0x741C8–0x741DC, plus the 100-row BASE_DATA initialization documented in MAP_RECORD_NOTES.md. Do not add an occupancy filter in a port.
+
+### Resulting two Vector2 values for these four actual commands
+
+Combining the matched BASE_DATA point with the already proven playLava arithmetic (+80,+64), and the second literal point table, the four actual pairs are:
+
+| Command bytes +5/+6 | Vector assigned to +0x25C | Vector assigned to +0x268 | Delta (+0x268 minus +0x25C) |
+|---|---|---|---|
+| (1,1) | (320,224) | (344,264) | (24,40) |
+| (3,3) | (640,512) | (664,552) | (24,40) |
+| (5,4) | (960,656) | (984,696) | (24,40) |
+| (7,5) | (1280,800) | (1304,840) | (24,40) |
+
+Thus all four real selector16 payloads are **matching** BASE_DATA coordinate pairs, not playLava's no-match fallback. The first and second vectors differ by the same numeric offset (24,40) for every bundled occurrence. This is a data relation only; do not infer a named direction, cannon origin, screen-space anchor or visual meaning from it.
+
+The selector10/playCannonEffect path has no demonstrated event-payload example in the 66 terminating sections. Its (0,0) no-match fallback and matched BASE_DATA path remain code-confirmed but are not exercised by these supplied nested event strings.
 ### Event command caller contract — Script::effectScript to both producers
 
 The producer call inputs are now confirmed at the Script opcode-18 dispatcher in both slices:
