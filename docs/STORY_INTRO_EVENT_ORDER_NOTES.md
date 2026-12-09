@@ -266,6 +266,25 @@ The old element range is destroyed before resize and before the first per-line `
 
 **Open:** whether resize reuses existing vector capacity or allocates a new buffer depends on runtime vector capacity; constructor/capacity state and allocator branch are not yet established here. Texture destruction timing beyond shared_ptr reference release is also not asserted without a complete ownership census.
 
+### Confirmed system-font size passed to createTextTexture
+
+The per-line call in `IntroductionText::loadText` passes integer **16** as the first text-rendering parameter in both executable slices. This is not inferred from the literal alone: `ipl::createTextPtr` forwards that integer to `Texture::createText`, which forwards it as the first integer argument to `ipl::createTextTexture`. Inside the latter, the integer is converted to `CGFloat` and passed to the Objective-C class method `UIFont.systemFontOfSize:`.
+
+| Step | ARMv7 | ARMv6 |
+|---|---:|---:|
+| loadText immediate before `createTextPtr`: set first int to 16 | `mov r2,#16` at 0x7D764 | `mov r2,#16` at 0x7EFEC |
+| Per-line `createTextPtr` call | 0x7D768 | 0x7EFF0 |
+| `Texture::createText` wrapper | 0x58C30; forwards first int in r1 | 0x5A1BC; forwards first int in r1 |
+| `createTextTexture` implementation | 0xB8FC | 0xC224 |
+| Convert saved first int (`[sp+0x20]`) to CGFloat and prepare `systemFontOfSize:` argument | 0xBA18–0xBA24 | corresponding VFP sequence 0xC340–0xC350 |
+| `UIFont.systemFontOfSize:` Objective-C message send | 0xBA34 | 0xC35C |
+
+The selector is independently identified in `__DATA,__objc_selrefs`: ARMv7 slot 0x001005BC and ARMv6 slot 0x001025BC both resolve to `systemFontOfSize:`. In ARMv7, the instruction sequence loads the saved integer at `[sp+0x20]`, applies `vcvt.f32.s32`, puts that CGFloat in the message argument register and sends the selector. ARMv6 uses the matching selector and conversion/call sequence. Thus each extracted Introduction line is rendered using the system font at **16 points**.
+
+**Confirmed:** the numeric 16 is the `UIFont.systemFontOfSize:` size argument in both slices; UIKit's CGFloat font-size unit is points.
+
+**Open:** this does not establish glyph weight, family beyond UIKit's system font, line spacing, or the meaning of the second integer parameter. Those require tracing the remaining `createTextTexture` layout/drawing branches.
+
 
 ### Correction to the line-range call-site table
 
