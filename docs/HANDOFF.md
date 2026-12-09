@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `ec8da1840c92ef890122d361410ffd3704b5e6dd` (`docs/YAS_FORMAT_NOTES.md`, exact Game::UseItem BASE_DATA position-vector filters for categories 1–4); latest research summary: `a71a482cb4c4158255148ada21e5b0207038a4d5` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `0872247f685020a6a360eb65d60328ff33f75de0` (`docs/YAS_FORMAT_NOTES.md`, Shield category5 two-stage Animation +0xA8 pipeline); latest research summary: `ff5e9fb3e1944c086e5afa16bd6319366413b4ed` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -30,7 +30,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 **Completed A8 subtask — UseItem category1–4 list membership:** categories1–3 scan all BASE_DATA[0..99] and append occupied records (type +0x00 != -1) owned by stateIndex (+0x04); category4 appends records whose owner is neither stateIndex nor -1 and whose owner is not allied according to IsUnion. All four use the raw +0x84/+0x88 Vector2 pair, preserve ascending BASE_DATA index order and do not sort/deduplicate. IsUnion returns true when two valid, unequal states have the same STATE_DATA teamIndex at +0x00. Exact ARMv7/ARMv6 scan/append addresses are in docs/YAS_FORMAT_NOTES.md.
 
-**Next bounded step:** trace category5 / Shield from Game::UseItem's `getShieldPositions` through ItemEffect::setPositions and the later `playShield` activation. Establish the exact point membership/order, whether it uses child Animation +0xA8, and the update/play trigger. Then continue the three scalar CGPoint producer paths: Game::updateItemCursor (V7 0x1FA68 / V6 0x20790), Script::effectScript (V7 0x73164 / V6 0x749A0), TutorialStatus::update (V7 0xE6360 / V6 0xE81A4). After +0xA8 producer inventory, audit external sources for callback +0xB8 and texture-record unknown fields.
+**Completed A8 subtask — Shield category5:** Game::UseItem updates selected BASE_DATA +0x30 by `min(old + 900 + 300*trunc0(itemID/10),1800)`, then uses generic ItemEffect +0x48 → Animation map key5. `getShieldPositions` scans all 100 BASE_DATA records and includes only rows whose signed +0x30 >0; it copies raw +0x84/+0x88 in ascending index order, without owner/type/union filtering. When the initial map-key-14 effect completes, `updateItemEffect` recomputes the list, copies it to ItemEffect +0x60 and child Animation map key11 +0xA8, then `playShield` runs map-key11/mode2. `updateGamePlay` calls `updateShield`; `TurnEndFunc` refreshes the map-key11 position vector, and a suspendLoad restore branch reconstructs it from restored BASE_DATA counters if nonempty. Exact V7/V6 addresses and limits are in docs/YAS_FORMAT_NOTES.md.
+
+**Next bounded step:** trace the three remaining scalar CGPoint producers and their owners/data contracts: `Game::updateItemCursor` (V7 0x1FA68 / V6 0x20790), `Script::effectScript` (V7 0x73164 / V6 0x749A0), and `TutorialStatus::update` (V7 0xE6360 / V6 0xE81A4). Establish which Animation receives `setPosition`, how each CGPoint is constructed, and what the scalar offset is relative to. Then audit external sources of callback +0xB8 and consumers of texture-record fields +8/+10/+24/+26.
 
 ## Source evidence available locally
 
