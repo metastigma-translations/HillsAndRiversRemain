@@ -1263,3 +1263,16 @@ One useful distinction: `MapData::indexToMatrix()` uses a 10-column base-index m
 The two spans are byte-identical across the four supplied map files (SHA-256 of the combined 900 bytes: `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`). Their repeated values may help identify a shared template or static table, but this alone does not establish whether they encode topology, visual data, lookup tables, or reserved data.
 
 **Next evidence target:** inspect non-MapData consumers that receive the raw map section or its backing buffer, and compare the two spans against any separately loaded map/render/resource tables. Until such a consumer is found, keep both spans as opaque 225 × 2-byte regions; do not assign terrain, route, elevation, or signedness semantics.
+
+
+### Exact-byte search across the supplied app bundle
+
+A byte-for-byte search for the complete 900-byte block (SHA-256 `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`) was run against every other regular file under the extracted app's `Payload` tree. It found the block only in the corresponding first sections of the other three map packs:
+
+| File | File-relative block offset |
+|---|---:|
+| `trial_map.dat` | 1491 |
+| `tgs2009_map.dat` | 1495 |
+| `freemap.dat` | 1603 |
+
+No exact 900-byte match was found in any other supplied bundle file. This supports that the identical block is shared specifically among these four map-pack records in the provided archive; it does not rule out transformed copies, generated runtime data, or code-level use without a byte-identical duplicate.
