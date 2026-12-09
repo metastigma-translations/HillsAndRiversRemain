@@ -150,3 +150,11 @@ The army movement lifecycle is documented in docs/ARMY_DATA_NOTES.md. The battle
 The `turnEnd()` event check is now decoded beyond the call-site arguments in both ARM slices. The native call is `EventCheck(4,1,0,0)`, before the increment of Game +0xA7F8. It searches for an appearing type-4 event with signed descriptor byte +18 = 1. Extra Event selector 1 reads a signed BE16 at descriptor +19..+20; the value must equal the pre-increment Game +0xA7F8 turn count, except sentinel `0x270F`, which passes unconditionally. If the event matches and no winner exists, the event index is reserved in the 16-slot Script queue for later EventCtrl processing. It is not executed inline by `turnEnd()`. The archive's supplied completed event-table examples have event count 0, so no concrete bundled match is claimed. Full evidence and ARM addresses are recorded in `docs/MAP_EVENT_NOTES.md` and `docs/GAME_TURN_END_ACTIONS_NOTES.md`.
 
 The former `EventCheck(0,4,1,0)` description was an argument-order error and must not be reused.
+
+
+## Event/script scheduling follow-up — 2026-12-09
+
+- [x] Trace turn-end EventCheck reservation into EventCtrl and the active-script gate in both ARM slices.
+- [x] Confirm that EventCtrl advances the current script before isRun gates the process switch; process 20 is the exception.
+- [x] Confirm that a turn-end event reserved during process 9 cannot interrupt the current updateGamePlay() invocation, but can block later process-9 passes and therefore pause the +0xA744 countdown while active.
+- [ ] Obtain a nonzero event-table example or runtime capture to validate a concrete event descriptor and observe its actual script duration/branch behavior.
