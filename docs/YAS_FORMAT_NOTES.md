@@ -1634,6 +1634,30 @@ The next call at ARMv6 `0x2CEA0` pushes the byte read from Game +0xA804 at `0x2C
 The corresponding suspendLoad cursor has already advanced past the saved scalar fields to this slot when it reads the `+0x2C` word from its current vector reader pointer: ARMv7 `0x38B80–0x38B88`; ARMv6 `0x39D48–0x39D50`. It then normalizes to 0/1 and stores to Game +0xA804 at V7 `0x38B94` / V6 `0x39D64`. This cross-check confirms the writer's vector position and reader's position refer to the same entry.
 
 **Confirmed:** A804 is suspend vector element15 (byte offset0x3C), with fifteen preceding pushes and no hidden leading vector element. Preserve its bool normalization on restore.
+### suspendLoad process branches that reset or preserve the restored Game +0xA804 flag
+
+The saved Game +0xA804 byte is restored at V7 0x38B94 / V6 0x39D64 before suspendLoad dispatches the saved process at Game +0xA844. The complete process-switch region contains exactly three calls to GameSceneInit() in each architecture. Because GameSceneInit clears both +0xA804 and +0xA805, these calls define which restored owner flags are reset after the A804 restore.
+
+**Branches that call GameSceneInit after the restore:**
+
+| Saved process | ARMv7 | ARMv6 | Resulting process / follow-up |
+|---:|---:|---:|---|
+| 0 | GameStart(false) 0x393D8; GameSceneInit 0x393E0 | GameStart(false) 0x3A5A8; GameSceneInit 0x3A5B0 | Sets process0 and calls IntroductionText::show(restored stage index) |
+| 2, 3 or 4 | GameStart(false) 0x39418; GameSceneInit 0x39420 | GameStart(false) 0x3A5E8; GameSceneInit 0x3A5F0 | Sets process2, then applies the restored selector/stage-index branch |
+| 1, but only when nonzero-selector stage-mask test fails | GameStart(false) 0x394F8; GameSceneInit 0x39500 | GameStart(false) 0x3A6C8; GameSceneInit 0x3A6D0 | Rebuilds the Game state and sets process2 |
+
+**Branches without a later GameSceneInit:**
+
+- Saved process1 with selector0: RunStartScript at V7 0x394AC / V6 0x3A67C, then the selector0 success branch returns to Manager without GameStart(false)/GameSceneInit.
+- Saved process1 with nonzero selector and a passing stage-mask bit (stage index29..36, `(1 << (stage-29)) & 0xBF` nonzero): follows the success return; no GameSceneInit.
+- Saved process5 or6: RunStartScript V7 0x39534 / V6 0x3A704, then set process5/BaseSelectInfo; no GameSceneInit.
+- Generic restored process7–9 and12–17 (plus the native default branch): RunStartScript V7 0x39630 / V6 0x3A838, restores dialog/process9; no GameSceneInit.
+- Saved process18 special Result path: RunStartScript V7 0x392BC / V6 0x3A48C, restores Result data and calls toResultScene; no GameSceneInit.
+- Other saved process paths that route to GameOver/Ending/Congraturation or Result do not call GameSceneInit from suspendLoad.
+
+All three GameSceneInit callsites above occur after the saved Game scalar block, including A804, has already been read and restored. They therefore reset the restored A804 to0 and also reset A805 to0. In the successful/non-reloading branches, A804 retains the normalized saved value. This does not imply that CannonAnimation's own child animation state is restored; only this owner-side byte's behavior is described here.
+
+**Confirmed:** all GameSceneInit callers inside suspendLoad are the three rows above in both slices; no fourth call exists in the process-switch region. Thus A804 survives restoration only on branches that do not subsequently call GameSceneInit; it is deliberately cleared on process0, process2–4, and the failed nonzero-selector process1 fallback.
 ### Game +0xA805 — current direct path and persistence scope
 
 Direct current writers/readers:
