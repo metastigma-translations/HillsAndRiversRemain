@@ -102,7 +102,7 @@ The selected initial item count is therefore copied as a value through the confi
 A second writer to the same configuration field is present after the StageConfig → TeamConfig transfer:
 
 - `TeamConfig::gameStart()` obtains the map ID and calls `FixCondition::getInitItem(mapID)`.
-- When that lookup yields a value and a separate global-condition/pointer gate passes, the returned integer is written to `TeamConfig +0x1DC`.
+- When that lookup yields a value, the returned integer is written to `TeamConfig +0x1DC`. The additional pointer comparison is against a static nonzero link-time address, so it does not add a runtime game-state gate.
 - `TeamConfig +0x1DC` is exactly the embedded `FreeModeData +0x08` field.
 - This call occurs in the TeamConfig launch path, after the earlier `setStageConfig()` transfer; it can therefore replace the value previously copied from `StageConfig +0xB00` before `startFreeGame()` reads the FreeModeData object.
 
@@ -116,7 +116,7 @@ The second helper's return table and the TeamConfig call/store sites are now res
 | `FixCondition::getInitItem(int)` | `0xD9624` | `0xDB390` |
 | call to `getInitItem` | `0xB3F20` | `0xB59C8` |
 | optional-present test | `0xB3F24–0xB3F2C` | `0xB59CC–0xB59D4` |
-| additional global-pointer test | `0xB3F30–0xB3F3C` | `0xB59D8–0xB59E4` |
+| redundant static-address null test | `0xB3F30–0xB3F3C` | `0xB59D8–0xB59E4` |
 | final store to `TeamConfig +0x1DC` | `0xB3F58` | `0xB5A00` |
 
 `FixCondition::getInitItem(mapID)` returns a Boost optional with these exact values:
@@ -128,7 +128,7 @@ The second helper's return table and the TeamConfig call/store sites are now res
 | 31 | 0 |
 | all other IDs | none |
 
-This is **not** the same table as `FixCondition::getDispInitItem(mapID)` in section 2: that helper returns 11 → 0, 18 → 4, 31 → 5. In other words, the item-count value displayed/configured by StageConfig can differ from the value later copied into FreeModeData by TeamConfig::gameStart. For map 18, StageConfig's display/config path offers 4, while the later TeamConfig override returns 3 when its guard passes.
+This is **not** the same table as `FixCondition::getDispInitItem(mapID)` in section 2: that helper returns 11 → 0, 18 → 4, 31 → 5. In other words, the item-count value displayed/configured by StageConfig can differ from the value later copied into FreeModeData by TeamConfig::gameStart. For map 18, StageConfig's display/config path offers 4, while the later TeamConfig override returns 3 whenever its optional is engaged.
 
 The TeamConfig caller checks the optional-present byte, then performs a second non-null test against a static link-time address. In the retained executable that address is nonzero in both slices, so the effective runtime gate is the optional-present byte. When the optional is engaged it calls `optional<int>::get()` and writes the returned int to `TeamConfig +0x1DC`; when it is empty the store is skipped and the earlier value from `setStageConfig()` is preserved. The raw link-time targets differ between architecture slices, as documented below; this is a cross-slice code/linkage discrepancy, not evidence of a dynamic game-state flag.
 
@@ -218,7 +218,7 @@ The ordering matches in both ARM slices (ARMv7 GameStart call at `0x38AE0`, ARMv
 
 Confirmed for a new Free Map session:
 - +0xA82C is the final initial-item-count value carried in FreeModeData +0x08: normally populated from StageConfig +0xB00, but conditionally replaceable by TeamConfig::gameStart through FixCondition::getInitItem(mapID).
-- StageConfig's `getDispInitItem` values for IDs 11/18/31 are 0/4/5, subject to its optional/global-pointer gate; fallback is 2. TeamConfig::gameStart has a separate `getInitItem` override for the same IDs with values 0/3/0, subject to its own optional and global-pointer gates. The final FreeModeData +0x08 value follows the TeamConfig override when both gates pass, otherwise it retains the earlier StageConfig value.
+- StageConfig's `getDispInitItem` values for IDs 11/18/31 are 0/4/5 when the optional is engaged; fallback is 2 when it is empty. TeamConfig::gameStart has a separate `getInitItem` override for the same IDs with values 0/3/0; it overwrites FreeModeData +0x08 whenever that optional is engaged. The extra static-address null tests in both callers are nonzero in the supplied executable slices and do not alter this behavior.
 - startFreeGame copies the field before GameStart and asserts its value is <=5.
 - the first selector-1 SetFreeItem call therefore reads an explicitly initialized value.
 
