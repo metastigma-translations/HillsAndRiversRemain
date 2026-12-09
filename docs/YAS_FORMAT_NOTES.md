@@ -1825,3 +1825,36 @@ For the direct byte instruction form `strb ..., [register, #0xA0]`, the complete
 No fourth direct byte store to offset +0xA0 was found in either slice. The only other identified access in the YAS draw routine is the read at ARMv7 0x79498 / ARMv6 0x7ACF0, which uses the byte as the nonnegative-source-width fallback for Texture +0x44. This is a bounded result for direct object-relative byte accesses; it does not claim that every possible computed pointer/alias or external memory write has been mathematically excluded.
 
 **Confirmed:** Animation +0xA0 defaults to zero, is then only directly propagated by the native copy constructor/assignment stores found in the complete byte-store xref list, and is consumed by Animation::draw as the horizontal-flip fallback. No independent setter or gameplay-calculated writer is present in the direct inventory. Preserve the byte in the portable Animation layout and copy operations; do not model an invented setter.
+
+## ItemEffect bridge — Game::UseItem position vectors populate Animation +0xA8 — 2026-12-10
+
+A further runtime producer for the nonempty Animation position-vector branch is now traced end-to-end from the Game item-application path. This is separate from the Shield/Hold setup helpers and from the CannonAnimation child vectors.
+
+### ItemEffect's staging vector and its transfer into child Animation
+
+`ItemEffect` owns a `std::vector<ipl::Vector2>` at subobject +0x48 (begin/end/capacity at +0x48/+0x4C/+0x50):
+
+- `ItemEffect::setPositions(vector const&)` copies the supplied vector into +0x48 by `std::vector::operator=`: ARMv7 entry 0x9AD24, vector assignment 0x9AD30; ARMv6 entry 0x9C750, assignment 0x9C75C.
+- `ItemEffect::setPosition(Vector2 const&)` resets the vector end pointer at +0x4C to its begin pointer +0x48, then `push_back`s the supplied Vector2: ARMv7 entry 0x9AD38, reset 0x9AD44 and append 0x9AD4C; ARMv6 entry 0x9C764, reset 0x9C770 and append 0x9C778. This makes the singular setter replace the prior vector contents with one point.
+
+`ItemEffect::play(int itemID)` transfers the staging vector into a selected `yas::Animation` map entry:
+- ARMv7 entry 0x9B628; ARMv6 entry 0x9D058.
+- It validates raw itemID <=29, computes signed `itemID % 10` using truncation-toward-zero quotient/remainder arithmetic, and stores the remainder at ItemEffect +0x8C. The range assertion after the remainder calculation rejects an unsupported remainder value of 6 in the observed path; values with remainders 0..5 proceed.
+- It obtains `AnimationMap[remainder]` from the unordered map at ItemEffect +0x8C, adds 4 to reach the mapped `yas::Animation` object, then calls `Animation::setPositions` with the source vector at ItemEffect +0x48. The calls are ARMv7 0x9B6EC and ARMv6 0x9D11C.
+- It then tail-branches to `ItemEffect::play(int,int)` with the same remainder and mode argument 1 (the common texture/visibility/play setup).
+
+`Animation::setPositions(vector const&)` assigns the supplied vector into Animation +0xA8/+0xAC/+0xB0: ARMv7 entry 0x7879C (vector assignment 0x787A8); ARMv6 entry 0x79FF4 (assignment 0x7A000). In `Animation::draw`, a nonempty +0xA8 vector replaces the scalar +0x18/+0x1C offset and causes the record position path to draw/filter per supplied Vector2.
+
+### `Game::UseItem` callsites feeding the ItemEffect vector
+
+The three `ItemEffect::play(int itemID)` callsites in `Game::UseItem` are present in both executable slices:
+
+| Source call path | ARMv7 | ARMv6 | ItemEffect input setup immediately before play |
+|---|---:|---:|---|
+| multi-position branch A | 0x21E9C | 0x22C90 | `ItemEffect::setPositions` receives a temporary Vector2 list; caller then plays raw itemID |
+| multi-position branch B | 0x22200 | 0x22FF4 | `ItemEffect::setPositions` receives a second temporary Vector2 list; caller then plays raw itemID |
+| single-position branch | 0x2259C | 0x23390 | `ItemEffect::setPosition` appends one BASE_DATA Vector2 after clearing the previous list; caller then plays raw itemID |
+
+The upstream `setPositions` calls are ARMv7 0x21E90 and 0x221F0; ARMv6 0x22C80 and 0x22FE8. The single-position calls are `ItemEffect::setPosition` at ARMv7 0x22590 / ARMv6 0x23384. Each caller uses the ItemEffect subobject at Game +0x4718, whose staging vector is therefore Game +0x4760/+0x4764/+0x4768.
+
+**Confirmed:** three Game::UseItem branches stage one or more Vector2 points in ItemEffect +0x48 and then call `ItemEffect::play(itemID)`. That method maps the raw ID to child Animation key `itemID % 10` and copies the staged points to that Animation's +0xA8 vector through `setPositions`. This is a concrete gameplay producer for the nonempty Animation-position-vector draw branch. The semantic classification and exact membership rules for the two multi-position temporary vectors are kept separate for the next callsite-level pass; no visual label is inferred from the numeric key.
