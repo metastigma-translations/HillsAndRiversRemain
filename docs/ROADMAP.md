@@ -252,7 +252,7 @@ The complete direct-reference map for Script +0xB48 is now documented in MAP_EVE
 
 This supports the narrow name "ScriptFunc continuation/completion control byte"; it does not prove a source-level name or global pause semantics.
 
-The nine Game::RunStartScript callers and EventCtrl ordering are now fully mapped in docs/MAP_EVENT_NOTES.md. Next: perform a narrow cross-check of deferred type-1 queue restoration through suspendSave/suspendLoad and the first subsequent EventCtrl entry, preserving the difference between serialization of +0x118 and the post-resume transition that releases it.
+The nine RunStartScript callers and EventCtrl ordering are mapped. The pending type-1 slot round-trip through the suspend Script vector, active-versus-queued ReserveScript behavior, process-specific restore branches and first subsequent EventCtrl pass are now documented in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. Next bounded task: explain the saved Script command-cursor normalization (+0x10C - 1) against ScriptFunc's dispatch and asynchronous handler state so the port can resume an active event without guessing whether to replay or skip its last command.
 
 
 ## RunStartScript transition callers — 2026-12-09
@@ -275,3 +275,12 @@ Other saved process branches (0,2–4,10–11,19–21) do not call RunStartScrip
 EventCtrl ordering is confirmed: ordinary GameScene runs EventCtrl, checks isRun, then dispatches the selected process. Thus process-handler RunStartScript calls happen after the current EventCtrl and reserve for the next eligible GameScene update. Process8 bypasses EventCtrl/isRun during the start YAS animation; updateStartAnimation sets process9 only after the animation ends. suspendLoad queues outside GameScene and leaves the first processing pass to a later scene update. This is static scheduling evidence, not proof that every stored event runs on every resource/transition.
 
 **Next:** cross-check suspend snapshot preservation of type-1 pending +0x118 against the following RunStartScript/ReserveScript call on resume and EventCtrl's first active pass. Do not reopen completed opcode5/6, timer type4/5, spatial type2/3, or EventDataInit type0/1 rules absent new evidence.
+
+
+## Script pending-event suspend/resume — 2026-12-09
+
+The Script suspend vector includes active event +0x108, a normalized cursor max(+0x10C-1,0), +0x11C and deferred type-1 slot +0x118. The Game suspend path serializes the whole vector; suspendLoad restores the Game stage index and runs an initial GameStart/map load, then setSuspendSaveData overwrites the Script fields from the saved vector. This restores +0x118 as input word 3. Exact ARMv6/ARMv7 addresses and dataflow are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md.
+
+RunStartScript transfers +0x118 into ReserveScript without inline execution. ReserveScript activates it if no active event exists; otherwise it queues behind the restored active event. The first ordinary EventCtrl/ScriptFunc pass is on the subsequent GameScene update. Process 18 transitions to Result instead, so no immediate EventCtrl execution is claimed. A saved-process-1 fallback can reload the same stage after RunStartScript; that reload's ScriptStackClear clears the reservation, but supplied immediate-appearance type-1 data re-derives +0x118 during EventDataInit.
+
+The remaining bounded question is the separate command cursor normalization: getSuspendSaveData serializes +0x10C-1 (clamped at zero), and setSuspendSaveData restores it directly, while ScriptFunc uses +0x10C as the command-vector index after its state gates. Trace how this intentionally affects the first resumed command across synchronous commands and handlers that yield, before implementing an active-script resume cursor.
