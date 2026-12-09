@@ -601,3 +601,71 @@ ARMv6 branch/control instructions and state stores agree with ARMv7. Several VFP
 
 **Open:** the source-level intent/name of +0x60/+0x6D/+0x70/+0x78; whether every touch-input caller supplies the nonempty pair vector assumed by touchMove; complete constructor/destructor ownership of the per-line vector and gradation texture; gradation asset identity/alpha and wrap S/T state. Preserve offsets and equations as recovered rather than substituting intuitive gesture terminology.
 
+
+### Confirmed IntroductionText constructor/destructor ownership and GL texture release
+
+The retained ARMv7/ARMv6 constructors show the member layout and initial values. Both slices agree:
+
+| Member / subobject | Constructor action | ARMv7 | ARMv6 |
+|---|---|---:|---:|
+| Scene::Base base | Calls Base::Base() before derived members | 0x7D2AC | 0x7EB34 |
+| Object vptr | Replaces the base vptr with IntroductionText vtable | 0x7D2D8 | 0x7EB5C |
+| Per-line vector at +0x04 | Initializes begin/end/capacity pointers to empty/null state | 0x7D2C4–0x7D2D0 | 0x7EB50–0x7EB58 |
+| Embedded Texture at +0x10 | Calls ipl::Texture::Texture() | 0x7D2E0 | 0x7EB68 |
+| selected index +0x58 | Stores -1 | 0x7D334 | 0x7EBBC |
+| double-tap counter +0x74 | Stores -1 | 0x7D344 | 0x7EBCD |
+| scroll offset +0x5C | Stores float 320.0 (0x43A00000) | literal load/store 0x7D32C/0x7D34C | literal/store 0x7EBB8/0x7EBD4 |
+| step +0x60 | Stores float 1.0 (0x3F800000) | 0x7D350 | 0x7EBD8 |
+| touch delta +0x64 | Stores 0 | 0x7D354 | 0x7EBDC |
+| integer counter +0x68 | Stores 0 | 0x7D358 | 0x7EBE0 |
+| bytes +0x6D/+0x78/+0x7A/+0x6C/+0x79 | All initialized to 0 | 0x7D35C–0x7D374 | 0x7EBE4–0x7EBF8 |
+| settle count +0x70 | Stores 0 | 0x7D360 | 0x7EBE8 |
+
+The per-line vector is an ordinary std::vector<boost::shared_ptr<ipl::Texture>> occupying the member region beginning at +0x04. Its default constructor state is empty; it is populated later by loadText after destroying/resetting any previous elements. The object at +0x10 is a separate embedded ipl::Texture used by the full-screen gradation-board draw path; it is not one of the per-line shared_ptr elements.
+
+#### Normal destruction order
+
+The non-deleting destructor D2 is ARMv7 0x7D138 / ARMv6 0x7E9C0. On its normal path, both slices execute:
+
+1. Call the embedded ipl::Texture::~Texture() for object +0x10 (ARMv7 0x7D1A4; ARMv6 0x7EA2C).
+2. Call std::vector<boost::shared_ptr<ipl::Texture>>::~vector() for object +0x04 (ARMv7 0x7D1E8; ARMv6 0x7EA70).
+3. Call Scene::Base::~Base() (ARMv7 0x7D21C; ARMv6 0x7EAA4).
+4. Unregister the SjLj unwind context and return (ARMv7 0x7D224–0x7D238; ARMv6 0x7EAAC–0x7EAC0).
+
+D1 is a thunk to D2: ARMv7 0x7D250 → 0x7D138; ARMv6 0x7EAD8 → 0x7E9C0.
+
+The deleting destructor D0 follows the same embedded Texture → vector → Base destruction sequence and then calls scalar operator delete on the IntroductionText allocation:
+- ARMv7 D0 entry 0x7D3A4; delete call 0x7D490.
+- ARMv6 D0 entry 0x7EC2C; delete call 0x7ED18.
+
+#### Exception/unwind paths
+
+Both D2 implementations register a SjLj unwind context before member destruction. Their landing paths inspect the saved cleanup-state integer, may destroy the vector member, call the Base destructor and resume the active exception through __Unwind_SjLj_Resume:
+- ARMv7 register 0x7D180; cleanup dispatch 0x7D1AC–0x7D20C; unregister on normal completion 0x7D224.
+- ARMv6 register 0x7EA08; cleanup dispatch 0x7EA34–0x7EA94; unregister on normal completion 0x7EAAC.
+
+The numeric cleanup-state branches are retained exactly in the disassembly. Do not simplify the exceptional path into an unconditional second vector destruction; the landing pad's state comparison controls which cleanup action is taken.
+
+#### Texture destructor and actual GL-name disposal
+
+ipl::Texture::~Texture() is a thunk to Texture::dispose() in both slices:
+- ARMv7 D1 0x58BD4 → dispose 0x58B84.
+- ARMv6 D1 0x5A15C → dispose 0x5A10C.
+
+The dispose routine reads the GLuint texture name at Texture +0x00:
+- if it is zero, it skips the GL deletion call;
+- if it is nonzero, it calls glDeleteTextures(1, &Texture[0]);
+- it then stores zero back into Texture +0x00.
+
+Call sites:
+- ARMv7 conditional GL deletion 0x58B8C–0x58BA4; clear ID 0x58BA8–0x58BAC.
+- ARMv6 conditional GL deletion 0x5A114–0x5A12C; clear ID 0x5A130–0x5A134.
+
+Consequences:
+- Destroying the vector releases each per-line shared_ptr. The corresponding ipl::Texture object and GL name are deleted only when that shared_ptr decrement removes the final strong owner; no additional owner is established by this destructor trace.
+- The embedded gradation Texture at +0x10 is destroyed directly as a member; its GL name is deleted if nonzero and then cleared.
+- This identifies the ownership/release mechanism, but does not identify the gradation image filename or prove what its alpha channel contains.
+
+**Confirmed:** member construction, default-empty text vector, direct gradation Texture member, normal destructor order, deleting-destructor deallocation, SjLj cleanup-state branches, and Texture::dispose GL deletion behavior match ARMv6 and ARMv7.
+
+**Open:** exact gradation-board asset identity/alpha, whether other code temporarily shares the embedded +0x10 Texture (no such owner is established here), and the remaining font baseline/wrap and texture wrap S/T settings.
