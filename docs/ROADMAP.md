@@ -316,4 +316,17 @@ At final Story stage index9, updateResult sets process21/Congraturation without 
 
 Full ARMv6/ARMv7 addresses and sequence are in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. The sequential mode3/control7-or11 loader blocker remains unchanged and is encountered synchronously by the non-final GameStart(false) if the incremented stage selects one of those sections. No live Result-to-stage screen capture is claimed.
 
-**Next bounded task:** trace the immediate process0 → process1 → process2 → process3 introduction path after the non-final Result reload, focusing on how the first EventCtrl type0 reservation interacts with IntroductionText and which exact updateStageAnimation call releases the new type1 slot. Keep mode-3 blocker implications separate.
+The process0 → process2 → process4 → process3 → process1 → process8 → process9 Story introduction path is now reconstructed in docs/STORY_INTRO_EVENT_ORDER_NOTES.md. The 32-record type0 corpus has 197 commands and no opcode0/1 message commands; the first five Story sections each contain one waitScript(15), i.e. 30 Script update passes, which holds process0 IntroductionText behind the isRun gate. Story selector0 releases the type1 pending slot from updateStageAnimation completion at ARMv7 0x17178 / ARMv6 0x17D20. **Next bounded task:** trace IntroductionText::show/loadText into its plist-key lookup and actual text shaping/drawing path, keeping Introduction.strings keys separate from StoryTxt00/01 dialogue resources. Do not infer stage names from numeric plist keys. Keep the mode-3 Story loader blocker separate.
+
+## Story introduction and first map-event scheduling — 2026-12-09
+
+The complete static Story path after a non-final Result is in docs/STORY_INTRO_EVENT_ORDER_NOTES.md.
+
+- updateResult increments Game +0xA7E0 and calls GameStart(false); GameStart synchronously calls LoadMapData(true). LoadMapEvent clears/reinitializes Script and runs EventDataInit before GameSceneInit, process0 and IntroductionText::show(stageIndex).
+- The 32 actual type0 descriptors in the 66 terminating sections contain 197 nested commands: opcode2=25, 4=4, 9=22, 28=25, 31=24, 33=3, 35=25, 37=25, 41=18, 42=26. None use opcode0 or1, so these type0 scripts do not enqueue normal EventText messages through messageScript/generalMessageScript.
+- The first five Story map.dat sections each have one immediate type0 event and exactly one waitScript command 1C 0F. It initializes a 30-pass Script wait. EventCtrl continues, but isRun blocks updateIntroduction while that event is active.
+- When IntroductionText ends, process0 sets process2. Story selector0 process2 counts 38 eligible update calls then selects process4 and initializes MapView. process4 selects process3 and opens the stage YAS. On YAS completion updateStageAnimation sets process1 and calls RunStartScript (ARMv7 0x17178 / ARMv6 0x17D20), releasing the new type1 pending slot.
+- Process1 then waits for Script/type1 to drain before updatePreEvent advances EventText; its completion reaches toStartAnimation, which does not make a second RunStartScript call for selector0. Start animation completion selects process9.
+- Wait and FadeIn counters are native update-pass counts, not seconds. This is static code/data reconstruction, not a live playthrough. The mode3/control7-or11 Story blocker remains unchanged.
+
+**Next bounded task:** trace IntroductionText::show/loadText to its plist dictionary key lookup, text conversion/layout and rendering consumers. Keep the 17 keys in Introduction.strings (0–9, 29–34, 36) separate from the StoryTxt00/01 dialogue dictionaries; do not infer which key represents which stage from numeric coincidence.
