@@ -134,6 +134,11 @@ class NativeMapRecordFields:
     post_grid_first_word_be: int | None
     section_byte_599_s8: int | None
     section_byte_59a_flag: bool | None
+    mode0_cursor_status: str | None
+    mode0_prefix_byte_count: int | None
+    mode0_fixed_read_count: int | None
+    mode0_final_cursor: int | None
+    mode0_first_oob_offset: int | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -175,6 +180,11 @@ class NativeMapRecordFields:
             "post_grid_first_word_be": self.post_grid_first_word_be,
             "section_byte_599_s8": self.section_byte_599_s8,
             "section_byte_59a_flag": self.section_byte_59a_flag,
+            "mode0_cursor_status": self.mode0_cursor_status,
+            "mode0_prefix_byte_count": self.mode0_prefix_byte_count,
+            "mode0_fixed_read_count": self.mode0_fixed_read_count,
+            "mode0_final_cursor": self.mode0_final_cursor,
+            "mode0_first_oob_offset": self.mode0_first_oob_offset,
             "state_data_linked_base_records": [
                 asdict(x) for x in self.base_data_records
                 if x.owner_state_index != -1
@@ -317,6 +327,38 @@ def _inspect_base_data(payload: bytes) -> tuple[NativeBaseRecord, ...]:
     return tuple(records)
 
 
+def _inspect_mode0_cursor(
+    payload: bytes,
+    control_offset: int | None,
+    control_byte: int | None,
+) -> tuple[str | None, int | None, int | None, int | None, int | None]:
+    """Mirror the mode-0 prefix and 256 chained signed-BE16 reads.
+
+    The control byte is at the end of the two skipped spans. Its low two bits
+    select the parser mode; in mode 0, the full unsigned byte is a count of
+    prefix bytes, consumed in groups of four variable-length entries.
+    """
+    if control_offset is None or control_byte is None or (control_byte & 0x03) != 0:
+        return None, None, None, None, None
+
+    cursor = control_offset + 1
+    prefix_count = control_byte & 0xFF
+    for _ in range(prefix_count):
+        if cursor < 0 or cursor >= len(payload):
+            return "prefix-out-of-bounds", prefix_count, 0, None, cursor
+        cursor += payload[cursor] + 1
+
+    fixed_reads = 0
+    for _ in range(256):
+        if cursor < 0 or cursor + 2 > len(payload):
+            return "fixed-table-out-of-bounds", prefix_count, fixed_reads, None, cursor
+        value = int.from_bytes(payload[cursor:cursor + 2], "big", signed=True)
+        cursor += value + 2
+        fixed_reads += 1
+
+    return "complete", prefix_count, fixed_reads, cursor, None
+
+
 def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordFields:
     """Report fields read by MapData::LoadMapData for a 1-based section number."""
     pack = parse_map_pack(data)
@@ -378,6 +420,13 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
     )
     section_byte_599_s8 = _signed_byte(payload[0x599]) if len(payload) > 0x599 else None
     section_byte_59a_flag = bool(payload[0x59A]) if len(payload) > 0x59A else None
+    (
+        mode0_cursor_status,
+        mode0_prefix_byte_count,
+        mode0_fixed_read_count,
+        mode0_final_cursor,
+        mode0_first_oob_offset,
+    ) = _inspect_mode0_cursor(payload, post_grid_control_offset, post_grid_control_byte)
 
     return NativeMapRecordFields(
         section_number=section_number,
@@ -416,6 +465,11 @@ def inspect_map_record(data: bytes, section_number: int = 1) -> NativeMapRecordF
         post_grid_first_word_be=post_grid_first_word_be,
         section_byte_599_s8=section_byte_599_s8,
         section_byte_59a_flag=section_byte_59a_flag,
+        mode0_cursor_status=mode0_cursor_status,
+        mode0_prefix_byte_count=mode0_prefix_byte_count,
+        mode0_fixed_read_count=mode0_fixed_read_count,
+        mode0_final_cursor=mode0_final_cursor,
+        mode0_first_oob_offset=mode0_first_oob_offset,
     )
 
 
@@ -515,6 +569,15 @@ def main(argv: list[str] | None = None) -> int:
                 "First payload offset / first big-endian word: "
                 f"{report.post_grid_payload_offset!r} / {report.post_grid_first_word_be!r}"
             )
+            if report.mode0_cursor_status is not None:
+                print(
+                    "Mode-0 cursor walk: "
+                    f"{report.mode0_cursor_status}; prefix bytes "
+                    f"{report.mode0_prefix_byte_count}; fixed reads "
+                    f"{report.mode0_fixed_read_count}; final cursor "
+                    f"{report.mode0_final_cursor}; first out-of-bounds offset "
+                    f"{report.mode0_first_oob_offset}"
+                )
             print(
                 "Section byte 0x599 (signed) / 0x59A (boolean): "
                 f"{report.section_byte_599_s8!r} / {report.section_byte_59a_flag!r}"
