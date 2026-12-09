@@ -267,3 +267,30 @@ Header: 119 frames; name table64 bytes / 2 slots; texture table32,480 bytes / 1,
 **Runtime remains blocked:** map.dat section9 is within the native mode3/control7-or11 non-advancing sequential Story prefix loop. This is static resource metadata only; process4/process3 execution or a visible animation is not established. If reached, first draw would see frame1 and expose at most118 frames.
 
 **Active:** stage10.yas / Story index9 / map.dat section10. This is the final Story stage; its result transition goes to process21/Congraturation rather than incrementing to another Story section.
+
+
+## Complete Story stage01–stage10 YAS census — 2026-12-09
+
+All ten names in the native Story YAS pointer table have now been matched to archive members and parsed with the repository's bounded YAS layout (32-byte header, name slots, 32-byte texture records, variable per-frame reference lists). Every parser cursor reached its exact declared file end; all frame texture indices are in bounds; all texture records in each file are referenced; all 1,190 frame descriptors have duration1.
+
+| Story index | map.dat section | YAS file | Size (bytes) | Frames | Texture records | Refs/frame | Total refs | Name slot1 |
+|---:|---:|---|---:|---:|---:|---:|---:|---|
+| 0 | 1 | stage01.yas | 44,892 | 119 | 790 | 39 | 4,641 | stage01_01.png |
+| 1 | 2 | stage02.yas | 59,244 | 119 | 1,060 | 51 | 6,069 | stage02_01.png |
+| 2 | 3 | stage03.yas | 42,500 | 119 | 745 | 37 | 4,403 | stage03_01.png |
+| 3 | 4 | stage04.yas | 44,892 | 119 | 790 | 39 | 4,641 | stage04_01.png |
+| 4 | 5 | stage05.yas | 32,932 | 119 | 565 | 29 | 3,451 | stage05_01.png |
+| 5 | 6 | stage06.yas | 52,068 | 119 | 925 | 45 | 5,355 | stage06_01.png |
+| 6 | 7 | stage07.yas | 52,068 | 119 | 925 | 45 | 5,355 | stage07_01.png |
+| 7 | 8 | stage08.yas | 44,892 | 119 | 790 | 39 | 4,641 | stage08_01.png |
+| 8 | 9 | stage09.yas | 56,852 | 119 | 1,015 | 49 | 5,831 | stage09_01.png |
+| 9 | 10 | stage10.yas | 66,132 | 119 | 1,186 | 57 | 6,783 | stage10_01.png |
+| **Total** | **1–10** | **10 files** | **496,472** | **1,190** | **8,791** | — | **51,170** | — |
+
+The ten individual file SHA-256 values, parser section boundaries, first-frame reference lists and exact member paths are recorded in docs/YAS_FORMAT_NOTES.md. This table is the native filename-table order (zero-based Game +0xA7E0); section numbers are one-based map.dat positions.
+
+**Runtime reachability is separate:** the native sequential Story map loader still stalls for map.dat sections6–9 (zero-based stage indices5–8) in its mode3/control7-or11 prefix loop. Thus stage06.yas–stage09.yas are confirmed valid static archive resources, but the normal sequential Story flow is not proven to reach their process-4/process-3 animation. Stages0–4 and final stage9 (stage10.yas) are outside that specific stall; this is static path/data analysis, not a live playthrough.
+
+The process-3 animation uses one Animation object at Game +0x4514 for update and draw in both ARM slices. All supplied frame durations are1; stage path calls play(1) then update before draw. Therefore every 119-frame Story clip has the same upper-bound render result on that path: first draw frame1, then indices1..118 (118 frames); frame0 is consumed before draw. This remains a static rendering consequence, not a device capture.
+
+**Active follow-up:** compare full ordered frame-reference streams and the texture-record geometry between stage clips. Stage01 and stage04 are already confirmed to have identical frame-reference topology but 330/790 geometric record differences. Do not generalize that relation to the other clips solely from matching frame/ref counts.
