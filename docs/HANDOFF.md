@@ -274,15 +274,20 @@ Confirmed in both ARM slices:
 - At end of frame list: mode0 holds last frame and sets state5; mode1 hides (+0x14=0), resets frame index0 and sets state5; mode2 resets frame index0 but remains active and loops. Thus caller's play(1) is one-shot with hide-at-end, not a looping animation.
 - All 5,269 supplied frame records in the 87 YAS resources have duration1, so each reached Animation::update advances one frame in this corpus. This is a per-method-call unit, not seconds.
 
-## Latest confirmed checkpoint — process-3 stage YAS receiver and first-frame consumption
+## Latest confirmed checkpoints — stage YAS receiver and Story filename selection
 
-Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `e8326715ffc9d631ab7c99e21941f3e9e0ff3732`; research status commit `3cf3458b60f06ff899eb763b85652a7760d45d5e`.
+Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 
-- The Game constructor creates the stage YAS Animation at `Game +0x4514`: ARMv7 call `0x32764`, ARMv6 `0x33834`.
-- `updateStageAnimation` uses that receiver (V7 compute `0x170C8–0x170CC`; V6 `0x17C70–0x17C74`), calls play(1) at V7 `0x17120` / V6 `0x17CC8`, then Animation::update at V7 `0x17180` / V6 `0x17D28`.
-- `drawStageAnimation` uses the exact same `Game +0x4514` receiver (V7 compute `0x3E180–0x3E184`; V6 `0x3F480–0x3F484`), calls Animation::draw at V7 `0x3E188` / V6 `0x3F488`.
-- The old `Game +0xA614` draw-receiver claim was wrong and is withdrawn. +0xA614 is a separate scalar read/write by updateSelectableBase (V7 entry/load/store 0xE5A8/0xE5BC/0xE630; V6 0xEEF4/0xEF08/0xEF7C); its source-level meaning remains unnamed.
-- All supplied YAS frame durations are 1. play(1) immediately followed by update consumes frame 0 before same-callback draw. draw reads current +0x48. F>1 clips first draw frame1 and show F−1 frames; F=1 clips are hidden before their first draw. This is a static path conclusion, not a live-device visual capture.
-- The six-call A890 terminal tail and process1/RunStartScript release path remain as recorded in YAS_FORMAT_NOTES.md.
+**Receiver/first-frame checkpoint:** commit `e8326715ffc9d631ab7c99e21941f3e9e0ff3732`.
+- Game constructor creates Animation at Game +0x4514 (ARMv7 0x32764 / ARMv6 0x33834); updateStageAnimation and drawStageAnimation use this same receiver.
+- Update receiver: V7 0x170C8–0x170CC; V6 0x17C70–0x17C74. play(1): V7 0x17120 / V6 0x17CC8. common-tail update: V7 0x17180 / V6 0x17D28.
+- Draw receiver: V7 0x3E180–0x3E184; V6 0x3F480–0x3F484. Animation::draw: V7 0x3E188 / V6 0x3F488.
+- Earlier Game +0xA614 draw-receiver claim was wrong; +0xA614 is a separate unnamed scalar used by updateSelectableBase (V7 0xE5A8/0xE5BC/0xE630; V6 0xEEF4/0xEF08/0xEF7C).
+- All supplied YAS durations are 1. The play(1) update consumes frame0 before same-callback draw. F>1 first draws frame1 and exposes F−1 frames; F=1 is hidden before first draw. Static path conclusion, not live device capture. Six-call A890 terminal tail and process1/RunStartScript release remain documented in YAS_FORMAT_NOTES.md.
 
-**Next bounded task:** trace the process-3 resource-selection path from Story map/stage index to the exact YAS filename/resource passed to Animation::load, in both ARM slices. Build a concrete table for the actual Story maps (preserve distinction between one-based DAT section, zero-based stage index, and selector). Once the YAS resource pairing is established, parse the selected clips' frame counts and texture references so the first-frame skip result is specific per Story stage rather than only formulaic. Save the first confirmed mapping immediately; do not collect the full table before checkpointing. Do not infer stage names from YAS filenames.
+**Story resource map checkpoint:** commit `b5d547751fe2fb6382d384457cc1175f27bc3fe6`; research status commit `070a394774a0675db5b17af715769093a73188d7`.
+- startStoryGame sets Game +0xA7E0=0 (V7 0x3A444; V6 0x3B68C).
+- process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
+- Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
+
+**Next bounded task:** parse the actual `stage01.yas` through `stage10.yas` members from the supplied archive with the repo's existing YAS inspector. Record frame count and ordered texture references for each file; immediately checkpoint the first file's confirmed frame count/texture list, then continue file-by-file. Calculate the first-draw visible count as F−1 for F>1 and 0 for F=1. Preserve exact filenames and source bytes; do not infer stage names from filenames. Distinguish parse success from runtime reachability: map.dat sections6–9 remain blocked in the native prefix loop, so static clip metadata does not prove those Story transitions execute.
