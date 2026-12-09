@@ -1,0 +1,84 @@
+# Item timer classes and native effect dispatch
+
+This note consolidates the item categories, their native duration fields, affected side/target, expiry behavior and clock domains. It compares ARMv7 and ARMv6; the branch layout and integer operations agree.
+
+## 1. Two different clocks
+
+The game uses two distinct item-duration clocks:
+
+1. **Eligible process-9 update passes.** `TurnEndFunc()` decrements positive temporary-effect counters during the ordinary gameplay update path. These values are not seconds and are not logical turns. An active script event can block ordinary process dispatch, pausing this clock.
+2. **Logical turn ends.** Bomb and Field HQ counters are deliberately skipped by the generic `TurnEndFunc()` per-pass loop. They are advanced by `turnEnd()`, i.e. at the logical turn boundary described in `GAME_TURN_STATE_NOTES.md` and `GAME_TURN_END_ACTIONS_NOTES.md`.
+
+The generic `STATE_DATA +0x3C[0..9]` array therefore does not have one universal unit.
+
+## 2. Category table
+
+For item IDs, the category is `itemId % 10`; tier is `floor(itemId / 10)` (base, A, S variants are tiers 0, 1, 2).
+
+| Category / item | Application target | Duration / amount | Clock and storage |
+|---:|---|---|---|
+| 0 Speed-up | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[0]` |
+| 1 Battle | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[1]` |
+| 2 Offense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[2]` |
+| 3 Defense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[3]` |
+| 4 Hold | Every faction other than the selected faction and its union allies | Adds `450 + 150*tier`, capped at 900 per affected faction | Process-9 passes; `STATE_DATA +0x3C[4]` |
+| 5 Shield | The selected base (`Game +0xA888`) | Adds `900 + 300*tier`, capped at 1800 | Process-9 passes; `BASE_DATA +0x30` |
+| 6 Teleporter | Selected faction/source/destination flow | Immediate army relocation; no persistent timer | Temporary `ARMY_DATA` context and arrival resolution |
+| 7 Bomb | Selected target base | Three logical turns; variant is stored separately | Logical turns; target `STATE_DATA +0x08`, variant `+0x0C`, timer `+0x3C[7]` |
+| 8 Field HQ | Selected secondary HQ base | 3/4/5 logical turns for tiers 0/1/2 | Logical turns; target `STATE_DATA +0x10`, timer `+0x3C[8]` |
+| 9 Draft | Selected base of the item-using faction | Immediately adds 10/15/20 soldiers for tiers 0/1/2 | Immediate `AddSoldier()`; no persistent timer |
+
+Every accepted item use increments the per-faction use counter at `STATE_DATA +0x84 + 4*(itemId % 10)`. These usage counters are separate from active-effect durations.
+
+The slots `STATE_DATA +0x3C[5]`, `[6]` and `[9]` are not used as active duration fields by the current native item-application paths: Shield stores its duration in BASE_DATA, Teleporter is immediate, and Draft immediately adds soldiers. Do not invent timer semantics for those three state-array positions.
+
+## 3. Speed-up: movement recalculation, not direct progress injection
+
+When category 0 is applied, `UseItem()` extends the using faction's Speed-up counter and scans the 30 `ARMY_DATA` records. It calls `SetArmySpeed(index,false)` for records whose owner is that faction and whose progress at `+0x1C` is nonnegative.
+
+`SetArmySpeed(index,false)`:
+- obtains the ordinary movement parameter through `GetUpParam(owner,2)`;
+- if the owner's `STATE_DATA +0x3C[0]` is positive, adds exactly 200 to that parameter;
+- recalculates the route timing thresholds `ARMY_DATA +0x20` and `+0x24`;
+- scales the current progress `+0x1C` to preserve proportional progress under the new threshold, instead of restarting the army from its source.
+
+When the Speed-up counter reaches zero, `TurnEndFunc()` performs another pass over moving army records for that faction and calls `SetArmySpeed(index,false)` again. This removes the +200 contribution and recalculates the thresholds without resetting the route. The +200 is an additive movement-parameter adjustment, not a proven percentage.
+
+`SetArmySpeed(index,true)` is a distinct route-start path: it resets progress to zero and computes route thresholds. Do not use the `true` behavior to model applying or expiring Speed-up to an army already en route.
+
+## 4. Battle, Offense and Defense
+
+`DamageCalculate()` reads the three active counters from each side's own `STATE_DATA +0x3C`:
+- Battle [1] adds 100 to both offense and defense ratings.
+- Offense [2] multiplies the offense rating by 3.
+- Defense [3] multiplies the defense rating by 3.
+
+The attacking side is selected from the attacker state at `BASE_DATA +0x1C`; the defending side uses the current base owner at `BASE_DATA +0x04`. A neutral defender (-1) has no state modifier lookup. The order and exact integer arithmetic are documented in section 4 of `BATTLE_RESOLUTION_NOTES.md`.
+
+## 5. Shield, Bomb and Field HQ
+
+Shield's native timer is stored per base at `BASE_DATA +0x30`, not in `STATE_DATA +0x3C[5]`. The per-pass updater decrements it across the 100 base records. The Shield combat gate and presentation/update lifecycle are covered in `MAP_RECORD_NOTES.md`.
+
+Bomb and Field HQ deliberately skip the process-pass decrement. Their logical-turn behavior is documented in `GAME_TURN_END_ACTIONS_NOTES.md`: Bomb's three-turn counter triggers the later bomb-resolution sequence; Field HQ reinforces both its target base and the faction's main HQ at logical turn boundaries, with item tier determining 3/4/5 turns.
+
+Teleporter and Draft are immediate effects, not active clocks. Their application/arrival and soldier-addition paths are documented in `ITEM_APPLICATION_NOTES.md`.
+
+## 6. Binary anchors
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::UseItem(int,int)` | `0x21BBC` | `0x229B0` |
+| shared category 0–3 timer branch | `0x21CD4` | `0x22AC8` |
+| Hold branch | `0x21EA4` | `0x22C98` |
+| Shield branch | `0x2221C` | `0x23010` |
+| Teleporter branch | `0x22340` | `0x23134` |
+| Bomb branch | `0x223E0` | `0x231D4` |
+| Field HQ branch | `0x22454` | `0x23248` |
+| Draft branch | `0x22500` | `0x232F4` |
+| `Game::SetArmySpeed(int,bool)` | `0x21964` | `0x2275C` |
+| `Game::TurnEndFunc()` | `0x25658` | `0x264AC` |
+| `Game::DamageCalculate(int)` | `0x2DEFC` | `0x2EEA8` |
+
+## 7. Remaining presentation-unit question
+
+The English descriptions use a `[sec]` placeholder for Speed-up, Battle, Offense, Defense, Hold and Shield, while the native fields are driven by update passes. The exact conversion used to display a duration in seconds has not been recovered yet. Do not equate 600 update passes with 600 seconds or infer a wall-clock duration without tracing the localization macro and its runtime inputs.
