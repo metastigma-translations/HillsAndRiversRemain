@@ -363,6 +363,82 @@ The four suspendLoad calls likewise only reserve the restored event; suspendLoad
 This ordering explains when a deferred type-1 event becomes eligible for ScriptFunc execution, without assigning user-facing names to its descriptor type or claiming that every save/map path was exercised live.
 
 
+## Suspend round-trip — complete Script queue and deferred event restoration
+
+The pending type-1 index has now been checked through the outer Game suspend vector, the Script getter/setter, and the first post-resume scene update. Both ARM slices preserve the active event, the 16 pending-event queue entries, and the separate +0x118 deferred-start slot.
+
+### The Script snapshot is included in the outer Game snapshot
+
+Game::suspendSave(bool) calls Script::getSuspendSaveData() with Script at Game +0x04, then copies the returned vector into the outer Game suspend integer vector:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::suspendSave entry | 0x2BBAC | 0x2CAEC |
+| Script::getSuspendSaveData call | 0x2C5EC | 0x2D52C |
+| Copy Script vector into outer Game vector | 0x2C608 | 0x2D548 |
+
+Therefore +0x118 is part of the actual Game suspend payload, not merely a standalone helper field.
+
+### What the Script vector saves
+
+The getter begins with:
+- element 0: Script +0x108, active event index;
+- element 1: the saved command cursor derived from Script +0x10C;
+- element 2: Script +0x11C;
+- element 3: Script +0x118, the deferred type-1 index.
+
+It also serializes controller fields and arrays, including all sixteen pending-event queue words in the half-open Script range [+0xC8, +0x108). In the getter the source range is established at ARMv7 0x715D4–0x715E8 and ARMv6 0x72E04–0x72E1C; the loop walks the queue slots and appends their values to the vector (ARMv7 through 0x71850; ARMv6 through 0x72F80).
+
+### setSuspendSaveData restores all sixteen queue entries
+
+Script::setSuspendSaveData() restores the active event/cursor and +0x118 first:
+- ARMv7 entry 0x70F34; writes +0x108, +0x10C, +0x11C and +0x118 at 0x70F40–0x70F60.
+- ARMv6 entry 0x72760; matching stores at 0x7276C–0x7278C.
+
+It then restores the other controller arrays, including the 20 substitution integers at Script +0x78..+0xC4, and copies the full queue range back into Script [+0xC8, +0x108):
+- ARMv7 queue destination loop: 0x710A8–0x710D8.
+- ARMv6 queue destination loop: 0x728D4–0x72900.
+
+The destination loop terminates exactly at Script +0x108, so it restores 16 words from +0xC8 through +0x104. The queue is not omitted and is not left as whatever the preliminary map load happened to create.
+
+### Restore order inside suspendLoad
+
+The resume object is new, and startResumeGame(int) calls GameSceneInit, createTexture and then suspendLoad. Within suspendLoad:
+1. It reconstructs saved map/stage inputs and calls GameStart(true) (ARMv7 0x38AE0; ARMv6 0x39CB0). This loads the selected map/event resource, runs LoadMapEvent, clears Script state, and executes EventDataInit for the newly loaded section.
+2. After that initialization, suspendLoad calls Script::setSuspendSaveData (ARMv7 0x3926C; ARMv6 0x3A43C).
+3. It immediately calls Script::getSuspendSaveData again (ARMv7 0x39278; ARMv6 0x3A448), reads the restored vector size and advances the outer payload cursor by that exact number of integers (ARMv7 0x39280–0x39294; matching ARMv6 code follows 0x3A448).
+4. It then dispatches on the saved Game process at Game +0xA844.
+
+Thus the type-0/type-1 events created by EventDataInit during the preliminary GameStart(true) are provisional. The saved active-event state, all 16 queue entries and saved +0x118 value are applied afterwards. In particular, the saved queue replaces the queue populated by that preliminary map load.
+
+### Which saved process releases the restored +0x118 index
+
+| Saved Game process | RunStartScript | Result for restored +0x118 |
+|---|---|---|
+| 18 | Yes: ARMv7 0x392BC / ARMv6 0x3A48C | Transfers the pending event to ReserveScript, then restores Result pre-suspend data and prepares the Result view through toResultScene(). |
+| 1 | Yes: ARMv7 0x394AC / ARMv6 0x3A67C | First transfers the pending event. Selector 0 keeps this branch. For nonzero selector, the saved stage index must be 29..36 and its bit must intersect mask 0xBF. If that test fails, the branch calls GameStart(false), GameSceneInit and setProcess(2), reinitializing Script after the earlier RunStartScript call. |
+| 5 or 6 | Yes: ARMv7 0x39534 / ARMv6 0x3A704 | Transfers the pending event, then restores process 5 and BaseSelectInfo. |
+| 7–9, 12–17, including saved process 8 | Yes: ARMv7 0x39630 / ARMv6 0x3A838 | Transfers the pending event, restores dialog state, then sets process 9. A saved process 8 does not remain in the special process-8 start-animation path after this generic restore. |
+| 0, 2, 3 or 4 | No | This branch calls GameStart(false), GameSceneInit and sets the restart/fade path. The earlier saved Script state is replaced by the newly loaded Script event state; this branch does not release the saved +0x118 index. |
+| 10, 11, 19, 20 or 21 | No | These branches route to Result, GameOver, Ending or Congraturation handling without calling RunStartScript in suspendLoad. The restored +0x118 value is not released by this branch itself. |
+
+The process-1 mask-failure case is a real exception: RunStartScript first transfers the saved +0x118 index, but a subsequent GameStart(false) reloads and reinitializes Script, so the early reservation does not survive that complete restore branch.
+
+### First EventCtrl pass after resume
+
+Manager::update() applies the queued scene change and then invokes the virtual update method of the currently mapped scene in the same Manager::update call:
+- ARMv7: startChangeScene call 0xE03CC; current-scene lookup 0xE03D8; virtual update call 0xE03F4.
+- ARMv6: matching addresses 0xE21CC, 0xE21D8 and 0xE21F4.
+
+The new Game scene is installed before that virtual update call. Therefore the first post-resume Game::update may occur in the same Manager::update invocation that called startResumeGame; it is not inherently deferred to the next drawView callback.
+
+There is still a Game-level gate: Game::update calls GameScene only when signed Game +0xABC0 is greater than 15; otherwise it only calls loadMapTexture. Once GameScene is reached, it calls EventCtrl first, then isRun, then process dispatch. Process 8 is the sole early special path that bypasses EventCtrl, but the generic suspendLoad branch converts saved process 8 to process 9 before returning.
+
+RunStartScript only transfers the restored +0x118 index into ReserveScript; it does not execute ScriptFunc. At the first eligible EventCtrl pass, a restored active event at Script +0x108 is advanced first. The released type-1 event waits in the restored queue behind it. If there is no active event, ReserveScript may make the deferred event active immediately. Further queued events are promoted through ScriptFuncEnd as usual.
+
+This establishes the static suspend ordering and queue preservation in both architectures. It is not a live runtime capture, and it does not prove that every saved process branch occurs in normal play.
+
+
 ### Type 0 / type 1 scheduling distinction
 
 For a map's decoded event list:
