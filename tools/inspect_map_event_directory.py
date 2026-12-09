@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Trace the native post-span control byte and mode-0 cursor table.
+"""Trace the native post-span control byte and terminating prefix forms.
 
 The signed control byte is located immediately after the two skipped spans.
-Its low two bits select the parser branch. This inspector currently mirrors
-mode 0, whose prefix is consumed as four-byte length groups followed by 256
-chained signed-BE16 cursor reads. Other modes are rejected until their
+Its low two bits select the parser branch. Modes 0–2 and mode 3 with a raw
+control value of exactly three are mirrored, followed by 256 chained
+signed-BE16 cursor reads. Mode 3 with a larger control value is a native
+non-advancing loop and is rejected explicitly."""
 branch-specific cursor logic is separately verified.
 """
 from __future__ import annotations
@@ -165,7 +166,7 @@ def trace_map_event_directory(data: bytes, section_number: int = 1) -> MapEventD
             next_offset = payload_cursor + 1 + length
             if next_offset > len(payload):
                 raise MapEventDirectoryError(
-                    f"mode-0 prefix entry {entry_index} at 0x{payload_cursor:x} "
+                    f"mode prefix entry {entry_index} at 0x{payload_cursor:x} "
                     f"has length {length}, ending at 0x{next_offset:x} "
                     f"beyond section size 0x{len(payload):x}"
                 )
