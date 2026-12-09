@@ -146,3 +146,15 @@ Technical note commit: `da3b9eb64683578863750577f92b932a62156d87` (`docs/STORY_I
 - `doubleTapEnd()` ends only if `SaveData::Skip[+0x58]` was already true; it sets +0x7A and enables multi-tap without another save. ARMv7 0x7CB40–0x7CB74; ARMv6 0x7E3A4–0x7E3D8.
 
 **Next:** trace `touchBegin`, `touchMove`, `touchEnd`, `touchCancel` and the update animation state for scroll offset +0x5C. Resolve the meaning of the velocity/target fields and mode flags from writers/consumers; leave fields numeric if no stable source name is proven. Then inspect constructor/destructor resource cleanup.
+
+## Latest confirmed fact — IntroductionText touchEnd and double-tap gate
+
+Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+
+- `touchBegin`: +0x60=0 and byte +0x6C=1 (ARMv7 0x7CAA4/0x7CAA8; ARMv6 0x7E308/0x7E30C).
+- `touchCancel`: +0x70=5; byte +0x6D=0, +0x6C=0; +0x74=-1 (ARMv7 0x7CAB4–0x7CAD0; ARMv6 0x7E318–0x7E334).
+- `touchEnd` entry ARMv7 0x7CD0C / ARMv6 0x7E578. It clears +0x6C. Strict `abs(+0x64)>1.0` classifies drag: set +0x6D=1, copy +0x64 to +0x60, clear +0x64. Otherwise (including exactly 1) set +0x70=5 and +0x6D=0.
+- If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
+- Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
+
+**Next:** complete touchMove's signed coordinate delta, edge clamps and update() inertia/settling behavior for +0x60/+0x64/+0x70/+0x78. Then inspect constructor/destructor resource cleanup.
