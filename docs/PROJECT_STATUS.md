@@ -139,3 +139,9 @@ See `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md` for the category 0–9 AR
 ## Shield movement semantics
 
 `docs/GAME_SHIELD_ENTRY_BARRIER_NOTES.md` resolves the BattleFunc consumer of `BASE_DATA +0x30`. A positive counter caps a hostile non-union army's progress at `progressLimit - segmentSpan - 1`, stopping it before the target base's final entry segment. Same-owner/union armies pass; an army already at/beyond that boundary is not rewound. The selector-5 network client bypasses this test; the server path retains it. Shield does not change DamageCalculate or casualty values. ARMv6/ARMv7 agree.
+
+
+## Base ownership transition cross-reference
+
+The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
+The AI capture path selects only unowned type-0 bases, transfers the neutral garrison from BASE_DATA +0x18 to the new owner's soldier slot, clears the neutral slot, then calls SetBaseUser. The optional bool branch assigns the new head base and calls EventCheck(2,5,newOwner,baseIndex).
