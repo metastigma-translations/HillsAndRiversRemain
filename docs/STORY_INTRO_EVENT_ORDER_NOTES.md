@@ -309,3 +309,41 @@ This proves 16 is the font-size argument used to create the per-line UIFont, not
 **Confirmed:** member textures are destroyed/released before resize; the vector is resized to line count; every line gets a new shared Texture via createTextPtr(line,16,1,rgb); font parameter 16 reaches UIFont.systemFontOfSize:.
 
 **Open:** mode-1 layout semantics, all measurement passes, bitmap dimension bounds/failure paths, text origin/baseline, RGBA color values, GL texture settings, and final draw/lifetime behavior.
+
+### Confirmed bitmap dimensions, RGBA backing store and GL upload
+
+`ipl::createTextTexture` converts measured text geometry into power-of-two bitmap dimensions. The width and height are handled independently. Each dimension is rounded upward to the first bucket in this sequence:
+
+`32, 64, 128, 256, 512, 1024`
+
+For each axis the branch thresholds are 31, 63, 127 and 255; values above 255 select 512 while the raw size is at most 512, otherwise 1024. The selected size is therefore a power-of-two allocation bucket, not the measured logical text extent. There is no separate error return or graceful “unsupported size” branch visible in these bucket comparisons; dimensions over 512 land in the 1024 bucket.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Width bucket selection | 0xBB08–0xBB60 | 0xC434–0xC48C |
+| Height bucket selection | 0xBB78–0xBBC0 | 0xC49C–0xC4EC |
+| Pixel buffer allocation | 0xBBF8 | 0xC528 |
+| Zero-fill | 0xBC10 | 0xC53C |
+| Device RGB color space | 0xBC1C | 0xC548 |
+| Bitmap context creation | 0xBC44 | 0xC570 |
+| Context push/save | 0xBC58/0xBC60 | 0xC584/0xC58C |
+
+The pixel buffer is a `std::vector<uint8_t>` whose length is widthBucket × heightBucket × 4. The vector is filled with zero before drawing. The `CGBitmapContextCreate` call receives the allocated byte-vector data pointer, the two selected power-of-two dimensions, 8 bits per component, a row stride of four bytes per pixel, the DeviceRGB color space, and bitmap-info value 1. The temporary color-space object is released after context creation; the context is later restored, popped from the UIKit graphics stack and released.
+
+After text drawing completes, the helper creates one OpenGL texture and uploads the complete RGBA byte vector:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Restore graphics state | 0xBF9C | 0xC8C4 |
+| Pop UIGraphics context | 0xBFA0 | 0xC8CC |
+| Release CGContext | 0xBFA8 | 0xC8D4 |
+| glGenTextures(1, &id) | 0xBFB4 | 0xC8E0 |
+| glBindTexture(GL_TEXTURE_2D, id) | 0xBFC0 | 0xC8EC |
+| glTexImage2D upload | 0xBFF0 | 0xC91C |
+| Write logical width/height to output references | 0xC060/0xC078 | 0xC998/0xC9B0 |
+
+The upload uses target `GL_TEXTURE_2D` (0x0DE1), internal format `GL_RGBA` (0x1908), external format `GL_RGBA`, and type `GL_UNSIGNED_BYTE` (0x1401), with level 0 and border 0. The width/height supplied to GL are the power-of-two allocation dimensions. Separately, the helper writes the pre-bucket logical width and height through its output references; `Texture::createText` stores both logical and allocated dimensions in the resulting Texture object. The temporary byte vector is destroyed after the upload, so the GL texture no longer depends on the local vector's lifetime.
+
+**Confirmed:** independent power-of-two dimension buckets; four-byte-per-pixel zero-initialized backing store; DeviceRGB/8-bit bitmap context; RGBA/unsigned-byte GL upload; logical dimensions separately returned from allocation dimensions. Both ARM slices use the same structure and thresholds.
+
+**Open:** exact NSString measurement variants/line wrapping; the numeric layout mode 1 and its alternate mode 2; per-line draw origins/baselines and RGB conversion; texture filtering/wrap parameters and any GL error fallback; final IntroductionText draw sizing/position and texture release at object teardown.
