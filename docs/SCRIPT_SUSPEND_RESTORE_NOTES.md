@@ -57,6 +57,38 @@ ReserveScript behaves differently depending on whether an event is already activ
 
 ReserveScript entry is ARMv7 0x709CC / ARMv6 0x721F4. The active-event test is at ARMv7 0x709D4 / ARMv6 0x721FC. Queue-full handling follows a separate native fallback and is not equivalent to normal insertion into a free queue slot.
 
+## Why the suspend vector stores the cursor one command behind
+
+This is not a raw checkpoint of the current in-memory execution state. The serializer intentionally stores one less than Script +0x10C, while omitting both active operation-control fields:
+
+- Script +0x110 (current command/wait state) is not pushed into the suspend vector and is not restored by setSuspendSaveData.
+- Script +0x114 (the opcode-28 wait countdown) is also not pushed/restored.
+- The vector stores max(Script +0x10C - 1, 0) as element 1. The setter writes that value directly back to +0x10C; it does not add one.
+
+On the resume path covered here, GameStart(true) has already reloaded the map and called LoadMapEvent. That calls ScriptStackClear, which sets Script +0x110=-1. setSuspendSaveData leaves that value untouched. The ordinary RunStartScript restore calls then set Script +0xB48=1. ScriptFunc consequently enters its normal command dispatch path with state -1 and reads the restored +0x10C as the command-vector index.
+
+Therefore, when a command had already advanced the in-memory cursor before yielding, the saved cursor points back to that same command. The first resumed ScriptFunc dispatch re-runs it; it does not continue its old +0x110 wait state or preserve the remaining +0x114 countdown. The effect is a restart of the currently yielded command from its beginning. When the saved cursor was still zero, clamping keeps it at zero and the first command is started normally.
+
+### Native examples that prove the replay behavior
+
+| Command | Before suspension | What is absent from the saved vector | First resumed dispatch |
+|---|---|---|---|
+| Opcode 1 generalMessageScript | Queues EventText, sets +0x110=0, increments +0x10C and returns 1 | +0x110 | Cursor rewind points back to the same general-message command; it queues the EventText again |
+| Opcode 18 effectScript with byte +10 nonzero | Starts the effect, sets +0x110=18, increments +0x10C and returns 1 | +0x110 | Cursor rewind points back to effectScript; the effect command is run again from its start |
+| Opcode 20 fadeScript | Initializes fade data, increments +0x10C, sets +0x110=20 and returns 1 | +0x110 | The same fade command is re-dispatched and its initialization resets progress |
+| Opcode 21 flashScript | Initializes flash, increments +0x10C, sets +0x110=21 and returns 1 | +0x110 | The same flash command is re-dispatched |
+| Opcode 22 toneScript when its wait flag is nonzero | Initializes tone, increments +0x10C, sets +0x110=22 and returns 1 | +0x110 | The same tone command is re-dispatched and its progress is initialized again |
+| Opcode 23 shakeScript when its wait flag is enabled and duration is nonzero | Increments +0x10C, sets +0x110=23 and returns 1 | +0x110 | The same shake command is re-dispatched |
+| Opcode 24 mapScrollScript | Initializes scroll, increments +0x10C, sets +0x110=24 and returns 1 | +0x110 | The same scroll command is re-dispatched |
+| Opcode 28 waitScript | Increments +0x10C, sets +0x110=28, stores 2 × argument at +0x114 and returns 1 | Both +0x110 and +0x114 | The same wait command is re-dispatched; its full 2 × argument wait is initialized again, not the pre-suspend remainder |
+
+The individual handler cursor/state writes are documented in the opcode sections of docs/MAP_EVENT_NOTES.md. These examples cover the native handlers that explicitly advance the cursor and yield. The serializer's cursor-minus-one rule is shared by the whole Script snapshot, not selected per opcode.
+
+Synchronous handlers return zero; ScriptFunc increments +0x10C in its common postamble and can continue dispatching subsequent commands during the same EventCtrl call. A still-active ScriptFunc invocation normally remains active across GameScene updates because it reached a handler/state that yielded. The suspend rewind targets the command that most recently yielded, not an arbitrary earlier synchronous command that had already been consumed within that same call.
+
+**Porting consequence:** do not “fix” the saved cursor by adding one after setSuspendSaveData. That would skip the native re-dispatch of the last yielded command. Also do not preserve a stale +0x110/+0x114 wait state on this resume path: those fields are deliberately absent from the Script suspend vector, and the saved command is reinitialized instead.
+
+
 ## Which restored processes reach EventCtrl
 
 The four suspendLoad RunStartScript sites and their branches are:
