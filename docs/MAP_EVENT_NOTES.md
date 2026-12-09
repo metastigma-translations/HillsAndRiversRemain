@@ -11,7 +11,7 @@
 >
 > For the common 15×15 case, controlOffset is 0x91F and payloadOffset is 0x920. ARMv7 retains r1 = dataEnd after the two skip loops, reads the signed control byte through string::operator[](r1), and stores dataEnd + 1 as the payload cursor. ARMv6 independently performs the same operation. The low two bits of the signed control byte select the parser branch; its unsigned value is the prefix bound in that branch. The first BE16 at 0x920 is payload data, not a mode byte or control word.
 >
-> **Mode 0 is now decoded and validated.** It consumes the unsigned control-byte count as variable-length prefix entries in groups of four. Each prefix entry is one unsigned length byte followed by that many payload bytes; the cursor advances by length + 1. It then performs 256 chained signed-BE16 reads. Each read advances the next cursor by signed_value + 2. The 256 reads are emitted by native code as 32 groups of eight. The final cursor is passed directly to Script::LoadMapEvent.
+> **Modes 0–2 and the terminating mode-3 case are now decoded.** The prefix group width is 4 for mode 0, 1 for mode 1, 2 for mode 2, and 3 for mode 3. Each prefix entry is one unsigned length byte followed by that many payload bytes; the cursor advances by length + 1. The native counter advances by the selected group width per iteration. Mode 3 with a control value greater than 3 is a special failure: its branch resets the counter to 2 before reading the third entry, then increments it to 3, so every subsequent iteration returns to 3 and cannot reach a bound of 7 or 11. The 256 chained signed-BE16 reads follow only when the prefix loop terminates; each read advances the next cursor by signed_value + 2. The reads are emitted as 32 groups of eight. The final cursor is passed directly to Script::LoadMapEvent.
 >
 > The corrected mode census across the supplied packs is:
 >
@@ -24,12 +24,12 @@
 >
 > All 44 mode-0 sections (38 Free Map plus sections 3 and 4 in each scenario pack) complete all 256 reads in bounds. Their event payloads also parse completely and consume each containing section exactly. Across those 44 sections there are 372 event descriptors and 8,753 nested strings. Event descriptor type-byte values: 0 = 15, 1 = 28, 2 = 42, 3 = 40, 4 = 247.
 >
-> The other 34 sections use modes 1–3. Their branch-specific prefix traversal is not yet revalidated under the corrected control-byte offset; the old mode-1/2/3 results, cursor offsets, event counts, and "real-section failure" conclusions later in this document are withdrawn pending a separate audit. In particular, fresh-story startup selects map.dat section 1, whose control byte is 0x05 (mode 1); its event cursor and event count are not yet established. Do not claim that fresh-story parsing crashes, succeeds, or has zero events based on the superseded trace.
+> All mode-1 and mode-2 sections, plus the three mode-3 sections whose control byte is exactly 3, complete their prefix and cursor traversal. Twelve mode-3 sections have control byte 7 or 11; the native branch counter stalls at 3 and cannot satisfy those bounds if the section is selected. Fresh-story startup selects map.dat section 1, control 0x05 (mode 1), and is now decoded: it reaches event count 6 and its event records parse to section end.
 >
 > The nested event descriptor and Script command analyses later in this file remain useful as native code analysis, but their former sample section offsets/event-count examples must not be reused unless regenerated from a corrected cursor trace.
 
 
-Status: the mode-0 native prefix and common 32×8 signed-BE16 cursor walk are implemented in a bounds-checked tracer. The control byte is at dataEnd (0x91F for the 15×15 case), not 0x920. All 44 supplied mode-0 sections complete the cursor walk and nested event parsing to section end. Modes 1–3 are explicitly not yet decoded; fresh-story map.dat section 1 is mode 1.
+Status: native prefix modes 0–2 and mode-3/control-3 are implemented in a bounds-checked tracer. The control byte is at dataEnd (0x91F for the 15×15 case), not 0x920. Sixty-six sections complete the cursor walk and nested event parsing to section end. Twelve mode-3/control-7-or-11 sections enter a native non-advancing prefix loop. Fresh-story map.dat section 1 (mode 1) is decoded and has six events.
 
 ## Native call path
 
@@ -74,7 +74,7 @@ The corrected mode census across the supplied archive is:
 | tgs2009_map.dat | 13 | 2 | 3 | 3 | 5 |
 | freemap.dat | 40 | 38 | 1 | 1 | 0 |
 
-All 44 mode-0 sections complete the four-entry prefix logic, all 256 chained signed-BE16 reads, and Script::LoadMapEvent's event parsing. The nested parser consumes every byte through the end of each section; no trailing bytes remain in these 44 records.
+All 66 terminating sections complete their native prefix logic, all 256 chained signed-BE16 reads, and Script::LoadMapEvent's event parsing. The nested parser consumes every byte through the end of each section; no trailing bytes remain in these 66 records.
 
 Event-count distribution across the 44 mode-0 sections:
 
@@ -92,15 +92,15 @@ Event-count distribution across the 44 mode-0 sections:
 | 23 | 1 |
 | 32 | 1 |
 
-Total: 372 event descriptors and 8,753 nested strings. Signed event-type byte distribution across those descriptors: type 0 = 15, type 1 = 28, type 2 = 42, type 3 = 40, type 4 = 247. These are numeric native values; names are not inferred from frequency.
+Total: 548 event descriptors and 12,955 nested strings. Signed event-type byte distribution across those descriptors: type 0 = 32, type 1 = 50, type 2 = 85, type 3 = 40, type 4 = 338, type 5 = 3. These are numeric native values; names are not inferred from frequency.
 
-The two mode-0 scenario sections are sections 3 and 4 (1-based) in each of map.dat, trial_map.dat, and tgs2009_map.dat. Their event counts are 6 and 8 respectively, and their parsed records consume the section exactly.
+Fresh-story section 1 (1-based) of map.dat has control 0x05/mode 1, five prefix entries, event count 6, and a nested payload that consumes the section exactly. The corresponding trial_map.dat section also has event count 6; tgs2009_map.dat section 1 has event count 5. The mode-0 scenario sections 3 and 4 in each pack have event counts 6 and 8 respectively.
 
-The 38 mode-0 Free Map sections are all freemap.dat sections except 30 and 32. Sections 30 and 32 use modes 2 and 1 respectively and remain pending. The 38 decoded sections have event counts between 5 and 32 and parse exactly to section end.
+The 40 Free Map sections all terminate: 38 are mode 0, section 30 is mode 2/control 14, and section 32 is mode 1/control 13. Their event payloads all parse exactly to section end. Across the three scenario packs, 11 mode-1 sections and 8 mode-2 sections also terminate, as do the three mode-3/control-3 sections (section 2 in each pack). The remaining 12 scenario sections use mode 3 with control 7 or 11; the native loop counter stalls at 3, so the subsequent table/event offset is not reached.
 
 ### Fresh-story section remains pending
 
-Fresh-story startup selects map.dat section 1 (1-based). Its control byte is 0x05 at section offset 0x91F, selecting mode 1. The first BE16 at 0x920 is 0x000C, but it is payload. The mode-1 prefix/cursor path is not yet decoded; no event offset or event count is established for this section. The former claim that its common table exits bounds before read four is withdrawn.
+Fresh-story startup selects map.dat section 1 (1-based). Its control byte is 0x05 at section offset 0x91F, selecting mode 1. The first BE16 at 0x920 is 0x000C, but it is payload. The mode-1 prefix consumes five one-entry iterations. The corrected 256-read cursor reaches event-count byte 6, and the six event records parse to section end. The former claim that this section exits bounds before read four is withdrawn.
 
 ## EventDataInit — event-type byte dispatch
 
@@ -1446,7 +1446,7 @@ The data movement and called methods above are confirmed by the ARMv7 instructio
 
 ## Read-only tracer
 
-`tools/inspect_map_event_directory.py` currently parses mode 0 only: it reads the signed control byte at dataEnd, consumes the unsigned prefix count in groups of four, and traces the common 256 signed-BE16 cursor reads. Modes 1–3 are rejected explicitly until their branches are decoded. It reports:
+`tools/inspect_map_event_directory.py` parses modes 0–2 and mode-3/control-3: it reads the signed control byte at dataEnd, consumes the unsigned prefix count in groups of four, and traces the common 256 signed-BE16 cursor reads. Modes 1–3 are rejected explicitly until their branches are decoded. It reports:
 - signed/unsigned control byte, low-two-bit mode selector, and mode-0 prefix-byte count;
 - each prefix entry's offset, payload length, and next offset;
 - start of the BE16 table and signed control word;
