@@ -172,20 +172,21 @@ The process-18 branch does not fall through to Script::DrawEventCtrl or Game::dr
 
 ARMv6 GameSceneDraw entry is 0x3F708; Game::draw branches to it at 0x3F9B0. The process-18 Result branch is the call at 0x3F83C and branch at 0x3F840; the common overlay calls are at 0x3F8B0 and 0x3F8C8.
 
-### Draw order — Script UI is drawn after the embedded Result view
+### Process-18 draw branch bypasses Script overlays
 
-The Game renderer's process switch has a dedicated process-18 Result draw call. After the process-specific draw branch returns, it calls Script::DrawEventCtrl() unconditionally, then optionally draws the Game dialog. Both slices preserve that order:
+The process-18 GameSceneDraw case draws the embedded Result view and then jumps directly to the draw epilogue. It bypasses the common Script/dialog drawing calls:
 
 | Draw operation | ARMv7 | ARMv6 |
 |---|---:|---:|
-| Game::draw entry | 0x3E658 | 0x3F960 |
-| embedded Result::draw | 0x3E528 | 0x3F83C |
-| Script::DrawEventCtrl | 0x3E59C | 0x3F8B0 |
-| Game::drawDialog (conditional) | 0x3E5B4 | 0x3F8C8 |
+| GameSceneDraw entry | 0x3E3F4 | 0x3F708 |
+| Result::draw call | 0x3E528 | 0x3F83C |
+| Branch after Result::draw | 0x3E52C → 0x3E640 | 0x3F840 → 0x3F954 |
+| Common Script::DrawEventCtrl (bypassed) | 0x3E59C | 0x3F8B0 |
+| Common Game::drawDialog (bypassed) | 0x3E5B4 | 0x3F8C8 |
 
-The process18 arm calls Result::draw on the subobject at Game +0x24DC, then branches to the common draw tail. The common tail passes Game +0x04 (the embedded Script object) to Script::DrawEventCtrl. Thus Result draws first and Script's own dialogue/effect/fade/tone overlays draw afterwards in the same Game::draw call. This confirms overlay ordering on Result in both architectures; it is not merely inferred from the update path.
+Therefore the restored Script event can execute through EventCtrl while process18 is selected, but the normal Script-generated EventText/effect/fade/tone overlay is not drawn by this process-18 branch. Do not claim that Script dialogue is visibly composited over the Result view from the update path alone. Result::draw has its own internal UI; their live visual interaction has not been captured.
 
-This draw ordering does not guarantee that a message is present on every frame: Script::DrawEventCtrl and the Message/Select controllers still apply their own state and visibility checks. It does establish that process18 does not suppress Script drawing and that script visuals can be composited after the embedded Result view.
+This corrects the former statement that Result::draw falls through to the common Script overlay tail. That control-flow interpretation was wrong; the direct branch to the draw epilogue proves the bypass.
 
 ### What happens after the Result process finishes
 
