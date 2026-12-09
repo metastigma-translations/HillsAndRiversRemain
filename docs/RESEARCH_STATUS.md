@@ -481,3 +481,28 @@ Technical note: docs/YAS_FORMAT_NOTES.md, producer/data commit 5ba438749a6761003
 - Four input pack SHA-256 values, raw command strings, full descriptor and matched 14-byte BASE_DATA rows are recorded in docs/YAS_FORMAT_NOTES.md.
 
 **Next:** map exact update/draw paths for all three CannonAnimation owners and audit the writer/reader sites for Game +0xA804, Game +0xA805 and Script +0xB14. Preserve each owner and gating byte separately.
+
+
+## CannonAnimation update/draw lifecycle checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 2e472b6ae555ecee25b1221ffaccc4960bc9298a.
+
+**Confirmed, ARMv7/ARMv6 — first Game Cannon at Game +0x48D4:**
+- Updated from Scene::Game::BombardFunc (V7 0x1BE44 / V6 0x1CABC), normal Cannon path calls update at V7 0x1BEE0 / V6 0x1CB58 when Game +0xA804 is set. A distinct stage-index-39 branch exists and must not be collapsed into the normal path.
+- Drawn in Game::DrawGamePlay only when Game +0xA804 is nonzero (V7 draw 0x3DED8 / V6 0x3F1C4).
+- BombardFunc checks first Cannon +0x28C at Game +0x4B60 and its cleanup path clears +0xA804 after clearing BASE_DATA +0x28 target markers.
+
+**Confirmed — second Game Cannon at Game +0x4B68:**
+- Updated by updateLavaAnimation (V7 entry 0x16364, call 0x16388; V6 0x16E98, call 0x16EBC) only when Game +0xA805 is nonzero.
+- After update, checks second Cannon +0x28C at Game +0x4DF4 and clears +0xA805 when nonzero.
+- Drawn in DrawGamePlay only when +0xA805 is nonzero (V7 draw 0x3DEF4 / V6 0x3F1E0).
+- updateGamePlay calls BombardFunc then updateLavaAnimation (V7 0x30DDC/0x30DE4; V6 0x31E0C/0x31E14).
+
+**Confirmed — Script Cannon at Script +0x888:**
+- Script::EffectFunc (V7 0x733A8 / V6 0x74BF0) checks Script +0xB14 first. If zero, calls CannonAnimation::update at V7 0x733C8 / V6 0x74C10. This update occurs before EffectFunc tests Script +0x110 ==18 for its separate base/cursor effect handling.
+- EventCtrl calls EffectFunc (V7 0x73C3C / V6 0x75480).
+- drawCannonEffect (V7 0x70EE4 / V6 0x72710) uses the same +0xB14 gate and calls draw on Script +0x888 only when zero (V7 0x70F00 / V6 0x7272C). DrawGamePlay calls this wrapper (V7 0x3DF28 / V6 0x3F214).
+
+The direct owner-specific update calls are exactly three, and direct draw calls exactly three, in the retained ARMv7/ARMv6 slices; their complete tables and paired addresses are in docs/YAS_FORMAT_NOTES.md. This keeps +0xA804, +0xA805 and +0xB14 separate.
+
+**Open:** exhaustive initialization/write sites for these three flags, exact writers of each CannonAnimation +0x28C completion byte, and any exceptional path beyond the direct update/draw calls.
