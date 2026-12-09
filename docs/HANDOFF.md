@@ -34,7 +34,7 @@ The per-line creation path, font, RGBA backing store, draw-time filtering and dr
 - `IntroductionText::draw` orders background fill → text line textures → full-screen gradation board. The gradation board is bound, set to GL_LINEAR and drawn over 320×480.
 - ARMv7 per-line placement is x = 240 − logicalWidth/2, y = scrollOffset + lineIndex×20. Keep the float operations/order.
 
-**Open:** RGB construction/conversion, exact layout mode 1/2 semantics, bitmap font baseline/line-wrap measurement, texture wrap S/T state, gradation asset identity/alpha, complete ARMv6 float-placement parity. The texture creation helper itself does not set wrap parameters; the native draw path does not either. Do not assume a texture wrap mode beyond that negative result.
+**Open:** RGB construction/conversion and alpha, bitmap font baseline/line-wrap measurement, texture wrap S/T state, gradation asset identity/alpha, complete ARMv6 float-placement parity. Horizontal mode semantics are now closed: mode1 centers via abs(allocatedWidth-measuredWidth)/2; mode2 uses the full remainder (right edge); other modes use zero offset. The actual Introduction caller passes mode1. The texture creation helper and reviewed draw path do not set wrap S/T; do not infer a wrap mode beyond that negative result.
 
 Now trace:
 1. `IntroductionText::update()` (ARMv7 entry 0x7CDD0; ARMv6 0x7E640): counter updates, scroll offset at +0x5C, line-count-dependent bounds, completion flag +0x7A, and any terminal/save-skip paths.
@@ -110,3 +110,15 @@ Correction: the line-extraction call table previously listed `substringWithRange
 - `drawText` iterates the texture vector and uses Texture logical dimensions (+0x2C/+0x30); ARMv7 placement is x=240-width/2, y=scrollOffset+20×lineIndex.
 - `drawGradationBoard` independently binds/filters/draws a 320×480 texture; `IntroductionText::draw` calls it after the text.
 - The previous task block's filter/wrap questions are partially closed: min/mag=GL_LINEAR at draw time; no wrap S/T writes occur in the reviewed creation/filter/draw methods. Do not infer more than that.
+
+## Latest confirmed fact — IntroductionText horizontal layout modes
+
+Technical note commit: `7dbc2bb2011a3483a84dd129ea5e6d00a63bc96d` (`docs/STORY_INTRO_EVENT_ORDER_NOTES.md`).
+
+- Actual Story caller passes mode 1: ARMv7 `r3=1` in 0x7D750–0x7D768; ARMv6 0x7EFD8–0x7EFF0. The intermediate literal 4 is reduced by 3; do not mistake it for the mode.
+- `createTextTexture` mode1 centers using `abs(allocatedWidth-measuredTextWidth)/2`; mode2 right-aligns using `allocatedWidth-measuredTextWidth`; all other values use zero offset.
+- ARMv7 mode reads/branch: 0xBD80–0xBD8C; mode1 half-difference 0xBDC4–0xBDDC; mode2 compare/calc 0xBDE8 and 0xBE30–0xBE38; common store 0xBE40; x point prepared 0xBE5C–0xBE88.
+- ARMv6: mode compare 0xC6AC–0xC6B8; centered half-difference 0xC6E8–0xC708; mode2 compare/calculation 0xC714 and 0xC754–0xC764; common store 0xC76C; x point prepared 0xC788–0xC7B8.
+- `drawAtPoint:withFont:` selector refs: ARMv7 0x001005A8; ARMv6 0x001025A8. Detailed dataflow and caveats are in the technical note.
+
+**Next:** trace the RGB argument source and conversion to RGBA bitmap bytes, including alpha and channel ordering, then continue IntroductionText update/skip/scroll state. Preserve numeric values if source labels remain unproven.
