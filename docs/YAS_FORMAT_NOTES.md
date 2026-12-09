@@ -243,7 +243,7 @@ The stage-animation caller's first frame update is not deferred to a later proce
 
 The drawing path follows the update in the same `EAGLView::drawView` callback. Process 3 selects `Game::drawStageAnimation()` in GameSceneDraw (ARMv7 process-3 branch at 0x3E490; ARMv6 0x3F7A4). That method calls `Animation::draw()` only after its map/base/flag and fade drawing (ARMv7 Animation::draw call 0x3E188; ARMv6 0x3F488).
 
-`Animation::draw()` has two early gates: it returns unless playing flag +0x0C and visibility +0x14 are both nonzero (ARMv7 0x79340–0x79358; ARMv6 0x7AB? entry block 0x7AB? exact raw block starts from symbol `0x7AB?`, same loads +0x0C/+0x14). In its frame loop it loads current frame index +0x48 (ARMv7 0x79648; ARMv6 0x7AE9C) and uses that index to select the corresponding YAS frame descriptor and its texture references.
+`Animation::draw()` has two early gates: it returns unless playing flag +0x0C and visibility +0x14 are both nonzero (ARMv7 loads/checks at 0x79340–0x79358; ARMv6 at 0x7AB94–0x7ABAC). In its frame loop it loads current frame index +0x48 (ARMv7 0x79648; ARMv6 0x7AE9C) and uses that index to select the corresponding YAS frame descriptor and its texture references.
 
 Because every supplied YAS frame duration is 1, the common-tail update immediately consumes the first frame's one update tick. Starting from frame index 0 set by play(1), the update advances +0x48 to 1 before GameSceneDraw invokes Animation::draw. Therefore:
 
