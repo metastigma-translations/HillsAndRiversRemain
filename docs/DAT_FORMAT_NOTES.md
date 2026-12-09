@@ -145,18 +145,11 @@ The only direct ARMv7 call to `MapData::readPackData(int) const` is at 0x6C390 i
 
 A separate save-data detail remains unresolved: `createSaveData()` writes `Game +0xA7E0 + 1` into the saved StorySlot field at +4, while `loadSaveData()` copies that field straight back to `Game +0xA7E0` without an observed decrement. Preserve this as a raw dataflow fact for now; do not normalize it or label it an off-by-one until the save/progression semantics are traced.
 
-### Fresh-story first-section cursor result
+### Fresh-story first-section cursor — nonzero mode pending
 
-The fresh-story path selects index 0, which is the first section in the human-readable archive inventory. Its raw mode byte at section offset 0x920 is zero, so the common BE16 table begins there. Re-reading the actual slice gives:
+The fresh-story path selects zero-based map.dat section index 0 (the first indexed section). For its 15×15 tail, dataEnd is 0x91F. The signed parser-control byte is therefore at section offset 0x91F and is 0x05, selecting mode 1. The first bytes after that control byte begin at 0x920; their first BE16 value is 0x000C, but this is payload data and must not be interpreted as the mode byte or as the first common-table control word.
 
-| Read | Section offset | Raw bytes | Signed BE16 | Next cursor |
-|---:|---:|---|---:|---:|
-| 1 | 0x920 | `00 0C` | 12 | 0x92E |
-| 2 | 0x92E | `06 83` | 1667 | 0xFB3 |
-| 3 | 0xFB3 | `81 42` | -32446 | -0x6F09 |
-| 4 | -0x6F09 | — | — | outside section bounds |
-
-This confirms that the current cursor formula leaves the selected first section before the fourth read in the **fresh-story** path. The native accessor is not bounds-checked in the same way as the Python inspector, so this is a confirmed address/data mismatch in the reconstructed walk, not proof of the original runtime's visible failure or crash. The exact caller-level resource and section provenance is audited below; no intervening write or alternate resource path has been found in the fresh-story call chain.
+The mode-1 prefix/cursor branch has not yet been reconstructed with the corrected control-byte offset. The former table showing reads at 0x920, 0x92E, and 0xFB3, and the conclusion that the fresh-story path leaves bounds before read four, are withdrawn. No fresh-story event offset or event count is currently established. The exact caller-level resource and section provenance remains valid; see the native branch audit in MAP_EVENT_NOTES.md.
 
 The `ReadResourceData` wrapper calls `ipl::File::readAllFileBundle`, which resolves the resource through `NSBundle mainBundle` and `pathForResource:ofType:`. The resource type argument passed by this loader is an empty string, so `MapInfo` is requested as a bundle resource with no extension; it is not the localized `MapInfo.strings` dictionary.
 
