@@ -157,7 +157,7 @@ The full order inside `turnEnd()`, including Bomb/Field HQ handling and the time
 
 ```
 playSe(3)
-EventCheck(0, 4, 1, 0)
+EventCheck(4, 1, 0, 0)
 Game +0xA7F8 += 1
 if Game +0xA850 == -1:
     process entered states 0..3:
@@ -188,3 +188,22 @@ These are logical turn-end actions, not per-update timer ticks. They run only wh
 - The HUD relationship is now confirmed in section 6: TimerEffect reads +0xA744 at its subobject-relative +0x70 and uses it to calculate the segmented progress graphic. Exact wall-clock duration and a device-independent frame/second mapping remain unproven.
 
 Keep +0xA744 as a native update-pass countdown and preserve the mode/server guards. Do not rename it to seconds or turn-count without further runtime evidence.
+
+
+## 9. Separate Script timer counter polled from TurnEndFunc
+
+There is a second, independent timer mechanism in TurnEndFunc(), distinct from the logical-turn countdown at Game +0xA744 documented above.
+
+The Script object is embedded at Game +0x04. The Game::EventCheck wrapper proves this by adding 4 to the Game pointer before calling Script::EventCheck. Consequently Script +0x10 aliases Game +0x14, while Script +0x0C aliases Game +0x10. Do not confuse these fields with Game +0xA744 or Game +0xA7F8.
+
+In both ARM slices, the end of TurnEndFunc() contains a Script timer update:
+- ARMv7 TurnEndFunc entry 0x25658; timer block 0x258EC–0x25980.
+- ARMv6 entry 0x264AC; timer block 0x2672C–0x267D4.
+- It calls Script::isTimerOn() (bit 0 of Script +0x0C). If off, this timer block skips the update and the type-5 event poll.
+- If on, it calls isTimerCountUp() (bit 1). Count-up increments Game +0x14 by one and clamps against Script::getTimerMax(); count-down subtracts one and clamps at zero.
+- After storing the new value, it invokes EventCheck(5,0,0,0) once for that TurnEndFunc pass. The type-5 check therefore observes the already-updated value.
+- This call occurs on each eligible TurnEndFunc invocation, not only when the separate +0xA744 logical-turn countdown reaches zero.
+
+The real timer-trigger data and command/event connection are detailed in MAP_EVENT_NOTES.md: UseItem(5) can reserve a type-4 event that configures a 60-unit count-down; the type-5 one-shot descriptor then becomes eligible when the aliased Game +0x14 value reaches zero. The same note records the relevant descriptor initialization and EventCtrl scheduling. This is a fixed map.dat selector-2 section example, not a live runtime capture or proof that the normal fresh-Story selector-0 path loads that section.
+
+The app's EAGLView is configured with a nominal animation interval of 1/30 second (see EAGLVIEW_UPDATE_CADENCE_NOTES.md), so 60 uninterrupted TurnEndFunc timer passes correspond to a nominal two-second interval. Process-9 gates, active scripts/dialogs, delayed callbacks and other scene states can extend wall-clock time; retain the exact native unit as eligible TurnEndFunc passes, not guaranteed seconds.
