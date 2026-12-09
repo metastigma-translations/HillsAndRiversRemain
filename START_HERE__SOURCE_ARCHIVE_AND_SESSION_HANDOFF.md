@@ -397,4 +397,20 @@ RunStartScript (ARMv7 0x70CD0 / ARMv6 0x724FC) does not call ScriptFunc or execu
 
 The 66 terminating sections contain 32 type-0 and 50 type-1 records; these counts do not include the twelve mode-3/control-7-or-11 sections that stall before event parsing. No live playthrough through each record is claimed.
 
-**Next bounded task:** trace Script::ScriptInit, all readers/writers of byte Script +0xB48, and the nine RunStartScript caller-side transition gates. Determine whether +0xB48 controls EventCtrl scheduling or a distinct start-animation state. Keep type-0 immediate reservation and type-1 deferred reservation separate. Do not reopen timer types 4/5 or spatial types 2/3 unless contradictory evidence appears. The sequential Story mode-3 blocker remains distinct.
+The Script::ScriptInit / Script +0xB48 audit is complete: the byte is initialized to zero by Script construction, set to one by RunStartScript, not reset by ScriptInit or ScriptStackClear, and read only by ScriptFunc. It changes ScriptFunc's immediate-end versus normal wait/cursor-limit path; EventCtrl itself never reads it. **Next bounded task:** inspect the nine RunStartScript caller-side transition gates and relative ordering against EventCtrl, distinguishing ordinary stage/map/fade animations from suspendLoad restoration. Do not reopen timer types 4/5 or spatial types 2/3 without contradictory evidence. The sequential Story mode-3 blocker remains distinct.
+
+
+## Latest checkpoint — 2026-12-09: Script +0xB48 continuation control
+
+The complete direct-reference and control-flow audit is in docs/MAP_EVENT_NOTES.md, directly after the Script +0x118 access map.
+
+- Script constructor sets byte +0xB48 to 0: ARMv7 0x712A0 / ARMv6 0x72ACC.
+- RunStartScript writes +0xB48=1 unconditionally, even when +0x118 is -1: ARMv7 0x70CF8 / ARMv6 0x72524.
+- ScriptInit is ARMv7 0x6D814 / ARMv6 0x6F00C; it does not touch +0xB48. ScriptStackClear entry is ARMv7 0x6E68C / ARMv6 0x6FE84; it also does not touch +0xB48. The +0x118 documentation table now distinguishes these function entry addresses from the actual -1 stores at 0x6E7A8 / 0x6FFA0.
+- ScriptFunc reads +0xB48 at ARMv7 0x73BE4 / ARMv6 0x75428. For an active event and a state outside the early-return states 36, 0, 24 and 18, zero takes the immediate ScriptFuncEnd path; nonzero instead allows the state-28/29 wait path or ordinary cursor/per-event-limit check. At the per-event command limit ScriptFuncEnd still runs.
+- EventCtrl is ARMv7 0x73BF8 / ARMv6 0x7543C. It invokes ScriptFunc, MessageFunc, conditional SelectFunc for state36, then ShakeFunc, MapScrollFunc, EffectFunc, FadeFunc and ToneFunc. It does not read +0xB48. Therefore this byte is not an EventCtrl-level gate/global pause flag.
+- Complete direct Script-member reference audit found only constructor write, RunStartScript write and ScriptFunc read in each slice. Keep the field named by offset; the exact source-level intention is not recovered.
+
+CI runs for the immediate preceding event-type 0/1 checkpoint commits #48355399929 (c5575d5), #48355516799 (70bd4a1), #48355632275 (dd9d9c6) and #48355704805 (eba0197) passed. The new MAP_EVENT / status / roadmap / handoff commits have their own runs to verify.
+
+**Next bounded task:** audit the nine direct RunStartScript callers, exact branch conditions and order relative to GameScene/EventCtrl. Keep ordinary transition calls (toStartAnimation, updateStageAnimation, updateMapView, updateFadeIn) distinct from the four suspendLoad restoration calls. Record each caller's verified preconditions and mode selector separately; do not infer UI meaning from numeric process codes.
