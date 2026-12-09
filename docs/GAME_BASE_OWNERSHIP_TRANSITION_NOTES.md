@@ -1,0 +1,110 @@
+# Base ownership transition: SetBaseUser side effects
+
+This note follows the shared owner-change routine in both original executable slices. It records side effects which are easy to lose when porting only the obvious `BASE_DATA +0x04` owner write.
+
+## 1. Entry and coordinate adapter
+
+There are two overloads:
+
+| Method | ARMv7 | ARMv6 | Role |
+|---|---:|---:|---|
+| `SetBaseUser(int,int,int)` | `0x2CE2C` | `0x2DDA4` | Core routine taking matrix coordinates x, y and new owner selector |
+| `SetBaseUser(int,int)` | `0x2D890` | `0x2E824` | Adapter taking flat BASE_DATA index and new owner selector |
+
+The two-argument adapter computes signed `y = index / 10` and `x = index - y*10`, then tail-calls the three-argument routine. The core reconstructs the flat index as `y*10 + x`. It asserts x/y are in 0..9 and the owner selector is in the signed range -1..4. It reads:
+- `BASE_DATA +0x00`: raw base-type index;
+- `BASE_DATA +0x04`: previous owner selector.
+
+An unused base record whose type at +0x00 is -1 returns immediately without running the transfer path.
+
+The owner counter array and all `STATE_DATA` lookups have four entries. The normal gameplay callsites pass a real faction/state index 0..3 (capture attacker, active player, AI state, or script byte +3). Do not infer from the entry assertion alone that -1 or 4 are valid indices for the four-element STATE_DATA array; their safety is not established by this routine.
+
+## 2. Difference-only event and popup
+
+When previous owner and requested owner differ, the core:
+1. calls `EventCheck(4,5,0,newOwner)`;
+2. for raw base types 1 through 6, calls `PopupSetIn(baseIndex,baseType,newOwner)`.
+
+If the requested owner is unchanged, it skips this event/popup step but continues through the remaining state normalization and derived-data refresh. Thus the absence of an ownership change does not mean this function is a no-op.
+
+## 3. Cannon target cleanup (raw base type 4)
+
+The transition prevents Cannons from retaining a target that has become friendly.
+
+- If the requested owner is a real faction, it scans all 100 BASE_DATA records. For each raw type-4 Cannon whose pending target at `+0x28` equals the changed base index, it compares the new owner's teamIndex with the Cannon base owner's teamIndex. When they match, it clears the Cannon's `+0x28` target to -1.
+- If the changed base itself is raw type 4 and its own `+0x28` target is present, the routine also checks the changed base's new owner's teamIndex against the current target base owner's teamIndex. If the target has a non-neutral owner and is now on the same team, the changed Cannon's target is cleared to -1.
+
+This is a target-validity cleanup, not a troop movement or damage operation. It complements the normal bombard lifecycle in `MAP_RECORD_NOTES.md` (type-4 base, +0x24 turn-end gate, +0x28 selected target).
+
+ARMv7 scan/clear blocks: `0x2CF78–0x2D00C` and `0x2D688–0x2D860` (unrolled four-record traversal). ARMv6: `0x2DEF0–0x2DF84` and `0x2E600–0x2E7D8`.
+
+## 4. Base-type transition state
+
+Before writing the new owner, the routine performs the following per-base cleanup:
+
+- If the changed base's raw type is 5 (Fort), set its per-base `BASE_DATA +0x24` turn counter to zero. This restarts the Fort's five-logical-turn conversion interval for the new ownership. The same +0x24 field is type-specific and is also used by other turn-end logic; it is not one universal timer.
+- Clear `BASE_DATA +0x30` to zero unconditionally on this nonempty-record path. Any previous Shield on the base is therefore removed when ownership is re-applied/transferred.
+
+Then it updates faction base-type counters:
+1. increment `STATE_DATA[newOwner] +0x64[baseType]`;
+2. store `newOwner` to `BASE_DATA +0x04`;
+3. if previous owner is not -1, decrement `STATE_DATA[previousOwner] +0x64[baseType]`.
+
+The eight integers at STATE_DATA +0x64..+0x83 are the owned-base counts for raw base types 0..7. Map loading rebuilds them from BASE_DATA, and `GetBaseNum(state)` returns their sum. Updating the new count before the old count keeps the cached counts aligned with the transfer. When old and new owner are the same, the increment and decrement net to zero.
+
+The field is not updated by rewriting the five soldier slots: `SetBaseUser` does not directly write `BASE_DATA +0x08..+0x18`. Callers such as opcode 11 (setBaseUserScript) transfer the soldier amount through `AddSoldier()` before calling this routine, then clear the non-selected soldier slots themselves. See `MAP_EVENT_NOTES.md`.
+
+## 5. Sally handoff, old head base and Field HQ
+
+After writing the new owner, the routine checks whether the old owner exists and whether `IsSallyBase(changedBaseIndex)` is true. If so, it:
+- writes the changed base index into the provisional Sally army's `ARMY_DATA +0x14` target field;
+- calls `SetBattle(changedBase, Game +0xABB8)`;
+- clears the Sally mode byte `Game +0xA698`.
+
+This is a transfer of the provisional army into the battle state, not an ArmyInit/free operation. Its wider lifecycle is in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
+
+For a valid previous owner:
+- if that state's main head-base index at `STATE_DATA +0x04` equals the changed base, call `SetNewHead(previousOwner,changedBaseIndex)`;
+- if its Field HQ target at `STATE_DATA +0x10` equals the changed base, set +0x10 to -1 and set Field HQ duration `STATE_DATA +0x3C[8]` to zero.
+
+Therefore a transferred base cannot remain the previous owner's primary HQ or secondary Field HQ target. The target and duration are cleared together.
+
+## 6. Recalculate moving-army timing for raw type 2
+
+If the changed base's raw type index is 2, the routine scans the 30 ARMY_DATA records. For each occupied, actively moving army (`+0x00 != -1` and progress `+0x1C >= 0`), if its owner equals either the requested new owner or the previous owner, it calls:
+
+`SetArmySpeed(armyIndex,false)`
+
+This recalculates movement timing for both sides' armies without restarting their routes; `SetArmySpeed(false)` preserves proportional progress. The condition is keyed to raw base type 2. Keep that raw index distinct from a player-facing name until the map-type naming crosswalk is independently confirmed.
+
+## 7. Final ownership-count music refresh
+
+When the previous owner differs from the requested owner and `Game +0xA7E4 != 2`, the routine performs an additional count-based music selection before refreshing sorted base data.
+
+It sums `GetBaseNum(state)` for entered state slots whose `IsUnion(activeState,state)` check is false. The active state itself also passes this non-union check because `IsUnion` rejects identical indices; therefore this aggregate is not simply “enemy bases only.” It separately reads the active state's own base count and `GetBaseTotal()`.
+
+The resulting count thresholds select `playBgm(3)`, `playBgm(4)`, or `playBgm(5)`. This is a music/state-feedback branch, not a proven declaration of victory or defeat; the actual victory/defeat decisions are handled elsewhere.
+
+Finally, `updateSortedBaseData()` is called to refresh sorted base data after this ownership transition.
+
+## 8. ARMv6 / ARMv7 anchors
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Core owner transition entry | `0x2CE2C` | `0x2DDA4` |
+| Flat-index adapter entry | `0x2D890` | `0x2E824` |
+| Difference-only `EventCheck(4,5,0,newOwner)` | `0x2CF38` | `0x2DEB0` |
+| Difference-only `PopupSetIn` call | `0x2CF58` | `0x2DED0` |
+| Type-5 `+0x24=0` | `0x2D0C4–0x2D0D4` | `0x2E03C–0x2E04C` |
+| Shield `+0x30=0` | `0x2D0E8` | `0x2E060` |
+| New owner type-count increment | `0x2D0EC–0x2D110` | `0x2E064–0x2E088` |
+| Write BASE_DATA owner +0x04 | `0x2D118–0x2D120` | `0x2E08C–0x2E098` |
+| Sally → SetBattle handoff | `0x2D130–0x2D180` | `0x2E0A8–0x2E0F8` |
+| Previous owner type-count decrement | `0x2D184–0x2D1A4` | `0x2E0FC–0x2E118` |
+| Previous head-base check / SetNewHead | `0x2D1B4–0x2D1CC` | `0x2E12C–0x2E144` |
+| Previous Field HQ target/timer clear | `0x2D1D4–0x2D228` | `0x2E14C–0x2E1A0` |
+| Raw type-2 moving-army speed refresh | `0x2D22C–0x2D2BC` | `0x2E1A4–0x2E234` |
+| Count-based BGM branch | `0x2D2C0–0x2D444` | `0x2E238–0x2E3BC` |
+| Sorted-base refresh | `0x2D458` | `0x2E3D0` |
+
+The core operation order and field offsets match between the ARMv6 and ARMv7 slices.
