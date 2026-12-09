@@ -161,3 +161,8 @@ The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TR
 ## Latest map-data checkpoint — 2026-12-09
 
 The two 450-byte spans in the first map section (`0x59B..0x91E`) are still opaque. A bounded audit of the named ARMv7 `MapData` methods found no consumer that decodes or stores their 225 entries; `LoadMapData` only advances over both spans before parsing later data. `MapData::indexToMatrix()` independently uses a 10-column mapping and is not evidence that the 15×15 spans describe the playable grid. The combined 900-byte block is identical in all four supplied map packs. This is a scoped negative result, not proof the bytes are unused application-wide. See [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md), section “Trailing 15×15 block — first consumer audit”.
+
+
+## Map trailing-span disposition — 2026-12-09
+
+The 900-byte 15×15×2 tail is now traced through both native slices. In ARMv7 and ARMv6, `MapData::LoadMapData` advances the local section-string cursor across both 450-byte spans without reading or storing their elements; it then passes the string and post-span cursor to `Script::LoadMapEvent`. The only direct caller is `Scene::Game::LoadMapData`, which constructs a temporary `MapData`, copies selected parsed state into Game, and destroys the temporary. No 900-byte copy or retained pointer is present in this path. Scoped conclusion: the supplied native map loader ignores these spans; their format purpose remains unknown. See `docs/MAP_RECORD_NOTES.md`.
