@@ -129,3 +129,8 @@ See `docs/GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md` for the category 0–9 AR
 ## Item text macro expansion
 
 `docs/ITEM_MACRO_EXPANSION_NOTES.md` records `Object::Item::getMacro`, `getAfter`, `replaceMacro`, and `multipleUseText` in ARMv6/ARMv7. The static `[sec]` values resolve to 20/30/40 for Speed-up/Battle/Offense/Defense, 15/20/25 for Hold, and 30/40/50 for Shield. These match process-9 counter additions at 30 updates per displayed second. Bomb `[rate]`, Field HQ `[num]`, Draft `[num]`, and multiple-use 30/60-second caps are also mapped. Only actual runtime process-9 update cadence remains open.
+
+
+## EAGLView update cadence
+
+`docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md` closes the native configured interval: `shogunAppDelegate::startGame()` passes the exact `double 1/30` to `EAGLView::setAnimationInterval()` then starts the repeating NSTimer. `updateView → drawView → Manager::update` runs once per delivered timer callback in both ARMv6 and ARMv7. This corroborates 30 process updates per displayed item second as the nominal scale. Runtime timer delays, main-run-loop stalls and process/script gates can still extend actual wall-clock duration; live callback delivery has not been captured.
