@@ -53,7 +53,7 @@ struct BaseDataSeed {
 };
 
 // Prefix fields and BASE_DATA seeds are copied into this result. The two
-// skipped-span views and bytesAfterMode remain non-owning views into the input;
+// skipped-span views and bytesAfterControl remain non-owning views into the input;
 // their lifetime cannot exceed the source FreeMapResource/file buffer.
 struct FreeMapSectionData {
     // Retain every byte of the 31-byte prefix; only the named projections below
@@ -79,10 +79,9 @@ struct FreeMapSectionData {
     std::size_t skippedSpanSize{0};
     ByteView skippedSpan0{};
     ByteView skippedSpan1{};
-    std::uint8_t rawGapByte{0};
-    std::uint8_t rawModeByte{0};
-    std::size_t modeByteOffset{0};
-    ByteView bytesAfterMode{};
+    std::uint8_t rawControlByte{0};
+    std::size_t controlByteOffset{0};
+    ByteView bytesAfterControl{};
 };
 
 enum class FreeMapSectionError {
@@ -185,8 +184,8 @@ struct FreeMapSectionParseResult {
     out.skippedSpanSize = extentCount * 2;
     const std::size_t gapOffset =
         kFreeMapSkippedSpanStart + out.skippedSpanSize * 2;
-    out.modeByteOffset = gapOffset + 1;
-    if (out.modeByteOffset >= input.size) {
+    out.controlByteOffset = gapOffset;
+    if (out.controlByteOffset >= input.size) {
         result.error = FreeMapSectionError::truncated_skipped_spans;
         result.section = FreeMapSectionData{};
         return result;
@@ -197,10 +196,9 @@ struct FreeMapSectionParseResult {
         input.data + kFreeMapSkippedSpanStart + out.skippedSpanSize,
         out.skippedSpanSize
     };
-    out.rawGapByte = input.data[gapOffset];
-    out.rawModeByte = input.data[out.modeByteOffset];
-    const std::size_t afterMode = out.modeByteOffset + 1;
-    out.bytesAfterMode = {input.data + afterMode, input.size - afterMode};
+    out.rawControlByte = input.data[out.controlByteOffset];
+    const std::size_t afterControl = out.controlByteOffset + 1;
+    out.bytesAfterControl = {input.data + afterControl, input.size - afterControl};
 
     result.error = FreeMapSectionError::none;
     return result;
