@@ -215,3 +215,16 @@ Story stage index4 / map.dat section5 selects `stage05.yas`. Archive member: `Hi
 Header: 119 frames; name table64 bytes / 2 slots; texture table18,080 bytes / 565 records; frame data14,756 bytes. Name slot0 empty, slot1 `stage05_01.png`; all texture records reference slot1. Each frame has duration1 and exactly29 refs (3,451 total); every record0..564 is used. Frame0 `[0,1×28]`; frame1 `[2,3,4,5,6,0,1×23]`. First draw sees frame1, giving at most118 frames on the static process-3 path.
 
 **Active:** stage06.yas / Story index5 / map.dat section6. Continue the static byte census, but record separately that section6 is in the native sequential Story mode3/control7-or11 non-advancing loader loop. Successful YAS parsing does not prove process4 is reached at runtime.
+
+
+## Story stage06 YAS clip census — static file only, runtime blocked — 2026-12-09
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `db30df11e4486664596e0395e6f618507513759a`.
+
+Story stage index5 / map.dat section6 statically selects `stage06.yas`. Archive member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage06.yas`; size52,068 bytes; SHA-256 `49375a01ef94349a168316f24137f93602f351b495e398e827aca10f59ec5e28`. Parser cursor ends exactly at `0xCB64`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table29,600 bytes / 925 records; frame data22,372 bytes. Name slot0 empty, slot1 `stage06_01.png`; all texture records reference slot1. Each frame has duration1 and exactly45 refs (5,355 total); every record0..924 is used. Frame0 `[0,1×44]`; frame1 `[2,3,4,5,6,0,1×39]`.
+
+**Runtime remains blocked:** map.dat section6 belongs to the twelve sequential Story sections whose native mode3/control7-or11 prefix loop does not advance. stage06.yas parsing is confirmed static resource metadata only; it does not prove process4/process3 or any visible playback is reached. If reached, first draw would use frame1 and expose at most118 frames.
+
+**Active:** stage07.yas / Story index6 / map.dat section7. Continue the static file census separately from runtime reachability.
