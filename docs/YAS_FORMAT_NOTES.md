@@ -1528,3 +1528,47 @@ Direct CannonAnimation::draw() calls are exactly:
 No fourth CannonAnimation owner-specific direct update/draw call was found in the complete retained ARMv7/ARMv6 call lists. The matching +0x25C/+0x268 data members on Event::Map, AttackAnimation and Scene::Config remain separate object types.
 
 **Confirmed:** all three owners have distinct update/draw routes and gate bytes. **Open:** full writer/initializer inventory for Game +0xA804, Game +0xA805 and Script +0xB14; exact callback that sets each CannonAnimation +0x28C completion byte; and whether any exceptional scene path invokes a draw/update wrapper outside the listed direct owners.
+
+## CannonAnimation +0x28C completion byte — constructor, play reset, final hit writer — 2026-12-10
+
+A complete direct-reference search of both retained disassemblies found the following owner-relative +0x28C accesses in CannonAnimation itself. The same member is present in all three CannonAnimation instances; each object's own address supplies a separate byte.
+
+### Initialization
+
+CannonAnimation::C2:
+- ARMv7 entry 0xD7614; after initializing child Animation members and the two Vector2 vector triples, it stores byte 1 at object +0x28C at 0xD7724.
+- ARMv6 entry 0xD9360; the equivalent store of byte 1 is at 0xD9470.
+- It also initializes +0x278 (mode) to 0, +0x27C (callback object storage) to zero, +0x28D to zero, and +0x290 to zero. The initial +0x28C=1 means the new object begins inactive/completed for its update/draw short-circuit.
+
+### Starting a play chain clears completion
+
+CannonAnimation::play:
+- ARMv7 entry 0xD7AF4; reads +0x278 and stores byte 0 into +0x28C at 0xD7B30 before dispatching mode0/1/2.
+- ARMv6 entry 0xD9840; stores byte 0 into +0x28C at 0xD987C.
+- It also clears the 32-bit progress field +0x290 to zero. It then dispatches mode0 to playTargetAnimation (+0x28D=1), mode1 to playShotAnimation (+0x28D=0), or mode2 to playHitAnimation (+0x28D=0). Unsupported modes return after the common +0x28C/+0x290 reset.
+
+### Only the final hit-animation completion sets +0x28C back to one
+
+CannonAnimation::updateHitAnimation:
+- ARMv7 entry 0xD7504; updates child Animation at owner +0x194, calls isPlayEnd() at 0xD7520, and returns unchanged while the child is not finished. On true, it stores byte 1 into owner +0x28C at 0xD7534, then closes that child at 0xD7538.
+- ARMv6 entry 0xD9250; updates child +0x194 at 0xD9264, calls isPlayEnd() at 0xD926C, and on true stores byte 1 into owner +0x28C at 0xD9280 before closing the child at 0xD9284.
+
+The target and shot completion functions do not write +0x28C. Target completion chains to playShotAnimation; shot completion chains to playHitAnimation; the hit child is the final stage that sets the byte back to 1. This applies to the complete mode0 target→shot→hit chain, mode1 shot→hit chain, and mode2 hit-only chain.
+
+### The byte gates both update and draw
+
+CannonAnimation::update:
+- ARMv7 entry 0xD7BC0 loads +0x28C at 0xD7BC0 and returns immediately when nonzero at 0xD7BC8; with zero it dispatches using +0x278 to updateTargetAnimation, updateShotAnimation or updateHitAnimation.
+- ARMv6 entry 0xD990C loads +0x28C at 0xD990C and returns immediately when nonzero at 0xD9914; with zero it dispatches on +0x278 at 0xD9918 onward.
+
+CannonAnimation::draw() const:
+- ARMv7 entry 0xD75A4 loads +0x28C at 0xD75AC and returns at 0xD75B4 when nonzero. When zero, it chooses the child Animation by mode +0x278 and calls that child's draw().
+- ARMv6 entry 0xD92F0 loads +0x28C at 0xD92F8 and returns at 0xD9300 when nonzero; its mode dispatch follows at 0xD9304 onward.
+
+### Exhaustive direct access result
+
+In the full ARMv7 listing the direct owner-relative byte accesses are: constructor store 0xD7724, play reset 0xD7B30, final hit completion store 0xD7534, draw load 0xD75AC, update load 0xD7BC0. ARMv6: constructor store 0xD9470, play reset 0xD987C, final hit completion store 0xD9280, draw load 0xD92F8, update load 0xD990C. No other direct CannonAnimation +0x28C load/store occurs in either slice.
+
+**Confirmed:** +0x28C is the CannonAnimation chain's completed/inactive byte: constructor sets it, play clears it, final hit completion sets it, and update/draw both short-circuit while it is set. This writer belongs to the CannonAnimation object itself, so the same function handles the first Game, second Game, and Script-owned instances. The owner-side Game +0xA804/+0xA805 bytes are separate presentation/update gates cleared by their respective Game owner paths after observing the embedded +0x28C.
+
+**Open:** exhaustive direct read/write inventory and initial values for the three owner-side gates Game +0xA804, Game +0xA805 and Script +0xB14; whether Script +0xB14 is explicitly initialized or simply inherits zeroed/previous object memory.
