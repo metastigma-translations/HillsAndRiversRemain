@@ -55,7 +55,7 @@ For mode 0, the prefix loop advances its counter by four entries per iteration. 
 
 After the prefix, the native loader performs 256 chained signed-BE16 reads, emitted as 32 groups of eight. GetBuffTo2Byte sign-extends the first byte and combines it with the unsigned second byte. After each read, the next cursor is read_offset + signed_value + 2. The final cursor is passed directly to Script::LoadMapEvent, where the event-count byte is read.
 
-Modes 1–3 branch to different prefix logic. Their cursor traversal is not yet decoded from the corrected control-byte location; do not use the historical offsets or results below the correction banner.
+Modes 1–3 are decoded above. The only supplied mode-3 sections that fail to terminate are those with raw control values 7 or 11; their counter remains at 3 and the 256-read cursor table is not reached.
 
 ## Script::LoadMapEvent — confirmed outer behavior
 
@@ -63,7 +63,7 @@ At ARMv7 0x74010, Script::LoadMapEvent receives the offset computed by LoadMapDa
 
 The nonzero-event descriptor and nested-command wire boundaries are documented below. Their byte-level field semantics and command-specific argument layouts are still only partially decoded; do not interpret the cursor deltas as script event lengths.
 
-## Verified mode-0 section examples — corrected
+## Verified section examples — corrected
 
 The corrected mode census across the supplied archive is:
 
@@ -173,8 +173,64 @@ Both ARM slices show that `Scene::Game::turnEnd()` calls the Game wrapper with *
 - Thus the search requires an appearing event with descriptor byte +1 = 4 and signed byte +18 = 1. The Extra Event selector is 1. Its signed BE16 value at descriptor offsets +19..+20 must equal `Game +0xA7F8` (the value returned by `getTurnCount()`), unless it is the special sentinel `0x270F`, which passes unconditionally. The third EventCheck argument, 0, is not read by this selector-1 path.
 - On success, and only while no winner exists, the selected script is reserved for later EventCtrl processing.
 
-This corrects the former argument order `EventCheck(0,4,1,0)`. Do not describe the turnEnd call as event type 0. The archive's supplied common event-table examples that complete the parsed cursor walk have event count 0, so no concrete bundled event is known to satisfy this trigger.
+This corrects the former argument order `EventCheck(0,4,1,0)`. Do not describe the turnEnd call as event type 0. A concrete nonzero bundled match is present in map.dat section 11; its descriptor and command list are documented in the following subsection.
 
+
+
+
+## Bundled turnEnd-compatible event — map.dat section 11
+
+The original reduced source archive contains a real event record satisfying the turnEnd() predicate. This is a static byte-level match, not a live runtime capture.
+
+**Source and parse boundaries**
+
+- map.dat SHA-256: b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177.
+- One-based section 11 is zero-based section index 10, selected by the native MapData::readPackData selector-2 branch (fixed map.dat index 10). It is not one of the sequential Story sections selected through indices 0–9.
+- File bounds: [0x1622B, 0x17856), section size 5,675 bytes.
+- The section has 15×15 extents. Its control byte is 0x02 at section offset 0x91F; mode 2 consumes two one-byte prefix entries beginning at 0x920.
+- The corrected 256-read cursor reaches event-count byte 0x1314, whose value is 11. All eleven 30-byte descriptors and their nested records parse exactly to section end; no trailing bytes remain.
+
+**Matching descriptor**
+
+Event index 5 (zero-based) starts at section offset 0x1492; its 30-byte descriptor is:
+
+\`\`\`
+060401040101000100008000000000000000010000000000000000000000
+\`\`\`
+
+The signed fields used by the native trigger are:
+
+| Descriptor field | Value | Effect |
+|---|---:|---|
+| +1 (event type) | 4 | Candidate for the type-4 search |
+| +6 (appearance condition) | 0 | IsEventAppear returns true immediately |
+| +18 | 1 | Matches the second argument of GetTargetEvent |
+| +19..+20 (signed BE16) | 0 | Matches Game +0xA7F8 == 0 under Extra Event selector 1 |
+| +30 (signed BE16 nested count, immediately after descriptor) | 9 | Nine nested commands follow |
+
+It is the first event in this section satisfying the type-4 / byte-+18-equals-1 search: the earlier type-4 descriptors have different byte-+18 values. turnEnd() calls EventCheck(4,1,0,0) before incrementing Game +0xA7F8; the ARMv7 call setup at 0x1D540–0x1D550 and ARMv6 setup at 0x1E1DC–0x1E1F0 agree. The wrapper forwards these values, and Script::EventCheck performs GetTargetEvent(0,4,1). For event type 4, argument 1 selects Extra Event selector 1; that branch reads signed BE16 at descriptor +19..+20 and compares it with getTurnCount(), except sentinel 0x270F, which passes unconditionally. When the check succeeds and there is no winner, the native path reserves event index 5 through ReserveScript.
+
+This confirms that a supplied event record is eligible at displayed turn count zero. It does not by itself prove a live playthrough reached this branch or that a user saw the resulting dialog.
+
+**Nine nested commands**
+
+Each command below is shown as the resulting native command string (marker/opcode followed by its payload). The meanings are limited to handlers already established elsewhere in this note.
+
+| Command index | Raw command bytes | Native operation |
+|---:|---|---|
+| 0 | 29 | Opcode 41: shared command-cursor advance; no dedicated handler |
+| 1 | 12 00 0B 02 02 00 07 00 00 01 00 | Opcode 18: effect selector 11, placement mode 2, signed STATE_DATA index 0. Mode 2 resolves state 0's head-base index and starts the base-point YAS effect. Byte +10 is zero, so this command does not request the state-18 completion wait. |
+| 2 | 13 00 | Opcode 19: shared command-cursor advance; no dedicated handler |
+| 3 | 1C 0A | Opcode 28: wait value 10, stored as 20 Script wait-update passes |
+| 4 | 00 0B A9 00 14 01 01 | Opcode 0: queues addEventText(20,11,1,0) |
+| 5 | 1C 05 | Opcode 28: wait value 5, stored as 10 Script wait-update passes |
+| 6 | 00 0C A9 00 14 01 01 | Opcode 0: queues addEventText(20,12,1,0) |
+| 7 | 24 00 04 00 08 00 00 02 14 | Opcode 36: stores signed BE16 branch targets 4 and 8. The selection arrives separately through Game/UI state; choice labels are not established by this record. |
+| 8 | 2A | Opcode 42: ends the current script function and may restore a saved parent script |
+
+The opcode-28 counts are Script/EventCtrl update passes, not established wall-clock seconds or rendered frames. The message command's field 1 is the message lookup key; field 2 participates in name lookup. Do not assign player-facing labels to the two opcode-36 choices from the numeric branch targets alone.
+
+The same descriptor predicate is present in the corresponding section 11 records of trial_map.dat and tgs2009_map.dat; their nested-command payloads are not needed to establish this map.dat example.
 
 ## ConditionCheck — numeric condition-type dispatch
 
@@ -276,7 +332,7 @@ Calls `Scene::Game::isEntryState(index)` at ARMv7 0xE85C. The callee reads the b
 
 ## Nested event record layout — native wire structure
 
-The nonzero-event branch in Script::LoadMapEvent at ARMv7 0x742D8–0x74548 confirms the nested record boundaries. This layout is established from the instructions. The corrected real-section cursor results above have event count 0, so they do not exercise this branch.
+The nonzero-event branch in Script::LoadMapEvent at ARMv7 0x742D8–0x74548 confirms the nested record boundaries. The supplied corpus contains nonzero event lists; map.dat section 11 above is a concrete parsed example that exercises this loader path.
 
 When the event-count byte is nonzero, the loader repeats for each event:
 
@@ -1450,7 +1506,7 @@ The data movement and called methods above are confirmed by the ARMv7 instructio
 
 ## Read-only tracer
 
-`tools/inspect_map_event_directory.py` parses modes 0–2 and mode-3/control-3: it reads the signed control byte at dataEnd, consumes the unsigned prefix count in groups of four, and traces the common 256 signed-BE16 cursor reads. Modes 1–3 are rejected explicitly until their branches are decoded. It reports:
+`tools/inspect_map_event_directory.py` parses all terminating prefix forms: mode 0 uses groups of four, mode 1 groups of one, mode 2 groups of two, and mode 3/control-3 groups of three. It explicitly rejects mode-3/control-7-or-11 because the native loop does not advance. It then traces the 256 chained signed-BE16 cursor reads. It reports:
 - signed/unsigned control byte, low-two-bit mode selector, and mode-0 prefix-byte count;
 - each prefix entry's offset, payload length, and next offset;
 - start of the BE16 table and signed control word;
@@ -1508,15 +1564,15 @@ The same cursor implementation was independently checked in the ARMv6 and ARMv7 
 
 The relevant entry points are ARMv7 `MapData::LoadMapData` 0x6C1E4 / first table read 0x6D0D4 / group loop 0x6D1C0–0x6D2DC, and ARMv6 `MapData::LoadMapData` 0x6D9B0 / first table read 0x6E898 / group loop 0x6E9A4–0x6EAC4. `GetBuffTo2Byte` is ARMv7 0x77CC8 and ARMv6 0x79524; both sign-extend the first byte and combine it with the following low byte.
 
-The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same 15×15 extents and the same control byte 0x05 at 0x91F (mode 1); the first BE16 payload word at 0x920 is 0x000C. The former analysis that treated 0x920 as a zero mode byte and found a negative fourth cursor is withdrawn. The three sections do share the same byte-identical slice `[0x59B, 0xFB5)` (2,586 bytes; SHA-256 `23da5414b6a19b897a6573ea5c8652f98eecfa3288fb42b8262b761af3ac1108`), but mode-1 traversal must be decoded before drawing any cursor or event conclusions.
+The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same 15×15 extents and control byte 0x05 at 0x91F (mode 1). The first BE16 payload word at 0x920 is 0x000C. The former negative-fourth-cursor conclusion is withdrawn: after the corrected mode-1 prefix, the full 256-read walk terminates and the first map.dat section has six events.
 
-This remains an address/data discrepancy, not proof of an original-game crash. The native `std::string` indexing path is not bounded like the Python inspector. Preserve the bounds-checked rejection and do not infer missing semantics from the negative next cursor.
+The historical negative-cursor result came from treating the first payload word at 0x920 as the mode byte. That interpretation is withdrawn; keep the corrected parser and its explicit rejection of the genuine mode-3/control-7-or-11 non-advancing cases.
 
 ## Next bounded task
 
-The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The fresh-story cursor discrepancy is now confirmed in both ARMv6 and ARMv7. The two slices use the same 0x59B → 0x920 skip calculation, the same signed-BE16 reader semantics, and the same eight-read groups up to 256. The first sections of map.dat, trial_map.dat, and tgs2009_map.dat share the same first three values (12, 1667, -32446), so the fourth cursor goes negative in all three. Investigate whether a missing runtime/resource context changes which bytes are supplied; keep bounds checks and do not claim a runtime crash.
+The ARMv7 call-site audit above found no second reader for the skipped spans or opaque tails. The earlier negative fourth-cursor result is withdrawn. ARMv6 and ARMv7 agree on the corrected control-byte location and the terminating mode-1 walk for the first sections; map.dat section 1 parses six events to section end. The unresolved resource issue is the separate no-extension MapInfo required by selector 3, which is absent from the reduced archive.
 
-A real section with a nonzero event count is still needed to cross-check nested-event parsing against production data. Selector 3 also needs its missing standalone `MapInfo` resource for a real-file test; the similarly named `English.lproj/MapInfo.strings` is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
+The bundled nonzero event lists now provide real-section coverage: 66 terminating sections contain 548 descriptors and 12,955 nested command records, including the turnEnd-compatible record in map.dat section 11 above. Selector 3 still needs its missing standalone MapInfo resource for a real-file test; English.lproj/MapInfo.strings is not a substitute. See DAT_FORMAT_NOTES.md for the selector map and archive availability check.
 
 
 ## EventCtrl scheduling and the active-script gate
