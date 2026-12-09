@@ -104,3 +104,18 @@ After the ownership transition and its type-dependent cleanup, the routine reach
 - When a type-2 Stable changes owner, recalculate route timing for active moving armies of both old and new owners without resetting their progress.
 - For AI neutral-base capture, transfer the neutral garrison into the new owner's slot and clear the neutral slot before calling SetBaseUser.
 - Do not infer persistence behavior from these runtime writes; suspend and StorySlot serialization are separate code paths.
+
+## 7. Call-site inventory: ownership is changed by several distinct game paths
+
+The direct calls to the flat-index adapter are not limited to AI neutral capture. The ARMv7 and ARMv6 call-site inventories match in role:
+
+| Caller / path | ARMv7 call | ARMv6 call | Observed purpose |
+|---|---:|---:|---|
+| `selectPlayerHeadBase(int)` | `0x2D964` | `0x2E8F8` | Transfers a selected neutral base to the active player after moving its neutral garrison into the player's soldier slot and clearing the neutral slot; then updates the selected head-base fields. |
+| `singleTapEndSelectHeadBase(CGPoint const&)` Sally branch | `0x2EA6C` | `0x2FA18` | Ownership adjustment in the manual Sally/base-selection interaction path. |
+| `singleTapEndSelectHeadBase(CGPoint const&)` army-init branch | `0x2EB14` | `0x2FAC0` | Ownership adjustment before ArmyInit and cleanup of the temporary selection/send state. |
+| `singleTapEndSelectHeadBase(CGPoint const&)` battle-result branch | `0x2EBAC` | `0x2FB58` | Assigns the resolved battle base to the result owner after the battle-result/item-drop/event handling and resets the base's transient `+0x1C` field. |
+| `SetComputerBase(int,bool)` | `0x2F75C` | `0x30724` | AI randomly captures an unowned type-0 base after transferring its neutral garrison. |
+| `Script::setBaseUserScript()` opcode 11 | `0x6F200` | `0x70A0C` | Scenario-script ownership change; AddSoldier runs before SetBaseUser, followed by clearing non-selected soldier slots and resetting `BASE_DATA +0x1C`. |
+
+The caller matters: SetBaseUser owns the common counter and ownership-sensitive cleanup, while the caller may first move garrisons, reset other transient fields, assign a head base, or queue an event. A portable implementation should preserve both layers rather than collapsing all capture flows into one identical sequence.
