@@ -436,7 +436,7 @@ An address correction was made during cross-check: ARMv6 Game::updatePreEvent st
 
 CI on the Script +0xB48 baseline commits passed: #48356546365 (MAP_EVENT c8a6b3c), #48356632888 (PROJECT_STATUS 0a788a8), #48356680914 (ROADMAP b6a3c96), and #48356781362 (handoff 19db1a8). The new direct RunStartScript caller audit and status/roadmap/handoff updates have their own runs to verify.
 
-The pending type-1 suspend/resume round-trip is complete and documented in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. **Next bounded task:** investigate the intentional Script +0x10C suspend-cursor normalization (getSuspendSaveData saves max(+0x10C-1,0); setSuspendSaveData restores the value directly) against ScriptFunc command dispatch and the state/cursor behavior of yielding handlers. Determine, instruction by instruction, which command can be replayed on resume and under which Script +0x110 states. Do not assume it should be incremented back unless native flow proves that. Do not reopen completed timer types4/5 or spatial types2/3. The sequential Story mode-3 blocker remains open.
+The pending type-1 suspend/resume round-trip is complete and documented in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. The +0x10C cursor-normalization/replay behavior is complete and documented in docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. **Next bounded task:** trace the saved-process-18 suspendLoad branch through Scene::Result and the return-to-Game path, following the restored active Script index/queue and pending +0x118 state. Determine whether the deferred event can ever be released after Result, is deliberately abandoned, or is cleared/re-derived during the return transition. Keep this distinct from ordinary process 1/5/6/9 restore and do not claim live execution without runtime capture. Do not reopen timer/spatial handlers. The sequential Story mode-3 blocker remains open.
 
 
 ## Latest checkpoint — 2026-12-09: Script deferred-event suspend/resume
@@ -450,3 +450,15 @@ New dedicated note: docs/SCRIPT_SUSPEND_RESTORE_NOTES.md. Cross-linked from docs
 - No live suspend/resume capture is claimed. The sequential Story mode-3 blocker remains open.
 
 **Next bounded task:** resolve the +0x10C cursor normalization versus ScriptFunc dispatch. getSuspendSaveData serializes max(+0x10C-1,0); setSuspendSaveData restores that value. ScriptFunc compares +0x10C with the active-event command limit and dispatches at the current cursor after the Script +0x110 state gates. Check the first resumed command across synchronous returns, async/yielding handlers, and active wait states. Preserve intentional replay semantics; do not silently add one back during porting.
+
+## Latest checkpoint — 2026-12-09: native Script suspend cursor replay
+
+docs/SCRIPT_SUSPEND_RESTORE_NOTES.md now records the cursor/state interaction, with a cross-reference in docs/MAP_EVENT_NOTES.md.
+
+- getSuspendSaveData stores max(Script +0x10C - 1, 0) as vector element 1; setSuspendSaveData restores it directly. The Script vector does not contain +0x110 or +0x114.
+- The resume map load calls ScriptStackClear, leaving +0x110=-1. RunStartScript on the ordinary restore branches writes +0xB48=1. ScriptFunc then dispatches the restored cursor index.
+- For handlers which increment +0x10C before returning nonzero, the saved index points back to the same last-yielded command. It is re-executed from its start. Native examples: opcode 1 generalMessageScript, opcode18 effect wait, opcode20 fade, opcode21 flash, opcode22 tone wait, opcode23 shake wait, opcode24 map scroll, opcode28 wait.
+- Opcode28 does not resume the old +0x114 remainder; +0x110/+0x114 are not serialized, and the wait command restarts the full 2×argument update-pass count. Effect/fade/flash/tone/shake/scroll commands likewise reinitialize their work state when re-dispatched.
+- Do not add one to the restored cursor or restore stale operation/wait state. This is the observed native effect; no source-level intent is inferred.
+
+**Next bounded task:** inspect the special saved-process-18 branch from suspendLoad through Scene::Result and the Result-to-Game return path. Follow the restored active Script +0x108, queued event indices, and pending deferred +0x118; determine which are retained, cleared, or re-derived before the first later GameScene/EventCtrl pass. Keep this path distinct from ordinary process 1/5/6/9 restore. No live runtime claim without capture.
