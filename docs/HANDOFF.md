@@ -157,4 +157,18 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - If +0x74<0, touchEnd resets it to 0; if +0x74==0, it returns. If positive, calls getDoubleTapDuration and only accepts a double tap when elapsed update count is strictly less than the duration. Then +0x74=-1 and it tail-calls doubleTapEnd. Existing SaveData::Skip[+0x58] gate inside doubleTapEnd remains required.
 - Paired ARM addresses and all conditions are in the technical note; do not convert the counter to seconds.
 
-**Next:** complete touchMove's signed coordinate delta, edge clamps and update() inertia/settling behavior for +0x60/+0x64/+0x70/+0x78. Then inspect constructor/destructor resource cleanup.
+**Next bounded task:** finish `IntroductionText::update()` integration for +0x60/+0x70/+0x78 after the confirmed `touchMove` delta transfer. Reconstruct the exact update equations, branch conditions, negative/positive handling, settling counter and latch transition in both ARM slices; preserve numeric fields and do not infer source names. Then inspect constructor/destructor resource cleanup.
+
+## Latest confirmed fact — IntroductionText touchMove coordinate delta and edge constraints
+
+- Technical fact commit: `3db4e01f7bc1e5bc2f39733dea58f09788301b6b` in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+- Research-status commit: `28fab64e16c0e455dd261a19cbd2d0b42f75525f`.
+- Confirmed in both ARM slices: `touchMove` reads the first input `pair<CGPoint,CGPoint>` only. Input dispatch notes establish pair.first=current and pair.second=previous. The method subtracts their Y coordinates as `previousY-currentY` and stores that result at IntroductionText +0x64. It then subtracts the delta from +0x5C, giving `newOffset = oldOffset + currentY - previousY`.
+- Before reading the point pair it computes `36 - abs(21 × (lineTextureCount+1))`; if current +0x5C is strictly below this lower acceptance bound it clears +0x64 and returns.
+- For negative delta it checks the upper edge selected by byte +0x78: 320 when zero, 290 when nonzero. If current +0x5C is already greater than that selected limit, it clamps +0x5C to the limit, clears +0x64 and returns.
+- Final delta cleanup is asymmetric: values strictly below -10 are clamped to -10; otherwise |delta| strictly below 1 is cleared; other values are retained. The handler does not impose a matching +10 cap on positive values.
+- ARMv7 touchMove entry 0x7CFD8; ARMv6 entry 0x7E850. Exact instruction subranges and ARMv6 raw VFP-byte caveat are in the technical note.
+- The method reads the vector's begin pointer directly and does not check the input touch-vector length or iterate additional pairs; callers supply a nonempty vector in this path.
+- No source-level names are assigned to +0x60/+0x64/+0x70/+0x78.
+
+**Next bounded task:** reconstruct the remaining `IntroductionText::update()` transform after touchEnd releases the active latch: exact +0x60 integration/change, +0x70 countdown/transition, +0x78 latch behavior, and how +0x6D affects the update branches. Work through ARMv7 instructions first and cross-check ARMv6 branch structure/raw VFP words. After checkpointing that, continue to constructor/destructor texture cleanup. Do not pause after the next documentation commit.
