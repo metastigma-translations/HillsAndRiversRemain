@@ -465,3 +465,19 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 0d3255465014a2fa0c28d3c7b9bf92d
 The producer callees then independently compare those values minus one with BASE_DATA +0x7C/+0x80. Do not subtract one in the event parser/caller layer. The optional wait flag remains byte +10 and is evaluated after the effect-specific call.
 
 **Next:** census actual opcode18 nested command strings for selector10 and selector16 from the 66 terminating DAT sections. Preserve per-pack/per-section counts, unique raw (+5,+6) pairs, and map each pair to the actual section's BASE_DATA matrix table to establish whether callee matching succeeds or takes its numeric fallback. Then trace the three owners' update/draw gates and flag writers/readers.
+
+
+## Real Cannon event payload census and BASE_DATA match checkpoint — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, producer/data commit 5ba438749a676100377442eee5d55fb8bfc3f02a (verified as main HEAD).
+
+**Confirmed:** all 66 terminating sections across map.dat, trial_map.dat, tgs2009_map.dat and freemap.dat were scanned for opcode18 selector10/16, mode0 commands.
+- selector10 / playCannonEffect: zero real commands in the supplied event corpus.
+- selector16 / playLava: exactly four commands, all in freemap.dat section28, zero-based event descriptor5 (type4), nested command indices5,12,20,27.
+- Raw byte pairs are (1,1), (3,3), (5,4), (7,5), exactly covering all four literal branches in the playLava +0x268 table. No other selector10/16 commands appear.
+- The four lookups resolve to BASE_DATA indices 0,22,34,46 in section28. Their +0x84/+0x88 positions are (240,160), (560,448), (880,592), (1200,736). After playLava's (+80,+64) transform, +0x25C values are (320,224), (640,512), (960,656), (1280,800); the paired +0x268 literals are (344,264), (664,552), (984,696), (1304,840). Every pair differs by numeric delta (+24,+40).
+- BASE_DATA index34 is empty (type -1), yet its matrix coordinates still match and playLava accepts its +0x84/+0x88. The native scan compares +0x7C/+0x80 but does not check the base-type word for occupancy. The port must not add such a filter.
+- Therefore all four observed playLava strings take the matching BASE_DATA path; none takes its (160,64) first-vector no-match fallback. The playCannonEffect matched and zero-fallback paths are code-confirmed but have no actual nested event command example in this corpus.
+- Four input pack SHA-256 values, raw command strings, full descriptor and matched 14-byte BASE_DATA rows are recorded in docs/YAS_FORMAT_NOTES.md.
+
+**Next:** map exact update/draw paths for all three CannonAnimation owners and audit the writer/reader sites for Game +0xA804, Game +0xA805 and Script +0xB14. Preserve each owner and gating byte separately.
