@@ -981,3 +981,39 @@ For a completely empty NSString, the code still calls lineRangeForRange: once be
 **Confirmed:** Apple API semantics include line terminators and prefer the CRLF pair; exact target call order is do/while with the first extraction before the length comparison; the actual plist contains only CRLF hard line endings; a Swift Foundation 6.2 probe yields 186 nonzero line ranges, including blank-line terminator and whitespace-only fragments.
 **Inferred:** the target iOS Foundation path should produce the same 186 ranges because it uses the documented NSString method and the exact same zero-length-at-cursor iteration; this count is not presented as a live device capture.
 **Open:** exact target-device NSRange output, empty/CRLF-only/space-only CGSize values and resulting rendered alpha remain unmeasured.
+
+### Per-key IntroductionText line count and native scroll completion bounds
+
+`IntroductionText::show(index)` resets the scroll state before calling `loadText(index)`: ARMv7 stores offset +0x5C=320 at 0x7D8A8, step +0x60=1.0 at 0x7D8B8, and clears +0x6C/+0x6D/+0x70/+0x79/+0x7A (0x7D898–0x7D8A4 and 0x7D890); ARMv6 performs the matching stores at 0x7F120–0x7F144. Thus each introduction key starts at offset 320 with one-point decreasing scroll step and no active touch/settle/latch state.
+
+The native update path already documented above uses `N = member texture-vector size`, and completion is a strict comparison `offset < -21*(N+1)`. With the initial offset 320 and step +1.0, the number of eligible process-0 IntroductionText::update calls that move the offset to the first value below the bound is:
+
+`M = 320 + 21*(N+1) + 1 = 342 + 21*N`.
+
+The update that first crosses the bound sets latch +0x79=1. The following update observes the latch, sets +0x7A=1, persists the skip bit and returns; Game::updateIntroduction then sees isEnd() and advances to process 2. Therefore completion requires M+1 eligible IntroductionText update calls from the initial state, assuming no touch/settle branch changes the step and every process-0 update reaches this method.
+
+| Introduction key | N ranges / expected line textures | End bound | Offset-movement updates M | Completion updates M+1 |
+|---:|---:|---:|---:|---:|
+| 0 | 11 | -252 | 573 | 574 |
+| 1 | 14 | -315 | 636 | 637 |
+| 2 | 15 | -336 | 657 | 658 |
+| 3 | 10 | -231 | 552 | 553 |
+| 4 | 16 | -357 | 678 | 679 |
+| 5 | 11 | -252 | 573 | 574 |
+| 6 | 9 | -210 | 531 | 532 |
+| 7 | 8 | -189 | 510 | 511 |
+| 8 | 19 | -420 | 741 | 742 |
+| 9 | 15 | -336 | 657 | 658 |
+| 29 | 10 | -231 | 552 | 553 |
+| 30 | 9 | -210 | 531 | 532 |
+| 31 | 11 | -252 | 573 | 574 |
+| 32 | 8 | -189 | 510 | 511 |
+| 33 | 8 | -189 | 510 | 511 |
+| 34 | 7 | -168 | 489 | 490 |
+| 36 | 5 | -126 | 447 | 448 |
+
+The 186 ranges are the sum across all 17 resource keys; a single show(index) loads only that key's N lines, not all 186. The longest supplied introduction (key 8) has 19 ranges and a 742-update completion path under the unperturbed native step; the shortest (key 36) has 5 ranges and a 490-update path.
+
+**Evidence:** the initial values and strict scroll bound are Confirmed in both ARM slices. Per-key N values are derived from the exact plist plus Apple's documented NSString line-range contract and the Swift Foundation 6.2 cross-check; therefore the numeric scroll table is an Inferred target-iOS result, not a measured runtime trace.
+
+**Timing limit:** these counts are IntroductionText::update invocations during eligible process-0 updates, not seconds or guaranteed render frames. Dialog/script gates, touches and other control paths can defer or alter that update cadence.
