@@ -1300,6 +1300,37 @@ The second Game Cannon is updated from Game::updateLavaAnimation (ARMv7 entry 0x
 
 ### Coordinate inputs in Script::playLava — confirmed comparisons, semantic labels remain open
 
+
+### Exact local Vector2 formulas in Script::playLava
+
+The ARMv7 VFP sequence and literal pool resolve the two one-element vectors without assigning them screen/world names.
+
+**Vector assigned to CannonAnimation +0x25C** (local source at stack +0x6C/+0x70):
+- If the BASE_DATA matrix match was found, the loaded pair at BASE_DATA +0x84/+0x88 is transformed as `(x + 80.0f, y + 64.0f)`.
+- If no BASE_DATA record matches, the native literal defaults produce `(160.0f, 64.0f)`.
+- ARMv7 matched loads: 0x72984/0x72988; no-match defaults: VFP literal loads 0x729B4/0x729B8. The additions are 0x729CC and 0x729D8; results are stored at stack +0x6C/+0x70 by 0x729D4/0x729E0.
+- ARMv7 literals: 0x72D10=0.0f, 0x72D14=80.0f, 0x72D18=64.0f.
+- ARMv6 uses raw VFP words at 0x741B0/0x741B4 for the matched BASE_DATA load and 0x741E0/0x741E4 plus 0x741E8/0x741EC for the defaults/addition setup. Its matching literals are 0x7453C=0.0f, 0x74540=80.0f, 0x74544=64.0f. The later VFP additions/stores are raw words 0x741F8, 0x741FC, 0x7420C and 0x74210. The register/branch shape and constants match ARMv7; preserve the raw words alongside the reconstructed result.
+
+**Vector assigned to CannonAnimation +0x268** (local point at stack +0x64/+0x68):
+- It is initialized to (0,0) before the selector branches (ARMv7 0x729DC/0x729E4; ARMv6 0x74204/0x74208).
+- The only four branch pairs that replace it are:
+
+| Argument 1 | Argument 2 | Resulting Vector2 |
+|---:|---:|---:|
+| 1 | 1 | (344.0f, 264.0f) |
+| 3 | 3 | (664.0f, 552.0f) |
+| 5 | 4 | (984.0f, 696.0f) |
+| 7 | 5 | (1304.0f, 840.0f) |
+| Other pairs | Other pairs | (0.0f, 0.0f) |
+
+The two integer arguments are therefore not two independently named modes: the routine first uses (arg1-1,arg2-1) as a BASE_DATA matrix lookup, then the exact argument pair selects one of four literal Vector2 alternatives. Other pairs leave the initialized zero point unchanged.
+
+ARMv7 literal values are at 0x72D30=264, 0x72D34=344, 0x72D38=552, 0x72D3C=664, 0x72D40=696, 0x72D44=984, 0x72D48=840 and 0x72D4C=1304. The branch/load PCs are 0x729EC–0x72A58. ARMv6 contains the same four pair comparisons at 0x74218–0x74284 and the matching literal words at 0x74560=264, 0x74564=344, 0x74568=552, 0x7456C=664, 0x74570=696, 0x74574=984, 0x74578=1304 and 0x7457C=840.
+
+**Confirmed:** all four literal coordinate pairs, the (0,0) default, and the BASE_DATA-derived first vector formula match across both ARM slices. **Open:** what coordinate frame these floats inhabit and which downstream conversion, if any, maps them into the YAS draw coordinate frame.
+
+
 The two integer arguments are saved separately at entry (ARMv7 0x728D4/0x728D8; ARMv6 0x740FC/0x74100). In the BASE_DATA scan the routine compares:
 - argument 1 minus one against each candidate record's signed/native 32-bit matrix field at BASE_DATA +0x7C (ARMv7 representative comparison 0x729A4–0x729A8; ARMv6 0x741D0–0x741D8);
 - argument 2 minus one against BASE_DATA +0x80 (ARMv7 initial scan compare 0x72974–0x7297C; ARMv6 corresponding 0x7419C–0x741AC).
