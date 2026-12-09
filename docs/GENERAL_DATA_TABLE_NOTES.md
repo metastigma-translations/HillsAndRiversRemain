@@ -134,3 +134,15 @@ Not established:
 - whether the other raw columns (+0x00/+0x04/+0x08) have gameplay consumers outside the paths already traced.
 
 For porting and future notes, keep descriptive names such as `generalDataRowPlus0C` and `generalDataRowPlus10` until a string resource, runtime label, or additional native consumer establishes a stronger semantic name.
+
+
+## 6. Localization and GeneralParameter display cross-check
+
+The archive/UI naming cross-check does not establish a source or player-facing name for raw m_generalDat +0x0C or +0x10.
+
+- The supplied English bundle has 57 `.strings` resources; none is a General, Character, or GeneralParameter stat-definition resource. The relevant general UI labels in `System.strings` are `kActivity` → “Attack”, `kRetreat` → “Defense”, and `kItem` → “Item”.
+- `TeamConfig::drawGeneralParameter(int,Vector2 const&)` (ARMv7 `0xB0484`, ARMv6 `0xB1F08`) calls `GeneralParameter::active(id)`, `GeneralParameter::escape(id)`, and `GeneralParameter::item(id)`, then passes the returned integers to `drawParameter` as display rows 0, 1, and 2.
+- These three helpers each lazily construct their own `boost::unordered_map<int,int>` lookup table. They do not load or index `Scene::Game::m_generalDat`. Their names and the localized strings therefore describe a separate UI lookup/display path; they are not proof that raw m_generalDat +0x0C means “Activity/Attack” or +0x10 means “Escape/Defense”.
+- `drawParameter` receives a row index and an integer display value and draws the corresponding parameter graphic. No direct read of the `m_generalDat` table occurs along this display helper chain.
+
+This cross-check strengthens the negative conclusion: the user-facing Attack/Defense/Item display labels are not directly connected to the raw AI columns by the retained call/data flow. Continue to use `generalDataRowPlus0C` and `generalDataRowPlus10`; do not rename them based on the nearby UI labels.
