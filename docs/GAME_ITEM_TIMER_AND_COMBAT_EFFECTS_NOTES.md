@@ -57,7 +57,7 @@ The attacking side is selected from the attacker state at `BASE_DATA +0x1C`; the
 
 ## 5. Shield, Bomb and Field HQ
 
-Shield's native timer is stored per base at `BASE_DATA +0x30`, not in `STATE_DATA +0x3C[5]`. The per-pass updater decrements it across the 100 base records. The Shield combat gate and presentation/update lifecycle are covered in `MAP_RECORD_NOTES.md`.
+Shield's native timer is stored per base at `BASE_DATA +0x30`, not in `STATE_DATA +0x3C[5]`. The per-pass updater decrements it across the 100 base records. `SetBaseUser()` clears it on ownership change. `BattleFunc()` uses a positive timer as an entry barrier: a hostile non-union army still before `progressLimit - segmentSpan` is capped at `progressLimit - segmentSpan - 1`, just before the protected base's final entry segment. Same-owner/union armies pass; an army already at/beyond that boundary is not rewound. See `GAME_SHIELD_ENTRY_BARRIER_NOTES.md`.
 
 Bomb and Field HQ deliberately skip the process-pass decrement. Their logical-turn behavior is documented in `GAME_TURN_END_ACTIONS_NOTES.md`: Bomb's three-turn counter triggers the later bomb-resolution sequence; Field HQ reinforces both its target base and the faction's main HQ at logical turn boundaries, with item tier determining 3/4/5 turns.
 
