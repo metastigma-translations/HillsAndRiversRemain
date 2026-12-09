@@ -1669,3 +1669,34 @@ Direct current writers/readers:
 No direct A805 scalar push/load pair analogous to the explicitly traced A804 access was found in the suspendSave/suspendLoad field sequence examined so far. The absence of that direct byte path is a **negative direct-reference result**, not yet a claim that no containing bulk copy or other indirect representation could preserve it. Keep A805 suspend persistence Open until its full surrounding vector/block layout is reconciled.
 
 **Confirmed:** GameSceneInit resets both owner bytes; A804 is directly serialized and restored as a boolean; A805 is set/cleared by the expected playLava/updateLavaAnimation lifecycle and drawn separately. **Open:** complete proof that A805 is excluded from all save blocks or survives by another route, plus the full Game constructor/initial object memory initialization for the two flags.
+
+## Game +0xA805 — first suspend-save source-range exclusions — 2026-12-10
+
+This checkpoint records the exact source ranges around the second Game Cannon presentation flag. It is deliberately bounded: these copies/scalar fields do not serialize A805, but this section alone is not yet a whole-function proof that no other representation exists.
+
+### The two early Game bulk copies end before A805
+
+In Scene::Game::suspendSave(bool), the first two _memcpy calls copy Game-owned data to the stack-backed suspend snapshot:
+
+| Source range | Length | Destination setup / call | ARMv7 | ARMv6 |
+|---|---:|---|---:|---:|
+| Game +0x5700 .. +0x9D4F | 0x4650 | first data block, _memcpy | 0x2BC64 | 0x2CBA4 |
+| Game +0x9D50 .. +0xA3DF | 0x690 | second data block, _memcpy | 0x2BC8C | 0x2CBCC |
+
+ARMv7 sets the first length explicitly with movw r2,#0x4650 at 0x2BC58. ARMv6 loads the same 0x4650 value from literal 0x2D82C for the call at 0x2CBA4. Both slices set the second length to decimal 1680 (=0x690) and use source Game +0x9D50. The exclusive end addresses are therefore +0x9D50 and +0xA3E0. Neither copy contains Game +0xA805.
+
+### The neighbouring scalar sequence skips +0xA805
+
+After these bulk copies, the scalar vector is built from a stack-backed std::vector<int>. The already documented Game +0xA804 byte is pushed as vector element 15:
+- ARMv7: load byte at 0x2BF4C, push_back at 0x2BF60;
+- ARMv6: load byte at 0x2CE90, push_back at 0x2CEA0.
+
+The following source reads are:
+- two boost::array<int,2> elements from Game +0xA808 and Game +0xA80C (ARMv7 indexing/push calls 0x2BF7C/0x2BF8C and 0x2BF98/0x2BFA8; ARMv6 0x2CEBC/0x2CECC and 0x2CED8/0x2CEE8);
+- a separate scalar at Game +0xA624;
+- ipl::copy<boost::array<bool,4>> from Game +0xA810, copying four bytes +0xA810..+0xA813 (ARMv7 call 0x2BFD8; ARMv6 0x2CF18);
+- ipl::copy<boost::array<int,5>> from Game +0xA814, copying +0xA814..+0xA827 (ARMv7 0x2BFF0; ARMv6 0x2CF30).
+
+No source operation in this adjacent scalar/copy sequence reads Game +0xA805. The two words at +0xA808/+0xA80C are word-aligned array elements; they are not a four-byte copy beginning at +0xA804 and do not include +0xA805. The next copied bool array begins at +0xA810, after the gap.
+
+**Confirmed, ARMv7 and ARMv6:** the two early bulk copies and the adjacent scalar/array serialization region omit Game +0xA805. **Open:** complete whole-function proof across every later vector append, other payload blocks, and any indirect/aliased source representation. Do not yet label the flag “not saved” globally.
