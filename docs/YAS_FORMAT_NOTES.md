@@ -1297,6 +1297,22 @@ Mode 1 is the CannonAnimation shot path. CannonAnimation::play() reads owner +0x
 
 The second Game Cannon is updated from Game::updateLavaAnimation (ARMv7 entry 0x16364, CannonAnimation::update call 0x16388; ARMv6 entry 0x16E98, update call 0x16EBC). The Game byte +0xA805 gates the call; after update, a nonzero byte at Game +0x4DF4 (CannonAnimation +0x28C) clears +0xA805. Game::draw draws this instance when its corresponding presentation branch is active (ARMv7 draw call 0x3DEF4; ARMv6 0x3F1E0). Keep the update flag and the CannonAnimation object mode field as separate members.
 
+
+### Coordinate inputs in Script::playLava — confirmed comparisons, semantic labels remain open
+
+The two integer arguments are saved separately at entry (ARMv7 0x728D4/0x728D8; ARMv6 0x740FC/0x74100). In the BASE_DATA scan the routine compares:
+- argument 1 minus one against each candidate record's signed/native 32-bit matrix field at BASE_DATA +0x7C (ARMv7 representative comparison 0x729A4–0x729A8; ARMv6 0x741D0–0x741D8);
+- argument 2 minus one against BASE_DATA +0x80 (ARMv7 initial scan compare 0x72974–0x7297C; ARMv6 corresponding 0x7419C–0x741AC).
+
+On a matching record, it loads the stored position pair from BASE_DATA +0x84/+0x88 (ARMv7 0x72984/0x72988; ARMv6 equivalent raw VFP loads around 0x741B0–0x741B4). The matrix-match search advances records by 0xB4 and covers the 100-entry BASE_DATA region.
+
+After this scan, both integer arguments are also used as selectors in the local Vector2 construction:
+- argument 1 is compared with 1 at ARMv7 0x729C8; this chooses whether the second-stage branch logic at 0x729EC onward runs;
+- argument 2 is compared with 1, 3, 4, 5 and 7 (ARMv7 0x729F0, 0x72A0C, 0x72A28, 0x72A44; corresponding ARMv6 comparisons 0x7421C, 0x74238, 0x74254, 0x74270);
+- those branches load distinct literal float components into the local point at stack +0x64/+0x68; the base-derived point is held at stack +0x6C/+0x70 and is added to literal VFP constants before create1Vector.
+
+The same arguments therefore participate both in BASE_DATA matrix matching and in the subsequent numeric point-selection branches. The code does not establish source/target, origin/center, or screen-space names for these generated positions. Retain the two arguments and local vectors as raw numeric values until the complete literal/transform relation is separately reconstructed. ARMv6 VFP instructions are rendered as .long in the current llvm disassembly, but the compare/branch structure and vector assignment destinations match ARMv7.
+
 ### Script-owned CannonAnimation — Script::playCannonEffect(int,int)
 
 A third, separate CannonAnimation is embedded in Script at +0x888:
