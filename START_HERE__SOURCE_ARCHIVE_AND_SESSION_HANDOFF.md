@@ -248,3 +248,8 @@ The two 450-byte spans are skipped and not retained by the supplied native map-l
 ### stage.dat trailing 240 bytes — loader disposition
 
 The complete `StoryStageData::load()` path in both ARM slices reads only the first 180 bytes (ten 18-byte records), destroys its local resource string, and returns. There is no second parser phase or copy of offsets `0xB4..0x1A3` into the singleton. Its only direct call is from manager startup (ARMv7 `0xDFE8C`, ARMv6 `0xE1C7C`). The 240-byte tail is therefore ignored by this supplied native loader; its format purpose remains unknown and the inspector must preserve it. Details: `docs/STAGE_DATA_NOTES.md`.
+
+
+### All-section map-pack census
+
+The read-only map-record parser was applied to all 78 indexed sections in the four supplied packs: 13 `map.dat`, 12 `trial_map.dat`, 13 `tgs2009_map.dat`, and 40 `freemap.dat`. Every section has the ASCII `'1'` tag, the full 100×14-byte BASE_DATA input area, and enough bytes for both cursor-skipped spans plus the following control word. All 78 post-span low-two-bit mode selectors are zero. All 40 Free Map sections have first BE16 control value `0x0006`; the three scenario packs use values `0x0006`, `0x0008`, `0x000A`, or `0x000C`. The 40 Free Map factor pairs vary (15–30 range, including rectangular pairs), but remain opaque because the native loader ignores their two spans. Full frequency table in `docs/MAP_RECORD_NOTES.md`.
