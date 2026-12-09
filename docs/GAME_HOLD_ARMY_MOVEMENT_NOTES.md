@@ -26,7 +26,7 @@ The normal path calculates the next progress value from the current `ARMY_DATA +
 
 ## Boundaries / still to verify
 
-- The exact faction-index value passed to the `STATE_DATA[4]` lookup should be described only after tracing the loop setup and army-owner field end-to-end.
+- The `STATE_DATA` lookup index is the current army record's first 32-bit field (`ARMY_DATA +0x00`): `BattleFunc()` loads it from `[ARMY_DATA]`, rejects `-1` as an unused army slot, then passes that same value to `boost::array<STATE_DATA,4>::operator[]`. In this path it is the army's faction/owner index.
 - This note does not establish wall-clock duration. Hold counters are managed elsewhere and are decremented on logical turn-end processing, as documented in the item/timer notes.
 - No claim is made here about whether all non-player army categories share this exact path; the traced loop is the `BattleFunc()` army-processing path.
 
