@@ -252,4 +252,26 @@ The complete direct-reference map for Script +0xB48 is now documented in MAP_EVE
 
 This supports the narrow name "ScriptFunc continuation/completion control byte"; it does not prove a source-level name or global pause semantics.
 
-**Next bounded task:** audit each of the nine Game::RunStartScript call sites, its surrounding selector/process/transition gate, and ordering relative to GameScene/EventCtrl. Distinguish normal story/free map/start animation and map/fade transitions from suspendLoad restore paths.
+The nine Game::RunStartScript callers and EventCtrl ordering are now fully mapped in docs/MAP_EVENT_NOTES.md. Next: perform a narrow cross-check of deferred type-1 queue restoration through suspendSave/suspendLoad and the first subsequent EventCtrl entry, preserving the difference between serialization of +0x118 and the post-resume transition that releases it.
+
+
+## RunStartScript transition callers — 2026-12-09
+
+All nine direct RunStartScript callers are now mapped in both ARM slices. Normal callers are:
+- toStartAnimation: selector1 only, then starts the YAS animation and sets process8;
+- updateStageAnimation: after animation completion, sets process1, calls RunStart unless selector5;
+- updateMapView: requires byte +0x43A1 nonzero, selector1/5, and a 29..36 stage-index bit intersecting 0xBF; its fallback toStartAnimation only releases the deferred event in selector1;
+- updateFadeIn: after A890 >37, selector3 queues then process9; selector2 sets process1 then queues; selector1 only builds MapView/process4.
+
+Indirect toStartAnimation paths are updatePreEvent after EventText completion and its stage-mask check, singleTapEndSelectHeadBase after successful head-base selection in selector1, updateWaitBaseSelect when all entered states have nonnegative head bases and the count reaches GetEntryNum, and updateMapView fallback. Full entry/call pairs and field-level gates are in docs/MAP_EVENT_NOTES.md.
+
+Suspend restore callers are separate:
+- saved process18 special Result return;
+- process1 restores process1 then RunStartScript, followed by selector/stage-index checks that can instead rebuild Game and process2;
+- process5/6 queues, then process5/BaseSelectInfo;
+- generic saved processes7–9/12–17 or values beyond the ordinary jump table queue, restore dialog state and process9.
+Other saved process branches (0,2–4,10–11,19–21) do not call RunStartScript.
+
+EventCtrl ordering is confirmed: ordinary GameScene runs EventCtrl, checks isRun, then dispatches the selected process. Thus process-handler RunStartScript calls happen after the current EventCtrl and reserve for the next eligible GameScene update. Process8 bypasses EventCtrl/isRun during the start YAS animation; updateStartAnimation sets process9 only after the animation ends. suspendLoad queues outside GameScene and leaves the first processing pass to a later scene update. This is static scheduling evidence, not proof that every stored event runs on every resource/transition.
+
+**Next:** cross-check suspend snapshot preservation of type-1 pending +0x118 against the following RunStartScript/ReserveScript call on resume and EventCtrl's first active pass. Do not reopen completed opcode5/6, timer type4/5, spatial type2/3, or EventDataInit type0/1 rules absent new evidence.
