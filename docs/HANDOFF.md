@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `9954a4bd16021b5ea3f85cfc1bfd0132c91ed5df` (`docs/YAS_FORMAT_NOTES.md`, Game constructor fill-range proof excludes A804/A805); latest research summary: `457cf1c3ce330f78a3c889fe657e1cf7284d449c` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `f07954d66fdc9c872aa638f57f886f9559efa0f0` (`docs/YAS_FORMAT_NOTES.md`, complete A805 suspend omission and restore path); latest research summary: `63ed7ab08603292c25ff2bbe7e444a76868d1c1a` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -35,18 +35,17 @@ Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), 
 - First A805 exclusion checkpoint: suspendSave's two initial Game data copies are Game +0x5700 length0x4650 and Game +0x9D50 length0x690 (exclusive ends +0x9D50/+0xA3E0); neither reaches +0xA805. After A804 is pushed, the scalar sequence reads +0xA808/+0xA80C and copies from +0xA810/+0xA814, skipping +0xA805. Paired ARM addresses and exact callsites are in docs/YAS_FORMAT_NOTES.md.
 - A804 is restored before process dispatch. The only GameSceneInit calls inside suspendLoad are three paired ARM sites: saved process0 (V7 393E0/V6 3A5B0), process2–4 (V7 39420/V6 3A5F0), and process1 failed nonzero-selector stage-mask fallback (V7 39500/V6 3A6D0). They clear A804/A805 after restoration. Successful process1, process5/6, generic7–9/12–17 and process18 do not call GameSceneInit inside suspendLoad, so restored A804 survives those branches.
 
-**Current conclusion:** the two early Game bulk copies, the adjacent scalar/array sequence, and the final Game-owned OverrideMapChip vector all exclude A805. The other vector payloads come from Script, Result and EventText getters.
+**Closed conclusion:** A805 is absent from the complete suspendSave scalar/array/component payload and suspendLoad never restores it. Game::GameC2 also does not initialize it. GameSceneInit explicitly clears it on restore branches process0, process2–4 and failed nonzero-selector process1 fallback; branches successful process1, process5/6, generic7–9/12–17 and process18 do not invoke GameSceneInit inside suspendLoad. Script::playLava is the identified runtime set writer; updateLavaAnimation clears it after second Cannon completion. Full evidence and paired addresses are in docs/YAS_FORMAT_NOTES.md. This is a native initialization/persistence gap; do not zero A805 globally on resume.
 
-**Next:** finish the constructor initialization proof, then inspect the remaining suspendLoad cursor/array restore blocks and perform the final whole-function source-range reconciliation before declaring A805 omitted.
-1. The adjacent block is now checked in both slices: A804 element15, then the +0xA808/+0xA80C word pair, a separate +0xA624 scalar, and copied ranges +0xA810..+0xA813 and +0xA814..+0xA827. Next, finish the later scalar-vector and all `ipl::copy<std::vector<int>>` blocks; establish the base pointer and full source begin/end for each. Check for any later range overlapping A805.
-2. Continue whole-function provenance through the end of suspendSave: enumerate remaining `_memcpy`, `ipl::copy`, `std::copy`, `push_back`, and back-insert source ranges. Two early `_memcpy` ranges already exclude A805; do not extend that negative result to other later payload blocks until each is inspected.
-3. Trace suspendLoad's corresponding vector cursor in the same order. Identify the slot where +0xA805 would have to be if saved, and prove that the reader moves from A804 to +0xA808 without reading A805. Check any whole-struct copy paths separately.
-4. Complete constructor proof: inspect Game::GameC2 in both slices for direct stores, child constructors, std::fill/memset ranges or calls that cover the A804/A805 bytes. It has no direct A804/A805 references so far; verify no fill range overlaps +0xA805. Distinguish allocator-provided initial bytes from the explicit GameSceneInit reset.
-5. First independently confirmed fact: update docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff; commit and verify; continue automatically to any remaining branch implications.
+**A805 task complete. Next bounded task — YAS Animation producer/field audit:**
+
+1. Trace whole-binary readers/writers and callsites for Animation +0xA0 (horizontal-flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start from setter calls `setPositions`, `setPosition`, `setRangeCheckFunction`, then follow supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated.
+2. Audit texture-record fields +8/+10/+24/+26 for consumers outside Animation::draw, and trace record byte +31's colour array through caller GL state. Keep ARMv6 and ARMv7 separate where constructor/callback evidence differs.
+3. For each independently confirmed result, update docs/YAS_FORMAT_NOTES.md, docs/RESEARCH_STATUS.md and this handoff, commit, verify main, and continue automatically. Do not assign player-facing coordinate/culling names without producer evidence.
 
 **Known process implications:**
-- Process0, process2–4, and failed process1 nonzero-selector stage-mask branch all call GameSceneInit after scalar A804 restore, so both A804 and A805 are reset to0.
-- Successful process1, process5/6, generic process7–9/12–17 and process18 do not call GameSceneInit after restore; A804 retains its saved bool. A805's value is still open until save-path omission/preservation is proven.
+- Process0, process2–4, and failed process1 nonzero-selector stage-mask branch call GameSceneInit after scalar A804 restore, so both A804 and A805 are reset to0.
+- Successful process1, process5/6, generic process7–9/12–17 and process18 do not call GameSceneInit after restore; A804 retains its saved bool. A805 is not serialized and is not initialized by GameC2, so those branches do not receive a defined A805 value from constructor/suspend restoration; runtime writers remain Script::playLava and the updateLavaAnimation completion clear.
 
 Keep A804 (first Game Cannon presentation flag), A805 (second Game Cannon presentation flag) and Script +0xB14 alias (Script CannonAnimation +0x28C completion) distinct.
 
@@ -450,3 +449,13 @@ Technical commit `9954a4bd16021b5ea3f85cfc1bfd0132c91ed5df`; status commit `457c
 Game::GameC2 is ARMv7 0x32400 / ARMv6 0x334D0. No direct A804/A805 access, GameSceneInit call, or whole-object memset/memcpy covering the A800 area occurs in the constructor. The only two generic fills in the nearby region are [Game+0xA830, Game+0xA844) = -1 (V7 0x33960 / V6 0x34A4C) and [Game+0xA854, Game+0xA87C) = 0 (V7 0x3393C / V6 0x34A28). Neither includes the owner bytes. The first explicit initial zero stores identified are the separate GameSceneInit clears. Do not model A804/A805 as guaranteed zero immediately after Game construction.
 
 **Next, finish A805 suspend restore audit:** in suspendLoad prove the scalar cursor moves from the restored A804 entry to A808/A80C, then bulk-copied arrays A810/A814, and does not restore A805. Cross-check all later component getter blocks and the final OverrideMapChip setter. Then make the bounded/global conclusion about A805's suspend persistence. Preserve the difference between ‘not saved’, ‘constructor does not initialize it’, and ‘later GameSceneInit clears it’.
+
+### A805 suspend persistence — audit closed — 2026-12-10
+
+Technical note commit `f07954d66fdc9c872aa638f57f886f9559efa0f0`; research summary commit `63ed7ab08603292c25ff2bbe7e444a76868d1c1a`.
+
+Both ARM slices agree: suspendSave serializes A804 but has no source read/push for adjacent A805. Its only Game bulk copies end at +0x9D50 and +0xA3E0. The scalar sequence explicitly skips +0xA805, and later arrays/getter blocks do not contain it: Script, Result, EventText and the two OverrideMapChip vectors are separate component payloads. suspendLoad restores A804, then writes +A808/+A80C and copies +A810/+A814; no A805 read or destination write occurs.
+
+Game::GameC2 also does not initialize A804/A805: no direct references or broad clear cover them. Its two nearest fills are [A830,A844)=-1 and [A854,A87C)=0. GameSceneInit is the explicit reset for both. In suspendLoad this occurs only for process0, process2–4 and failed nonzero-selector process1 fallback; the other listed restore branches leave A805 without a constructor/suspend-provided value. Script::playLava sets A805; updateLavaAnimation clears it after second Cannon completion.
+
+Preserve the distinction: A804 is explicitly saved/restored; A805 is not saved and has a constructor/restore initialization gap. Do not allocate a normalized A805 value or silently force it to zero on every resume.
