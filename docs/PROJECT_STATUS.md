@@ -111,3 +111,7 @@ ScriptFunc command stepping is now traced in ARMv6/ARMv7. A handler returning ze
 ## Hold item application and duration
 
 See `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md` for the ARMv6/ARMv7 trace. Hold item IDs 4/14/24 add 450/600/750 to timer slot `STATE_DATA +0x3C[4]` for factions hostile to the selected faction (excluding its union allies), saturating at 900. `TurnEndFunc()` decrements each positive slot once per eligible process-9 update pass, not once per logical turn. Walking animation continues while `BattleFunc()` skips route-progress increments.
+
+## Hold timer persistence
+
+`docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` records that the native suspend-save/resume path preserves active Hold counters. Both ARMv6 and ARMv7 serialize and restore all ten integers at `STATE_DATA +0x3C` for all four faction records, including Hold slot `[4]`. The distinct compact StorySlot `createSaveData()` helper is not the full suspend payload.
