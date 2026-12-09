@@ -924,7 +924,7 @@ For the ordinary one-quad path (Animation +0xA8 vector empty), it converts these
 
 The CGRect is assembled in ARMv7 0x7950C–0x79560 and passed to Texture::draw(CGRect) at 0x79690 / 0x796AC depending on the optional predicate branch. ARMv6 uses the corresponding sequence 0x7AD60–0x7ADB4 and calls 0x7AEE0 / 0x7AEFC. Texture::draw(CGRect) itself is only a field-forwarding wrapper: ARMv7 0x58B48–0x58B60 and ARMv6 0x5A0CC–0x5A0E4 unpack the CGRect fields and tail-branch to Texture::draw(float,float,float,float). It does not apply an extra transform.
 
-When Animation's vector at +0xA8 is nonempty, it iterates its 8-byte Vector2 elements. For each item it adds element.x to drawX and element.y to drawY, then adds Animation +0x18/+0x1C; width and height remain the record's signed draw dimensions. A separate CGRect is tested/drawn for each vector element. The item offsets therefore duplicate/translate the same record's destination rectangle; they do not alter its source UV rectangle.
+When Animation's vector at +0xA8 is nonempty, it iterates its 8-byte Vector2 elements. For each item it computes origin.x = drawX + vector.x and origin.y = drawY + vector.y. Animation +0x18/+0x1C are not added in this branch. When the vector is empty, the ordinary single-rectangle branch instead computes origin.x = drawX + Animation[+0x18] and origin.y = drawY + Animation[+0x1C]. Width and height remain the record's signed draw dimensions in both branches. A separate CGRect is tested/drawn for each vector element. The vector offsets translate the destination rectangle; they do not alter source UVs.
 
 ### Animation +0xB8 callback is a positive draw predicate
 
@@ -951,3 +951,49 @@ The following texture-record fields are not loaded by Animation::draw in either 
 **Confirmed:** UV normalization, U/V flip behavior, Animation base offsets, per-instance Vector2 translation, callback true/false semantics, CGRect forwarding and indexed two-triangle submission all match in ARMv6 and ARMv7.
 
 **Still open:** identify all writers/initializers of Animation +0xA0 and +0xA8/+0xB8; determine the origin/coordinate-space convention of record draw X/Y and Animation +0x18/+0x1C from producers/callers; trace who sets Texture +0x3C alternate-coordinate mode; audit texture-record +8/+10/+24/+26 for consumers outside Animation::draw; trace GL blend/alpha state at the Animation caller boundary and whether byte +31 values act as colour, opacity, or both. Do not invent semantics from field placement.
+
+
+### Animation position/vector setters and constructor defaults
+
+The field writers establish two mutually exclusive positioning modes:
+
+| Routine | ARMv7 | ARMv6 | Confirmed effect |
+|---|---:|---:|---|
+| Animation constructor | 0x78CAC | 0x7A300 | Initializes +0xA8 vector empty, +0xA4=9728, +0xAC=0, +0xB8 callback empty, +0xA0 byte=0, +0x18/+0x1C=0 |
+| setPositions(vector const&) | 0x7879C | 0x79F? | Assigns the supplied vector to Animation +0xA8 |
+| setPosition(float,float) | 0x787B0 | 0x79F? | Stores its two float arguments at +0x18/+0x1C and copies the current +0xA8 vector begin pointer to +0xAC |
+| setPosition(CGPoint const&) | 0x787C8 | 0x79F? | Loads CGPoint x/y and tail-branches to setPosition(float,float) |
+| setRangeCheckFunction(function const&) | 0x78600 | 0x79? | Assigns the supplied boost::function to Animation +0xB8 |
+
+The constructor constants are exact: +0xA4 receives integer 9728 (0x2600, GL_NEAREST), +0xA8/+0xAC are zeroed, +0xB8 is cleared, +0xA0 is zeroed, and +0x18/+0x1C are zero. The open ARMv6 symbol/address mapping is being kept numeric until the ARMv6 routine boundaries are taken directly from its disassembly; do not copy ARMv7 PCs into V6 columns.
+
+This writer map explains the draw branch without assuming both position systems compose: a nonempty +0xA8 vector selects the per-element Vector2 offsets; an empty vector selects the two scalar position fields.
+
+### Texture::draw quad vertices
+
+After the optional flip swaps, Texture::draw(float x,float y,float width,float height) constructs the four destination vertices in the same order as the four UV pairs:
+
+1. (x, y)
+2. (x, y + height)
+3. (x + width, y + height)
+4. (x + width, y)
+
+It then provides two-float GL_FLOAT vertex and texture-coordinate arrays and calls glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, indexData). The six indices form two triangles over the four vertices. ARMv7 vertex/UV setup and submission are at 0x58AD0–0x58B0C; ARMv6 at 0x5A04C–0x5A088. The CGRect overload only forwards its fields to this function; it does not transform them.
+
+### Draw caller matrix context — stage animation versus GamePlay
+
+The same Animation::draw implementation is called from different matrix contexts; its record coordinates must not be assigned one universal coordinate-space label.
+
+- Stage YAS: Game::drawStageAnimation (ARMv7 entry 0x3E0E8; ARMv6 0x3F2B8) pushes the map matrix, translates/scales, draws map/base/flag, then calls glPopMatrix before base-count/PlayInfo and drawBlackFade. It calls Animation::draw at ARMv7 0x3E188 / ARMv6 0x3F4FC, after that pop. The YAS rectangles therefore do not receive that routine's map translation/scale transform.
+- Start YAS: Game::drawStartAnimation similarly pops the map transform at ARMv7 0x3E0C4 / ARMv6 0x3F2F4 before Animation::draw at ARMv7 0x3E0E0 / ARMv6 0x3F310.
+- GamePlay YAS: Game::DrawGamePlay calls Animation::draw at ARMv7 0x3DE78 / ARMv6 0x3F18C before the map transform is popped at ARMv7 0x3DF34 / ARMv6 0x3F248. In this caller the YAS quad is inside the map translate/scale matrix scope.
+
+This is a caller-specific matrix distinction. It does not by itself establish the top-level projection, UIKit view scaling, or world-origin convention; those remain governed by the caller/outer Game draw setup.
+
+### GL blend state — Animation does not set it itself
+
+Whole-binary ARMv7 disassembly contains one glBlendFunc call at 0xDFDF8, in Manager::Manager, not in Manager::loadTexture. The constructor passes `GL_ONE (1)` and `GL_ONE_MINUS_SRC_ALPHA (0x0303)`, then enables GL_TEXTURE_2D (0x0DE1), GL_BLEND (0x0BE2), GL_VERTEX_ARRAY (0x8074) and GL_TEXTURE_COORD_ARRAY (0x8078). ARMv6's matching constructor configures the same function at 0xE1BE8; its loaded second argument resolves to 0x0303. Manager::~Manager disables GL_TEXTURE_2D, GL_BLEND and the vertex/texture-coordinate client arrays (ARMv7 0xDFA48–0xDFA6C; ARMv6 matching destructor around 0xE??).
+
+There are additional GL_BLEND toggles in Game/scene draw methods, including Game::drawMap (ARMv7 disable 0x29DA8 and re-enable 0x29EA0) and WarInfo drawing (ARMv7 disable 0x8E9A0 and re-enable 0x8E9C0). The Animation::draw and Texture::draw routines themselves do not call glBlendFunc, glEnable(GL_BLEND), or glDisable(GL_BLEND). Their draw is therefore dependent on the GL state established by the surrounding renderer at that call site. The Manager constructor's blend function is confirmed global setup, but it must not be treated as proof that GL_BLEND is enabled at every later Animation draw without checking the caller path.
+
+Record byte +31 is expanded into a per-vertex four-channel color array and supplied through glColorPointer. The exact relationship between that byte and the final visual alpha/tint depends on the active fixed-function texture/color/blend state; keep its high-level meaning open pending caller-specific state verification.
