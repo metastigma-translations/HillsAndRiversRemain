@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `df024cc94eefd871630dfb7f9ff6a937f9a1acbc` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `1a04bcd54ca68f5b073e064f04360df70da66100`.
+- Last technical checkpoint: `92364710ab8dc06ffb6d13307ab9172a112377e0` (`docs/YAS_FORMAT_NOTES.md`); latest research summary: `6b64aed8541c3632d162fc2903b0ae0efb293768`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -26,17 +26,17 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 Audit the actual producer paths for Animation +0xA0 (horizontal flip fallback), +0xA8/+0xAC (Vector2 positioning), and +0xB8 (range predicate). Start with whole-binary direct reads/writes and callsites for `setPositions`, `setPosition`, and `setRangeCheckFunction`; then follow the supplied Game stage/start/gameplay Animation construction/load paths to see which branches are populated. Also audit whether texture-record +8/+10/+24/+26 have consumers outside Animation::draw and how +31's color array interacts with caller GL state. Record exact ARMv6/ARMv7 addresses and negative results. Do not infer the meaning of coordinates or callback as a named culling system without producer evidence.
 
-## Next bounded task — resolve ARMv6 AttackAnimationList constructor operand
+## Next bounded task — ItemEffect +0x38 child callback propagation
 
-**Confirmed ARMv7:** AttackAnimationList +0x1C (Game +0x46C0) receives member-pointer pair {0xD2E4,0xD2E8} from constant data VA 0x103BC0. Boost applies thisAdjustment +0x6974 and calls Scene::Base::connected() at 0xD2E4 (bx lr); r0 remains the adjusted Game pointer, so the callback returns truthy without reading CGRect.
+The AttackAnimationList callback target has been resolved in ARMv7 and narrowed in ARMv6. Four owner members are definitely bound to Game::inViewRect and one to a distinct callback.
 
-**Confirmed ARMv6 data candidate:** the extracted ARMv6 thin Mach-O __DATA,__const pair at VA 0x105BC0 is {0xDC1C,0xDC20}, with four preceding {0x4C4CC,0} inViewRect pairs at 0x1059A0..0x1059B8. The two words resolve to Scene::Base::connected() (0xDC1C) and connectFailed() (0xDC20).
+**ARMv7 Confirmed:** AttackAnimationList +0x1C (Game +0x46C0) receives {0xD2E4,0xD2E8} from VA 0x103BC0; Boost applies +0x6974 this-adjustment, calls Scene::Base::connected() at 0xD2E4 (bx lr), and returns the unchanged nonzero adjusted Game pointer. It ignores CGRect and accepts the child draw.
 
-**Open ARMv6 constructor link:** Game constructor 0x33FA4 loads a literal from 0x343A4, raw 0x0AFFFF1D; 0x33FB0 then adds PC and 0x33FB8 performs LDM before boost::bind at 0x33FC8. This does not directly reach candidate table VA 0x105BC0. The ARMv6 slice was correctly extracted from the universal FAT at file offset 0x1000 before verifying these raw addresses; the mismatch remains after correcting the file-offset mapping.
+**ARMv6 Open:** the candidate __DATA,__const pair {0xDC1C,0xDC20} at VA 0x105BC0 follows four {0x4C4CC,0} inViewRect pairs, but Game constructor LDR 0x33FA4 reads 0x343A4=0x0AFFFF1D and the following ADD/LDM does not directly reach 0x105BC0. The thin-slice raw offsets have been corrected; Mach-O has no LC_DYLD_INFO rebase stream, no local/text relocations, cryptid=0, and no external relocation entry in the constructor code range. Do not assert V6's runtime result from the candidate table.
 
-Technical note: docs/YAS_FORMAT_NOTES.md, checkpoint df024cc94eefd871630dfb7f9ff6a937f9a1acbc. Research status checkpoint: 1a04bcd54ca68f5b073e064f04360df70da66100.
+Technical note: docs/YAS_FORMAT_NOTES.md commit 92364710ab8dc06ffb6d13307ab9172a112377e0. Status: 6b64aed8541c3632d162fc2903b0ae0efb293768.
 
-**Next:** inspect Mach-O load commands and complete relocation/rebase/symbol tables, then direct/indirect references to 0x343A4 and 0x105BC0. Determine whether the LDR literal is patched/aliased, whether the bind block is actually reached, or whether the V6 constructor contains an original binary anomaly. Do not claim ARMv6 always-accepts until the actual constructor operand is explained. Continue after each confirmed fact; then trace ItemEffect +0x38 child propagation and the Cannon target-vector offset.
+**Next actual analysis:** trace ItemEffect +0x38 from Game constructor assignment through the ItemEffect producers and all child Animation play paths. Determine whether Shield key 11, Hold key 10 and other effect animations actually receive the bound Game::inViewRect callback; record owner/child offsets and ARMv6/ARMv7 PCs. Then resolve CannonAnimation::playTargetAnimation target-vector offset. Continue after each verified fact without waiting for approval. Revisit the V6 AttackAnimationList anomaly only when a concrete xref, store, or runtime capture provides new evidence.
 ## Source evidence available locally
 
 - ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
