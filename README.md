@@ -1,6 +1,6 @@
 # Hills and Rivers Remain — portable runtime reconstruction
 
-> **Required at every session start:** read [START HERE — source archive and session handoff](START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md). The original archive is already in the user's Library; do not ask for another upload.
+> **Required at every session start:** read [mandatory working rules](docs/WORKING_RULES.md), [current handoff](docs/HANDOFF.md), [research status](docs/RESEARCH_STATUS.md), and [START HERE — source archive and session handoff](START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md). Read [detailed project status](docs/PROJECT_STATUS.md) and [roadmap](docs/ROADMAP.md) before choosing the next task. The original archive is already in the user's Library; do not ask for another upload.
 
 This repository is for reconstructing a portable version of **Hills and Rivers Remain** for **Windows, Android, and Linux**, using the original iOS application as a behavioral reference.
 
@@ -52,6 +52,8 @@ See:
 The renderer and platform stack will be selected after the original rendering requirements and resource formats are better understood. No engine choice is assumed yet.
 
 ## Development rules
+
+The complete per-session checkpoint and evidence workflow is mandatory in [docs/WORKING_RULES.md](docs/WORKING_RULES.md): analyze, save the first confirmed fact, commit, verify main, then continue automatically.
 
 1. Keep original application binaries and proprietary media out of Git. Record hashes and evidence instead.
 2. Preserve unknown fields and resource bytes; never normalize or discard unexplained data.
