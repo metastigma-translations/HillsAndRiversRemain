@@ -200,3 +200,9 @@ Read `docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md`. Both ARMv7 and ARMv6 `shogunAppDel
 ## Shield movement behavior — 2026-12-09
 
 Read `docs/GAME_SHIELD_ENTRY_BARRIER_NOTES.md`. BattleFunc reads the destination base's `BASE_DATA +0x30`; for a hostile non-union army before `progressLimit - segmentSpan`, it caps progress at `progressLimit - segmentSpan - 1`, blocking entry into the protected base. Same-owner and IsUnion armies pass. The check is not retroactive: an army already at/beyond that boundary continues. Network selector 5 bypasses the check on a non-server instance. Shield does not modify DamageCalculate. The counter is per-base, decremented once per eligible process-9 pass, and cleared by SetBaseUser on ownership change.
+
+
+## Base ownership transition cross-reference
+
+The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
+`SetComputerBase()` ARMv7 0x2F58C / ARMv6 0x30554 collects unowned type-0 bases, randomly selects one, transfers the neutral garrison from BASE_DATA +0x18 into the new owner's +0x08+4*state soldier slot, clears +0x18, then calls SetBaseUser (ARMv7 0x2F75C; ARMv6 0x30724). With bool=true it also assigns the new head base and calls EventCheck(2,5,newOwner,baseIndex).
