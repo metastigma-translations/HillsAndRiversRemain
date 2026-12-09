@@ -433,4 +433,30 @@ The first two ordered frame-reference lists are:
 - frame0: `[0, 1 × 50]` (51 references);
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 45]` (51 references).
 
+
+
+### Third clip checkpoint — map.dat section 3 / Story stage index 2 / stage03.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage03.yas`; source archive ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 42,500 bytes (`0xA604`) |
+| File SHA-256 | `7cce8df5df0d459168df6cbc471056d607b9c1928e0baad969273e65f026cc33` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 23,840 bytes / 745 records |
+| Frame data | 18,564 bytes |
+| Fully parsed end | `0xA604`, exactly file end |
+
+Name slot0 is empty; slot1 is `stage03_01.png`, and all 745 texture records reference slot1. Each of the 119 frames has duration1 and exactly37 texture references (4,403 total). The union is exactly texture indices0..744; every record is referenced.
+
+- frame0: `[0, 1 × 36]` (37 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 31]` (37 references).
+
+**Stage-2 render consequence:** native immediate update consumes frame0; first draw sees frame1, with at most118 frames visible on the static process-3 path. This is not a live playback capture.
+
 **Stage-1 render consequence:** the native immediate update consumes frame0 before the same callback's draw. For this 119-frame clip, the first draw uses frame1 and the static process-3 path can show at most 118 frames before the six-call terminal tail. This is not live playback capture.
