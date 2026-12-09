@@ -90,3 +90,8 @@ The macro trace is now complete; see `docs/ITEM_MACRO_EXPANSION_NOTES.md`. `Obje
 These values match the native process-9 counter additions at exactly 30 eligible process-9 updates per displayed second. The multiple-use text also inserts 30 seconds as the Hold maximum and 60 seconds for the other categories handled by the helper, matching the native caps of 900 and 1800 updates.
 
 This resolves the nominal UI conversion: `displayedSeconds = effectCounter / 30`. It does **not** prove that the original device always executes exactly 30 eligible process-9 updates per wall-clock second. Active-script guards and runtime frame pacing can pause or vary the counter's cadence. Do not describe the nominal help value as a guaranteed real-time duration under those conditions.
+
+
+## EAGLView configured timer rate
+
+`docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md` now proves the app-level source of the nominal 30-update/second scale in both slices: `shogunAppDelegate::startGame()` passes the exact IEEE-754 double `1/30` (`0x3FA1111111111111`) to `EAGLView::setAnimationInterval()`, then calls `startAnimation()`. The latter creates a repeating NSTimer whose callback is `updateView`; `updateView` calls `drawView` when the timer exists; `drawView` calls `Manager::update()` once. Actual callback delivery can still be delayed by run-loop stalls and game process/script gates. The remaining open point is live timing under the original runtime, not the configured interval.
