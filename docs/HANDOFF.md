@@ -290,7 +290,7 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** compare the per-record geometry across stage01.yas, stage04.yas and stage08.yas, which have identical full 119-frame ordered reference streams (39 refs/frame; topology SHA eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9). Establish whether the same exact 330 texture-record indices differ in each pair and compare the draw/source fields across all three, preserving signed source-size/flip fields and all opaque/modulation bytes. The exact all-ten topology audit is in `docs/YAS_FORMAT_NOTES.md`. Also retain the negative result: stage06/07 both have45 refs/frame but differ in72/119 frames and719 reference positions. After the triple comparison, inspect the YAS texture upload/draw path to understand whether stage-specific geometry is shared across Animation::draw and the image loader, using only binary-proven fields. Do not assign player-facing stage names. Sections6–9 remain runtime blocked.
+**Next bounded task:** compare the actual signed coordinate/size values at the common330 changed texture-record indices in stage01/04/08. Test exact integer relations for drawX/drawY, draw width/height, sourceX/sourceY, signed sourceWidth/sourceHeight; preserve negative size signs and verify records where values differ. Determine whether any axis/field is a constant translation, scale, shared transform, or has no simple relation. Record numerical distributions, exact examples and negative findings in `docs/YAS_FORMAT_NOTES.md`. No label/theme inference. After that, inspect the native YAS texture upload/draw path to validate how the geometry fields are consumed and transformed before drawing.
 
 ## Stage03 YAS clip checkpoint
 
@@ -381,3 +381,22 @@ Across all ten Story clips, the only full frame-reference equivalence class is s
 stage06 and stage07 are an important counterexample to count-only classification: both have 45 refs/frame but differ in72 of119 frame lists and719 reference positions. Their records also differ (506/925), including geometry, +8 unknown field and modulation byte+31.
 
 **Next bounded task:** compare all three member texture-record tables for stage01/04/08. Determine whether the exact same 330/790 record indices differ in each pair, verify all other indices remain byte-identical, and preserve per-field signed values rather than deriving labels. Then compare the actual draw geometry/source rectangles and identify any stable index-to-frame use relation. Continue automatically after each verified checkpoint.
+
+
+## Stage01 / stage04 / stage08 shared geometry-index checkpoint
+
+Technical note commit: `e6e46cf75b6b09deb9aa4efb8619c9ba1581efce`; research status commit: `9d8dc488c19148d033083819b477d9e54ac6dffd`.
+
+For the exact-topology trio stage01/stage04/stage08, every pair has the same changed texture-record index set of330 records; the remaining460 records are byte-identical across all three. Every changed record is pairwise distinct across all three. Changed-index set spans35..684; sorted u32-LE index-list SHA-256 `2befaae527b9386177d56a29a280fe73d88e57e3b8c832533b8b4cb6bcef20eb`.
+
+Three-way values:
+- drawX/+4 and drawY/+6 differ across all three for each of the330 records, and all three are distinct values at each changed index;
+- drawWidth/+12: all-three-distinct30, two-same300;
+- drawHeight/+14: all-three-distinct120, two-same210;
+- sourceX/+16: all-three-distinct210, two-same90;
+- sourceY/+18: all-three-distinct30, two-same270;
+- signed sourceWidth/+20: all-three-distinct30, two-same300;
+- signed sourceHeight/+22: all-three-distinct120, two-same210.
+Name-slot index, unknown fields +8/+10/+24/+26, opaque bytes +28..+30 and modulation +31 are all identical across all three, at every record index. Full per-pair counts are in YAS_FORMAT_NOTES.md.
+
+**Next:** test actual numeric signed coordinate/size relationships across the shared330 indices; preserve flip signs. Then trace the native Animation draw path if required to understand coordinate consumption. Do not assign player-facing labels.
