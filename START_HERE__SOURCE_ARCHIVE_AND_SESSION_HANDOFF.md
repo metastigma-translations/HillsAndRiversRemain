@@ -362,3 +362,39 @@ The full analysis is in docs/MAP_EVENT_NOTES.md, under "Event types 2 and 3 — 
 This is static binary/data reconstruction, not live activation proof. Do not reopen spatial-event tasks unless contradictory evidence appears.
 
 **Next bounded task:** inspect EventDataInit's load-time dispatch for types 0 and 1 and every reader/writer of Script +0x118, then census 32 type0 and 50 type1 records. Keep all event numbers opaque until native readers establish their roles. Do not reopen the completed timer or spatial paths. Keep the sequential Story mode-3 blocker separate.
+
+
+## Latest checkpoint — 2026-12-09: EventDataInit types 0–1 and Script +0x118
+
+The final two EventDataInit event-type entry paths and every identified Script +0x118 access are now traced in both ARMv6 and ARMv7. Full native details and the actual descriptor census are in docs/MAP_EVENT_NOTES.md.
+
+**Load order**
+- Script::LoadMapEvent: ARMv7 0x74010 / ARMv6 0x75854.
+- After decoding the event list, LoadMapEvent calls ScriptStackClear (ARMv7 0x741D0 / ARMv6 0x75A14), sets Script +0x11C=-1, calls ScriptInit (ARMv7 0x741E4 / ARMv6 0x75A28), and then calls EventDataInit for every record (ARMv7 0x74324 / ARMv6 0x75B68).
+- ScriptStackClear fills all 16 queue entries at Script +0xC8 with -1, then sets +0x108, +0x110 and +0x118 to -1.
+
+**Event type 0**
+- EventDataInit calls IsEventAppear; on success it immediately calls ReserveScript(index) during LoadMapEvent.
+- All 32 supplied type-0 records have +6=0 (immediate appearance), +18..+20=0 and rectangle size +4=1/+5=1. They total 197 nested commands.
+- Per pack: map=8, trial=7, tgs2009=6, freemap=11. Exact section membership and raw field frequencies are in MAP_EVENT_NOTES.md.
+- This is immediate queue reservation, not inline command execution.
+
+**Event type 1**
+- EventDataInit calls IsEventAppear; on success it stores the index in the single 32-bit Script +0x118 slot (ARMv7 store 0x73F44; ARMv6 0x75788).
+- All 50 supplied type-1 records also have +6=0, +18..+20=0, +4=1/+5=1. They total 1,559 nested commands.
+- Per pack: map=9, trial=8, tgs2009=9, freemap=24. Each current section has at most one type-1 descriptor. The storage remains a single slot; later qualifying entries would overwrite earlier entries if another resource contains multiple.
+- The raw +0 descriptor values are opaque, not renamed.
+
+**Script +0x118 access map**
+- EventDataInit writes a qualifying type-1 event index.
+- ScriptStackClear writes -1.
+- RunStartScript reads it, calls ReserveScript if not -1, then clears it to -1 and sets byte Script +0xB48 to 1.
+- getSuspendSaveData serializes +0x118 as integer-vector element 3 / byte offset +12 (ARMv7 getter 0x712CC and push site 0x713A8; ARMv6 getter 0x72AF8 and push site 0x72BD4).
+- setSuspendSaveData restores the value from input +0x0C (ARMv7 0x70F34 / store 0x70F60; ARMv6 0x72760 / store 0x7278C).
+- No other direct Script +0x118 read/write was found in the complete two-slice disassemblies; similarly named displacements in unrelated classes are excluded.
+
+RunStartScript (ARMv7 0x70CD0 / ARMv6 0x724FC) does not call ScriptFunc or execute the nested commands inline. It only transfers the pending event into ReserveScript; execution remains downstream in EventCtrl. Its nine direct Game callers are: toStartAnimation; updateStageAnimation; updateMapView; two updateFadeIn branches; four suspendLoad restore branches. Full ARMv7/ARMv6 address pairs and caller conditions are listed in MAP_EVENT_NOTES.md. Byte +0xB48 remains unnamed.
+
+The 66 terminating sections contain 32 type-0 and 50 type-1 records; these counts do not include the twelve mode-3/control-7-or-11 sections that stall before event parsing. No live playthrough through each record is claimed.
+
+**Next bounded task:** trace Script::ScriptInit, all readers/writers of byte Script +0xB48, and the nine RunStartScript caller-side transition gates. Determine whether +0xB48 controls EventCtrl scheduling or a distinct start-animation state. Keep type-0 immediate reservation and type-1 deferred reservation separate. Do not reopen timer types 4/5 or spatial types 2/3 unless contradictory evidence appears. The sequential Story mode-3 blocker remains distinct.
