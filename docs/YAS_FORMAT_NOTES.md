@@ -1780,3 +1780,21 @@ GameSceneInit is the explicit paired reset: A804=0 at V7 0x380DC / V6 0x39250 an
 Outside GameSceneInit, the identified runtime set writer is Script::playLava (V7 0x72B78 / V6 0x743A4); updateLavaAnimation clears A805 after the second CannonAnimation completion (V7 0x1639C / V6 0x16ED0). These are runtime operations, not save/restore paths.
 
 **Confirmed conclusion:** Game +0xA805 is not serialized by the retained suspendSave implementation and is not restored by suspendLoad. Game::GameC2 also does not initialize it. Process branches that run GameSceneInit reset it to zero; branches that do not run GameSceneInit have no saved/constructor-provided value and leave it dependent on object memory until an identified runtime writer changes it. This is a native persistence gap/initialization caveat, not evidence that A805 should be silently forced to zero in every resumed branch. Preserve the observed process-specific behavior in any port.
+
+## yas::Animation constructor — initial state of +0xA0/+0xA8/+0xB8 — 2026-12-10
+
+The complete `yas::Animation` C2 constructor was compared in the retained ARMv7 and ARMv6 executable slices. It establishes the initial state used by the draw branches documented above:
+
+| Member | ARMv7 constructor store | ARMv6 constructor store | Confirmed initial value/state |
+|---|---:|---:|---|
+| +0xA0 | 0x78D8C | 0x7A5E4 | byte 0 |
+| +0xA8 | 0x78D70 | 0x7A5CC | empty `std::vector<ipl::Vector2>` begin pointer |
+| +0xAC | 0x78D78 | 0x7A5D0 | empty vector end pointer |
+| +0xB0 | 0x78D7C | 0x7A5D4 | empty vector capacity pointer |
+| +0xB8 | 0x78D80 | 0x7A5D8 | empty `boost::function<bool(CGRect const&)>` storage |
+
+Constructor entries are ARMv7 0x78CAC and ARMv6 0x7A504. The three vector pointers +0xA8/+0xAC/+0xB0 are initialized to zero, so the nonempty-position-vector draw branch is inactive for a newly constructed Animation until `setPositions` or another owner assignment populates it. The separate scalar position fields +0x18/+0x1C are initialized to zero in the same constructor; `setPosition(float,float)` supplies their runtime values. The empty +0xB8 state means the callback predicate is skipped and the default candidate-draw path is used until a caller installs a function.
+
+The +0xA0 byte is explicitly stored as zero in the constructor, independently of Texture +0x44. `Animation::draw` uses +0xA0 only as the nonnegative-source-width fallback for Texture +0x44; a negative source width selects the flip value directly. This proves the fresh-object default but does **not** prove that no later caller or inline store can change +0xA0. The external-writer audit remains open.
+
+**Confirmed:** both slices initialize +0xA0=0, +0xA8/+0xAC/+0xB0 as an empty vector, +0xB8 as empty callback storage, and +0x18/+0x1C scalar offsets to zero. **Open:** whole-binary non-constructor writer inventory for +0xA0, plus the outstanding producer map for +0xA8 positions and +0xB8 callbacks.
