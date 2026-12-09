@@ -689,3 +689,13 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 0872247f685020a6a360eb65d60328f
 - A suspendLoad restore branch reconstructs the overlay from restored BASE_DATA counters: getShieldPositions V7 0x39A24 / V6 0x3AC2C; if nonempty, setShieldPositions/playShield V7 0x39A58/0x39A60; V6 0x3AC60/0x3AC68. This is branch-conditional, not every saved-process path.
 
 **Open:** exhaustive writers/decrementers of BASE_DATA +0x30 and any time-unit interpretation. This producer note does not call the counter seconds or assign display names to animation keys 5/11.
+
+## Game::updateItemCursor scalar CGPoint producer — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 6ea45c74d51ccfd654ad327e49349fea68be5d87.
+
+**Confirmed in ARMv7 and ARMv6:** Game owns a standalone `yas::Animation` at +0x444C. Game::GameC2 calls its constructor at V7 0x32744 / V6 0x33814. `Game::updateItemCursor` (V7 0x1FA04 / V6 0x2072C) reads Game +0xA624 as a signed BASE_DATA index (negative asserts), indexes BASE_DATA at Game +0x5700, copies the record's +0x84 to CGPoint X and +0x88 to CGPoint Y, then calls setPosition on Game +0x444C (V7 0x1FA68 / V6 0x20790) and immediately updates it (V7 0x1FA70 / V6 0x20798). No `toLocalPoint` conversion occurs in this producer.
+
+`updateGamePlay` calls updateItemCursor after updateSelectableBase and before updateSeaRoute (V7 0x30D5C / V6 0x31D8C). `DrawGamePlay` draws the same Animation after drawSelectableBase and drawFlag, before drawShield (V7 0x3DE78; V6 0x3F164), inside the Game map matrix region. This is the scalar +0x18/+0x1C positioning path, not the nonempty +0xA8 vector path.
+
+**Open:** Game +0xA624's full writer/range and the Animation's resource/open/play lifecycle. Do not assign a user-facing cursor name solely from updateItemCursor.
