@@ -290,4 +290,15 @@ Technical notes: `docs/YAS_FORMAT_NOTES.md` and `docs/RESEARCH_STATUS.md`.
 - process-4 updateMapView indexes a ten-entry YAS filename pointer table by Game +0xA7E0 directly, then passes that filename to Animation::open. Table bases: ARMv7 0x103968; ARMv6 0x105968. Entries stage01.yas … stage10.yas.
 - Thus zero-based stage0 → stage01.yas, stage1 → stage02.yas, … stage9 → stage10.yas. For Story selector0 the corresponding map.dat section is one-based stage index+1 (1..10); do not generalize to other mode selectors.
 
-**Next bounded task:** parse the actual `stage01.yas` through `stage10.yas` members from the supplied archive with the repo's existing YAS inspector. Record frame count and ordered texture references for each file; immediately checkpoint the first file's confirmed frame count/texture list, then continue file-by-file. Calculate the first-draw visible count as F−1 for F>1 and 0 for F=1. Preserve exact filenames and source bytes; do not infer stage names from filenames. Distinguish parse success from runtime reachability: map.dat sections6–9 remain blocked in the native prefix loop, so static clip metadata does not prove those Story transitions execute.
+**Next bounded task:** continue the actual stage YAS census at `stage02.yas` (zero-based Story stage index1 / map.dat section2). `stage01.yas` is already checkpointed: 119 frames, 790 texture records, 4,641 refs (39/frame), one nonempty name slot `stage01_01.png`, all durations1, all records referenced, and first-draw frame1 → 118 visible frames. Parse stage02 with the existing YAS inspector semantics, save frame count/texture names and ordered reference summary immediately, update research status and this handoff, then continue stage03…stage10 file-by-file without waiting. Preserve file SHA and source member path. Calculate first-draw visible count as F−1 for F>1 and 0 for F=1. Distinguish parse success from runtime reachability: map.dat sections6–9 remain blocked by the native mode3/control7-or11 prefix loop.
+
+
+## Latest checkpoint — first Story YAS clip census
+
+Technical note commit: `b888a50c6a87cd8e193f57c44d6dc434b5bb39bb`; research status commit: `fa0baef5a00c085802addd2bc322dcb7a5ca0386`.
+
+Story stage index0 maps to map.dat section1 and `stage01.yas`. Exact member path is `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage01.yas`; source SHA-256 `60ee00a671dfd8f608f70730cda6740912457332b109500f5fe193aca166fb3d`; size 44,892 bytes. Parser bounds end exactly at `0xAF5C`.
+
+Header: 119 frames; name table64 bytes / 2 slots; texture table25,280 bytes / 790 records; frame data19,516 bytes. Name slot0 empty, slot1 `stage01_01.png`; all texture records reference slot1. Each frame has duration1 and exactly39 refs (4,641 references total); the full ref-index union is0..789 (every record used). Frame0 ordered refs start `[0,1×38]`; frame1 `[2,3,4,5,6,0,1×33]`. Immediate play(1) update consumes frame0, so first draw sees frame1 and this clip shows 118 frames on the static process-3 path. This is not live device capture.
+
+**Next:** stage02.yas / Story index1 / map.dat section2. Record each file separately. Do not collect all ten before saving. Keep section6–9 runtime reachability blocker distinct from static file metadata.
