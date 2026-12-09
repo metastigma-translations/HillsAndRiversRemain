@@ -156,3 +156,8 @@ The SetBaseUser caller inventory is now explicit in `docs/GAME_BASE_OWNERSHIP_TR
 ## Trailing map section parser
 
 `docs/MAP_RECORD_NOTES.md` now documents the two bytes immediately after the 100 BASE_DATA input records: unsigned bytes at section offsets `0x597` and `0x598` are multiplied; the product determines two consecutive spans of `2*product` bytes each, starting at `0x59B`; the control byte is at `0x59C + 4*product`; signed byte `0x599` is stored at `MapData +0x20`; signed byte `0x59A` is converted to bool at `MapData +0x24`. All four supplied first sections have factors 15×15 (225 entries; two 450-byte spans). The following parser uses the next control byte's low two bits, variable-length `GetBuffTo2Byte()` reads, and a fixed 256-iteration / eight-value follow-up. Exact domain meaning is still unknown; do not call the factors width/height or assign a map-grid meaning yet. These MapData fields are unrelated to BASE_DATA +0x20.
+
+
+## Latest map-data checkpoint — 2026-12-09
+
+The two 450-byte spans in the first map section (`0x59B..0x91E`) are still opaque. A bounded audit of the named ARMv7 `MapData` methods found no consumer that decodes or stores their 225 entries; `LoadMapData` only advances over both spans before parsing later data. `MapData::indexToMatrix()` independently uses a 10-column mapping and is not evidence that the 15×15 spans describe the playable grid. The combined 900-byte block is identical in all four supplied map packs. This is a scoped negative result, not proof the bytes are unused application-wide. See [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md), section “Trailing 15×15 block — first consumer audit”.
