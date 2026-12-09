@@ -1194,3 +1194,35 @@ The ordinary StorySlot copy already documented for inventory/effect arrays does 
 
 The full ARMv6/ARMv7 ownership-transfer audit is in `GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md`. It covers `SetBaseUser()` per-state type-counter updates, `GetBaseNum()` aggregation, Shield/Cannon/Fort/Field-HQ cleanup, Sally handoff, Stable-triggered speed recalculation, and the AI neutral type-0 capture path in `SetComputerBase()`.
 The eight `STATE_DATA +0x64..+0x83` base-type counters are maintained incrementally by SetBaseUser during ownership transitions; GetBaseNum sums all eight slots. Do not treat the counters as a fresh BASE_DATA scan on every query.
+
+### Trailing map-section header and post-BASE_DATA parser boundary
+
+The two bytes immediately after the 100 × 14-byte BASE_DATA input table are active parser inputs, not unused padding. ARMv6 and ARMv7 perform the same operations.
+
+| Section offset | Load | Destination / use |
+|---|---|---|
+| `0x597` | unsigned byte | First factor in a 32-bit product |
+| `0x598` | unsigned byte | Second factor in the product |
+| `0x599` | signed byte | Stored in `MapData +0x20` |
+| `0x59A` | signed byte | Converted to boolean (nonzero → 1) and stored in `MapData +0x24` |
+| `0x59B...` | variable parser data | Start of the following encoded block |
+
+The loader computes:
+
+`elementCount = u8[0x597] * u8[0x598]`
+
+It then advances a local section cursor from `0x59B` by two bytes per product element and sets the next control-byte cursor to:
+
+`controlOffset = 0x59B + 2 * elementCount + 1`
+
+At `controlOffset`, it reads a signed byte, preserves its unsigned low-byte value for a loop bound, and branches according to its low two bits. When the low two bits are zero, the parser enters an initial variable-length block before the fixed-size follow-up parser; nonzero low-two-bit modes take a different path. The parser later makes repeated `FileManager::GetBuffTo2Byte()` calls, advancing its cursor by the returned values plus the two-byte field widths, and eventually passes the resulting cursor to `Script::LoadMapEvent()`.
+
+The fixed follow-up parser performs 256 iterations, advancing an internal record counter by eight each iteration and consuming eight variable-length 2-byte values per iteration. The cursor movement depends on the values returned by `GetBuffTo2Byte()`; these are not a flat fixed-width array of 256 × 8 words. The full value semantics and the meanings of the low-two-bit parser modes have not yet been established.
+
+**Do not assign guessed names** such as width, height, map dimensions, terrain count or event count to the two factors yet. What is proven is that they are unsigned factors whose product determines the initial skip over a 2-byte-per-element region. Likewise, `MapData +0x20` and `MapData +0x24` are distinct from the similarly numbered BASE_DATA fields; only their signed-byte / boolean storage is established here.
+
+ARMv7 anchors: byte reads and MapData stores `0x6CFC4–0x6D020`; product/cursor setup `0x6D024–0x6D070`; variable parser and 256×8 follow-up `0x6D0AC–0x6D3E8+`; eventual `Script::LoadMapEvent` call at `0x6D0F0` on the corresponding path.
+
+ARMv6 anchors: literal-pool offsets `0x6E98C–0x6E99C` resolve to section offsets `0x597–0x59B`; byte reads and MapData stores `0x6E788–0x6E7E4`; product/cursor setup `0x6E7E8–0x6E834`; variable parser and 256×8 follow-up `0x6E870–0x6EB84+`; eventual `Script::LoadMapEvent` call at `0x6E8B4` on the corresponding path.
+
+The two architectures agree on the factor multiplication, signedness of the stored bytes, cursor formula, low-two-bit branch and fixed 256-iteration / eight-value follow-up structure. The parser's domain-level purpose remains open.
