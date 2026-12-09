@@ -680,7 +680,7 @@ The default `BASE_DATA::BASE_DATA()` constructor initializes +0x30 to zero. `Map
 
 For Shield item IDs 5, 15, and 25, UseItem adds `900 + 300*tier` to the selected base's existing +0x30 value, where `tier = itemID / 10`, then clamps the result to a maximum of 1800. Thus the raw additions are 900, 1200, and 1500 respectively, but a prior positive value can make the resulting counter reach the cap. The same branch calls `getShieldPositions()` and refreshes the Shield ItemEffect positions after the write.
 
-The English help text describes Shield duration in seconds, but the native field stores an integer counter and is decremented by the update routine below. The exact conversion from counter units to displayed seconds is not established. Do not model 900/1200/1500/1800 as literal seconds.
+The `Object::Item` macro displays Shield as 30/40/50 seconds for item IDs 5/15/25. This matches the native additions 900/1200/1500 at 30 eligible process-9 updates per displayed second; see `ITEM_MACRO_EXPANSION_NOTES.md` and `EAGLVIEW_UPDATE_CADENCE_NOTES.md`. This is the configured nominal cadence, not a guarantee under run-loop stalls or process gating.
 
 #### Presentation reader
 
@@ -705,7 +705,7 @@ The loop is unrolled in groups of four records and continues through the full 10
 - ARMv7: load 0x25AEC, decrement 0x25AF8, clamp selection 0x25B04, store 0x25B14.
 - ARMv6: load 0x2693C, decrement 0x26948, clamp selection 0x26954, store 0x26964.
 
-Important naming distinction: `TurnEndFunc()` is called from `Scene::Game::updateGamePlay()` (ARMv7: updateGamePlay 0x30B2C, call at 0x30DCC; ARMv6: updateGamePlay 0x31B5C, call at 0x31DFC). It is therefore decremented once per invocation of that gameplay-update path. This is not the separate logical player-turn function `turnEnd()`; do not describe the Shield counter as a number of turns. The exact wall-clock cadence of updateGamePlay and the displayed-seconds conversion are not established by this trace.
+Important naming distinction: `TurnEndFunc()` is called from `Scene::Game::updateGamePlay()` (ARMv7: updateGamePlay 0x30B2C, call at 0x30DCC; ARMv6: updateGamePlay 0x31B5C, call at 0x31DFC). It is therefore decremented once per invocation of that gameplay-update path. This is not the separate logical player-turn function `turnEnd()`; do not describe the Shield counter as a number of turns. The nominal update rate is now traced: `EAGLView` is configured with a repeating NSTimer interval of 1/30 second and each delivered callback performs one Manager update. See `EAGLVIEW_UPDATE_CADENCE_NOTES.md`; runtime delays and process gates may extend actual wall-clock duration.
 
 After decrementing the base counters, TurnEndFunc rebuilds the active Shield positions with `getShieldPositions()` and passes them to `ItemEffect::setShieldPositions()`.
 
@@ -721,7 +721,7 @@ Thus a base does not retain its previous owner's Shield duration after a success
 - ARMv7: BattleFunc 0x2EEE0, BASE_DATA +0x30 read/compare at 0x2EFEC.
 - ARMv6: BattleFunc 0x2FE9C, corresponding read/compare at 0x2FFA8.
 
-BattleFunc obtains the army's target BASE_DATA record and checks whether its +0x30 counter is positive. When positive, it compares the attacking state with the target base's owner via `IsUnion()`; an enemy non-union path enters a distinct army path/progress-handling branch. This proves that the counter participates in active army/battle update logic, not only drawing. The precise player-facing effect of that branch is not fully named by the retained symbols and should not yet be modelled as a direct damage multiplier or an independently proven damage-block percentage. `DamageCalculate()` has no confirmed BASE_DATA +0x30 read in the examined routine.
+BattleFunc obtains the army's target BASE_DATA record and checks whether its +0x30 counter is positive. When positive, it compares the attacking state with the target base's owner via `IsUnion()`. For a hostile non-union army still before `progressLimit - segmentSpan`, it caps route progress at `progressLimit - segmentSpan - 1`, preventing the army from entering the final destination-entry segment. Same-owner/union armies proceed normally. An enemy army already at or beyond the boundary when Shield is applied is not rewound and continues normally. The network-mode selector-5 client path skips this Shield test; the authoritative server path retains it. Full instruction-level explanation and both slice addresses are in `GAME_SHIELD_ENTRY_BARRIER_NOTES.md`. `DamageCalculate()` has no confirmed BASE_DATA +0x30 read: Shield is not a direct damage/casualty multiplier.
 
 #### Suspend persistence and save-path boundary
 
