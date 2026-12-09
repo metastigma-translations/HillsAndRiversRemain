@@ -379,3 +379,32 @@ For Story selector 0, the existing Result/MapData path uses zero-based Game +0xA
 This section/YAS pairing is the native Story selector-0 lookup path. It must not be generalized to Free Map selector 1, selector 5, or special map-view branches that use other stage-index masks and process transitions. The sequential Story loader blocker for map.dat sections 6–9 remains unchanged; the table identifies the intended filename lookup if that stage index reaches process 4, not proof that the synchronous map loader successfully reaches it.
 
 **Confirmed:** all ten pointer entries and direct index use match in ARMv6 and ARMv7. **Open:** frame counts and texture references per selected YAS clip are the next step; no live stage-animation capture is claimed.
+
+### First clip checkpoint — map.dat section 1 / Story stage index 0 / stage01.yas
+
+Source member: `Hills and Rivers Remain/Payload/国破れて山河.app/English.lproj/stage01.yas` from the supplied archive ZIP (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`).
+
+| Header/section | Confirmed value |
+|---|---:|
+| File size | 44,892 bytes (`0xAF5C`) |
+| File SHA-256 | `60ee00a671dfd8f608f70730cda6740912457332b109500f5fe193aca166fb3d` |
+| Signature / version | `YAS\0` / 1 |
+| Header unknown word | 0 |
+| Frame count | 119 |
+| Sections offset | `0x20` |
+| Name table | 64 bytes / 2 slots |
+| Texture table | 25,280 bytes / 790 records |
+| Frame data | 19,516 bytes |
+| Fully parsed end | `0xAF5C`, exactly file end |
+
+The two name slots are slot0 = empty string and slot1 = `stage01_01.png`. All 790 texture records reference slot1. Every one of the 119 frames has duration 1 and exactly 39 texture references (4,641 references total). The union of the frame reference indices is exactly 0..789, so every texture record is referenced by at least one frame.
+
+The first two ordered frame-reference lists show the record layout:
+- frame0: `[0, 1 × 38]` (39 references);
+- frame1: `[2, 3, 4, 5, 6, 0, 1 × 33]` (39 references).
+
+Later frames have their own ordered indices; the parser validates every index against the 790-record texture table. The texture-record table itself remains the source of each record's draw rectangle, signed source rectangle/flip and modulation byte; the YAS inspector exposes those fields without renaming them.
+
+**Stage-0 render consequence:** the already-confirmed immediate `play(1) → Animation::update() → Animation::draw()` path consumes frame0 before drawing. For this 119-frame clip, first draw uses frame1 and the static process-3 path can show at most 118 frames before the six-call terminal tail. This is not a live playback capture.
+
+
