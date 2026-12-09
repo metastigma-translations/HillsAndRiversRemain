@@ -4,6 +4,11 @@ Last updated: 2026-12-09
 
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
+
+## Hold item movement behavior
+
+`docs/GAME_HOLD_ARMY_MOVEMENT_NOTES.md` records the confirmed ARMv6/ARMv7 behavior: a positive `STATE_DATA +0x3C[4]` Hold timer makes `Scene::Game::BattleFunc()` skip the increment of `ARMY_DATA +0x1C` (march progress). The walking animation continues; Hold blocks route progress, not animation playback.
+
 ## Overall status
 
 **Stage 0 — source inventory and binary reconnaissance: complete for the supplied archive.**
