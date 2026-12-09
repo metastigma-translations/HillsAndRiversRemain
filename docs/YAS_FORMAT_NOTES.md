@@ -1733,3 +1733,50 @@ The first fill uses a start pointer of Game +0xA830 and exclusive end Game +0xA8
 These are explicit constructor fills, not evidence that the object allocator returns zeroed memory. Game objects are allocated separately and their constructor does not initialize A804 or A805. The first explicit initialization of both owner bytes remains Game::GameSceneInit: ARMv7 +0xA804 store 0 at 0x380DC and +0xA805 store 0 at 0x380EC; ARMv6 +0xA805 store 0 at 0x39244 and +0xA804 store 0 at 0x39250.
 
 **Confirmed, ARMv7/ARMv6:** Game::GameC2 does not initialize A804 or A805; neither byte is covered by its two generic fill ranges or a constructor-wide memory clear. Their values before the first GameSceneInit are therefore not guaranteed by this constructor and must not be modelled as zero. **Open:** complete suspendLoad restore-cursor proof for the neighbouring scalar/array block and final whole-payload reconciliation before stating A805 is absent from every serialized field.
+
+## Game +0xA805 — complete suspend-save omission and resume behavior — 2026-12-10
+
+This closes the A805 suspend-persistence audit in the retained ARMv7 and ARMv6 executable slices. It combines the complete Game-owned source ranges, component-vector getters, the mirrored suspendLoad destinations, and Game constructor initialization. Earlier subsections record the individual checkpoints.
+
+### Save-side source inventory around the A800 region
+
+Scene::Game::suspendSave(bool) has two `_memcpy` source ranges from the main Game arrays: Game +0x5700 length0x4650 (exclusive end +0x9D50; V7 call 0x2BC64 / V6 0x2CBA4) and Game +0x9D50 length0x690 (exclusive end +0xA3E0; V7 0x2BC8C / V6 0x2CBCC). Neither copy reaches A800.
+
+The scalar `std::vector<int>` block then serializes A800-region fields individually. Around the Cannon flags its ordered source list is:
+
+- a 32-bit value at Game +0xA800;
+- byte Game +0xA804, widened to int and pushed (V7 load/push 0x2BF4C/0x2BF60; V6 0x2CE90/0x2CEA0);
+- two `boost::array<int,2>` values from Game +0xA808 and +0xA80C;
+- a separate scalar at Game +0xA624;
+- `boost::array<bool,4>` from +0xA810 and `boost::array<int,5>` from +0xA814;
+- the scalar values +0xA82C, +0xA828 and +0xA84C, followed by arrays at +0xA830 and +0xA854 and the four STATE_DATA records.
+
+There is no source read or push for Game +0xA805. In particular, the word at +0xA800 ends at +0xA803; the next explicit byte is +0xA804; the two-int array starts at +0xA808, leaving +0xA805..+0xA807 out of the adjacent sequence. The later array copies start at +0xA810 and +0xA814.
+
+The remaining Game-specific vector payload is returned by getSuspendOverrideMapData (V7 0x18884 / V6 0x194B4; calls from suspendSave V7 0x2C6EC / V6 0x2D62C) and contains only the two OverrideMapChip vectors at Game +0xA3E0/+0xA3EC. Other appended vectors are returned by Script, Result and EventText getters. There is no whole-Game-object copy after the two bounded memcpy calls. The complete suspendSave body contains no direct A805 source access.
+
+### Restore-side source/destination sequence
+
+suspendLoad mirrors the relevant fields but still does not restore A805:
+
+| Field | ARMv7 restore | ARMv6 restore |
+|---|---:|---:|
+| +0xA804 normalized from saved word (nonzero→1) | 0x38B88–0x38B94 | 0x39D54–0x39D64 |
+| +0xA808, first `boost::array<int,2>` element | 0x38BB4–0x38BC4 | 0x39D84–0x39D94 |
+| +0xA80C, second `boost::array<int,2>` element | 0x38BD8–0x38BE8 | 0x39DA8–0x39DB8 |
+| +0xA810..+0xA813, `boost::array<bool,4>` | `std::__copy` at 0x38C28 | `std::__copy` at 0x39DF8 |
+| +0xA814..+0xA827, `boost::array<int,5>` | `std::__copy` at 0x38C68 | `std::__copy` at 0x39E38 |
+
+The A804 path explicitly loads the saved scalar, normalizes it to 0/1, and stores the byte. The next destination is formed as Game +0xA800 +8 (A808); the array helper stores its two words at A808 and A80C. The next destinations are A810 and A814. There is no store to A805 or corresponding saved-input read. The later fields restore A82C, A828, A84C, A830, A854 and per-state arrays, none overlapping A805.
+
+The suspendLoad component-vector tail calls setSuspendSaveData for Script/Result/EventText and setSuspendOverrideMapData for the two OverrideMapChip vectors. It does not contain a whole-Game restore copy that could implicitly restore A805. The full suspendLoad function contains no direct A805 destination/source access.
+
+### Constructor and process-specific post-restore behavior
+
+Game::GameC2 (ARMv7 0x32400 / ARMv6 0x334D0) has no direct A804/A805 access, no GameSceneInit call, and no whole-object memory clear covering this pair. Its two nearest generic fills are [Game+0xA830, Game+0xA844) = -1 (V7 0x33960 / V6 0x34A4C) and [Game+0xA854, Game+0xA87C) = 0 (V7 0x3393C / V6 0x34A28); neither includes A804/A805. The constructor therefore does not guarantee initial zero for either byte.
+
+GameSceneInit is the explicit paired reset: A804=0 at V7 0x380DC / V6 0x39250 and A805=0 at V7 0x380EC / V6 0x39244. During suspendLoad, three process branches call GameSceneInit after the saved A804 restore: process0, process2–4, and failed nonzero-selector process1 stage-mask fallback. They reset A805 to zero as well. Successful process1, process5/6, generic process7–9/12–17 and process18 do not call GameSceneInit in suspendLoad, so there is no constructor or suspend-vector value guaranteeing A805 on those branches.
+
+Outside GameSceneInit, the identified runtime set writer is Script::playLava (V7 0x72B78 / V6 0x743A4); updateLavaAnimation clears A805 after the second CannonAnimation completion (V7 0x1639C / V6 0x16ED0). These are runtime operations, not save/restore paths.
+
+**Confirmed conclusion:** Game +0xA805 is not serialized by the retained suspendSave implementation and is not restored by suspendLoad. Game::GameC2 also does not initialize it. Process branches that run GameSceneInit reset it to zero; branches that do not run GameSceneInit have no saved/constructor-provided value and leave it dependent on object memory until an identified runtime writer changes it. This is a native persistence gap/initialization caveat, not evidence that A805 should be silently forced to zero in every resumed branch. Preserve the observed process-specific behavior in any port.
