@@ -4,39 +4,59 @@ Last updated: 2026-12-09
 
 ## Mandatory start
 
-Read `docs/WORKING_RULES.md` before analysis. Then read this file and `docs/RESEARCH_STATUS.md`. Check the current `main` HEAD and resume from the next bounded action below. The detailed project state remains in `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md`.
+Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Check `main` and resume at the next bounded action below. Do not repeat completed Story flow, EventCheck, timer, spatial, EventFlag, or Script suspend analyses without contradictory new evidence.
 
-## Last verified checkpoint before this handoff
+## Latest verified checkpoint
 
-- Main was verified at `33c844f6b8d3389d8d52fc89e9aa3f0e763bb51d` (`Add concise research status and research-only progress estimate`).
-- The Story introduction/event-order note was authored by the assistant in commit `6569d48d79fe79aaa91183c23a74e3f5f9235abe` (`Document Story introduction and event scheduling path`). Those are assistant-produced findings and must be treated as prior research to verify, not as user-provided evidence.
-- The Story note already records the non-final Result → GameStart/LoadMapData → LoadMapEvent → GameSceneInit/IntroductionText path, the type-0 wait that blocks IntroductionText updates, the process 2 → 4 → 3 map/YAS sequence, and the process-3 completion call to RunStartScript that releases the pending type-1 slot. ARMv6/ARMv7 addresses and data census are in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
-- The Story note currently proves `IntroductionText::show(int)` passes its integer argument unchanged to `loadText(int)`: ARMv7 0x7D864–0x7D8C8; ARMv6 show begins at 0x7F0EC and calls the matching loadText at the end of the function.
-- `IntroductionText::loadText(int)` entries in the retained disassembly: ARMv7 0x7D4C4; ARMv6 0x7ED4C. The ARM disassembly contains a call using selector `localizedStringForKey:value:table:`; the selector appears in the binary's Objective-C selector references. Fully resolve its three arguments and subsequent text processing below before editing the technical conclusion.
-- The actual supplied `English.lproj/Introduction.strings` is a binary plist with 17 numeric string keys: 0–9, 29–34, 36. SHA-256: `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. This was read from the already-materialized copy of the user's original archive; do not request another upload.
-- Prior speculation that a missing `HeadSelecting.strings` was required for Introduction is withdrawn. Do not revive it. The active lookup path must be resolved from the actual loadText call and its arguments.
+- Technical lookup finding committed in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`: commit `345e64251957ba1c5aa9018d201617f81abb71b8`.
+- Research status update: commit `43e32be30a783f33eb428691a16d328790a928e8`.
+- Verify current `main` after this handoff update and then continue automatically.
 
-## Next bounded task — IntroductionText resource and text/render path
+## Confirmed IntroductionText flow
 
-Finish the `IntroductionText::loadText(int)` analysis, in this order:
+- `IntroductionText::show(int)` passes its integer unchanged to `loadText(int)`: ARMv7 0x7D864–0x7D8C8; ARMv6 show begins 0x7F0EC and calls the matching loadText at the function tail.
+- `loadText(int)` entries in the retained disassembly: ARMv7 0x7D4C4; ARMv6 0x7ED4C.
+- The call chain uses `NSString stringWithFormat:` with `%d`, then `NSBundle mainBundle`, then `localizedStringForKey:value:table:`.
+- The table argument is the constant `Introduction`; the key is the decimal representation of the unchanged integer.
+- The `value:` constant resolves to `kEntryState` in both slices. The earlier claim that this fallback is a single space is explicitly withdrawn. Literal/object addresses and strings are in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+- The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34, 36. SHA-256 `4075e3af1c25e5ea55a077f3ce76478880b351548b7164fd4d38a354695dc183`. Do not infer stage names from numeric coincidence.
+- Keep this separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere.
 
-1. Independently resolve the ARMv7 Objective-C call arguments at the `localizedStringForKey:value:table:` call and match them to the static string/CFString objects. Confirm whether the key is generated as decimal text from the integer argument, whether the fallback is a single space, and whether the table name is exactly `Introduction`. Cross-check the corresponding ARMv6 call and constants. Preserve the exact instruction addresses, pointer targets, and literal bytes.
-2. Follow the returned NSString through the remaining loadText code: line-break splitting, per-line measurement, font choice, texture/text creation, array ownership, and all relevant bounds/error branches. Do not infer behavior from selector names alone; use the actual arguments and consumers.
-3. Trace IntroductionText::update/isEnd and draw/drawText/drawGradationBoard enough to establish the text's update cadence, scroll/skip behavior, texture draw order, and any resource lifetime constraints. Distinguish update passes from wall-clock time.
-4. Cross-check all actual keys and values in `Introduction.strings`; do not map numeric keys to stage names by coincidence. Keep it separate from StoryTxt00/StoryTxt01 and from HeadSelecting uses elsewhere in the executable.
-5. The first independently confirmed fact must be saved immediately in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`, then update this file and `docs/RESEARCH_STATUS.md`, commit, verify main, and continue the next substep without waiting.
+## Next bounded task — continue inside loadText after localized lookup
 
-## Evidence already present
+Trace the returned NSString, instruction by instruction, through the remainder of `IntroductionText::loadText(int)`:
+1. Resolve the actual Objective-C selectors and arguments after the localized lookup; distinguish string splitting from measurement calls.
+2. Establish the exact line delimiter, line-vector construction/iteration, substring/range boundaries, and all empty/invalid/bounds paths.
+3. Identify the selected font and size, the per-line width/height calculations, and the exact `ipl::createTextPtr` calls/arguments.
+4. Establish where each text texture is stored, vector resize/indexing behavior, ordering, and cleanup/lifetime rules.
+5. Cross-check both ARM slices and the actual plist values. Preserve raw key/value strings; do not infer meaning from numeric key alone.
 
-- ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`; ARMv6: `/mnt/data/hrr_armv6.dis`.
-- Original archive extracted for analysis under `/mnt/data/hrr_extract/Hills and Rivers Remain/Payload/`.
-- Isolated plist audit copy: `/mnt/data/story_intro_audit/Introduction.strings`.
-- Existing Story flow and event facts: `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
-- Related Script/event behavior: `docs/MAP_EVENT_NOTES.md`, `docs/SCRIPT_SUSPEND_RESTORE_NOTES.md`.
+Useful ARMv7 path starts immediately after localized lookup:
+- return from lookup at 0x7D574;
+- Objective-C string/measurement/splitting path continues through 0x7D5F8–0x7D66C;
+- line texture creation uses `ipl::createTextPtr` at 0x7D768;
+- per-line loop and vector storage continue through 0x7D7D8;
+- function cleanup/return at 0x7D7F4–0x7D81C.
+ARMv6 matching function starts at 0x7ED4C; corresponding code is offset differently. Do not copy ARMv7 PCs to ARMv6; calculate and record the actual paired addresses from `/mnt/data/hrr_armv6.dis`.
 
-## Constraints and known blockers
+After this subtask, continue `IntroductionText::update/isEnd/draw/drawText/drawGradationBoard`, including skip/scroll state and draw order. Do not stop after a documentation commit.
 
-- Keep Confirmed / Inferred / Open explicit. Do not present this static trace as a live playthrough or screen capture.
-- Do not reopen completed timer, spatial, EventFlag, or Script suspend-cursor work without contradictory binary/data evidence.
-- The sequential Story loader mode-3/control-7-or-11 non-advancing loop remains unresolved and separate. Preserve the bounds-checked validation error; do not silently patch it.
-- Continue the mandatory cycle in `docs/WORKING_RULES.md`: first confirmed fact → technical note + research status + handoff → commit → verify exact SHA/main → continue.
+## Source evidence available locally
+
+- ARMv7 disassembly: `/mnt/data/hrr_armv7.dis`
+- ARMv6 disassembly: `/mnt/data/hrr_armv6.dis`
+- Original executable: `/mnt/data/hrr_extract/Hills and Rivers Remain/Payload/#U56fd#U7834#U308c#U3066#U5c71#U6cb3.app/#U56fd#U7834#U308c#U3066#U5c71#U6cb3`
+- Introduction plist: `/mnt/data/story_intro_audit/Introduction.strings`
+- Main technical note: `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`
+
+## Relevant existing flow
+
+The non-final Story transition is already documented: Result completion → GameStart(false) → synchronous map/event load → type-0 immediate reservation and type-1 pending +0x118 → GameSceneInit/process0/IntroductionText → process2 → process4 → process3 stage YAS → process1/RunStartScript release. The immediate type-0 wait blocks IntroductionText updates until Script drains. Do not repeat this flow unless a new contradiction appears.
+
+## Open blocker kept separate
+
+The sequential Story loader still stalls for map.dat sections 6–9 (mode3/control7 or11). Preserve the bounds-checked validation error; do not silently patch the parser. This does not block the current IntroductionText resource/render analysis.
+
+## Checkpoint discipline
+
+At the first new independently confirmed fact: update the relevant technical note, this handoff, and `docs/RESEARCH_STATUS.md`; commit; verify exact SHA and `main`; immediately continue to the next fact. Clearly separate Confirmed / Inferred / Open. Research percentage measures documented research only, not playability.
