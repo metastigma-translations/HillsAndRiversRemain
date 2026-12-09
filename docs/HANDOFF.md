@@ -225,3 +225,26 @@ Technical note commit: `5bd726bb76310e9cfaab5b33e02f482de911bca1` (`docs/STORY_I
 - Exact UIKit glyph baseline/ascent/descent and pathological dimensions remain Open. Preserve ARMv6 VFP blocks as raw byte intervals where undecoded.
 
 **Next bounded task:** audit every remaining `glTexParameteri` site and Texture::filter/draw caller to ensure no later path mutates S/T for an IntroductionText line texture after creation. Then address only those baseline/logical dimension questions that have a direct native consumer. Continue automatically after each verified checkpoint.
+
+## Current checkpoint — IntroductionText whole-binary sampler audit (2026-12-09)
+
+Technical evidence is in docs/STORY_INTRO_EVENT_ORDER_NOTES.md, commit a82e396b743f7386b066a4cfac3e7e3398568ec0.
+
+Confirmed in the complete ARMv6/ARMv7 disassemblies:
+- Exactly three two-call regions reference glTexParameteri: createTextureFromImage, Texture::filter, and Texture::loadPvr. There are six instructions per slice; no glTexParameterf or glTexParameteriv reference was found.
+- createTextureFromImage and Texture::loadPvr set WRAP_S (0x2802) and WRAP_T (0x2803) to CLAMP_TO_EDGE (0x812F).
+- Texture::filter(int) sets MAG_FILTER (0x2800) and MIN_FILTER (0x2801) from its argument; ARMv7 calls 0x58984/0x58994, ARMv6 0x59EF8/0x59F08.
+- IntroductionText creates per-line textures through Texture::createText at ARMv7 0x7DC78 / ARMv6 0x7F508. drawText accesses the shared_ptr vector at this+0x04, binds, filters with GL_LINEAR, and draws: ARMv7 0x7CC28/0x7CC30/0x7CC74; ARMv6 0x7E490/0x7E498/0x7E4D8.
+- Neither text creation nor the per-line draw path calls the UIImage or PVR loaders. Texture::draw contains no texture-parameter mutator. Therefore no later native path found in either slice mutates WRAP_S/T on these text line IDs. The resulting default wrap value remains Open because this path leaves it untouched.
+
+The whole-binary sampler task is complete. Research status is docs/RESEARCH_STATUS.md; its current research-only coverage estimate remains approximately 70%. All changes are recorded on main through the sampler technical/status and compatibility commits.
+
+## Next bounded task — NSString logical dimension conversion
+
+Resume from createTextTexture's NSString.sizeWithFont return and follow the dimensions into Texture::createText and IntroductionText::drawText:
+1. Confirm exact float-to-unsigned conversion/truncation for measured width/height in both ARM slices.
+2. Follow the returned logical dimensions through Texture +0x2C/+0x30 and their use in per-line draw(float,float).
+3. Check how empty lines, zero measured width/height and a zero-line NSString are handled. Distinguish observed branches from unsupported/pathological UIKit return values.
+4. Search the text path for explicit UIFont ascender/descender/lineHeight/baseline reads. If there is no native metric accessor and UIKit owns the glyph metrics, leave the actual baseline Open rather than inventing one.
+
+After the first confirmed fact, update the technical note, docs/RESEARCH_STATUS.md, and this docs/HANDOFF.md, commit, verify main, and immediately continue.
