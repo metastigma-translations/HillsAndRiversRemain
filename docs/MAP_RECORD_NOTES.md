@@ -1239,3 +1239,27 @@ ARMv7 anchors: byte reads and MapData stores `0x6CFC4–0x6D020`; product/two-sp
 ARMv6 anchors: literal-pool offsets `0x6E98C–0x6E99C` resolve to section offsets `0x597–0x59B`; byte reads and MapData stores `0x6E788–0x6E7E4`; product/two-span cursor setup, including the outer two-pass loop, `0x6E7E8–0x6E834`; variable parser and 256×8 follow-up `0x6E870–0x6EB84+`; eventual `Script::LoadMapEvent` call at `0x6E8B4` on the corresponding path.
 
 The two architectures agree on the factor multiplication, signedness of the stored bytes, cursor formula, low-two-bit branch and fixed 256-iteration / eight-value follow-up structure. The parser's domain-level purpose remains open.
+
+
+## Trailing 15×15 block — first consumer audit (2026-12-09)
+
+The two 450-byte spans at section offsets `0x59B..0x75C` and `0x75D..0x91E` remain **opaque**. The loader's cursor arithmetic proves that it advances across both spans, but this pass has not identified a routine that reads their values.
+
+A bounded audit of the demangled ARMv7 `MapData` method set found these relevant methods:
+
+| Method | ARMv7 address | Observed relationship to the trailing spans |
+|---|---:|---|
+| `MapData::Initialize()` | `0x6B7CC` | Initializes selected scalar members; does not initialize or copy a 225-entry array |
+| `MapData::indexToMatrix(int)` | `0x6B7FC` | Converts a linear index using a divisor/multiplier corresponding to a 10-column matrix; no read from either trailing span |
+| `MapData::GetBaseNum(int) const` | `0x6B848` | Reads the eight base-type counters from STATE_DATA; unrelated to the 15×15 byte ranges |
+| `MapData::SetRegulation(std::string const&)` | `0x6B994` | Reads the regulation header and updates internal scalar/list state; no access to the trailing spans |
+| `MapData::readPackData(int) const` | `0x6BEEC` | Selects a packed resource section; not a consumer of the already extracted first-section spans |
+| `MapData::LoadMapData(bool)` | `0x6C1E4` | Advances its input cursor over the two spans, then continues parsing later data; no decoded values from those spans are stored by the observed path |
+
+This is a **negative result with a bounded scope**, not proof that the bytes are unused by the entire application. The audit covered the named MapData methods and the first-section load path; it did not exhaust every raw-buffer consumer or renderer call site in the executable.
+
+One useful distinction: `MapData::indexToMatrix()` uses a 10-column base-index mapping. That is a separate, directly observed mapping and must not be conflated with the 15×15 dimensions read at section offsets `0x597` and `0x598`.
+
+The two spans are byte-identical across the four supplied map files (SHA-256 of the combined 900 bytes: `bb866d655d79d5083de16e4ec01342693cd98ce462f21d443dcdc085bd6e3dc6`). Their repeated values may help identify a shared template or static table, but this alone does not establish whether they encode topology, visual data, lookup tables, or reserved data.
+
+**Next evidence target:** inspect non-MapData consumers that receive the raw map section or its backing buffer, and compare the two spans against any separately loaded map/render/resource tables. Until such a consumer is found, keep both spans as opaque 225 × 2-byte regions; do not assign terrain, route, elevation, or signedness semantics.
