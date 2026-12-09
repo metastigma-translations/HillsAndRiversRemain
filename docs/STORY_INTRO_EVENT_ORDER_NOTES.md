@@ -366,6 +366,36 @@ The upload uses target `GL_TEXTURE_2D` (0x0DE1), internal format `GL_RGBA` (0x19
 **Confirmed:** independent power-of-two dimension buckets; four-byte-per-pixel zero-initialized backing store; DeviceRGB/8-bit bitmap context; RGBA/unsigned-byte GL upload; logical dimensions separately returned from allocation dimensions. Both ARM slices use the same structure and thresholds.
 
 **Open:** exact NSString measurement variants/line wrapping; the numeric layout mode 1 and its alternate mode 2; per-line draw origins/baselines and RGB conversion; texture filtering/wrap parameters and any GL error fallback; final IntroductionText draw sizing/position and texture release at object teardown.
+
+### Confirmed numeric layout selector — mode 1 centers, mode 2 right-aligns
+
+`IntroductionText::loadText` passes the third `createTextPtr` argument as **1** (ARMv7 `r3=1` at 0x7D750–0x7D768; ARMv6 `r3=1` at 0x7EFD8–0x7EFF0). The value is forwarded by `Texture::createText` into `createTextTexture` and saved in its stack argument at `[sp+0x194]`. The number 4 visible in the caller is only the intermediate value from which it calculates 1 (`4 - 3`); it is not the passed mode.
+
+`createTextTexture` chooses the horizontal text origin using this selector:
+
+| Mode value | Confirmed calculation | Resulting horizontal placement |
+|---:|---|---|
+| 1 | `abs(allocatedWidth - measuredTextWidth) / 2` | Centered within the allocated bitmap width |
+| 2 | `allocatedWidth - measuredTextWidth` | Right-aligned to the allocated bitmap width |
+| Other values | Initialized zero offset | Left origin (no alignment offset) |
+
+ARMv7 evidence:
+- Reads mode `[sp+0x194]` at 0xBD80, compares against 1 at 0xBD88, and branches to the alternate mode dispatch at 0xBDE4 if it is not 1.
+- Mode-1 branch measures the string with the selected font and gets the width at 0xBDB4–0xBDC0. It subtracts this from allocated width `[sp+0xA0]` at 0xBDC4–0xBDCC, takes the absolute value at 0xBDD0–0xBDD4, divides by two at 0xBDD8–0xBDDC, then branches to the common offset store at 0xBE40.
+- The alternate dispatch compares mode with 2 at 0xBDE8. If it is not 2, the preinitialized zero from 0xBD30 is selected at 0xBDEC–0xBDF0. Mode 2 measures the string and computes allocated width minus measured width at 0xBE30–0xBE38.
+- The selected x offset is stored at `[sp+0xB0]` at 0xBE40. The draw-loop setup loads it at 0xBE5C, adds one at 0xBE68, converts it to CGFloat at 0xBE70–0xBE78, and stores the x coordinate at `[sp+0x84]` at 0xBE88. The following Objective-C drawing sequence consumes the prepared point.
+
+ARMv6 confirms the same three branches and formulas:
+- Reads mode `[sp+0x194]` at 0xC6AC and compares with 1 at 0xC6B4; the non-1 branch reaches the alternate dispatch at 0xC710.
+- Mode 1 gets measured width and allocated width at 0xC6E0–0xC6E8, computes their difference at 0xC6F8, takes its absolute value at 0xC6FC–0xC700, and halves it at 0xC704–0xC708.
+- Mode 2 is selected by the comparison at 0xC714; it computes allocated width minus measured width at 0xC754–0xC764. Other modes load the zero offset initialized by the earlier prologue.
+- The selected x offset is stored at `[sp+0xB0]` at 0xC76C; the draw-loop loads and adds one at 0xC788–0xC794 and prepares the corresponding CGFloat point at 0xC798–0xC7B8 before the NSString drawing call.
+
+The selector string `drawAtPoint:withFont:` is present in `__DATA,__objc_selrefs` at ARMv7 slot 0x001005A8 and ARMv6 slot 0x001025A8. The mode-derived offset is therefore a real text placement input, not a bucket-size choice. For the actual Introduction caller, mode 1 means horizontal centering. Preserve the integer arithmetic (absolute difference and half) and the later +1 point adjustment rather than replacing it with a rounded general-purpose alignment helper.
+
+**Confirmed:** mode 1 is horizontal center; mode 2 is right alignment; other modes use zero horizontal offset. The caller passes mode 1. ARMv6 and ARMv7 branch structure/formulas agree.
+
+**Open:** RGB source and conversion/alpha, vertical baseline semantics, line-wrap/truncation behavior across long NSString lines, full ARMv6/ARMv7 floating-coordinate equivalence, texture wrap state, and final scroll/update resource lifetime.
 ### Confirmed per-line filtering and IntroductionText draw order
 
 `ipl::Texture::filter(int)` sets exactly two OpenGL texture parameters on the currently bound texture:
