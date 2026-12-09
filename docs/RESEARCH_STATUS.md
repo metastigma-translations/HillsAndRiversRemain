@@ -44,7 +44,9 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 
 **Confirmed ItemEffect child propagation:** ItemEffect::play(int,int) reads owner +0x38, and when nonempty copies the bound function into the selected Animation +0xB8 before setVisible(true)/play(). ARMv7 entry 0x9B228; callback read/copy/setRange 0x9B334/0x9B36C/0x9B384. ARMv6 entry 0x9CC58; corresponding 0x9CD64/0x9CD9C/0x9CDB4. playShield uses map key11/play mode2 (V7 0x9B5C8→0x9B5F4; V6 0x9CFF8→0x9D024) after checking +0x60 vector nonempty. playHold uses key10/mode2 (V7 0x9B5F8→0x9B624; V6 0x9D028→0x9D054) after checking +0x54 vector nonempty. The same generic callback path serves explicit TeleportOut key13, TeleportMove key12, and TeleportIn key6 wrappers in both slices. Technical note docs/YAS_FORMAT_NOTES.md commit 938804db019a5d0e982f0bd809960483e5faad2f.
 
-**Next:** resolve CannonAnimation::playTargetAnimation target-vector member offset and its ARMv6/ARMv7 copy path; then continue auditing remaining ItemEffect generic map-key callers if they are not all covered by the same method.
+**Confirmed Cannon target/hit vector:** CannonAnimation::playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It reads the Vector2 list at CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), installs the owner +0x27C callback on first embedded Animation +0x04 (V7 setRange 0xD7850; V6 0xD959C), then calls setPositions from +0x268 (V7 0xD78DC; V6 0xD9628) and play(1). playHitAnimation uses that same +0x268 list on the third embedded Animation +0x194/+404; playShotAnimation uses the distinct list +0x25C on middle child +0xCC/+204. Constructor initializes two vector triples at +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. Technical note docs/YAS_FORMAT_NOTES.md commit 05432538194cf89cb570a7e176699f67eb7fec80.
+
+**Next:** identify who populates CannonAnimation +0x268 (and +0x25C for comparison): trace all owner-field writers and callers before playTargetAnimation/playHitAnimation/playShotAnimation, including any vector assignment/copy helpers. Do not assign a coordinate-space label until the producer's input is established.
 ## Open / not yet proven
 
 - The sequential Story loader stall for map.dat sections 6–9 (mode 3, control 7/11) remains unresolved; preserve bounded validation and do not patch around it without new native/runtime evidence.
@@ -385,3 +387,10 @@ The Game-bound ItemEffect callback at +0x38 is copied to the currently selected 
 playShield() first requires ItemEffect +0x60 positions nonempty, then calls the generic routine with (key11,mode2): V7 0x9B5E4–0x9B5F4; V6 0x9D014–0x9D024. playHold() gates on +0x54 and passes (key10,mode2): V7 0x9B614–0x9B624; V6 0x9D044–0x9D054. Three more explicit wrappers share the callback path: TeleportOut (key13/mode1), TeleportMove (key12/mode2), TeleportIn (key6/mode1). Full details and paired callsites are in docs/YAS_FORMAT_NOTES.md, commit 938804db019a5d0e982f0bd809960483e5faad2f.
 
 **Next:** resolve CannonAnimation::playTargetAnimation target-vector member offset in both ARM slices; then inventory any remaining generic ItemEffect map-key callers where they add a distinct producer/use case.
+
+
+## CannonAnimation target/hit vector offset checkpoint — 2026-12-10
+
+playTargetAnimation reads the CannonAnimation +0x268 Vector2 list in both ARM slices (V7 entry 0xD7760; V6 0xD94AC). It installs callback +0x27C on the first child Animation +0x04 and passes +0x268 to setPositions before play(1). playHitAnimation uses the same vector +0x268 on child +0x194/+404; shot uses the separate vector +0x25C on child +0xCC/+204. The constructor zeroes two vector triples at +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. The +0x268 producer is not yet located. Full paired addresses are in docs/YAS_FORMAT_NOTES.md, commit 05432538194cf89cb570a7e176699f67eb7fec80.
+
+**Next:** trace writes/copy assignments to CannonAnimation +0x268 and +0x25C, identify their producers/callers, and compare target/hit vs shot data. Preserve coordinate values and ordering numerically.
