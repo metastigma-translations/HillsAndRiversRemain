@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `6248110c10924b59fcbe14837e1a45b1d0a7b193` (`docs/YAS_FORMAT_NOTES.md`, the final Game-owned suspend vector comes only from OverrideMapChip containers at +0xA3E0/+0xA3EC); latest research summary: `8ee322722408b947086d717a292f6bca96b99721` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
+- Last technical checkpoint: `9954a4bd16021b5ea3f85cfc1bfd0132c91ed5df` (`docs/YAS_FORMAT_NOTES.md`, Game constructor fill-range proof excludes A804/A805); latest research summary: `457cf1c3ce330f78a3c889fe657e1cf7284d449c` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
 - The current YAS callback task and the next bounded action are stated immediately below.
 - The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
 
@@ -442,3 +442,11 @@ Technical commit `6248110c10924b59fcbe14837e1a45b1d0a7b193`; status commit `8ee3
 The final Game-owned integer vector in suspendSave comes from Game::getSuspendOverrideMapData (V7 0x18884 / V6 0x194B4), called by suspendSave at V7 0x2C6EC / V6 0x2D62C and appended at V7 0x2C724 / V6 0x2D664. It serializes only the two OverrideMapChip vectors at Game +0xA3E0 and +0xA3EC. The matching setSuspendOverrideMapData (V7 0x36C2C / V6 0x37D40) restores those same containers. The other vector payloads in the sequence are Script, Result and EventText component getters. This removes the OverrideMapChip vector as an indirect A805 save route.
 
 **Continue immediately:** inspect Game::GameC2 constructor and any field/member fill ranges around Game +0xA800. Prove whether A805 is initialized before GameSceneInit in either slice. Then trace suspendLoad's post-A804 reads and restore ranges to finish the omission claim.
+
+### Third A805 checkpoint — Game constructor does not initialize owner flags
+
+Technical commit `9954a4bd16021b5ea3f85cfc1bfd0132c91ed5df`; status commit `457cf1c3ce330f78a3c889fe657e1cf7284d449c`.
+
+Game::GameC2 is ARMv7 0x32400 / ARMv6 0x334D0. No direct A804/A805 access, GameSceneInit call, or whole-object memset/memcpy covering the A800 area occurs in the constructor. The only two generic fills in the nearby region are [Game+0xA830, Game+0xA844) = -1 (V7 0x33960 / V6 0x34A4C) and [Game+0xA854, Game+0xA87C) = 0 (V7 0x3393C / V6 0x34A28). Neither includes the owner bytes. The first explicit initial zero stores identified are the separate GameSceneInit clears. Do not model A804/A805 as guaranteed zero immediately after Game construction.
+
+**Next, finish A805 suspend restore audit:** in suspendLoad prove the scalar cursor moves from the restored A804 entry to A808/A80C, then bulk-copied arrays A810/A814, and does not restore A805. Cross-check all later component getter blocks and the final OverrideMapChip setter. Then make the bounded/global conclusion about A805's suspend persistence. Preserve the difference between ‘not saved’, ‘constructor does not initialize it’, and ‘later GameSceneInit clears it’.
