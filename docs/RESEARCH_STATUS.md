@@ -699,3 +699,15 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit 6ea45c74d51ccfd654ad327e49349fe
 `updateGamePlay` calls updateItemCursor after updateSelectableBase and before updateSeaRoute (V7 0x30D5C / V6 0x31D8C). `DrawGamePlay` draws the same Animation after drawSelectableBase and drawFlag, before drawShield (V7 0x3DE78; V6 0x3F164), inside the Game map matrix region. This is the scalar +0x18/+0x1C positioning path, not the nonempty +0xA8 vector path.
 
 **Open:** Game +0xA624's full writer/range and the Animation's resource/open/play lifecycle. Do not assign a user-facing cursor name solely from updateItemCursor.
+
+## Script::effectScript mode-2 selector-11 CGPoint formula — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit a37347cc6e7b2b22dbeaeaf525c8d406284b3769 (verified as main HEAD before this status update).
+
+**Confirmed from ARMv7:** effectScript mode2 + selector11 uses signed command byte +5 as STATE_DATA index; that record's +0x04 headBase resolves BASE_DATA; raw +0x84/+0x88 becomes CGPoint, passed through Game::toLocalPoint. It then applies scale = 64*(1-Game+0xA644), and sends `{x=localX-scale+4, y=localY-scale-4}` to the Script-owned Animation at +0x7C0. Float32 literal 32.0 is at V7 0x73338; final calls: setPosition 0x73164, setVisible 0x73170, play(1) 0x7317C.
+
+**ARMv6 confirmed call/data path:** effectScript entry 0x746A0; signed state index 0x74928; STATE_DATA[] 0x74934 / headBase +0x04 0x7493C; BASE_DATA[] 0x74944; coordinates +0x84/+0x88 at 0x74950/0x74954; toLocalPoint 0x74964; setPosition 0x749A0; setVisible 0x749AC; play 0x749B8. VFP instructions in the stored ARMv6 disassembly at 0x74910–0x7499C remain raw `.long`, so the mnemonic-level formula is independently decoded from V7, while V6 confirms the same operands/call path. Keep that evidence distinction.
+
+**Open:** source/range of Game +0xA644 and visual label of selector11. The native arrays are fixed-size; portable implementation must validate signed STATE_DATA index 0..3 and BASE_DATA headBase 0..99, without accepting -1.
+
+**Next:** trace TutorialStatus::updateWait, owner map +0x90, Texture member +0x48, and `Animation::setPosition` formula in ARMv6/ARMv7. Preserve its three timer slots and update-pass threshold separately from the Script effect producer.
