@@ -663,3 +663,55 @@ Name slot0 is empty; slot1 is `stage10_01.png`; all 1,186 texture records refere
 - frame1: `[2, 3, 4, 5, 6, 0, 1 × 51]` (57 references).
 
 **Runtime distinction:** Story stage index9 / map.dat section10 is the final Story stage. Its Result completion path selects process21/Congraturation rather than incrementing to another Story section. If its process3 animation path is reached, the native immediate update consumes frame0 before draw; first draw uses frame1 and at most118 frames are visible. This is static resource/call-flow evidence, not a live playthrough.
+
+## Complete ten-clip frame-reference topology comparison
+
+A byte-structural comparison was performed across all ten Story YAS files after each had independently passed the bounded parser. For every frame, the comparison includes the signed duration byte and the complete ordered texture-record index list; it is not based on frame count or reference count alone.
+
+### Exact topology equivalence groups
+
+Only one multi-file equivalence class exists:
+
+- `stage01.yas`, `stage04.yas`, and `stage08.yas` have identical complete 119-frame ordered reference streams.
+- Their canonical topology SHA-256 is `eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9`.
+- All three have 39 references per frame and duration1.
+
+The remaining clips have unique ordered topology signatures:
+
+| File | Refs per frame | Canonical frame-topology SHA-256 |
+|---|---:|---|
+| stage01.yas | 39 | eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9 |
+| stage02.yas | 51 | 7dc4cfc2a8c10e7bd38417ac93b1f1171aeba0c7b140883ed24cade61198f024 |
+| stage03.yas | 37 | 61b7bdc8b6927dea35e1566ed2e9adba6bdf10ac5ce5ce2619e3fb147a192f00 |
+| stage04.yas | 39 | eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9 |
+| stage05.yas | 29 | 3733fdcf65c90175ff0782ff4239a4ee85d78ba5179d6714da59b44a7af3f74f |
+| stage06.yas | 45 | e85d45a9d54a1896681c7646728bad24ec25c66b0aef105d67a5911a258f6d34 |
+| stage07.yas | 45 | 23e9a04d25eb86598771482a95a150b7df293498875607a1d66dcbac82c8e477 |
+| stage08.yas | 39 | eae9d5879daaff8b0ca377011fe5748c6d10826423b68f77a017ffbcfe6a86f9 |
+| stage09.yas | 49 | 5a34569c4b037b5f1aff3c3459776e708e1e842a9622babcd483af1dcddb13fe |
+| stage10.yas | 57 | 865d42ad216e93548f2b2b233c63b69d25e0943c672cada0f6db564feecf18a0 |
+
+The canonical digest bytes are generated deterministically per frame as: signed 8-bit duration, little-endian u32 reference count, then each ordered texture-record index as little-endian u32. SHA-256 is applied to the concatenated frame encodings. This is a digest of frame-reference topology, not the original file hash.
+
+### Same reference count does not imply the same topology: stage06 vs stage07
+
+Both clips have 119 frames and exactly45 references per frame, but their complete ordered frame-reference sequences are different:
+- 72 of 119 frames differ; 47 match.
+- Across those 72 frames, 719 reference positions differ.
+- Zero-based equal-frame runs are 0–25, 59, 61, 63, 65, and 102–118.
+- Zero-based differing-frame runs are 26–58, 60, 62, 64, and 66–101.
+- Their canonical topology hashes are distinct: stage06 `e85d45a9d54a1896681c7646728bad24ec25c66b0aef105d67a5911a258f6d34`; stage07 `23e9a04d25eb86598771482a95a150b7df293498875607a1d66dcbac82c8e477`.
+
+Their texture tables both contain925 records, but only419 corresponding records are byte-identical;506 differ. The 32-bit name-slot word +0..+3 matches at all925 indices (slot1 in both; the external names differ). Texture-record field differences are:
+- draw X +4:420 records; draw Y +6:420;
+- unknown halfword +8:172; +10:0;
+- draw width +12:280; draw height +14:357;
+- source X +16:360; source Y +18:349;
+- signed source width +20:280; signed source height +22:357;
+- unknown halfwords +24/+26 and opaque bytes +28..+30: no differences;
+- draw modulation byte +31:156 records differ.
+This is a different result from the stage01/04/08 family, where the final +24..+31 tail and unknown +8/+10 fields are unchanged and only the documented geometry fields differ.
+
+### Limits
+
+The topology groups describe frame command/texture-reference reuse, not pixel identity or a player-facing stage theme. Stage01/04/08 have different slot-1 texture filenames and record geometry; they are not byte-identical clips. Stage06/07 share per-frame reference counts but not reference topology. All ten clips still have119 duration-1 frames; on the static process-3 path each would first draw frame1, but Story indices5–8 remain runtime-blocked by the native sequential map.dat prefix loop.
