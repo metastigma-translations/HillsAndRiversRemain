@@ -1182,3 +1182,13 @@ However, this pair is not yet linked to the bind call. The instruction sequence 
 The word at 0x343A4 belongs to the constructor's exception-state branch table, not a pointer literal to __DATA. The 0x105BC0 pair is present in __DATA but there is no immediate relocation/rebase entry connecting the constructor's LDR to it in this Mach-O. This may indicate a real V6 binary/code-path anomaly, an alternate interpretation of the constructor block, or another dataflow detail not yet recovered; leave all three possibilities Open. Do not write ARMv6 always-accepts from the candidate table alone.
 
 Raw byte verification used the extracted ARMv6 thin slice, not the FAT container: FAT ARMv6 slice starts at file offset 0x1000, thin Mach-O __TEXT has vmaddr 0x1000/fileoff 0, and __DATA starts at vmaddr 0x101000/fileoff 0x100000. This explicitly corrects the earlier scratch-check method that read VAs directly against the universal FAT file without adding the slice offset.
+
+
+Additional Mach-O metadata check on the extracted ARMv6 thin executable:
+- 25 load commands; no LC_DYLD_INFO / LC_DYLD_INFO_ONLY rebase/bind stream.
+- LC_ENCRYPTION_INFO reports cryptoff 0x1000, cryptsize 0xFF000, cryptid 0 (not encrypted).
+- __TEXT,__text section has nreloc=0.
+- LC_DYSYMTAB reports extreloff 0x1502EC, nextrel 0x2B4, locreloff 0, nlocrel 0. None of the 692 external-relocation entries address the 0x32000–0x35000 constructor code range; no entry points at 0x33FA4 or 0x343A4.
+- Therefore the 0x343A4 word is not explained by a normal local relocation, dynamic rebase stream, encryption placeholder or external relocation in this Mach-O. The fifth callback candidate data at 0x105BC0 still has no direct constructor xref.
+
+This closes those specific loader-fixup hypotheses as negative results; it does not explain the contradictory constructor path. Keep the ARMv6 runtime callback target Open.
