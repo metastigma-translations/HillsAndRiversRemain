@@ -20,7 +20,7 @@ Do not treat this compatibility file as a second independent task list. When its
 
 ## Current task snapshot — IntroductionText
 
-The active bounded work is the remainder of `IntroductionText::loadText(int)` after its confirmed localized lookup. See `docs/STORY_INTRO_EVENT_ORDER_NOTES.md` and `docs/HANDOFF.md`.
+The active bounded work is the final `IntroductionText` text-raster geometry audit (NSString measured dimensions → logical Texture dimensions → draw placement). The whole-binary sampler audit is complete and recorded in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not repeat it. The canonical next action is in `docs/HANDOFF.md`.
 
 Already confirmed in both ARM slices:
 - `IntroductionText::show(int)` forwards the integer unchanged to `loadText(int)`.
