@@ -690,7 +690,7 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 - STATE_DATA counter index 3 and runtime passability helpers: `bf25ee4ecc0e08735d9562cf1ef2e7a943d880b4`, CI #1330 success.
 - ARMY_DATA +0x1C progress/Hold gate: `b03e6892b0acebe54eef3b039bdca9b16b6d452f`, CI #1331 success.
 
-**Latest implementation increment:** the army progress value now also preserves the raw +0x20 end threshold and +0x24 segment span, including constructor defaults 0 and 1, plus raw route-threshold set/restore APIs. Route interpolation and exact segment-boundary selection remain unimplemented; this commit's CI result is pending verification.
+**Latest verified implementation increment:** the army progress value preserves the raw +0x20 end threshold and +0x24 segment span, including constructor defaults 0 and 1, plus raw route-threshold set/restore APIs. Commit `02fdf866a8a1a747697a1676fbd2370c5d8bf608` is on `main`; CI #1332 completed successfully in both `python-tests` and `native-progression-tests`. Route interpolation and exact segment-boundary selection remain unimplemented.
 
 **Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability; runtime directional reservations; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable base type/owner; explicit 4 × 8 STATE_DATA base-type counters for rule 1; army progress + Hold gating; raw route thresholds +0x20/+0x24.
 
