@@ -1491,3 +1491,29 @@ This checkpoint records the methods actually disassembled in this session, rathe
 **Concrete findings saved:** PVR v2 header offsets/signature and accepted byte codes 24/25; RGBA PVRTC GL constants; native min-2-block mip-size formulas, 16-entry table and pointer/byte-count entries; per-level glCompressedTexImage2D upload; PVR and UIImage path wrap S/T = CLAMP_TO_EDGE; separate filter helper writes MAG/MIN; CoreGraphics creates width×height×4 RGBA byte storage and uses glTexImage2D; Texture draws a four-index GL_TRIANGLE_FAN using 2D float UV/vertex arrays and two UV permutation flags. The complete evidence/address table and disassembly boundaries are now in docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 **Important boundary:** no original PVR payload exists in the trimmed ZIP, so no production fixture or GPU upload was tested. The portable PVR parser is a bounded metadata/mip view, not a PVRTC decoder/backend. The bitmap-info argument in the CoreGraphics path is observed as literal 8 but is not assigned a symbolic meaning. Projection, viewport, global blending/scissor/culling, render targets, clear behavior and complete scene draw ordering remain open. Existing IntroductionText line-texture and whole-Mach-O sampler research is already documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md; this checkpoint links it and does not re-claim it as newly completed.
+
+
+## Renderer frame lifecycle and gameplay draw order — verified disassembly checkpoint — 2026-12-10
+
+This checkpoint is based on paired ARMv6/ARMv7 disassembly, with function entry addresses and the calls read through their return paths.
+
+**Functions disassembled:**
+- EAGLView::createFramebuffer — ARMv7 0x3F64 / ARMv6 0x47E4.
+- EAGLView::drawView — ARMv7 0x3C90 / ARMv6 0x4500.
+- Manager::Manager — ARMv7 0xDFC20 / ARMv6 0xE1A10.
+- Manager::~Manager — ARMv7 0xDF9FC / ARMv6 0xE17DC.
+- Manager::draw — ARMv7 0xDF3CC / ARMv6 0xE11A8.
+- Scene::Game::draw — ARMv7 0x3E658 / ARMv6 0x3F980.
+- Scene::Game::GameSceneDraw — ARMv7 0x3E3F4 / ARMv6 0x3F708.
+- Scene::Game::DrawGamePlay — ARMv7 0x3DE00 / ARMv6 0x3F0EC.
+
+**Confirmed and written in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 10–15:**
+- Framebuffer creation: one color renderbuffer attachment; completeness check; fixed glOrthof(0,480,320,0,-1,1) on successful creation.
+- Per drawView callback: drawable bind, glViewport(0,0,backingWidth,backingHeight), glClear(GL_COLOR_BUFFER_BIT), Manager::update, Manager::draw, bind color renderbuffer, presentRenderbuffer.
+- Manager global GL baseline: premultiplied-alpha blend factors ONE / ONE_MINUS_SRC_ALPHA; TEXTURE_2D and BLEND on; VERTEX_ARRAY and TEXTURE_COORD_ARRAY enabled; opaque-black clear color. Destructor disables the matching capabilities/client arrays.
+- Manager scene draw gates and one-active-scene virtual draw dispatch.
+- Game draw resets the projection matrix to identity and gates GameSceneDraw on Game +0xABC0 > 15.
+- GameSceneDraw's selector 0..22 table and the shared Script::DrawEventCtrl/dialog/special-fade tail where applicable.
+- DrawGamePlay's map/army/animation/UI helper order, transform input offsets, three conditional animation flags, and script/ChangeBaseUser tail.
+
+The work is not a full renderer: helper-level state mutations, all blend/array changes, scissor/viewport overrides, fade rendering, non-Game scene draw order and physical GPU comparison are still open. The next task is a full GL-state call-site census and bounded disassembly of the state-mutating draw helpers. CI #1483 passed for the preceding code/docs SHA 309069b974bf9ea0abc4492681e643f2175a1da3; this checkpoint is documentation-only.

@@ -119,3 +119,16 @@ Do not silently emulate successful purchases or invent unavailable online servic
 - **Optional services:** audio, online sessions, ranking and legacy purchase compatibility.
 
 Keep simulation code independent from UIKit, Objective-C, OpenGL ES and platform-specific file APIs.
+
+
+### Additional native renderer control-flow evidence — 2026-12-10
+
+The following operations are now confirmed in both ARM slices and documented with addresses in docs/RENDERER_NATIVE_PATH_AUDIT.md:
+
+- EAGLView creates an FBO/color renderbuffer pair, attaches the color renderbuffer, checks completeness and establishes a fixed 480×320 orthographic projection on success.
+- Each drawView callback binds the drawable, sets the backing-size viewport, clears the color buffer, calls Manager update then Manager draw, and presents the color renderbuffer.
+- Manager constructor sets ONE / ONE_MINUS_SRC_ALPHA blending, enables 2D texturing/blending and vertex/texture-coordinate client arrays, and selects opaque black as the clear color. Its destructor disables the matching capabilities and arrays.
+- Manager::draw uses explicit gates and dispatches the active scene's virtual draw method. Scene::Game resets projection identity and then gates GameSceneDraw on +0xABC0 > 15.
+- GameSceneDraw dispatches selectors 0..22 to native process-specific drawing routines. Game::DrawGamePlay's high-level sequence is recovered from map/base drawing through armies/animations and then HUD/UI.
+
+This evidence closes the outer frame and major call-order path only. Per-helper state mutations, fade/effect geometry, scene composition beyond the primary Game path and device-side visual parity remain open.

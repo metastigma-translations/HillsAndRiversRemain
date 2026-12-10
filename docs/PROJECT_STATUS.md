@@ -793,3 +793,12 @@ The PVR tests use synthetic data because the trimmed archive has no PVR payload.
 Performed a paired ARMv6/ARMv7 disassembly pass on the materialized original Mach-O, not just a symbol lookup. Verified the PVRLoader header/mip/upload path, Texture::loadPvr wrapper, Texture::getCoord/filter/draw methods and the UIImage/CoreGraphics image-upload helper. Exact addresses, raw offsets, PVRTC formulas, GL call arguments and the list of unresolved graphics behavior are preserved in docs/RENDERER_NATIVE_PATH_AUDIT.md.
 
 This establishes actual texture upload and quad primitives, but not a full renderer. The Library ZIP contains no PVR payload; the seven PVR parser tests are synthetic and CI-verified. No real PVR file was uploaded to a GPU. The global render state and scene-level draw order remain unimplemented/unrecovered.
+
+
+## Native renderer control flow and gameplay draw sequence — 2026-12-10
+
+A paired ARMv6/ARMv7 disassembly pass now covers EAGLView framebuffer creation and per-frame presentation, Manager constructor/destructor global GL setup, Manager's active-scene drawing dispatch, Scene::Game's projection gate and process draw switch, and Game::DrawGamePlay. The exact addresses, native call order, GL constants, state guards and explicitly open questions are in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 10–15.
+
+Newly established on both slices: GL defaults are blend ONE / ONE_MINUS_SRC_ALPHA, TEXTURE_2D + BLEND enabled, vertex and UV client arrays enabled, clear color opaque black; EAGLView does viewport/clear → Manager update → Manager scene draw → renderbuffer present; Game scene draw resets projection identity and gates on +0xABC0; process selectors 0..22 choose scene draw routines; strategic gameplay draw is split into the map/army/animation layer, then a later HUD/UI layer.
+
+Still not a complete renderer: per-helper GL state mutation census, fade behavior, non-game scene rendering, exact blending/alpha details per layer, device rendering and visual comparison remain open. Existing PVR upload and Texture quad findings remain in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 1–9.

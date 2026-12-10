@@ -155,3 +155,192 @@ The following were not established by this disassembly pass:
 - Whether formats outside 24/25 appear through another loader.
 
 Do not turn this partial but concrete Texture/PVR path into a claim that the renderer is complete. The next renderer research task is the global GL state and scene-level draw order, not another speculative backend choice.
+
+
+## 10. EAGLView framebuffer creation — ARMv6/ARMv7 paired trace
+
+| Native method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| EAGLView::createFramebuffer | 0x3F64 | 0x47E4 |
+| EAGLView::drawView | 0x3C90 | 0x4500 |
+
+The createFramebuffer method was disassembled from entry through its success/failure return in both slices. Its successful path:
+
+1. Generates one framebuffer name with glGenFramebuffersOES.
+2. Generates one renderbuffer name with glGenRenderbuffersOES.
+3. Binds the framebuffer using GL_FRAMEBUFFER_OES (0x8D40).
+4. Binds the renderbuffer using GL_RENDERBUFFER_OES (0x8D41).
+5. Calls the Objective-C renderbufferStorage:fromDrawable: path using the EAGL drawable.
+6. Attaches that renderbuffer to GL_COLOR_ATTACHMENT0_OES (0x8CE0) with glFramebufferRenderbufferOES.
+7. Queries GL_RENDERBUFFER_WIDTH_OES (0x8D42) and GL_RENDERBUFFER_HEIGHT_OES (0x8D43) through glGetRenderbufferParameterivOES and stores the returned backing dimensions in the view.
+8. Checks glCheckFramebufferStatusOES against GL_FRAMEBUFFER_COMPLETE_OES (0x8CD5).
+9. On complete status it calls glOrthof with arguments decoded from the literal pool as (left=0, right=480, bottom=320, top=0, zNear=-1, zFar=1), then returns true. On incomplete status it logs the status and returns false.
+
+Within this method the generated renderbuffer is attached as a color attachment; no depth renderbuffer creation or depth attachment appears in the inspected function. This statement is scoped to createFramebuffer, not to every possible GL use in the executable.
+
+## 11. EAGLView::drawView — per-callback presentation order
+
+ARMv7 entry 0x3C90 and ARMv6 entry 0x4500 have matching control flow:
+
+1. Invoke the Objective-C drawable-binding call.
+2. Call glViewport(0, 0, backingWidth, backingHeight), using width/height fields stored on EAGLView.
+3. Call glClear with mask 0x4000 (GL_COLOR_BUFFER_BIT).
+4. Call Manager::update().
+5. Call Manager::draw() const.
+6. Bind the EAGL color renderbuffer using glBindRenderbufferOES(GL_RENDERBUFFER_OES=0x8D41, renderbufferName).
+7. Invoke the Objective-C presentRenderbuffer: method with GL_RENDERBUFFER_OES.
+
+This is the actual callback-level order: update and draw both occur before the renderbuffer is presented. The dimensions used by glViewport are the queried drawable backing dimensions from createFramebuffer; the orthographic projection established at framebuffer creation uses the fixed 480×320 logical bounds.
+
+## 12. Manager global GL baseline and teardown
+
+The Manager constructor and destructor were disassembled through the GL calls in both slices.
+
+| Method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Manager::Manager / Manager::Manager() | 0xDFC20 | 0xE1A10 |
+| Manager::~Manager() | 0xDF9FC | 0xE17DC |
+
+The constructor establishes the following process-wide GL state:
+
+| Call | Values passed | State established |
+|---|---|---|
+| glBlendFunc | GL_ONE (1), GL_ONE_MINUS_SRC_ALPHA (0x0303) | Premultiplied-alpha blend factors |
+| glEnable | GL_TEXTURE_2D (0x0DE1) | 2D texturing enabled |
+| glEnable | GL_BLEND (0x0BE2) | Blending enabled |
+| glEnableClientState | GL_VERTEX_ARRAY (0x8074) | Vertex client array enabled |
+| glEnableClientState | GL_TEXTURE_COORD_ARRAY (0x8078) | Texture-coordinate client array enabled |
+| glClearColor | (0, 0, 0, 1) | Opaque black clear color |
+
+ARMv7 supplies most enum arguments as immediate values. ARMv6 loads the corresponding enum words from the constructor's literal pool; comparing those words gives the same values and call order.
+
+The destructor performs the matching teardown before destroying its C++ containers:
+- glDisable(GL_TEXTURE_2D)
+- glDisable(GL_BLEND)
+- glDisableClientState(GL_VERTEX_ARRAY)
+- glDisableClientState(GL_TEXTURE_COORD_ARRAY)
+
+No glScissor, depth-test or culling policy is inferred from this constructor/destructor pair. Those remain subject to a full call-site audit.
+
+## 13. Manager and Game scene draw dispatch
+
+### Manager::draw() const
+
+| Slice | Address |
+|---|---:|
+| ARMv7 | 0xDF3CC |
+| ARMv6 | 0xE11A8 |
+
+The method returns immediately if Manager byte +0x40 is nonzero. It also returns unless Manager word +0x11C equals -1. If both gates pass, it looks up the current scene ID at Manager +0x04 in the scene table at Manager +0x0C, obtains its boost::shared_ptr<Scene::Base>, and calls the virtual method at vtable offset +0x0C. The table lookup and virtual dispatch sequence match in both ARM slices. This is one active-scene dispatch, not a loop drawing every retained scene.
+
+### Scene::Game::draw()
+
+| Slice | Address |
+|---|---:|
+| ARMv7 | 0x3E658 |
+| ARMv6 | 0x3F980 |
+
+The method calls glMatrixMode(GL_PROJECTION=0x1701), then glLoadIdentity(). It reads Game +0xABC0 and returns when the value is <=15. Only when the value is >15 does it call GameSceneDraw(). This proves that the Game scene resets the projection matrix on this draw path; it does not by itself establish the full projection contents after subsequent draw helpers.
+
+### Scene::Game::GameSceneDraw()
+
+| Slice | Address |
+|---|---:|
+| ARMv7 | 0x3E3F4 |
+| ARMv6 | 0x3F708 |
+
+The method reads the selector at Game +0xA844 and uses a 23-entry switch for values 0..22. The branch targets and called draw functions agree between ARMv6 and ARMv7:
+
+| Selector | Native draw target |
+|---:|---|
+| 0 | IntroductionText::draw |
+| 1 | Game::drawPreEvent |
+| 2 | Game::drawFadeIn |
+| 3 | Game::drawStageAnimation |
+| 4 | Game::drawMapView |
+| 5 | Game::drawStartAnimation |
+| 6 | Game::drawBaseSelectInfo |
+| 7 | Game::drawBaseSelect |
+| 8 | Game::drawWaitBaseSelect |
+| 9, 10 | Game::DrawGamePlay |
+| 11 | Game::drawFadeOut |
+| 12 | Game::drawItemSelect |
+| 13 | Game::drawItemUsed |
+| 14 | Game::drawItemEffect |
+| 15, 16 | Game::drawSelectItemBase |
+| 17 | Game::drawMenu |
+| 18 | Scene::Result::draw |
+| 19 | Scene::GameOver::draw |
+| 20 | Scene::Ending::draw |
+| 21 | Scene::Congraturation::draw |
+| 22 | Game::drawWinAnimation |
+
+The switch is not a uniform call-and-return table: several cases tail-call a dedicated draw method and return directly. The shared tail reached by other cases calls Script::DrawEventCtrl(); it then calls Game::drawDialog() when Game +0xA87C is nonzero. Additional drawSpecialFade branches are selected for process 11 and for process 9 when Game +0xA848 equals 15. Those fade calls and their visual geometry are not decoded by this checkpoint.
+
+## 14. Game::DrawGamePlay — confirmed high-level drawing sequence
+
+| Slice | Address |
+|---|---:|
+| ARMv7 | 0x3DE00 |
+| ARMv6 | 0x3F0EC |
+
+The method begins with glPushMatrix(). It passes the values at Game +0xA648 and +0xA64C to glTranslatef(x,y,0), and passes Game +0xA644 as equal X/Y scale values to glScalef(scale,scale,1). The ARMv6 and ARMv7 instructions use the same offsets and call order.
+
+The first group of draw submissions is:
+
+1. Game::drawMap
+2. Game::drawBase
+3. Game::drawGoldMineEffect
+4. Game::drawSelectableBase
+5. Game::drawFlag
+6. yas::Animation::draw
+7. ItemEffect::drawShield
+8. Game::drawArmy
+9. Game::drawShip
+10. Game::drawArrow
+11. Game::drawStopIcon
+12. AttackAnimationList::draw
+13. ItemEffect::drawHold
+14. Optional CannonAnimation::draw when Game byte +0xA804 is nonzero
+15. Optional second CannonAnimation::draw when Game byte +0xA805 is nonzero
+16. Optional BombAnimation::draw when Game byte +0xA806 is nonzero
+17. SplashAnimationList::draw
+18. Script::drawCannonEffect
+19. Script::drawBaseCursorEffect
+
+It then calls glPopMatrix() and glLoadIdentity(), followed by the overlay/UI group:
+
+1. Game::drawBombCountdown
+2. Game::drawBuildFort
+3. Game::drawGoldMineAnimation
+4. Game::drawBaseCount
+5. Game::drawCharacterCount
+6. Game::drawArmyCount
+7. Game::drawBattleGauge
+8. Game::drawItemEffectIcon
+9. Script::drawBasePointEffect
+10. Game::DrawPlayInfo
+
+After DrawPlayInfo:
+- If Game +0xA7E4 equals 3, the method returns immediately.
+- Otherwise WarInfo::draw is skipped only when Game +0xA87C is nonzero and Game +0xA7E4 is not 2.
+- It then calls drawItemButton, one Control::Button::draw, drawTutorialButton and drawGauge.
+- TutorialStatus::draw is called only when Game +0xA7E4 equals 2.
+- BattleNotify::draw follows.
+- Script::isRun is checked; if a script is still running, the method returns. Otherwise Scene::ChangeBaseUser::draw runs last.
+
+This is a call-order record from the two native draw methods, not a claim that every called helper's internal geometry/blend/state has already been recovered.
+
+## 15. Remaining graphics questions after this checkpoint
+
+The frame lifecycle, Manager's baseline GL state, active-scene draw dispatch, Game process draw dispatch and the strategic gameplay draw-call order are now instruction-level documented. Still open:
+
+- All later glEnable/glDisable/client-array changes made by individual draw helpers, and whether their state is reliably restored.
+- Any additional glBlendFunc or alpha/color-array changes in scene-specific helpers.
+- Complete GL matrix-mode/transform stack behavior within every branch, including helpers that push/pop or reset matrices.
+- Scissor/viewport changes outside EAGLView::drawView.
+- Fade/tone/flash paths and their exact geometry, blend behavior and layering.
+- Complete scene transition ordering and the draw helpers for non-game scenes.
+- Physical GPU validation of the recovered pipeline; CI currently builds only the SDL3 shell and does not create an EAGL-equivalent rendered scene.
+
+The next bounded task is a whole-binary GL state call-site census, followed by disassembly of the helpers that mutate state (including fade and immediate-mode overlay paths). Do not choose a backend or claim visual parity until those contracts are closed.

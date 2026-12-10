@@ -463,3 +463,10 @@ The original archive and both Mach-O slices were rechecked. The source ZIP has 3
 **Confirmed now:** PVR v2 codes 24/25 and 16-entry native mip table; compressed mip upload; separate UIImage/CoreGraphics RGBA upload; CLAMP_TO_EDGE on those two upload paths; separate min/mag filter helper; four-vertex triangle-fan Texture primitive with UV permutations. Existing IntroductionText work independently documents its line textures, gradation board and whole-Mach-O sampler writes.
 
 **Still open:** no production PVR fixture, no real GPU upload, no portable PVRTC decoder/backend, and no complete global GL state or scene-level render ordering. Next task is the global state/scene draw-order trace, not another pass over already-proven PVR headers.
+
+
+## Renderer control-flow checkpoint — framebuffer, scene dispatch and gameplay draw order — 2026-12-10
+
+ARMv6/ARMv7 paired disassembly now confirms the complete outer frame callback sequence, EAGL framebuffer attachment/projection setup, Manager's baseline GL state and active-scene dispatch, Game's projection reset and process-specific draw switch, and the ordered strategic gameplay draw calls. Exact function addresses and call sequences are in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 10–15.
+
+**Still open:** whole-binary GL-state mutation census, helper-level blend/array/matrix restoration, fade/tone/flash drawing, non-Game scene render paths and physical GPU validation. The next task is to enumerate the actual GL state mutators across both Mach-O slices and disassemble each bounded caller; no graphics backend has been selected.
