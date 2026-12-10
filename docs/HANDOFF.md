@@ -583,3 +583,17 @@ Detailed ARMv6/ARMv7 flow is in docs/YAS_FORMAT_NOTES.md.
 - **Open:** both PNGs are missing from the supplied reduced ZIP only; full/original bundle presence is unknown. This is a conditional native failure-path result, not a live-device crash capture.
 
 **Next bounded task:** trace the YAS Animation::open/load path for checkmark.yas, which is present in the archive, and determine whether it uses the same fail-fast file reader or a different resource pipeline. The TutorialStatus wait logic relies on this animation; keep the two PNG Texture resources separate from the .yas animation resource.
+
+## Latest confirmed checkpoint — checkmark.yas data and TutorialStatus texture override — 2026-12-10
+
+Detailed ARM/data evidence is in docs/YAS_FORMAT_NOTES.md.
+
+- Supplied checkmark.yas: 928 bytes; SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d; version1; 15 frames; 2 name slots; 11 texture records; 480 frame-data bytes.
+- Name slot0 empty; slot1 `checkmark.png` at file offset0x40. All 11 texture records use slot1. Every one of the 15 frames has duration tick1 and six texture references; the complete frame references indices0..10.
+- Animation::open V7 0x78804 / V6 0x7A05C uses File::bundlePath/readAllFile on cache miss (V7 0x78990/0x789A4; V6 0x7A1E8/0x7A1FC).
+- TutorialStatus passes shared Texture +0x48 as second arg to Animation::loadTexture (V7 add 0xE62F8/call 0xE6300; V6 add 0xE8140/call 0xE8148).
+- Animation::loadTexture V7 0x78EB8 / V6 0x7A710 stores a non-null supplied pointer at Animation +0x64 and branches around `loadTexturePtr` (V7 0x79024→0x79170; V6 0x7A87C→0x7A9C8). Animation::draw binds/filters +0x64 (V7 0x79374/0x7937C; V6 0x7ABC8/0x7ABD0); per-ID map +0x68 is used only when +0x64 is null.
+- Therefore checkmark.yas does not independently reload its embedded `checkmark.png` per texture record in the TutorialStatus path. The shared Texture +0x48 still comes from `Texture::load("checkmark.png")` during TutorialStatus::createTexture; if PNG is missing from the runtime bundle, the earlier fail-fast load behavior remains.
+- Reduced archive absence is confirmed; original/full app contents and live rendered behavior are Open.
+
+**Next bounded task:** trace whether the shared Texture +0x48 is disposed/reloaded across TutorialStatus teardown/recreation and whether the Animation map's shared_ptr/object cleanup releases only its frame metadata or also the shared Texture. Preserve the distinction between externally supplied +0x64 (non-owning override input) and internally owned Animation +0x68 map resources. This determines lifetime/ownership and whether failed reloads can retain or clear the previous image.
