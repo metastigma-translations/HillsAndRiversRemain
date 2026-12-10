@@ -1621,3 +1621,8 @@ Next bounded implementation: a top-level GameApplication owner that composes run
 ## GameApplication top-level owner — implementation checkpoint — 2026-12-10
 
 Added platform/sdl3/game_application.hpp/.cpp. The object owns the GameEngineRuntime, shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application in lifetime-safe member order. It registers/selects the configured initial Game scene and exposes start, iterate, run, shutdown, window/error state, manager/runtime access and last-frame diagnostics. GameEngineHost, ManagerRuntimeHost and GamePlatformServices remain required injected dependencies. Three headless tests cover scene registration, end-to-end Manager/Game execution and explicit missing-scene handling. CI pending.
+
+
+## GameApplication CMake configure correction — 2026-12-10
+
+CI #1495 passed the Python/native jobs but the SDL3 configure step failed before project source compilation. The new hnr_sdl3_platform add_library call contained literal backslash-n text separators, causing CMake to parse STATIC as a source file. The call is now a normal multi-line add_library declaration with both SDL application sources. No C++ test or validation was weakened; CI must rerun from the corrected CMake file.

@@ -27,7 +27,9 @@ if(HNR_BUILD_SDL3_PLATFORM)
         message(FATAL_ERROR "SDL3::SDL3 target was not provided by the SDL3 package")
     endif()
 
-    add_library(hnr_sdl3_platform STATIC\n        platform/sdl3/sdl3_application.cpp\n        platform/sdl3/game_application.cpp)
+    add_library(hnr_sdl3_platform STATIC
+        platform/sdl3/sdl3_application.cpp
+        platform/sdl3/game_application.cpp)
     target_include_directories(hnr_sdl3_platform
         PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
     target_link_libraries(hnr_sdl3_platform PUBLIC SDL3::SDL3)

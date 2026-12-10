@@ -881,3 +881,8 @@ Next implementation slice: a top-level GameApplication owner that creates/regist
 Added the top-level SDL3 GameApplication owner. It owns GameEngineRuntime, the shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. It registers and selects the caller-supplied initial scene ID, passes the initial MapState and army-slot count into the runtime, and exposes start/iterate/run/shutdown plus manager/runtime/frame diagnostics. GameEngineHost, ManagerRuntimeHost and GamePlatformServices remain injected and non-null; no fake implementations are supplied.
 
 Three headless bootstrap tests and an SDL3 CMake/CTest target are added; CI pending.
+
+
+## GameApplication CMake target correction — 2026-12-10
+
+The first GameApplication CI attempt (#1495) stopped during CMake generation because the new hnr_sdl3_platform source-list line contained literal backslash-n text, so CMake treated STATIC as a source path. The source-list declaration is now corrected to normal CMake multiline syntax; explicit standard-library includes were also added. The bootstrap C++ source had not yet been compiled in #1495; verification remains pending.
