@@ -2162,3 +2162,37 @@ ARMv6 computes the same integer expression (`16*i - 4*i`, then `+i`, then `*2 +7
 **Confirmed:** TutorialStatus is Game +0x41E0; it owns three timer slots, an Animation map and a shared `+0x48` Texture. A missing Animation key 0..2 arms the matching slot at zero; after 31 `updateWait` calls, it opens `checkmark.yas`, binds the shared Texture, positions it at `{341.0, 71+26*i}`, and plays it. Update and draw ordering is confirmed in ARMv7/ARMv6.
 
 **Open:** source-level labels for keys 0/1/2, exact localization text for the three section textures, the resource path loaded into shared Texture +0x48, and the complete callers/conditions that arm each key. Those caller paths are the next task.
+
+
+## TutorialStatus::check caller keys and trigger gates — 2026-12-10
+
+The three direct Game callsites of `TutorialStatus::check(int)` map exactly to wait slots 0,1,2. The receiver is always the TutorialStatus subobject at Game +0x41E0. The keys are numeric tutorial-state selectors; do not rename them from their trigger alone.
+
+| Slot key | Caller | ARMv7 / ARMv6 call | Key source | Confirmed local gate/context |
+|---:|---|---|---|---|
+| 0 | `Scene::Game::troop(int)` | 0x22F54 / 0x23D58 | `r10`, initialized to 0 at method entry | `IsTroops(...)` succeeds; the selected BASE_DATA +0xA0 check is positive; after SetArmyMove, Game +0xA7E4 must equal 2 |
+| 1 | `Scene::Game::longTap()` | 0x2A730 / 0x2B634 | literal `mov r1,#1` | after `sendHeadBase()`, Game +0xA7E4 must equal 2 |
+| 2 | `Scene::Game::updateItemEffect()` | 0x311F8 / 0x32274 | Game +0xA7E4 value, which is compared with 2 and remains 2 at the call | after `ItemEffect::playShield()`, mode selector is 2 |
+
+### Slot 0 — accepted troop action
+
+`Game::troop(int)` entry is ARMv7 0x22E80 / ARMv6 0x23C84. ARMv7 initializes r10=0 at 0x22EA8 and passes it unchanged as the TutorialStatus key at 0x22F50. The method first calls `IsTroops(Game +0xA620, Game +0xA7E8, argument, 0)`; a false result exits before the later TutorialStatus call. It then resolves BASE_DATA[Game +0xA620] and requires its +0xA0 value to be positive before reaching the successful troop-send path. After `SetArmyMove`, it reads Game +0xA7E4 and calls `check(0)` only when the selector is exactly 2. ARMv6 has the same branch and literal-zero key.
+
+This proves slot0 is armed after the validated troop-action path in selector2; it does not by itself assign a user-facing label to that step.
+
+### Slot 1 — long-tap head-base action
+
+`Game::longTap()` entry is ARMv7 0x2A610 / ARMv6 0x2B514. After its `sendHeadBase()` call (ARMv7 0x2A710), it checks Game +0xA7E4 == 2. On that exact branch it passes literal key 1 to `TutorialStatus::check` at 0x2A730 / 0x2B634. Thus slot1 is armed by this selector2 long-tap/head-base path, not by a generic long-press in every mode.
+
+### Slot 2 — shield ItemEffect path
+
+`Game::updateItemEffect()` entry is ARMv7 0x30FB4 / ARMv6 0x32030. After `ItemEffect::playShield()` (ARMv7 0x311CC / ARMv6 0x32248), it reads Game +0xA7E4 and calls TutorialStatus::check only when that value is 2 (ARMv7 0x311D8–0x311F8; ARMv6 0x3224C–0x32274). Because r1 still contains the selector value 2 at the call, the key is 2. The nearby `-1` stored in the stack slot at +0x14 is for the surrounding exception/unwind cleanup state; it is not the check key.
+
+### Meaning and limits
+
+These direct callsites establish the full key assignment:
+- key0 — accepted Game::troop path in selector2;
+- key1 — longTap/sendHeadBase path in selector2;
+- key2 — shield ItemEffect completion/setup path in selector2.
+
+All three feed the same `check` → counter → delayed `checkmark.yas` Animation path. Slot names remain numeric because the three `getText` strings and player-facing tutorial labels have not yet been resolved. The shared Texture +0x48 source path also remains open.
