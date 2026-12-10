@@ -2800,3 +2800,81 @@ updateWait() loops slots 0,1,2. For each nonnegative counter it increments by on
 **Confirmed in ARMv7 and ARMv6:** the selector2 start sequence 2→1→8→9; the three direct TutorialStatus::check callsites and slot arguments 0/1/2; mode/action gates; duplicate-AnimationMap guard; counter reset; updateWait threshold >30; and that TutorialStatus::update is selector2-only within process9.
 
 **Open:** exact user-facing meaning of each slot's message/animation beyond the numeric event keys; the precise touch hit-area names and player instruction wording; live observed timing on device. Do not label the three slots from their numeric index alone.
+
+## TutorialStatus slot predicates and checkmark.yas geometry — 2026-12-10
+
+This completes the three TutorialStatus tutorial triggers with their numeric gates, duplicate behavior, exact animation position and the actual YAS frame/texture geometry. User-facing instruction names remain unassigned because the PNG and localization resources are absent from the reduced archive.
+
+### Slot 0 — troop move committed by Game::troop
+
+`Game::troop(int)` is ARMv7 0x22E80 / ARMv6 0x23C84. It calls `IsTroops(Game +0xA620, Game +0xA7E8, troopArg, 0)` first (V7 0x22EB0; V6 0x23CB8). If that predicate fails it plays SE12 and returns. It then reads the selected source BASE_DATA record's +0xA0 field and requires it to be positive; a nonpositive value also takes the SE12 return path. On the surviving branch it performs the normal send preparation, calls `SetArmyMove(Game +0xABB8, troopArg, true)` (V7 0x22F30; V6 0x23D34), clears Game +0xA698, and only then, when Game +0xA7E4 == 2, calls TutorialStatus::check(0) (V7 0x22F54; V6 0x23D58).
+
+`Game::singleTapEnd` reaches troop from two distinct map-touch branches: the right-arrow hit test sends `troop(3)` (V7 0x30040; V6 0x31008), and the resolved selected destination-base route passes its BASE_DATA index (V7 0x30104; V6 0x310CC). The tutorial check is not attached merely to touching an arrow: the inner IsTroops/source-count/SetArmyMove path must also pass.
+
+### Slot 1 — longTap head-base send path
+
+`Game::longTap()` is ARMv7 0x2A610 / ARMv6 0x2B514, reached from `updateGamePlay()` when its long-press counter crosses the computed threshold (V7 call 0x30B88; V6 0x31BB8). Its base-selection path resolves the touched map position through getBaseIndex, verifies a matching occupied base/map coordinate and checks its owner/state against the active state's head-base data. On the send-head-base branch it calls `Game::sendHeadBase() const` (V7 0x2A710; V6 0x2B614), then compares Game +0xA7E4 with 2 and calls `TutorialStatus::check(1)` (V7 0x2A730; V6 0x2B634).
+
+The machine code does not test a boolean return from sendHeadBase between that call and the selector2 check. Preserve that exact ordering; do not rewrite it as a condition that only fires when a presumed return value is true. The selector1 touch-gauge branch is a separate path and is not the selector2 tutorial slot1 check.
+
+### Slot 2 — completed shield ItemEffect
+
+`Game::updateItemEffect()` is ARMv7 0x30FB4 / ARMv6 0x32030, dispatched as GameScene process14. When its ItemEffect completion byte Game +0x47A8 becomes nonzero, the routine resets Game +0xA6A8 to -1, sets process9, closes ItemEffect, then examines the stored effect selector at Game +0x47A4. Selector4 follows the Hold path; selector5 follows the Shield path.
+
+In the selector5 branch it calls `getShieldPositions`, passes the result to `ItemEffect::setShieldPositions`, destroys the temporary vector and calls `ItemEffect::playShield` (V7 0x311CC; V6 0x32248). It then compares Game +0xA7E4 with 2 and calls `TutorialStatus::check(2)` (V7 0x311F8; V6 0x32274). The check is therefore registered only after the shield effect reaches its completion branch and the Game process is changed back to 9. `TutorialStatus::updateWait` does not run later in that same process14 dispatch; slot2's first increment occurs on a subsequent eligible process9 updateGamePlay pass.
+
+### Duplicate-key behavior and one-shot presentation
+
+`TutorialStatus::check(int)` searches the AnimationMap at +0x90 using the slot integer as the key. If the key already exists, it leaves the corresponding +0x184 counter untouched. Only a missing key resets that slot's counter to zero. Once `updateWait` creates the keyed Animation, later calls to `check` for the same slot do not restart its wait or recreate its animation. The three keys remain numeric 0,1,2; no localized text label is inferred from them.
+
+### Exact position passed to checkmark Animation::setPosition
+
+When a slot counter increments past 30, `updateWait` resets it to -1, plays SE20 and constructs/opens the keyed checkmark Animation. Before `setPosition`, its integer arithmetic is:
+
+- `slotTimes13 = slot * 13`;
+- `xInteger = 2 * slotTimes13 + 71 = 71 + 26*slot`;
+- `yInteger` is loaded from the literal `0x43AA8000`, which decodes as IEEE-754 float **341.0**.
+
+The code converts xInteger to float, stores it as CGPoint.x, and passes y=341.0 as CGPoint.y. Therefore:
+
+| AnimationMap key / TutorialStatus slot | X | Y |
+|---:|---:|---:|
+| 0 | 71.0 | 341.0 |
+| 1 | 97.0 | 341.0 |
+| 2 | 123.0 | 341.0 |
+
+ARMv7 arithmetic/setPosition setup is 0xE6330–0xE6360; ARMv6 counterpart is 0xE8170–0xE81A4. These are native YAS local-animation coordinates; no screen-origin/display-scale conversion is inferred here.
+
+### Parsed checkmark.yas frame and source-rectangle geometry
+
+The bundled `checkmark.yas` (928 bytes, SHA-256 c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d) has 15 frames, all with duration tick1 and six references. Its name slot1 is `checkmark.png`; all eleven texture records reference slot1. The source PNG is not present in the reduced archive, so this section records geometry only, not the visible semantic meaning of the pixels.
+
+The 11 texture records reduce to these source/draw rectangles (all sizes 8×8; source widths/heights are positive):
+
+| Record(s) | Local draw rect (x,y) | Source rect in checkmark.png (x,y) | Modulation byte |
+|---|---:|---:|---:|
+| 0 | (0,0), 0×0 | (0,0), 0×0 | 248 |
+| 1 / 2 | (0,0) | (8,8) | 184 / 248 |
+| 3 / 4 | (0,8) | (8,16) | 184 / 248 |
+| 5 / 7 | (8,8) | (16,16) | 184 / 248 |
+| 6 / 8 | (8,0) | (16,8) | 184 / 248 |
+| 9 / 10 | (16,0) | (24,8) | 184 / 248 |
+
+Each frame's ordered six texture references are:
+
+| Frame | Duration tick | Ordered texture refs |
+|---:|---:|---|
+| 0 | 1 | 0,0,0,0,0,0 |
+| 1 | 1 | 1,0,0,0,0,0 |
+| 2 | 1 | 2,3,0,0,0,0 |
+| 3 | 1 | 2,4,5,6,0,0 |
+| 4 | 1 | 2,4,7,8,9,0 |
+| 5–14 | 1 | 2,4,7,8,10,0 |
+
+Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled from a small set of repeated 8×8 source patches, placed in local 8×8 cells at X positions 0/8/16 and Y positions 0/8. It does not by itself identify what the rendered patch means; that requires the absent checkmark.png pixels or a runtime screenshot.
+
+### Timing nuance — when the first counter increment occurs
+
+`TutorialStatus::update()` calls updateWait before updating the map's Animation objects. In `Game::updateGamePlay`, the TutorialStatus update call is after the longTap/singleTap input handling and later character/item-cursor/sea-route/BattleNotify/shield/hold updates, but before updateComputer/TurnEndFunc. Therefore slot0 (troop via singleTapEnd) and slot1 (longTap) can be reset and then incremented from 0 to 1 in the same GamePlay pass. Slot2 is set from process14 updateItemEffect after the effect has completed; process14 returns after registering it, so slot2 first increments in a subsequent process9 GamePlay pass.
+
+The counter threshold remains strictly `incremented_value > 30`: after the initial zero write, it takes 31 updateWait invocations to create the checkmark Animation. For slot0/slot1, if the action's own GamePlay pass reaches updateWait, that pass counts as the first invocation. For slot2, counting starts on the first later GamePlay pass. These are process9 selector2 update calls, not milliseconds.
