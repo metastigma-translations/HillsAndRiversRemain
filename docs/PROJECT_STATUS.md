@@ -519,3 +519,8 @@ The portable core now prepares difference-only EventCheck/PopupSetIn requests be
 ## Two-phase SetBaseUser composition — 2026-12-10
 
 The portable core now composes pre-owner notification requests with the Cannon and common ownership/Sally transition. A validated phase-one snapshot is required; phase two checks that the base was not changed in between and requires the external notification boundary. The result exposes the post-owner continuation requests in native order without invoking engine UI, audio or SetNewHead functions. Three integration groups cover the phase boundary and stale preparation.
+
+
+## Two-phase SetBaseUser composition — CI #1381 — 2026-12-10
+
+Both CI jobs passed for `f6694f3`. The two-phase runtime API validates and captures the pre-owner state, gates phase two on external notification dispatch, applies Cannon cleanup and common owner/Sally writes, and returns the post-owner continuation requests. Native test totals: 67 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.

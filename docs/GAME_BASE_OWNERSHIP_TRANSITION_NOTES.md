@@ -228,3 +228,8 @@ The caller must execute EventCheck first and PopupSetIn second (when present) be
 The phase-one request snapshot is `PreparedSetBaseUserTransition`; it captures base index, raw type, old owner and new owner, plus the already-documented EventCheck/PopupSetIn requests. The external engine must execute EventCheck first and PopupSetIn second where present.
 
 Phase two is `applySetBaseUserTransitionAfterNotifications`. It refuses an unacknowledged callback boundary or a stale snapshot, then applies Cannon cleanup and the common owner/Sally writes in native order. Its result exposes the remainder as explicit continuation requests: SetNewHead, Field HQ target/timer clear, the raw-type-2 army-speed candidate set, BGM selection, and a required final sorted-base update. The caller must execute SetNewHead before applying Field HQ, ArmySpeed after both, BGM after ArmySpeed, and updateSortedBaseData last. No external callback is executed by the portable core.
+
+
+## SetBaseUser two-phase integration verification
+
+The ordered phase boundary is implemented by `prepareSetBaseUserTransition` and `applySetBaseUserTransitionAfterNotifications`. CI #1381 passed with 67 MapRouteRuntime test groups. The still-external `SetNewHead(previousOwner,changedBase)` call is the next incomplete native body; until its ARMv6/ARMv7 candidate-selection algorithm is proven, the portable runtime continues to return a request rather than choose a replacement base.

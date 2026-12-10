@@ -1153,3 +1153,8 @@ The four original consumers (drawBase, drawGoldMineAnimation, drawBuildFort and 
 ## SetBaseUser phase composition — implementation checkpoint — 2026-12-10
 
 Added a two-phase SetBaseUser boundary. Phase one captures the base/type/old-owner snapshot and EventCheck/PopupSetIn requests. Phase two requires external notification dispatch, rejects stale snapshots, applies Cannon cleanup and common owner/Sally core, then returns ordered SetNewHead, Field HQ, ArmySpeed, BGM and sorted-base continuation data. Three focused integration groups cover callback gating, successful continuation ordering and stale-token atomicity. The actual engine-owned callbacks remain external.
+
+
+## Two-phase SetBaseUser composition — CI verified — 2026-12-10
+
+CI #1381 passed both Python and native jobs for `f6694f35dc329cb6bf118226b0f21eb0dd46f3ee`. Native output: 67 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. The phase-one notification gate, phase-two Cannon/owner/Sally composition and stale-token check are covered. The remaining unresolved SetNewHead call is now the next bounded native body to trace; current code still returns it as an external request.

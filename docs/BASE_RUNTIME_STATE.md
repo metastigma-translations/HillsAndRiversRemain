@@ -15,3 +15,6 @@ The runtime exposes the confirmed difference-only callbacks as `SetBaseUserNotif
 `prepareSetBaseUserTransition` captures the occupied base's raw type and previous owner alongside its EventCheck/PopupSetIn request. The external layer executes those requests in order. `applySetBaseUserTransitionAfterNotifications` then requires that acknowledgement, verifies the base has not changed since preparation, preflights owner counters, applies Cannon target cleanup, and performs the common Fort/Shield/counter/owner/Sally core.
 
 Its result returns the native continuation without pretending external engine calls occurred: SetNewHead request, Field HQ clear values, raw-type-2 ArmySpeed candidate list, BGM selection request, and a pending sorted-base refresh. The caller executes these in order, applying ArmySpeed with the explicit per-state +0x3C[0] timer array and updating Game +0xA408 only after the BGM request is handled.
+
+
+The two-phase SetBaseUser composition passed CI #1381. Phase one produces the external notifications; phase two applies Cannon cleanup and the common owner/Sally core only after dispatch acknowledgement and stale-snapshot validation. Its continuation contains SetNewHead, Field HQ, ArmySpeed, BGM and sorted-data steps in native order. The SetNewHead candidate-selection algorithm remains external/unimplemented.
