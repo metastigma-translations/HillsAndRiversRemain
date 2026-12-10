@@ -432,4 +432,11 @@ The first GameEngineRuntime slice is verified on main SHA `0ff4be715b8fed4d1eaa9
 
 Added an optional SDL3 platform target and typed event/lifecycle adapter. It owns the SDL window, routes keyboard/mouse/touch/gamepad/window events through a neutral record, cancels transient gestures on focus/minimize/touch cancellation/background, and notifies the host when the surface must be restored. The host is called once per SDL iteration; no fixed simulation frequency is imposed. Eight headless event-mapping tests and a dedicated SDL3 CMake CI job are added.
 
-**Next:** compile/verify the SDL3 target in CI, then add a separate render-device contract and investigate original PVR texture upload/logical drawing before selecting a backend. Do not equate window creation with playable rendering.
+CI #1478 passed for main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 native groups, 52 Python tests, SDL3 platform adapter compiled and linked, and CTest passed 1/1. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
+
+**Next:** add a separate render-device contract and ground its logical drawing operations in the original PVR texture upload/draw path before selecting a backend. Do not equate window creation with playable rendering.
+
+
+## SDL3 shell CI verification — 2026-12-10
+
+CI #1478 verified the SDL3 target on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 native test groups, 52 Python tests, SDL3 adapter compile/link and CTest 1/1 passed. The SDL3 job uses normal X11/Wayland-capable configuration after installing its build dependencies; it does not switch to console-only mode. Physical-device lifecycle and graphics validation remain open.

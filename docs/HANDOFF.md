@@ -1439,3 +1439,12 @@ Added an optional CMake SDL3 build (system package or pinned release-3.4.20 Fetc
 ## SDL3 CI Linux dependency correction — 2026-12-10
 
 CI #1477 passed Python and the existing native job, but the new SDL3 configure job stopped before compiling project sources: the Ubuntu runner lacked X11/Wayland development packages, and SDL3 correctly refused to configure a normal window-capable build. This is an environment dependency, not an SDL adapter compile result. The workflow now installs the Linux development libraries listed by the official SDL3 README before configuration; it deliberately does not enable SDL_UNIX_CONSOLE_BUILD or disable window support. Re-run the SDL3 job on the new commit.
+
+
+## SDL3 platform shell — CI verified — 2026-12-10
+
+CI #1478 passed for main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`. All three jobs succeeded: 52 Python tests, 279 native test groups, and the SDL3 CMake build job. SDL3 was built with normal Linux window support; `hnr_sdl3_platform` and `test_sdl3_platform_events` compiled, and CTest passed `sdl3-platform-events` (1/1). Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
+
+The first SDL3 configure failure was only the Ubuntu runner's missing X11/Wayland build dependencies; the workflow now installs the official SDL3 Linux prerequisites. No headless-console workaround was used. This verifies build/link/event translation, not a live window/device session.
+
+**Next bounded implementation:** define the renderer-facing host contract and connect it only after the native logical draw/PVR path is grounded. Do not use a generic blank SDL_Renderer scene as evidence of game rendering.

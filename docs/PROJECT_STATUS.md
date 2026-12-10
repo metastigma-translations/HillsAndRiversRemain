@@ -765,3 +765,10 @@ Added root CMake configuration with optional SDL3 discovery/FetchContent and eig
 ## SDL3 CI environment prerequisite — 2026-12-10
 
 The first SDL3 CI configure attempt stopped at SDL's required X11/Wayland detection because the GitHub Ubuntu runner did not include desktop development packages. Python and the existing native-progression jobs passed. The SDL3 job now installs the official SDL3 Linux build dependencies before configuration, retaining a normal window-capable SDL library rather than the headless console build. Adapter compilation and event-test results are still pending.
+
+
+## SDL3 platform build and event adapter — CI verified — 2026-12-10
+
+CI #1478 passed on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 native test groups, 52 Python tests, and a successful SDL3 platform build. The separate SDL3 job installed the Linux window/audio development dependencies, configured SDL3 with standard window support, built `hnr_sdl3_platform` and its event-test binary, and passed CTest 1/1. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
+
+The platform adapter is compile- and event-translation-verified. Physical desktop/mobile window creation, app suspension/resume, controller hardware and GPU context loss have not been tested on devices. The game is not yet playable: rendering, live process handlers, script callback owner, audio, storage and packaging remain.

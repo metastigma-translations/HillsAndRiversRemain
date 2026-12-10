@@ -71,3 +71,10 @@ platform/sdl3/sdl3_application.hpp and .cpp provide:
 The host owns the actual engine update/draw call and GPU renderer. The platform adapter does not invent an input-to-game action mapping: it forwards typed input records for the game layer to interpret. It also distinguishes operating-system gesture cancellation from the game's explicit army/Sally rollback action; a platform interruption must not synthesize cancelArmy.
 
 Eight SDL event-mapping tests run without opening a window. CI builds the adapter against SDL3 and runs those tests in a separate job. Physical-device lifecycle, gamepad behavior and graphics-context restoration still require later device validation.
+
+
+## SDL3 shell build verification
+
+CI #1478 passed on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: the SDL3 static dependency configured with normal Linux window support, the application adapter and event-test executable compiled/linked, and CTest passed 1/1. The other jobs passed 279 native test groups and 52 Python tests. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
+
+The SDL3 Linux CI job installs the development dependencies listed in the [official SDL3 Linux build guide](https://wiki.libsdl.org/SDL3/README-linux). This is a compile/link/event-mapping check; it is not a physical window, renderer or mobile lifecycle test.
