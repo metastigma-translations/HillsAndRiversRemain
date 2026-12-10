@@ -108,3 +108,8 @@ Finally, `updateSortedBaseData()` is called to refresh sorted base data after th
 | Sorted-base refresh | `0x2D458` | `0x2E3D0` |
 
 The core operation order and field offsets match between the ARMv6 and ARMv7 slices.
+
+
+## Portable projection — previous-owner Field HQ cleanup
+
+The documented SetBaseUser condition for the previous owner's Field HQ is exposed as `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted`. The caller supplies the previous owner's raw STATE_DATA +0x10 target and +0x3C[8] duration references. When the target matches the changed base, only those values are written (-1 and 0 respectively); no other STATE_DATA slots are touched. This is separate from the SetNewHead path.

@@ -29,6 +29,14 @@ enum class BaseOwnershipTransitionStatus {
     invalid_previous_owner_state
 };
 
+enum class PreviousOwnerFieldHqCleanupStatus {
+    success,
+    no_previous_owner,
+    not_targeted_base,
+    invalid_previous_owner_state,
+    invalid_base_index
+};
+
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -816,6 +824,36 @@ public:
         // Even a declined Sally guard is followed by the old-owner debit.
         finishBaseUserOwnerTransition(prepared);
         return result;
+    }
+
+    // The caller supplies aliases for the previous owner's STATE_DATA fields:
+    // +0x10 (Field HQ target base) and +0x3C[8] (its duration slot).
+    // Only the matching target and duration are changed; no other STATE_DATA
+    // slot is read or written by this projection.
+    [[nodiscard]] PreviousOwnerFieldHqCleanupStatus clearPreviousOwnerFieldHqIfTargeted(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t changedBaseIndex,
+        std::int32_t& fieldHqTargetBaseIndex,
+        std::int32_t& fieldHqDurationSlot8) const noexcept
+    {
+        if (previousOwnerStateIndex == -1) {
+            return PreviousOwnerFieldHqCleanupStatus::no_previous_owner;
+        }
+        if (previousOwnerStateIndex < 0 ||
+            previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return PreviousOwnerFieldHqCleanupStatus::invalid_previous_owner_state;
+        }
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return PreviousOwnerFieldHqCleanupStatus::invalid_base_index;
+        }
+        if (fieldHqTargetBaseIndex != changedBaseIndex) {
+            return PreviousOwnerFieldHqCleanupStatus::not_targeted_base;
+        }
+
+        fieldHqTargetBaseIndex = -1;
+        fieldHqDurationSlot8 = 0;
+        return PreviousOwnerFieldHqCleanupStatus::success;
     }
 
     // Explicit cancelArmy rollback. The caller supplies the selected base

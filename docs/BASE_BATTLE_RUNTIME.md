@@ -40,3 +40,8 @@ This SetBaseUser branch is distinct from ArmyArrival: it does not release a dire
 ## SetBaseUser ordering relative to owner counters
 
 For a complete transition, call `MapRouteRuntime::setBaseUserOwnerTransitionWithSally`. It places the Sally-specific ARMY_DATA +0x14 / SetBattle / Game +0xA698 sequence after the BASE_DATA owner write and before the previous owner's STATE_DATA type counter decrement. The earlier helper `setBaseUserOwnerTransition` remains the no-Sally form; do not call it and then invoke the Sally handoff if native operation ordering is required.
+
+
+## Previous owner's Field HQ cleanup
+
+After the ownership/SetBattle path, the caller can apply `clearPreviousOwnerFieldHqIfTargeted` with the previous owner's STATE_DATA +0x10 and +0x3C[8] fields. It clears the target to -1 and duration to 0 only when +0x10 equals the changed base. The helper accepts explicit references and does not access other STATE_DATA slots.

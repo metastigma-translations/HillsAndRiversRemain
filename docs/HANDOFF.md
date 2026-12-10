@@ -881,7 +881,9 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 
 **Completed:** `MapRouteRuntime::setBaseUserOwnerTransitionWithSally` preserves the full native ordering around the Sally handoff: per-base reset, new-owner counter increment, BASE_DATA owner write, conditional IsSallyBase/SetBattle/+0xA698 clear, then previous-owner counter decrement. The Sally branch result is returned separately; a declined guard does not cancel common ownership transfer.
 
-**Next bounded implementation task:** model the previous owner's Field HQ cleanup as a separate narrow operation: when STATE_DATA +0x10 targets the changed base, set it to -1 and clear STATE_DATA +0x3C[8]. Take the prior owner's raw target/timer values as explicit inputs, preserve other STATE_DATA slots, and leave SetNewHead, army-speed, Cannon, BGM and event/popup side effects separate.
+**Completed:** `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted` clears the previous owner's STATE_DATA +0x10 to -1 and +0x3C[8] to zero only when +0x10 equals the changed base. It mutates only caller-supplied references to those two fields; nonmatches and invalid/neutral previous-owner inputs are no-ops.
+
+**Next bounded implementation task:** model the previous-owner main head-base handoff as a caller-driven request: when STATE_DATA +0x04 equals the changed base, expose the confirmed `SetNewHead(previousOwner,changedBase)` call boundary without inventing the candidate-selection algorithm or other state writes. Keep it separate from Field HQ cleanup, army-speed refresh, Cannon scans, BGM and event/popup effects.
 
 
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
@@ -889,3 +891,8 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 Added `MapRouteRuntime::setBaseUserOwnerTransitionWithSally`, using a shared begin/finish implementation so the native sequence is explicit: per-base Fort/Shield resets, increment the new owner's type counter, write BASE_DATA +0x04, run the Sally IsSallyBase/SetBattle/+0xA698 branch when a previous owner exists, and only then decrement the old owner's type counter. The return value separates common ownership success from the optional Sally branch status. A false/inactive Sally guard still permits the common owner transition to finish.
 
 One new integration group verifies a successful Sally handoff within the combined path, the new base owner at SetBattle, the preserved provisional army index, and the old-owner counter decrement. The previous no-Sally helper and standalone Sally handoff remain available for focused tests.
+
+
+## Implementation checkpoint — previous-owner Field HQ cleanup — 2026-12-10
+
+Added `clearPreviousOwnerFieldHqIfTargeted` as a narrow projection of the native SetBaseUser Field HQ cleanup. It takes explicit references to previous-owner STATE_DATA +0x10 and +0x3C[8], changes them to -1 and 0 only when the target base matches the ownership transition, and leaves mismatches, invalid inputs and other StateData slots unchanged. One integration test group covers match, mismatch, neutral/invalid owner and invalid base cases.

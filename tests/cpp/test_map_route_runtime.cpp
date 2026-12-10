@@ -904,6 +904,49 @@ bool testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
                   "combined SetBaseUser preserves SetBattle and Sally cleanup writes");
 }
 
+bool testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    std::int32_t targetBase = 8;
+    std::int32_t durationSlot8 = 7;
+    std::int32_t unrelatedStateSlot = 123;
+    const auto cleared = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 8, targetBase, durationSlot8);
+    if (!expect(cleared == game::PreviousOwnerFieldHqCleanupStatus::success
+                    && targetBase == -1 && durationSlot8 == 0,
+                "matching previous-owner Field HQ target and duration are cleared")) {
+        return false;
+    }
+    if (!expect(unrelatedStateSlot == 123,
+                "Field HQ cleanup does not mutate any other STATE_DATA slot")) {
+        return false;
+    }
+
+    std::int32_t otherTarget = 7;
+    std::int32_t otherDuration = 4;
+    const auto notTargeted = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 8, otherTarget, otherDuration);
+    const auto neutralOwner = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        -1, 8, otherTarget, otherDuration);
+    const auto invalidOwner = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        4, 8, otherTarget, otherDuration);
+    const auto invalidBase = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 100, otherTarget, otherDuration);
+
+    return expect(notTargeted ==
+                      game::PreviousOwnerFieldHqCleanupStatus::not_targeted_base
+                      && neutralOwner ==
+                      game::PreviousOwnerFieldHqCleanupStatus::no_previous_owner
+                      && invalidOwner ==
+                      game::PreviousOwnerFieldHqCleanupStatus::invalid_previous_owner_state
+                      && invalidBase ==
+                      game::PreviousOwnerFieldHqCleanupStatus::invalid_base_index,
+                  "nonmatching and invalid Field HQ cleanup inputs return distinct statuses")
+        && expect(otherTarget == 7 && otherDuration == 4,
+                  "nonmatching or invalid Field HQ cleanup leaves both input fields unchanged");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1432,6 +1475,7 @@ int main() {
         && testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically()
         && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
         && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
+        && testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1454,6 +1498,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 40 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 41 MapRouteRuntime test groups\n";
     return 0;
 }

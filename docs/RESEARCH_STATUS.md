@@ -1076,3 +1076,8 @@ Four integration test groups cover same-team/different-owner selection, guard re
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
 
 `MapRouteRuntime::setBaseUserOwnerTransitionWithSally` now composes the common per-base resets, new-owner counter increment, BASE_DATA owner write, Sally-selected SetBattle handoff and old-owner counter decrement in the confirmed native order. The API reports common transfer and optional Sally branch statuses separately; an inactive/mismatched guard does not block owner transfer. One focused integration group validates the successful ordering. This is an implementation projection only; the wider SetBaseUser side effects remain separate.
+
+
+## Implementation checkpoint — previous-owner Field HQ cleanup — 2026-12-10
+
+The SetBaseUser Field HQ side effect is now represented by `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted`. It clears only previous-owner STATE_DATA +0x10 and +0x3C[8] on a matching changed-base target, using explicit caller references rather than inventing a full StateData model. One integration test group covers matching, nonmatching and invalid cases. The reverse-engineering baseline remains unchanged.

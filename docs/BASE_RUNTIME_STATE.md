@@ -61,3 +61,10 @@ A non-type-5 base's +0x24 optional is left untouched. These fields are not assig
 `setBaseUserOwnerTransitionWithSally` is the complete owner/counter sequence when Sally state is available. It shares the same validated begin/finish core as the no-Sally helper, but inserts the selected-base Sally guard and SetBattle handoff after BASE_DATA +0x04 is written and before the previous owner's type counter is decremented.
 
 Use this combined entry point when modeling the native SetBaseUser call. The two-argument `setBaseUserOwnerTransition` remains a no-Sally projection for isolated non-Sally callers. The Sally result is returned separately; a declined/inactive guard does not prevent completion of the common owner transfer.
+
+
+## Previous-owner Field HQ cleanup
+
+`MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted` models the narrow SetBaseUser cleanup using caller-supplied references to the previous owner's STATE_DATA +0x10 target and +0x3C[8] duration. When the target equals the changed base, it writes target=-1 and duration=0. A nonmatch, neutral previous owner, or invalid index leaves both values unchanged.
+
+The runtime does not own or synthesize STATE_DATA records. Only the two supplied fields are mutated; all other STATE_DATA values remain outside this projection.
