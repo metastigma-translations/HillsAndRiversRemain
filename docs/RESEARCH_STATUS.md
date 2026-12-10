@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Research-only progress
 
@@ -1322,3 +1322,8 @@ Reverse-engineering of the generic clip helper and EventText caller cleanup is r
 ## Engine implementation checkpoint — outer ManagerRuntime — 2026-12-10
 
 The portable outer scene owner is implemented and CI-verified. ManagerRuntime owns a shared-scene registry and reproduces the confirmed pause/pending-transition/active-scene/updateFps/draw order. GameEngineScene adapts the already-tested GameEngineRuntime. CI #1491 passed: 286 native groups, 52 Python tests and SDL3 CTest 2/2. The research-only coverage estimate remains frozen at approximately 70%; this is implementation progress, not an update to that metric.
+
+
+## Engine integration checkpoint — GameApplication session projection — 2026-12-11
+
+A source audit confirmed that no additional initializer is needed between Free Map loading and existing runtime projections: GameApplication owns the selected MapState; GameEngineRuntime constructs MapRouteRuntime; MapRouteRuntime constructs StateDataRuntime, BaseRuntimeState and StateBaseTypeCounters and updates SortedBaseData. The +0x04 head-base map seeds are unconditional; +0x00 team indices are conditional on SetRegulation control bit 0x04; Field HQ fields remain unknown without suspend/runtime input. BaseRuntimeState seeds only type, owner and neutral soldier slot. The constructor path was already present; the change adds end-to-end verification rather than a duplicate initializer. This is implementation integration progress, not new reverse-engineering coverage; the frozen research-only estimate remains approximately 70%. CI for the expanded GameApplication test is pending.
