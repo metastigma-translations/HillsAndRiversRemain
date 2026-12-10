@@ -68,3 +68,8 @@ The four-state block helpers operate on the exact inline suspend segment: `resto
 
 
 The 160-word four-state block adapter is CI-verified in #1404: it restores into a staged runtime copy and exports through a staged output array. Both paths reject null or incorrectly sized cursor regions without partial state/output changes.
+
+
+### Map seed vs suspend restore precedence
+
+On suspendLoad, both ARM slices call GameStart(true) first. GameStart invokes initState and LoadMapData(true); the packed STATE_DATA block is restored only afterward. Therefore StateDataRuntime must be constructed from MapState first, then have the saved 160-word block restored over it. Saved words 0/1/4/20 override any seeded team/head values and populate the previously unknown Field-HQ target/duration. The sequence is covered by `testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds`.

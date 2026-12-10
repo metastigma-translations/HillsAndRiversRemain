@@ -2426,6 +2426,85 @@ bool testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero() {
                   "general path still requests EventCheck with the unchanged head value");
 }
 
+bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04;
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        map.rawPrefix[7 + stateIndex] =
+            static_cast<std::uint8_t>(11 + stateIndex);
+        map.stateDataSeeds[stateIndex].initialHeadBaseIndex =
+            static_cast<std::int8_t>(31 + stateIndex);
+    }
+
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    auto& stateData = runtime.stateDataRuntime();
+
+    // GameStart(true) performs initState + LoadMapData(true) before
+    // suspendLoad enters its four-record packed STATE_DATA restore loop.
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const auto state = static_cast<std::int32_t>(stateIndex);
+        if (!expect(stateData.teamIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(11 + stateIndex)}
+                        && stateData.mainHeadBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(31 + stateIndex)},
+                    "MapState seed values exist before suspend restoration")) {
+            return false;
+        }
+        if (!expect(!stateData.fieldHqBaseIndex(state).has_value()
+                        && !stateData.fieldHqDurationSlot8(state).has_value(),
+                    "unseeded Field-HQ values remain unknown before suspend restoration")) {
+            return false;
+        }
+    }
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> packed{};
+    for (std::size_t word = 0; word < packed.size(); ++word) {
+        packed[word] = static_cast<std::int32_t>(-500 - word);
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const std::size_t base = stateIndex * game::kStateDataSuspendWordCount;
+        packed[base + 0] = static_cast<std::int32_t>(91 + stateIndex);
+        packed[base + 1] = static_cast<std::int32_t>(-71 - stateIndex);
+        packed[base + 4] = static_cast<std::int32_t>(101 + stateIndex);
+        packed[base + 20] = static_cast<std::int32_t>(201 + stateIndex);
+    }
+
+    if (!expect(stateData.restoreSuspendBlockFromWords(
+                    packed.data(), packed.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "suspendLoad packed block restores after GameStart/map initialization")) {
+        return false;
+    }
+
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const auto state = static_cast<std::int32_t>(stateIndex);
+        if (!expect(stateData.teamIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(91 + stateIndex)}
+                        && stateData.mainHeadBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(-71 - static_cast<std::int32_t>(stateIndex))}
+                        && stateData.fieldHqBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(101 + stateIndex)}
+                        && stateData.fieldHqDurationSlot8(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(201 + stateIndex)},
+                    "saved STATE_DATA words 0,1,4,20 override map seeds for each state")) {
+            return false;
+        }
+    }
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> exported{};
+    return expect(stateData.exportSuspendBlockToWords(
+                      exported.data(), exported.size()) ==
+                      game::StateDataRuntimeStatus::success
+                      && exported == packed,
+                  "restored suspend block re-exports bit-exactly after seed override");
+}
+
 bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
     game::MapState map{};
     map.rawControlFlagsByte11 = 0x04;
@@ -3237,6 +3316,7 @@ int main() {
         && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
         && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
         && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
+        && testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds()
         && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
         && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
         && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
@@ -3287,6 +3367,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 86 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 87 MapRouteRuntime test groups\n";
     return 0;
 }

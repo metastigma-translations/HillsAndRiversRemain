@@ -1240,3 +1240,8 @@ Added atomic StateDataRuntime block restore/export methods for the native inline
 ## Four-state suspend block adapter — CI verified — 2026-12-10
 
 CI #1404 passed Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The cursor-relative 160-word four-state restore/export is atomic across all records and all output words. The remaining narrow check is restore-vs-map seed precedence in suspendLoad.
+
+
+## suspendLoad map-seed precedence — ARMv6/ARMv7 and regression test — 2026-12-10
+
+Both suspendLoad implementations call GameStart(true) before the STATE_DATA restore loop. GameStart calls initState() and LoadMapData(true) (V7 0x37F28/0x37F34; V6 0x3907C/0x39088); the packed record loop begins later (V7 0x38D64; V6 0x39F34). Thus suspend words 0/1/4/20 overwrite map seed values and restore the two previously unknown Field-HQ values. Added a four-state regression test that verifies this precedence and exact 160-word re-export. Native MapRouteRuntime suite grows to 87 groups; CI pending.

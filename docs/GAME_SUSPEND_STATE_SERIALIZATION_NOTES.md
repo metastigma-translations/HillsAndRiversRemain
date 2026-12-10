@@ -151,3 +151,24 @@ The portable `StateDataRuntime` now also exposes `restoreSuspendBlockFromWords` 
 ## Four-state block adapter CI verification — 2026-12-10
 
 CI #1404 passed both Python and native jobs for main SHA `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the cursor-relative four-state restore/export tests; the block helper requires exactly 160 words and stages both directions atomically.
+
+
+## suspendLoad initialization precedence — ARMv6/ARMv7 confirmed
+
+The four packed STATE_DATA records are restored **after** the map initialization pass in both architectures. The suspendLoad caller explicitly passes `true` to `GameStart(bool)`; GameStart calls `initState()`, then `LoadMapData(true)`, and only after returning does suspendLoad reach the 4 × 40-word STATE_DATA restore loop.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| suspendLoad calls `GameStart(true)` | `0x38AE0` (sets r1=1 at `0x38ADC`) | `0x39CB0` (sets r1=1 at `0x39CAC`) |
+| GameStart entry | `0x37F10` | `0x39064` |
+| GameStart calls `initState()` | `0x37F28` | `0x3907C` |
+| GameStart calls `LoadMapData(true)` | `0x37F34` (r1=1 at `0x37F30`) | `0x39088` (r1=1 at `0x39084`) |
+| suspendLoad enters packed STATE_DATA loop | `0x38D64` | `0x39F34` |
+
+Consequently, the map initialization values are only the initial state. The saved packed record is restored later and overwrites all serialized fields, including:
+- +0x00 teamIndex, even if the MapState SetRegulation override did not seed it;
+- +0x04 main-head base index;
+- +0x10 Field-HQ target;
+- +0x3C[8] Field-HQ duration.
+
+The two fields that MapState did not seed (+0x10 and +0x3C[8]) therefore become known from the saved suspend record. Saved values also replace MapState-derived +0x00/+0x04 values. The portable precedence is: construct StateDataRuntime from MapState first, then call `restoreSuspendBlockFromWords` at the current suspend cursor. A regression test covers all four states and verifies the restored values supersede map seeds while the complete 160-word snapshot remains bit-exact.

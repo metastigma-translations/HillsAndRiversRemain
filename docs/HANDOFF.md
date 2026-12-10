@@ -1134,7 +1134,11 @@ Two native tests cover row order and per-state field mapping, exact opaque-word 
 
 CI #1404 passed both Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`; native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
 
-**Next bounded implementation task:** verify the suspendLoad initialization order: determine when GameStart/map initialization seeds StateDataRuntime relative to restoration of the 40-word StateData block. If the packed block is restored after map initialization in both ARM slices, add one focused test showing saved team/head/Field-HQ values overwrite the map seed (including unknown map-seed fields), and document the precedence. Do not add a full outer suspend parser; its vector cursor remains caller-owned.
+**Completed:** ARMv6 and ARMv7 suspendLoad both call GameStart(true) first. GameStart calls initState() and LoadMapData(true); only after it returns does suspendLoad enter the packed four-record STATE_DATA restore loop. The saved 40-word records therefore override the map-seeded +0x00/+0x04 values and populate +0x10/+0x3C[8], which may have no MapState seed. This exact order is recorded with paired addresses and covered by `testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds`.
+
+The suspend adapter workstream is now complete at the portable core boundary: per-record 40-word restore/export and atomic four-state cursor-relative 160-word restore/export are implemented and covered. The repository has no full native `Scene::Game::suspendLoad` owner or outer suspend-vector parser, so the caller must supply its live cursor; do not fabricate a new outer format/parser.
+
+**Next bounded implementation task:** audit the concise project status/handoff pointers for obsolete claims that StateDataRuntime fields +0x10/+0x3C[8] never restore from map or suspend. Correct only directly contradicted current-state summaries; retain historical checkpoints as history.
 
 
 **CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
@@ -1164,3 +1168,10 @@ Two new test groups cover four-row cursor ordering, per-state projection, opaque
 ## Implementation checkpoint — four-state suspend block adapter CI — 2026-12-10
 
 CI #1404 passed both Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups. Both per-record and four-state block adapters are verified; the 160-word block remains cursor-relative with no invented absolute offset.
+
+
+## Implementation checkpoint — suspendLoad overwrites GameStart map seeds — 2026-12-10
+
+Directly compared the paired call sequences. ARMv7 suspendLoad sets r1=1 and calls GameStart(true) at 0x38AE0; ARMv6 does the same at 0x39CB0. In both, GameStart calls initState then LoadMapData(true), before suspendLoad reaches its packed STATE_DATA loop (ARMv7 0x38D64; ARMv6 0x39F34).
+
+Added `testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds`. It seeds all four states from MapState (team/head), leaves Field-HQ unknown, restores four packed records with different values, verifies saved +0x00/+0x04/+0x10/+0x3C[8] win for all states, and confirms exact block re-export. Native test count is now 87; CI verification pending.

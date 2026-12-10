@@ -604,3 +604,8 @@ StateDataRuntime now restores/exports the exact 160-word four-state suspend segm
 ## Four-state STATE_DATA suspend block — CI #1404 — 2026-12-10
 
 The new cursor-relative block restore/export helpers pass native and Python CI. The test target confirms 86 MapRouteRuntime groups, including full 160-word opaque preservation and atomic all-four-state handling.
+
+
+## suspendLoad StateData seed precedence — 2026-12-10
+
+The saved four-state block restores after GameStart(true) and LoadMapData(true), so it supersedes the earlier MapState +0x00/+0x04 seeds and fills +0x10/+0x3C[8]. A dedicated four-state regression test covers this order. The portable suspend adapter is complete as a cursor-relative 160-word core API; the outer engine suspend vector owner is not present in this repository.
