@@ -489,6 +489,111 @@ bool testRoundApplicationRejectsOverlappingAlliedSides() {
                   "overlap rejection leaves all soldier slots unchanged");
 }
 
+
+game::MapRouteRuntime makeBattleOutcomeRuntime(std::int32_t defenderOwner) {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = static_cast<std::int8_t>(defenderOwner);
+    game::MapRouteRuntime runtime(std::move(map), 1);
+
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!runtime.configureArmySlot(0, 2, 5) ||
+        !runtime.restoreArmyRecordRawWords(0, armyWords)) return runtime;
+
+    const auto issued = runtime.issueRouteSegment(0, 1);
+    if (!issued.has_value() || !static_cast<bool>(*issued)) return runtime;
+    const auto released = runtime.completeRouteSegment(0);
+    if (released != std::optional<game::ArmyRouteOperationStatus>{
+                        game::ArmyRouteOperationStatus::success}) return runtime;
+    const auto handoff = runtime.handoffArmyToBattle(0);
+    if (handoff != std::optional<game::ArmyBattleHandoffStatus>{
+                       game::ArmyBattleHandoffStatus::success}) return runtime;
+
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{7, 7, 9, 9}};
+    constexpr std::array<std::int32_t, 4> factionSoldiers{{10, 4, 17, 3}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return runtime;
+        if (!runtime.setBaseSoldierSlot(
+                8, static_cast<std::int32_t>(state), factionSoldiers[state])) return runtime;
+    }
+    if (!runtime.setBaseSoldierSlot(8, 4, 0)) return runtime;
+    return runtime;
+}
+
+bool testBattleOutcomeClassifiesAttackerEliminationBeforeDefenderSettlement() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    const auto initial = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!expect(static_cast<bool>(initial) &&
+                    initial.outcome == game::BattleRoundOutcomeKind::battle_continues
+                    && initial.attackerSideTotal == 20
+                    && initial.defenderSideTotal == 14,
+                "active battle totals include all direct same-team partners")) return false;
+
+    if (!runtime.setBaseSoldierSlot(8, 2, 0) ||
+        !runtime.setBaseSoldierSlot(8, 3, 0) ||
+        !runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0)) return false;
+    const auto eliminated = game::evaluateBattleRoundOutcome(runtime, 8);
+    return expect(static_cast<bool>(eliminated) &&
+                      eliminated.outcome ==
+                          game::BattleRoundOutcomeKind::attacker_eliminated
+                      && eliminated.attackerSideTotal == 0
+                      && eliminated.defenderSideTotal == 0,
+                  "attacker-eliminated branch has precedence when both sides reach zero");
+}
+
+bool testBattleOutcomeClassifiesDefenderEliminationAsPendingSettlement() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    return expect(static_cast<bool>(outcome) &&
+                      outcome.outcome == game::BattleRoundOutcomeKind::
+                          defender_eliminated_requires_settlement
+                      && outcome.attackerSideTotal == 20
+                      && outcome.defenderSideTotal == 0,
+                  "defender elimination is reported without choosing Sally or ordinary capture");
+}
+
+bool testBattleOutcomeSupportsNeutralDefenderAndRejectsBadRuntimeData() {
+    auto neutralRuntime = makeBattleOutcomeRuntime(-1);
+    if (!neutralRuntime.setBaseSoldierSlot(8, 4, 6)) return false;
+    const auto neutralAlive = game::evaluateBattleRoundOutcome(
+        neutralRuntime, 8);
+    if (!expect(static_cast<bool>(neutralAlive) &&
+                    neutralAlive.outcome == game::BattleRoundOutcomeKind::battle_continues
+                    && neutralAlive.defenderSideTotal == 6,
+                "neutral defender total uses the fifth soldier slot")) return false;
+    if (!neutralRuntime.setBaseSoldierSlot(8, 4, 0)) return false;
+    const auto neutralDefeated = game::evaluateBattleRoundOutcome(
+        neutralRuntime, 8);
+    if (!expect(static_cast<bool>(neutralDefeated) &&
+                    neutralDefeated.outcome ==
+                        game::BattleRoundOutcomeKind::defender_eliminated_requires_settlement,
+                "empty neutral slot reports defender elimination")) return false;
+
+    game::MapState emptyMap{};
+    emptyMap.bases[8].baseTypeIndex = 2;
+    emptyMap.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime noBattle(std::move(emptyMap), 0);
+    const auto noMarker = game::evaluateBattleRoundOutcome(noBattle, 8);
+    if (!expect(noMarker.status ==
+                    game::BattleRoundOutcomeStatus::no_active_battle,
+                "missing SetBattle marker is not mistaken for an empty attacker")) return false;
+
+    auto negativeRuntime = makeBattleOutcomeRuntime(0);
+    if (!negativeRuntime.setBaseSoldierSlot(8, 2, -1)) return false;
+    const auto invalid = game::evaluateBattleRoundOutcome(negativeRuntime, 8);
+    return expect(invalid.status ==
+                      game::BattleRoundOutcomeStatus::invalid_soldier_total,
+                  "negative soldier slots are rejected rather than classified as zero");
+}
+
 } // namespace
 
 int main() {
@@ -504,9 +609,12 @@ int main() {
         && testBattleRoundLeavesRuntimeUnchanged()
         && testAtomicRoundApplicationUsesSamePreRoundSnapshot()
         && testRoundApplicationRejectsStaleRuntimeSnapshot()
-        && testRoundApplicationRejectsOverlappingAlliedSides();
+        && testRoundApplicationRejectsOverlappingAlliedSides()
+        && testBattleOutcomeClassifiesAttackerEliminationBeforeDefenderSettlement()
+        && testBattleOutcomeClassifiesDefenderEliminationAsPendingSettlement()
+        && testBattleOutcomeSupportsNeutralDefenderAndRejectsBadRuntimeData();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 12 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 15 BattleRuntime integration groups\n";
     return 0;
 }

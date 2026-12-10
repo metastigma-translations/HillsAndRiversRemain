@@ -730,4 +730,158 @@ struct BattleRoundApplicationResult {
     return result;
 }
 
+
+
+enum class BattleRoundOutcomeKind {
+    attacker_eliminated,
+    battle_continues,
+    defender_eliminated_requires_settlement
+};
+
+enum class BattleRoundOutcomeStatus {
+    success,
+    invalid_base_index,
+    unoccupied_base,
+    no_active_battle,
+    invalid_attacker_state,
+    invalid_defender_state,
+    same_owner_no_battle,
+    unknown_team_index,
+    unavailable_soldier_slot,
+    invalid_soldier_total
+};
+
+struct BattleRoundOutcomeResult {
+    BattleRoundOutcomeStatus status{
+        BattleRoundOutcomeStatus::invalid_base_index};
+    BattleRoundOutcomeKind outcome{
+        BattleRoundOutcomeKind::attacker_eliminated};
+    std::int32_t attackerStateIndex{-1};
+    std::int32_t defenderStateIndex{-1};
+    std::int32_t attackerSideTotal{0};
+    std::int32_t defenderSideTotal{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleRoundOutcomeStatus::success;
+    }
+};
+
+// Read-only DamageCalculate outcome gate after casualty application. It
+// reproduces GetTotalSoldier(anchor): anchor plus every direct same-team
+// partner, with no entered-mask, ruined-state or positive-partner gate.
+[[nodiscard]] inline BattleRoundOutcomeResult evaluateBattleRoundOutcome(
+    const MapRouteRuntime& runtime,
+    std::int32_t baseIndex) noexcept
+{
+    BattleRoundOutcomeResult result{};
+    const BaseRuntimeRecord* base = runtime.baseRuntime().base(baseIndex);
+    if (base == nullptr) {
+        result.status = BattleRoundOutcomeStatus::invalid_base_index;
+        return result;
+    }
+    if (!base->occupied()) {
+        result.status = BattleRoundOutcomeStatus::unoccupied_base;
+        return result;
+    }
+    if (!base->battleAttackerStateIndex.has_value() ||
+        *base->battleAttackerStateIndex == -1) {
+        result.status = BattleRoundOutcomeStatus::no_active_battle;
+        return result;
+    }
+
+    const std::int32_t attackerStateIndex =
+        *base->battleAttackerStateIndex;
+    const std::int32_t defenderStateIndex = base->ownerStateIndex;
+    if (attackerStateIndex < 0 ||
+        attackerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = BattleRoundOutcomeStatus::invalid_attacker_state;
+        return result;
+    }
+    if (defenderStateIndex < -1 ||
+        defenderStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = BattleRoundOutcomeStatus::invalid_defender_state;
+        return result;
+    }
+    if (attackerStateIndex == defenderStateIndex) {
+        result.status = BattleRoundOutcomeStatus::same_owner_no_battle;
+        return result;
+    }
+
+    StateDataRuntime::TeamIndexArray teamIndices{};
+    if (!runtime.stateDataRuntime().copyTeamIndexByState(teamIndices)) {
+        result.status = BattleRoundOutcomeStatus::unknown_team_index;
+        return result;
+    }
+
+    battle::BattleLossState state{};
+    for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+        const auto soldiers = runtime.baseSoldierSlot(
+            baseIndex, static_cast<std::int32_t>(slot));
+        if (!soldiers.has_value()) {
+            result.status = BattleRoundOutcomeStatus::unavailable_soldier_slot;
+            return result;
+        }
+        state.soldiers[slot] = *soldiers;
+    }
+
+    const auto attackerSelection =
+        battle::resolveCasualtyLossPartnerSelection(
+            attackerStateIndex, 0, teamIndices);
+    const auto defenderSelection =
+        battle::resolveCasualtyLossPartnerSelection(
+            defenderStateIndex, 0, teamIndices);
+    if (!attackerSelection.has_value() || !defenderSelection.has_value()) {
+        result.status = BattleRoundOutcomeStatus::invalid_soldier_total;
+        return result;
+    }
+
+    const auto sideTotal = [&state](
+        std::int32_t anchorState,
+        const battle::CasualtyLossPartnerSelection& selection)
+        -> std::optional<std::int32_t>
+    {
+        const std::size_t anchorSlot = anchorState == -1
+            ? kStateCount : static_cast<std::size_t>(anchorState);
+        if (state.soldiers[anchorSlot] < 0) return std::nullopt;
+        std::int64_t total = state.soldiers[anchorSlot];
+        for (std::size_t partner = 0; partner < kStateCount; ++partner) {
+            if (!selection.coalitionMembers[partner]) continue;
+            if (state.soldiers[partner] < 0) return std::nullopt;
+            total += state.soldiers[partner];
+        }
+        if (total < 0 ||
+            total > std::numeric_limits<std::int32_t>::max()) {
+            return std::nullopt;
+        }
+        return static_cast<std::int32_t>(total);
+    };
+
+    const auto attackerTotal = sideTotal(
+        attackerStateIndex, *attackerSelection);
+    const auto defenderTotal = sideTotal(
+        defenderStateIndex, *defenderSelection);
+    if (!attackerTotal.has_value() || !defenderTotal.has_value()) {
+        result.status = BattleRoundOutcomeStatus::invalid_soldier_total;
+        return result;
+    }
+
+    result.attackerStateIndex = attackerStateIndex;
+    result.defenderStateIndex = defenderStateIndex;
+    result.attackerSideTotal = *attackerTotal;
+    result.defenderSideTotal = *defenderTotal;
+
+    // Preserve native branch precedence: an empty attacker wins the first
+    // decision even when the defender is also empty.
+    if (*attackerTotal == 0) {
+        result.outcome = BattleRoundOutcomeKind::attacker_eliminated;
+    } else if (*defenderTotal > 0) {
+        result.outcome = BattleRoundOutcomeKind::battle_continues;
+    } else {
+        result.outcome =
+            BattleRoundOutcomeKind::defender_eliminated_requires_settlement;
+    }
+    result.status = BattleRoundOutcomeStatus::success;
+    return result;
+}
+
 } // namespace hills_and_rivers::game
