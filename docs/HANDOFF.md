@@ -621,3 +621,15 @@ Detailed ARMv6/ARMv7 trace is in docs/YAS_FORMAT_NOTES.md.
 - A hypothetical same-object re-entry would keep the +0x48 Texture object address stable while Texture::load disposes/reloads its GL name, so borrowed +0x64 pointers would still reference the member; this remains an inference absent runtime re-entry capture.
 
 **Next bounded task:** trace the Game::startTutorial full flow after `loadStageTexture` and prove how it enters GameScene process2→3→4→6/9, and when first TutorialStatus::check may occur relative to createTexture. This determines if TutorialStatus's AnimationMap can be nonempty before any later creation path; retain mode gates and exact caller order.
+
+## Latest confirmed checkpoint — Tutorial selector-2 flow and first TutorialStatus checks — 2026-12-10
+
+Detailed ARMv6/ARMv7 trace is in docs/YAS_FORMAT_NOTES.md.
+
+- Normal Tutorial selector2 startup follows process2→1→8→9 (not process2→3→4): startTutorial sets selector2 then GameStart/GameSceneInit process2/createTexture/loadStageTexture; updateFadeIn waits until Game +0xA890 increments beyond37, then sets process1 and calls RunStartScript (V7 0x173D8/0x173E4; V6 0x17F94/0x17FA0); updatePreEvent waits for EventText +0xBE0 then calls toStartAnimation (V7 0x175E0; V6 0x181A8); toStartAnimation calls RunStartScript only for selector1, starts YAS and sets process8 (V7 0x15210; V6 0x15CE8); updateStartAnimation completion sets process9 (V7 0x1706C; V6 0x17C0C).
+- TutorialStatus::check has exactly three direct callsites per slice: slot0 after SetArmyMove in Game::troop (V7 0x22F54 / V6 0x23D58); slot1 in Game::longTap after sendHeadBase path (V7 0x2A730 / V6 0x2B634); slot2 after shield ItemEffect completion in Game::updateItemEffect process14 (V7 0x311F8 / V6 0x32274).
+- Slot0 is reached from singleTapEnd's right-arrow troop(3) or selected destination-base troop route. Slot1 is a long-press head-base path; the native branch does not test sendHeadBase's return before check(1). Slot2 uses effect selector Game +0x47A4 ==5, then checks mode2 after process9 has been set.
+- check() does not reset a counter if the AnimationMap already contains that slot key. If absent it resets +0x184+4*slot to zero. updateWait increments each nonnegative counter and creates the checkmark only once the incremented value >30 (31 updateWait invocations after reset).
+- TutorialStatus::update is called only from process9 updateGamePlay and only for selector2 (V7 compare/branch/call 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0). Slot0/1 actions occur earlier in updateGamePlay, so may get their first increment in that same pass; slot2 begins ticking only when process9 resumes from the completed shield effect.
+
+**Next bounded task:** trace the three slot-specific predicates in Game::troop and Game::longTap plus shield-effect state path into actual TutorialStatus checkmark map keys and YAS geometry/positions. Separate which exact gameplay condition causes each slot from the later 31-pass animation delay. Preserve numeric keys and do not assign player-facing text labels without localization-table evidence.
