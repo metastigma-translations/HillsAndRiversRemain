@@ -2,6 +2,7 @@
 
 #include "../battle/battle_math.hpp"
 #include "map_route_runtime.hpp"
+#include "sally_mode_runtime_state.hpp"
 
 #include <array>
 #include <cstddef>
@@ -1005,6 +1006,13 @@ struct BattleSettlementPlan {
     BattleSettlementPlanStatus status{
         BattleSettlementPlanStatus::invalid_outcome};
     BattleSettlementBranch branch{BattleSettlementBranch::ordinary_capture};
+    std::int32_t baseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    std::int32_t defenderStateIndex{-1};
+    std::int32_t activeStateIndex{-1};
+    std::int32_t rawPendingSendWord{0};
+    std::int32_t currentArmyIndex{-1};
+    std::int32_t ownerBeforeSettlement{-1};
     std::array<BattleSettlementAction, 16> actions{};
     std::size_t actionCount{0};
 
@@ -1058,6 +1066,13 @@ struct BattleSettlementPlan {
         plan.status = BattleSettlementPlanStatus::invalid_base_owner;
         return plan;
     }
+    plan.baseIndex = outcome.baseIndex;
+    plan.attackerStateIndex = outcome.attackerStateIndex;
+    plan.defenderStateIndex = outcome.defenderStateIndex;
+    plan.activeStateIndex = activeStateIndex;
+    plan.rawPendingSendWord = rawPendingSendWord;
+    plan.currentArmyIndex = currentArmyIndex;
+    plan.ownerBeforeSettlement = base->ownerStateIndex;
     if (attackerHeadBaseIndex < -1 ||
         attackerHeadBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
         plan.status = BattleSettlementPlanStatus::invalid_attacker_head_base;
@@ -1175,6 +1190,153 @@ struct BattleSettlementPlan {
 
     plan.status = BattleSettlementPlanStatus::success;
     return plan;
+}
+
+
+enum class SallyPendingTransferApplicationStatus {
+    success,
+    invalid_plan,
+    owner_transition_required,
+    stale_runtime_state,
+    missing_sally_state,
+    missing_runtime_value,
+    runtime_write_failed
+};
+
+struct SallyPendingTransferApplicationResult {
+    SallyPendingTransferApplicationStatus status{
+        SallyPendingTransferApplicationStatus::invalid_plan};
+    std::int32_t transferredPendingWord{0};
+    std::int32_t baseIndex{-1};
+    std::int32_t activeStateIndex{-1};
+    std::int32_t armyIndex{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SallyPendingTransferApplicationStatus::success;
+    }
+};
+
+// Apply only the internal state owned by the portable runtime for the Sally
+// nonzero-pending settlement branch. The optional SetBaseUser(active) call is
+// caller-owned and must already be reflected by base.ownerStateIndex.
+[[nodiscard]] inline SallyPendingTransferApplicationResult
+applySallyNonzeroPendingSettlementTransfer(
+    MapRouteRuntime& runtime,
+    SallyModeRuntimeState& sallyMode,
+    const BattleSettlementPlan& plan) noexcept
+{
+    SallyPendingTransferApplicationResult result{};
+    result.baseIndex = plan.baseIndex;
+    result.activeStateIndex = plan.activeStateIndex;
+    result.armyIndex = plan.currentArmyIndex;
+    result.transferredPendingWord = plan.rawPendingSendWord;
+
+    if (!plan ||
+        plan.branch != BattleSettlementBranch::sally_nonzero_pending_transfer ||
+        plan.baseIndex < 0 ||
+        plan.baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+        plan.activeStateIndex < 0 ||
+        plan.activeStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        plan.currentArmyIndex < 0 ||
+        plan.currentArmyIndex >= static_cast<std::int32_t>(
+            kNativeArmyDataRecordCount) ||
+        plan.rawPendingSendWord == 0) {
+        result.status = SallyPendingTransferApplicationStatus::invalid_plan;
+        return result;
+    }
+
+    const BaseRuntimeRecord* base = runtime.baseRuntime().base(plan.baseIndex);
+    if (base == nullptr || !base->occupied()) {
+        result.status = SallyPendingTransferApplicationStatus::stale_runtime_state;
+        return result;
+    }
+    if (base->ownerStateIndex != plan.activeStateIndex) {
+        result.status =
+            SallyPendingTransferApplicationStatus::owner_transition_required;
+        return result;
+    }
+    if (base->battleAttackerStateIndex !=
+        std::optional<std::int32_t>{plan.attackerStateIndex} ||
+        !base->rawBattleWord20.has_value()) {
+        result.status = SallyPendingTransferApplicationStatus::stale_runtime_state;
+        return result;
+    }
+
+    const SallyModeRuntimeState::RawFields originalSally =
+        sallyMode.rawFields();
+    if (!originalSally.modeFlag.has_value() ||
+        *originalSally.modeFlag == 0 ||
+        !originalSally.selectedBaseIndex.has_value() ||
+        *originalSally.selectedBaseIndex != plan.baseIndex ||
+        !originalSally.activeStateIndex.has_value() ||
+        *originalSally.activeStateIndex != plan.activeStateIndex ||
+        !originalSally.provisionalArmyIndex.has_value() ||
+        *originalSally.provisionalArmyIndex != plan.currentArmyIndex) {
+        result.status = SallyPendingTransferApplicationStatus::missing_sally_state;
+        return result;
+    }
+
+    const auto oldSoldier = runtime.baseSoldierSlot(
+        plan.baseIndex, plan.activeStateIndex);
+    const auto oldDispatch = runtime.baseDispatchPool(
+        plan.baseIndex, plan.activeStateIndex);
+    const auto oldPending = runtime.pendingBaseSendAmount(
+        plan.baseIndex, plan.activeStateIndex);
+    const auto oldArmy = runtime.armyRecordRawWords(
+        static_cast<std::size_t>(plan.currentArmyIndex));
+    if (!oldSoldier.has_value() || !oldDispatch.has_value() ||
+        !oldPending.has_value() || !oldArmy.has_value()) {
+        result.status = SallyPendingTransferApplicationStatus::missing_runtime_value;
+        return result;
+    }
+    if (*oldPending != plan.rawPendingSendWord || *oldPending == 0 ||
+        (*oldArmy)[0] != plan.activeStateIndex) {
+        result.status = SallyPendingTransferApplicationStatus::stale_runtime_state;
+        return result;
+    }
+
+    SallyModeRuntimeState::RawFields nextSally = originalSally;
+    nextSally.modeFlag = 0;
+    nextSally.rawByteA61C = 0;
+    nextSally.rawByteA6C8 = 0;
+    nextSally.rawWordA6AC = -1;
+
+    const auto rollback = [&]() noexcept {
+        (void)runtime.setBaseSoldierSlot(
+            plan.baseIndex, plan.activeStateIndex, *oldSoldier);
+        (void)runtime.setBaseDispatchPool(
+            plan.baseIndex, plan.activeStateIndex, *oldDispatch);
+        (void)runtime.setPendingBaseSendAmount(
+            plan.baseIndex, plan.activeStateIndex, *oldPending);
+        (void)runtime.restoreArmyRecordRawWords(
+            static_cast<std::size_t>(plan.currentArmyIndex), *oldArmy);
+        sallyMode.restoreRawFields(originalSally);
+        (void)runtime.setRawBattleWord20(
+            plan.baseIndex, *base->rawBattleWord20);
+    };
+
+    if (!runtime.setBaseSoldierSlot(
+            plan.baseIndex, plan.activeStateIndex, plan.rawPendingSendWord) ||
+        !runtime.setBaseDispatchPool(
+            plan.baseIndex, plan.activeStateIndex, plan.rawPendingSendWord) ||
+        !runtime.setPendingBaseSendAmount(
+            plan.baseIndex, plan.activeStateIndex, -1) ||
+        !runtime.applyArmyInitPartialReset(
+            static_cast<std::size_t>(plan.currentArmyIndex))) {
+        rollback();
+        result.status = SallyPendingTransferApplicationStatus::runtime_write_failed;
+        return result;
+    }
+
+    sallyMode.restoreRawFields(nextSally);
+    if (!runtime.setRawBattleWord20(plan.baseIndex, 0)) {
+        rollback();
+        result.status = SallyPendingTransferApplicationStatus::runtime_write_failed;
+        return result;
+    }
+
+    result.status = SallyPendingTransferApplicationStatus::success;
+    return result;
 }
 
 } // namespace hills_and_rivers::game

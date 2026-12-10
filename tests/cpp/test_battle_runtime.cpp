@@ -1,5 +1,6 @@
 #include "../../core/game/battle_runtime.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
@@ -841,6 +842,156 @@ bool testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs() {
                   "invalid state, army and head-base inputs are rejected");
 }
 
+
+bool seedSallyNonzeroPendingTransfer(
+    game::MapRouteRuntime& runtime,
+    game::SallyModeRuntimeState& sallyMode,
+    game::BattleSettlementPlan& plan)
+{
+    runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0) ||
+        !runtime.setBaseSoldierSlot(8, 2, 17) ||
+        !runtime.setBaseDispatchPool(8, 2, 60) ||
+        !runtime.setPendingBaseSendAmount(8, 2, -7) ||
+        !runtime.setRawBattleWord20(8, 77)) return false;
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!outcome || outcome.outcome != game::BattleRoundOutcomeKind::
+            defender_eliminated_requires_settlement) return false;
+
+    plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, true, 2, -7, 0, -1);
+    if (!plan) return false;
+
+    game::SallyModeRuntimeState::RawFields raw{};
+    raw.selectedBaseIndex = 8;
+    raw.modeFlag = 1;
+    raw.activeStateIndex = 2;
+    raw.provisionalArmyIndex = 0;
+    sallyMode.restoreRawFields(raw);
+    return true;
+}
+
+bool testSallyNonzeroPendingTransferAppliesInternalRuntimeWrites() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan)) return false;
+
+    // The ordered plan requests SetBaseUser(active) first. Simulate that
+    // caller-owned owner transition before applying the internal transfer.
+    if (!runtime.setBaseOwnerStateIndex(8, 2)) return false;
+    const auto armyBefore = runtime.armyRecordRawWords(0);
+    if (!armyBefore.has_value()) return false;
+    const auto applied = game::applySallyNonzeroPendingSettlementTransfer(
+        runtime, sallyMode, plan);
+    const auto armyAfter = runtime.armyRecordRawWords(0);
+    const auto* base = runtime.baseRuntime().base(8);
+    const auto& sally = sallyMode.rawFields();
+
+    return expect(static_cast<bool>(applied) && base != nullptr &&
+                      armyAfter.has_value(),
+                  "caller-owned owner transition enables Sally internal transfer")
+        && expect(applied.transferredPendingWord == -7 &&
+                      runtime.baseSoldierSlot(8, 2) == -7 &&
+                      runtime.baseDispatchPool(8, 2) == -7 &&
+                      runtime.pendingBaseSendAmount(8, 2) == -1,
+                  "raw negative pending word overwrites soldier and dispatch then clears pending")
+        && expect((*armyAfter)[0] == -1 && (*armyAfter)[1] == -1 &&
+                      (*armyAfter)[2] == 0,
+                  "ArmyInit performs its exact three-word partial reset")
+        && expect(std::equal(armyBefore->begin() + 3, armyBefore->end(),
+                             armyAfter->begin() + 3),
+                  "ArmyInit preserves all eleven trailing army words")
+        && expect(sally.modeFlag == std::optional<std::uint8_t>{0} &&
+                      sally.rawByteA61C == std::optional<std::uint8_t>{0} &&
+                      sally.rawByteA6C8 == std::optional<std::uint8_t>{0} &&
+                      sally.rawWordA6AC == std::optional<std::int32_t>{-1},
+                  "Sally flag and unknown Game raw fields receive exact settlement values")
+        && expect(sally.provisionalArmyIndex == std::optional<std::int32_t>{0} &&
+                      base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{2} &&
+                      base->rawBattleWord20 == std::optional<std::int32_t>{0},
+                  "Game +0xABB8 remains stale while base +0x20 clears");
+}
+
+bool testSallyNonzeroPendingTransferRequiresOwnerTransitionFirst() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan)) return false;
+    const auto beforeArmy = runtime.armyRecordRawWords(0);
+    const auto result = game::applySallyNonzeroPendingSettlementTransfer(
+        runtime, sallyMode, plan);
+    const auto afterArmy = runtime.armyRecordRawWords(0);
+    const auto& sally = sallyMode.rawFields();
+    return expect(result.status ==
+                      game::SallyPendingTransferApplicationStatus::
+                          owner_transition_required,
+                  "Sally transfer refuses to duplicate the planned SetBaseUser call")
+        && expect(runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.pendingBaseSendAmount(8, 2) == -7 &&
+                      beforeArmy == afterArmy &&
+                      sally.modeFlag == std::optional<std::uint8_t>{1} &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77},
+                  "missing owner transition leaves all runtime and Sally fields unchanged");
+}
+
+bool testSallyNonzeroPendingTransferRejectsStalePendingWithoutMutation() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan) ||
+        !runtime.setBaseOwnerStateIndex(8, 2) ||
+        !runtime.setPendingBaseSendAmount(8, 2, -8)) return false;
+    const auto beforeArmy = runtime.armyRecordRawWords(0);
+    const auto result = game::applySallyNonzeroPendingSettlementTransfer(
+        runtime, sallyMode, plan);
+    const auto afterArmy = runtime.armyRecordRawWords(0);
+    const auto& sally = sallyMode.rawFields();
+    return expect(result.status ==
+                      game::SallyPendingTransferApplicationStatus::
+                          stale_runtime_state,
+                  "changed raw pending value invalidates the plan")
+        && expect(runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.pendingBaseSendAmount(8, 2) == -8 &&
+                      beforeArmy == afterArmy &&
+                      sally.modeFlag == std::optional<std::uint8_t>{1} &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77},
+                  "stale pending rejection leaves all other runtime fields unchanged");
+}
+
+bool testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan) ||
+        !runtime.setBaseOwnerStateIndex(8, 2)) return false;
+    auto raw = sallyMode.rawFields();
+    raw.provisionalArmyIndex = 1;
+    sallyMode.restoreRawFields(raw);
+    const auto result = game::applySallyNonzeroPendingSettlementTransfer(
+        runtime, sallyMode, plan);
+    return expect(result.status ==
+                      game::SallyPendingTransferApplicationStatus::
+                          missing_sally_state ||
+                      result.status ==
+                      game::SallyPendingTransferApplicationStatus::
+                          stale_runtime_state,
+                  "unknown or mismatched provisional army cannot be cleared")
+        && expect(runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.pendingBaseSendAmount(8, 2) == -7 &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77},
+                  "wrong Sally army index leaves base and dispatch state unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -868,9 +1019,13 @@ int main() {
         && testSallyNegativePendingSettlementTransfersRawWordAndSkipsCaptureEvents()
         && testSallyZeroPendingRecheckRunsCleanupThenOrdinaryCapture()
         && testSallyZeroPendingFailedRecheckFallsThroughToOrdinaryCapture()
-        && testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs();
+        && testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs()
+        && testSallyNonzeroPendingTransferAppliesInternalRuntimeWrites()
+        && testSallyNonzeroPendingTransferRequiresOwnerTransitionFirst()
+        && testSallyNonzeroPendingTransferRejectsStalePendingWithoutMutation()
+        && testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 24 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 28 BattleRuntime integration groups\n";
     return 0;
 }

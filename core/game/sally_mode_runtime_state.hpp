@@ -11,6 +11,10 @@ struct SallyModeRawFields {
     std::optional<std::int32_t> activeStateIndex;     // Game +0xA7E8
     std::optional<std::int32_t> provisionalArmyIndex; // Game +0xABB8
     std::optional<std::int32_t> teleporterArmyIndex;  // Game +0xABBC
+    // Raw settlement-only fields; native offsets are known, semantic names are not.
+    std::optional<std::uint8_t> rawByteA61C;           // Game +0xA61C
+    std::optional<std::uint8_t> rawByteA6C8;           // Game +0xA6C8
+    std::optional<std::int32_t> rawWordA6AC;           // Game +0xA6AC
 };
 
 class SallyModeRuntimeState {
