@@ -952,10 +952,19 @@ Both ARMv6 and ARMv7 place the raw-type-2 scan after: new-owner type counter inc
 
 Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate list in native slot order. It reads the timer input for each army's owner, invokes the exact SetArmySpeed(false) projection, reports request/applied counts and stops on the first invalid row. Non-type-2 bases skip successfully. CI #1368 passed with 50 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
 
-**Next bounded implementation task:** implement the two raw-type-4 Cannon target cleanup passes from the native SetBaseUser pre-owner-write region. Keep +0x28 initial target values optional; accept STATE_DATA +0x00 teamIndex values explicitly; clear only matching friendly targets and preserve -1/unknown/foreign-team cases. Keep EventCheck/PopupSetIn and BGM separate.
+**Completed:** both raw-type-4 Cannon cleanup passes are implemented in `applySetBaseUserCannonTargetCleanup`, with optional +0x28 values and explicit STATE_DATA team inputs. They clear only matching targets that have become friendly, with validation before mutation.
+
+**Next bounded implementation task:** implement the native post-ArmySpeed BGM decision as a pure request, using the exact GetBaseNum/GetBaseTotal/IsUnion inputs and branch thresholds. Do not invoke an audio API from the portable core; return the selected track index for the caller.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
 
 
 **CI correction note — run #1371:** one Cannon fixture explicitly called the setter with target `-1`, then incorrectly asserted that the optional remained unknown. The expected value is now `optional<int32_t>{-1}`; `nullopt` remains reserved for an unmodeled initial target.
+
+
+## Implementation checkpoint — SetBaseUser BGM selection — 2026-12-10
+
+Added `requestSetBaseUserBgm` as a pure projection of the native BGM decision after the raw-type-2 ArmySpeed loop. It uses GetBaseNum as the wrapping sum of all eight type counters, GetBaseTotal as the number of occupied BASE_DATA type words, and IsUnion as the native team-index equality check with identical-state exclusion. The Game +0xA7E4==2 and unchanged-owner guards are preserved. The method returns BGM 3, 4 or 5 and does not call an audio manager.
+
+Four integration groups cover the dominant active state (4), large entered non-union group (5), strict threshold equality (3), and skip guards.

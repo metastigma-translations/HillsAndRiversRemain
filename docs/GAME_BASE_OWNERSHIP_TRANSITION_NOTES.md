@@ -128,3 +128,10 @@ The SetBaseUser raw-type-2 scan is represented by `MapRouteRuntime::collectSetBa
 ## Portable Cannon cleanup status — 2026-12-10
 
 Both raw-type-4 +0x28 target-cleanup passes are now exposed by `MapRouteRuntime::applySetBaseUserCannonTargetCleanup`. The caller supplies the four STATE_DATA +0x00 teamIndex values. The helper clears existing Cannon rows that target the changed base when their owner becomes friendly, then clears the changed Cannon's own target if its real target owner is now friendly. Target words remain optional until sourced from runtime data. Relevant state/team/target inputs are preflighted before mutation, so malformed portable data cannot leave only part of the scan applied. This helper belongs before the common owner write, after the external EventCheck/PopupSetIn stage.
+
+
+## Portable BGM selection projection — 2026-12-10
+
+After the raw-type-2 SetArmySpeed loop, native SetBaseUser selects BGM only when old owner differs from new owner and Game +0xA7E4 is not 2. `requestSetBaseUserBgm` accepts the active state (+0xA7E8), entered-state mask (+0xA7EC) and STATE_DATA +0x00 team-index array explicitly.
+
+GetBaseNum(state) is the wrapping sum of eight per-type counters; GetBaseTotal counts occupied BASE_DATA type words including neutral bases. The entered non-union group sums GetBaseNum for each entered mask bit where IsUnion(active,state) is false. Selection: active count > floor(2*total/3) => BGM 4; else group <= floor(total/2) => BGM 3; else group > 3*active => BGM 5; else BGM 3. The helper returns a track request and does not play audio.

@@ -1446,6 +1446,86 @@ bool testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows() {
                   "preflight validation prevents partial Cannon-target clearing");
 }
 
+bool testSetBaseUserBgmRequestsDominantActiveStateTrackFour() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,0,0,0,0,0,0,1,2,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x0e, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{4},
+                  "dominant active state above two-thirds total requests BGM 4")
+        && expect(result.totalOccupiedBaseCount == 10
+                      && result.activeStateBaseCount == 7
+                      && result.twoThirdsTotalBoundary == 6
+                      && result.enteredNonUnionBaseCount == 3,
+                  "BGM 4 branch reports exact GetBaseTotal/GetBaseNum diagnostics");
+}
+
+bool testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,1,1,1,2,2,2,3,3,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 6;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x0e, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{5},
+                  "large entered non-union group above 3x active count requests BGM 5")
+        && expect(result.totalOccupiedBaseCount == 10
+                      && result.activeStateBaseCount == 1
+                      && result.enteredNonUnionBaseCount == 9
+                      && result.halfTotalBoundary == 5,
+                  "BGM 5 branch reports exact group and half-total diagnostics");
+}
+
+bool testSetBaseUserBgmUsesStrictBoundariesForTrackThree() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,0,1,1,2,2,2,2,3,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 7;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x06, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{3},
+                  "exact 3x active boundary remains on BGM 3")
+        && expect(result.activeStateBaseCount == 2
+                      && result.enteredNonUnionBaseCount == 6
+                      && result.halfTotalBoundary == 5
+                      && result.twoThirdsTotalBoundary == 6,
+                  "BGM 3 branch uses strict greater-than thresholds");
+}
+
+bool testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto sameOwner = runtime.requestSetBaseUserBgm(0, 0, 0, 0, 0x0f, teams);
+    const auto modeTwo = runtime.requestSetBaseUserBgm(0, 1, 2, 0, 0x0f, teams);
+    return expect(sameOwner.status ==
+                      game::SetBaseUserBgmRequestStatus::skipped_same_owner
+                      && modeTwo.status ==
+                      game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
+                  "native BGM block skips unchanged ownership and Game +0xA7E4==2")
+        && expect(!sameOwner.bgmIndex.has_value() && !modeTwo.bgmIndex.has_value(),
+                  "skipped BGM branches do not produce a play request");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1987,6 +2067,10 @@ int main() {
         && testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets()
         && testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon()
         && testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows()
+        && testSetBaseUserBgmRequestsDominantActiveStateTrackFour()
+        && testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup()
+        && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
+        && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -2009,6 +2093,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 53 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 57 MapRouteRuntime test groups\n";
     return 0;
 }

@@ -84,3 +84,20 @@ The runtime does not own or synthesize STATE_DATA records. Only the two supplied
 2. If the changed base is itself raw type 4 and its +0x28 target exists, clears that target only if the target base has a real owner on the new owner's team.
 
 Neutral new owner skips both checks. Other types, foreign teams, unknown target fields and unmatched targets remain unchanged. The helper is an explicit pre-owner-write stage; event/popup callbacks are not part of this projection.
+
+
+## SetBaseUser BGM request calculation
+
+`MapRouteRuntime::requestSetBaseUserBgm` models the native post-SetArmySpeed BGM branch. It returns a requested track index but does not play audio.
+
+The caller supplies old/new owner indices, Game +0xA7E4, active state +0xA7E8, entered-state mask +0xA7EC and the four STATE_DATA +0x00 team indices. Same-owner transitions and mode flag 2 skip the branch.
+
+The helper uses the wrapping sum of the eight STATE_DATA +0x64 counters for GetBaseNum(state), and counts every occupied BASE_DATA type word for GetBaseTotal(). The entered group sums states whose mask bit is set and which IsUnion(active,state) reports false (same indices are never considered a union).
+
+Native thresholds:
+- active state count > floor(2*total/3): request BGM 4;
+- otherwise, entered non-union count <= floor(total/2): request BGM 3;
+- otherwise, entered non-union count > 3*active state count: request BGM 5;
+- otherwise: request BGM 3.
+
+No call to the audio manager occurs in the portable core.

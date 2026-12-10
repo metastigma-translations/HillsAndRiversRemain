@@ -60,6 +60,31 @@ struct SetBaseUserCannonCleanupResult {
     }
 };
 
+enum class SetBaseUserBgmRequestStatus {
+    request_bgm,
+    skipped_same_owner,
+    skipped_mode_flag_two,
+    invalid_previous_owner_state,
+    invalid_new_owner_state,
+    invalid_active_state,
+    invalid_state_counter
+};
+
+struct SetBaseUserBgmRequestResult {
+    SetBaseUserBgmRequestStatus status{
+        SetBaseUserBgmRequestStatus::invalid_active_state};
+    std::optional<std::int32_t> bgmIndex{};
+    std::int32_t totalOccupiedBaseCount{0};
+    std::int32_t activeStateBaseCount{0};
+    std::int32_t enteredNonUnionBaseCount{0};
+    std::int32_t twoThirdsTotalBoundary{0};
+    std::int32_t halfTotalBoundary{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return bgmIndex.has_value();
+    }
+};
+
 enum class PreviousOwnerHeadBaseRequestStatus {
     request_set_new_head,
     no_previous_owner,
@@ -1267,6 +1292,124 @@ public:
         }
 
         result.status = SetBaseUserCannonCleanupStatus::success;
+        return result;
+    }
+
+    // Select the native SetBaseUser BGM request after owner/counter,
+    // SetNewHead, Field HQ and raw-type-2 army-speed side effects.
+    //
+    // GetBaseNum(state) is the wrapping sum of STATE_DATA +0x64[0..7].
+    // GetBaseTotal() counts every occupied BASE_DATA type word, including neutral.
+    // IsUnion(a,b) returns false for identical indices or either -1; otherwise
+    // it compares STATE_DATA[a/b] +0x00 team indices for equality.
+    [[nodiscard]] SetBaseUserBgmRequestResult requestSetBaseUserBgm(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t newOwnerStateIndex,
+        std::int32_t gameBgmModeFlagA7E4,
+        std::int32_t activeStateIndexA7E8,
+        std::uint32_t enteredStateMaskA7EC,
+        const std::array<std::int32_t,kStateCount>& teamIndexByState) const noexcept
+    {
+        SetBaseUserBgmRequestResult result{};
+        if (previousOwnerStateIndex < -1 ||
+            previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status =
+                SetBaseUserBgmRequestStatus::invalid_previous_owner_state;
+            return result;
+        }
+        if (newOwnerStateIndex < -1 ||
+            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status =
+                SetBaseUserBgmRequestStatus::invalid_new_owner_state;
+            return result;
+        }
+        if (previousOwnerStateIndex == newOwnerStateIndex) {
+            result.status = SetBaseUserBgmRequestStatus::skipped_same_owner;
+            return result;
+        }
+        if (gameBgmModeFlagA7E4 == 2) {
+            result.status = SetBaseUserBgmRequestStatus::skipped_mode_flag_two;
+            return result;
+        }
+        if (activeStateIndexA7E8 < 0 ||
+            activeStateIndexA7E8 >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = SetBaseUserBgmRequestStatus::invalid_active_state;
+            return result;
+        }
+
+        // GetBaseTotal scans all BASE_DATA rows and counts nonempty raw type +0.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base != nullptr && base->occupied()) {
+                ++result.totalOccupiedBaseCount;
+            }
+        }
+
+        // GetBaseNum sums the eight per-type counters of one STATE_DATA row.
+        std::array<std::int32_t,kStateCount> baseCountByState{};
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            std::int32_t count = 0;
+            for (std::size_t typeIndex = 0;
+                 typeIndex < kStateBaseTypeCounterCount;
+                 ++typeIndex) {
+                const auto typeCount = stateBaseTypeCounters_.value(
+                    static_cast<std::int32_t>(stateIndex),
+                    static_cast<std::int32_t>(typeIndex));
+                if (!typeCount.has_value()) {
+                    result.status =
+                        SetBaseUserBgmRequestStatus::invalid_state_counter;
+                    return result;
+                }
+                count = detail::addNativeInt32(count, *typeCount);
+            }
+            baseCountByState[stateIndex] = count;
+        }
+
+        result.activeStateBaseCount =
+            baseCountByState[static_cast<std::size_t>(activeStateIndexA7E8)];
+
+        // The native entered-state loop includes any state whose bit is set and
+        // which IsUnion(active,state) says is not a union partner.
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            const std::uint32_t enteredBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(stateIndex);
+            if ((enteredStateMaskA7EC & enteredBit) == 0) continue;
+
+            const bool sameState = activeStateIndexA7E8 ==
+                static_cast<std::int32_t>(stateIndex);
+            const bool isUnion = !sameState &&
+                teamIndexByState[static_cast<std::size_t>(activeStateIndexA7E8)] ==
+                teamIndexByState[stateIndex];
+            if (!isUnion) {
+                result.enteredNonUnionBaseCount = detail::addNativeInt32(
+                    result.enteredNonUnionBaseCount,
+                    baseCountByState[stateIndex]);
+            }
+        }
+
+        const std::int32_t total = result.totalOccupiedBaseCount;
+        result.twoThirdsTotalBoundary = (2 * total) / 3;
+        result.halfTotalBoundary = total / 2;
+
+        // Native comparisons are strict on both branches:
+        // active > 2/3 total => BGM 4
+        // entered <= total/2 => BGM 3
+        // otherwise entered > 3*active => BGM 5, else BGM 3.
+        if (result.activeStateBaseCount > result.twoThirdsTotalBoundary) {
+            result.bgmIndex = 4;
+        } else if (result.enteredNonUnionBaseCount <=
+                   result.halfTotalBoundary) {
+            result.bgmIndex = 3;
+        } else {
+            const std::int32_t tripleActive =
+                army_movement_speed_detail::multiplyNativeInt32(
+                    result.activeStateBaseCount, 3);
+            result.bgmIndex =
+                result.enteredNonUnionBaseCount > tripleActive ? 5 : 3;
+        }
+
+        result.status = SetBaseUserBgmRequestStatus::request_bgm;
         return result;
     }
 

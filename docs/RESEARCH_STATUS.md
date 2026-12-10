@@ -1113,3 +1113,8 @@ The native raw-type-2 SetBaseUser scan order is also confirmed on ARMv6/ARMv7: a
 ## SetBaseUser raw-type-2 ArmySpeed refresh fully applied — 2026-12-10
 
 The runtime now applies the native 30-row raw-type-2 refresh loop in slot order via `applySetBaseUserArmySpeedRefreshes`, invoking `updateArmySpeed(slot,timer,false)` for eligible active moving armies of either old or new owner. Timers are explicit per-state inputs. Two integration groups cover per-owner updates and non-type-2 no-op. CI #1368 passed with 50 MapRouteRuntime groups; full SetBaseUser event and presentation side effects remain separate.
+
+
+## SetBaseUser BGM branch — implemented — 2026-12-10
+
+The native BGM selection path after the raw-type-2 ArmySpeed loop is now represented by `requestSetBaseUserBgm`. It reproduces the same-owner and Game +0xA7E4==2 skip guards, GetBaseNum's eight-counter wrapping sum, GetBaseTotal's occupied-base count, IsUnion's team comparison, entered-state mask logic, and strict thresholds selecting BGM 3/4/5. Four integration groups cover each branch. The portable core returns a track request only; it does not play audio.
