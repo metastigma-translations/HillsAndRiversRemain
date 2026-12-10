@@ -1044,3 +1044,8 @@ Added a caller-authorized manual send composition: positive pending amount is re
 ## Implementation checkpoint — Sally Mode scalar projection — 2026-12-10
 
 Added a separate optional-value projection for the five documented Game Sally/Teleporter scalars, including manual/cancel mode clear, provisional-to-Teleporter row transfer, and arrival cleanup. Unknown constructor values remain unknown; MapRouteRuntime does not own or infer these globals. See `docs/GAME_SALLY_MODE_RUNTIME.md`.
+
+
+## Implementation checkpoint — Sally-mode send/cancel integration — 2026-12-10
+
+The separate SallyModeRuntimeState is now connected explicitly to manual send and cancel wrappers. Both require a known active +0xA698 byte and clear it only after successful operation, while preserving +0xABB8. Failed operations leave the flag unchanged; Teleporter transitions remain separate. See `docs/GAME_SALLY_MODE_RUNTIME.md`.

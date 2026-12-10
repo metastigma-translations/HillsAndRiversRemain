@@ -2,6 +2,7 @@
 
 #include "army_route_reservations.hpp"
 #include "base_dispatch_runtime.hpp"
+#include "sally_mode_runtime_state.hpp"
 #include "base_runtime_state.hpp"
 #include "state_base_type_counters.hpp"
 
@@ -30,7 +31,10 @@ enum class ArmyPendingSendCancelStatus {
     success,
     invalid_source_base,
     invalid_state_index,
-    invalid_army_slot
+    invalid_army_slot,
+    sally_mode_flag_unknown,
+    sally_mode_inactive,
+    sally_mode_clear_failed
 };
 
 enum class TouchGaugeSelectionStatus {
@@ -64,7 +68,10 @@ enum class TroopSendCommitStatus {
     invalid_source_base,
     invalid_owner_state,
     route_setup_failed,
-    dispatch_commit_failed
+    dispatch_commit_failed,
+    sally_mode_flag_unknown,
+    sally_mode_inactive,
+    sally_mode_clear_failed
 };
 
 struct TroopSendCommitResult {
@@ -293,6 +300,35 @@ public:
         }
         return {TroopSendCommitStatus::success,
                 ArmyRouteOperationStatus::success, route->nextBaseIndex};
+    }
+
+    // Sally-mode manual send wrapper. It requires a known active Game flag,
+    // executes the tested route/dispatch commit, and clears +0xA698 only on
+    // success. The stale +0xABB8 provisional index is deliberately preserved.
+    [[nodiscard]] TroopSendCommitResult commitSelectedSallyArmySend(
+        std::size_t armySlot,
+        std::int32_t direction,
+        TroopRouteAuthorization routeAuthorization,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        const auto modeFlag = sallyMode.rawFields().modeFlag;
+        if (!modeFlag.has_value()) {
+            return {TroopSendCommitStatus::sally_mode_flag_unknown,
+                    ArmyRouteOperationStatus::invalid_direction, -1};
+        }
+        if (*modeFlag == 0) {
+            return {TroopSendCommitStatus::sally_mode_inactive,
+                    ArmyRouteOperationStatus::invalid_direction, -1};
+        }
+
+        const TroopSendCommitResult result = commitSelectedArmySend(
+            armySlot, direction, routeAuthorization);
+        if (!result) return result;
+        if (!sallyMode.clearModeFlagAfterManualSend()) {
+            return {TroopSendCommitStatus::sally_mode_clear_failed,
+                    result.routeStatus, result.nextBaseIndex};
+        }
+        return result;
     }
 
     [[nodiscard]] std::optional<ArmyDispatchAccountingStatus> commitArmyDispatch(
@@ -630,6 +666,32 @@ public:
 
         armyRoutes_[armySlot]->applyArmyInitPartialReset();
         return ArmyPendingSendCancelStatus::success;
+    }
+
+    // Sally-mode cancel wrapper. Require an active, known mode flag before
+    // rollback; clear it only after the garrison/pending/ArmyInit operation
+    // succeeds. The provisional +0xABB8 scalar is intentionally not reset.
+    [[nodiscard]] ArmyPendingSendCancelStatus cancelPendingSallyArmySend(
+        std::int32_t selectedBaseIndex,
+        std::int32_t activeStateIndex,
+        std::size_t armySlot,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        const auto modeFlag = sallyMode.rawFields().modeFlag;
+        if (!modeFlag.has_value()) {
+            return ArmyPendingSendCancelStatus::sally_mode_flag_unknown;
+        }
+        if (*modeFlag == 0) {
+            return ArmyPendingSendCancelStatus::sally_mode_inactive;
+        }
+
+        const ArmyPendingSendCancelStatus result = cancelPendingArmySend(
+            selectedBaseIndex, activeStateIndex, armySlot);
+        if (result != ArmyPendingSendCancelStatus::success) return result;
+        if (!sallyMode.clearModeFlagAfterCancel()) {
+            return ArmyPendingSendCancelStatus::sally_mode_clear_failed;
+        }
+        return result;
     }
 
     // Releases the original source/direction owner bit. The caller advances the

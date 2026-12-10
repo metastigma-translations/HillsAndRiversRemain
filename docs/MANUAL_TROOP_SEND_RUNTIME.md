@@ -20,3 +20,10 @@ The result includes route setup status when that phase is attempted. Rejected au
 - Game +0xA698 Sally-mode clear is not owned by MapRouteRuntime and is not changed here.
 - Game +0xABB8 can remain stale after a successful send; it is not cleared by this route/dispatch operation.
 - The method uses ARMY_DATA +0x08 for the dispatch debit, matching SetArmyMove's committed army amount. It does not invent an equality guard against the pending amount; valid touchGauge flow writes the same amount to both.
+
+
+## Explicit Sally-mode wrapper
+
+`commitSelectedSallyArmySend(slot,direction,authorization,sallyMode)` composes the existing manual send commit with the owning Game Sally scalar. It requires a known nonzero +0xA698 flag, invokes the existing route/pool/pending commit, then clears +0xA698 only on success. A rejected authorization, absent pending amount or failed route leaves the Game flag set. The provisional +0xABB8 row index remains untouched and may be stale.
+
+The original `commitSelectedArmySend` remains available for non-Sally/manual contexts that do not own this Game scalar.

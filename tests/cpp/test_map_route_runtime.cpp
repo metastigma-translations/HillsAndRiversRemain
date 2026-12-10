@@ -76,6 +76,108 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testSallyTroopCommitClearsModeOnlyAfterSuccessfulSend() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40)
+                    && runtime.setBaseSoldierSlot(4, 2, 60),
+                "Sally troop commit fixture is stored")) return false;
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 40);
+    if (!expect(static_cast<bool>(selected),
+                "Sally troop selection succeeds")) return false;
+    const auto result = runtime.commitSelectedSallyArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted, sally);
+    const auto raw = sally.rawFields();
+    return expect(static_cast<bool>(result)
+                      && raw.modeFlag == std::optional<std::uint8_t>{0},
+                  "successful Sally troop commit clears +0xA698")
+        && expect(raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "successful Sally send leaves +0xABB8 stale")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{60}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{true},
+                  "successful Sally send commits route, pool and pending values");
+}
+
+bool testFailedSallyTroopCommitPreservesModeAndProvisionalIndex() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 20),
+                "failed Sally send fixture is stored")) return false;
+    const auto denied = runtime.commitSelectedSallyArmySend(
+        0, 1, game::TroopRouteAuthorization::rejected, sally);
+    const auto raw = sally.rawFields();
+    return expect(denied.status == game::TroopSendCommitStatus::route_not_authorized
+                      && raw.modeFlag == std::optional<std::uint8_t>{1}
+                      && raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "rejected Sally send keeps active flag and provisional index")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{20}
+                      && runtime.isDirectionReserved(4, 1, 2) ==
+                      std::optional<bool>{false},
+                  "failed Sally send leaves pending, pool and route masks unchanged");
+}
+
+bool testSallyCancelClearsModeOnlyAfterSuccessfulRollback() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 60)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40),
+                "Sally cancel fixture is stored")) return false;
+    const auto result = runtime.cancelPendingSallyArmySend(4, 2, 0, sally);
+    const auto raw = sally.rawFields();
+    const auto army = runtime.armyRecordRawWords(0);
+    return expect(result == game::ArmyPendingSendCancelStatus::success
+                      && raw.modeFlag == std::optional<std::uint8_t>{0},
+                  "successful Sally cancel clears +0xA698")
+        && expect(raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "successful Sally cancel leaves stale +0xABB8")
+        && expect(army.has_value() && (*army)[0] == -1
+                      && (*army)[1] == -1 && (*army)[2] == 0,
+                  "Sally cancel applies partial ArmyInit")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "Sally cancel restores garrison and clears pending amount");
+}
+
+bool testSallyCancelFailurePreservesActiveMode() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    const auto result = runtime.cancelPendingSallyArmySend(4, 2, 0, sally);
+    return expect(result == game::ArmyPendingSendCancelStatus::invalid_army_slot
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && sally.rawFields().provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "failed Sally cancel keeps mode flag and provisional index");
+}
+
 bool testTroopSendCommitRequiresPositivePendingAndDebitsPool() {
     game::MapState map{};
     map.bases[4].baseTypeIndex = 1;
@@ -989,7 +1091,11 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testTroopSendCommitRequiresPositivePendingAndDebitsPool()
+        testSallyTroopCommitClearsModeOnlyAfterSuccessfulSend()
+        && testFailedSallyTroopCommitPreservesModeAndProvisionalIndex()
+        && testSallyCancelClearsModeOnlyAfterSuccessfulRollback()
+        && testSallyCancelFailurePreservesActiveMode()
+        && testTroopSendCommitRequiresPositivePendingAndDebitsPool()
         && testTroopSendCommitRequiresRouteAuthorizationAndPositivePending()
         && testTroopSendRouteFailureDoesNotDebitPendingPool()
         && testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection()
@@ -1023,6 +1129,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 31 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 35 MapRouteRuntime test groups\n";
     return 0;
 }

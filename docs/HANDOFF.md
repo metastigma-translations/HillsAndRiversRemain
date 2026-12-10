@@ -778,7 +778,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `SallyModeRuntimeState` now stores the five Game scalars as optional raw values (+0xA620/+0xA698/+0xA7E8/+0xABB8/+0xABBC). Manual send/cancel clear only +0xA698 and preserve stale +0xABB8. Teleporter transfer copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC. Uninitialized fields stay unknown.
 
-**Next bounded implementation task:** wire the explicit Sally-mode flag owner into `commitSelectedArmySend` and `cancelPendingArmySend` by passing a `SallyModeRuntimeState&`: clear +0xA698 only on successful operation, leave +0xABB8 untouched. Keep Teleporter transitions separate; do not make MapRouteRuntime infer global selected base/state.
+**Completed:** `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` now accept `SallyModeRuntimeState&`. Both require a known active +0xA698 flag and clear it only after the underlying send or rollback succeeds. Failure leaves mode active. Neither resets +0xABB8; Teleporter transfer/arrival remains separate.
+
+**Next bounded implementation task:** add `SallyModeRuntimeState` support for the documented `IsSallyBase(baseIndex)` predicate using explicit base owner/teamIndex and active-state teamIndex inputs plus +0xA620/+0xA698. Do not fetch Game/STATE_DATA globals implicitly, and do not conflate team equality with raw owner equality.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -828,3 +830,10 @@ The code does not execute IsTroops/union/passability, the native EventCheck call
 Added `SallyModeRuntimeState` as a separate optional-value projection for Game +0xA620, +0xA698, +0xA7E8, +0xABB8 and +0xABBC. The mode flag is an unsigned byte; the remaining indices are signed 32-bit values. No constructor defaults are inferred.
 
 Manual send and cancel clear only +0xA698, retaining stale +0xABB8. Teleporter handoff copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC. A dedicated strict-warning C++17 CI target covers the known transitions and absent/unknown state. The Game scalar projection remains separate from MapRouteRuntime.
+
+
+## Implementation checkpoint — Sally-mode send/cancel integration — 2026-12-10
+
+Added explicit wrappers `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` accepting `SallyModeRuntimeState&`. They require a known active mode byte. Each delegates to the existing tested operation and clears +0xA698 only after success. Denied/failed/no-pending paths do not clear mode. The provisional +0xABB8 value is deliberately preserved, including as stale after send or cancel.
+
+The Teleporter handoff/arrival methods are not implicitly invoked by these wrappers. MapRouteRuntime does not own or infer selected base, active state or other Game globals.

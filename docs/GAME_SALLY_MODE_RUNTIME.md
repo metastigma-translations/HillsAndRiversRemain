@@ -26,3 +26,10 @@ Unknown raw values remain unknown. Failed operations leave all optional fields u
 ## Boundaries
 
 The component does not perform UI hit testing, selected-base lookup, active-state inference, free-army allocation, route checks, or Teleporter scene movement. Callers update these raw Game values as explicit inputs and invoke transitions only after the owning gameplay operation succeeds.
+
+
+## Sally wrapper integration
+
+MapRouteRuntime's explicit `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` wrappers accept a `SallyModeRuntimeState&`. Both require a known nonzero +0xA698 byte and clear it only after the underlying send/rollback succeeds. Failure preserves the flag. Neither wrapper resets +0xABB8; it remains a separate scalar that may be stale after manual send or cancel.
+
+Teleporter transfer/arrival methods remain independent on `SallyModeRuntimeState`; they are not called by either manual wrapper.
