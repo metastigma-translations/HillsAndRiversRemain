@@ -559,3 +559,8 @@ Phase-two native test coverage now includes linked candidate scoring, the sole F
 ## SetBaseUser post-SetNewHead continuation — 2026-12-10
 
 The two-phase SetBaseUser flow now has an explicit gated continuation after SetNewHead. The gate checks external acknowledgements and phase-two freshness, preflights ArmySpeed updates to avoid partial changes, applies the separate changed-base Field-HQ clear, updates moving-army timing, then releases the BGM and sorted-base refresh steps in order.
+
+
+## STATE_DATA projection scope — 2026-12-10
+
+The SetBaseUser continuation will receive a four-field STATE_DATA projection only. It will preserve the known signed main-head seed, conditionally seeded team values and unknown Field-HQ fields without inventing initial zeros or a full 0xAC record layout.

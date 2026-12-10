@@ -1193,3 +1193,8 @@ CI #1390 passed the preceding HEAD: 76 MapRouteRuntime, 7 BaseRuntimeState and 5
 ## SetBaseUser post-SetNewHead gate — implementation — 2026-12-10
 
 Added a generation-checked phase-three continuation. It requires external acknowledgement of the optional SetNewHead state writes and EventCheck, rejects stale/replayed phase-two results, verifies the changed base and candidate list, rechecks the BGM calculation, preflights every ArmySpeed update before mutations, then applies the parent Field-HQ clear and commits movement changes in native slot order. It returns BGM and the final sorted-base refresh gate. Two new native groups cover stale phase-two state and all-candidate speed atomicity. Final CI is pending.
+
+
+## STATE_DATA continuation projection contract — 2026-12-10
+
+The next implementation is deliberately limited to STATE_DATA +0x00 teamIndex, +0x04 main-head base, +0x10 Field-HQ target and +0x3C[8] duration. Seed provenance is recorded: +0x04 from signed map bytes 25..28, +0x00 from unsigned bytes 7..10 only under SetRegulation bit 0x04, while +0x10 and +0x3C[8] have no modeled initial map source. All unknowns stay optional; other state words remain opaque.

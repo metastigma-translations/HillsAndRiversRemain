@@ -312,3 +312,19 @@ Seven native test groups cover: empty candidate list/no EventCheck; sole Field-H
 ## Phase-two linked SetNewHead path — tested — 2026-12-10
 
 CI #1387 verifies the SetNewHead score and callback request through `applySetBaseUserTransitionAfterNotifications`, not only through the standalone selector. The surviving previous-owner base 0 links via direction 2 to the newly captured base 8; explicit GetSoldier total 11 and base garrison 1 produce score 6. The result selects base 0, requests STATE_DATA +0x04=0 and returns EventCheck(2,5,0,0). The separate parent SetBaseUser Field-HQ clear for changed base 8 remains present.
+
+
+## STATE_DATA fields used by the SetBaseUser continuation — portable scope
+
+The four state records live at Game +0x5450 with a native stride of 0xAC. The current SetBaseUser/SetNewHead continuation needs only these projections:
+
+| STATE_DATA offset | Field used here | Initial/runtime provenance |
+|---|---|---|
+| +0x00 | teamIndex | SetRegulation copies unsigned section bytes 7..10 only when control bit 0x04 is set; otherwise the initial value is not supplied by the currently modeled MapState seed |
+| +0x04 | main-head base index | MapData::LoadMapData loads four signed section bytes 25..28; the existing StateDataSeed preserves these values, including -1 |
+| +0x10 | Field-HQ target base index | Mutated by the SetBaseUser/SetNewHead branches; no initial map-seed source is currently modeled |
+| +0x3C[8] | Field-HQ duration slot 8 | Mutated with +0x10 by the SetBaseUser/SetNewHead cleanup; the underlying ten-int +0x3C array is serialized in suspend state, but no initial value is supplied by MapState |
+
+The portable projection must preserve absence as `nullopt` for teamIndex when bit 0x04 did not seed it, and for +0x10/+0x3C[8] until a runtime writer or explicit restore supplies values. The signed +0x04 seed is a known field even when its value is -1. Other STATE_DATA words and the remaining +0x3C array elements stay opaque.
+
+Paired native offsets and seed behavior are recorded in `MAP_RECORD_NOTES.md`; full +0x3C block persistence and 0xAC record stride are recorded in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.

@@ -1075,7 +1075,14 @@ The continuation precomputes all raw-type-2 `SetArmySpeed(false)` values before 
 
 Two new integration groups cover stale phase-two rejection and atomic preflight when a later army has an invalid zero progress limit. The linked candidate, sole-Field-HQ and neutral-owner phase-two tests now flow through the phase-three gate. CI verification is pending.
 
-**Next bounded implementation task:** add a small explicit StateData projection for the four fields consumed/updated by this workflow (+0x00 team index, +0x04 main-head base, +0x10 Field-HQ base and +0x3C[8] Field-HQ duration). Preserve unknown initial values as optional, keep all other STATE_DATA words opaque, and let the phase-three caller apply SetNewHead's returned writes through this projection instead of passing ad-hoc references/acknowledgement booleans. Continue to leave EventCheck execution external.
+**Active bounded implementation task:** implement the narrow four-field `StateDataRuntime` projection described in `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`. Seed +0x04 from the signed MapState head-base seed; seed +0x00 only when SetRegulation bit 0x04 supplied bytes 7..10; leave +0x10 and +0x3C[8] unknown until explicitly set/restored. Wire phase-three SetNewHead writes and the parent Field-HQ clear through this projection, replacing the ad-hoc integer references and state-write acknowledgement boolean. Keep all other STATE_DATA fields opaque and EventCheck execution external.
 
 
 **CI correction note — run #1392:** native compilation found two test-source insertion errors in the new phase-three coverage: the neutral-owner lambda needed to be wrapped in the test helper's `expect(...,description)` call, and the following no-candidates test lacked its opening brace. No production runtime source changes are needed for this correction; rerun the native suite before treating phase three as verified.
+
+
+## Implementation checkpoint — STATE_DATA projection contract — 2026-12-10
+
+Recorded the exact four-field scope and initial-value provenance for the next implementation. STATE_DATA records have a 0xAC stride; +0x04 is loaded from four signed map bytes, +0x00 is conditionally seeded by SetRegulation bit 0x04 from unsigned bytes 7..10, and +0x10/+0x3C[8] have no currently modeled initial map source. The full +0x3C array is included in suspend serialization. No defaults are inferred for unknown fields.
+
+**Next:** add the fixed four-state projection, wire SetNewHead writes and changed-base Field-HQ cleanup through it, and let phase three validate the resulting projection directly. EventCheck remains an external callback.
