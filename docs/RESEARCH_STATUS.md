@@ -881,3 +881,17 @@ Three direct TutorialStatus::check calls:
 check() first looks for an existing key in AnimationMap +0x90; only when absent does it reset counter +0x184+4*slot to zero. updateWait increments each nonnegative counter, and when its incremented value is >30 (31st invocation after zero) it sets -1, plays SE20 and creates the checkmark Animation. TutorialStatus::update is called only from process9 updateGamePlay under selector2 (V7 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0). Slot0/1 may get their first increment in the same GamePlay pass as their action; slot2 only starts advancing when process9 resumes after the shield effect.
 
 Names/user-visible wording for numeric slots remain Open; do not infer them from slot numbers.
+
+## TutorialStatus trigger predicates and checkmark geometry — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus slot predicates and checkmark.yas geometry”.
+
+**Slot0:** Game::troop (V7 0x22E80/V6 0x23C84) requires IsTroops and a positive source BASE_DATA +0xA0, then calls SetArmyMove; only afterward and under selector2 does it call check(0) (V7 0x22F54/V6 0x23D58). Its singleTapEnd callers are right-arrow troop(3) (V7 0x30040/V6 0x31008) and the resolved destination-base route (V7 0x30104/V6 0x310CC).
+
+**Slot1:** Game::longTap (V7 0x2A610/V6 0x2B514) reaches the head-base send path after its base/position/owner validation, calls sendHeadBase, then mode2 check(1) (V7 0x2A730/V6 0x2B634). Native code does not branch on sendHeadBase's return before checking.
+
+**Slot2:** Game::updateItemEffect (V7 0x30FB4/V6 0x32030) in process14 waits for ItemEffect completion, resets Game +0xA6A8, sets process9, closes ItemEffect; if effect selector +0x47A4==5 it applies the shield positions, calls playShield, and under mode2 checks slot2 (V7 0x311F8/V6 0x32274). This counter starts ticking on a later process9 pass.
+
+check() first searches AnimationMap +0x90; existing key => no counter reset; missing key => +0x184+4*slot = 0. updateWait creates the map entry only after incremented count >30 (31 invocations after zero). Slot0/1 can count the same GamePlay pass; slot2 begins on the next process9 pass.
+
+Exact checkmark animation position is x=71+26*slot, y=341.0 (V7 code 0xE6330–0xE6360; V6 0xE8170–0xE81A4): slots0/1/2 = (71,341)/(97,341)/(123,341). The supplied YAS has 15 tick1 frames, six texture references/frame, 11 texture records, all using name slot1 `checkmark.png`. Its source/draw patches are 8×8 at local cells (0,0),(0,8),(8,0),(8,8),(16,0), with source positions (8,8),(8,16),(16,8),(16,16),(24,8). PNG pixels are absent; no icon meaning inferred.
