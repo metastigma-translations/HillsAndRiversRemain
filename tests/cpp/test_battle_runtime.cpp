@@ -1491,6 +1491,151 @@ bool testBattleCaptureSetBaseUserCompletionPreservesPostOwnerOrder() {
 }
 
 
+
+bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 0, 1, 1}};
+    const std::array<std::int32_t, game::kStateCount> soldierTotals{{0, 0, 0, 0}};
+    const std::array<std::int32_t, game::kStateCount> speedTimers{{0, 0, 0, 0}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        const auto index = static_cast<std::int32_t>(state);
+        if (!runtime.stateDataRuntime().setTeamIndex(index, teams[state]) ||
+            !runtime.stateDataRuntime().setMainHeadBaseIndex(index, -1) ||
+            !runtime.stateDataRuntime().setFieldHqBaseIndex(index, -1) ||
+            !runtime.stateDataRuntime().setFieldHqDurationSlot8(index, 0)) {
+            return false;
+        }
+    }
+    if (!runtime.setBaseDispatchPool(8, 2, 60) ||
+        !runtime.setPendingBaseSendAmount(8, 2, -7) ||
+        !runtime.setRawBattleWord20(8, 77)) return false;
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::
+                        defender_eliminated_requires_settlement &&
+                    outcome.attackerStateIndex == 2 &&
+                    outcome.defenderStateIndex == 0,
+                "Sally nonzero fixture starts from a valid defender-eliminated battle")) {
+        return false;
+    }
+
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, true, 2, -7, 0, -1);
+    if (!expect(static_cast<bool>(plan) &&
+                    plan.branch == game::BattleSettlementBranch::
+                        sally_nonzero_pending_transfer &&
+                    game::battleSettlementHasSetBaseUserAction(plan, 8, 2),
+                "nonzero pending selects the Sally transfer branch with an owner handoff")) {
+        return false;
+    }
+
+    bool hasCaptureCallback = false;
+    bool hasSecondSetBaseUser = false;
+    for (std::size_t index = 0; index < plan.actionCount; ++index) {
+        const auto& action = plan.actions[index];
+        hasCaptureCallback = hasCaptureCallback ||
+            action.kind == game::BattleSettlementActionKind::play_capture_sound ||
+            action.kind == game::BattleSettlementActionKind::item_drop ||
+            action.kind == game::BattleSettlementActionKind::event_check;
+        hasSecondSetBaseUser = hasSecondSetBaseUser ||
+            (action.kind == game::BattleSettlementActionKind::set_base_user &&
+             action.arg1 == plan.attackerStateIndex &&
+             action.arg1 != plan.activeStateIndex);
+    }
+    if (!expect(!hasCaptureCallback && !hasSecondSetBaseUser,
+                "Sally nonzero branch does not schedule ordinary capture callbacks or attacker capture")) {
+        return false;
+    }
+
+    game::SallyModeRuntimeState sallyMode{};
+    sallyMode.restoreRawFields(
+        {8, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    // The branch's optional SetBaseUser(active) runs first, including its Sally
+    // SetBattle attempt and mode-flag clear.
+    const auto firstPrepared = runtime.prepareSetBaseUserTransition(8, 2);
+    if (!expect(static_cast<bool>(firstPrepared) &&
+                    firstPrepared.notifications.eventCheck.has_value() &&
+                    firstPrepared.notifications.popupSetIn.has_value(),
+                "Sally transfer owner handoff produces the native SetBaseUser notification requests")) {
+        return false;
+    }
+    const auto firstPhaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
+        firstPrepared, true, 2, 2, 0x0f,
+        soldierTotals, speedTimers, sallyMode);
+    const auto* afterOwner = runtime.baseRuntime().base(8);
+    if (!expect(static_cast<bool>(firstPhaseTwo) && afterOwner != nullptr &&
+                    firstPhaseTwo.ownership.sallyHandoffStatus ==
+                        std::optional<game::SallyBaseBattleHandoffStatus>{
+                            game::SallyBaseBattleHandoffStatus::same_owner_no_battle} &&
+                    afterOwner->ownerStateIndex == 2 &&
+                    sallyMode.rawFields().modeFlag ==
+                        std::optional<std::uint8_t>{0},
+                "first SetBaseUser completes the same-owner Sally handoff and clears mode")) {
+        return false;
+    }
+    if (!expect(runtime.stateBaseTypeCounter(0, 2) ==
+                    std::optional<std::int32_t>{0} &&
+                runtime.stateBaseTypeCounter(2, 2) ==
+                    std::optional<std::int32_t>{1},
+                "Sally SetBaseUser transfers the base-type counter to active owner 2")) {
+        return false;
+    }
+
+    const auto headWrites = runtime.applySetNewHeadStateWrites(firstPhaseTwo);
+    if (!expect(static_cast<bool>(headWrites),
+                "Sally SetBaseUser applies its SetNewHead state write phase")) return false;
+    const auto phaseThree = runtime.continueSetBaseUserTransitionAfterSetNewHead(
+        firstPhaseTwo, firstPhaseTwo.setNewHeadSelection.eventCheck.has_value());
+    if (!expect(static_cast<bool>(phaseThree) && phaseThree.sortedBaseRefreshPending &&
+                    phaseThree.bgm.status ==
+                        game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
+                "Sally SetBaseUser completes Field-HQ/ArmySpeed and its BGM skip path")) {
+        return false;
+    }
+    if (!expect(runtime.updateSortedBaseData() ==
+                    game::SortedBaseDataUpdateStatus::success,
+                "Sally owner handoff completes sorted-base refresh before ArmyInit")) {
+        return false;
+    }
+
+    const auto armyBefore = runtime.armyRecordRawWords(0);
+    if (!armyBefore.has_value()) return false;
+    const auto transfer = game::applySallyNonzeroPendingSettlementTransfer(
+        runtime, sallyMode, plan);
+    const auto armyAfter = runtime.armyRecordRawWords(0);
+    const auto* finalBase = runtime.baseRuntime().base(8);
+    return expect(static_cast<bool>(transfer) && armyAfter.has_value() &&
+                      finalBase != nullptr,
+                  "nonzero pending transfer applies after the completed Sally owner handoff")
+        && expect(transfer.transferredPendingWord == -7 &&
+                      runtime.baseSoldierSlot(8, 2) == -7 &&
+                      runtime.baseDispatchPool(8, 2) == -7 &&
+                      runtime.pendingBaseSendAmount(8, 2) == -1,
+                  "the raw negative pending word overwrites soldier/dispatch and pending clears to -1")
+        && expect((*armyAfter)[0] == -1 && (*armyAfter)[1] == -1 &&
+                      (*armyAfter)[2] == 0 &&
+                      std::equal(armyBefore->begin() + 3, armyBefore->end(),
+                                 armyAfter->begin() + 3),
+                  "partial ArmyInit resets only the first three provisional ArmyData words")
+        && expect(sallyMode.rawFields().modeFlag ==
+                      std::optional<std::uint8_t>{0} &&
+                      sallyMode.rawFields().provisionalArmyIndex ==
+                      std::optional<std::int32_t>{0} &&
+                      finalBase->battleAttackerStateIndex ==
+                      std::optional<std::int32_t>{2} &&
+                      finalBase->rawBattleWord20 ==
+                      std::optional<std::int32_t>{0},
+                  "Sally transient state clears while +0xABB8 and attacker marker remain")
+        && expect(finalBase->ownerStateIndex == 2 &&
+                      runtime.stateBaseTypeCounter(0, 2) ==
+                      std::optional<std::int32_t>{0} &&
+                      runtime.stateBaseTypeCounter(2, 2) ==
+                      std::optional<std::int32_t>{1},
+                  "nonzero Sally transfer leaves active owner in place and never enters ordinary capture");
+}
+
 bool testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 1;
@@ -1780,9 +1925,10 @@ int main() {
         && testBattleCaptureSetBaseUserPhaseTwoUsesExistingNotificationBarrier()
         && testBattleCaptureSetBaseUserCompletionPreservesPostOwnerOrder()
         && testBattleCaptureCompletionRequiresRequestedBgmDispatch()
-        && testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture();
+        && testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture()
+        && testSallyNonzeroPendingCompletesHandoffAndBypassesCapture();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 42 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 43 BattleRuntime integration groups\n";
     return 0;
 }
