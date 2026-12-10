@@ -614,3 +614,8 @@ The saved four-state block restores after GameStart(true) and LoadMapData(true),
 ## Current StateDataRuntime / suspend state — 2026-12-10
 
 MapState seeds +0x04 and conditionally +0x00; it does not provide an initial map seed for +0x10 or +0x3C[8]. On suspendLoad, both ARMv6 and ARMv7 call GameStart(true) (initState then LoadMapData(true)) before restoring the 40-word STATE_DATA record, so saved words 0,1,4,20 overwrite the map-seeded values and restore the previously unseeded Field-HQ target/duration. The portable core retains each full 40-word record and exposes atomic, cursor-relative 160-word restore/export for all four states; it never fabricates opaque words or a fixed outer-vector offset. CI #1408 passes both Python and native jobs for main SHA `13876872febaa68147fea63b5b578fd6c11e264e`; native output: 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. No outer Game suspend-vector owner is implemented in this repository.
+
+
+## Latest CI verification — 2026-12-10
+
+CI #1409 passed both Python and native jobs for main SHA `93938449226170f78f71deda4143b45cbf7f953e`. The native job passed 227 test groups, including 87 MapRouteRuntime groups and the focused STATE_DATA suspend restore/export regression coverage. This confirms the isolated modules and tests only; it does not establish an integrated simulation or playable build.

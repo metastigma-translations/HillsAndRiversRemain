@@ -1250,3 +1250,8 @@ Both suspendLoad implementations call GameStart(true) before the STATE_DATA rest
 ## StateDataRuntime / suspend state — current verified summary — 2026-12-10
 
 The four projected fields have distinct provenance: MapState supplies +0x04 and conditionally +0x00, while +0x10 and +0x3C[8] have no MapState seed. This does not mean they are absent from suspend: both ARM architectures call GameStart(true) → initState → LoadMapData(true) before restoring the 40-word STATE_DATA records, which then overwrite +0x00/+0x04 and restore +0x10/+0x3C[8]. The portable adapter retains complete raw records and supports atomic cursor-relative 160-word four-state blocks. CI #1408 passed both `python-tests` and `native-progression-tests` for main SHA `13876872febaa68147fea63b5b578fd6c11e264e`; native output is 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. No outer suspend-vector owner is present in the portable tree, so the 160-word adapter remains a caller-cursor integration boundary.
+
+
+## Latest implementation verification — 2026-12-10
+
+CI #1409 passed both `python-tests` and `native-progression-tests` for main SHA `93938449226170f78f71deda4143b45cbf7f953e`. Native job: 227 test groups passed, including 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The STATE_DATA suspend adapters remain verified as cursor-relative core helpers; the outer suspend-vector owner is absent, so integration remains blocked at that exact boundary. The frozen research-only estimate remains approximately 70%; this CI result does not change it or imply playable-port readiness.
