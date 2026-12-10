@@ -512,3 +512,15 @@ GameApplication::createFromFreeMapFile() now connects FreeMapScenario → select
 CI #1497 passed on main SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3. Build log: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097.
 
 **Explicit remaining boundary:** no CMake `game_app` executable or production main exists; CMake builds the SDL3 static library and test binaries. All platform/game service interfaces remain injected, no production process handlers are registered and no renderer is connected. The next step is a real production host + entry point built from implemented operations, never empty-success placeholders.
+
+
+## Engine application-shell checkpoint — 2026-12-11
+
+The SDL3 platform adapter, outer ManagerRuntime, GameEngineScene adapter and GameApplication owner are implemented and built in CI. The GameApplication factory loads a selected actual map ID from the 40-section Free Map resource and constructs the owned runtime projection chain. This is a compiled lifecycle/bootstrap shell, **not** a production desktop executable or playable game.
+
+The production executable remains gated on:
+- concrete host services for native GameEngineHost and ManagerRuntimeHost operations;
+- at least one process handler whose complete body and dependencies are already implemented;
+- a renderer with a recovered logical draw contract and a validated backend.
+
+Do not count test doubles as production services and do not add empty no-op process handlers to make a target link. The immediate next engineering task is to inspect implemented process-level modules for the first complete, callable native process slice and define only its real host dependencies.
