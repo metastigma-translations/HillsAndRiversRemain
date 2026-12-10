@@ -121,3 +121,10 @@ GameApplicationHost now connects SDL3 ApplicationHost to the platform-neutral Ga
 `core/engine/manager_runtime.hpp` now models the outer scene owner independently of SDL. It owns registered `ManagedScene` instances by shared pointer, keeps active and pending scene IDs, and provides separate update/draw methods plus a combined frame method. A `ManagerRuntimeHost` owns the native `startChangeScene` transition operation and `updateFps` service; after the transition callback returns, the pending ID is cleared, then the active scene is looked up and updated. Draw is gated by pause and a pending transition.
 
 `core/engine/game_engine_scene.hpp` adapts the existing GameEngineRuntime into this outer scene table. It calls GameEngineRuntime::update and GameEngineRuntime::draw separately, leaving ManagerRuntime in control of the native outer ordering. No SDL or renderer types enter the core. Seven strict C++ test groups exercise scene ownership, update/draw ordering, pending transition and pause gates, missing scenes and the GameEngineScene bridge.
+
+
+## ManagerRuntime CI verification
+
+CI #1491 passed on main SHA `9fb670c50881a50a385397729ba496c3036e4e9e`: 286 native test groups, 52 Python tests and SDL3 CTest 2/2. The 7 ManagerRuntime tests verify scene ownership, transition callback/update order, draw suppression while pending, pause behavior, missing-scene reporting and GameEngineScene update/draw integration. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576.
+
+The next adapter task is to make GameApplicationHost dispatch through ManagerRuntime rather than directly through GameEngineRuntime, thereby composing the entire outer scene and inner GameScene loops.

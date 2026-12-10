@@ -6,38 +6,32 @@ Last updated: 2026-12-10
 
 **This is the only active workstream.** Renderer/GL reverse-engineering is paused and remains technical backlog only.
 
-### Implemented engine layers
+### Implemented and CI-verified layers
 
-- `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update gate/order, process-handler table and ownership of `MapRouteRuntime`.
+- `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update gate/order, process-handler table and ownership of `MapRouteRuntime`; update and draw can be called separately or as a combined frame.
+- `core/engine/manager_runtime.hpp`: outer scene registry/ownership, active and pending scene IDs, Manager pause and transition draw gates, scene update/draw dispatch, and updateFps order.
+- `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
-- `platform/sdl3/game_application_host.hpp`: composition bridge forwards neutral platform/lifecycle events to `GamePlatformServices`, and calls `GameEngineRuntime::runFrame()` exactly once per ApplicationHost frame callback. The bridge stores the last frame result and frame count.
-- Four headless integration groups cover event payload forwarding, transient cancellation/surface restore, one engine frame per callback, native update/draw ordering, and explicit missing-process status.
-- CI #1489 compiled the bridge source, and the old SDL event CTest passed; the new bridge test was not run because its target was omitted from the explicit CMake build list. The target list was corrected on main as commit `0997b3f282c6c5ba699445b7b874f32e7228a992`; CI #1490 is the verification run.
+- `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and currently invokes GameEngineRuntime::runFrame() once per ApplicationHost frame callback. The next task is to route that callback through ManagerRuntime instead.
+- Native tests: 9 GameEngineRuntime groups and 7 ManagerRuntime groups. SDL3 CTest: event-routing plus game-application-host.
 
-### Current bounded implementation — outer ManagerRuntime
+### Latest verified checkpoint
 
-Implement the platform-neutral Manager owner based on the already documented native call flow:
+- main: `9fb670c50881a50a385397729ba496c3036e4e9e`.
+- GitHub Actions CI #1491 passed on that exact SHA: 286 native test groups (including 7 ManagerRuntime and 9 GameEngineRuntime), 52 Python tests, and SDL3 CTest 2/2. All three jobs succeeded.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576
 
-1. Manager update returns when the pause byte is set.
-2. If pending scene ID is not -1, delegate startChangeScene to a host, then clear the pending ID.
-3. Look up the active scene and call its update once, then call updateFps.
-4. Manager draw returns while paused or a scene change is pending; otherwise dispatch the active scene draw once.
-5. Own scenes by shared pointer; reject null/duplicate registrations explicitly.
-6. Adapt GameEngineRuntime as a ManagedScene with separate update and draw calls.
+### Current bounded implementation — compose SDL with the outer ManagerRuntime
 
-Scene factory, transition animation, loading, platform renderer and all unimplemented process handlers remain host responsibilities. Do not invent them. Test pause gates, pending-transition order, missing scene, FPS order and the GameEngineScene integration in strict C++17 CI.
+Refactor GameApplicationHost to receive a ManagerRuntime and ManagerRuntimeHost, not a GameEngineRuntime directly. Its onFrame() must call ManagerRuntime::runFrame(); the Manager's registered GameEngineScene then calls GameEngineRuntime::update() and draw(). Keep neutral input/lifecycle forwarding unchanged.
 
-### Next after ManagerRuntime
+Add an end-to-end headless integration test proving this sequence:
+SDL ApplicationHost::onFrame → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager updateFps → Manager draw → GameEngineRuntime draw.
+Also verify that an absent active scene remains an explicit missing-scene result. Do not invent a process handler or a renderer.
 
-Continue with a concrete Game scene composition and real process handlers, selecting only behaviors already implemented by the tested progression/map/army/battle/event modules. Do not return to broad GL reverse-engineering as an active queue.
+### Next after the full composition is verified
 
-### Latest verified code checkpoints
-
-- GameEngineRuntime scheduler: CI #1475 passed on code SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`.
-- SDL3 platform adapter: CI #1478 passed on code SHA `dcbc5da957d34493e6c05976192c7803d41bef84`.
-- PVR parser: CI #1481 passed on code SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`.
-- Engine/platform/clip-doc checkpoint: CI #1488 passed on code/docs SHA `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362`.
-- Renderer evidence through `docs/RENDERER_NATIVE_PATH_AUDIT.md` section 22 is saved but paused.
+Build the actual game bootstrap/scene registration from explicit runtime services, then implement the first concrete process handler only where the corresponding native behavior and portable module are already implemented. Scene factories, transition animation and rendering remain host responsibilities until built.
 
 ### Implementation rules
 

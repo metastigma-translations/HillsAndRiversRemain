@@ -851,3 +851,12 @@ Added platform/sdl3/game_application_host.hpp and four headless integration grou
 Added core/engine/manager_runtime.hpp and core/engine/game_engine_scene.hpp. ManagerRuntime owns an ID-to-shared-scene registry and implements the confirmed Manager update/draw gates: pause, pending transition callback and pending reset, active scene update, updateFps, and suppression of draw while paused or a transition remains pending. GameEngineScene adapts GameEngineRuntime to separate ManagedScene update/draw callbacks. Scene factory/transition animation remain host-owned and are not simulated.
 
 Seven strict native test groups cover active update/FPS/draw order, pending transition before active-scene update, transition draw gate, pause, missing scene, registry validation and GameEngineScene integration. CI verification is pending.
+
+
+## ManagerRuntime scene ownership and dispatch — CI verified — 2026-12-10
+
+Added core/engine/manager_runtime.hpp and core/engine/game_engine_scene.hpp. ManagerRuntime owns an ID-to-shared-scene registry and implements the confirmed Manager update/draw gates: pause, pending transition callback and pending reset, active scene update, updateFps, and suppression of draw while paused or a transition remains pending. GameEngineScene adapts GameEngineRuntime to separate ManagedScene update/draw callbacks. Scene factory/transition animation remain host-owned and are not simulated.
+
+CI #1491 passed on main SHA 9fb670c50881a50a385397729ba496c3036e4e9e: 286 native test groups (including 9 GameEngineRuntime and 7 ManagerRuntime groups), 52 Python tests, and SDL3 CTest 2/2. All three jobs succeeded: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576.
+
+Next composition step: change GameApplicationHost to call ManagerRuntime::runFrame, then cover the full SDL → Manager → GameEngineScene → GameEngineRuntime frame chain with an integration test.

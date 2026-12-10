@@ -1317,3 +1317,8 @@ Both generic pushClip callers were verified through normal and SjLj unwind exits
 ## Active workstream clarification — 2026-12-10
 
 Reverse-engineering of the generic clip helper and EventText caller cleanup is recorded through docs/RENDERER_NATIVE_PATH_AUDIT.md section 22. This workstream is now paused as renderer backlog. The active queue returns to engine implementation: connect SDL3 ApplicationHost to GameEngineRuntime via a concrete GameApplicationHost, with neutral event/lifecycle forwarding and one native-derived engine frame per SDL iteration. The frozen research-only estimate remains approximately 70%; implementation readiness is tracked by shipped artifacts and CI, not by this percentage.
+
+
+## Engine implementation checkpoint — outer ManagerRuntime — 2026-12-10
+
+The portable outer scene owner is implemented and CI-verified. ManagerRuntime owns a shared-scene registry and reproduces the confirmed pause/pending-transition/active-scene/updateFps/draw order. GameEngineScene adapts the already-tested GameEngineRuntime. CI #1491 passed: 286 native groups, 52 Python tests and SDL3 CTest 2/2. The research-only coverage estimate remains frozen at approximately 70%; this is implementation progress, not an update to that metric.
