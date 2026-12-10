@@ -743,6 +743,13 @@ Live engine callback integration remains unavailable in this repo: complete tree
 
 Inspected CRO-U-metastigma-0.7.4 as the user's architecture reference. The reusable design lessons are the C++ core / SDL3 platform split, renderer-device interface, explicit event host and independently tested lifecycle/input cancellation. CRO-U is GPL-2.0; no code was copied and no game-specific implementation was transplanted.
 
-Added core/engine/game_engine_runtime.hpp: an owning GameEngineRuntime over MapRouteRuntime, host interfaces for the native scene-update services, process-handler registration, and the recovered GameScene guard/dispatch ordering. It preserves the 0..23 setter versus 0..22 switch mismatch and reports missing handlers instead of silently succeeding. The runtime does not add a synthetic frame rate. Nine standalone native test groups and CI wiring were added; verification pending.
+Added core/engine/game_engine_runtime.hpp: an owning GameEngineRuntime over MapRouteRuntime, host interfaces for the native scene-update services, process-handler registration, and the recovered GameScene guard/dispatch ordering. It preserves the 0..23 setter versus 0..22 switch mismatch and reports missing handlers instead of silently succeeding. The runtime does not add a synthetic frame rate. Nine standalone native test groups and CI wiring were added. CI #1475 passed on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native groups total and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
 
 This is the scheduler/ownership foundation, not a playable engine yet. The outer Manager scene map, concrete process handlers, SDL3 application shell, rendering, audio, storage and packaging remain to be implemented. See docs/ENGINE_ARCHITECTURE.md.
+
+
+## GameEngineRuntime native/CI verification — 2026-12-10
+
+CI #1475 passed for main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native test groups (including 9 GameEngineRuntime groups) and 52 Python tests. Both jobs succeeded. The native output includes 87 MapRouteRuntime and 43 BattleRuntime integration groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
+
+The engine runtime is verified as a platform-neutral scheduler/ownership foundation only. It is not yet a playable app; concrete process bodies, outer Manager scene ownership, SDL3 application shell, rendering, audio, storage and packaging remain. The next implementation layer is SDL3 lifecycle/input/platform glue, not a second game loop.

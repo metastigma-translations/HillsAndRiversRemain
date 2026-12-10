@@ -1407,9 +1407,9 @@ Callback owner finding: the complete repository tree has 136 entries; all 20 C++
 
 The user supplied metastigma-translations/CRO-U-metastigma-0.7.4 as an architectural example. Inspected its README, GPL-2.0 license, engine layout, SDL3 application callbacks, lifecycle/input-cancel components, RenderDevice interface and EventRunner/EventHost boundary. Use the separation pattern only; CRO-U's game-specific logic and fixed 20 Hz game clock do not apply here, and no CRO-U source code was copied.
 
-The first platform-neutral engine slice is now authored in core/engine/game_engine_runtime.hpp. It owns MapRouteRuntime, provides a GameEngineHost adapter boundary, reproduces the verified Game::update/GameScene guards and process dispatch range, and makes missing process handlers explicit. runFrame keeps native update-before-draw order. Nine native test groups cover the exact gates/order and MapRouteRuntime access. CI is pending for this checkpoint.
+The first platform-neutral engine slice is now authored in core/engine/game_engine_runtime.hpp. It owns MapRouteRuntime, provides a GameEngineHost adapter boundary, reproduces the verified Game::update/GameScene guards and process dispatch range, and makes missing process handlers explicit. runFrame keeps native update-before-draw order. Nine native test groups cover the exact gates/order and MapRouteRuntime access. CI #1475 passed on main SHA 0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab: 279 native test groups total (including 9 GameEngineRuntime groups) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
 
-**Next bounded task after CI:** add the SDL3 platform application shell (event/lifecycle/input boundary) without importing any CRO-U game code or imposing a 20 Hz tick. Keep rendering behind a separate interface; first inspect the original PVR/textures and draw primitives before choosing GL/GLES versus Vulkan.
+**Next bounded task:** add the SDL3 platform application shell (event/lifecycle/input boundary) without importing any CRO-U game code or imposing a 20 Hz tick. Keep rendering behind a separate interface; first inspect the original PVR/textures and draw primitives before choosing GL/GLES versus Vulkan.
 
 
 ## Engine runtime CI correction — 2026-12-10
@@ -1418,3 +1418,12 @@ CI #1473 reached the new GameEngineRuntime test build and correctly rejected ign
 
 
 CI #1474 passed Python and all pre-existing native suites, then caught one remaining ignored nodiscard result in the mode-five dialog-exception test's process-0 registration. This is the same test-only issue as #1473; the final registration is now explicitly checked. Re-run the workflow after this correction.
+
+
+## GameEngineRuntime CI verified — 2026-12-10
+
+CI #1475 passed for main SHA 0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab. Native output: 279 test groups, including the 9 new GameEngineRuntime groups; Python output: 52 tests. Both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
+
+The #1473/#1474 failures were limited to ignored nodiscard results in the new test file under -Werror. Every affected registration/selector result is now asserted. No engine validation was weakened. Main points to the tested SHA.
+
+**Next:** add the SDL3 platform application/lifecycle/input adapter as a separate layer. Do not select a fixed simulation tick and do not implement a blank-window pseudo-game; rendering must remain an injected service until the actual PVR and logical draw contract are ready.

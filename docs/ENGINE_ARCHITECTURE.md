@@ -49,3 +49,8 @@ The first slice intentionally does not claim to implement any of the 23 native p
 5. **Application packaging:** desktop first, then Android with the same core and assets.
 
 The renderer/backend decision remains open until the logical draw contract and original PVR texture handling are brought together. SDL3 is the selected platform-layer direction; it is not yet a dependency of the portable core.
+
+
+## Verification
+
+CI #1475 passed on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native test groups including 9 GameEngineRuntime groups, and 52 Python tests. Both jobs succeeded: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.

@@ -418,6 +418,11 @@ Added buildBattleSettlementPlan, a read-only action planner for ordinary capture
 
 ## Engine implementation — first runtime scheduler slice — 2026-12-10
 
-Added core/engine/game_engine_runtime.hpp as the first executable coordinator. It owns the tested map/runtime projection, exposes platform/event/draw services through GameEngineHost, applies the native texture-loading and GameScene gates, and dispatches only explicitly registered process handlers. It preserves process 8 and 20 exceptions and the setter/switch range mismatch. Nine native test groups are added to CI.
+Added core/engine/game_engine_runtime.hpp as the first executable coordinator. It owns the tested map/runtime projection, exposes platform/event/draw services through GameEngineHost, applies the native texture-loading and GameScene gates, and dispatches only explicitly registered process handlers. It preserves process 8 and 20 exceptions and the setter/switch range mismatch. Nine native test groups are added to CI. CI #1475 passed: 279 native test groups and 52 Python tests; both jobs succeeded on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab` (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920).
 
 **Next:** implement the SDL3 application/lifecycle/input shell as a separate platform adapter. Do not copy CRO-U game logic and do not adopt its 20 Hz simulation clock. The exact H&R native drawView-driven update boundary remains authoritative. Renderer backend selection stays open pending logical draw-contract and PVR-path work.
+
+
+## Engine scheduler test checkpoint — CI #1475 — 2026-12-10
+
+The first GameEngineRuntime slice is verified on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native groups, including 9 engine scheduler groups, and 52 Python tests. Both GitHub Actions jobs passed. The next implementation task is the SDL3 platform/lifecycle/input boundary, while renderer and all unimplemented process handlers remain explicit future work.
