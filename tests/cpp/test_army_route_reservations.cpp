@@ -319,7 +319,8 @@ int main() {
         && testReservationValidatesIndicesAndLinkRange()
         && testArrivalClearsOnlyThisArmyOwnerBit()
         && testRelayReleasesThenPromotesSource()
-        && testRelayRejectsInvalidTargetOrUnreservedSegmentAtomically()
+        && testRelayRejectsInvalidTargetOrRouteFieldsAtomically()
+        && testRelayReleaseIsIdempotentForClearOwnerBit()
         && testCarryCleanupClearsWholeDirectionWord()
         && testArrivalAndCarryRejectInvalidFields();
 
