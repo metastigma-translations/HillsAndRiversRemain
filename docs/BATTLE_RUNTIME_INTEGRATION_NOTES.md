@@ -228,3 +228,8 @@ CI #1440 compiled the new adapters and failed one integration assertion in the p
 ## Capture continuation fixture team-index correction — 2026-12-10
 
 The second CI rerun still failed at the positive SetBaseUser phase-two assertion. Inspection of the existing Cannon cleanup contract showed that STATE_DATA team indices used by SetBaseUser must be valid faction indices 0..3. The new battle calculation fixtures had used arbitrary team identifiers 9/7 (valid for coalition-equality math tests but not for SetBaseUser Cannon cleanup). The end-to-end capture fixture now uses team indices 0/1 while preserving two distinct coalitions; no battle formula or production behavior changed. The phase-two test assertion also prints the underlying SetBaseUser apply status on failure. Fix commit: \`247e81fa528e018ea36da9ca8ace11cb9c79f756\`. CI rerun pending.
+
+
+## Sally zero-pending complete-capture validation — next task
+
+The ordinary capture chain now has passing coverage through SetBaseUser phase two, SetNewHead writes, phase three Field-HQ/ArmySpeed continuation, BGM acknowledgement, SortedBaseData refresh, battle EventCheck(2,6), optional attacker main-head write and EventCheck(2,5). Remaining integration gap: exercise the Sally zero-pending prefix in that same chain. The test must preserve the branch's two owner transitions and their counters/notifications rather than using a direct raw owner setter as a shortcut. Keep each external EventCheck/PopupSetIn/audio acknowledgement explicit.

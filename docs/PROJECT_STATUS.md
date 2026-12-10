@@ -692,3 +692,12 @@ Added the phase-two wrapper, post-head completion adapter and gated attacker hea
 - optional attacker STATE_DATA +0x04 assignment is applied only after EventCheck(2,6), with EventCheck(2,5) returned afterward.
 
 Three test groups added, BattleRuntime target now 40 groups. Source commit \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`; CI pending.
+
+
+## Battle capture → SetBaseUser full ordinary path verified — 2026-12-10
+
+CI #1446 passed at source/test commit \`247e81fa528e018ea36da9ca8ace11cb9c79f756\`: 267 native groups including 40 BattleRuntime integration groups, plus 52 Python tests. Both GitHub Actions jobs passed. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48616153389
+
+The tested ordinary path now spans pre-capture callback acknowledgement, SetBaseUser phase one, notification acknowledgement, phase two, SetNewHead writes/notification barrier, phase three, Field-HQ/ArmySpeed continuation, BGM acknowledgement, sorted-base refresh, battle EventCheck(2,6), optional attacker head-base update and EventCheck(2,5). Native callbacks remain caller-owned.
+
+Next: validate Sally zero-pending's two-step owner path into the same ordinary capture continuation, maintaining counter and notification ordering.

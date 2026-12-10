@@ -1352,3 +1352,12 @@ Added three adapters:
 The adapters preserve the existing SetBaseUser SetNewHead/Field-HQ/ArmySpeed/BGM order; native callbacks remain caller-owned. Three new integration groups bring BattleRuntime to 40. Source commit: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. CI pending.
 
 Next: exercise Sally zero-pending through the same full phase-two/three chain, then identify the game-loop callback owner for end-to-end event dispatch.
+
+
+## Passing checkpoint — battle capture through SetBaseUser phase two/three — 2026-12-10
+
+CI #1446 passed for source/test commit \`247e81fa528e018ea36da9ca8ace11cb9c79f756\`: 267 native test groups (40 BattleRuntime integration groups) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48616153389
+
+The two preceding failures were test fixture inputs: Sally modeFlag was unknown rather than explicitly inactive; then team IDs 9/7 were outside SetBaseUser's valid faction-index range 0..3. Tests now seed modeFlag=0 and team indices 0/1. No production validation was relaxed.
+
+Next bounded task: test the full Sally zero-pending prefix into the now-tested ordinary capture chain, including the first owner transition and its type counters/notifications; avoid raw owner mutation as a shortcut.
