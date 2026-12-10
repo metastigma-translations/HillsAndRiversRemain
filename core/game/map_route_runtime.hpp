@@ -1,6 +1,7 @@
 #pragma once
 
 #include "army_route_reservations.hpp"
+#include "base_runtime_state.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -15,10 +16,34 @@ namespace hills_and_rivers::game {
 class MapRouteRuntime {
 public:
     explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
-        : map_(std::move(map)), armyRoutes_(armySlotCount) {}
+        : map_(std::move(map)), baseRuntime_(map_), armyRoutes_(armySlotCount) {}
 
     [[nodiscard]] const MapState& map() const noexcept {
         return map_;
+    }
+
+    [[nodiscard]] const BaseRuntimeState& baseRuntime() const noexcept {
+        return baseRuntime_;
+    }
+
+    [[nodiscard]] bool setBaseTypeIndex(
+        std::int32_t baseIndex, std::int8_t value) noexcept {
+        return baseRuntime_.setBaseTypeIndex(baseIndex, value);
+    }
+
+    [[nodiscard]] bool setBaseOwnerStateIndex(
+        std::int32_t baseIndex, std::int8_t value) noexcept {
+        return baseRuntime_.setOwnerStateIndex(baseIndex, value);
+    }
+
+    [[nodiscard]] NeighborLookupResult lookupNeighbor(
+        std::int32_t baseIndex, std::int32_t direction) const noexcept {
+        return lookupRuntimeNeighborBase(map_, baseRuntime_, baseIndex, direction);
+    }
+
+    [[nodiscard]] ChainDirectionResult findChainDirection(
+        std::int32_t baseIndex, std::int32_t targetBaseIndex) const noexcept {
+        return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
     }
 
     [[nodiscard]] std::size_t armySlotCount() const noexcept {
@@ -104,6 +129,7 @@ public:
 
 private:
     MapState map_{};
+    BaseRuntimeState baseRuntime_{};
     BaseDirectionReservationTable reservations_{};
     std::vector<std::optional<ArmyRouteState>> armyRoutes_{};
 };

@@ -954,3 +954,8 @@ Added `core/game/army_route_reservations.hpp`, a narrow projection of ARMY_DATA 
 ## Implementation checkpoint — minimal MapRouteRuntime container — 2026-12-10
 
 Added `core/game/map_route_runtime.hpp`, an owning runtime container connecting one decoded `MapState`, caller-sized army route slots, and a per-base direction-reservation table. It exposes route issue, arrival release, carry-direction cleanup and checked reservation queries through one object. Six focused C++ test groups are in CI. The type remains a route-reservation slice, not a complete simulation. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — mutable base type/owner runtime — 2026-12-10
+
+Added `core/game/base_runtime_state.hpp` as a mutable projection of BASE_DATA base-type and owner fields initialized from MapState but stored independently from the immutable seed. Runtime counts, neighbor lookup and GetChain target occupancy now use current values. `MapRouteRuntime` owns the projection. Six focused state tests and a container integration test were added to CI. See `docs/BASE_RUNTIME_STATE.md`.

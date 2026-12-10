@@ -684,7 +684,8 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 
 **Latest verified checkpoints:**
 - MapState navigation/GetChain layer: `510a2d6e3ac8a8e008f77916624fd055f83d7603`, CI #1322 success.
-- Directional reservation masks with C++17 fixes: `e5e8141bcc2ecc384ce4cbb0a3a8a29d5ee465fe`, `main` verified; CI #1326 success. Earlier stale-tree commits #1323/#1325 failed and are superseded.
+- Directional reservation masks with C++17 fixes: `e5e8141bcc2ecc384ce4cbb0a3a8a29d5ee465fe`, CI #1326 success.
+- Minimal MapRouteRuntime container: `4238218eace87c9d286031352a31314fceca7154`, `main` verified; CI #1327 success.
 
 **Delivered integration units:**
 - `core/resources/free_map_scenario.hpp` owns Free Map source bytes while composing the indexed resource loader and section decoder.
@@ -692,9 +693,10 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 - `core/game/map_navigation.hpp` implements checked numeric neighbor lookup, ordered GetChain direction lookup, passability rules 0–3, and one-edge traversal with explicit runtime-counter handling.
 - `core/game/directional_reservations.hpp` models the four per-direction 32-bit outgoing-army reservation words as runtime-only state.
 - `core/game/army_route_reservations.hpp` projects ARMY_DATA owner/source/direction/next-base fields and connects reserve, arrival release and carry cleanup.
+- `core/game/map_route_runtime.hpp` owns a MapState snapshot, caller-sized army route slots and per-base reservation table.
 
-**Latest implementation increment:** `core/game/map_route_runtime.hpp` owns a MapState snapshot, caller-sized army route slots and the per-base reservation table, and exposes issue/arrival/carry operations through one object. Six C++ test groups are in CI; this commit's CI result is pending verification.
+**Latest implementation increment:** `core/game/base_runtime_state.hpp` provides mutable base type/owner fields initialized from MapState, runtime occupied/owner counts, and runtime-aware neighbor/GetChain queries. `MapRouteRuntime` now owns this projection. Six focused tests plus a container integration test are in CI; this commit's CI result is pending verification.
 
-**Next bounded implementation task:** add a minimal mutable base-runtime projection for the base type/owner fields needed to make route occupancy and ownership queries independent of immutable MapState seeds. Preserve the seed snapshot; do not expand into combat, turn scheduling or full pathfinding.
+**Next bounded implementation task:** add the explicitly documented STATE_DATA counter-at-index-3 value as a separate runtime input to MapRouteRuntime and connect it to rule-1 passability without guessing its gameplay label. Preserve numeric slot and raw counter semantics.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

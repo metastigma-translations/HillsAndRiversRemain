@@ -14,7 +14,7 @@ A `MapRouteRuntime` owns:
 - one four-word `DirectionReservationMasks` value for each of the 100 BASE_DATA indices;
 - a caller-sized vector of optional `ArmyRouteState` entries. The army-slot count is supplied by the caller because this slice does not assume a recovered global ARMY_DATA capacity.
 
-The reservation table starts at zero when a new runtime is constructed. Static map links and runtime reservation words remain separate.
+The mutable base projection is initialized from the MapState base-type/owner seeds and then changes independently; the MapState snapshot remains immutable. Neighbor/chain queries read link slots from MapState but occupancy and owner counts from current runtime fields. The reservation table starts at zero when a new runtime is constructed.
 
 ## Operations
 
@@ -23,13 +23,15 @@ The reservation table starts at zero when a new runtime is constructed. Static m
 - `completeRouteSegment` releases only that army's owner bit from its original source/direction word. It deliberately does not advance the current base; the caller must perform that transition explicitly.
 - `clearCarryDirection` applies the whole-word cleanup to one source-base/direction word.
 - `isDirectionReserved` exposes a checked read-only query.
+- `baseRuntime()` exposes the current base type/owner projection; `setBaseTypeIndex` and `setBaseOwnerStateIndex` update those fields without mutating MapState seeds.
+- `lookupNeighbor` and `findChainDirection` use current runtime occupancy, not the original seed occupancy.
 
 An invalid or unconfigured army slot returns `nullopt`; otherwise the lower-level route status is preserved.
 
 ## Boundaries
 
-This container has no dynamic base owner/type model, army movement interpolation, battle state, turn loop, event system, or complete save/suspend codec. It does not infer a maximum army-slot count. It also does not implement full GetBasePath. Those are separate integration boundaries and must not be implied by this narrow container.
+This container still has no full army movement interpolation, battle state, turn loop, event system, or complete save/suspend codec. It does not infer a maximum army-slot count. It also does not implement full GetBasePath. Those are separate integration boundaries and must not be implied by this narrow container.
 
 ## Tests
 
-`tests/cpp/test_map_route_runtime.cpp` adds six test groups for snapshot ownership, initial zero reservation state, route issue, arrival release, invalid army slots, atomic route failure and carry cleanup. CI builds the target under C++17 with warning-as-error settings.
+`tests/cpp/test_map_route_runtime.cpp` adds seven test groups for snapshot ownership, mutable base queries, initial zero reservation state, route issue, arrival release, invalid army slots, atomic route failure and carry cleanup. CI builds the target under C++17 with warning-as-error settings.

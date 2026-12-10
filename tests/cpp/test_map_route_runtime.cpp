@@ -19,6 +19,35 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testRuntimeExposesMutableBaseProjection() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto initial = runtime.lookupNeighbor(0, 0);
+    if (!expect(initial.status == game::NeighborLookupStatus::found,
+                "seeded occupied target resolves")) {
+        return false;
+    }
+    if (!expect(runtime.setBaseTypeIndex(1, -1)
+                    && runtime.setBaseOwnerStateIndex(0, 2),
+                "mutable base setters succeed")) {
+        return false;
+    }
+    const auto changed = runtime.lookupNeighbor(0, 0);
+    return expect(changed.status == game::NeighborLookupStatus::target_unoccupied,
+                  "neighbor query sees current runtime occupancy")
+        && expect(runtime.map().bases[1].occupied()
+                      && runtime.map().bases[0].ownerStateIndex == 0,
+                  "immutable MapState seed does not change")
+        && expect(runtime.baseRuntime().baseCountForOwner(2) ==
+                      std::optional<std::size_t>{1},
+                  "owner count reads current runtime owner");
+}
+
 bool testRuntimeOwnsMapAndStartsWithEmptyReservations() {
     game::MapState map{};
     map.actualMapId = 12;
@@ -164,7 +193,8 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testRuntimeOwnsMapAndStartsWithEmptyReservations()
+        testRuntimeExposesMutableBaseProjection()
+        && testRuntimeOwnsMapAndStartsWithEmptyReservations()
         && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
         && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
         && testRuntimeRejectsUnconfiguredOrMissingArmySlots()

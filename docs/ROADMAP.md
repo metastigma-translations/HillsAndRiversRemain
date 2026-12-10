@@ -366,3 +366,8 @@ The directional reservation value type is now connected to a narrow `ArmyRouteSt
 ## Implementation checkpoint — minimal map route runtime — 2026-12-10
 
 Added a small owning `MapRouteRuntime` container over MapState, partial army route slots and per-base directional reservation words. Six C++ test groups run in CI and cover route issue/arrival/carry integration. The next step is a separate mutable base-runtime projection; this container is not a full simulation or pathfinding implementation. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — mutable base type/owner runtime — 2026-12-10
+
+Added mutable `BaseRuntimeState` for BASE_DATA base type/owner, initialized from MapState but mutated independently. Runtime occupancy and GetChain/neighbor queries use current state, while map links/passability rules remain in immutable seed data. Six C++ test groups and one MapRouteRuntime integration group run in CI. See `docs/BASE_RUNTIME_STATE.md`.

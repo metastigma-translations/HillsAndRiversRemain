@@ -449,3 +449,8 @@ Added `core/game/army_route_reservations.hpp` to connect route state to the per-
 ## Implementation checkpoint — minimal MapRouteRuntime container — 2026-12-10
 
 Added `core/game/map_route_runtime.hpp` as an owning integration boundary for MapState, partial ArmyRouteState slots and per-base reservation words. The army-slot count is supplied by the caller; no undocumented global ARMY_DATA capacity is assumed. The container connects reserve, arrival release and carry cleanup operations and has six native C++ test groups in CI. It does not yet model mutable base ownership/type, army movement interpolation, battle, turn logic or full pathfinding. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — mutable base type/owner runtime — 2026-12-10
+
+Added `core/game/base_runtime_state.hpp` with mutable BASE_DATA base-type and owner fields initialized from, but independent of, MapState seeds. Runtime occupancy/owner counts and neighbor/GetChain queries now consult current state. `MapRouteRuntime` owns this projection. Six native C++ state tests and one container integration group are in CI. Other BASE_DATA runtime fields remain outside this projection. See `docs/BASE_RUNTIME_STATE.md`.

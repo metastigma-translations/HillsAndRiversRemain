@@ -1,0 +1,31 @@
+# Mutable BASE_DATA type/owner runtime projection
+
+Last updated: 2026-12-10
+
+## Implemented fields
+
+`core/game/base_runtime_state.hpp` adds a mutable runtime projection for:
+
+- BASE_DATA +0x00: base type index; `-1` means unoccupied.
+- BASE_DATA +0x04: owner STATE_DATA index; `-1` is preserved as the neutral/unowned value.
+
+Initial values are copied from the decoded `MapState` seed. Runtime writes update only this projection and never mutate the original map snapshot. Both signed values are retained without normalization; only owner-count queries are restricted to state slots 0..3.
+
+The type exposes checked record access and setters, occupied-base counts, per-state counts, and the same residual neutral-count arithmetic already used by the MapState projection.
+
+## Runtime graph queries
+
+Link slots and passability-rule values remain immutable data in MapState. The new `lookupRuntimeNeighborBase` and `findRuntimeChainDirection` helpers combine those links with current runtime occupancy:
+
+- neighbor lookup requires an occupied runtime source and occupied runtime target;
+- GetChain-style lookup preserves the first matching numeric slot and applies the documented occupied-target gate without adding a source-occupancy gate.
+
+`MapRouteRuntime` now owns this mutable base projection and exposes base setters plus runtime-aware neighbor/chain queries. Route reservation issue continues to validate the stored link index and does not add a target-occupied check that is not established by the SetArmyMove notes.
+
+## Boundaries
+
+This is not a full BASE_DATA runtime record. Position, flags, soldier arrays, transient counters, combat state and other documented fields are not added here. The section seed remains the source for neighbor links, passability rules and other static fields until their mutable behavior is integrated separately.
+
+## Tests
+
+`tests/cpp/test_base_runtime_state.cpp` adds six test groups for seed copy, independent writes, runtime counts, unknown owner preservation, invalid indices, dynamic neighbor occupancy and GetChain target gating. `tests/cpp/test_map_route_runtime.cpp` adds one integration group proving that the container reads the mutable projection while preserving its immutable MapState snapshot.
