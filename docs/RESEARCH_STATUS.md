@@ -1183,3 +1183,8 @@ The two-phase SetBaseUser API now receives an explicit four-state GetSoldier agg
 ## SetNewHead linked candidate through phase-two composition — 2026-12-10
 
 CI #1387 verifies the positive GetChain candidate path through the full SetBaseUser phase-two result. Candidate base 0 links direction 2 to captured base 8; garrison 1 plus GetSoldier total 11 gives score 6, selection writes head base 0 and returns EventCheck(2,5,0,0). The separate SetBaseUser Field-HQ request for base 8 is preserved. Next tests cover the sole-Field-HQ-target candidate special case and neutral previous owner.
+
+
+## SetNewHead phase-two branch coverage and legacy result cleanup — 2026-12-10
+
+CI #1390 passed the preceding HEAD: 76 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. Added phase-two checks for the sole Field-HQ candidate promotion/clear/EventCheck branch and for neutral previous owner without GetSoldier array indexing. The duplicate legacy SetNewHead call-request result was then removed from the phase-two API; the callsite predicate is now a status-only validation helper, while `selectPreviousOwnerSetNewHead` is the single complete result. Final CI for this cleanup is pending.

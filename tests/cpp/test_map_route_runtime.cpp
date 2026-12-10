@@ -948,45 +948,32 @@ bool testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget() {
                   "nonmatching or invalid Field HQ cleanup leaves both input fields unchanged");
 }
 
-bool testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead() {
+bool testPreviousOwnerHeadBaseCallsiteGuardMatchesNativeCondition() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex = 1;
     game::MapRouteRuntime runtime(std::move(map), 0);
 
-    const auto request = runtime.makePreviousOwnerSetNewHeadRequest(1, 8, 8);
-    if (!expect(request.status ==
-                    game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
-                    && request.request.has_value()
-                    && request.request->previousOwnerStateIndex == 1
-                    && request.request->changedBaseIndex == 8,
-                "matching previous-owner main head produces SetNewHead call request")) {
-        return false;
-    }
+    const auto matching = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 8, 8);
+    const auto notHead = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 8, 7);
+    const auto neutralOwner = runtime.validatePreviousOwnerSetNewHeadCallsite(-1, 8, 8);
+    const auto invalidOwner = runtime.validatePreviousOwnerSetNewHeadCallsite(4, 8, 8);
+    const auto invalidBase = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 100, 100);
+    const auto emptyBase = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 9, 9);
 
-    const auto notHead = runtime.makePreviousOwnerSetNewHeadRequest(1, 8, 7);
-    const auto neutralOwner = runtime.makePreviousOwnerSetNewHeadRequest(-1, 8, 8);
-    const auto invalidOwner = runtime.makePreviousOwnerSetNewHeadRequest(4, 8, 8);
-    const auto invalidBase = runtime.makePreviousOwnerSetNewHeadRequest(1, 100, 100);
-    const auto emptyBase = runtime.makePreviousOwnerSetNewHeadRequest(1, 9, 9);
-
-    return expect(notHead.status ==
+    return expect(matching ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && notHead ==
                       game::PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base
-                      && neutralOwner.status ==
+                      && neutralOwner ==
                       game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
-                      && invalidOwner.status ==
+                      && invalidOwner ==
                       game::PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state
-                      && invalidBase.status ==
+                      && invalidBase ==
                       game::PreviousOwnerHeadBaseRequestStatus::invalid_changed_base
-                      && emptyBase.status ==
+                      && emptyBase ==
                       game::PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base,
-                  "nonmatching and invalid SetNewHead callsites return distinct statuses")
-        && expect(!notHead.request.has_value()
-                      && !neutralOwner.request.has_value()
-                      && !invalidOwner.request.has_value()
-                      && !invalidBase.request.has_value()
-                      && !emptyBase.request.has_value(),
-                  "only the proven previous-head match returns a call request");
+                  "callsite guard returns the native status for matching and rejected inputs");
 }
 
 bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
@@ -1773,9 +1760,7 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
                 "phase two completes new-owner write and old-owner counter debit")) {
         return false;
     }
-    if (!expect(result.setNewHead.request.has_value()
-                    && result.setNewHead.request->previousOwnerStateIndex == 0
-                    && result.setNewHeadSelection.status ==
+    if (!expect(result.setNewHeadSelection.status ==
                        game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
                     && result.setNewHeadSelection.candidateCount == 1
                     && result.setNewHeadSelection.candidates[0].baseIndex == 0
@@ -1940,10 +1925,6 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
                          game::BaseOwnershipTransitionStatus::success
                       && runtime.baseRuntime().base(8)->ownerStateIndex == 2,
                   "neutral capture completes the common owner write without an old-owner path")
-        && expect(result.setNewHead.status ==
-                      game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
-                      && !result.setNewHead.request.has_value(),
-                  "legacy SetNewHead call request is skipped for neutral previous owner")
         && expect(result.setNewHeadSelection.status ==
                       game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
                       && result.setNewHeadSelection.candidateCount == 0
@@ -2665,7 +2646,7 @@ int main() {
         && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
         && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
         && testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget()
-        && testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead()
+        && testPreviousOwnerHeadBaseCallsiteGuardMatchesNativeCondition()
         && testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh()
         && testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards()
         && testSetArmySpeedGeometryUsesNativeMatrixAndSelectorOffsets()

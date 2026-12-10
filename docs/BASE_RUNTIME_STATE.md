@@ -31,7 +31,7 @@ The output keeps STATE_DATA writes, Field-HQ clears and EventCheck requests sepa
 
 ## SetNewHead selection in the two-phase SetBaseUser result
 
-Phase two now accepts an explicit four-state `getSoldierTotalByState` array alongside the existing ArmySpeed timer inputs. For a real previous owner, it passes that owner's supplied GetSoldier total to `selectPreviousOwnerSetNewHead` and returns the complete selection result in `SetBaseUserTransitionApplyResult::setNewHeadSelection`, while retaining the legacy SetNewHead call request for integration compatibility. A neutral previous owner does not index the array and produces the existing no-previous-owner result.
+Phase two accepts an explicit four-state `getSoldierTotalByState` array alongside the existing ArmySpeed timer inputs. For a real previous owner, it passes that owner's supplied GetSoldier total to `selectPreviousOwnerSetNewHead` and returns the complete selection result in `SetBaseUserTransitionApplyResult::setNewHeadSelection`. This is the sole SetNewHead result; the former duplicate call-request field has been removed. A neutral previous owner does not index the array and produces the no-previous-owner status.
 
 The external caller applies the optional main-head and special Field-HQ writes, then dispatches the returned SetNewHead EventCheck request. Only after this SetNewHead continuation does it apply the separate SetBaseUser Field-HQ cleanup for the changed base, followed by ArmySpeed, BGM and sorted-base refresh. No Game/UI callback is executed by phase two.
 

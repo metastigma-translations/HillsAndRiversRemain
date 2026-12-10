@@ -117,7 +117,7 @@ The documented SetBaseUser condition for the previous owner's Field HQ is expose
 
 ## Portable projection — previous-owner main head-base request
 
-The documented callsite invokes `SetNewHead(previousOwner,changedBase)` only when the previous owner's STATE_DATA +0x04 main-head base index equals the changed base. `MapRouteRuntime::makePreviousOwnerSetNewHeadRequest` exposes that exact request after validating the previous owner and occupied changed base. It returns the two call arguments and deliberately does not implement SetNewHead's replacement-selection algorithm or any STATE_DATA write.
+The documented callsite invokes `SetNewHead(previousOwner,changedBase)` only when the previous owner's STATE_DATA +0x04 main-head base index equals the changed base. `MapRouteRuntime::validatePreviousOwnerSetNewHeadCallsite` returns the exact guard status for that condition. The full replacement-selection algorithm and its STATE_DATA/Field-HQ/EventCheck output are implemented by `selectPreviousOwnerSetNewHead`; the two-phase SetBaseUser result carries that single complete selection result.
 
 
 ## Portable projection — raw-type-2 SetArmySpeed refresh candidates
@@ -306,7 +306,7 @@ Seven native test groups cover: empty candidate list/no EventCheck; sole Field-H
 
 ## SetNewHead selection wired into the SetBaseUser phase-two result — 2026-12-10
 
-`applySetBaseUserTransitionAfterNotifications` now accepts an explicit `getSoldierTotalByState[4]` input and returns `setNewHeadSelection` beside the legacy SetNewHead call request. It selects the previous owner's aggregate only when that owner is real; neutral capture does not index the array. This makes the previously separate score projection available as part of the composed native-order continuation without inferring missing ARMY_DATA records or executing any callback.
+`applySetBaseUserTransitionAfterNotifications` accepts an explicit `getSoldierTotalByState[4]` input and returns the complete `setNewHeadSelection` result. It selects the previous owner's aggregate only when that owner is real; neutral capture does not index the array. The duplicate legacy call-request field has been removed; callers use the candidate scores, selected head, optional STATE_DATA/Field-HQ writes and EventCheck request from the single result.
 
 
 ## Phase-two linked SetNewHead path — tested — 2026-12-10

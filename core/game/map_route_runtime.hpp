@@ -147,21 +147,6 @@ enum class PreviousOwnerHeadBaseRequestStatus {
     unoccupied_changed_base
 };
 
-struct SetNewHeadCallRequest {
-    std::int32_t previousOwnerStateIndex{-1};
-    std::int32_t changedBaseIndex{-1};
-};
-
-struct PreviousOwnerSetNewHeadRequestResult {
-    PreviousOwnerHeadBaseRequestStatus status{
-        PreviousOwnerHeadBaseRequestStatus::invalid_changed_base};
-    std::optional<SetNewHeadCallRequest> request{};
-
-    [[nodiscard]] explicit operator bool() const noexcept {
-        return request.has_value();
-    }
-};
-
 enum class ArmySpeedRefreshCollectionStatus {
     success,
     not_raw_type_two,
@@ -319,7 +304,6 @@ struct SetBaseUserTransitionApplyResult {
         SetBaseUserTransitionApplyStatus::invalid_preparation};
     SetBaseUserCannonCleanupResult cannonCleanup{};
     BaseOwnershipTransitionResult ownership{};
-    PreviousOwnerSetNewHeadRequestResult setNewHead{};
     PreviousOwnerSetNewHeadSelectionResult setNewHeadSelection{};
     PreviousOwnerFieldHqCleanupRequestResult fieldHq{};
     ArmySpeedRefreshRequestResult armySpeedRequests{};
@@ -1797,12 +1781,9 @@ public:
             return result;
         }
 
-        // These are ordered continuation requests after the core owner/Sally path:
-        // SetNewHead must execute before applying the Field HQ target/timer values.
-        result.setNewHead = makePreviousOwnerSetNewHeadRequest(
-            prepared.previousOwnerStateIndex,
-            prepared.baseIndex,
-            previousOwnerHeadBaseIndex);
+        // This is the single complete SetNewHead continuation result after
+        // the core owner/Sally path. The caller applies its STATE_DATA writes,
+        // special Field-HQ clear and EventCheck before the parent Field-HQ step.
         const std::int32_t previousOwnerGetSoldierTotal =
             prepared.previousOwnerStateIndex == -1
                 ? 0
@@ -1854,40 +1835,35 @@ public:
         return result;
     }
 
-    // Caller-driven boundary for the confirmed SetNewHead(previousOwner,changedBase)
-    // call. No candidate-selection algorithm or STATE_DATA writes are inferred here.
-    [[nodiscard]] PreviousOwnerSetNewHeadRequestResult
-    makePreviousOwnerSetNewHeadRequest(
+    // Validate only the native SetNewHead callsite condition. The full
+    // candidate enumeration, scoring and output requests live in
+    // selectPreviousOwnerSetNewHead(); this guard does not create a duplicate
+    // legacy call-request object.
+    [[nodiscard]] PreviousOwnerHeadBaseRequestStatus
+    validatePreviousOwnerSetNewHeadCallsite(
         std::int32_t previousOwnerStateIndex,
         std::int32_t changedBaseIndex,
         std::int32_t previousOwnerHeadBaseIndex) const noexcept
     {
         if (previousOwnerStateIndex == -1) {
-            return {PreviousOwnerHeadBaseRequestStatus::no_previous_owner,
-                    std::nullopt};
+            return PreviousOwnerHeadBaseRequestStatus::no_previous_owner;
         }
         if (previousOwnerStateIndex < 0 ||
             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return {PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state,
-                    std::nullopt};
+            return PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state;
         }
         if (changedBaseIndex < 0 ||
             changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
-            return {PreviousOwnerHeadBaseRequestStatus::invalid_changed_base,
-                    std::nullopt};
+            return PreviousOwnerHeadBaseRequestStatus::invalid_changed_base;
         }
         const BaseRuntimeRecord* changedBase = baseRuntime_.base(changedBaseIndex);
         if (changedBase == nullptr || !changedBase->occupied()) {
-            return {PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base,
-                    std::nullopt};
+            return PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base;
         }
         if (previousOwnerHeadBaseIndex != changedBaseIndex) {
-            return {PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base,
-                    std::nullopt};
+            return PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base;
         }
-        return {PreviousOwnerHeadBaseRequestStatus::request_set_new_head,
-                SetNewHeadCallRequest{
-                    previousOwnerStateIndex, changedBaseIndex}};
+        return PreviousOwnerHeadBaseRequestStatus::request_set_new_head;
     }
 
     // Portable SetNewHead(previousOwner,changedBase) selection projection.
@@ -1908,13 +1884,14 @@ public:
         std::int32_t getSoldierTotalForPreviousOwner) const noexcept
     {
         PreviousOwnerSetNewHeadSelectionResult result{};
-        const PreviousOwnerSetNewHeadRequestResult call =
-            makePreviousOwnerSetNewHeadRequest(
-                previousOwnerStateIndex,
-                changedBaseIndex,
-                previousOwnerHeadBaseIndex);
-        result.status = call.status;
-        if (!call) return result;
+        result.status = validatePreviousOwnerSetNewHeadCallsite(
+            previousOwnerStateIndex,
+            changedBaseIndex,
+            previousOwnerHeadBaseIndex);
+        if (result.status !=
+            PreviousOwnerHeadBaseRequestStatus::request_set_new_head) {
+            return result;
+        }
 
         for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
             const BaseRuntimeRecord* candidate =

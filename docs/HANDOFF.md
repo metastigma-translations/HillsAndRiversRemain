@@ -1048,9 +1048,20 @@ Three new integration groups cover the notification-dispatch gate, the successfu
 
 **Completed:** the main two-phase SetBaseUser fixture exercises a real linked SetNewHead candidate. Base 0 links to changed base 8; its garrison is 1 and phase 2 receives GetSoldier(oldOwner)=11, producing chain direction 2, score 6, selected base 0, STATE_DATA +0x04 write 0, and EventCheck(2,5,0,0). The parent SetBaseUser Field-HQ clear for changed base 8 is a separate subsequent request. CI #1387 passed Python and native jobs; native output confirms 74 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
 
-**Next bounded implementation task:** add a phase-two integration case for the sole-candidate Field-HQ special branch, verifying that it returns the SetNewHead-specific +0x10=-1 / +0x3C[8]=0 clear and EventCheck before the separate SetBaseUser changed-base Field-HQ cleanup. Then add a neutral-previous-owner phase-two test proving the GetSoldier array is not indexed and the SetNewHead result reports no previous owner. Keep writes/callbacks caller-owned and preserve the existing no-inference rule for GetSoldier inputs.
+**Completed:** phase-two tests now cover the linked-candidate scoring branch, the sole-Field-HQ-candidate promotion/clear branch, and neutral capture without indexing GetSoldier totals. The native continuation exposes SetNewHead's selected candidate, optional STATE_DATA +0x04 write, special Field-HQ clear and EventCheck through `setNewHeadSelection`.
+
+**Completed:** removed the duplicate legacy `setNewHead` call-request result from `SetBaseUserTransitionApplyResult`. `validatePreviousOwnerSetNewHeadCallsite` now names the narrow owner/head-index guard; `selectPreviousOwnerSetNewHead` is the single complete algorithm/result. Tests and runtime docs no longer imply that selection is unimplemented or that a second request object must be dispatched.
+
+**Next bounded implementation task:** add a native-order post-SetNewHead continuation gate. It must require the caller to acknowledge application of the selected STATE_DATA +0x04 / special Field-HQ writes and dispatch of EventCheck(2,5,head,owner) when present. Only then may the runtime apply the separate changed-base Field-HQ clear, invoke the raw-type-2 ArmySpeed refresh loop, return the BGM request and mark sorted-base refresh pending. Reject an unacknowledged or stale phase-two continuation without applying any later side effects. Keep event/STATE_DATA writes external.
 
 
 ## Implementation checkpoint — linked SetNewHead path in phase two — 2026-12-10
 
 The SetBaseUser phase-two integration test now drives a real candidate adjacency edge and asserts the exact composed SetNewHead output: candidate base 0, chain direction 2, score 6, selected index/write 0, EventCheck(2,5,0,0), and no SetNewHead-specific Field-HQ clear. The separate changed-base SetBaseUser Field-HQ cleanup remains a later request. CI #1387 passed both Python and native jobs for `d85a92d9d9e477f08a8e343828e03b3b21177174`; native output is 74 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## Implementation checkpoint — SetNewHead phase-two result and stale API cleanup — 2026-12-10
+
+CI #1390 passed Python and native jobs for main SHA `ac08a445cf9576338b22ee6c81f465b910bd0ff6`; native output is 76 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. The two additional tests cover the sole-Field-HQ-candidate branch and neutral capture without indexing GetSoldier totals.
+
+Removed the duplicate `SetNewHeadCallRequest` / `PreviousOwnerSetNewHeadRequestResult` path and the redundant `SetBaseUserTransitionApplyResult::setNewHead` field. The old callsite helper is now named `validatePreviousOwnerSetNewHeadCallsite` and returns only a status; `selectPreviousOwnerSetNewHead` remains the single complete selection result used by phase two. Updated the native callsite note, runtime documentation, test names/assertions and research/project status to remove the obsolete claim that candidate selection is external or unimplemented. This cleanup is pending CI verification.
