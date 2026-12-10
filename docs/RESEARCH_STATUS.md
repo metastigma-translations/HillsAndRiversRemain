@@ -782,3 +782,17 @@ The previous status statement that the first TutorialStatus::getText objc_msgSen
 Both slices therefore call `[NSBundle mainBundle]`, then `[bundle localizedStringForKey:value:table:]`. The raw-zero classref is a normal external-relocation representation, not a missing bind. Prior claimed selector refs 0x100628/0x102228 were unrelated cells and are withdrawn.
 
 **Still Open:** the V6 getText method truly passes table `o_` and keys `CommonSentence`, `MoveHead`, `40`; the extracted app has no o_.strings table. Its V6 data mismatch remains, but the receiver/bundle call itself is not anomalous. Next: prove which localization tables are present for both slices/resources and whether `o_` has an alias or alternate mapping in app metadata; keep CommonSentence.strings key40 separate unless V6's actual table selection resolves to it.
+
+## TutorialStatus getText receiver proof and V6 `o_` resource gap — 2026-12-10
+
+Technical note corrections/additions: docs/YAS_FORMAT_NOTES.md commits eb9901af8af8753a8d7dcf0a3b154141dc6b2e8d and 167fcb4edd9f802213aa1ee453c8f98060cd97f5.
+
+**Receiver correction:** the previous status statement that TutorialStatus::getText's first objc_msgSend had mismatched selectors was wrong (effective address was calculated +0x100 off). ARMv7 0xE5F48 reads SELRef0x100528 → cstring0xF5C28 `mainBundle`; 0xE5F4C reads classref0x100734. ARMv6 0xE7D8C reads SELRef0x102528 → cstring0xF7C28 `mainBundle`; 0xE7D90 reads classref0x102734. Both classref slots have external relocation record10, r_info0x0C00620E, nlist symbol index25102 `_OBJC_CLASS_$_NSBundle`. Both therefore call `[NSBundle mainBundle]` before `localizedStringForKey:value:table:`. The selector refs 0x100628/0x102228 previously named were unrelated and are withdrawn.
+
+**Confirmed bundle mismatch:** the exact V6 tableName CFString object at0x10452C has words isa0, flags0x7C8, cStringPointer0xFA210, length2; the cstring is `o_`. Extracted Info.plist SHA-256 `7a440225f43c837ffcdc17175ae5daa5545347c77a5ec14e6a07ae44179deb2b` states CFBundleDevelopmentRegion English and has no CFBundleLocalizations. The extracted app contains English.lproj and Settings.bundle language folders only; no `o_.strings` or `o_.lproj` exists in the bundle inventory.
+
+V7 table Tutorial.strings is supplied (SHA-256 `c8691a3bdc1924bb5b1e48868c7fb37eb3bc2c23d9d4424982222bf83a47ce83`, 28 entries) and resolves Troop→Move Troops, MoveHead→Relocate HQ, Item→Items. CommonSentence.strings is also supplied (SHA-256 `04be52ac67c23ae0ce5f407cfcc8d332577910c7063534ba1fdf1c445f652a16`, 54 entries), and key40 is `Woo hoo!\r\nNow we're cookin'!\r\n  `, but V6 does not pass table name CommonSentence. Do not equate it with table `o_`.
+
+**Evidence boundary:** no `o_.strings` exists in the supplied reduced bundle; the full/original app package may have omitted resources not represented in this archive. Runtime-generated or external localization remains Open. The mainBundle receiver call itself is confirmed and no longer an open anomaly.
+
+**Next:** continue with the native effects of the localization miss/fallback and check whether any parallel path overrides these TutorialStatus labels/resources at runtime. Keep V6 `o_` and its values numeric/raw; do not normalize to V7.
