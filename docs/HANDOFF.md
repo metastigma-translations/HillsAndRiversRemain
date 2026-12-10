@@ -457,7 +457,7 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `a37347cc6e7b2b22dbeaeaf525c8
 
 Portable bound rule: validate signed state index 0..3 and BASE_DATA headBase 0..99 before indexing; -1 is not a valid target. Game +0xA644's source/range and selector11's player-facing visual label remain open.
 
-**Next:** trace all three Game::TutorialStatus::check(int) callsites (ARMv7 0x22F54, 0x2A730, 0x311F8 and paired ARMv6 callsites), determine the actual key argument and triggering conditions for slots0..2, then resolve the NSString resource loaded into shared TutorialStatus Texture +0x48 and the three getText NSString keys used by createTexture. The delayed checkmark producer is now complete in docs/YAS_FORMAT_NOTES.md: missing map key arms counter zero; 31 updateWait calls fire; it opens `checkmark.yas`, uses +0x48 Texture, sets `{341.0f,71+26*i}` and play(0). Do not assign player-facing labels without localization proof.
+**Next:** decode the Objective-C constant-string references used by TutorialStatus::createTexture: both NSString operands passed to Texture::load for members +0x00 and +0x48, plus the three NSString keys passed into getText for Texture array +0xAC. Trace getText's actual table name and lookup call; extract the exact resulting table/key strings from the retained Mach-O. Cross-check ARMv6/ARMv7 constant-string structures and resource paths. Do not equate TutorialStatus numeric keys0/1/2 with text keys unless callers/data prove it.
 
 ## Latest confirmed checkpoint — TutorialStatus delayed checkmark Animation — 2026-12-10
 
@@ -468,3 +468,16 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `c48a1d1d24de00537acf58cb4f33
 ARMv7 open path/setPosition are 0xE62E8/0xE6360 and string VA 0xFA23C. ARMv6 open/setPosition are 0xE8130/0xE81A4 and string VA 0xFC23C. ARMv6 VFP instructions are raw `.long` in the stored disassembly, but its integer coordinate expression and call path agree.
 
 **Next:** trace `TutorialStatus::check` caller arguments/conditions (V7 0x22F54, 0x2A730, 0x311F8 and paired V6 sites), then resolve the +0x48 Texture::load NSString resource and the three getText NSString keys. Do not guess UI labels.
+
+## Latest confirmed checkpoint — TutorialStatus delayed checkmark slot assignment — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `c48a1d1d24de00537acf58cb4f339d31207e5cb5`; caller mapping appended in commit `6da3b6bfe1713a9bfc645c3b7060bcad349c4ef2`. Research Status checkpoint: `6d4439e07c80d30bd60f78a8ea8a8020827f52ee`.
+
+All three direct Game callsites of TutorialStatus::check(int) resolve to the three fixed slots:
+- slot0: Game::troop(int), V7 entry/call 0x22E80/0x22F54; V6 0x23C84/0x23D58. r10 starts zero. Check called only after IsTroops success, BASE_DATA +0xA0 positive, SetArmyMove, and selector Game +0xA7E4==2.
+- slot1: Game::longTap(), V7 0x2A610/0x2A730; V6 0x2B514/0x2B634. Literal key1 after sendHeadBase() and only selector2.
+- slot2: Game::updateItemEffect(), V7 0x30FB4/0x311F8; V6 0x32030/0x32274. Called after ItemEffect::playShield() only selector2; r1 still equals2. The nearby -1 stack local is cleanup state, not the key.
+
+These are three concrete selector-2 TutorialStatus actions: troop, long-tap/head-base, shield effect. Numeric keys stay unnamed; localized UI labels are not proven by this caller mapping.
+
+**Next:** resolve both Texture::load NSString constants in createTexture (TutorialStatus +0x00/+0x48) and all three getText NSString inputs for Texture[3] at +0xAC. Trace getText's localization table name and lookup path, and map raw constant-string addresses to exact strings in both Mach-O slices. Do not infer labels from slot indices.
