@@ -344,3 +344,147 @@ The frame lifecycle, Manager's baseline GL state, active-scene draw dispatch, Ga
 - Physical GPU validation of the recovered pipeline; CI currently builds only the SDL3 shell and does not create an EAGL-equivalent rendered scene.
 
 The next bounded task is a whole-binary GL state call-site census, followed by disassembly of the helpers that mutate state (including fade and immediate-mode overlay paths). Do not choose a backend or claim visual parity until those contracts are closed.
+
+
+## 16. Whole-Mach-O direct GL call-site census
+
+A direct symbol-stub census was run over the complete saved ARMv7 and ARMv6 disassemblies, assigning every call to its containing function label. This counts direct imported GL calls in these Mach-O slices; it does not count indirect function pointers or calls hidden behind non-GL wrappers.
+
+**Result:** 264 direct GL call sites across 37 distinct imported GL functions in ARMv7, and the same 264 sites / 37 functions in ARMv6. Every (GL function, containing native function) pair has the same frequency in both slices.
+
+| Imported GL function | ARMv7 sites | ARMv6 sites |
+|---|---:|---:|
+| glBindFramebufferOES | 1 | 1 |
+| glBindRenderbufferOES | 2 | 2 |
+| glBindTexture | 5 | 5 |
+| glBlendFunc | 1 | 1 |
+| glCheckFramebufferStatusOES | 2 | 2 |
+| glClear | 1 | 1 |
+| glClearColor | 1 | 1 |
+| glClipPlanef | 13 | 13 |
+| glColorPointer | 28 | 28 |
+| glCompressedTexImage2D | 1 | 1 |
+| glDeleteFramebuffersOES | 1 | 1 |
+| glDeleteRenderbuffersOES | 2 | 2 |
+| glDeleteTextures | 1 | 1 |
+| glDisable | 18 | 18 |
+| glDisableClientState | 27 | 27 |
+| glDrawArrays | 1 | 1 |
+| glDrawElements | 10 | 10 |
+| glEnable | 18 | 18 |
+| glEnableClientState | 27 | 27 |
+| glFramebufferRenderbufferOES | 1 | 1 |
+| glGenFramebuffersOES | 1 | 1 |
+| glGenRenderbuffersOES | 1 | 1 |
+| glGenTextures | 3 | 3 |
+| glGetRenderbufferParameterivOES | 2 | 2 |
+| glLineWidth | 1 | 1 |
+| glLoadIdentity | 5 | 5 |
+| glMatrixMode | 4 | 4 |
+| glOrthof | 1 | 1 |
+| glPopMatrix | 15 | 15 |
+| glPushMatrix | 15 | 15 |
+| glScalef | 15 | 15 |
+| glTexCoordPointer | 5 | 5 |
+| glTexImage2D | 2 | 2 |
+| glTexParameteri | 6 | 6 |
+| glTranslatef | 15 | 15 |
+| glVertexPointer | 11 | 11 |
+| glViewport | 1 | 1 |
+| **Total** | **264** | **264** |
+
+The call-site frequencies also match by containing function, not only by aggregate API total. This is evidence that the audited rendering call graph is structurally aligned between these two executable slices.
+
+### Direct imported names not present
+
+No direct symbol-stub call site was found in either slice for:
+
+- glScissor
+- glBlendEquation / glBlendColor
+- glDepthFunc / glDepthMask
+- glColorMask
+- glCullFace
+- glAlphaFunc
+- glPolygonOffset
+- glStencilFunc / glStencilOp
+
+This is scoped to direct imports visible in the two disassemblies. It does not rule out an indirect call, a differently named extension entry point or equivalent behavior implemented without those APIs. The positive finding is that the game has 13 direct glClipPlanef calls; rectangle clipping is not implemented through a direct glScissor call in these slices.
+
+## 17. Native clip-plane helpers and their callers
+
+The generic helper pair was disassembled through each function's return in both slices:
+
+| Native method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ipl::pushClip(CGRect const&) | 0xAE048 | 0xAFA7C |
+| ipl::popClip() | 0xAE02C | 0xAFA5C |
+
+ipl::pushClip reads the CGRect float members, constructs two four-component plane records on the stack, defines GL_CLIP_PLANE0 (0x3000) and GL_CLIP_PLANE1 (0x3001) with glClipPlanef, then enables both planes. ipl::popClip disables both 0x3000 and 0x3001. This helper is the reusable two-plane clipping path. The exact geometric half-space orientation has not been fully normalized into a renderer-independent rectangle convention here.
+
+Additional call sites, all confirmed in both slices:
+
+| Caller | ARMv7 function / glClipPlanef sites | ARMv6 function / glClipPlanef sites | Observed plane handling |
+|---|---|---|---|
+| Scene::WarInfo::draw() | 0x8E93C / 0x8E970 | 0x902AC / 0x902E0 | Defines and enables plane 0; later disables plane 0 |
+| Scene::ChangeBaseUser::pushClip(CGRect const&) | 0x9CA3C / 0x9CA74 | 0x9E470 / 0x9E4A8 | Defines and enables plane 0 |
+| ipl::pushClip(CGRect const&) | 0xAE048 / 0xAE09C, 0xAE0A8 | 0xAFA7C / 0xAFAD0, 0xAFADC | Defines and enables planes 0 and 1 |
+| Scene::TitlePicker::draw() | 0xBA960 / 0xBA9B8, 0xBA9E4, 0xBAA0C | 0xBC3EC / 0xBC444, 0xBC470, 0xBC498 | Three plane-0 equations; plane 0 enabled/disabled around the clipped draw |
+| Control::NumberPicker::draw() | 0xD64C0 / 0xD6554, 0xD6590, 0xD65E8, 0xD6624 | 0xD81E0 / 0xD8274, 0xD82B0, 0xD8308, 0xD8344 | Four plane-0 definitions in two clipped regions; plane 0 enabled and disabled in the function |
+| Control::LargePicker::draw() | 0xEABF0 / 0xEAC64, 0xEACA0 | 0xECAA0 / 0xECB14, 0xECB50 | Two plane-0 definitions; plane 0 enabled/disabled around the list |
+
+Scene::ChangeBaseUser::draw() also has two GL_CLIP_PLANE0 disable sites: ARMv7 0x9D6D4/0x9D7D0 and ARMv6 0x9F100/0x9F1FC. These are native cleanup branches; do not silently substitute the generic ipl::popClip pair there.
+
+Scene::WarInfo::draw() additionally changes blending around its state rendering: it disables GL_BLEND (0x0BE2) after drawFrame/drawWinRequirements, calls stateForEach for entries 0 and 2, re-enables GL_BLEND, calls stateForEach for entries 1, 3 and 4, then disables GL_CLIP_PLANE0. The same order appears in both slices.
+
+## 18. Helper-level GL state changes confirmed in draw code
+
+Several functions temporarily modify the global state established by Manager; the constructor values therefore cannot be treated as invariant throughout a frame.
+
+### ipl::Graphic::drawLine
+
+ARMv7 0x6B0C0 / ARMv6 0x6C850.
+
+- Disables GL_TEXTURE_2D (0x0DE1).
+- Enables GL_COLOR_ARRAY (0x8076).
+- Submits a two-component float vertex array and a four-component unsigned-byte color array.
+- Draws two GL_LINES vertices with glDrawElements.
+- Re-enables GL_TEXTURE_2D and disables GL_COLOR_ARRAY before returning.
+
+### ipl::Graphic::fillRect
+
+ARMv7 0x6B1E0 / ARMv6 0x6C980.
+
+- Enables GL_COLOR_ARRAY (0x8076).
+- Disables GL_TEXTURE_2D (0x0DE1).
+- Submits 2D float vertices and four-component unsigned-byte colors.
+- Draws the four-vertex filled quad through glDrawElements.
+- Re-enables GL_TEXTURE_2D and disables GL_COLOR_ARRAY before returning.
+
+### Scene::Game::drawMap
+
+ARMv7 0x29D8C / ARMv6 0x2AC70.
+
+- Disables GL_BLEND (0x0BE2) before the repeated map-tile texture draw loop.
+- Re-enables GL_BLEND after the loop, before drawOverrideMap and the following map overlay work.
+
+This establishes that blend state is intentionally different for the map-tile pass and the later overlay pass.
+
+The census shows that GL state is changed in many additional drawing helpers. Their argument enums and restore behavior must be read per function before treating the state as global or assigning a shared renderer abstraction.
+
+## 19. What the whole-binary census closes — and what it does not
+
+Confirmed by the direct-import census and the bounded caller disassembly:
+- the complete set and frequency of direct GL symbol-stub imports visible in the ARMv6/ARMv7 slices;
+- pairwise ARMv6/ARMv7 call-site frequency agreement;
+- no direct glScissor import, with multiple positive glClipPlanef clipping paths;
+- the two-plane ipl clip helper and the single-plane/temporary clip paths in WarInfo, ChangeBaseUser and picker drawing;
+- representative helper-level changes to texturing, blending and client color-array state.
+
+Still open:
+- argument/state interpretation for every one of the 18 glEnable and 18 glDisable call sites;
+- complete restoration behavior across every helper and exceptional/early-return path;
+- exact clip-plane half-space orientation and how each helper's planes map to logical CGRect edges;
+- matrix-stack correctness for all 15 push/pop pairs;
+- fade/tone/flash geometry, non-Game scene composition and actual device-side visual comparison.
+
+Next task: decode the remaining state-mutation callers from the direct-import census in bounded groups, beginning with GL_BLEND/GL_TEXTURE_2D and GL_COLOR_ARRAY toggles outside the already analyzed helpers. Keep each claim tied to its function and constant argument.

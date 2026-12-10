@@ -802,3 +802,12 @@ A paired ARMv6/ARMv7 disassembly pass now covers EAGLView framebuffer creation a
 Newly established on both slices: GL defaults are blend ONE / ONE_MINUS_SRC_ALPHA, TEXTURE_2D + BLEND enabled, vertex and UV client arrays enabled, clear color opaque black; EAGLView does viewport/clear → Manager update → Manager scene draw → renderbuffer present; Game scene draw resets projection identity and gates on +0xABC0; process selectors 0..22 choose scene draw routines; strategic gameplay draw is split into the map/army/animation layer, then a later HUD/UI layer.
 
 Still not a complete renderer: per-helper GL state mutation census, fade behavior, non-game scene rendering, exact blending/alpha details per layer, device rendering and visual comparison remain open. Existing PVR upload and Texture quad findings remain in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 1–9.
+
+
+## Whole-binary GL census and native clipping helpers — 2026-12-10
+
+Parsed the full ARMv6 and ARMv7 disassemblies for direct GL import stubs and assigned every call to its containing function. Both slices have 264 call sites across 37 imported GL functions; every API/function pair has the same call frequency. Section 16 of docs/RENDERER_NATIVE_PATH_AUDIT.md contains the full counts. No direct glScissor or direct depth/cull/stencil/blend-equation import was found; 13 glClipPlanef sites exist.
+
+Disassembled the generic ipl::pushClip/popClip helper pair and representative clip callers (WarInfo, ChangeBaseUser, TitlePicker, NumberPicker, LargePicker). The generic helper defines/enables clip planes 0 and 1; the picker/UI paths generally use plane 0. Also disassembled ipl::Graphic::drawLine/fillRect and Scene::Game::drawMap: texturing and color-array state are switched for primitive drawing, while drawMap disables blend for its map tile pass and restores blend before override-map work. Exact addresses and scope limits are in audit sections 16–19.
+
+Still open: decode all other glEnable/glDisable enum arguments, audit every early-return/restore path, fully map clip-plane equations to logical edges and prove all matrix stack invariants.

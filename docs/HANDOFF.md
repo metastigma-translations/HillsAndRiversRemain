@@ -1517,3 +1517,28 @@ This checkpoint is based on paired ARMv6/ARMv7 disassembly, with function entry 
 - DrawGamePlay's map/army/animation/UI helper order, transform input offsets, three conditional animation flags, and script/ChangeBaseUser tail.
 
 The work is not a full renderer: helper-level state mutations, all blend/array changes, scissor/viewport overrides, fade rendering, non-Game scene draw order and physical GPU comparison are still open. The next task is a full GL-state call-site census and bounded disassembly of the state-mutating draw helpers. CI #1483 passed for the preceding code/docs SHA 309069b974bf9ea0abc4492681e643f2175a1da3; this checkpoint is documentation-only.
+
+
+## Whole-binary GL census and clip-plane trace — verified disassembly checkpoint — 2026-12-10
+
+A paired full-text disassembly pass covered both ARMv7 and ARMv6 slices and assigned every direct GL symbol-stub call to its containing function label.
+
+**Confirmed census:** 264 direct GL call sites and 37 distinct imported GL functions in each slice. All (API, containing function) call frequencies match between ARMv6 and ARMv7. The complete exact count table is in docs/RENDERER_NATIVE_PATH_AUDIT.md section 16. There is no direct glScissor import in either slice; there are 13 glClipPlanef calls.
+
+**Functions disassembled through their call/return paths:**
+- ipl::pushClip(CGRect const&) ARMv7 0xAE048 / ARMv6 0xAFA7C.
+- ipl::popClip() ARMv7 0xAE02C / ARMv6 0xAFA5C.
+- ipl::Graphic::drawLine ARMv7 0x6B0C0 / ARMv6 0x6C850.
+- ipl::Graphic::fillRect ARMv7 0x6B1E0 / ARMv6 0x6C980.
+- Scene::WarInfo::draw ARMv7 0x8E93C / ARMv6 0x902AC.
+- Scene::ChangeBaseUser::pushClip ARMv7 0x9CA3C / ARMv6 0x9E470; its draw cleanup paths also checked.
+- Scene::TitlePicker::draw ARMv7 0xBA960 / ARMv6 0xBC3EC.
+- Control::NumberPicker::draw ARMv7 0xD64C0 / ARMv6 0xD81E0.
+- Control::LargePicker::draw ARMv7 0xEABF0 / ARMv6 0xECAA0.
+- Scene::Game::drawMap ARMv7 0x29D8C / ARMv6 0x2AC70.
+
+**Concrete findings:** generic ipl clip helper defines/enables planes 0 and 1, generic pop disables both; several UI helpers use plane 0 only. Graphic::drawLine and fillRect temporarily disable texturing and enable the color client array, then restore texturing and disable the color array. Game::drawMap disables blending for the tile draw pass and enables it before override-map work. WarInfo toggles GL_BLEND around its state rows.
+
+No direct imports for glScissor, blend equation/color, depth, culling, alpha test, polygon offset or stencil APIs were found. This is a direct-import statement only, not a claim that no equivalent behavior can exist indirectly. Full enum/restore audit for every enable/disable and exact clip-plane geometry remain open.
+
+All findings are now in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19. The next bounded task is to decode the remaining GL_ENABLE/GL_DISABLE caller arguments in groups. No graphics backend has been selected.

@@ -132,3 +132,10 @@ The following operations are now confirmed in both ARM slices and documented wit
 - GameSceneDraw dispatches selectors 0..22 to native process-specific drawing routines. Game::DrawGamePlay's high-level sequence is recovered from map/base drawing through armies/animations and then HUD/UI.
 
 This evidence closes the outer frame and major call-order path only. Per-helper state mutations, fade/effect geometry, scene composition beyond the primary Game path and device-side visual parity remain open.
+
+
+## Direct GL import / clipping audit — 2026-12-10
+
+A full call-site census of both retained Mach-O slices found 264 direct GL symbol-stub calls across 37 imported GL functions per slice, with exact agreement by API and containing function. There are 13 direct glClipPlanef calls and no direct glScissor import. The generic ipl clip helper uses clip planes 0 and 1; UI-specific callers generally set clip plane 0. Actual GL state is also modified inside Graphic::drawLine, Graphic::fillRect and Game::drawMap, so the Manager constructor baseline is not invariant across all draw calls.
+
+See docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19 for full direct-API counts, caller addresses and disassembly scope. The audit does not yet close every glEnable/glDisable argument, all helper restoration paths or exact visual parity.

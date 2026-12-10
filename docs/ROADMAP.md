@@ -470,3 +470,10 @@ The original archive and both Mach-O slices were rechecked. The source ZIP has 3
 ARMv6/ARMv7 paired disassembly now confirms the complete outer frame callback sequence, EAGL framebuffer attachment/projection setup, Manager's baseline GL state and active-scene dispatch, Game's projection reset and process-specific draw switch, and the ordered strategic gameplay draw calls. Exact function addresses and call sequences are in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 10–15.
 
 **Still open:** whole-binary GL-state mutation census, helper-level blend/array/matrix restoration, fade/tone/flash drawing, non-Game scene render paths and physical GPU validation. The next task is to enumerate the actual GL state mutators across both Mach-O slices and disassemble each bounded caller; no graphics backend has been selected.
+
+
+## Whole-binary GL-state and clipping checkpoint — 2026-12-10
+
+Paired ARMv6/ARMv7 direct-import census complete: 264 direct GL call sites across 37 GL functions per slice, with all (API,function) pair counts matching. The 13 glClipPlanef callers and absence of direct glScissor imports have been verified. The generic ipl clip stack, picker/UI plane-0 callers, line/fill primitive state and Game map blend toggle have been disassembled and documented in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19.
+
+**Still open:** decode remaining glEnable/glDisable argument values, audit state restoration and early-return paths, map all clip equations to logical rectangle boundaries, then trace non-Game scene composition. Do not equate the current GL census with complete visual parity.
