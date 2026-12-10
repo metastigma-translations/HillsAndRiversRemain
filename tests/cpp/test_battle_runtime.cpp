@@ -992,6 +992,150 @@ bool testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy() {
                   "wrong Sally army index leaves base and dispatch state unchanged");
 }
 
+
+bool seedSallyZeroPendingCleanup(
+    game::MapRouteRuntime& runtime,
+    game::SallyModeRuntimeState& sallyMode,
+    game::BattleSettlementPlan& plan)
+{
+    runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0) ||
+        !runtime.setBaseSoldierSlot(8, 2, 17) ||
+        !runtime.setBaseDispatchPool(8, 2, 60) ||
+        !runtime.setPendingBaseSendAmount(8, 2, 0) ||
+        !runtime.setRawBattleWord20(8, 77)) return false;
+
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!outcome || outcome.outcome != game::BattleRoundOutcomeKind::
+            defender_eliminated_requires_settlement) return false;
+
+    plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, true, 2, 0, 0, -1);
+    if (!plan || plan.branch != game::BattleSettlementBranch::
+            sally_zero_pending_cleanup_then_capture) return false;
+
+    game::SallyModeRuntimeState::RawFields raw{};
+    raw.selectedBaseIndex = 8;
+    raw.modeFlag = 1;
+    raw.activeStateIndex = 2;
+    raw.provisionalArmyIndex = 0;
+    sallyMode.restoreRawFields(raw);
+    return true;
+}
+
+bool testSallyZeroPendingCleanupAppliesOnlyInternalWrites() {
+    game::MapRouteRuntime runtime{};
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
+        !runtime.setBaseOwnerStateIndex(8, 2)) return false;
+    const auto armyBefore = runtime.armyRecordRawWords(0);
+    if (!armyBefore.has_value()) return false;
+
+    const auto applied = game::applySallyZeroPendingSettlementCleanup(
+        runtime, sallyMode, plan);
+    const auto armyAfter = runtime.armyRecordRawWords(0);
+    const auto* base = runtime.baseRuntime().base(8);
+    const auto& sally = sallyMode.rawFields();
+
+    return expect(static_cast<bool>(applied) && armyAfter.has_value() &&
+                      base != nullptr,
+                  "Sally zero-pending cleanup succeeds after caller-owned owner transition")
+        && expect(runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.pendingBaseSendAmount(8, 2) == 0,
+                  "zero-pending cleanup preserves soldier, dispatch and pending slots")
+        && expect((*armyAfter)[0] == -1 && (*armyAfter)[1] == -1 &&
+                      (*armyAfter)[2] == 0 &&
+                      std::equal(armyBefore->begin() + 3, armyBefore->end(),
+                                 armyAfter->begin() + 3),
+                  "zero-pending ArmyInit resets only the first three army words")
+        && expect(sally.modeFlag == std::optional<std::uint8_t>{0} &&
+                      sally.rawByteA61C == std::optional<std::uint8_t>{0} &&
+                      sally.rawByteA6C8 == std::optional<std::uint8_t>{0} &&
+                      sally.rawWordA6AC == std::optional<std::int32_t>{-1} &&
+                      sally.provisionalArmyIndex ==
+                          std::optional<std::int32_t>{0},
+                  "Sally transient fields clear while provisional army index remains raw")
+        && expect(base->battleAttackerStateIndex ==
+                      std::optional<std::int32_t>{2} &&
+                      base->rawBattleWord20 == std::optional<std::int32_t>{0} &&
+                      base->ownerStateIndex == 2,
+                  "cleanup clears only +0x20 and leaves ordinary capture for its caller");
+}
+
+bool testSallyZeroPendingCleanupRequiresOwnerTransitionFirst() {
+    game::MapRouteRuntime runtime{};
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan)) return false;
+    const auto beforeArmy = runtime.armyRecordRawWords(0);
+    const auto result = game::applySallyZeroPendingSettlementCleanup(
+        runtime, sallyMode, plan);
+    const auto afterArmy = runtime.armyRecordRawWords(0);
+    return expect(result.status ==
+                      game::SallyZeroPendingCleanupStatus::
+                          owner_transition_required,
+                  "zero-pending cleanup does not duplicate caller-owned SetBaseUser")
+        && expect(beforeArmy == afterArmy &&
+                      runtime.pendingBaseSendAmount(8, 2) == 0 &&
+                      runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77} &&
+                      sallyMode.rawFields().modeFlag ==
+                          std::optional<std::uint8_t>{1},
+                  "missing owner transition leaves Sally and runtime state untouched");
+}
+
+bool testSallyZeroPendingCleanupRejectsStalePending() {
+    game::MapRouteRuntime runtime{};
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
+        !runtime.setBaseOwnerStateIndex(8, 2) ||
+        !runtime.setPendingBaseSendAmount(8, 2, 1)) return false;
+    const auto beforeArmy = runtime.armyRecordRawWords(0);
+    const auto result = game::applySallyZeroPendingSettlementCleanup(
+        runtime, sallyMode, plan);
+    const auto afterArmy = runtime.armyRecordRawWords(0);
+    return expect(result.status ==
+                      game::SallyZeroPendingCleanupStatus::stale_runtime_state,
+                  "pending value changed after planning invalidates zero cleanup")
+        && expect(beforeArmy == afterArmy &&
+                      runtime.pendingBaseSendAmount(8, 2) == 1 &&
+                      runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77} &&
+                      sallyMode.rawFields().modeFlag ==
+                          std::optional<std::uint8_t>{1},
+                  "stale pending rejection leaves all other fields unchanged");
+}
+
+bool testSallyZeroPendingCleanupRequiresMatchingSallyState() {
+    game::MapRouteRuntime runtime{};
+    game::SallyModeRuntimeState sallyMode{};
+    game::BattleSettlementPlan plan{};
+    if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
+        !runtime.setBaseOwnerStateIndex(8, 2)) return false;
+    auto raw = sallyMode.rawFields();
+    raw.provisionalArmyIndex = 1;
+    sallyMode.restoreRawFields(raw);
+    const auto result = game::applySallyZeroPendingSettlementCleanup(
+        runtime, sallyMode, plan);
+    return expect(result.status ==
+                      game::SallyZeroPendingCleanupStatus::missing_sally_state,
+                  "mismatched provisional army prevents zero-pending cleanup")
+        && expect(runtime.baseSoldierSlot(8, 2) == 17 &&
+                      runtime.baseDispatchPool(8, 2) == 60 &&
+                      runtime.pendingBaseSendAmount(8, 2) == 0 &&
+                      runtime.baseRuntime().base(8)->rawBattleWord20 ==
+                          std::optional<std::int32_t>{77},
+                  "mismatched Sally state cannot partially modify runtime");
+}
+
 } // namespace
 
 int main() {
@@ -1023,9 +1167,13 @@ int main() {
         && testSallyNonzeroPendingTransferAppliesInternalRuntimeWrites()
         && testSallyNonzeroPendingTransferRequiresOwnerTransitionFirst()
         && testSallyNonzeroPendingTransferRejectsStalePendingWithoutMutation()
-        && testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy();
+        && testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy()
+        && testSallyZeroPendingCleanupAppliesOnlyInternalWrites()
+        && testSallyZeroPendingCleanupRequiresOwnerTransitionFirst()
+        && testSallyZeroPendingCleanupRejectsStalePending()
+        && testSallyZeroPendingCleanupRequiresMatchingSallyState();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 28 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 32 BattleRuntime integration groups\n";
     return 0;
 }

@@ -1339,4 +1339,132 @@ applySallyNonzeroPendingSettlementTransfer(
     return result;
 }
 
+
+enum class SallyZeroPendingCleanupStatus {
+    success,
+    invalid_plan,
+    owner_transition_required,
+    stale_runtime_state,
+    missing_sally_state,
+    missing_runtime_value,
+    runtime_write_failed
+};
+
+struct SallyZeroPendingCleanupResult {
+    SallyZeroPendingCleanupStatus status{
+        SallyZeroPendingCleanupStatus::invalid_plan};
+    std::int32_t baseIndex{-1};
+    std::int32_t activeStateIndex{-1};
+    std::int32_t armyIndex{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SallyZeroPendingCleanupStatus::success;
+    }
+};
+
+// Apply only the internal Sally zero-pending cleanup that precedes ordinary
+// capture. SetBaseUser(active), capture callbacks and the subsequent ordinary
+// capture actions remain caller-owned.
+[[nodiscard]] inline SallyZeroPendingCleanupResult
+applySallyZeroPendingSettlementCleanup(
+    MapRouteRuntime& runtime,
+    SallyModeRuntimeState& sallyMode,
+    const BattleSettlementPlan& plan) noexcept
+{
+    SallyZeroPendingCleanupResult result{};
+    result.baseIndex = plan.baseIndex;
+    result.activeStateIndex = plan.activeStateIndex;
+    result.armyIndex = plan.currentArmyIndex;
+
+    if (!plan ||
+        plan.branch !=
+            BattleSettlementBranch::sally_zero_pending_cleanup_then_capture ||
+        plan.baseIndex < 0 ||
+        plan.baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+        plan.activeStateIndex < 0 ||
+        plan.activeStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        plan.currentArmyIndex < 0 ||
+        plan.currentArmyIndex >= static_cast<std::int32_t>(
+            kNativeArmyDataRecordCount) ||
+        plan.rawPendingSendWord != 0) {
+        result.status = SallyZeroPendingCleanupStatus::invalid_plan;
+        return result;
+    }
+
+    const BaseRuntimeRecord* base = runtime.baseRuntime().base(plan.baseIndex);
+    if (base == nullptr || !base->occupied()) {
+        result.status = SallyZeroPendingCleanupStatus::stale_runtime_state;
+        return result;
+    }
+    if (base->ownerStateIndex != plan.activeStateIndex) {
+        result.status =
+            SallyZeroPendingCleanupStatus::owner_transition_required;
+        return result;
+    }
+    if (base->battleAttackerStateIndex !=
+            std::optional<std::int32_t>{plan.attackerStateIndex} ||
+        !base->rawBattleWord20.has_value()) {
+        result.status = SallyZeroPendingCleanupStatus::stale_runtime_state;
+        return result;
+    }
+
+    const SallyModeRuntimeState::RawFields originalSally =
+        sallyMode.rawFields();
+    if (!originalSally.modeFlag.has_value() ||
+        *originalSally.modeFlag == 0 ||
+        !originalSally.selectedBaseIndex.has_value() ||
+        *originalSally.selectedBaseIndex != plan.baseIndex ||
+        !originalSally.activeStateIndex.has_value() ||
+        *originalSally.activeStateIndex != plan.activeStateIndex ||
+        !originalSally.provisionalArmyIndex.has_value() ||
+        *originalSally.provisionalArmyIndex != plan.currentArmyIndex) {
+        result.status = SallyZeroPendingCleanupStatus::missing_sally_state;
+        return result;
+    }
+
+    const auto oldPending = runtime.pendingBaseSendAmount(
+        plan.baseIndex, plan.activeStateIndex);
+    const auto oldArmy = runtime.armyRecordRawWords(
+        static_cast<std::size_t>(plan.currentArmyIndex));
+    if (!oldPending.has_value() || !oldArmy.has_value()) {
+        result.status = SallyZeroPendingCleanupStatus::missing_runtime_value;
+        return result;
+    }
+    if (*oldPending != 0 || (*oldArmy)[0] != plan.activeStateIndex) {
+        result.status = SallyZeroPendingCleanupStatus::stale_runtime_state;
+        return result;
+    }
+
+    SallyModeRuntimeState::RawFields nextSally = originalSally;
+    nextSally.modeFlag = 0;
+    nextSally.rawByteA61C = 0;
+    nextSally.rawByteA6C8 = 0;
+    nextSally.rawWordA6AC = -1;
+
+    const auto rollback = [&]() noexcept {
+        (void)runtime.restoreArmyRecordRawWords(
+            static_cast<std::size_t>(plan.currentArmyIndex), *oldArmy);
+        sallyMode.restoreRawFields(originalSally);
+        (void)runtime.setRawBattleWord20(
+            plan.baseIndex, *base->rawBattleWord20);
+    };
+
+    if (!runtime.applyArmyInitPartialReset(
+            static_cast<std::size_t>(plan.currentArmyIndex))) {
+        rollback();
+        result.status = SallyZeroPendingCleanupStatus::runtime_write_failed;
+        return result;
+    }
+
+    sallyMode.restoreRawFields(nextSally);
+    if (!runtime.setRawBattleWord20(plan.baseIndex, 0)) {
+        rollback();
+        result.status = SallyZeroPendingCleanupStatus::runtime_write_failed;
+        return result;
+    }
+
+    result.status = SallyZeroPendingCleanupStatus::success;
+    return result;
+}
+
 } // namespace hills_and_rivers::game
