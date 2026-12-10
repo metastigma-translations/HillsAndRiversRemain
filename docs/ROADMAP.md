@@ -503,3 +503,12 @@ Added a top-level owner for GameEngineRuntime, its initial GameEngineScene, Mana
 ## GameApplication freemap.dat bootstrap — implementation started — 2026-12-10
 
 Added a factory that reads the existing 40-section indexed Free Map resource, selects an actual map ID, copies the native-confirmed BASE_DATA/STATE_DATA seed projection into an owned MapState and constructs the initial Game runtime/scene/Manager/SDL owner. Opaque span/tail data is copied before the loader buffer is released. Five tests cover this path and explicit failure reporting. CI pending.
+
+
+## GameApplication Free Map bootstrap — CI #1497 verified — 2026-12-11
+
+GameApplication::createFromFreeMapFile() now connects FreeMapScenario → selected actual map section → copyMapState → GameEngineRuntime → GameEngineScene → ManagerRuntime → SDL3 GameApplication. The owned MapState preserves opaque spans/tail after the temporary loader buffer is released. Five new bootstrap tests use a synthetic 40-section DAT and cover map ID 23, BASE_DATA/BaseRuntime, neutral soldier slot, four STATE_DATA head-base seeds, opaque data lifetime, invalid ID and missing file.
+
+CI #1497 passed on main SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3. Build log: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097.
+
+**Explicit remaining boundary:** no CMake `game_app` executable or production main exists; CMake builds the SDL3 static library and test binaries. All platform/game service interfaces remain injected, no production process handlers are registered and no renderer is connected. The next step is a real production host + entry point built from implemented operations, never empty-success placeholders.

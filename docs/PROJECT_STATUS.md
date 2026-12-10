@@ -891,3 +891,14 @@ The first GameApplication CI attempt (#1495) stopped during CMake generation bec
 ## GameApplication actual freemap.dat loader — implementation started — 2026-12-10
 
 Added `GameApplication::createFromFreeMapFile`, which loads a 40-section indexed freemap.dat through FreeMapScenario, selects the requested actual map ID and copies the decoded section into an owned MapState before creating the runtime/scene/Manager/SDL owner. The copy preserves opaque spans and tail bytes, so it remains valid after the loader's file buffer is released. Factory errors preserve the resource-load and MapState-copy categories. Five bootstrap test groups cover section selection, BASE_DATA/base runtime projection, neutral soldier slot, STATE_DATA head-base seeds, opaque bytes and file/ID errors. CI pending.
+
+
+## Current main / full GameApplication bootstrap verification — 2026-12-11
+
+Current main SHA: `4caa050474179c0b2d5e65555a3b79a20361e443`. Latest commit loads a selected 40-section Free Map scenario through GameApplication::createFromFreeMapFile() and copies the chosen section into an owned MapState before constructing the engine/scene/Manager/SDL owner.
+
+CI #1497 passed on this exact SHA: 293 native test groups, 52 Python tests and SDL3 CTest 3/3. The SDL3 job built the SDL3 dependency, `libhnr_sdl3_platform.a`, `test_sdl3_platform_events`, `test_game_application_host` and `test_game_application`. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097.
+
+**Build boundary:** the latest root CMake file has no `game_app` or production executable target, and no main entry point exists under `platform/`. The tested executable files are test binaries only. GameEngineHost, ManagerRuntimeHost and GamePlatformServices are still abstract injected dependencies; no production host implementation or rendering backend is present. The GameEngineRuntime process table is not populated by GameApplication.
+
+**Bootstrap test boundary:** the five GameApplication factory groups use a generated synthetic 40-section freemap.dat. They test actual map ID selection, BASE_DATA/BaseRuntime projection, neutral soldier slot, four state head-base seeds, opaque byte lifetime after file removal and resource/map-ID errors. They do not prove a full startup against the original archive or a rendered game frame. The pre-existing FreeMapResource validation against the original freemap.dat is a separate prior result.

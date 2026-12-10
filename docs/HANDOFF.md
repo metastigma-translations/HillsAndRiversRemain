@@ -1635,3 +1635,50 @@ CI #1495 passed the Python/native jobs but the SDL3 configure step failed before
 ## GameApplication freemap.dat bootstrap — implementation checkpoint — 2026-12-10
 
 Added `GameApplication::createFromFreeMapFile`: it loads the original 40-section indexed DAT through `FreeMapScenario`, selects an actual map ID, creates an owned `MapState` via `copyMapState`, then constructs/registers the initial Game scene. The scenario/file buffer is temporary; the copied `MapState` retains its opaque spans in owning vectors. The returned factory result carries the top-level, resource-loader and map-copy errors separately. Five bootstrap groups now cover normal actual-ID loading, BASE_DATA/neutral soldier projection, four state head-base seeds, opaque span/tail survival after deleting the source file, invalid IDs and missing-file errors. CI pending.
+
+
+## Session recovery checkpoint — 2026-12-11 00:08 Europe/Stockholm
+
+**Authoritative repository state**
+- Repository: metastigma-translations/HillsAndRiversRemain
+- main: `4caa050474179c0b2d5e65555a3b79a20361e443`
+- Latest commit: `Load actual Free Map scenario into GameApplication bootstrap`
+- Parent: `d17c949a3d145aeebc11554dd0b2e4e7a9c81215`
+- Latest CI: #1497, run `48645579097`, successful on exactly that SHA: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097
+
+**Recent implementation preserved**
+1. `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update/draw gates and explicit process-handler registry.
+2. `core/engine/manager_runtime.hpp`: shared scene registry, active/pending scene IDs, pause, transition callback, FPS update and separate update/draw gates.
+3. `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to ManagedScene and keeps update/draw separated.
+4. `platform/sdl3/game_application_host.hpp`: forwards neutral platform events/lifecycle to injected GamePlatformServices and sends each host frame through ManagerRuntime.
+5. `platform/sdl3/game_application.hpp/.cpp`: owns GameEngineRuntime, GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application; registers/selects the initial scene; exposes start/iterate/run/shutdown and frame diagnostics.
+6. `GameApplication::createFromFreeMapFile()`: loads an indexed 40-section file via FreeMapScenario, selects the requested actual map ID, uses copyMapState() to create an owned MapState, then creates/registers the initial Game scene. Opaque spans and trailing bytes are copied into owned vectors before the temporary resource loader is destroyed.
+
+**What CI #1497 actually built/tested**
+- Python: 52 tests, successful.
+- Native C++: 293 test groups, successful. The latest output includes 9 GameEngineRuntime, 7 ManagerRuntime, 4 GameApplicationHost and 5 GameApplication bootstrap groups.
+- SDL3 CMake job: built the SDL3 static dependency, `libhnr_sdl3_platform.a`, and three test executables: `test_sdl3_platform_events`, `test_game_application_host`, `test_game_application`.
+- CTest: 3/3 passed.
+- The CMake build command is explicitly for `hnr_sdl3_platform` and the three tests. It does **not** build a `game_app` executable.
+
+**Important distinction / unfinished application work**
+- `platform/sdl3/` contains the SDL application adapter and GameApplication composition, but no `main.cpp` or other production entry point.
+- Root `CMakeLists.txt` currently adds the static target `hnr_sdl3_platform` and three test executables. It contains no `add_executable(game_app ...)`.
+- GameEngineHost, ManagerRuntimeHost and GamePlatformServices are abstract injected services. No concrete production implementations have been added.
+- The GameEngineRuntime process registry is not populated by GameApplication; missing process handlers are intentionally explicit.
+- No renderer/device backend is connected. Window creation alone is not playable rendering.
+- The five new bootstrap tests construct a temporary **synthetic** 40-section freemap.dat. They verify actual-ID selection logic, a decoded MapState/BaseRuntimeState projection, neutral soldier slot, four STATE_DATA head-base seeds, opaque span/tail ownership after the temporary file is deleted, and invalid-ID/missing-file errors. These five tests do not load a checked-in original freemap.dat or exercise a full game scene on device.
+- The separate FreeMapResource implementation had previously been compiled/run against the original freemap.dat; do not conflate that earlier resource validation with the new GameApplication factory tests.
+
+**Failed attempts and corrections retained**
+- CI #1495 failed at CMake generation because the GameApplication source-list declaration contained literal backslash-n text. Commit `d17c949a3d145aeebc11554dd0b2e4e7a9c81215` corrected the source list; #1497 later built the library and tests successfully.
+- CI #1497 is the latest full verification. Do not restart from the earlier renderer work or repeat the already-verified bridge/Manager/bootstrap implementation.
+
+**Next implementation boundary**
+1. Decide and implement a truthful production host/entry point, not empty-success stubs.
+2. Keep the executable target separate from the test harness and link it to `hnr_sdl3_platform`.
+3. Before claiming a playable app, supply concrete ManagerRuntimeHost and GamePlatformServices implementations, a renderer, and only the native GameEngineHost operations/process handlers already reconstructed. Unsupported processes must remain visibly unsupported.
+4. Add a smoke test that uses a real original freemap.dat only when that source asset is made available to the build/test environment; otherwise keep synthetic-fixture tests clearly labelled as such.
+5. Record the first concrete game frame and renderer work in this handoff immediately after each successful checkpoint.
+
+This checkpoint supersedes older handoff paragraphs that say GameApplication bootstrap or SDL-to-Manager composition is still pending.

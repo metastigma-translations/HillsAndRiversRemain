@@ -150,3 +150,16 @@ The next application layer is a top-level GameApplication owner. Concrete GameEn
 ## Initial Free Map resource bootstrap
 
 `GameApplication::createFromFreeMapFile` connects the existing indexed DAT/resource layer to the engine owner. It uses `FreeMapScenario` to validate and own the 40-section `freemap.dat`, selects the supplied actual map ID, then calls `game::copyMapState` to create an owned snapshot. Only after successful resource/section copy does it create the GameApplication and register its initial GameEngineScene. Because copyMapState materializes opaque spans/tail bytes into MapState vectors, the runtime no longer borrows memory from the temporary resource loader. This initializes only the data already represented by MapState and BaseRuntimeState; terrain interpretation, full STATE_DATA, EventData, resource catalogue and all other native loader side effects remain separate tasks.
+
+
+## Current application composition — CI #1497 verified
+
+The current tested frame chain is:
+
+`SDL3 Application` → `GameApplicationHost` → `ManagerRuntime::runFrame` → registered `GameEngineScene` → `GameEngineRuntime::update/draw`.
+
+`GameApplication` is the top-level owner of the runtime, scene, Manager, host bridge and SDL application. `createFromFreeMapFile()` uses the existing 40-section `FreeMapScenario` loader and copies one selected actual map ID to an owning `MapState` before releasing the loader.
+
+CI #1497 passed on main SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3. The CI build creates a static platform library plus three test executables.
+
+This is not yet a production application binary. There is no `game_app` CMake executable target or application main; all three service interfaces remain injected/abstract; no production process handlers or renderer are registered. The five GameApplication factory tests use synthetic DAT fixture data. The implementation is a verified composition/bootstrap layer, not a playable game.
