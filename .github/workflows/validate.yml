@@ -131,6 +131,13 @@ jobs:
           -o /tmp/test_state_base_type_counters
       - name: Run native STATE_DATA base-type counter tests
         run: /tmp/test_state_base_type_counters
+      - name: Build native battle runtime integration tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_runtime.cpp
+          -o /tmp/test_battle_runtime
+      - name: Run native battle runtime integration tests
+        run: /tmp/test_battle_runtime
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
