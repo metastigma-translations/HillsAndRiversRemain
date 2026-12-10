@@ -1345,9 +1345,9 @@ bool testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets() {
     map.bases[5].baseTypeIndex = 3;
     map.bases[5].ownerStateIndex = 1;
     game::MapRouteRuntime runtime(std::move(map), 0);
-    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(3, 8)
-                    && runtime.baseRuntime().setCannonTargetIndex28(4, 8)
-                    && runtime.baseRuntime().setCannonTargetIndex28(5, 8),
+    if (!expect(runtime.setBaseCannonTargetIndex28(3, 8)
+                    && runtime.setBaseCannonTargetIndex28(4, 8)
+                    && runtime.setBaseCannonTargetIndex28(5, 8),
                 "Cannon target fixture words are explicitly initialized")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};
@@ -1385,9 +1385,9 @@ bool testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon() {
     map.bases[12].baseTypeIndex = 0;
     map.bases[12].ownerStateIndex = -1;
     game::MapRouteRuntime runtime(std::move(map), 0);
-    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(8, 9)
-                    && runtime.baseRuntime().setCannonTargetIndex28(10, 11)
-                    && runtime.baseRuntime().setCannonTargetIndex28(12, -1),
+    if (!expect(runtime.setBaseCannonTargetIndex28(8, 9)
+                    && runtime.setBaseCannonTargetIndex28(10, 11)
+                    && runtime.setBaseCannonTargetIndex28(12, -1),
                 "changed Cannon target fixture words are stored")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,0,0,1}};
@@ -1417,8 +1417,8 @@ bool testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows() {
     map.bases[3].baseTypeIndex = 4;
     map.bases[3].ownerStateIndex = 0;
     game::MapRouteRuntime runtime(std::move(map), 0);
-    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(2, 8)
-                    && runtime.baseRuntime().setCannonTargetIndex28(3, 8),
+    if (!expect(runtime.setBaseCannonTargetIndex28(2, 8)
+                    && runtime.setBaseCannonTargetIndex28(3, 8),
                 "Cannon invalid-owner fixture targets are stored")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};

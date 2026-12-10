@@ -953,3 +953,6 @@ Both ARMv6 and ARMv7 place the raw-type-2 scan after: new-owner type counter inc
 Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate list in native slot order. It reads the timer input for each army's owner, invokes the exact SetArmySpeed(false) projection, reports request/applied counts and stops on the first invalid row. Non-type-2 bases skip successfully. CI #1368 passed with 50 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
 
 **Next bounded implementation task:** implement the two raw-type-4 Cannon target cleanup passes from the native SetBaseUser pre-owner-write region. Keep +0x28 initial target values optional; accept STATE_DATA +0x00 teamIndex values explicitly; clear only matching friendly targets and preserve -1/unknown/foreign-team cases. Keep EventCheck/PopupSetIn and BGM separate.
+
+
+**CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.

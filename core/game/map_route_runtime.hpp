@@ -500,6 +500,11 @@ public:
         return baseRuntime_.setOwnerStateIndex(baseIndex, value);
     }
 
+    [[nodiscard]] bool setBaseCannonTargetIndex28(
+        std::int32_t baseIndex, std::int32_t targetBaseIndex) noexcept {
+        return baseRuntime_.setCannonTargetIndex28(baseIndex, targetBaseIndex);
+    }
+
     // The full ordered path, including any Sally branch, is exposed below.
     // This two-argument form is the common no-Sally ownership transfer.
     [[nodiscard]] BaseOwnershipTransitionStatus setBaseUserOwnerTransition(
