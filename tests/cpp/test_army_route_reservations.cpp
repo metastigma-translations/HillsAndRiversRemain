@@ -102,32 +102,6 @@ bool testSetArmyMoveResetsDocumentedAuxiliaryWords() {
                   "other direction slots remain independent");
 }
 
-
-    game::MapState map{};
-    map.bases[7].neighborBaseIndices = {{-1, 21, 22, 23}};
-    game::BaseDirectionReservationTable reservations{};
-    game::ArmyRouteState army{};
-    army.ownerStateIndex = 2;
-    army.sourceBaseIndex = 7;
-
-    const auto result =
-        game::reserveArmyRouteSegment(map, reservations, army, 2);
-    return expect(static_cast<bool>(result),
-                  "valid SetArmyMove reserve path must succeed")
-        && expect(result.nextBaseIndex == 22
-                      && army.direction == 2 && army.nextBaseIndex == 22,
-                  "route direction and linked next base must be stored")
-        && expect(army.movementProgress.rawValue() == 0
-                      && army.movementProgress.active(),
-                  "SetArmyMove route setup resets ARMY_DATA progress to zero")
-        && expect(reservations[7].isReserved(2, 2) ==
-                      std::optional<bool>{true},
-                  "the army owner's bit must be set on the source-base direction word")
-        && expect(reservations[7].isReserved(1, 2) ==
-                      std::optional<bool>{false},
-                  "other direction slots remain independent");
-}
-
 bool testNoLinkDoesNotMutateArmyOrMasks() {
     game::MapState map{};
     map.bases[3].neighborBaseIndices = {{-1, -1, -1, -1}};
