@@ -1158,3 +1158,8 @@ Added a two-phase SetBaseUser boundary. Phase one captures the base/type/old-own
 ## Two-phase SetBaseUser composition — CI verified — 2026-12-10
 
 CI #1381 passed both Python and native jobs for `f6694f35dc329cb6bf118226b0f21eb0dd46f3ee`. Native output: 67 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. The phase-one notification gate, phase-two Cannon/owner/Sally composition and stale-token check are covered. The remaining unresolved SetNewHead call is now the next bounded native body to trace; current code still returns it as an external request.
+
+
+## SetNewHead — candidate list construction — 2026-12-10
+
+First paired ARMv6/ARMv7 fact saved: SetNewHead calls MakeBaseList(previousOwner). MakeBaseList scans BASE_DATA rows 0..99 in flat-index order, compares only owner +0x04, appends matching indices to Game +0xA898, and writes count to Game +0xA894. It does not filter by occupied/type +0x00. The same candidate order is built in both slices. Candidate scoring and selection remain Open.

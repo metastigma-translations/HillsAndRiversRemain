@@ -524,3 +524,8 @@ The portable core now composes pre-owner notification requests with the Cannon a
 ## Two-phase SetBaseUser composition — CI #1381 — 2026-12-10
 
 Both CI jobs passed for `f6694f3`. The two-phase runtime API validates and captures the pre-owner state, gates phase two on external notification dispatch, applies Cannon cleanup and common owner/Sally writes, and returns the post-owner continuation requests. Native test totals: 67 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## SetNewHead candidate enumeration — 2026-12-10
+
+The first ARMv6/ARMv7 SetNewHead checkpoint confirms MakeBaseList's input construction. It gathers every flat BASE_DATA index with owner +0x04 equal to previousOwner, in ascending 0..99 order, without checking base type/occupancy. Candidate indices are stored at Game +0xA898; count at +0xA894. Scoring and selection are the active investigation, not yet implemented.

@@ -233,3 +233,22 @@ Phase two is `applySetBaseUserTransitionAfterNotifications`. It refuses an unack
 ## SetBaseUser two-phase integration verification
 
 The ordered phase boundary is implemented by `prepareSetBaseUserTransition` and `applySetBaseUserTransitionAfterNotifications`. CI #1381 passed with 67 MapRouteRuntime test groups. The still-external `SetNewHead(previousOwner,changedBase)` call is the next incomplete native body; until its ARMv6/ARMv7 candidate-selection algorithm is proven, the portable runtime continues to return a request rather than choose a replacement base.
+
+
+## SetNewHead — confirmed MakeBaseList candidate construction (ARMv6/ARMv7)
+
+`SetNewHead(previousOwner,changedBase)` begins by calling `MakeBaseList(previousOwner)` in both executable slices:
+- ARMv7 `MakeBaseList(int)`: `0x123D8`; call from `SetNewHead` at `0x14798`.
+- ARMv6 `MakeBaseList(int)`: `0x12E0C`; call from `SetNewHead` at `0x15240`.
+
+**Confirmed read/write set of MakeBaseList:**
+- Initializes the candidate count at Game `+0xA894` to zero.
+- Scans all 100 BASE_DATA rows in ascending flat index order, 0..99.
+- For each row, compares only BASE_DATA `+0x04` (ownerStateIndex) with the supplied previous-owner index.
+- On equality, appends that flat index to the 100-word Game array at `+0xA898` and increments Game `+0xA894`.
+- The loop does not inspect BASE_DATA `+0x00` and applies no occupied/type filter. Any row whose raw owner word matches the requested owner is included.
+- ARMv6 and ARMv7 use the same seven-record unrolled scan structure and produce the same ascending candidate order.
+
+This is the input list consumed by SetNewHead's subsequent candidate scoring. It is not the separately maintained Game +0xA408 sorted-by-owner index list: MakeBaseList scans BASE_DATA directly and preserves numeric base-index order within its owner filter.
+
+**Open:** the candidate score, the GetChain-dependent bonus, special handling of a sole Field-HQ-target candidate, winner tie behavior, STATE_DATA writes and EventCheck arguments are documented only after the remaining SetNewHead instructions are fully reconciled across both slices.
