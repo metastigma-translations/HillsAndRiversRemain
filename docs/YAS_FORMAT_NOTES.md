@@ -2260,6 +2260,30 @@ At that second message send, the original getText parameter is moved into r2 as 
 
 Both fallback objects are 19-byte CFStrings and both resolve to the exact same `wholebody_damon.png` cstring. ARMv7's tableName is the eight-byte string `Tutorial`; ARMv6's computed tableName is the two-byte string `o_`. Do not silently substitute `Tutorial` into the ARMv6 path merely because a separate V6 CFString with that value exists at 0x10462C: the `getText` add-PC instruction points to 0x10452C.
 
+### Matching the V7 keys to the bundled English.strings table
+
+The extracted application bundle contains a binary plist at `English.lproj/Tutorial.strings`. Its dictionary has 28 entries and contains all three V7 createTexture keys verbatim:
+
+| V7 key | Exact value in English.lproj/Tutorial.strings |
+|---|---|
+| `Troop` | `Move Troops` |
+| `MoveHead` | `Relocate HQ` |
+| `Item` | `Items` |
+
+This establishes the V7 visible section labels from the actual bundle data, not from inference based on the key names. The same file also contains numeric Story/tutorial keys 0..24; the three named labels are additional dictionary keys.
+
+The V6 lookup inputs do not match that bundled table:
+- computed tableName is `o_`; there is no `English.lproj/o_.strings` in the extracted .app;
+- key0 `CommonSentence` is not a key in Tutorial.strings;
+- key1 `MoveHead` exists in Tutorial.strings, but tableName still differs;
+- key2 `40` is not a key in Tutorial.strings (it is a numeric key in the separate CommonSentence.strings file).
+
+The reduced .app does contain `English.lproj/CommonSentence.strings`; its key `40` maps to the string `Woo hoo!\r\nNow we're cookin'!\r\n  `. That does not repair the V6 call as actually encoded, because its third argument is still `o_`, not `CommonSentence`. Do not claim that V6 retrieves the CommonSentence value through this path without explaining the table argument.
+
+**Confirmed:** V7 getText inputs resolve to the three visible labels above through the bundled Tutorial.strings file.  
+**Confirmed mismatch:** the V6 pointer-derived table and key set does not match that file.  
+**Open:** whether V6 uses a different, absent localization table at runtime, whether its constant references are malformed, or whether the reduced archive omits the corresponding resource. The fallback `wholebody_damon.png` is passed as the NSString value argument if the lookup misses; no claim is made that this fallback was displayed on a device.
+
 ### Preceding Objective-C receiver setup — unresolved mismatch
 
 Before the localizedStringForKey:value:table: call, getText makes one additional objc_msgSend and uses its r0 return as the receiver for the later localization call. The static selector/class-ref inputs do not look like the ordinary `[NSBundle mainBundle]` idiom and remain an explicit Open item:
