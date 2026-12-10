@@ -909,3 +909,15 @@ Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus check is vis
 YAS Animation play(0) sets active/visible and starts at frame0. At completion Animation::update sets current frame to frame_count-1 and state +0x08=5 (V7 0x78788–0x78794; V6 0x79FE0–0x79FEC), but leaves +0x0C active and +0x14 visible. Animation::draw tests +0x0C/+0x14 but not terminal state +0x08 (V7 0x79340–0x79358; V6 0x7AB94–0x7ABAC), so the final frame continues to draw. AnimationMap is not erased until TutorialStatus destruction.
 
 **Conclusion:** check(slot) is a persistent one-shot visual acknowledgement plus SE20, not a gameplay progression gate. Duplicate calls do not replay an existing key. This is static code evidence, not a live screenshot; PNG pixel semantics remain unavailable.
+
+## TutorialStatus marker lifetime across process, Retry and scene replacement — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus AnimationMap lifetime across Game process and scene transitions”.
+
+**Internal transitions preserve markers:** selector2 Game::updateResult advances the stage on the same Game object: V7 0x38758 GameStart(false), 0x387A0 GameSceneInit, process0 0x387B4 and IntroductionText::show 0x387C0; V6 0x39908, 0x39950, 0x39964, 0x39970. Neither GameStart/GameSceneInit nor Game::createTexture clears TutorialStatus AnimationMap +0x90. GameOver result1/2 calls retryGameStart in place (V7 0x382B0; V6 0x39440), retaining the same object and marker map.
+
+**Scene exit destroys the old Game owner:** GameOver result0 calls Manager::setNextScene(1) (V7 0x38288; V6 0x39418). Manager::update then calls startChangeScene (V7 0xE03CC; V6 0xE21CC); startChangeScene resets and erases old scene-map shared_ptr (V7 0xE02D0/0xE02DC; V6 0xE20D0/0xE20DC), then invokes sceneFactory for the new scene.
+
+Manager::sceneFactory case4 allocates 0xAC44 and calls Game constructor (V7 0xDF2EC/0xDF2F8/0xDF308; V6 0xE10B8/0xE10C4/0xE10D4). Manager::startTutorial requests scene4 and sets selector2 (V7 0xE0038–0xE004C; V6 0xE1E38–0xE1E4C). A later Tutorial re-entry therefore receives a new Game/TutorialStatus at Game +0x41E0 with a fresh empty AnimationMap. The old TutorialStatus destructor runs with the old Game and clears its map before its shared Texture member.
+
+**Result:** checkmarks are persistent per Game/TutorialStatus lifetime. They survive process9/14/18, selector2 stage advancement and in-place retry; they reset when the Game scene is actually replaced and a fresh Game is constructed. This is static manager/object ownership evidence; a hypothetical external extra shared_ptr owner/runtime injection is not demonstrated.
