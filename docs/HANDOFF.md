@@ -659,3 +659,15 @@ Detailed ARMv6/ARMv7 evidence is in docs/YAS_FORMAT_NOTES.md.
 **Confirmed conclusion:** TutorialStatus::check and the three checkmark slots do not gate gameplay progression or process transitions. They only provide delayed visual feedback and SE20. This is binary/control-flow evidence; live PNG artwork and device screenshot remain Open.
 
 **Next bounded task:** trace the selector-2 TutorialStatus panel's lifetime across Game process 9 and all mode exit/re-entry paths; establish exactly when the persistent AnimationMap is destroyed and whether returning to Tutorial after leaving creates a new Game/TutorialStatus or can reuse the same marker map. Preserve object ownership evidence and do not infer reset behaviour from process changes alone.
+
+## Latest confirmed checkpoint — TutorialStatus AnimationMap lifetime across scene changes — 2026-12-10
+
+Detailed ARMv6/ARMv7 addresses in docs/YAS_FORMAT_NOTES.md.
+
+- Internal process transitions and selector2 stage advancement retain the same Game/TutorialStatus object. `Game::updateResult` selector2 follows GameStart(false) → GameSceneInit → process0/IntroductionText on the same object (V7 0x38758/0x387A0/0x387B4/0x387C0; V6 0x39908/0x39950/0x39964/0x39970). No AnimationMap +0x90 clear occurs.
+- GameOver result1/2 calls retryGameStart in place (V7 0x382B0; V6 0x39440); persistent checkmark entries survive retry. Result0 requests Manager scene1 (V7 setNextScene call 0x38288; V6 0x39418).
+- Manager scene replacement: startChangeScene V7 0xE0218 / V6 0xE2018 resets and erases the old scene-map shared_ptr entry (V7 0xE02D0/0xE02DC; V6 0xE20D0/0xE20DC), then calls sceneFactory for the requested ID.
+- sceneFactory case4 allocates 0xAC44 and calls Game constructor (V7 0xDF2EC/0xDF2F8/0xDF308; V6 0xE10B8/0xE10C4/0xE10D4). Manager::startTutorial requests scene4 and sets selector2 (V7 0xE0038–0xE004C; V6 0xE1E38–0xE1E4C). Re-entry produces a new Game and new TutorialStatus +0x41E0 with a fresh map/counters.
+- TutorialStatus destructor destroys AnimationMap before shared Texture +0x48. Old marker map therefore dies with the old Game. Persistent checkmarks last for one Game/TutorialStatus lifetime.
+
+**Next bounded task:** trace any Tutorial selector2 transition which leaves Game through a path other than GameOver result0/Manager scene1, particularly Result selector branch and menu/return handlers. Confirm all direct Manager::setNextScene callsites from Game and identify whether any leave and later re-enter without object reconstruction. Keep retry and internal GameStart paths separate; do not assume every mode switch replaces Game unless setNextScene is actually called.
