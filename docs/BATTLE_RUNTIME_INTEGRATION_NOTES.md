@@ -233,3 +233,12 @@ The second CI rerun still failed at the positive SetBaseUser phase-two assertion
 ## Sally zero-pending complete-capture validation — next task
 
 The ordinary capture chain now has passing coverage through SetBaseUser phase two, SetNewHead writes, phase three Field-HQ/ArmySpeed continuation, BGM acknowledgement, SortedBaseData refresh, battle EventCheck(2,6), optional attacker main-head write and EventCheck(2,5). Remaining integration gap: exercise the Sally zero-pending prefix in that same chain. The test must preserve the branch's two owner transitions and their counters/notifications rather than using a direct raw owner setter as a shortcut. Keep each external EventCheck/PopupSetIn/audio acknowledgement explicit.
+
+
+## Sally SetBaseUser mode-clear ordering correction — 2026-12-10
+
+A source-level trace of \`MapRouteRuntime::setBaseUserOwnerTransitionWithSally\` confirmed that its Sally handoff clears Game +0xA698 after the common owner write and SetBattle attempt, including \`same_owner_no_battle\`. The two battle-runtime Sally helpers are now plan-aware:
+- if the settlement plan contains \`SetBaseUser(base, activeState)\`, the helper requires that this owner transition has already run and modeFlag is already 0;
+- if the base was already owned by activeState and no SetBaseUser action was planned, modeFlag must remain active until the battle helper performs its own cleanup.
+
+The new test utility runs the real \`setBaseUserOwnerTransitionWithSally\` contract and verifies the expected same-owner SetBattle result plus modeFlag clear, instead of faking the transition with \`setBaseOwnerStateIndex\`. A separate zero-pending test covers the already-active/no-SetBaseUser case and confirms that the internal cleanup itself clears the still-active mode. Source fix: \`bcfa5146c2c627b4e2ae518db2a181505bb0c0c3\`; zero-branch test addition: \`090f86ac10c24919e256c169a672269911144359\`. CI is pending for this combined state.
