@@ -556,3 +556,18 @@ Technical note: docs/YAS_FORMAT_NOTES.md, new “TutorialStatus V6 missing-table
 - **Open:** full/original V6 resource set, external/runtime localization registration, NSShowNonLocalizedStrings device setting, and live rendered output. Do not claim a runtime screenshot or silently substitute Tutorial/CommonSentence.
 
 **Next bounded task:** trace whether Game::createTexture, TutorialStatus::update and TutorialStatus::draw are all selector-gated in ARMv6/ARMv7, and search the complete Mach-O for any alternate direct TutorialStatus::createTexture/getText/update/draw callsites that could replace the three V6 label values. Record the negative callsite census and exact branch addresses before closing the resource-override question.
+
+
+## Latest confirmed checkpoint — TutorialStatus is fully selector-2 gated — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, new complete direct-call census section.
+
+- Sole TutorialStatus::createTexture call is inside Game::createTexture and is guarded by Game +0xA7E4 == 2: ARMv7 compare 0x1667C / branch 0x16680 / call 0x16750; ARMv6 compare 0x171B8 / branch 0x171BC / call 0x1728C.
+- All six Game::createTexture callers in each architecture converge through that internal gate: updateIntroduction, startEpilogue, startTutorial, startNetworkGame, startFreeGame, startResumeGame.
+- TutorialStatus::update has one direct call, from updateGamePlay, selector-2 gated (V7 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0).
+- TutorialStatus::draw has one direct call, from DrawGamePlay, selector-2 gated (V7 0x3DFE8/0x3DFEC/0x3DFF8; V6 0x3F2D4/0x3F2D8/0x3F2E4).
+- Complete direct-call scan: exactly three getText calls per slice, all within createTexture; no other internal label override path in retained __TEXT,__text. The previously documented three check(int) callsites remain the only UI tutorial-slot producers.
+
+The V6 o_ table/fallback issue therefore affects only the selector-2 TutorialStatus path; Story/Free/Epilogue/Network/Resume callers that enter shared Game::createTexture cannot bypass the selector check.
+
+**Next bounded task:** trace the failure semantics of Texture::load for the two TutorialStatus image resources window_tutorial_01.png and checkmark.png, which are named by the constants but absent from the supplied reduced bundle. Establish whether the native loader leaves an empty Texture, asserts, substitutes a fallback, or retains prior data; compare ARMv6/ARMv7 and do not infer original full-app behavior from reduced-archive absence.
