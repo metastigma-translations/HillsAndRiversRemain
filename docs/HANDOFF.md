@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `f343826a773899dc03fa0240d0f6bd7cc8171433` on `main`; GitHub Actions run #1407 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
+- Verified repository HEAD at this checkpoint: `13876872febaa68147fea63b5b578fd6c11e264e` on `main`; GitHub Actions run #1408 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Current integration boundary:** the portable tree does not contain the outer suspend-vector owner or a `Scene::Game::suspendLoad` implementation. The block adapter accepts the caller's current cursor. Do not invent an outer parser, fixed payload offset, or synthetic owner. The single next action is to connect the adapter when a real owner appears.
@@ -1199,3 +1199,13 @@ Verified `main` at `f343826a773899dc03fa0240d0f6bd7cc8171433`. Run #1407 is a pu
 The run verifies the already-implemented StateDataRuntime/suspend adapter code; commit `f343826a773899dc03fa0240d0f6bd7cc8171433` itself changes only the three status/handoff documents, not runtime source.
 
 **Next bounded action remains gated:** do not wire a global parser or fixed offset. Resume this integration only after the portable tree gains the real suspend-vector owner / caller that supplies the current cursor and exact 160-word extent.
+
+
+## Latest verification — GitHub Actions #1408 — 2026-12-10
+
+Verified `main` at `13876872febaa68147fea63b5b578fd6c11e264e`. Run #1408 completed with conclusion `success` for that exact SHA:
+- `python-tests`: completed / success.
+- `native-progression-tests`: completed / success.
+- Native suite includes 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups.
+
+This is a documentation-only checkpoint; the runtime adapter remains implemented and unchanged. **Next bounded action remains gated:** integrate only when the portable tree contains the real outer suspend-vector owner / caller that supplies the current cursor and exact 160-word extent. Do not invent a parser, fixed offset or synthetic owner.
