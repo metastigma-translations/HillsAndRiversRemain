@@ -133,3 +133,10 @@ The next adapter task is to make GameApplicationHost dispatch through ManagerRun
 ## Full frame composition
 
 GameApplicationHost now targets the outer ManagerRuntime. Its frame callback dispatches Manager::update, including transition handling, the active ManagedScene update and FPS update, followed by Manager::draw. A registered GameEngineScene routes those virtual scene operations into GameEngineRuntime::update and draw. This gives the intended ownership chain SDL3 → ManagerRuntime → GameEngineScene → GameEngineRuntime without adding SDL or rendering types to core.
+
+
+## Full frame composition verification
+
+CI #1493 verified the full SDL3 → ManagerRuntime → GameEngineScene → GameEngineRuntime update/draw route on code SHA `5ed2c56ba4dfd12b0f26a74162829894922f82ec`. All 286 native test groups and 52 Python tests passed; the SDL3 job built both test executables and CTest passed 2/2. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411.
+
+The next application layer is a top-level GameApplication owner. Concrete GameEngineHost, ManagerRuntimeHost and GamePlatformServices implementations remain injected; the owner must not provide empty-success stand-ins.

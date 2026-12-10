@@ -484,3 +484,10 @@ Paired ARMv6/ARMv7 direct-import census complete: 264 direct GL call sites acros
 All direct arguments to the 18 glEnable and 18 glDisable calls are now resolved in ARMv6/ARMv7: GL_TEXTURE_2D, GL_BLEND and GL_CLIP_PLANE0/1. All 27 client-state enable and 27 disable arguments are resolved as the Manager's vertex/UV arrays plus GL_COLOR_ARRAY in 25 draw helpers. The full caller list and conditional cleanup caveats are recorded in docs/RENDERER_NATIVE_PATH_AUDIT.md section 20.
 
 **Still open:** verify state restoration on all exits, especially conditional/early-return paths; derive logical rectangle orientation for clip planes; inspect remaining scene/fade layers and validate on a GPU.
+
+
+## SDL → Manager → GameEngine composition checkpoint — 2026-12-10
+
+GameApplicationHost now sends each SDL frame through ManagerRuntime; Manager dispatches the active GameEngineScene, which performs GameEngineRuntime update then draw. CI #1493 passed: 286 native groups, 52 Python tests, SDL3 CTest 2/2 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411).
+
+**Next:** add the top-level GameApplication lifecycle/ownership object with injected host services, initial scene registration and start/iterate/run/shutdown operations. Keep concrete process handlers and renderer separate.

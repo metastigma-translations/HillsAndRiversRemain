@@ -25,11 +25,11 @@ Last updated: 2026-12-10
 
 GameApplicationHost now receives ManagerRuntime and ManagerRuntimeHost; onFrame() calls ManagerRuntime::runFrame(). Its registered GameEngineScene calls GameEngineRuntime::update() and draw(). Input/lifecycle forwarding is unchanged. The four headless bridge tests now verify the complete path:
 SDL ApplicationHost::onFrame → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager updateFps → Manager draw → GameEngineRuntime draw.
-They also verify explicit missing-scene reporting. CI pending for this composition change; do not invent a process handler or renderer.
+They also verify explicit missing-scene reporting. CI #1493 passed on this exact code SHA: 286 native groups, 52 Python tests and SDL3 CTest 2/2. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411. Do not invent a process handler or renderer.
 
-### Next after the full composition is verified
+### Next — top-level GameApplication owner
 
-Build the actual game bootstrap/scene registration from explicit runtime services, then implement the first concrete process handler only where the corresponding native behavior and portable module are already implemented. Scene factories, transition animation and rendering remain host responsibilities until built.
+Add a GameApplication object that owns GameEngineRuntime, its GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. The caller supplies GameEngineHost, ManagerRuntimeHost and GamePlatformServices as explicit dependencies, plus the game scene ID and initial MapState/army slot count. The owner registers the GameEngineScene, selects it as active, and exposes start/iterate/run/shutdown. Add tests for ownership/scene registration and one Manager frame without opening a display. Do not supply fake concrete services or claim a playable app. Scene factories, transition animation and rendering remain host responsibilities until built.
 
 ### Implementation rules
 
@@ -1609,3 +1609,10 @@ Exact function/call/cleanup addresses and literal-pool derivation are in docs/RE
 ## Full SDL-to-Manager-to-GameEngine composition — implementation checkpoint — 2026-12-10
 
 Refactored `platform/sdl3/game_application_host.hpp`: it now dispatches through `ManagerRuntime::runFrame()`, not directly to `GameEngineRuntime`. The registered `GameEngineScene` owns the inner boundary and keeps GameEngineRuntime update and draw separate under Manager control. Four headless tests now cover platform forwarding/lifecycle plus the end-to-end Manager → GameEngineScene → GameEngineRuntime frame route and explicit missing scene. Verification pending on the current commit.
+
+
+## Full SDL-to-Manager-to-GameEngine composition — CI verified — 2026-12-10
+
+CI #1493 passed for main code SHA `5ed2c56ba4dfd12b0f26a74162829894922f82ec`. All three jobs succeeded: 286 native test groups (including 9 GameEngineRuntime and 7 ManagerRuntime groups), 52 Python tests, and SDL3 CTest 2/2. The end-to-end application-host test confirms the sequence SDL host callback → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager FPS → Manager draw → GameEngineRuntime draw, with explicit missing-scene reporting. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411.
+
+Next bounded implementation: a top-level GameApplication owner that composes runtime, scene, manager, host bridge and SDL application while keeping game/platform services injected.
