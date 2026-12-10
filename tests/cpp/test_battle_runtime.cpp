@@ -1516,6 +1516,7 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
         !runtime.setBaseSoldierSlot(8, 1, 0) ||
         !runtime.setBaseDispatchPool(8, 2, 60) ||
         !runtime.setPendingBaseSendAmount(8, 2, -7) ||
+        !runtime.setBattleAttackerStateIndex(8, 2) ||
         !runtime.setRawBattleWord20(8, 77)) return false;
 
     const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
