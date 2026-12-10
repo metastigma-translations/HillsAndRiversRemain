@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local application, calculation/application of dual-side rounds, outcome classification, non-settlement flag transitions and ordered settlement planning implemented; Sally nonzero-pending internal application remains next.
+Status: base-local application, calculation/application of dual-side rounds, outcome classification, non-settlement flag transitions, ordered settlement planning, and both Sally pending internal runtime branches implemented; ordinary-capture execution remains the next integration boundary.
 
 ## Confirmed existing components
 
@@ -164,3 +164,42 @@ Implement the internal runtime projection for the nonzero transfer branch after 
 - BASE_DATA +0x20 = 0.
 
 Do not clear stale +0xABB8. Return raw Game +0xA61C=0, +0xA6C8=0 and +0xA6AC=-1 as caller-owned actions; their semantics remain unknown. Do not execute sound, ItemDrop, EventCheck, ordinary capture or further SetBaseUser from this transfer transaction.
+
+
+## Implemented Sally nonzero-pending internal transfer — 2026-12-10
+
+Added \`applySallyNonzeroPendingSettlementTransfer\` to \`core/game/battle_runtime.hpp\`.
+
+After the caller has completed the optional \`SetBaseUser(active)\` owner transition, this adapter revalidates the settlement plan, owner, attacker marker, Sally mode/base/active/provisional-army identity, raw pending word and army owner. It then projects the exact branch-local runtime writes:
+- active soldier slot = the raw pending word, including negative nonzero values;
+- matching dispatch pool = the same soldier value by overwrite;
+- pending-send slot = -1;
+- the supplied army row receives the documented partial \`ArmyInit\` reset of its first three words only;
+- Sally mode +0xA698 = 0 and \`BASE_DATA +0x20 = 0\`;
+- raw Game fields +0xA61C=0, +0xA6C8=0 and +0xA6AC=-1 are retained as raw projections; +0xABB8 remains unchanged.
+
+The adapter does not invoke ordinary capture callbacks. Its tests verify owner-transition gating, raw negative pending transfer, stale pending rejection and mismatched Sally army rejection. Commit \`7a10c29605fabf332c9ac471fd3f939a202d84f2\` introduced this implementation; that commit's CI #1429 failed and the following compatibility fix \`05ee73e9aa6acfbb17c6d725882eaa5ee96b6697\` passed CI #1430. A new CI run for the subsequent zero-pending implementation is still required.
+
+## Implemented Sally zero-pending cleanup — 2026-12-10
+
+Added \`applySallyZeroPendingSettlementCleanup\`.
+
+This adapter accepts only the planner's \`sally_zero_pending_cleanup_then_capture\` branch with raw pending word exactly zero. After caller-owned \`SetBaseUser(active)\`, it rechecks the owner, active attacker marker, known Sally mode, selected base, active state, provisional army index, actual pending slot and army-row owner. It applies only:
+- the existing partial \`ArmyInit\` reset on the supplied army row;
+- Sally mode +0xA698 = 0;
+- raw Sally settlement projections +0xA61C=0, +0xA6C8=0 and +0xA6AC=-1;
+- \`BASE_DATA +0x20 = 0\`.
+
+Because pending is already zero, soldier, dispatch and pending slots are deliberately left unchanged. The provisional army index +0xABB8 is preserved. Ordinary capture remains caller-owned and is not executed by this helper.
+
+Four new integration groups cover successful internal cleanup, missing owner transition, stale nonzero pending after planning, and mismatched Sally army identity. The target now reports 32 BattleRuntime integration groups. CI for the zero-pending implementation is pending; do not treat the prior CI #1430 as verification of commit \`163d9af2ac5a5c5a75060b9854fcaf9df72edf65\`.
+
+## Next implementation contract — ordinary capture continuation
+
+The ordered planner already exposes the ordinary-capture sequence and \`MapRouteRuntime\` already contains the two-phase SetBaseUser projection. The next bounded task is to connect these two existing contracts without executing native callbacks:
+1. preserve the ordinary capture order through Sound(4), ItemDrop and EventCheck(2,4);
+2. only after that caller-owned callback barrier, clear the battle attacker marker and prepare the two-phase SetBaseUser(attacker) transition;
+3. keep SetBaseUser's own EventCheck(4,5)/PopupSetIn notification barrier, Cannon cleanup, owner/counter changes and continuation outputs in their existing native order;
+4. expose EventCheck(2,6), optional head assignment and EventCheck(2,5) as subsequent requests, not implicit side effects.
+
+Do not combine Sally nonzero transfer with ordinary capture: that branch bypasses ordinary capture callbacks. The Sally zero-pending branch reaches ordinary capture only after its internal cleanup above. The portable core must not claim any sound, ItemDrop or EventCheck callback ran without an explicit caller acknowledgement.
