@@ -648,3 +648,7 @@ Added applyBattleRoundCasualties to core/game/battle_runtime.hpp. The round calc
 ## Read-only BattleRuntime outcome classification — 2026-12-10
 
 Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp. It reads the active SetBattle marker, current owner, five soldier slots and team identity, computes GetTotalSoldier for both coalitions, and returns attacker-eliminated / battle-continues / defender-settlement-required in native branch order. Three additional test groups exercise zero-total precedence, neutral defense and invalid/missing inputs. CI #1423 passed 242 native test groups and 52 Python tests. The classifier performs no state writes and does not implement Sally or ordinary capture.
+
+## Battle outcome base-field transitions — 2026-12-10
+
+Added applyBattleRoundOutcomeBaseFlags with a stale-result check. It applies the confirmed +0x1C=-1 write for attacker elimination, or +0x20=0 for battle continuation, and leaves defender-eliminated settlement untouched. Four integration groups cover both writes, the no-write settlement boundary and stale-result rejection. CI #1425 passed 246 native test groups and 52 Python tests.

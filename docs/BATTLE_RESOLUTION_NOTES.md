@@ -474,3 +474,15 @@ The branch precedence matches the native DamageCalculate note: attacker total ze
 Three new BattleRuntime tests cover branch precedence (including both sides at zero), defender settlement-required, neutral defender and invalid/missing inputs. CI #1423 passed 242 native groups and 52 Python tests for main SHA ed51c34eeca59002eed3164e6de0d5d73cbeeb46.
 
 Next: apply only the exact non-settlement base writes (+0x1C=-1 on attacker elimination, +0x20=0 when both sides remain) after a stale-result check. Do not infer additional battle cleanup; defender elimination stays settlement-required.
+
+## 16. Non-settlement base-field outcome transition
+
+The runtime now exposes applyBattleRoundOutcomeBaseFlags. It revalidates the prior read-only outcome (same active marker, current owner and both current GetTotalSoldier totals) before applying either non-settlement base field.
+
+- If the attacker coalition is eliminated, it sets only BASE_DATA +0x1C to -1.
+- If the battle continues, it sets only BASE_DATA +0x20 to zero and preserves +0x1C.
+- If the defender coalition is eliminated, it returns settlement-required with no field writes.
+
+The setters are explicit projections in BaseRuntimeState/MapRouteRuntime; no unmodeled Game cleanup is inferred. Four integration tests cover the two writes, settlement deferral and stale-result rejection. CI #1425 passed 246 native groups and 52 Python tests for main SHA c83ac25cf36f48828d255d5e86fc2d999b356e5e.
+
+Next: a read-only ordered settlement planner with explicit Sally gate results and raw pending-send value. See docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md.

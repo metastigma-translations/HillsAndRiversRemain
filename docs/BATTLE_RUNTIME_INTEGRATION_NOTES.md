@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local application, calculation-only round pass, atomic dual-side application and read-only post-loss outcome classification implemented; base-only non-settlement flag writes remain next.
+Status: base-local application, calculation-only round pass, atomic dual-side application, read-only outcome classification and non-settlement base-flag transition implemented; ordered defender-settlement planning remains next.
 
 ## Confirmed existing components
 
@@ -110,3 +110,30 @@ Apply only native-confirmed base-field writes after revalidating the read-only r
 - defender eliminated: no write; report settlement required.
 
 Do not infer the remaining Game/Army cleanup from the high-level branch description. Sally/ordinary capture remains separate.
+
+## Implemented non-settlement outcome field transition — 2026-12-10
+
+Added two explicit base-field setters in BaseRuntimeState and MapRouteRuntime:
+- setBattleAttackerStateIndex(base, -1..3), for the active attacker marker at BASE_DATA +0x1C;
+- setRawBattleWord20(base, rawValue), for BASE_DATA +0x20.
+
+Added applyBattleRoundOutcomeBaseFlags(runtime, priorOutcome). It re-runs evaluateBattleRoundOutcome and checks the base index, attacker/defender indices, outcome and both side totals against the supplied result before mutating.
+
+Confirmed writes:
+- attacker eliminated: +0x1C = -1; +0x20 and soldier/dispatch fields are left unchanged by this adapter;
+- battle continues: +0x20 = 0; +0x1C remains active;
+- defender eliminated: return settlement_required and perform no writes.
+
+Four new tests cover attacker failure, continuation, settlement deferral and stale-result rejection. CI #1425 passed 246 native groups and 52 Python tests; test_battle_runtime reports 19 integration groups.
+
+## Next implementation contract — read-only ordered settlement request
+
+Create a bounded action sequence for defender-eliminated outcomes only. Explicit caller inputs must include the first IsSallyBase result, the zero-branch recheck result, active state, raw pending-send word, current owner, current army index and attacker head-base value. Keep the pending test exactly != 0: negative nonzero values enter the transfer branch.
+
+The planner must return the correct order for:
+- ordinary capture;
+- Sally nonzero pending transfer (including its skip of all ordinary capture events);
+- Sally zero pending cleanup followed by ordinary capture;
+- zero pending where the second IsSallyBase recheck is false, which goes directly to ordinary capture.
+
+No callback or Game/BASE_DATA write is executed by the planner. Keep raw unknown Game fields identified only by their offsets and values.

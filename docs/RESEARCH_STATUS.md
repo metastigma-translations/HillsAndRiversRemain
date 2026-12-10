@@ -1284,3 +1284,7 @@ applyBattleRoundCasualties connects the two-sided calculated round to live MapRo
 ## Implementation checkpoint — post-casualty battle outcome classification — 2026-12-10
 
 evaluateBattleRoundOutcome now provides the native GetTotalSoldier branch classification over MapRouteRuntime state without mutating it. It distinguishes attacker elimination, continued battle, and defender elimination requiring separate settlement. CI #1423 passed 242 native test groups and 52 Python tests for main SHA ed51c34eeca59002eed3164e6de0d5d73cbeeb46. This remains a partial battle runtime; the frozen research estimate remains approximately 70%.
+
+## Implementation checkpoint — non-settlement battle outcome field transitions — 2026-12-10
+
+applyBattleRoundOutcomeBaseFlags revalidates the read-only GetTotalSoldier outcome before writing the confirmed base-local +0x1C/-1 or +0x20/0 transition. It does not perform defender settlement. CI #1425 passed 246 native test groups and 52 Python tests for main SHA c83ac25cf36f48828d255d5e86fc2d999b356e5e. The research estimate remains frozen at approximately 70%.

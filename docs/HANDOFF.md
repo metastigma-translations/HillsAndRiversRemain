@@ -8,21 +8,28 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `ed51c34eeca59002eed3164e6de0d5d73cbeeb46` on `main`; GitHub Actions run #1423 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 242 native test groups).
+- Verified repository HEAD at this checkpoint: `c83ac25cf36f48828d255d5e86fc2d999b356e5e` on `main`; GitHub Actions run #1425 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 246 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
 
 
-## Current next bounded task — apply the non-settlement battle outcome flag writes
+## Current next bounded task — build an ordered defender-settlement request plan
 
-Add a stale-result-checked transition that applies only the two base-local field writes already confirmed by the native DamageCalculate branches:
+Add a read-only planner for the three confirmed defender-eliminated settlement paths. Inputs that belong to Game/engine remain explicit:
+- validated defender-eliminated BattleRoundOutcomeResult;
+- caller-supplied result of the first IsSallyBase(baseIndex) gate;
+- for the Sally zero-pending path, caller-supplied result of the second IsSallyBase check;
+- active state index, raw pending-send word, current base owner, current army index, and attacker's current head-base index.
 
-- If attacker GetTotalSoldier == 0: set BASE_DATA +0x1C to -1 (inactive attacker marker). Do not infer additional Game/army cleanup not modeled by the projection.
-- Else if defender GetTotalSoldier > 0: clear BASE_DATA +0x20 to 0 and keep the attacker marker active for the next animation/pass.
-- If defender total == 0 while attacker remains: return settlement-required without writes. Sally and ordinary capture remain separate.
+Preserve exact native gates/order:
+- non-Sally → ordinary capture sequence;
+- Sally with pending word != 0 (including negative nonzero) → optional SetBaseUser(active) when owner differs, direct pending→soldier and soldier→dispatch overwrites, pending=-1, ArmyInit, raw Game transient resets (+0xA698/+0xA61C/+0xA6C8=0, +0xA6AC=-1), +0x20=0, and bypass ordinary capture events;
+- Sally with pending == 0 and second Sally check true → optional SetBaseUser(active), ArmyInit, the same Game transient resets and +0x20=0, then ordinary capture sequence;
+- if the zero-branch recheck is false, proceed to ordinary capture without the Sally cleanup block;
+- ordinary capture order: sound 4, ItemDrop, EventCheck(2,4), +0x1C=-1, SetBaseUser(attacker), EventCheck(2,6), and if head base is -1 assign this base and EventCheck(2,5).
 
-The transition must re-evaluate/validate the read-only outcome result before mutation, reject stale input, and touch no unrelated base or dispatch fields.
+Return ordered actions only; do not invoke engine callbacks or mutate Game/BASE_DATA yet. Do not normalize pending values, infer Sally predicates, or claim a completed capture lifecycle.
 The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
 ## Completed YAS draw findings
 
@@ -1281,3 +1288,15 @@ Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp. It requires a 
 The classifier is read-only and rejects absent marker, unknown team identities, invalid owner/state and negative/overflowing soldier totals. It supports the neutral fifth soldier slot. It does not mutate +0x1C/+0x20, decide Sally vs ordinary capture, or invoke ItemDrop/EventCheck/SetBaseUser/ArmyInit. Three integration groups cover branch precedence, defender settlement-required, neutral defender and invalid/missing input cases.
 
 CI #1423 passed for ed51c34eeca59002eed3164e6de0d5d73cbeeb46: 52 Python tests and 242 native test groups, including 15 BattleRuntime integration groups. The next step is limited to the native +0x1C/-1 and +0x20/0 base-field writes for attacker-eliminated and continue branches; defender-eliminated remains an explicit settlement boundary.
+
+## Implementation checkpoint — non-settlement battle outcome flag transition — 2026-12-10
+
+Added explicit BaseRuntimeState/MapRouteRuntime setters for the projected battle fields and applyBattleRoundOutcomeBaseFlags in core/game/battle_runtime.hpp. The transition re-evaluates the supplied read-only outcome and compares base, attacker/defender identities and both coalition totals before any write.
+
+- Attacker eliminated: writes only BASE_DATA +0x1C = -1.
+- Battle continues: writes only BASE_DATA +0x20 = 0 and retains the attacker +0x1C marker.
+- Defender eliminated: returns settlement_required without changing either field.
+
+Four additional integration groups verify both writes, settlement non-mutation and stale outcome rejection. CI #1425 passed for c83ac25cf36f48828d255d5e86fc2d999b356e5e: 52 Python tests and 246 native test groups, including 19 BattleRuntime integration groups. This does not implement the rest of DamageCalculate cleanup or any Sally/capture sequence.
+
+Next: create an ordered read-only plan for the exact non-Sally and Sally defender-settlement branches; preserve raw pending-send != 0 semantics and all native callback order.
