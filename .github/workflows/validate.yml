@@ -208,6 +208,13 @@ jobs:
           -o /tmp/test_speed_up_expiry_refresh
       - name: Run native Speed-up expiry army refresh tests
         run: /tmp/test_speed_up_expiry_refresh
+      - name: Build native logical turn timed base effect tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_logical_turn_timed_effects.cpp
+          -o /tmp/test_game_logical_turn_timed_effects
+      - name: Run native logical turn timed base effect tests
+        run: /tmp/test_game_logical_turn_timed_effects
 
   sdl3-platform-build:
     runs-on: ubuntu-latest

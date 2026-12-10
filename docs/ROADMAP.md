@@ -563,3 +563,8 @@ The three isolated timer operations (+0xA744 countdown, process-pass STATE_DATA/
 ## Speed-up expiry army refresh — verified — 2026-12-11
 
 MapRouteRuntime now exposes the native 30-row Speed-up expiry scan and calls the already implemented SetArmySpeed(false) calculation for moving armies of the expired owner. The caller must trigger this from the `1→0` timer transition. Four strict test groups passed CI #1520 on SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests and SDL3 CTest 3/3. Full process-9 timer/state ownership and TurnEndFunc composition remain incomplete.
+
+
+## Logical turn Bomb / Field-HQ timer substep — 2026-12-11
+
+The gated four-state timer block in `turnEnd()` now has a pure portable projection. It emits BombAnimation target requests and Field-HQ AddSoldier requests while updating only the two documented duration slots and Field-HQ target clear. Six tests cover the gates/order/expiry behavior. It remains separate from the +0xA744 per-pass countdown and does not execute the callbacks or the three unconditional special-base processors.

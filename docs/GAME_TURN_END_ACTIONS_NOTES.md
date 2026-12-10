@@ -163,3 +163,12 @@ The EventCheck(4,1,0,0) call described in section 1 only reserves an event; its 
 5. If an event was queued behind another active script, ScriptFuncEnd() promotes the first queued event when the current script ends; the active-script gate remains in effect across the handoff if another event becomes active.
 
 The relevant ARMv7 routines are Script::ReserveScript 0x709CC, Script::isRun 0x6D734, Script::EventCtrl 0x73BF8, Script::ScriptFunc 0x73840, Script::ScriptFuncEnd 0x70D00, and Game::GameScene 0x387C8. ARMv6 has the same scheduling and pause behavior. This establishes how a matching turn-end event can delay later logical turn countdowns; it does not establish that any supplied scenario currently contains such an event (the completed archive event-table examples have count zero).
+
+
+## 8. Portable entered-state Bomb / Field-HQ timer transition
+
+`core/game/game_logical_turn_timed_effects.hpp` now models only the gated state-loop timer writes and returns requests for the native side effects. The loop is skipped unless raw Game +0xA850 equals -1; within it, only states whose bit is set in Game +0xA7EC are processed in ascending state order.
+
+For each entered state, positive Bomb slot 7 is decremented first. If it reaches zero, the slot becomes -1 and the Bomb target is collected only if the raw target index is not -1. The caller must later resolve the base position and start the shared BombAnimation if the collected vector is nonempty. Next, positive Field-HQ slot 8 produces one AddSoldier request using the caller-supplied primary-HQ reinforcement amount, then decrements; if the new value is zero, the target slot is cleared to -1. Target validity and actual AddSoldier execution are caller responsibilities; the helper does not clamp raw target indices or fabricate amounts.
+
+Six strict native test groups cover the +0xA850 gate, entered-state mask, Bomb expiry sentinel/target collection, Field-HQ request/decrement/clear order, preservation of nonpositive raw values, and snapshot immutability. Primary-HQ reinforcement formula, AddSoldier mutation, Bomb position lookup/animation, Bomb item resolution and the unconditional Bombard/Fort/Gold-Mine processors remain separate operations.

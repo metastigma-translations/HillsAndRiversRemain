@@ -1357,3 +1357,8 @@ The +0xA744 countdown, generic STATE_DATA/Shield timer decrement and Script time
 ## Portable Speed-up expiry army refresh — CI verified — 2026-12-11
 
 The already-researched TurnEndFunc follow-up is now implemented as `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires`: fixed 30-row ARMY_DATA scan, matching owner, +0x1C >=0, and ordered SetArmySpeed(false) calls with timer zero. Four new native groups passed CI #1520 on exact SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests and SDL3 CTest 3/3. No new reverse-engineering coverage is claimed; the frozen research estimate remains approximately 70%. The caller still needs to connect the timer transition to this runtime method.
+
+
+## Portable logical turn Bomb / Field-HQ timer transition — 2026-12-11
+
+Added `LogicalTurnTimedBaseEffects` from previously documented ARMv6/ARMv7 `turnEnd()` behavior: +0xA850 gate, entered-state mask, Bomb slot-7 expiry and Field-HQ slot-8 AddSoldier request/decrement/clear. This is implementation of researched behavior, not new binary coverage; research baseline remains approximately 70%. Six strict test groups and CI integration are pending.

@@ -939,3 +939,8 @@ Three isolated portable TurnEndFunc operations now have strict tests: +0xA744 co
 ## Engine implementation checkpoint — Speed-up expiry army refresh — CI #1520 passed — 2026-12-11
 
 Connected the documented TurnEndFunc Speed-up expiry scan to the existing native-derived SetArmySpeed(false) calculation. MapRouteRuntime scans the first 30 ARMY_DATA slots in order and recalculates only configured rows with matching owner and nonnegative +0x1C progress, using timer zero to remove the +200 bonus. It preserves route progress proportionally and reports partial sequential completion if a later candidate is invalid. Four new tests passed CI #1520 on code/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests, SDL3 CTest 3/3. The caller composition from SpeedUp expiry flag is still not wired into a full TurnEndFunc/process-9 implementation.
+
+
+## Engine implementation checkpoint — logical turn Bomb / Field-HQ timers — 2026-12-11
+
+Added a pure snapshot transition for the gated Bomb and temporary Field-HQ timer work in `turnEnd()`. It preserves +0xA850 and entered-state gates, Bomb expiry `-1` marker/target request, Field-HQ AddSoldier request/duration decrement/target clear, and native state order. Reinforcement amounts and side effects remain caller inputs/requests. Six strict tests were added and CI integration is pending. This does not complete logical turnEnd or process 9.

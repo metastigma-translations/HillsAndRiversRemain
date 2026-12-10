@@ -1769,3 +1769,10 @@ The runtime scans at most native ARMY_DATA rows 0..29 in ascending slot order, s
 Four native tests cover: exact owner/moving filters and the changed speed threshold; the 30-record scan bound; invalid owner/no-candidate behavior; and sequential partial completion when a later army row has an invalid chain selector. CI #1520 passed on exact source/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48661141426.
 
 This method is not automatically called by GameTurnEffectTimerPass or process 9. The actual STATE_DATA/BASE_DATA timer snapshot owner and TurnEndFunc caller still need to supply the per-state expiry flags and invoke the method at the native point.
+
+
+## Logical turn-end Bomb / Field-HQ timer loop — implemented, CI pending — 2026-12-11
+
+Added core/game/game_logical_turn_timed_effects.hpp as a pure caller-driven transition for the Bomb slot 7 and Field-HQ slot 8 block inside `turnEnd()`. It preserves the `Game +0xA850 == -1` gate and entered-state mask, processes states in native 0..3 order, returns BombAnimation target IDs when the Bomb timer expires with a non-minus-one target, and returns AddSoldier requests for each positive Field-HQ duration before decrement/target-clear. The primary-HQ reinforcement amount is supplied by the caller; no formula, target index or callback is guessed.
+
+Six strict tests and a required native CI workflow step were added. This helper is a logical-turn operation; it is deliberately not folded into the per-TurnEndFunc-pass countdown/timer helpers. It does not execute EventCheck, sound, AddSoldier, BombAnimation, Bomb resolution or the later Bombard/Fort/Gold-Mine calls. CI pending.
