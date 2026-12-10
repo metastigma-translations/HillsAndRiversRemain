@@ -4,37 +4,52 @@ Last updated: 2026-12-10
 
 ## Active workstream — implement the game engine
 
-**This is the only active workstream.** Do not continue the renderer/GL reverse-engineering tasks below as the next task. Those findings are preserved as technical backlog, not an instruction to keep investigating the original binary.
+**This is the only active workstream.** Renderer/GL reverse-engineering is paused and remains technical backlog only.
 
-### Current implementation state
+### Implemented engine layers
 
-- latest main checkpoint: `19b3c741a0e963cac9dd3b279fb159b542f3a4fa` (SDL3/game-host bridge code added; CI #1489's Python and native jobs passed).
-- `core/engine/game_engine_runtime.hpp` implements the native-derived process update gate/order and owns `MapRouteRuntime`.
-- `platform/sdl3/sdl3_application.hpp/.cpp` implements the SDL3 event/window/lifecycle shell.
-- **Bridge now implemented:** `platform/sdl3/game_application_host.hpp` composes `ApplicationHost`, `GameEngineRuntime`, `GameEngineHost`, and `GamePlatformServices`. It forwards platform/lifecycle calls and invokes `runFrame()` once per `onFrame()`.
-- Four headless strict-warning integration test groups cover unchanged event forwarding, separate lifecycle forwarding, exactly one engine frame per callback, native update/draw ordering and explicit missing-process reporting.
-- CI #1489: Python and the full native job passed; SDL3 itself and the bridge source compiled. CTest then reported `game-application-host` as Not Run because the workflow build command had omitted that new executable from its target list. This is a workflow target-list defect, not a C++ compile or test assertion failure. The target list is being corrected.
-- **Next after bridge CI is green:** implement the outer scene/Manager owner and concrete process-handler registration. Do not reopen broad renderer reverse-engineering.
+- `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update gate/order, process-handler table and ownership of `MapRouteRuntime`.
+- `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
+- `platform/sdl3/game_application_host.hpp`: composition bridge forwards neutral platform/lifecycle events to `GamePlatformServices`, and calls `GameEngineRuntime::runFrame()` exactly once per ApplicationHost frame callback. The bridge stores the last frame result and frame count.
+- Four headless integration groups cover event payload forwarding, transient cancellation/surface restore, one engine frame per callback, native update/draw ordering, and explicit missing-process status.
+- CI #1489 compiled the bridge source, and the old SDL event CTest passed; the new bridge test was not run because its target was omitted from the explicit CMake build list. The target list was corrected on main as commit `0997b3f282c6c5ba699445b7b874f32e7228a992`; CI #1490 is the verification run.
 
-### Latest verified code checkpoint
+### Current bounded implementation — outer ManagerRuntime
 
-- Engine scheduler: CI #1475 passed on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`.
+Implement the platform-neutral Manager owner based on the already documented native call flow:
+
+1. Manager update returns when the pause byte is set.
+2. If pending scene ID is not -1, delegate startChangeScene to a host, then clear the pending ID.
+3. Look up the active scene and call its update once, then call updateFps.
+4. Manager draw returns while paused or a scene change is pending; otherwise dispatch the active scene draw once.
+5. Own scenes by shared pointer; reject null/duplicate registrations explicitly.
+6. Adapt GameEngineRuntime as a ManagedScene with separate update and draw calls.
+
+Scene factory, transition animation, loading, platform renderer and all unimplemented process handlers remain host responsibilities. Do not invent them. Test pause gates, pending-transition order, missing scene, FPS order and the GameEngineScene integration in strict C++17 CI.
+
+### Next after ManagerRuntime
+
+Continue with a concrete Game scene composition and real process handlers, selecting only behaviors already implemented by the tested progression/map/army/battle/event modules. Do not return to broad GL reverse-engineering as an active queue.
+
+### Latest verified code checkpoints
+
+- GameEngineRuntime scheduler: CI #1475 passed on code SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`.
 - SDL3 platform adapter: CI #1478 passed on code SHA `dcbc5da957d34493e6c05976192c7803d41bef84`.
 - PVR parser: CI #1481 passed on code SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`.
-- Latest integrated engine test: CI #1488 passed on main SHA `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362` (279 native groups, 52 Python tests, SDL3 build/CTest).
-- Renderer research documents through section 22 are retained for later renderer implementation; they do not supersede the engine implementation queue.
+- Engine/platform/clip-doc checkpoint: CI #1488 passed on code/docs SHA `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362`.
+- Renderer evidence through `docs/RENDERER_NATIVE_PATH_AUDIT.md` section 22 is saved but paused.
 
-### Rules for the active implementation
+### Implementation rules
 
-1. Preserve platform-neutral engine/core; SDL3 stays in the adapter.
+1. Keep GameEngineRuntime and ManagerRuntime platform-neutral; SDL3 belongs in adapters.
 2. One native-derived engine frame per SDL application iteration; no invented fixed tick.
-3. No fake/no-op process handlers and no blank-window “playable” claim.
-4. Unknown input mappings and renderer behavior remain injected interfaces until their runtime implementations are built.
-5. Every implementation increment gets native tests, CI, an updated handoff, and a verified main SHA.
+3. Missing process handlers/scenes stay explicit; no fake successful no-ops.
+4. Scene creation, input mapping and renderer behavior remain injected until implemented.
+5. Every increment gets strict tests, CI, an updated handoff and a verified main SHA.
 
 ### Historical technical record
 
-The material below is retained as prior evidence and historical checkpoints. Any old “Next” task in that record is not an active work instruction unless explicitly promoted in the active workstream above.
+The material below is retained as prior evidence and historical checkpoints. Any old “Next” task in that record is not an active work instruction unless promoted above.
 
 ## Completed YAS draw findings
 

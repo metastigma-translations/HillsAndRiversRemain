@@ -844,3 +844,10 @@ The active workstream is engine implementation, not additional renderer reverse-
 ## SDL3 GameApplicationHost bridge — CI target correction — 2026-12-10
 
 Added platform/sdl3/game_application_host.hpp and four headless integration groups. The bridge forwards neutral platform events and lifecycle callbacks to GamePlatformServices, and calls GameEngineRuntime::runFrame once per ApplicationHost::onFrame. The source compiled successfully in CI #1489, while the SDL event tests passed. CTest could not start the new game-application-host binary because the workflow's cmake --build --target list omitted test_game_application_host. The workflow now includes the missing target; rerun CI before marking this connection verified.
+
+
+## Outer ManagerRuntime implementation — 2026-12-10
+
+Added core/engine/manager_runtime.hpp and core/engine/game_engine_scene.hpp. ManagerRuntime owns an ID-to-shared-scene registry and implements the confirmed Manager update/draw gates: pause, pending transition callback and pending reset, active scene update, updateFps, and suppression of draw while paused or a transition remains pending. GameEngineScene adapts GameEngineRuntime to separate ManagedScene update/draw callbacks. Scene factory/transition animation remain host-owned and are not simulated.
+
+Seven strict native test groups cover active update/FPS/draw order, pending transition before active-scene update, transition draw gate, pause, missing scene, registry validation and GameEngineScene integration. CI verification is pending.

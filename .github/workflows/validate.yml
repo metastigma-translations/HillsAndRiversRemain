@@ -173,6 +173,13 @@ jobs:
           -o /tmp/test_game_engine_runtime
       - name: Run native game engine runtime tests
         run: /tmp/test_game_engine_runtime
+      - name: Build native Manager runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_manager_runtime.cpp
+          -o /tmp/test_manager_runtime
+      - name: Run native Manager runtime tests
+        run: /tmp/test_manager_runtime
 
   sdl3-platform-build:
     runs-on: ubuntu-latest

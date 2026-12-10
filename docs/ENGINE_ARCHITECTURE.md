@@ -114,3 +114,10 @@ The SDL3 Application and GameEngineRuntime currently exist as separate tested pi
 ## GameApplicationHost bridge compile/test status
 
 GameApplicationHost now connects SDL3 ApplicationHost to the platform-neutral GameEngineRuntime. It delegates input/lifecycle callbacks to GamePlatformServices and calls runFrame exactly once for each host frame callback. Four strict-warning headless integration tests cover forwarding, lifecycle, frame count, update/draw order and missing process handlers. CI #1489 compiled the adapter and the existing SDL event tests passed, but CTest could not start the new test executable because it was not included in the explicit build target list. The workflow target list has been corrected; bridge verification remains pending until CTest runs 2/2.
+
+
+## Outer ManagerRuntime
+
+`core/engine/manager_runtime.hpp` now models the outer scene owner independently of SDL. It owns registered `ManagedScene` instances by shared pointer, keeps active and pending scene IDs, and provides separate update/draw methods plus a combined frame method. A `ManagerRuntimeHost` owns the native `startChangeScene` transition operation and `updateFps` service; after the transition callback returns, the pending ID is cleared, then the active scene is looked up and updated. Draw is gated by pause and a pending transition.
+
+`core/engine/game_engine_scene.hpp` adapts the existing GameEngineRuntime into this outer scene table. It calls GameEngineRuntime::update and GameEngineRuntime::draw separately, leaving ManagerRuntime in control of the native outer ordering. No SDL or renderer types enter the core. Seven strict C++ test groups exercise scene ownership, update/draw ordering, pending transition and pause gates, missing scenes and the GameEngineScene bridge.

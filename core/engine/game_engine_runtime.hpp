@@ -198,10 +198,14 @@ public:
 
     // Native drawView calls Manager::update before Manager::draw. Drawing
     // still happens when the GameScene pass is blocked by a dialog or script.
+    void draw(GameEngineHost& host) {
+        host.drawCurrentScene();
+    }
+
     [[nodiscard]] GameEngineFrameResult runFrame(GameEngineHost& host) {
         GameEngineFrameResult frame{};
         frame.update = update(host);
-        host.drawCurrentScene();
+        draw(host);
         frame.drawCalled = true;
         return frame;
     }
