@@ -1716,3 +1716,14 @@ The production-executable boundary was checked against the complete recursive re
 **Conclusion:** do not add `main.cpp` with empty-success services, an empty process registry disguised as a working game, or guessed UI/render operations. It would produce a windowed shell, not a functioning game. The next required integration input is the source/binding layer that owns `Scene::Game`, Manager scene transitions and the native callback functions; alternatively, the next engineering work must remain a narrowly testable portable contract until those dependencies are available. The previously verified shell/build status remains true; this audit does not claim production-app progress.
 
 CI #1500 verified the preceding code/test commit `a2b2e1c2654513d032b955d5363c3514edae3748` (293 native groups, 52 Python tests, SDL3 CTest 3/3): https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
+
+
+## Process-9 substep — Game +0xA744 TurnEndFunc countdown — implemented, CI pending — 2026-12-11
+
+Added core/game/game_turn_countdown.hpp as a narrow portable projection of the proven countdown portion of TurnEndFunc(). This is a reusable sub-operation for a future process-9 handler, not a claim that updateGamePlay() or the complete TurnEndFunc() is implemented.
+
+It preserves the exact native gates: network clients return before mutation; all other eligible calls decrement the signed 32-bit counter once; logical turnEnd is requested only when the post-decrement value is exactly zero; values <= -7 roll over to 400 at the method tail; network servers request sendTurnEnd only on the exact zero pass. GameStart seeding and suspend raw-value overwrite are separate explicit operations. The helper does not execute turnEnd actions, item timers, AI, Script/EventCheck, sound, or network transport.
+
+Six strict C++ test groups cover the 407-pass fresh and repeated local interval, client/server behavior, suspend restore precedence, negative rollover and machine-width wrap. CI workflow integration is added; validation is pending.
+
+The next process-9 work is not to claim the whole updateGamePlay body. Inventory every ordered callsite in its native body and connect existing battle/army/item/timer kernels only where the complete inputs, gates and callback owner are available. Live Scene::Game callback dispatch remains blocked by the missing production source/binding layer.

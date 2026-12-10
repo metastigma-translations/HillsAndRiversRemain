@@ -909,3 +909,8 @@ CI #1497 passed on this exact SHA: 293 native test groups, 52 Python tests and S
 The GameApplication factory's existing constructor chain was audited end-to-end. The selected Free Map section becomes an owned MapState, then GameEngineRuntime constructs MapRouteRuntime from it. MapRouteRuntime already builds StateDataRuntime (four unconditional STATE_DATA +0x04 head-base seeds, conditional +0x00 team indices only under SetRegulation bit 0x04), BaseRuntimeState (decoded base type/owner and neutral soldier slot only), StateBaseTypeCounters (occupied rows with valid type/owner), and the initial SortedBaseData cache.
 
 No duplicate initializer was added. The GameApplication CTest now asserts these values through the application-owned runtime and verifies that +0x00 remains unknown when bit 0x04 is absent, while unseeded Field HQ values remain unknown. Code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`; CI #1500 passed on that exact SHA: 293 native groups, 52 Python tests and SDL3 CTest 3/3. This is runtime integration progress, not a production executable or playable-game milestone.
+
+
+## Engine implementation checkpoint — Game +0xA744 countdown kernel — 2026-12-11
+
+Implemented a narrow portable GameTurnCountdownRuntime for the countdown portion of TurnEndFunc(), with exact client/server gate, decrement-to-zero request, <= -7 rollover to 400, GameStart seed and suspend-restore overwrite. The helper returns caller requests rather than executing turnEnd(), effects, Script/EventCheck or network transport. Six C++ test groups were added and included in the native CI workflow. CI pending. This does not constitute a complete process-9 handler or playable application.

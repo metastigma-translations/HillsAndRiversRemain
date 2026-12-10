@@ -1,0 +1,119 @@
+#pragma once
+
+// Caller-driven projection of the native Game +0xA744 TurnEndFunc countdown.
+// This models only the countdown/server gates; turnEnd(), per-state effects,
+// and sendTurnEnd() remain explicit caller operations.
+
+#include <cstdint>
+#include <cstring>
+
+namespace hills_and_rivers::game {
+
+inline constexpr std::int32_t kGameNetworkModeSelector = 5;
+inline constexpr std::int32_t kTurnEndCountdownRolloverThreshold = -7;
+inline constexpr std::int32_t kTurnEndCountdownRolloverValue = 400;
+
+enum class TurnEndCountdownPassStatus {
+    advanced,
+    skipped_network_client
+};
+
+struct TurnEndCountdownPassResult {
+    TurnEndCountdownPassStatus status{
+        TurnEndCountdownPassStatus::skipped_network_client};
+    std::int32_t counterBefore{0};
+    std::int32_t counterAfterDecrement{0};
+    std::int32_t counterAfterPass{0};
+    bool logicalTurnEndRequested{false};
+    bool networkTurnEndSendRequested{false};
+    bool negativeBootstrapRolloverApplied{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == TurnEndCountdownPassStatus::advanced;
+    }
+};
+
+namespace turn_end_countdown_detail {
+
+// ARM SUB writes the low 32 bits. Preserve that signed bit pattern without
+// invoking C++ signed-overflow undefined behavior.
+[[nodiscard]] inline std::int32_t subtractOneNativeInt32(
+    std::int32_t value) noexcept {
+    const std::uint32_t resultBits =
+        static_cast<std::uint32_t>(value) - std::uint32_t{1};
+    std::int32_t result = 0;
+    static_assert(sizeof(result) == sizeof(resultBits),
+                  "native 32-bit arithmetic requires 32-bit int storage");
+    std::memcpy(&result, &resultBits, sizeof(result));
+    return result;
+}
+
+} // namespace turn_end_countdown_detail
+
+// Narrow Game +0xA744 state owner. GameStart(bool) seeds this field with the
+// bool's low-byte value. A suspend loader can then restore the saved raw word.
+// The displayed turn counter at Game +0xA7F8 is deliberately not included.
+class GameTurnCountdownRuntime {
+public:
+    GameTurnCountdownRuntime() = default;
+
+    // Mirrors only GameStart(bool)'s write to Game +0xA744.
+    void seedFromGameStart(bool startValue) noexcept {
+        countdownValue_ = static_cast<std::int32_t>(startValue);
+    }
+
+    // The native suspend vector restores Game +0xA744 independently of the
+    // temporary GameStart(true) seed. The caller supplies its decoded raw word.
+    void restoreSuspendValue(std::int32_t rawValue) noexcept {
+        countdownValue_ = rawValue;
+    }
+
+    [[nodiscard]] std::int32_t value() const noexcept {
+        return countdownValue_;
+    }
+
+    // One TurnEndFunc invocation. Network clients return before decrement or
+    // any of this method's per-pass effects. The caller executes turnEnd() when
+    // logicalTurnEndRequested is true, performs the remaining per-pass work,
+    // then sends the network turn-end message when requested.
+    [[nodiscard]] TurnEndCountdownPassResult advancePass(
+        std::int32_t gameModeSelector,
+        bool networkIsServer) noexcept {
+        TurnEndCountdownPassResult result{};
+        result.counterBefore = countdownValue_;
+        result.counterAfterDecrement = countdownValue_;
+        result.counterAfterPass = countdownValue_;
+
+        if (gameModeSelector == kGameNetworkModeSelector &&
+            !networkIsServer) {
+            result.status =
+                TurnEndCountdownPassStatus::skipped_network_client;
+            return result;
+        }
+
+        const std::int32_t decremented =
+            turn_end_countdown_detail::subtractOneNativeInt32(countdownValue_);
+        countdownValue_ = decremented;
+
+        result.status = TurnEndCountdownPassStatus::advanced;
+        result.counterAfterDecrement = decremented;
+        result.logicalTurnEndRequested = decremented == 0;
+        result.networkTurnEndSendRequested =
+            gameModeSelector == kGameNetworkModeSelector && decremented == 0;
+
+        // Native code applies this clamp at the tail, after per-state/per-base
+        // work. The result exposes the intermediate post-decrement value.
+        if (decremented <= kTurnEndCountdownRolloverThreshold) {
+            countdownValue_ = kTurnEndCountdownRolloverValue;
+            result.negativeBootstrapRolloverApplied = true;
+        }
+
+        result.counterAfterPass = countdownValue_;
+        return result;
+    }
+
+private:
+    std::int32_t countdownValue_{0};
+};
+
+} // namespace hills_and_rivers::game

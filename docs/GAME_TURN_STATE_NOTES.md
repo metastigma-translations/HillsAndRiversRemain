@@ -207,3 +207,22 @@ In both ARM slices, the end of TurnEndFunc() contains a Script timer update:
 The real timer-trigger data and command/event connection are detailed in MAP_EVENT_NOTES.md: UseItem(5) can reserve a type-4 event that configures a 60-unit count-down; the type-5 one-shot descriptor then becomes eligible when the aliased Game +0x14 value reaches zero. The same note records the relevant descriptor initialization and EventCtrl scheduling. This is a fixed map.dat selector-2 section example, not a live runtime capture or proof that the normal fresh-Story selector-0 path loads that section.
 
 The app's EAGLView is configured with a nominal animation interval of 1/30 second (see EAGLVIEW_UPDATE_CADENCE_NOTES.md), so 60 uninterrupted TurnEndFunc timer passes correspond to a nominal two-second interval. Process-9 gates, active scripts/dialogs, delayed callbacks and other scene states can extend wall-clock time; retain the exact native unit as eligible TurnEndFunc passes, not guaranteed seconds.
+
+
+## 10. Portable Game +0xA744 countdown contract
+
+The new portable helper in core/game/game_turn_countdown.hpp contains a narrow caller-driven runtime projection for the countdown portion of TurnEndFunc(). It is not a complete process-9/updateGamePlay implementation.
+
+The helper models only the instruction-confirmed countdown gates:
+
+- seedFromGameStart(bool) writes the bool value to the projected +0xA744 field.
+- restoreSuspendValue(rawWord) replaces that temporary seed with the exact saved signed word. This preserves the documented GameStart(true) → suspend restore precedence.
+- advancePass(modeSelector, isServer) returns immediately without mutation for mode selector 5 on a network client.
+- Every other eligible call subtracts exactly one with native signed 32-bit wrap semantics.
+- logicalTurnEndRequested is true only when the post-decrement value equals zero. The caller must execute turnEnd() before the remaining per-state/per-base work.
+- Values at or below -7 become 400 at the method tail. The result retains both the intermediate post-decrement value and the final post-pass value.
+- networkTurnEndSendRequested is true only for a network server on the exact zero pass; the caller performs this send after its per-pass work.
+
+The six native test groups cover the 407-pass fresh local interval, the repeated 407-pass interval, the network-client early return, the network-server zero boundary, suspend overwrite of GameStart seeding, the -7/400 rollover, and signed 32-bit wrap.
+
+Explicit non-goals: the helper does not execute turnEnd(), increment displayed Game +0xA7F8, run Bomb/Field-HQ/Fort/Gold-Mine actions, decrement the separate STATE_DATA/base item timers, dispatch EventCheck or sound, run computer AI, or send network messages. Those operations remain caller responsibilities and must not be inferred from this countdown result alone.

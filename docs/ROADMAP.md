@@ -531,3 +531,10 @@ Do not count test doubles as production services and do not add empty no-op proc
 A complete repository-tree and interface audit found no production game-loop translation units or Objective-C/Objective-C++ scene source. `GameEngineHost` still requires seven concrete game operations; `ManagerRuntimeHost` needs actual scene-transition/FPS services; `GamePlatformServices` needs platform lifecycle handlers. No process handler is registered by GameApplication. The existing battle/map modules are bounded portable runtimes, not full implementations of native process bodies or live Script/UI callbacks.
 
 Therefore `main.cpp`/`game_app` is not the next valid implementation task by itself. A window executable with placeholder services would not be a working port. The production integration gate is now specifically the native `Scene::Game` owner/binding layer and its callback implementations. Until that is available, continue only self-contained portable modules with evidence-backed inputs and CI tests; do not mark the application as playable.
+
+
+## Process-9 TurnEndFunc countdown substep — 2026-12-11
+
+The signed Game +0xA744 countdown is now represented by a small portable runtime contract. It captures the network-client early return, server/local decrement, exact-zero turnEnd request, <= -7 rollover to 400, and the saved-value overwrite after GameStart seeding. Six strict tests cover the 407-pass local cadence and the network/suspend boundaries.
+
+This is only the countdown decision inside TurnEndFunc(). The surrounding process-9 pipeline still needs its ordered per-state/per-base timers, computer/army/battle work, turnEnd action dispatch and actual engine callback owner. Do not register process 9 as implemented on the basis of this helper.

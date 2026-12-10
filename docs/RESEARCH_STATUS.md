@@ -1327,3 +1327,8 @@ The portable outer scene owner is implemented and CI-verified. ManagerRuntime ow
 ## Engine integration checkpoint — GameApplication session projection — 2026-12-11
 
 A source audit confirmed that no additional initializer is needed between Free Map loading and existing runtime projections: GameApplication owns the selected MapState; GameEngineRuntime constructs MapRouteRuntime; MapRouteRuntime constructs StateDataRuntime, BaseRuntimeState and StateBaseTypeCounters and updates SortedBaseData. The +0x04 head-base map seeds are unconditional; +0x00 team indices are conditional on SetRegulation control bit 0x04; Field HQ fields remain unknown without suspend/runtime input. BaseRuntimeState seeds only type, owner and neutral soldier slot. The constructor path was already present; the change adds end-to-end verification rather than a duplicate initializer. This is implementation integration progress, not new reverse-engineering coverage; the frozen research-only estimate remains approximately 70%. CI #1500 passed on code/test SHA `a2b2e1c2654513d032b955d5363c3514edae3748`: 293 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## Portable process-9 sub-operation — TurnEndFunc countdown — 2026-12-11
+
+Added GameTurnCountdownRuntime from the ARMv6/ARMv7-confirmed Game +0xA744 behavior. This is implementation of a previously researched primitive, not a new binary discovery. It preserves the exact network-client early return, zero-only logical turn-end request, <= -7 to 400 tail rollover, and suspend overwrite of GameStart seeding. The frozen research-only estimate remains approximately 70%. Six strict test groups and CI workflow integration are added; validation pending.

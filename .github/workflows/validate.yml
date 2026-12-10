@@ -180,6 +180,13 @@ jobs:
           -o /tmp/test_manager_runtime
       - name: Run native Manager runtime tests
         run: /tmp/test_manager_runtime
+      - name: Build native Game turn countdown tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_turn_countdown.cpp
+          -o /tmp/test_game_turn_countdown
+      - name: Run native Game turn countdown tests
+        run: /tmp/test_game_turn_countdown
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
