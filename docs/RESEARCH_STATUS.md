@@ -1235,3 +1235,8 @@ Confirmed the per-state records form an inline 160-word segment in the larger su
 ## Four-state cursor-relative suspend block adapter — implemented — 2026-12-10
 
 Added atomic StateDataRuntime block restore/export methods for the native inline 160-word segment. Restore stages all four records before mutation. Export requires four original snapshots and stages all output before writing. The API accepts the caller's current cursor, with no global payload offset assumption. Two integration tests cover row ordering, lossless field overlays and atomic invalid/incomplete cases; CI pending.
+
+
+## Four-state suspend block adapter — CI verified — 2026-12-10
+
+CI #1404 passed Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The cursor-relative 160-word four-state restore/export is atomic across all records and all output words. The remaining narrow check is restore-vs-map seed precedence in suspendLoad.

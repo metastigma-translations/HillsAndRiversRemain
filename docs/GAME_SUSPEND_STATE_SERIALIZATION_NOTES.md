@@ -146,3 +146,8 @@ No absolute word index for this segment is encoded at the STATE_DATA loop itself
 ## Four-state cursor-relative block adapter
 
 The portable `StateDataRuntime` now also exposes `restoreSuspendBlockFromWords` and `exportSuspendBlockToWords`. Both accept the caller's current suspend-vector cursor and require exactly 160 consecutive int32 words. Restore stages a copy of the complete runtime and commits only after all four 40-word records decode. Export stages the complete 160-word result and writes to the caller only when all four retained snapshots exist and every projected overlay succeeds. These methods do not know or invent an absolute offset in the outer suspend vector.
+
+
+## Four-state block adapter CI verification — 2026-12-10
+
+CI #1404 passed both Python and native jobs for main SHA `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the cursor-relative four-state restore/export tests; the block helper requires exactly 160 words and stages both directions atomically.

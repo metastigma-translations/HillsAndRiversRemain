@@ -599,3 +599,8 @@ The surrounding suspend serializer/loader confirms that the four packed records 
 ## Four-state suspend block helpers — 2026-12-10
 
 StateDataRuntime now restores/exports the exact 160-word four-state suspend segment from a caller-owned current cursor. Both directions are atomic, and export retains every non-projected word. No outer suspend parser or global offset is assumed. Two native test groups added.
+
+
+## Four-state STATE_DATA suspend block — CI #1404 — 2026-12-10
+
+The new cursor-relative block restore/export helpers pass native and Python CI. The test target confirms 86 MapRouteRuntime groups, including full 160-word opaque preservation and atomic all-four-state handling.

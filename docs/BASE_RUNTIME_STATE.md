@@ -65,3 +65,6 @@ StateDataRuntime retains the full restored record for each state. Restoring seed
 
 
 The four-state block helpers operate on the exact inline suspend segment: `restoreSuspendBlockFromWords(cursor,160)` and `exportSuspendBlockToWords(cursor,160)`. Restore is transactional across all four states; export is transactional across the complete 160-word output. The cursor is caller-supplied because the native format has no absolute STATE_DATA offset or separate length marker.
+
+
+The 160-word four-state block adapter is CI-verified in #1404: it restores into a staged runtime copy and exports through a staged output array. Both paths reject null or incorrectly sized cursor regions without partial state/output changes.

@@ -1130,7 +1130,11 @@ Four focused tests cover packed offset mapping, bit-for-bit preservation of all 
 
 Two native tests cover row order and per-state field mapping, exact opaque-word preservation across the 160-word block, and atomic rejection of incomplete snapshots or invalid cursor lengths.
 
-**Next bounded implementation task:** verify the caller's pre/post suspend vector cursor around the StateData block on ARMv6/v7 once more against the final implementation contract, then mark the suspend adapter workstream complete. Do not start a separate outer suspend serializer/parser or another subsystem; the portable repository has no full engine suspend vector owner.
+**Completed:** the outer vector cursor contract is confirmed in both ARM architectures. Save appends the 160-word state block at the current vector end; load consumes 160 words from its current cursor and falls through to the next payload group. There is no global fixed offset or length marker. The per-record and four-state cursor-relative adapters are implemented and CI-verified.
+
+CI #1404 passed both Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`; native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+**Next bounded implementation task:** verify the suspendLoad initialization order: determine when GameStart/map initialization seeds StateDataRuntime relative to restoration of the 40-word StateData block. If the packed block is restored after map initialization in both ARM slices, add one focused test showing saved team/head/Field-HQ values overwrite the map seed (including unknown map-seed fields), and document the precedence. Do not add a full outer suspend parser; its vector cursor remains caller-owned.
 
 
 **CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
@@ -1155,3 +1159,8 @@ Exact boundaries: ARMv7 save 0x2C094 setup / 0x2C190 stride / 0x2C1D4 exit; load
 Added `restoreSuspendBlockFromWords` / `exportSuspendBlockToWords` for exactly 160 contiguous int32 words at the caller's current suspend cursor. Restore uses a staged StateDataRuntime copy and is atomic across four state records. Export preflights all four retained raw snapshots, stages the full 160 words, overlays each row's words 0/1/4/20 only, then writes to the caller. No fixed absolute offset or payload parser was introduced.
 
 Two new test groups cover four-row cursor ordering, per-state projection, opaque words across state boundaries, and atomic failure for null/truncated or incomplete blocks. CI verification is pending.
+
+
+## Implementation checkpoint — four-state suspend block adapter CI — 2026-12-10
+
+CI #1404 passed both Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups. Both per-record and four-state block adapters are verified; the 160-word block remains cursor-relative with no invented absolute offset.
