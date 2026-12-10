@@ -548,3 +548,8 @@ The Game +0xA744 portable countdown helper and six strict C++ tests passed CI #1
 ## Process-9 generic effect timer substep — 2026-12-11
 
 The process-pass timer decrement now has a pure snapshot transition for STATE_DATA +0x3C[0..4] and BASE_DATA +0x30. Logical-turn slots and unused offsets are preserved; Speed-up expiry is returned as a pending movement-recalculation request. Six strict tests cover the transition and raw snapshot preservation. The complete process-9 call sequence and live callback owner remain outside this helper.
+
+
+## Process-9 Script timer substep — 2026-12-11
+
+A third TurnEndFunc primitive is represented: the Script timer-on/count-up flags, update direction, maximum/zero clamp, and type-5 EventCheck request. The helper receives the native maximum as an explicit input and does not fake the callback. Six strict tests cover the transition; CI pending. Full Script/EventCtrl/Scene::Game ownership remains a separate integration requirement.

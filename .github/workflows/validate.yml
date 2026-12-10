@@ -194,6 +194,13 @@ jobs:
           -o /tmp/test_game_turn_effect_timers
       - name: Run native Game turn effect timer tests
         run: /tmp/test_game_turn_effect_timers
+      - name: Build native Game Script timer tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_script_timer_pass.cpp
+          -o /tmp/test_game_script_timer_pass
+      - name: Run native Game Script timer tests
+        run: /tmp/test_game_script_timer_pass
 
   sdl3-platform-build:
     runs-on: ubuntu-latest

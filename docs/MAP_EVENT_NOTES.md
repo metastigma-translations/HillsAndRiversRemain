@@ -2430,3 +2430,10 @@ Consequently, the sequential Story path selects map.dat sections 1 through 10 (1
 - section 10 / stage index 9: control 0x0D, mode 1.
 
 The first four of these are exactly the mode-3/control-7-or-11 records whose native prefix loop counter cannot advance beyond 3. If the sequential Story progression reaches stage index 5 with the supplied map.dat and this executable, GameStart(true) enters MapData::LoadMapData(true), and the mode-3 loop cannot finish; the next map initialization and event loading are not reached. This is a static call/dataflow conclusion, not a live runtime capture. It strongly suggests a native data/code incompatibility or original-game progression blocker in the supplied archive; do not silently repair it in the compatibility parser. Keep it as a clearly surfaced validation error until a runtime capture or alternate resource explains the discrepancy.
+
+
+## TurnEndFunc Script timer substep — portable projection
+
+The Script timer at Script +0x10 (the same word as Game +0x14) is updated at the tail of TurnEndFunc only while Script +0x0C bit 0 is set. Bit 1 chooses the direction: set means increment and clamp only when the incremented signed value exceeds the caller-provided getTimerMax result; clear means decrement and clamp negative results to zero. After storing the updated value, TurnEndFunc requests EventCheck(5,0,0,0). With bit 0 clear, neither the value nor the type-5 event path is touched.
+
+The new core/game/game_script_timer_pass.hpp helper exposes that transition using the raw flag byte, current timer word and explicit maximum value. It returns an EventCheck request flag, not a live Script callback. The helper does not implement timerScript command parsing, type-5 CheckTimerEvent descriptor mutation, queue reservation or EventCtrl execution. Six strict tests cover timer-off, count-up, max boundary, count-down/zero, flag-bit isolation and signed 32-bit wrap.

@@ -1342,3 +1342,8 @@ GameTurnCountdownRuntime implements the already-researched Game +0xA744 countdow
 ## Portable process-9 sub-operation — generic effect timer pass — 2026-12-11
 
 Added GameTurnEffectTimerPass as an isolated implementation of previously researched TurnEndFunc timer behavior. It decrements only positive STATE_DATA +0x3C slots 0..4 and BASE_DATA +0x30, preserves logical-turn and unused timer slots, and returns Speed-up expiry state. This is not new research coverage; the frozen research-only estimate remains approximately 70%. Six strict test groups and a CI workflow step are added; validation pending.
+
+
+## Portable process-9 sub-operation — Script timer update — 2026-12-11
+
+Added GameScriptTimerPass from the ARMv6/ARMv7-confirmed TurnEndFunc tail. Timer-on gating, count direction, caller-supplied maximum, zero clamp and type-5 EventCheck request are implemented as a standalone projection. This is implementation of researched behavior, not new binary coverage; research estimate remains frozen at approximately 70%. Six strict test groups and CI integration are added; validation pending.

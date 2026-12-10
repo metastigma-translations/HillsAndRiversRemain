@@ -1739,3 +1739,10 @@ Code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf` passed all required job
 Added core/game/game_turn_effect_timers.hpp as a pure value transition over explicit caller-supplied raw timer snapshots. It decrements positive STATE_DATA +0x3C slots 0..4 for all four states and positive BASE_DATA +0x30 Shield values across all 100 rows. It preserves Bomb [7], Field HQ [8] and unused slots [5]/[6]/[9]. It returns the exact states whose Speed-up counter reaches zero so a future caller can perform SetArmySpeed(false) for their moving armies; it does not perform that callback or touch ARMY_DATA.
 
 Six strict C++ test groups and a required native CI workflow step were added. CI pending. This is a second isolated TurnEndFunc sub-operation, not a complete process-9 handler. It must be composed after the network-client gate and any zero-boundary turnEnd request.
+
+
+## Process-9 substep — Script timer pass — implemented, CI pending — 2026-12-11
+
+Added core/game/game_script_timer_pass.hpp for the tail Script timer operation in TurnEndFunc(). The caller supplies raw Script +0x0C flags, the aliased Game +0x14 value and the getTimerMax result. The helper applies count-up/count-down signed integer arithmetic and clamps, then returns whether EventCheck(5,0,0,0) must be dispatched. Timer-off leaves the value untouched and skips the event request. It does not own Script, mutate an event descriptor, reserve an event or run EventCtrl.
+
+Six native test groups and a required CI step were added. CI pending. This is a third isolated TurnEndFunc sub-operation; process 9 and the live Script callback owner remain unimplemented.

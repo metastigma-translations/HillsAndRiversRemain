@@ -924,3 +924,8 @@ The six-group GameTurnCountdownRuntime test suite passed in CI #1512 on exact co
 ## Engine implementation checkpoint — process-pass effect timers — 2026-12-11
 
 Added a pure GameTurnEffectTimerPass kernel over four explicit STATE_DATA timer rows and 100 BASE_DATA Shield values. It decrements only the proven process-pass slots 0..4 and per-base Shield counters; it leaves Bomb/Field HQ logical-turn slots and unassigned slots unchanged. Speed-up 1→0 transitions are returned as caller requests for later moving-army recalculation. Six native test groups were added; CI pending. The kernel does not claim ownership of unknown or un-restored timer words.
+
+
+## Engine implementation checkpoint — Script timer pass — 2026-12-11
+
+Added a pure Script timer transition for TurnEndFunc's tail path. It reads the raw timer-on/count-up bits, accepts the caller's getTimerMax value, applies signed 32-bit increment/decrement and the native clamps, and returns a request to dispatch EventCheck(5,0,0,0). The timer-off branch leaves the timer unchanged and does not request the event. Six native test groups and CI integration are added; validation pending. This is not a Script interpreter or live event queue implementation.
