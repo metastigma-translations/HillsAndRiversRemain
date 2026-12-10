@@ -868,3 +868,6 @@ Added `MapRouteRuntime::setBaseUserOwnerTransition` for the common native owners
 Three integration test groups cover ordinary transfer, neutral capture, same-owner behavior and invalid-input atomicity. Direct owner/type setters remain raw; type-counter updates occur only through this explicit transition. The unrelated SetBaseUser event and cleanup side effects are not included.
 
 **Next bounded implementation task:** add the directly documented per-base cleanup writes: BASE_DATA +0x30 Shield timer to zero on the common occupied-base path, and BASE_DATA +0x24 to zero only for raw type 5. Do not combine Cannon target scans, head-base/Field HQ, army-speed, BGM, EventCheck/PopupSetIn, or Sally handoff into that field-reset increment.
+
+
+**CI correction note — run #1354:** the native MapRouteRuntime target compiled successfully. Its new neutral-capture test then failed because the fixture also contained a second, already-owned state-2 type-4 base; the expected post-capture counter was incorrectly set to 1 instead of 2. The implementation correctly increments the existing counter. The test now accounts for the pre-existing base; rerun validation before treating this checkpoint as green.

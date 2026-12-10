@@ -20,15 +20,6 @@ enum class ArmyArrivalMergeStatus {
     invalid_owner_state
 };
 
-enum class BaseOwnershipTransitionStatus {
-    success,
-    invalid_base_index,
-    unoccupied_base,
-    invalid_base_type,
-    invalid_new_owner_state,
-    invalid_previous_owner_state
-};
-
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -375,85 +366,6 @@ public:
     [[nodiscard]] bool setBaseOwnerStateIndex(
         std::int32_t baseIndex, std::int8_t value) noexcept {
         return baseRuntime_.setOwnerStateIndex(baseIndex, value);
-    }
-
-    // Common SetBaseUser owner/counter portion only. The caller handles
-    // EventCheck, popup, and type-specific side effects separately.
-    // Native order: increment the new owner's raw base-type counter, write
-    // BASE_DATA +0x04, then decrement the old owner's counter unless it is -1.
-    [[nodiscard]] BaseOwnershipTransitionStatus setBaseUserOwnerTransition(
-        std::int32_t baseIndex,
-        std::int32_t newOwnerStateIndex) noexcept
-    {
-        if (baseIndex < 0 ||
-            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
-            return BaseOwnershipTransitionStatus::invalid_base_index;
-        }
-        if (newOwnerStateIndex < 0 ||
-            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
-        }
-
-        const BaseRuntimeRecord* record = baseRuntime_.base(baseIndex);
-        if (record == nullptr) {
-            return BaseOwnershipTransitionStatus::invalid_base_index;
-        }
-        if (!record->occupied()) {
-            return BaseOwnershipTransitionStatus::unoccupied_base;
-        }
-        const std::int32_t baseTypeIndex = record->baseTypeIndex;
-        if (baseTypeIndex < 0 ||
-            baseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
-            return BaseOwnershipTransitionStatus::invalid_base_type;
-        }
-
-        const std::int32_t previousOwnerStateIndex = record->ownerStateIndex;
-        if (previousOwnerStateIndex != -1 &&
-            (previousOwnerStateIndex < 0 ||
-             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
-            return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
-        }
-
-        const auto newOwnerCount =
-            stateBaseTypeCounters_.value(newOwnerStateIndex, baseTypeIndex);
-        if (!newOwnerCount.has_value()) {
-            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
-        }
-
-        std::optional<std::int32_t> previousOwnerCount;
-        if (previousOwnerStateIndex != -1) {
-            previousOwnerCount =
-                stateBaseTypeCounters_.value(previousOwnerStateIndex, baseTypeIndex);
-            if (!previousOwnerCount.has_value()) {
-                return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
-            }
-        }
-
-        const std::int32_t incrementedNewOwnerCount =
-            detail::addNativeInt32(*newOwnerCount, 1);
-        std::optional<std::int32_t> decrementedPreviousOwnerCount;
-        if (previousOwnerStateIndex != -1) {
-            const std::int32_t countBeforeDecrement =
-                previousOwnerStateIndex == newOwnerStateIndex
-                    ? incrementedNewOwnerCount
-                    : *previousOwnerCount;
-            decrementedPreviousOwnerCount =
-                detail::subtractNativeInt32(countBeforeDecrement, 1);
-        }
-
-        // All preconditions are checked. Preserve the native write order,
-        // including increment/decrement when both owners are the same.
-        (void)stateBaseTypeCounters_.setValue(
-            newOwnerStateIndex, baseTypeIndex, incrementedNewOwnerCount);
-        (void)baseRuntime_.setOwnerStateIndex(
-            baseIndex, static_cast<std::int8_t>(newOwnerStateIndex));
-        if (previousOwnerStateIndex != -1) {
-            (void)stateBaseTypeCounters_.setValue(
-                previousOwnerStateIndex,
-                baseTypeIndex,
-                *decrementedPreviousOwnerCount);
-        }
-        return BaseOwnershipTransitionStatus::success;
     }
 
     [[nodiscard]] NeighborLookupResult lookupNeighbor(

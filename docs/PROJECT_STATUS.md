@@ -474,8 +474,3 @@ The army progress projection now carries ARMY_DATA +0x1C/+0x20/+0x24, including 
 ## Sally-selected SetBaseUser handoff — 2026-12-10
 
 The portable game core now connects the documented `IsSallyBase` predicate to the Sally-specific SetBaseUser battle handoff. The operation is deliberately post-owner-write and caller-driven: it uses the previous owner and explicit base/active teamIndex inputs, moves the target index into the provisional army record, applies the existing SetBattle data writes, and clears the mode byte without resetting the provisional army index. Four focused integration test groups were added. General SetBaseUser ownership bookkeeping and its unrelated side effects remain separate follow-up work.
-
-
-## Common SetBaseUser counters — 2026-12-10
-
-The runtime now has an explicit common owner/type-counter transition for one occupied base. It preserves native write order (new-owner type counter increment, BASE_DATA owner update, previous-owner decrement unless neutral), 32-bit wrap, same-owner net behavior, and rejects invalid state/type indices before mutation. Three focused MapRouteRuntime integration groups cover the transition. Event, popup and ownership-dependent cleanup callbacks remain outside this projection.

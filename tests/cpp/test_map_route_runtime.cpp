@@ -770,8 +770,8 @@ bool testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner() {
     if (!expect(capture == game::BaseOwnershipTransitionStatus::success
                     && runtime.baseRuntime().base(4)->ownerStateIndex == 2
                     && runtime.stateBaseTypeCounter(2, 4) ==
-                       std::optional<std::int32_t>{1},
-                "neutral capture increments new owner and skips old-owner decrement")) {
+                       std::optional<std::int32_t>{2},
+                "neutral capture increments the owner's pre-existing type-4 count")) {
         return false;
     }
 

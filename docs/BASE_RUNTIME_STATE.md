@@ -29,17 +29,3 @@ This is not a full BASE_DATA runtime record. Position, flags, soldier arrays, tr
 ## Tests
 
 `tests/cpp/test_base_runtime_state.cpp` adds six test groups for seed copy, independent writes, runtime counts, unknown owner preservation, invalid indices, dynamic neighbor occupancy and GetChain target gating. `tests/cpp/test_map_route_runtime.cpp` adds one integration group proving that the container reads the mutable projection while preserving its immutable MapState snapshot.
-
-
-## Common SetBaseUser owner transition
-
-`MapRouteRuntime::setBaseUserOwnerTransition(baseIndex,newOwner)` models only the common owner/counter portion of native SetBaseUser. It validates the occupied BASE_DATA row, raw base type 0..7, new owner 0..3, and previous owner (-1 or 0..3) before writing anything.
-
-The operation preserves native order:
-1. Increment `STATE_DATA[newOwner] +0x64 + 4*baseType`.
-2. Write `BASE_DATA +0x04 = newOwner`.
-3. If the previous owner was not -1, decrement that previous owner's counter for the same raw type.
-
-The arithmetic uses explicit 32-bit wrapping. A neutral capture omits step 3. A same-owner call still performs increment, owner write and decrement, leaving the counter unchanged. The portable safety boundary rejects owner/type values that would index outside the documented four-state/eight-type tables.
-
-This method deliberately does not run EventCheck/PopupSetIn or the Shield, Cannon, Fort, Field HQ, head-base, army-speed and BGM side effects. Direct field setters also remain raw setters; callers that mutate type/owner outside this explicit transition do not get implicit counter maintenance.
