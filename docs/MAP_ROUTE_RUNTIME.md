@@ -35,3 +35,10 @@ This container still has no full army movement interpolation, battle state, turn
 ## Tests
 
 `tests/cpp/test_map_route_runtime.cpp` adds seven test groups for snapshot ownership, mutable base queries, initial zero reservation state, route issue, arrival release, invalid army slots, atomic route failure and carry cleanup. CI builds the target under C++17 with warning-as-error settings.
+
+
+## STATE_DATA passability counter input
+
+The runtime container also owns a separate 4 × 8 signed `StateBaseTypeCounters` value, initialized from the documented MapData scan of occupied base type/owner seeds. Rule 1 receives the current owner state's counter at numeric index 3 and evaluates the native signed predicate `> 0`. The value can be read/written explicitly with `stateBaseTypeCounter` / `setStateBaseTypeCounter`; it is not inferred from item timer slot 3 at STATE_DATA +0x3C.
+
+Base type/owner setters do not automatically rewrite this independent counter array. The exact complete native mutation lifecycle for all base type/owner paths is not part of this bounded implementation; callers keep the counter input synchronized through the explicit setter until those established paths are integrated.

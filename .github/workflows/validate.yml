@@ -103,6 +103,13 @@ jobs:
           -o /tmp/test_base_runtime_state
       - name: Run native base runtime state tests
         run: /tmp/test_base_runtime_state
+      - name: Build native STATE_DATA base-type counter tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_state_base_type_counters.cpp
+          -o /tmp/test_state_base_type_counters
+      - name: Run native STATE_DATA base-type counter tests
+        run: /tmp/test_state_base_type_counters
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

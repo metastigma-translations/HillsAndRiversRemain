@@ -2,6 +2,7 @@
 
 #include "army_route_reservations.hpp"
 #include "base_runtime_state.hpp"
+#include "state_base_type_counters.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,7 +17,8 @@ namespace hills_and_rivers::game {
 class MapRouteRuntime {
 public:
     explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
-        : map_(std::move(map)), baseRuntime_(map_), armyRoutes_(armySlotCount) {}
+        : map_(std::move(map)), baseRuntime_(map_),
+          stateBaseTypeCounters_(map_), armyRoutes_(armySlotCount) {}
 
     [[nodiscard]] const MapState& map() const noexcept {
         return map_;
@@ -44,6 +46,46 @@ public:
     [[nodiscard]] ChainDirectionResult findChainDirection(
         std::int32_t baseIndex, std::int32_t targetBaseIndex) const noexcept {
         return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
+    }
+
+    [[nodiscard]] const StateBaseTypeCounters& stateBaseTypeCounters() const noexcept {
+        return stateBaseTypeCounters_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> stateBaseTypeCounter(
+        std::int32_t ownerStateIndex, std::int32_t counterIndex) const noexcept {
+        return stateBaseTypeCounters_.value(ownerStateIndex, counterIndex);
+    }
+
+    [[nodiscard]] bool setStateBaseTypeCounter(
+        std::int32_t ownerStateIndex,
+        std::int32_t counterIndex,
+        std::int32_t rawValue) noexcept {
+        return stateBaseTypeCounters_.setValue(ownerStateIndex, counterIndex, rawValue);
+    }
+
+    [[nodiscard]] PassabilityRuleResult evaluatePassabilityRule(
+        std::int32_t baseIndex,
+        std::int32_t ownerStateIndex,
+        std::int32_t direction) const noexcept {
+        const auto counter = stateBaseTypeCounters_.value(
+            ownerStateIndex,
+            static_cast<std::int32_t>(kPassabilityRule1CounterIndex));
+        return evaluateRuntimePassabilityRule(
+            map_, baseRuntime_, baseIndex, ownerStateIndex, direction, counter);
+    }
+
+    [[nodiscard]] TraversalResult findFirstPassableNeighbor(
+        std::int32_t baseIndex, std::int32_t ownerStateIndex) const noexcept {
+        if (ownerStateIndex < 0 ||
+            ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {TraversalStatus::invalid_owner_state, -1, std::nullopt};
+        }
+        const auto counter = stateBaseTypeCounters_.value(
+            ownerStateIndex,
+            static_cast<std::int32_t>(kPassabilityRule1CounterIndex));
+        return findFirstRuntimePassableNeighbor(
+            map_, baseRuntime_, baseIndex, ownerStateIndex, counter);
     }
 
     [[nodiscard]] std::size_t armySlotCount() const noexcept {
@@ -130,6 +172,7 @@ public:
 private:
     MapState map_{};
     BaseRuntimeState baseRuntime_{};
+    StateBaseTypeCounters stateBaseTypeCounters_{};
     BaseDirectionReservationTable reservations_{};
     std::vector<std::optional<ArmyRouteState>> armyRoutes_{};
 };

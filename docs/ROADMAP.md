@@ -371,3 +371,8 @@ Added a small owning `MapRouteRuntime` container over MapState, partial army rou
 ## Implementation checkpoint — mutable base type/owner runtime — 2026-12-10
 
 Added mutable `BaseRuntimeState` for BASE_DATA base type/owner, initialized from MapState but mutated independently. Runtime occupancy and GetChain/neighbor queries use current state, while map links/passability rules remain in immutable seed data. Six C++ test groups and one MapRouteRuntime integration group run in CI. See `docs/BASE_RUNTIME_STATE.md`.
+
+
+## Implementation checkpoint — STATE_DATA rule-1 counter input — 2026-12-10
+
+Added an explicit `StateBaseTypeCounters` runtime projection for the documented eight-element per-state base-type counters. MapRouteRuntime uses the value at numeric index 3 for passability rule 1 with the exact `> 0` predicate. Signed raw values are retained; the field is not conflated with item timer slots at STATE_DATA +0x3C. Five counter test groups and two route-runtime integration groups were added. See `docs/STATE_BASE_TYPE_COUNTERS.md`.

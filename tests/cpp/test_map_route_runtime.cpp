@@ -19,6 +19,48 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testRule1ReadsExplicitStateCounterIndexThree() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[0].passabilityRules[0] = 1;
+    map.bases[1].baseTypeIndex = 2;
+    map.bases[1].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto initial = runtime.stateBaseTypeCounter(0, 3);
+    const auto blocked = runtime.evaluatePassabilityRule(0, 0, 0);
+    if (!expect(initial == std::optional<std::int32_t>{0}
+                    && blocked.status == game::PassabilityRuleStatus::blocked,
+                "rule 1 initially sees the owner's zero counter at index 3")) return false;
+    if (!expect(runtime.setStateBaseTypeCounter(0, 3, 2),
+                "raw native counter update succeeds")) return false;
+
+    const auto open = runtime.evaluatePassabilityRule(0, 0, 0);
+    const auto first = runtime.findFirstPassableNeighbor(0, 0);
+    return expect(open.isPassable(), "positive index-3 counter opens rule 1")
+        && expect(first.status == game::TraversalStatus::found
+                      && first.direction == 0
+                      && first.neighborBaseIndex == std::optional<std::size_t>{1},
+                  "route traversal uses the same counter and link");
+}
+
+bool testRule1CounterUsesRawSignedComparison() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[0].passabilityRules[0] = 1;
+    map.bases[1].baseTypeIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setStateBaseTypeCounter(0, 3, -1),
+                "negative raw counter can be retained")) return false;
+    return expect(runtime.evaluatePassabilityRule(0, 0, 0).status ==
+                      game::PassabilityRuleStatus::blocked,
+                  "native greater-than-zero test rejects negative raw values");
+}
+
 bool testRuntimeExposesMutableBaseProjection() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 1;
@@ -193,7 +235,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testRuntimeExposesMutableBaseProjection()
+        testRule1ReadsExplicitStateCounterIndexThree()
+        && testRule1CounterUsesRawSignedComparison()
+        && testRuntimeExposesMutableBaseProjection()
         && testRuntimeOwnsMapAndStartsWithEmptyReservations()
         && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
         && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
@@ -202,6 +246,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 6 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 8 MapRouteRuntime test groups\n";
     return 0;
 }

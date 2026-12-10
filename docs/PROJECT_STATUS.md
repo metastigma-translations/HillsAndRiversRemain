@@ -454,3 +454,8 @@ Added `core/game/map_route_runtime.hpp` as an owning integration boundary for Ma
 ## Implementation checkpoint — mutable base type/owner runtime — 2026-12-10
 
 Added `core/game/base_runtime_state.hpp` with mutable BASE_DATA base-type and owner fields initialized from, but independent of, MapState seeds. Runtime occupancy/owner counts and neighbor/GetChain queries now consult current state. `MapRouteRuntime` owns this projection. Six native C++ state tests and one container integration group are in CI. Other BASE_DATA runtime fields remain outside this projection. See `docs/BASE_RUNTIME_STATE.md`.
+
+
+## Implementation checkpoint — STATE_DATA base-type counters — 2026-12-10
+
+Added `core/game/state_base_type_counters.hpp` with the documented 4 × 8 signed counter structure, map-load initialization projection, checked raw setter/query, and runtime integration for passability rule 1 at numeric index 3. Five focused counter tests and two MapRouteRuntime integration groups are in CI. The field's gameplay label and complete native mutation lifecycle remain unassigned/open. See `docs/STATE_BASE_TYPE_COUNTERS.md`.
