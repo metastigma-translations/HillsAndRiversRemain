@@ -2196,3 +2196,79 @@ These direct callsites establish the full key assignment:
 - key2 — shield ItemEffect completion/setup path in selector2.
 
 All three feed the same `check` → counter → delayed `checkmark.yas` Animation path. Slot names remain numeric because the three `getText` strings and player-facing tutorial labels have not yet been resolved. The shared Texture +0x48 source path also remains open.
+
+## TutorialStatus::createTexture — exact Texture paths and Objective-C localization inputs — 2026-12-10
+
+This resolves the constant strings passed by TutorialStatus::createTexture and records an ARMv6/ARMv7 data mismatch rather than normalizing the two slices to one assumed localization table.
+
+### Texture::load inputs
+
+`TutorialStatus::createTexture()` is ARMv7 0xE5F94 / ARMv6 0xE7DD8. The first call loads member Texture +0x00; the second loads Texture +0x48.
+
+| TutorialStatus member | ARMv7 CFString object | ARMv6 CFString object | Exact NSString value |
+|---:|---:|---:|---|
+| +0x00 | 0x1033DC | 0x1053DC | `window_tutorial_01.png` |
+| +0x48 | 0x1033EC | 0x1053EC | `checkmark.png` |
+
+Both CFString objects use the old 32-bit constant-string layout `[isa=0, flags=0x7C8, cStringPointer, length]`. The underlying bytes are identical across slices: `window_tutorial_01.png` is 22 bytes and `checkmark.png` is 13 bytes.
+
+Instruction references:
+- ARMv7: literal at 0xE6084 (0x1D424) + PC from add at 0xE5FB0 resolves 0x1033DC; literal at 0xE6088 (0x1D428) + PC from add at 0xE5FBC resolves 0x1033EC.
+- ARMv6: literal at 0xE7EC8 (0x1D5E0) + PC from add at 0xE7DF4 resolves 0x1053DC; literal at 0xE7ECC (0x1D5E4) + PC from add at 0xE7E00 resolves 0x1053EC.
+
+These are exact resource path strings passed to Texture::load(NSString*); the presence of the files in the reduced resource archive is a separate question.
+
+### Three getText keys used by Texture[3]
+
+createTexture indexes the three-element Texture array at TutorialStatus +0xAC in order 0,1,2. For each index it passes one constant NSString to `TutorialStatus::getText(NSString*)`, then passes that returned string to `Texture::createText(NSString*,12,0,Rgb const&)`.
+
+| Texture array index | ARMv7 CFString object | ARMv7 key | ARMv6 CFString object | ARMv6 key |
+|---:|---:|---|---:|---|
+| 0 | 0x1033FC | `Troop` | 0x1045FC | `CommonSentence` |
+| 1 | 0x10340C | `MoveHead` | 0x10540C | `MoveHead` |
+| 2 | 0x102B9C | `Item` | 0x104A9C | `40` |
+
+The constant-string contents are read directly from the CFString objects and their referenced cstring bytes. The differing V6 keys are not inferred translations of the V7 keys: the ARMv6 code references different constant-string objects. V6 also contains separate `Troop` and `Item` CFString objects (0x1053FC and 0x104B9C), but the createTexture instructions do not reference those objects for array indices 0 and 2.
+
+ARMv7 key pointer derivation:
+- Texture[0]: literal at 0xE608C (0x1D41C), add at 0xE5FD8 → CFString 0x1033FC (`Troop`).
+- Texture[1]: literal at 0xE6094 (0x1D3EC), add at 0xE6018 → CFString 0x10340C (`MoveHead`).
+- Texture[2]: literal at 0xE6098 (0x1CB44), add at 0xE6050 → CFString 0x102B9C (`Item`).
+
+ARMv6 key pointer derivation:
+- Texture[0]: literal at 0xE7ED0 (0x1C8D8), add at 0xE7E1C → CFString 0x1045FC (`CommonSentence`).
+- Texture[1]: literal at 0xE7ED8 (0x1D5A8), add at 0xE7E5C → CFString 0x10540C (`MoveHead`).
+- Texture[2]: literal at 0xE7EDC (0x1CD00), add at 0xE7E94 → CFString 0x104A9C (`40`).
+
+The third argument to createText is 12, the fourth integer is 0, and a shared `Rgb const&` is passed as the stack argument. This note does not rename the label text from the key alone; it only records the lookup inputs.
+
+### getText — localizedStringForKey:value:table: argument layout
+
+`TutorialStatus::getText(NSString*) const` entries are ARMv7 0xE5F30 and ARMv6 0xE7D74. The second Objective-C message send in each method is the selector `localizedStringForKey:value:table:`:
+
+| Slice | Selector-ref cell | Selector cstring | ObjC call site |
+|---|---:|---:|---:|
+| ARMv7 | 0x1005E0 | 0xF7D80 | 0xE5F74 |
+| ARMv6 | 0x1025E0 | 0xF9D80 | 0xE7DB8 |
+
+At that second message send, the original getText parameter is moved into r2 as the lookup key; a CFString fallback is in r3; and the CFString table name is placed in the first stack argument. The two constant-string inputs are:
+
+| Slice | tableName object/value | fallback object/value |
+|---|---|---|
+| ARMv7 | CFString 0x10262C → `Tutorial` | CFString 0x102EFC → `wholebody_damon.png` |
+| ARMv6 | CFString 0x10452C → `o_` | CFString 0x104EFC → `wholebody_damon.png` |
+
+Both fallback objects are 19-byte CFStrings and both resolve to the exact same `wholebody_damon.png` cstring. ARMv7's tableName is the eight-byte string `Tutorial`; ARMv6's computed tableName is the two-byte string `o_`. Do not silently substitute `Tutorial` into the ARMv6 path merely because a separate V6 CFString with that value exists at 0x10462C: the `getText` add-PC instruction points to 0x10452C.
+
+### Preceding Objective-C receiver setup — unresolved mismatch
+
+Before the localizedStringForKey:value:table: call, getText makes one additional objc_msgSend and uses its r0 return as the receiver for the later localization call. The static selector/class-ref inputs do not look like the ordinary `[NSBundle mainBundle]` idiom and remain an explicit Open item:
+
+- ARMv7 first call: objc_msgSend at 0xE5F50. Its selector-ref cell is 0x100628, which points to cstring 0xF99E0 = `setFloat:forKey:`. Its class-ref cell is 0x100734; the on-disk cell is zero. The first call's return becomes the receiver of the subsequent localized-string call.
+- ARMv6 first call: objc_msgSend at 0xE7D94. Its selector-ref cell is 0x102228, which points to cstring 0xFCE48 = `networkStatusNotificationsEnabled`. Its class-ref cell is 0x102734; the on-disk cell is zero. The first call's return is used as the subsequent localized-string receiver.
+
+Those selector names differ across the two executable slices and neither name directly explains an ordinary Bundle receiver. The class-ref cells are zero in the extracted thin files; no runtime binding/capture has yet resolved the actual receiver class/object and returned value. The later localizedStringForKey:value:table: register/stack arguments above are directly traceable, but do not claim a standard mainBundle call until this prelude is reconciled.
+
+**Confirmed:** exact Texture::load resources, all six architecture-specific localized key inputs, the second localizedStringForKey:value:table: selector, table/fallback CFString addresses and the createText arguments are recorded above.
+
+**Open:** why the first ObjC receiver call uses the unexpected `setFloat:forKey:` (V7) and `networkStatusNotificationsEnabled` (V6) selector refs, how its zero-on-disk classref is populated, whether these are runtime-resolved calls or a malformed/mismatched Objective-C reference path, and the actual resulting localized values on device. The V6 table `o_` and keys `CommonSentence`/`40` must remain architecture-specific until this is explained.
