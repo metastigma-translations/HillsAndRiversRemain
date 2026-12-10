@@ -2662,3 +2662,55 @@ The AnimationMap destructor destroys its inline Animation values before the sepa
 - TutorialStatus destructor destroys the AnimationMap before the shared +0x48 Texture, so its normal teardown order does not leave a live Animation pointing to an already-destroyed Texture.
 
 **Open boundary:** this proves the native object lifetime/order on the inspected direct path. It does not prove that the absent PNG exists in the full app bundle, and it does not provide a runtime screenshot or memory-sanitizer capture. A repeated TutorialStatus::createTexture call on the same live object would reload the Texture at a stable member address, but the normal caller/recreation frequency remains a separate Game lifecycle question.
+
+## Game/TutorialStatus owner lifetime and the selector-2 creation sequence — 2026-12-10
+
+This closes the normal Game-owned TutorialStatus lifetime around the shared checkmark Texture and AnimationMap. The exact member offset and control order are present in both ARMv7 and ARMv6.
+
+### TutorialStatus is constructed once as a Game subobject at +0x41E0
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Game::GameC2 invokes TutorialStatus C1 | 0x326DC | 0x337AC |
+| TutorialStatus receiver calculation | Game +0x4100 +0xE0 | Game +0x4100 +0xE0 |
+| TutorialStatus relative object address | Game +0x41E0 | Game +0x41E0 |
+| Game::GameD2 alternate cleanup calls | 0x31FA0 / 0x31FBC | 0x33070 / 0x3308C |
+
+The paired destructor PCs are SjLj cleanup landing paths for the same TutorialStatus subobject, not two sequential destructions. The normal Game object owns one embedded TutorialStatus at +0x41E0. GameSceneInit does not reconstruct or destroy this member.
+
+### startTutorial sets selector 2, initializes process 2, then creates the TutorialStatus textures
+
+`Game::startTutorial()` is ARMv7 0x39C20 / ARMv6 0x3AE28. Its order is:
+
+1. Store Game +0xA7E4 = 2 (V7 0x39C38; V6 0x3AE40).
+2. Store the initial stage index and tutorial entry byte; call GameStart(false) (V7 0x39C58; V6 0x3AE60).
+3. Call GameSceneInit (V7 0x39C60; V6 0x3AE68).
+4. GameSceneInit initializes Game state and sets process 2 (V7 setProcess call 0x38134; V6 0x392A0). It does not call TutorialStatus constructor/destructor or clear AnimationMap +0x90.
+5. Return to startTutorial and call Game::createTexture (V7 0x39C68; V6 0x3AE70), then tail-branch to loadStageTexture (V7 0x39C74; V6 0x3AE7C).
+
+This confirms that the known selector-2 entry constructs the Game-owned TutorialStatus earlier, sets the process to 2, and then populates its window/checkmark textures before the stage texture load. It is not a transition through process 0 / updateIntroduction.
+
+### The separate updateIntroduction createTexture call is a process-0 path
+
+Game::updateIntroduction is ARMv7 0x175E8 / ARMv6 0x181B4. It updates IntroductionText, tests isEnd, and only on completion calls Game::createTexture (V7 0x17614; V6 0x181E0), then sets process 2 (V7 0x1761C; V6 0x181E8).
+
+Since the Tutorial startTutorial path has already been set to process 2 by GameSceneInit, updateIntroduction is not the second call in that normal selector-2 startup sequence. The updateIntroduction call remains a separate direct Game::createTexture callsite, but its process-0 Introduction path is distinct. The mode gate inside Game::createTexture still independently rejects every selector other than 2 (V7 compare/branch 0x1667C/0x16680; V6 0x171B8/0x171BC).
+
+Other Game::createTexture callers have separate mode-entry gates (Epilogue selector3, Network selector5, Free Map selector1, Resume argument restricted to 0/1); they cannot initialize TutorialStatus textures. The complete caller inventory is in the preceding selector-2 callsite census.
+
+### Game::createTexture does not reset the TutorialStatus AnimationMap
+
+The selector-2 branch in Game::createTexture loads the two member Texture objects at TutorialStatus +0x00 and +0x48, then writes the three section-label Textures at +0xAC[0..2]. It contains no call to TutorialStatus::check, no clear/destructor/construction for AnimationMap +0x90, and no reset of the three wait counters at +0x184.
+
+Consequently, a hypothetical later call on the same live Game object would reuse the same TutorialStatus object and the same Texture object addresses. The `Animation +0x64` borrowed pointers would still point at TutorialStatus +0x48; Texture::load would synchronously dispose/reload the GL name inside that same Texture object. On a successful reload the pointer address remains valid and subsequent draw binds its current GL name. On failure, the already documented Texture::load failure path applies. This pointer-stability result is an object-layout/control-flow inference; no runtime re-entry was captured.
+
+### Lifetime conclusion
+
+**Confirmed:**
+- Game embeds one TutorialStatus at +0x41E0; its constructor is called in Game::GameC2 and its destructor is run by Game::GameD2 cleanup.
+- GameSceneInit sets process2 in both slices and does not reset/reconstruct TutorialStatus or clear its AnimationMap.
+- The normal selector-2 startTutorial sequence calls Game::createTexture after GameSceneInit has set process2.
+- The updateIntroduction call to Game::createTexture belongs to a separate process-0 Introduction transition and is not the second call in the normal tutorial startup sequence.
+- Game::createTexture's selector-2 block does not call AnimationMap clear or TutorialStatus::check.
+
+**Open boundary:** the disassembly proves the selector-2 start sequence and object lifetime. It does not prove that no external caller or future transition can re-enter Game::createTexture later on the same object; that is not evidenced by the retained direct-call inventory. It also does not provide a runtime texture/AnimationMap state capture.
