@@ -268,7 +268,7 @@ The test treats callback acknowledgement booleans as caller-provided inputs; it 
 
 ## Sally nonzero-pending full handoff test — 2026-12-10
 
-Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`. It drives the plan's SetBaseUser(active) through the existing notification/phase-two/phase-three path, verifies the Sally SetBattle same-owner/no-battle outcome and owner type-counter transfer, then applies the raw nonzero pending transfer. It checks pending=-1, soldier/dispatch overwrite (including a negative raw word), partial ArmyInit, +0x20 clear, preserved +0xABB8 and attacker marker, and verifies that the plan contains no Sound/ItemDrop/EventCheck or second capture transition. The BattleRuntime test target now reports 43 integration groups. Test commit: \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`. CI pending.
+Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`. It drives the plan's SetBaseUser(active) through the existing notification/phase-two/phase-three path, verifies the Sally SetBattle same-owner/no-battle outcome and owner type-counter transfer, then applies the raw nonzero pending transfer. It checks pending=-1, soldier/dispatch overwrite (including a negative raw word), partial ArmyInit, +0x20 clear, preserved +0xABB8 and attacker marker, and verifies that the plan contains no Sound/ItemDrop/EventCheck or second capture transition. The BattleRuntime test target now reports 43 integration groups. Test commit: \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`. CI validation has been triggered for this test commit; result not yet recorded.
 
 ## Game-loop callback owner investigation — 2026-12-10
 
