@@ -18,3 +18,12 @@ Its result returns the native continuation without pretending external engine ca
 
 
 The two-phase SetBaseUser composition passed CI #1381. Phase one produces the external notifications; phase two applies Cannon cleanup and the common owner/Sally core only after dispatch acknowledgement and stale-snapshot validation. Its continuation contains SetNewHead, Field HQ, ArmySpeed, BGM and sorted-data steps in native order. The SetNewHead candidate-selection algorithm remains external/unimplemented.
+
+
+## SetNewHead portable selection projection
+
+`MapRouteRuntime::selectPreviousOwnerSetNewHead` reproduces the paired ARMv6/ARMv7 SetNewHead candidate and score logic but returns data requests only. The caller supplies the native `GetSoldier(previousOwner)` aggregate explicitly, since any unconfigured ARMY_DATA row would make a locally recomputed total incomplete.
+
+The selector rebuilds MakeBaseList's owner-only candidates in ascending BASE_DATA index order, without filtering raw type/occupancy. Each ordinary candidate score starts from its previous-owner soldier slot; if GetChain(candidate,changedBase) finds an occupied linked target, it adds trunc(globalSoldierTotal/10)+4. The previous Field-HQ target receives score zero. Empty candidate lists return an explicit STATE_DATA +0x04 write of -1 without EventCheck. A sole candidate matching Field HQ is promoted directly and returns +0x10=-1/+0x3C[8]=0 clear values. Other nonempty lists use strict-greater max selection, preserving the lowest index on ties; a general EventCheck(2,5,currentHead,previousOwner) request is returned even if all scores are nonpositive and no head write occurs.
+
+The output keeps STATE_DATA writes, Field-HQ clears and EventCheck requests separate. No state word or engine callback is mutated/executed in this projection.

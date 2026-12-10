@@ -8,6 +8,7 @@
 #include "sorted_base_data.hpp"
 #include "state_base_type_counters.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -169,6 +170,44 @@ enum class ArmySpeedRefreshCollectionStatus {
     invalid_base_type,
     invalid_new_owner_state,
     invalid_previous_owner_state
+};
+
+struct SetNewHeadEventCheckCallRequest {
+    std::int32_t eventType{2};
+    std::int32_t eventCode{5};
+    std::int32_t headBaseIndex{-1};
+    std::int32_t previousOwnerStateIndex{-1};
+};
+
+struct SetNewHeadFieldHqClearCallRequest {
+    std::int32_t previousOwnerStateIndex{-1};
+    std::int32_t fieldHqBaseIndex{-1};
+    std::int32_t targetValue{-1};
+    std::int32_t durationSlot8Value{0};
+};
+
+struct SetNewHeadCandidateScore {
+    std::int32_t baseIndex{-1};
+    std::int32_t score{0};
+    std::optional<std::int32_t> chainDirection{};
+};
+
+struct PreviousOwnerSetNewHeadSelectionResult {
+    PreviousOwnerHeadBaseRequestStatus status{
+        PreviousOwnerHeadBaseRequestStatus::invalid_changed_base};
+    std::size_t candidateCount{0};
+    std::array<SetNewHeadCandidateScore,kBaseCount> candidates{};
+    std::int32_t bestScore{0};
+    std::optional<std::int32_t> selectedBaseIndex{};
+    // nullopt means native code left STATE_DATA +0x04 untouched; -1 is an
+    // explicit write made only by the empty-candidate branch.
+    std::optional<std::int32_t> stateDataMainHeadBaseWrite{};
+    std::optional<SetNewHeadFieldHqClearCallRequest> fieldHqClear{};
+    std::optional<SetNewHeadEventCheckCallRequest> eventCheck{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == PreviousOwnerHeadBaseRequestStatus::request_set_new_head;
+    }
 };
 
 struct ArmySpeedRefreshRequest {
@@ -1836,6 +1875,120 @@ public:
         return {PreviousOwnerHeadBaseRequestStatus::request_set_new_head,
                 SetNewHeadCallRequest{
                     previousOwnerStateIndex, changedBaseIndex}};
+    }
+
+    // Portable SetNewHead(previousOwner,changedBase) selection projection.
+    // The caller supplies GetSoldier(previousOwner) as observed from the native
+    // 100 BASE_DATA + 30 ARMY_DATA records; unconfigured army rows are not
+    // silently treated as empty by this helper.
+    //
+    // All candidate indices are rebuilt by MakeBaseList semantics: scan raw
+    // BASE_DATA owner +0x04 in ascending flat-index order, with no +0x00
+    // occupancy/type filter. The result contains only requests; no STATE_DATA
+    // word or EventCheck callback is executed here.
+    [[nodiscard]] PreviousOwnerSetNewHeadSelectionResult
+    selectPreviousOwnerSetNewHead(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t changedBaseIndex,
+        std::int32_t previousOwnerHeadBaseIndex,
+        std::int32_t previousOwnerFieldHqTargetBaseIndex,
+        std::int32_t getSoldierTotalForPreviousOwner) const noexcept
+    {
+        PreviousOwnerSetNewHeadSelectionResult result{};
+        const PreviousOwnerSetNewHeadRequestResult call =
+            makePreviousOwnerSetNewHeadRequest(
+                previousOwnerStateIndex,
+                changedBaseIndex,
+                previousOwnerHeadBaseIndex);
+        result.status = call.status;
+        if (!call) return result;
+
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* candidate =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (candidate == nullptr ||
+                candidate->ownerStateIndex != previousOwnerStateIndex) {
+                continue;
+            }
+
+            SetNewHeadCandidateScore& candidateScore =
+                result.candidates[result.candidateCount++];
+            candidateScore.baseIndex = static_cast<std::int32_t>(baseIndex);
+
+            // Native Field-HQ target candidates are excluded from ordinary
+            // scoring, but can be promoted by the one-candidate special case.
+            if (candidateScore.baseIndex ==
+                previousOwnerFieldHqTargetBaseIndex) {
+                candidateScore.score = 0;
+                continue;
+            }
+
+            std::int32_t score = candidate->soldierCounts[
+                static_cast<std::size_t>(previousOwnerStateIndex)];
+            const ChainDirectionResult chain = findRuntimeChainDirection(
+                map_,baseRuntime_,candidateScore.baseIndex,changedBaseIndex);
+            if (chain.status == ChainDirectionStatus::found &&
+                chain.direction.has_value()) {
+                candidateScore.chainDirection =
+                    static_cast<std::int32_t>(*chain.direction);
+                const std::int32_t chainBonus = detail::addNativeInt32(
+                    getSoldierTotalForPreviousOwner / 10,4);
+                score = detail::addNativeInt32(score,chainBonus);
+            }
+            candidateScore.score = score;
+        }
+
+        // Native empty-list path explicitly clears the previous owner's main
+        // head base and returns before EventCheck.
+        if (result.candidateCount == 0) {
+            result.stateDataMainHeadBaseWrite = -1;
+            return result;
+        }
+
+        // If the sole remaining base is the Field-HQ target, native code
+        // promotes it directly and clears both Field-HQ fields.
+        if (result.candidateCount == 1 &&
+            result.candidates[0].baseIndex ==
+                previousOwnerFieldHqTargetBaseIndex) {
+            const std::int32_t selected = result.candidates[0].baseIndex;
+            result.selectedBaseIndex = selected;
+            result.stateDataMainHeadBaseWrite = selected;
+            result.fieldHqClear = SetNewHeadFieldHqClearCallRequest{
+                previousOwnerStateIndex,selected,-1,0
+            };
+            result.eventCheck = SetNewHeadEventCheckCallRequest{
+                2,5,selected,previousOwnerStateIndex
+            };
+            return result;
+        }
+
+        // Native code starts at zero and replaces the winner only for a
+        // strictly greater score. Since MakeBaseList is ascending, equal
+        // scores retain the lowest flat base index encountered first.
+        for (std::size_t candidateIndex = 0;
+             candidateIndex < result.candidateCount;
+             ++candidateIndex) {
+            const SetNewHeadCandidateScore& candidate =
+                result.candidates[candidateIndex];
+            if (candidate.score > result.bestScore) {
+                result.bestScore = candidate.score;
+                result.selectedBaseIndex = candidate.baseIndex;
+            }
+        }
+
+        if (result.selectedBaseIndex.has_value()) {
+            result.stateDataMainHeadBaseWrite = result.selectedBaseIndex;
+        }
+
+        // Even when every score is <= 0 and STATE_DATA +0x04 remains unchanged,
+        // native code still calls EventCheck with its current value.
+        const std::int32_t eventHeadBase =
+            result.stateDataMainHeadBaseWrite.value_or(
+                previousOwnerHeadBaseIndex);
+        result.eventCheck = SetNewHeadEventCheckCallRequest{
+            2,5,eventHeadBase,previousOwnerStateIndex
+        };
+        return result;
     }
 
     // Explicit cancelArmy rollback. The caller supplies the selected base

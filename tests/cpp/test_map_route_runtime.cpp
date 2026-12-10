@@ -1840,6 +1840,178 @@ bool testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwn
                   "stale preparation does not change owner again or clear Cannon target");
 }
 
+bool testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && result.candidateCount == 0
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{-1}
+                      && !result.selectedBaseIndex.has_value()
+                      && !result.eventCheck.has_value()
+                      && !result.fieldHqClear.has_value(),
+                  "empty MakeBaseList writes STATE_DATA +0x04=-1 and returns without EventCheck");
+}
+
+bool testSetNewHeadSelectionSoleFieldHqCandidatePromotesAndClearsIt() {
+    game::MapState map{};
+    map.bases[3].baseTypeIndex = 0;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,3,0);
+    return expect(result.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && result.candidateCount == 1
+                      && result.candidates[0].baseIndex == 3
+                      && result.candidates[0].score == 0
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{3}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{3},
+                  "sole Field-HQ target is directly promoted even with score zero")
+        && expect(result.fieldHqClear.has_value()
+                      && result.fieldHqClear->previousOwnerStateIndex == 0
+                      && result.fieldHqClear->fieldHqBaseIndex == 3
+                      && result.fieldHqClear->targetValue == -1
+                      && result.fieldHqClear->durationSlot8Value == 0,
+                  "sole Field-HQ candidate clears target and duration slot 8")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->eventType == 2
+                      && result.eventCheck->eventCode == 5
+                      && result.eventCheck->headBaseIndex == 3
+                      && result.eventCheck->previousOwnerStateIndex == 0,
+                  "Field-HQ promotion requests EventCheck(2,5,newHead,previousOwner)");
+}
+
+bool testSetNewHeadSelectionOrdinarySingleCandidateUsesItsGarrison() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 0;
+    map.bases[4].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(4,0,9),
+                "ordinary one-candidate garrison is set")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.candidateCount == 1
+                      && result.candidates[0].score == 9
+                      && result.bestScore == 9
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{4}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{4},
+                  "ordinary one-candidate branch chooses its positive garrison score")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 4
+                      && result.eventCheck->previousOwnerStateIndex == 0
+                      && !result.fieldHqClear.has_value(),
+                  "ordinary branch requests EventCheck without Field-HQ clearing");
+}
+
+bool testSetNewHeadSelectionAddsGetChainGlobalSoldierBonus() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[2].neighborBaseIndices[2] = 8;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,1)
+                    && runtime.setBaseSoldierSlot(6,0,10),
+                "linked and nonlinked candidate garrisons are set")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.candidateCount == 2
+                      && result.candidates[0].baseIndex == 2
+                      && result.candidates[0].chainDirection ==
+                         std::optional<std::int32_t>{2}
+                      && result.candidates[0].score == 15
+                      && result.candidates[1].baseIndex == 6
+                      && result.candidates[1].score == 10,
+                  "linked candidate receives trunc(GetSoldier/10)+4 over its garrison")
+        && expect(result.selectedBaseIndex == std::optional<std::int32_t>{2}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{2},
+                  "GetChain global-soldier bonus can make linked candidate the new head");
+}
+
+bool testSetNewHeadSelectionEqualScoresKeepLowestCandidateIndex() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,10)
+                    && runtime.setBaseSoldierSlot(6,0,10),
+                "tie candidates have equal garrison scores")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,0);
+    return expect(result.candidateCount == 2
+                      && result.bestScore == 10
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{2}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{2},
+                  "strict greater-than comparison keeps the first/lowest-index equal-score candidate");
+}
+
+bool testSetNewHeadSelectionFieldHqCandidateScoresZeroWhenNotSole() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,99)
+                    && runtime.setBaseSoldierSlot(6,0,1),
+                "Field-HQ candidate has larger raw garrison but is excluded")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,2,0);
+    return expect(result.candidates[0].baseIndex == 2
+                      && result.candidates[0].score == 0
+                      && result.candidates[1].baseIndex == 6
+                      && result.candidates[1].score == 1
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{6},
+                  "Field-HQ target is forced to score zero when ordinary multi-candidate selection runs")
+        && expect(!result.fieldHqClear.has_value()
+                      && result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 6,
+                  "multi-candidate branch does not clear Field HQ even when target is listed");
+}
+
+bool testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero() {
+    game::MapState map{};
+    map.bases[3].baseTypeIndex = 0;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,0);
+    return expect(result.candidateCount == 1
+                      && result.bestScore == 0
+                      && !result.selectedBaseIndex.has_value()
+                      && !result.stateDataMainHeadBaseWrite.has_value(),
+                  "nonpositive score does not write STATE_DATA +0x04 in the general path")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 8
+                      && result.eventCheck->previousOwnerStateIndex == 0,
+                  "general path still requests EventCheck with the unchanged head value");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -2395,6 +2567,13 @@ int main() {
         && testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo()
         && testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests()
         && testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner()
+        && testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck()
+        && testSetNewHeadSelectionSoleFieldHqCandidatePromotesAndClearsIt()
+        && testSetNewHeadSelectionOrdinarySingleCandidateUsesItsGarrison()
+        && testSetNewHeadSelectionAddsGetChainGlobalSoldierBonus()
+        && testSetNewHeadSelectionEqualScoresKeepLowestCandidateIndex()
+        && testSetNewHeadSelectionFieldHqCandidateScoresZeroWhenNotSole()
+        && testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -2417,6 +2596,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 67 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 74 MapRouteRuntime test groups\n";
     return 0;
 }

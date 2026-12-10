@@ -1168,3 +1168,8 @@ First paired ARMv6/ARMv7 fact saved: SetNewHead calls MakeBaseList(previousOwner
 ## SetNewHead — ARMv6/ARMv7 body reconstructed — 2026-12-10
 
 The paired selection body is now fully characterized. MakeBaseList collects old-owner indices in ascending order without a type filter. Per-candidate score is old-owner garrison soldiers, plus `trunc(GetSoldier(oldOwner)/10)+4` when GetChain(candidate,changedBase) finds an occupied linked target; a candidate equal to the old owner's Field-HQ target receives score zero. Empty candidate list writes STATE_DATA +0x04=-1 and returns without EventCheck. A sole candidate matching Field-HQ is promoted directly and clears +0x10/+0x3C[8]. Otherwise strict-greater max selection keeps the earliest/lower index on ties; EventCheck(2,5,currentHead,oldOwner) follows. Both slices use the same flow and signed /10 implementation. Next: portable request/result projection with explicit GetSoldier aggregate input.
+
+
+## SetNewHead native selection projection — implementation — 2026-12-10
+
+Added `selectPreviousOwnerSetNewHead` to MapRouteRuntime. The helper accepts explicit GetSoldier(oldOwner), builds old-owner candidates in ascending base index, reproduces base soldier scores, GetChain adjacency bonus, Field-HQ zero-score/single-candidate promotion, strict maximum/tie behavior and native empty/all-zero branches. It returns optional STATE_DATA writes, Field-HQ clear values and EventCheck data without mutating state or invoking callbacks. Seven focused MapRouteRuntime groups were added. The next step is wiring the projection into the existing two-phase SetBaseUser continuation using explicit GetSoldier inputs.

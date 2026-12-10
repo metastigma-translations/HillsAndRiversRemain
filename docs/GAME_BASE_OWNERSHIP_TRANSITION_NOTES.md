@@ -295,3 +295,10 @@ The two EventCheck calls pass the new/current head base as the third explicit ar
 SetBaseUser calls SetNewHead only when the previous owner's STATE_DATA `+0x04` main-head index equals the changed base. This occurs after the new owner has been written and the previous owner's base-type counter has been debited. SetNewHead therefore builds its candidate list from the post-transfer BASE_DATA ownership words; the captured base is no longer in the previous owner's MakeBaseList result.
 
 **Implementation contract:** expose the selection result as explicit STATE_DATA write requests plus an optional EventCheck request. Supply the already-native `GetSoldier(previousOwner)` aggregate explicitly until the portable runtime can prove that all 30 ARMY_DATA rows are represented. Do not silently treat an unconfigured army slot as empty.
+
+
+## Portable SetNewHead selection projection — 2026-12-10
+
+Added `MapRouteRuntime::selectPreviousOwnerSetNewHead` with an explicit caller-supplied `GetSoldier(previousOwner)` total. It returns MakeBaseList-ordered candidate scores, an optional STATE_DATA +0x04 write (including explicit -1 when no candidates exist), an optional special Field-HQ clear request and the EventCheck(2,5,head,previousOwner) request. The method is read-only and does not invoke EventCheck.
+
+Seven native test groups cover: empty candidate list/no EventCheck; sole Field-HQ-target promotion/clear; ordinary single candidate; GetChain global-soldier bonus; equal-score lowest-index tie; Field-HQ zero-score exclusion in multi-candidate selection; and all-zero general path retaining +0x04 while still requesting EventCheck.

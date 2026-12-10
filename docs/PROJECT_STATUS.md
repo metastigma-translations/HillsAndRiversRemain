@@ -534,3 +534,8 @@ The first ARMv6/ARMv7 SetNewHead checkpoint confirms MakeBaseList's input constr
 ## SetNewHead selection — native behavior proven — 2026-12-10
 
 ARMv6/ARMv7 SetNewHead now has a complete paired implementation trace: MakeBaseList owner-filtered ascending candidates, base garrison score, GetChain adjacency bonus from global GetSoldier(owner)/10+4, Field-HQ candidate exclusion and sole-candidate promotion, strict maximum/tie behavior, no-candidate -1 write, Field-HQ clear fields and EventCheck(2,5,head,owner). It remains a call-request boundary in portable code until the next implementation sub-milestone.
+
+
+## SetNewHead portable selection projection — 2026-12-10
+
+The runtime now has a pure SetNewHead selection result: ascending MakeBaseList candidates, garrison scores, GetChain global-soldier bonus, Field-HQ special handling, strict-greater tie selection, explicit empty-list -1 write, Field-HQ clear values and EventCheck request. The native GetSoldier aggregate is supplied explicitly to avoid assuming unconfigured army rows are empty. Seven new integration groups cover the branches and edge cases.
