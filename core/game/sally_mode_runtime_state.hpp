@@ -6,6 +6,26 @@
 namespace hills_and_rivers::game {
 
 struct SallyModeRawFields {
+    SallyModeRawFields() = default;
+
+    SallyModeRawFields(
+        std::optional<std::int32_t> selectedBase,
+        std::optional<std::uint8_t> mode,
+        std::optional<std::int32_t> activeState,
+        std::optional<std::int32_t> provisionalArmy,
+        std::optional<std::int32_t> teleporterArmy,
+        std::optional<std::uint8_t> byteA61C = std::nullopt,
+        std::optional<std::uint8_t> byteA6C8 = std::nullopt,
+        std::optional<std::int32_t> wordA6AC = std::nullopt) noexcept
+        : selectedBaseIndex(selectedBase),
+          modeFlag(mode),
+          activeStateIndex(activeState),
+          provisionalArmyIndex(provisionalArmy),
+          teleporterArmyIndex(teleporterArmy),
+          rawByteA61C(byteA61C),
+          rawByteA6C8(byteA6C8),
+          rawWordA6AC(wordA6AC) {}
+
     std::optional<std::int32_t> selectedBaseIndex;    // Game +0xA620
     std::optional<std::uint8_t> modeFlag;             // Game +0xA698
     std::optional<std::int32_t> activeStateIndex;     // Game +0xA7E8
