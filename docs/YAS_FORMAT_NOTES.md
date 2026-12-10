@@ -2079,3 +2079,86 @@ ARMv6 has the same branch gates, Script +0x7C0 target, signed +5 → STATE_DATA 
 **Confirmed:** mode-2/selector-11 resolves the chosen state's head base and positions Script +0x7C0 at the formula above in ARMv7; ARMv6 uses the same lookup/transform/setPosition call path and agrees on branch and object ownership.
 
 **Open:** Game +0xA644 producer/range and the player-facing visual meaning of selector 11. Do not equate this head-base path with mode-0 direct coordinates or with the generic Animation +0xA8 multi-position vector.
+
+
+## TutorialStatus — three delayed checkmark Animations and scalar CGPoint producer — 2026-12-10
+
+`Scene::TutorialStatus` is embedded in the Game object at `Game +0x41E0`. The owner is constructed directly by Game::GameC2:
+- ARMv7 constructor call: 0x326DC; it forms Game +0x4100 +0xE0 and passes that address to TutorialStatus::TutorialStatus().
+- ARMv6 constructor call: 0x337AC; same Game-relative address and subobject constructor.
+
+The TutorialStatus member layout established by constructor and method pointer arithmetic is:
+
+| TutorialStatus-relative offset | Object | Role confirmed by native use |
+|---:|---|---|
+| +0x00 | `ipl::Texture` | first panel/window Texture, bound by drawWindow() |
+| +0x10 | — | object begins with the first Texture at this address |
+| +0x48 | `ipl::Texture` | shared Texture supplied to each delayed checkmark Animation through loadTexture() |
+| +0x90 | `boost::unordered_map<int,yas::Animation>` | child Animation map, keys 0,1,2 |
+| +0xAC | `boost::array<ipl::Texture,3>` | three localized section-label textures, indices 0..2 |
+| +0x184 | `boost::array<int,3>` | three independent delayed-animation counters, indices 0..2 |
+
+### Constructor defaults and creation of the three child resources
+
+TutorialStatus C2 is ARMv7 0xE6414 / ARMv6 0xE8258. It constructs:
+- first Texture at `this +0x00` (the constructor's incoming `this`);
+- second Texture at `this +0x48`;
+- unordered_map<int,yas::Animation> at `this +0x90`, initialized with bucket-count argument 11;
+- three-element Texture array at `this +0xAC`;
+- three wait-counter integers at `this +0x184..+0x18F`, all initialized to -1 by `std::fill`.
+
+The fill range is ARMv7 0xE653C–0xE6548 (`[this+388,this+400)`, value -1) and ARMv6 0xE8380–0xE838C (same offsets). Thus none of the three delayed-animation slots begins counting until check(int) explicitly arms it.
+
+`createTexture()` is ARMv7 0xE5F94 / ARMv6 0xE7DD8. It loads the two member Texture objects (`+0x00`, `+0x48`), then creates text textures in array indices 0,1,2 at +0xAC. Each getText(NSString*) result is rasterized through `ipl::Texture::createText(NSString*,12,0,Rgb const&)`; the font-size argument is 12 and the third integer argument is zero. The exact localized label keys and the source path for the shared +0x48 Texture are not yet assigned here.
+
+The call to createTexture from Game is at ARMv7 0x16750 / ARMv6 0x1728C. The `createTexture` method creates the section-label textures once for this embedded TutorialStatus instance; it does not populate the delayed Animation map.
+
+### check(int) — arm one of the three delayed slots
+
+`TutorialStatus::check(int key)` is ARMv7 0xE6204 / ARMv6 0xE804C. It performs `unordered_map::find(key)` on the child map at +0x90:
+- If an Animation already exists for the key, it returns without changing the corresponding counter.
+- If no Animation exists, it indexes the three-entry counter array at +0x184 with `key` and writes zero to that slot.
+
+ARMv7 find call is 0xE6224; missing-key branch writes zero at 0xE6234–0xE6240. ARMv6 find call is 0xE806C; missing-key branch writes zero at 0xE807C–0xE8088. `boost::array<int,3>::operator[]` is the only index accessor in the reset branch; callers must supply key 0..2. The method contains no semantic mapping from those numeric keys to localized descriptions.
+
+### updateWait() — threshold, Animation creation and exact coordinates
+
+`TutorialStatus::updateWait()` is ARMv7 0xE624C / ARMv6 0xE8094. It loops three times with local index `i=0,1,2` and operates on counter `this +0x184 + 4*i`:
+
+1. A negative counter is inactive and skipped.
+2. A nonnegative counter is incremented by exactly one and stored.
+3. If the incremented value is <=30, the slot waits for another updateWait call.
+4. If the incremented value is >30, the slot is reset to -1 and the method calls `Manager::playSe(20)`.
+5. It indexes/creates `AnimationMap[i]` in the unordered_map at +0x90.
+6. It opens `checkmark.yas` on that child Animation, loads the shared Texture at `TutorialStatus +0x48`, sets the Animation visible, assigns its CGPoint, then calls `play(0)`.
+
+The threshold is strict: a counter armed at zero triggers on the **31st updateWait invocation** after check(key), not on the 30th. Counter values 1..30 remain pending; after value31 is stored, the slot is cleared to -1 before Animation creation. This is a count of TutorialStatus::updateWait calls, not milliseconds or seconds.
+
+Resource and setup callsites:
+- ARMv7: `Manager::playSe(20)` 0xE62C0–0xE62C8; AnimationMap[key] 0xE62CC–0xE62E4; `Animation::open("checkmark.yas")` 0xE62E8; map lookup + `Animation::loadTexture(this+0x48)` 0xE62EC–0xE6300; setVisible(true) 0xE6304–0xE6318; setPosition(CGPoint const&) 0xE635C–0xE6360; play(0) 0xE6364–0xE6378.
+- ARMv6: `Manager::playSe(20)` 0xE8108–0xE8110; AnimationMap[key] 0xE8114–0xE812C; `Animation::open("checkmark.yas")` 0xE8130; map lookup + `Animation::loadTexture(this+0x48)` 0xE8134–0xE8148; setVisible(true) 0xE814C–0xE8160; setPosition 0xE81A0–0xE81A4; play(0) 0xE81A8–0xE81BC.
+
+The PC-relative open path resolves to the same `checkmark.yas` C string in both thin slices: ARMv7 target VA 0xFA23C; ARMv6 target VA 0xFC23C. Keep the two architecture-local virtual addresses distinct.
+
+### Exact position formula
+
+Both slices use local slot index `i` (0..2) and set:
+
+- `x = 341.0f`;
+- `y = 26*i + 71`.
+
+ARMv7 arithmetic: `i<<2` and `i<<4` are subtracted to form 12*i; add i gives 13*i; shift left one forms 26*i; add 71; `vcvt.f32.s32` converts y to float. The x literal at VA 0xE63A0 is `0x43AA8000` = float32 341.0. The x/y words are stored into the CGPoint at `[sp]` and `[sp+4]` before setPosition at 0xE6360.
+
+ARMv6 computes the same integer expression (`16*i - 4*i`, then `+i`, then `*2 +71`) around 0xE8170–0xE8188. VFP instruction words around 0xE8190–0xE819C are raw `.long` in the stored disassembly, but the scalar input and setPosition call match ARMv7; do not claim independent mnemonic decode of those VFP instructions.
+
+### Update and draw order
+
+`TutorialStatus::update()` is ARMv7 0xE63A4 / ARMv6 0xE81E8. It calls updateWait first (V7 0xE63B4; V6 0xE81F8), then iterates every Animation in the map at +0x90 and calls `Animation::update()` once per entry. A newly created checkmark therefore receives its first Animation::update later in the same TutorialStatus::update invocation that passed the 31-call threshold.
+
+`TutorialStatus::draw()` is ARMv7 0xE618C / ARMv6 0xE7FD4. It draws the window, then the three section Textures, then iterates every map Animation and calls Animation::draw(). The unordered-map iteration order is native container order and is not asserted to be key order.
+
+`drawSections()` draws the three Texture objects at +0xAC in fixed index order 0,1,2. It binds and applies `GL_LINEAR` (`0x2601`) to each before drawing. The float arguments are X=364 and Y values 74,100,126 respectively (literals `0x43B60000`, `0x42940000`, `0x42C80000`, `0x42FC0000`). `drawWindow()` draws the first Texture object at +0x00 and applies `GL_NEAREST` (9728) before its UV/draw calls. The two sampler choices belong to different Texture roles; do not unify them.
+
+**Confirmed:** TutorialStatus is Game +0x41E0; it owns three timer slots, an Animation map and a shared `+0x48` Texture. A missing Animation key 0..2 arms the matching slot at zero; after 31 `updateWait` calls, it opens `checkmark.yas`, binds the shared Texture, positions it at `{341.0, 71+26*i}`, and plays it. Update and draw ordering is confirmed in ARMv7/ARMv6.
+
+**Open:** source-level labels for keys 0/1/2, exact localization text for the three section textures, the resource path loaded into shared Texture +0x48, and the complete callers/conditions that arm each key. Those caller paths are the next task.
