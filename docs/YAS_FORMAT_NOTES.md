@@ -2878,3 +2878,75 @@ Thus the YAS metadata specifies a 15-step one-tick-per-frame animation assembled
 `TutorialStatus::update()` calls updateWait before updating the map's Animation objects. In `Game::updateGamePlay`, the TutorialStatus update call is after the longTap/singleTap input handling and later character/item-cursor/sea-route/BattleNotify/shield/hold updates, but before updateComputer/TurnEndFunc. Therefore slot0 (troop via singleTapEnd) and slot1 (longTap) can be reset and then incremented from 0 to 1 in the same GamePlay pass. Slot2 is set from process14 updateItemEffect after the effect has completed; process14 returns after registering it, so slot2 first increments in a subsequent process9 GamePlay pass.
 
 The counter threshold remains strictly `incremented_value > 30`: after the initial zero write, it takes 31 updateWait invocations to create the checkmark Animation. For slot0/slot1, if the action's own GamePlay pass reaches updateWait, that pass counts as the first invocation. For slot2, counting starts on the first later GamePlay pass. These are process9 selector2 update calls, not milliseconds.
+
+## TutorialStatus check is visual-only; checkmark animations persist after playback — 2026-12-10
+
+This closes the pending question whether the three check(slot) calls gate tutorial/gameplay progression or only schedule a visual acknowledgement. The direct member access, callsites, animation update and draw paths agree in ARMv7 and ARMv6.
+
+### check() has no result and only touches the AnimationMap/counter pair
+
+`TutorialStatus::check(int)` has a void native signature and no return-value branch. Its complete behavior is:
+
+- Find the integer key in AnimationMap at TutorialStatus +0x90.
+- If the key exists, return immediately without changing the corresponding counter.
+- If absent, write zero to `TutorialStatus +0x184 + 4*slot`.
+
+ARMv7 body: 0xE6204–0xE6248. ARMv6 body: 0xE804C–0xE8090. The function does not write Game state, a process selector, a Script event slot, EventData, or a progression/save field.
+
+The only direct callers in the complete retained code section remain the three already recorded actions: Game::troop → check(0), Game::longTap → check(1), and Game::updateItemEffect shield completion → check(2). All three callers continue through their own action/update control flow; none branches on a check() result because there is no return value.
+
+### updateWait only turns a counter into a sound and an AnimationMap entry
+
+`TutorialStatus::updateWait()` reads/writes only the three-element counter array +0x184 and the AnimationMap +0x90, then plays SE20 and configures a YAS Animation. After a counter increments above 30 it:
+
+1. sets that counter to -1;
+2. calls Manager::playSe(20);
+3. obtains/inserts the keyed AnimationMap value;
+4. opens `checkmark.yas`;
+5. supplies the shared Texture +0x48, marks the Animation visible, sets its position, and calls `play(0)`.
+
+ARMv7 body: 0xE624C–0xE6398. ARMv6 body: 0xE8094–0xE81DC. There is no branch to Game::setProcess, GameStart, EventCheck, ReserveScript, IntroductionText, save data, or any of the gameplay action handlers. The only external side effect apart from the Animation object setup is sound effect index 20.
+
+### TutorialStatus::update is an Animation updater, not a completion gate
+
+`TutorialStatus::update()` first calls updateWait, then iterates every value in AnimationMap +0x90 and calls `yas::Animation::update()` once for each entry:
+- ARMv7: update entry 0xE63A4; updateWait call 0xE63B4; map begin 0xE63C0; per-entry Animation::update call 0xE63D8; return 0xE6410.
+- ARMv6: update entry 0xE81E8; updateWait call 0xE81F8; map begin 0xE8204; per-entry Animation::update call 0xE821C; return 0xE8254.
+
+The loop contains no `Animation::isPlayEnd()` call, no lookup result test, no map erase/clear, and no Game/Script callback. It simply advances the internal animation state.
+
+### play(0) reaches a terminal frame but keeps the animation visible
+
+`yas::Animation::play(int)` initializes the selected playback mode and starts the animation:
+- ARMv7 0x78538–0x78564;
+- ARMv6 0x79D9C–0x79DC8.
+
+For the TutorialStatus `play(0)` call, the routine stores mode +0x10=0, active flag +0x0C=1, frame index +0x48=0, frame tick counter +0x4C=0, and playback state +0x08=4. The earlier `setVisible(true)` has stored +0x14=1 (V7 0x785A8; V6 0x79E0C).
+
+`yas::Animation::update()` advances the current frame and its tick counter. At the end of playback mode 0 it stores the final frame index (frame_count - 1) and changes only the playback state +0x08 to 5:
+- ARMv7 terminal branch: subtract/store at 0x78788–0x7878C; state 5 at 0x78790–0x78794.
+- ARMv6 terminal branch: subtract/store at 0x79FE0–0x79FE4; state 5 at 0x79FE8–0x79FEC.
+
+The terminal branch does not clear active flag +0x0C, visible flag +0x14, the current frame index +0x48, or the AnimationMap entry. `isPlayEnd()` merely reports whether +0x08 equals 5 (V7 0x785B4–0x785C4; V6 0x79E18–0x79E28); TutorialStatus::update never calls it.
+
+`yas::Animation::draw()` has an early return only when active flag +0x0C is zero or visible flag +0x14 is zero. It does not test playback state +0x08 before drawing the current frame:
+- ARMv7 entry/flag tests: 0x7932C–0x79358; draw later reads the current frame index and texture records.
+- ARMv6 entry/flag tests: 0x7AB80–0x7ABAC; then the same current-frame/texture path.
+
+Therefore, when the 15-frame `checkmark.yas` animation reaches state 5, its last frame remains the selected frame and continues to be drawn on subsequent TutorialStatus::draw calls. It is not automatically removed or hidden when playback ends.
+
+### AnimationMap lifetime and direct-use census
+
+Within TutorialStatus, the AnimationMap +0x90 is:
+
+- searched by check() via `find`;
+- populated by updateWait via keyed `operator[]` after the threshold;
+- iterated by update() to advance every Animation;
+- iterated by draw() to draw every Animation;
+- destroyed only as part of TutorialStatus destruction.
+
+The class methods contain no `erase`, `clear`, conditional `isPlayEnd` removal, or gameplay-completion callback for this map. The full direct TutorialStatus call census remains: three `check` callers, one `update` caller under selector2, one `draw` caller under selector2, and lifecycle constructor/destructor calls. The counter array's only class-relative reads/writes are in check() and updateWait().
+
+**Confirmed conclusion:** TutorialStatus check(slot) is a delayed, one-shot visual acknowledgement with SE20. It does not gate gameplay progression or delay a process transition. After a 15-frame playback the final checkmark frame remains visible in AnimationMap until TutorialStatus is destroyed; a duplicate check(slot) sees the existing key and does not reset/replay it.
+
+**Scope:** this is the native class/control-flow behavior in the retained ARMv6/ARMv7 executable. It establishes persistent final-frame behavior in the draw path, but no live screenshot or original PNG pixels are available to identify the icon's semantic artwork.
