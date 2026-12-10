@@ -1019,3 +1019,8 @@ Added a caller-selected merge projection: target owner soldier slot and dispatch
 ## Implementation checkpoint — SetBattle handoff — 2026-12-10
 
 Added an explicit caller-selected SetBattle projection: target +0x1C attacker marker, attacker soldier-slot replacement, target +0x20 clear, and target +0x8C dispatch-pool debit. Same-owner is a no-op. Route release, battle animation, DamageCalculate, and ArmyInit remain separate. See `docs/BASE_BATTLE_RUNTIME.md`.
+
+
+## Implementation checkpoint — ArmyInit partial reset — 2026-12-10
+
+Exposed the three-word native ArmyInit reset through MapRouteRuntime. Only ARMY_DATA +0x00/+0x04/+0x08 change; trailing route/progress/event/visual words remain preserved. The external Game +0xA800 scalar is outside this runtime. See `docs/ARMY_DATA_RUNTIME.md`.

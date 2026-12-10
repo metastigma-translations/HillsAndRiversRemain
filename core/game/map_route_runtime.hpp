@@ -248,6 +248,19 @@ public:
         return true;
     }
 
+    // Native ArmyInit is a partial reset: only +0x00/+0x04/+0x08 change.
+    // Trailing route/progress/event/visual words are intentionally preserved.
+    // The separate Game +0xA800 match-clear is not modeled by MapRouteRuntime.
+    [[nodiscard]] bool applyArmyInitPartialReset(
+        std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->applyArmyInitPartialReset();
+        return true;
+    }
+
     [[nodiscard]] bool setArmyChainIndex(
         std::size_t armySlot, std::int32_t chainIndex) noexcept
     {

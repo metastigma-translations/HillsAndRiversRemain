@@ -21,3 +21,8 @@ The subtraction is explicit 32-bit word arithmetic. Pending-send +0xA0 is untouc
 - It does not release the source reservation; call `completeRouteSegment` separately first.
 - It does not create/start AttackAnimation, execute DamageCalculate, or invoke ArmyInit. Those remain separate post-handoff lifecycle steps.
 - It does not evaluate alliance/union or hostile predicates. The caller owns that branch decision; the only additional native guard represented here is the direct SetBattle same-owner comparison.
+
+
+## Separate ArmyInit step
+
+The battle handoff does not reset or free the army record. After the native caller has completed the required animation-start step, it can call `MapRouteRuntime::applyArmyInitPartialReset(slot)` to apply only the proven +0x00/+0x04/+0x08 writes. The remaining ARMY_DATA words are preserved. Game +0xA800 match-clear remains outside this runtime projection.

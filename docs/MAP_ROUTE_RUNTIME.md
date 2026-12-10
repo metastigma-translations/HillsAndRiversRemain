@@ -97,3 +97,8 @@ Call it after `completeRouteSegment(slot)` when the caller has selected the nati
 - subtracts ARMY_DATA +0x08 from target BASE_DATA +0x8C+4*owner.
 
 It leaves target +0xA0 pending-send unchanged and does not run battle animation, damage calculation, or ArmyInit. It also does not release the source reservation itself: the caller invokes `completeRouteSegment(slot)` first and selects this path only when the native ArmyArrival branch chooses battle rather than merge/relay.
+
+
+## Explicit ArmyInit partial reset
+
+`applyArmyInitPartialReset(slot)` applies the native three-word ARMY_DATA reset only: +0x00=-1, +0x04=-1, +0x08=0. All trailing +0x0C..+0x34 values survive, including stale route, progress, event and visual fields. It is an explicit operation, not an automatic side effect of SetBattle or merge. The separate Game +0xA800 equality/clear is not modeled because MapRouteRuntime does not own that Game scalar.

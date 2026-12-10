@@ -74,3 +74,8 @@ New `core/game/base_dispatch_runtime.hpp` models the fixed five-word arrays at B
 `commitArmyDispatchAccounting` implements the documented SetArmyMove(true) post-branch writes: subtract ARMY_DATA +0x08 from the source base's +0x8C owner word and zero the same owner's +0xA0 pending amount. The subtraction is performed as explicit 32-bit word arithmetic to avoid C++ signed-overflow undefined behavior. It is an explicit operation, not an automatic side effect of route setup; the reserve=false path does not invoke it.
 
 This layer does not own the ordinary soldier/garrison slots +0x08..+0x18, nor does it implement the touch-gauge partition, cancellation, AddSoldier, arrival merge, or battle accounting. Those remain separate operations.
+
+
+## Partial ArmyInit exposure
+
+`MapRouteRuntime::applyArmyInitPartialReset(slot)` exposes the already-modeled native partial `ArmyInit` write. It changes only ARMY_DATA +0x00=-1, +0x04=-1, and +0x08=0. It does not zero the trailing route/progress/event/visual words +0x0C..+0x34, clear reservation masks, mutate target battle markers, or clear the separate Game +0xA800 scalar (that scalar is not owned by this runtime).

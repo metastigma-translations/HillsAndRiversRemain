@@ -76,6 +76,41 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "ArmyInit test slot configures")) return false;
+    const game::ArmyRouteState::RawWords before{{
+        2, 3, 41, 5, 1, 8, 2, 55, 900, 120, 27, -8, 64, 3
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, before),
+                "ArmyInit raw record restores")) return false;
+
+    if (!expect(runtime.applyArmyInitPartialReset(0),
+                "ArmyInit partial reset succeeds for configured slot")) return false;
+    const game::ArmyRouteState::RawWords after{{
+        -1, -1, 0, 5, 1, 8, 2, 55, 900, 120, 27, -8, 64, 3
+    }};
+    return expect(runtime.armyRecordRawWords(0) ==
+                      std::optional<game::ArmyRouteState::RawWords>{after},
+                  "ArmyInit writes only +0x00, +0x04 and +0x08")
+        && expect(runtime.armyMovementProgress(0) != nullptr
+                      && runtime.armyMovementProgress(0)->rawValue() == 55
+                      && runtime.armyMovementProgress(0)->progressLimit() == 900
+                      && runtime.armyMovementProgress(0)->segmentSpan() == 120,
+                  "ArmyInit preserves all progress and route threshold words");
+}
+
+bool testArmyInitRuntimeRejectsUnconfiguredSlot() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    return expect(!runtime.applyArmyInitPartialReset(0),
+                  "ArmyInit rejects an unconfigured army slot")
+        && expect(!runtime.applyArmyInitPartialReset(1),
+                  "ArmyInit rejects an out-of-range army slot");
+}
+
 bool testSetBattleHandoffWritesAttackerStateAndDebitsPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -699,7 +734,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testSetBattleHandoffWritesAttackerStateAndDebitsPool()
+        testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount()
+        && testArmyInitRuntimeRejectsUnconfiguredSlot()
+        && testSetBattleHandoffWritesAttackerStateAndDebitsPool()
         && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
@@ -723,6 +760,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 21 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 23 MapRouteRuntime test groups\n";
     return 0;
 }

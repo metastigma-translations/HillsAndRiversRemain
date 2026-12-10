@@ -768,7 +768,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `MapRouteRuntime::handoffArmyToBattle(slot)` implements the selected SetBattle data handoff after caller-selected route release. It applies the target +0x1C attacker marker, writes army +0x08 into the attacker soldier slot, clears target +0x20, and debits target +0x8C. Same-owner returns without mutation. Animation, DamageCalculate and ArmyInit are separate.
 
-**Next bounded implementation task:** implement the partial `ArmyInit(index)` record reset as an explicit runtime operation: set only ARMY_DATA +0x00=-1, +0x04=-1 and +0x08=0 (and model the separate Game +0xA800 match-clear only if that scalar is owned). Do not clear trailing route fields +0x0C..+0x34, and do not call this automatically before the battle animation start has been modeled.
+**Completed:** `MapRouteRuntime::applyArmyInitPartialReset(slot)` exposes the proven partial ArmyInit write: +0x00=-1, +0x04=-1, +0x08=0. It deliberately preserves +0x0C..+0x34 and does not clear reservation masks or the external Game +0xA800 scalar. It remains caller-triggered after the required lifecycle step; SetBattle/merge do not invoke it automatically.
+
+**Next bounded implementation task:** implement an explicit `cancelArmy` pending-send rollback from the documented selected base/state inputs: restore that faction's soldier slot from +0x8C dispatch pool, clear matching +0xA0 pending amount, then apply ArmyInit to the selected army record only when the caller provides its slot. Do not model tap selection, Game globals, or UI state implicitly.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -783,3 +785,10 @@ Tests cover successful owner-scoped merge, independent other-owner/source slots,
 Added `MapRouteRuntime::handoffArmyToBattle(slot)` as an explicit battle-only outcome. After caller-selected release of the incoming route, it checks the target and owner; same-owner returns without mutation. For a hostile branch, it stores the attacker at target +0x1C, replaces the attacker's target soldier slot with army +0x08, clears target +0x20, and subtracts army +0x08 from target +0x8C. Pending-send +0xA0 remains unchanged.
 
 The runtime records +0x1C/+0x20 as values populated by the explicit SetBattle call, rather than inventing constructor defaults. Tests cover success, same-owner no-op, invalid state/target, dispatch accounting, pending preservation, and separation from route release/ArmyInit. Battle animation and damage rounds remain unimplemented.
+
+
+## Implementation checkpoint — explicit partial ArmyInit — 2026-12-10
+
+Added `MapRouteRuntime::applyArmyInitPartialReset(slot)` to expose the native ArmyInit write already modeled by `ArmyRouteState`. The operation changes only +0x00=-1, +0x04=-1 and +0x08=0. Tests assert all trailing words +0x0C..+0x34 survive, including progress and thresholds, and that unconfigured/out-of-range slots are rejected.
+
+The external Game +0xA800 match-clear is not modeled because MapRouteRuntime does not own that scalar. No route reservation, target battle marker, or map state is changed by this ArmyInit projection.
