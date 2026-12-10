@@ -1264,3 +1264,7 @@ CI #1410 passed both `python-tests` and `native-progression-tests` for main SHA 
 ## Latest documentation / CI checkpoint — 2026-12-10
 
 GitHub Actions #1411 passed for main SHA `cc982cc5b4f36d660f80fb198e041d93544356ee`: 52 Python tests and 227 native test groups passed. The commit only changed documentation; the native runtime code and its integration boundary are unchanged. The portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` caller, and no open PR or issue supplies one. The research-only estimate remains frozen at approximately 70%; this CI result does not imply full simulation or playable-port readiness.
+
+## Confirmed implementation boundary — battle casualty state application — 2026-12-10
+
+The existing `battle::tryApplyCoalitionLosses` kernel and the `MapRouteRuntime` base/dispatch/state projections are separate components: the runtime currently projects SetBattle handoff but does not yet invoke the casualty kernel or commit its losses to BASE_DATA. The next implementation increment is the narrow caller-driven adapter in `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`; no new reverse-engineering task is being opened. The frozen research-only estimate remains approximately 70%.

@@ -628,3 +628,7 @@ CI #1410 passed both Python and native jobs for main SHA `0a154c2fbaec381e46243e
 ## Latest CI verification — GitHub Actions #1411 — 2026-12-10
 
 CI #1411 passed both jobs for main SHA `cc982cc5b4f36d660f80fb198e041d93544356ee`: `python-tests` ran 52 tests and `native-progression-tests` passed 227 test groups (87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups). This was a documentation-only checkpoint; runtime source did not change. The recursive tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation, so the exact 160-word STATE_DATA adapter remains an implemented caller-cursor boundary rather than a connected game suspend path.
+
+## Battle casualty runtime integration — next implementation increment — 2026-12-10
+
+The existing battle arithmetic layer already includes native-derived coalition casualty selection and stateful soldier/dispatch loss application, but it is not yet connected to `MapRouteRuntime`. The current runtime owns all required projections: five BASE_DATA soldier slots, four faction dispatch/pending-send slots, and optional STATE_DATA team indices. A narrow, explicit-base adapter is now specified in `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`. This is not full DamageCalculate or a complete battle loop; trial calculation, RNG chronology, active-state accumulation and capture lifecycle remain outside its boundary.

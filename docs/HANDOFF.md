@@ -8,10 +8,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `cc982cc5b4f36d660f80fb198e041d93544356ee` on `main`; GitHub Actions run #1411 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 227 native test groups).
+- Verified repository HEAD at this checkpoint: `69c0eebf68cd5141f29c17243e76236108e3f707` on `main`; GitHub Actions run #1412 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
-- **Current integration boundary:** the portable tree does not contain the outer suspend-vector owner or a `Scene::Game::suspendLoad` implementation. The block adapter accepts the caller's current cursor. Do not invent an outer parser, fixed payload offset, or synthetic owner. The single next action is to connect the adapter when a real owner appears.
+- **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
+
+
+## Current next bounded task — integrate base-local battle casualty application
+
+The active workstream remains implementation-first. The next increment is a narrow adapter that applies the existing, tested `battle::tryApplyCoalitionLosses` kernel to one occupied BASE_DATA row through `MapRouteRuntime`.
+
+- Inputs remain explicit: battle base index, side anchor state (-1 for neutral or 0..3), entered-state mask, and already-computed side casualty count.
+- Resolve the coalition set from the existing STATE_DATA teamIndex values and entered mask. Require known values; do not synthesize missing team indices.
+- Stage all five soldier slots, four dispatch-pool values and four pending-send values; apply losses to a copy; commit only changed soldier/dispatch values after full validation.
+- Preserve the native distinction: all direct same-team partners contribute to side total, only entered partners receive proportional losses; the ruined-state mask is not a casualty-share gate. Pending-send values remain unchanged; neutral anchor uses soldier slot 4 and has no faction dispatch-pool debit.
+- This is only the BASE_DATA casualty-application boundary. Do not call it full DamageCalculate: trial count, ratings, RNG scheduling, the active-state +0xA808 accumulator and capture/army cleanup are not part of this increment.
+
+The cursor-relative STATE_DATA suspend adapter remains complete but disconnected. It is not the active next task while its real outer owner is absent.
 
 ## Completed YAS draw findings
 
@@ -1238,3 +1251,9 @@ Verified `main` at `cc982cc5b4f36d660f80fb198e041d93544356ee`. Push run #1411 co
 The verified tree has 133 entries; `core/game` contains the existing 14 runtime headers, including `state_data_runtime.hpp` and `state_data_suspend_record.hpp`, but no outer suspend-vector owner, `Scene::Game::suspendLoad`, GameState or save-manager implementation. There are no open issues or pull requests and `main` is the only branch. The current integration boundary is unchanged: connect the 160-word cursor-relative adapter only when a real caller supplies the current cursor and exact extent. Do not add a synthetic owner, parser or fixed offset.
 
 This checkpoint did not change runtime source. The approximately 70% research baseline remains frozen; the CI result validates the existing isolated modules/tests, not an integrated or playable port.
+
+## Implementation checkpoint — base-local battle casualty adapter selected — 2026-12-10
+
+Confirmed existing boundary: `battle_math.hpp` already implements casualty coalition selection and stateful soldier/dispatch loss application, including the minimum-one fallback. `MapRouteRuntime` owns the corresponding BaseRuntimeState, BaseDispatchRuntime and StateDataRuntime projections and exposes soldier, dispatch, pending-send and team-index accessors. Its current `handoffArmyToBattle` is only the SetBattle handoff; it does not apply DamageCalculate casualties to the base. The dedicated implementation note is `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`.
+
+Next action: implement and test the caller-driven base-local adapter described above. Keep the suspend integration boundary deferred until a real owner appears.

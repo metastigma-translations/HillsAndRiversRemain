@@ -73,7 +73,7 @@ Use symbol names to find candidate routines, then confirm each rule in machine c
 
 ## Stage 4 — Portable simulation core
 
-**Status: isolated C++ progression modules, resource readers and arithmetic-only battle kernels are tested; the simulation core is still not started.**
+**Status: isolated C++ progression/resource modules, map/army/base runtime projections, STATE_DATA projections and battle arithmetic/loss kernels are tested. Initial runtime composition exists in MapRouteRuntime; full turn/battle simulation, general save manager and presentation remain incomplete.**
 
 Implement the full C++ core with no platform or renderer dependency. The initial standalone modules are `core/progression/free_map_unlocks.hpp` (free pairwise map-unlock policy, logical state, legacy migration, one-time notifications, and a selection resolver with no IAP route), `core/progression/free_map_save_codec.hpp` (strict 132-byte v1 progression chunk), `core/battle/battle_math.hpp` (native-derived arithmetic and stateful loss reference kernels, not a complete Game simulation), and `core/battle/native_mt19937.hpp` (the native Boost two-bank MT19937 state layout with raw snapshot/restore). Seventy-one native C++ test groups pass in CI: 41 progression/resource, 19 battle arithmetic, 6 MT19937 engine/snapshot, and 5 native EventFlag tests. The battle tests cover confirmed arithmetic, GetUpParam for both original slices, GetUnionParam partner gating and averaging, casualty-loss partner selection, explicitly seeded MT engine draw order, and stateful soldier/dispatch loss application, but do not implement a full combat loop. The indexed-DAT reader is a non-owning memory view; FreeMapResource owns the file bytes, validates the 40-section freemap.dat container, and returns section views by actual map ID. The section projection decodes the native 100 × 14-byte BASE_DATA input array and retains the two cursor-skipped spans as opaque data. It was validated against the original bundled freemap.dat. This is still a narrow single-resource loader, not a general ResourceManager; it is not wired to a game screen, simulation loop, or general save container/manager.
 
@@ -386,3 +386,7 @@ Added a small ARMY_DATA +0x1C progress value to `ArmyRouteState`. SetArmyMove ro
 ## Implementation checkpoint — raw army route thresholds — 2026-12-10
 
 Extended the ARMY_DATA progress value with raw +0x20 route-end threshold and +0x24 path-segment span, preserving constructor defaults and exposing raw setter/restore APIs. No interpolation or strict boundary rule is guessed. Four threshold tests and one MapRouteRuntime integration group run in CI. See `docs/ARMY_MOVEMENT_PROGRESS.md`.
+
+## Stage 4 implementation checkpoint — battle casualty integration boundary — 2026-12-10
+
+The current tested battle kernel already resolves the two native casualty-partner sets and applies proportional soldier/dispatch losses, including the minimum-one safeguard and neutral slot. MapRouteRuntime owns the exact corresponding soldier, dispatch, pending-send and team-index projections but does not yet call the kernel. The next bounded implementation is the base-local adapter in `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`. It remains explicitly separate from full DamageCalculate, RNG chronology, the unresolved active-state accumulator and capture side effects.
