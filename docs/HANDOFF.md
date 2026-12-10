@@ -633,3 +633,16 @@ Detailed ARMv6/ARMv7 trace is in docs/YAS_FORMAT_NOTES.md.
 - TutorialStatus::update is called only from process9 updateGamePlay and only for selector2 (V7 compare/branch/call 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0). Slot0/1 actions occur earlier in updateGamePlay, so may get their first increment in that same pass; slot2 begins ticking only when process9 resumes from the completed shield effect.
 
 **Next bounded task:** trace the three slot-specific predicates in Game::troop and Game::longTap plus shield-effect state path into actual TutorialStatus checkmark map keys and YAS geometry/positions. Separate which exact gameplay condition causes each slot from the later 31-pass animation delay. Preserve numeric keys and do not assign player-facing text labels without localization-table evidence.
+
+## Latest confirmed checkpoint — TutorialStatus slot predicates and checkmark geometry — 2026-12-10
+
+Detailed ARM/data trace is in docs/YAS_FORMAT_NOTES.md.
+
+- Slot0 check(0): Game::troop requires IsTroops and source BASE_DATA +0xA0 >0, calls SetArmyMove, then selector2 check (V7 0x22F54/V6 0x23D58). It is reached from singleTapEnd right-arrow troop(3) or chosen destination route.
+- Slot1 check(1): Game::longTap validates the touched base/head-base path, calls sendHeadBase, then selector2 check (V7 0x2A730/V6 0x2B634). There is no branch on sendHeadBase return before the check.
+- Slot2 check(2): process14 Game::updateItemEffect waits for shield effect completion, sets process9, closes effect, then for selector +0x47A4==5 and mode2 calls check(2) (V7 0x311F8/V6 0x32274). It starts ticking on the next process9 pass.
+- check() looks in AnimationMap +0x90; if key exists it does not reset. If missing, it resets TutorialStatus +0x184+4*slot to zero. updateWait uses strict incremented_value>30; 31 calls after reset create the checkmark map entry and play SE20.
+- Position arithmetic is x=71+26*slot, y=341.0; slot0=(71,341), slot1=(97,341), slot2=(123,341), V7 0xE6330–0xE6360, V6 0xE8170–0xE81A4.
+- checkmark.yas actual metadata: 15 frames, tick1 each; six refs/frame; 11 records all using name slot1 checkmark.png. The records draw 8×8 patches at local cells (0,0),(0,8),(8,0),(8,8),(16,0) from source cells (8,8),(8,16),(16,8),(16,16),(24,8). Source PNG pixel semantics stay Open.
+
+**Next bounded task:** trace the three gameplay trigger branches beyond the check calls into any event-message/script or other TutorialStatus side effect, and determine whether `check()` is purely a delayed visual acknowledgement or gates gameplay progression. Search callers/consumers of TutorialStatus::check, its counters and AnimationMap completion state in both slices; preserve a negative result if no gate exists.
