@@ -1096,3 +1096,8 @@ The SetBaseUser raw-type-2 army-speed loop now has a read-only candidate project
 ## SetArmySpeed(false) formula checkpoint — 2026-12-10
 
 The original reduced archive was retrieved from Library and its SHA-256 verified against `docs/SOURCE_MATERIALS.md`. ARMv7 `Scene::Game::SetArmySpeed(int,bool)` begins at `0x21964`; its geometry path reads ARMY_DATA +0x0C/+0x14 endpoints through `GetBasePoint(...,false)`, uses +0x10 and +0x18 route selectors, performs VFP distance operations, calls `GetUpParam(owner,2)`, and conditionally adds 200 when STATE_DATA +0x3C[0] is positive. Exact scaling, clamp, and ARMv6 parity remain open. No approximate formula has been added to the runtime.
+
+
+## SetArmySpeed(false) integer formula — ARMv6/ARMv7 parity — 2026-12-10
+
+The original binary comparison confirms the same integer-update path in ARMv6 `0x2275C–0x229A4` and ARMv7 `0x21964–0x21BB0`. With geometry distance `D` and speed value `V=GetUpParam(owner,2)+(STATE_DATA +0x3C[0]>0?200:0)`, the function computes `R=trunc((31200+400D)/192)`, `L=max(3,trunc(100R/V))`; false then stores `trunc(low32(old+0x1C * L)/old+0x20)` while true resets +0x1C to zero. Both branches set +0x24 to `max(1,trunc(39L/(D+78)))`. Signed division truncates toward zero and the progress product is 32-bit low-word `MUL`. Native code shows no guards for zero `V`, old +0x20 or `D+78`; the portable API must report such cases explicitly. Geometry-to-`D` and GetBasePoint/static-table mapping remain open. No runtime formula has been added yet.

@@ -887,7 +887,7 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 
 **Completed:** `MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` scans at most 30 ARMY_DATA rows for raw type 2, selecting rows with owner +0x00 != -1, progress +0x1C >= 0, and owner equal to the new or previous owner. Each result requests `SetArmySpeed(index,false)`; collection is read-only.
 
-**Active bounded implementation task:** continue the same SetArmySpeed(false) analysis from the verified archive. ARMv7 first checkpoint is recorded in `docs/ARMY_DATA_NOTES.md` at `0x21964–0x21BB0`: source/target GetBasePoint inputs, direction/chain selectors, VFP geometry path, GetUpParam(owner,2), and the conditional +200 state parameter adjustment. Next compare the corresponding ARMv6 body (expected function start `0x2275C`), then prove the signed integer scaling, clamp constants, division order and old/new +0x20 handling. Implement only if both architectures and all operands/rounding semantics agree; otherwise record the exact remaining Open items and leave the runtime formula unimplemented.
+**Active bounded implementation task:** the ARMv6/ARMv7 integer-update parity is now recorded in `docs/ARMY_DATA_NOTES.md`: both paths use `R=trunc((31200+400D)/192)`, `L=max(3,trunc(100R/V))`, false-branch progress scaling via low32 `oldProgress*L / old+0x20`, and `+0x24=max(1,trunc(39L/(D+78)))`. Next resolve only the geometry input `D`: verify `GetBasePoint(index,false)` return representation, direction/chain lookup table offsets and map coordinate source against the existing port data. Do not implement the formula until `D` is reproducible and zero-divisor behavior is explicit; portable code must return an error for zero divisors rather than invoke undefined division.
 
 
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
@@ -920,3 +920,10 @@ Two integration test groups cover both owner sides, inactive/empty/nonmatching r
 ## SetArmySpeed formula checkpoint — ARMv7 first pass — 2026-12-10
 
 The original archive hash is verified. ARMv7 `SetArmySpeed(int,bool)` begins at `0x21964`. The current confirmed instruction-level facts are in `docs/ARMY_DATA_NOTES.md`; no speed/progress formula has been implemented. Resume with the matching ARMv6 function body at `0x2275C`, then compare the false/new-route branches before deciding whether the formula is fully proven.
+
+
+## SetArmySpeed integer formula checkpoint — ARMv6/ARMv7 parity — 2026-12-10
+
+The full integer update sequence is now recorded in `docs/ARMY_DATA_NOTES.md`. Both architectures agree on the minimum new +0x20 limit of 3, signed-truncating integer division, 32-bit low-word progress multiplication on the false branch, and the +0x24 result clamped to at least 1. Native zero-divisor cases are explicitly noted; no runtime approximation is implemented.
+
+**Next bounded task:** resolve the exact geometry distance input `D` from GetBasePoint, direction and chain data. Compare that output with the existing portable MapState / route geometry model; if source coordinates or lookup-table values are absent, preserve them as explicit inputs and leave the formula blocked until a real game-state fixture can supply them.

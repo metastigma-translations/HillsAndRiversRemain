@@ -221,3 +221,29 @@ At entry, the routine resolves the army row from the native 30-row ARMY_DATA tab
 The endpoint coordinates enter VFP single-precision add/subtract/square operations, followed by float-to-integer conversion, double-precision square root, and conversion back to a signed integer distance. The routine then calls `GetUpParam(armyOwner,2)`; if the owner's `STATE_DATA +0x3C[0]` value is positive, it adds 200 to that speed parameter.
 
 **Open:** this checkpoint does not yet claim the exact route-distance expression, the integer scaling/clamp formula, or the rounding semantics of the progress update. Those require the full ARMv6 comparison and a careful read of the branch-specific integer instructions. The ARMv7 instruction window is at `0x21964–0x21BB0`; the archive itself is not copied into the repository.
+
+
+## SetArmySpeed(int,bool) — ARMv6/ARMv7 integer-update parity
+
+Both supplied executable slices have the same integer-update sequence:
+- ARMv6 symbol: `0x2275C` through `0x229A4`.
+- ARMv7 symbol: `0x21964` through `0x21BB0`.
+
+Let `D` be the signed integer distance produced by the geometry block, and let `V = GetUpParam(armyOwner,2) + (STATE_DATA[armyOwner].+0x3C[0] > 0 ? 200 : 0)`.
+
+The code computes the new movement limit `L` as follows:
+1. `R = trunc_s32((31200 + 400*D) / 192)`. The compiler implements division by 192 using signed `SMULL` with magic constant `0x2AAAAAAB`, followed by arithmetic shift/sign correction.
+2. `Q = trunc_s32((100*R) / V)`, via the signed `__divsi3` helper.
+3. `L = max(3,Q)`; the compare against 2 selects the quotient only when it is strictly greater than 2, otherwise the literal 3 is stored to ARMY_DATA `+0x20`.
+
+For the boolean argument:
+- `true`: write ARMY_DATA `+0x1C = 0`, then write `+0x20 = L`.
+- `false`: read old `+0x20`, compute the low 32 bits of `oldProgress * L` with ARM `MUL`, divide that signed 32-bit result by the old `+0x20` using `__divsi3`, store the quotient to `+0x1C`, and write `+0x20 = L`.
+
+Both branches then compute:
+`new +0x24 = max(1, trunc_s32((39*L)/(D+78)))`.
+The numerator is built with 32-bit shifts/add/subtract; the denominator is `D+78`; signed `__divsi3` truncates toward zero. The compare against zero selects the quotient only when positive, otherwise the literal 1.
+
+Important safety boundary: the native function has no visible pre-division guard for `V == 0`, old `+0x20 == 0` on the false branch, or `D+78 == 0`. The portable implementation must not invoke undefined division; it should surface an explicit invalid-input status for those cases rather than silently substitute a value. ARM `MUL` keeps only the low 32 bits before the signed division, so a wider mathematical product would not be equivalent.
+
+This establishes the integer update after `D` is available. The route geometry that produces `D`, the exact GetBasePoint coordinate source/table mapping, and safe handling of native zero divisors remain the next blockers before wiring a production helper.
