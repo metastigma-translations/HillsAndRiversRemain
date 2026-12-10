@@ -728,4 +728,17 @@ Animation path: ARMv7 open `checkmark.yas` at 0xE62E8 (string target VA 0xFA23C)
 
 **Open:** caller conditions/actual keys passed to check(int), local labels for keys0..2, localization source keys/text for the section Textures, and resource path loaded into shared Texture +0x48.
 
-**Next:** trace all three Game::TutorialStatus::check callsites (V7 0x22F54, 0x2A730, 0x311F8; paired ARMv6 callsites from the call table), establish the key values and triggering conditions, then resolve the +0x48 Texture::load NSString resource path. Do not assign player-facing labels to numeric keys without localization/caller proof.
+**Current next task:** resolve the NSString resources consumed by TutorialStatus::createTexture: the two Texture::load literals (+0x00/+0x48) and three getText NSString keys. Resolve the constant-string objects/table lookup in ARMv6/ARMv7 and map them to exact resource/table names and keys. Do not infer the section text from slot index.
+
+## TutorialStatus caller-slot mapping — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit 6da3b6bfe1713a9bfc645c3b7060bcad349c4ef2.
+
+All three direct Game::TutorialStatus::check callers are now mapped to exact wait-slot keys in both ARM slices:
+- key0: Game::troop(int), V7 entry 0x22E80 / V6 0x23C84, call V7 0x22F54 / V6 0x23D58. r10 is initialized to zero. Call is reached only after IsTroops succeeds, the selected BASE_DATA +0xA0 positive check passes, SetArmyMove runs, and Game +0xA7E4 == 2.
+- key1: Game::longTap(), V7 entry 0x2A610 / V6 0x2B514, call V7 0x2A730 / V6 0x2B634. It passes literal 1 after sendHeadBase() and only when Game +0xA7E4 == 2.
+- key2: Game::updateItemEffect(), V7 entry 0x30FB4 / V6 0x32030, call V7 0x311F8 / V6 0x32274. It occurs after ItemEffect::playShield() and only when Game +0xA7E4 == 2; r1 still contains selector value 2. A nearby -1 stack store is cleanup state, not the check key.
+
+Thus the three delayed checkmark slots correspond to three concrete selector-2 TutorialStatus trigger paths (troop, long-tap/head-base, shield effect). UI-facing names and localized text remain unassigned.
+
+**Next:** resolve the two NSString resource inputs to TutorialStatus::createTexture (+0x00/+0x48 Texture::load) and its three `getText` constants, including constant-string data layout and the actual localization table/key. Then continue the producer/resource audit; do not infer text labels from the numeric slots.
