@@ -28,6 +28,9 @@ struct BaseRuntimeRecord {
     // BASE_DATA +0x30 Shield duration; initial value remains unknown until a
     // runtime writer supplies it or SetBaseUser clears it.
     std::optional<std::int32_t> shieldDuration30{};
+    // BASE_DATA +0x28 is the selected target for raw-type-4 Cannon records.
+    // It remains unknown until an explicit raw/runtime writer supplies it.
+    std::optional<std::int32_t> cannonTargetIndex28{};
     // These are populated only by the explicit SetBattle projection.
     std::optional<std::int32_t> battleAttackerStateIndex{};
     std::optional<std::int32_t> rawBattleWord20{};
@@ -75,6 +78,16 @@ public:
             return false;
         }
         bases_[static_cast<std::size_t>(index)].ownerStateIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setCannonTargetIndex28(
+        std::int32_t index, std::int32_t targetBaseIndex) noexcept {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        bases_[static_cast<std::size_t>(index)].cannonTargetIndex28 =
+            targetBaseIndex;
         return true;
     }
 

@@ -1108,3 +1108,8 @@ The original binary comparison confirms the same integer-update path in ARMv6 `0
 The ARMv6/ARMv7 geometry and integer path are now implemented in `core/game/army_movement_speed.hpp`. It derives matrix coordinates from the base index, applies the proven four selector vectors, computes the exact integer distance, GetUpParam(owner,2) from current ownership, +200 timer adjustment, +0x20, proportional false-branch +0x1C and +0x24. `MapRouteRuntime::updateArmySpeed` uses current base ownership; the per-state +0x3C[0] timer remains explicit. Four additional MapRouteRuntime groups validate geometry, both bool branches, dynamic owner parameters and failure atomicity. CI #1366 passed with 48 MapRouteRuntime groups.
 
 The native raw-type-2 SetBaseUser scan order is also confirmed on ARMv6/ARMv7: after owner/Sally, old-counter debit, SetNewHead and Field HQ cleanup, it scans 30 army rows and invokes SetArmySpeed(slot,false) for occupied, nonnegative-progress armies owned by new/previous state.
+
+
+## SetBaseUser raw-type-2 ArmySpeed refresh fully applied — 2026-12-10
+
+The runtime now applies the native 30-row raw-type-2 refresh loop in slot order via `applySetBaseUserArmySpeedRefreshes`, invoking `updateArmySpeed(slot,timer,false)` for eligible active moving armies of either old or new owner. Timers are explicit per-state inputs. Two integration groups cover per-owner updates and non-type-2 no-op. CI #1368 passed with 50 MapRouteRuntime groups; full SetBaseUser event and presentation side effects remain separate.

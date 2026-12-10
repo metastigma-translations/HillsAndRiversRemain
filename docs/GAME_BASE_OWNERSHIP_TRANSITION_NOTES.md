@@ -123,3 +123,8 @@ The documented callsite invokes `SetNewHead(previousOwner,changedBase)` only whe
 ## Portable projection — raw-type-2 SetArmySpeed refresh candidates
 
 The SetBaseUser raw-type-2 scan is represented by `MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests`. It examines at most 30 native ARMY_DATA rows and returns slots with owner +0x00 other than -1, signed progress +0x1C >= 0, and owner equal to the requested new or previous owner. Each request explicitly carries `resetRoute=false`, mapping to `SetArmySpeed(index,false)`. Candidate collection does not invoke SetArmySpeed, mutate +0x1C, or alter route/reservation fields.
+
+
+## Portable Cannon cleanup status — 2026-12-10
+
+Both raw-type-4 +0x28 target-cleanup passes are now exposed by `MapRouteRuntime::applySetBaseUserCannonTargetCleanup`. The caller supplies the four STATE_DATA +0x00 teamIndex values. The helper clears existing Cannon rows that target the changed base when their owner becomes friendly, then clears the changed Cannon's own target if its real target owner is now friendly. Target words remain optional until sourced from runtime data. Relevant state/team/target inputs are preflighted before mutation, so malformed portable data cannot leave only part of the scan applied. This helper belongs before the common owner write, after the external EventCheck/PopupSetIn stage.

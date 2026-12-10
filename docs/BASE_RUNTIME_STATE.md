@@ -73,3 +73,14 @@ The runtime does not own or synthesize STATE_DATA records. Only the two supplied
 ## Previous-owner main head-base call boundary
 
 `makePreviousOwnerSetNewHeadRequest` models only the confirmed SetBaseUser callsite condition: the previous owner must exist, the changed base must be occupied, and the previous owner's supplied STATE_DATA +0x04 main-head index must equal the changed base. It returns an explicit `SetNewHeadCallRequest{previousOwner,changedBase}`; it does not select or write the replacement base. The candidate-selection algorithm remains outside this projection.
+
+
+## Raw-type-4 Cannon target +0x28
+
+`BaseRuntimeRecord::cannonTargetIndex28` is optional because the MapState seed does not contain this runtime target word. The explicit setter stores known +0x28 values without inventing a default.
+
+`MapRouteRuntime::applySetBaseUserCannonTargetCleanup` implements both native pre-owner-write friendly-target checks using caller-supplied STATE_DATA +0x00 team indices. It prevalidates relevant rows before mutation, then:
+1. For a real new owner, scans all 100 bases and clears +0x28 to -1 for each occupied raw-type-4 Cannon targeting the changed base whose owner has the same teamIndex as the new owner.
+2. If the changed base is itself raw type 4 and its +0x28 target exists, clears that target only if the target base has a real owner on the new owner's team.
+
+Neutral new owner skips both checks. Other types, foreign teams, unknown target fields and unmatched targets remain unchanged. The helper is an explicit pre-owner-write stage; event/popup callbacks are not part of this projection.

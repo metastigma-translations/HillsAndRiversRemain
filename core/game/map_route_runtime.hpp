@@ -38,6 +38,28 @@ enum class PreviousOwnerFieldHqCleanupStatus {
     invalid_base_index
 };
 
+enum class SetBaseUserCannonCleanupStatus {
+    success,
+    invalid_changed_base,
+    unoccupied_changed_base,
+    invalid_new_owner_state,
+    invalid_cannon_owner_state,
+    invalid_target_base,
+    invalid_target_owner_state,
+    invalid_team_index
+};
+
+struct SetBaseUserCannonCleanupResult {
+    SetBaseUserCannonCleanupStatus status{
+        SetBaseUserCannonCleanupStatus::invalid_changed_base};
+    std::size_t existingCannonTargetsCleared{0};
+    bool changedCannonTargetCleared{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetBaseUserCannonCleanupStatus::success;
+    }
+};
+
 enum class PreviousOwnerHeadBaseRequestStatus {
     request_set_new_head,
     no_previous_owner,
@@ -1090,6 +1112,157 @@ public:
         }
         // Even a declined Sally guard is followed by the old-owner debit.
         finishBaseUserOwnerTransition(prepared);
+        return result;
+    }
+
+    // Pre-owner-write Cannon cleanup from native SetBaseUser. teamIndexByState
+    // supplies STATE_DATA[state] +0x00 for all four states; +0x28 is optional
+    // because MapState does not initialize this runtime target word.
+    //
+    // Pass 1: when new owner is non-neutral, clear every type-4 Cannon target
+    // that equals changedBase if that Cannon's owner is on the new owner's team.
+    // Pass 2: when changedBase itself is type 4, clear its target if that
+    // target base has a real owner on the new owner's team.
+    //
+    // Validate all relevant owners, teams and target indices before writing,
+    // so malformed portable inputs cannot leave a partial cleanup.
+    [[nodiscard]] SetBaseUserCannonCleanupResult
+    applySetBaseUserCannonTargetCleanup(
+        std::int32_t changedBaseIndex,
+        std::int32_t newOwnerStateIndex,
+        const std::array<std::int32_t,kStateCount>& teamIndexByState) noexcept
+    {
+        SetBaseUserCannonCleanupResult result{};
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            result.status = SetBaseUserCannonCleanupStatus::invalid_changed_base;
+            return result;
+        }
+        const BaseRuntimeRecord* changedBase = baseRuntime_.base(changedBaseIndex);
+        if (changedBase == nullptr || !changedBase->occupied()) {
+            result.status = SetBaseUserCannonCleanupStatus::unoccupied_changed_base;
+            return result;
+        }
+        if (newOwnerStateIndex != -1 &&
+            (newOwnerStateIndex < 0 ||
+             newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
+            result.status = SetBaseUserCannonCleanupStatus::invalid_new_owner_state;
+            return result;
+        }
+
+        const auto validTeam = [&](std::int32_t stateIndex) noexcept {
+            const std::int32_t team = teamIndexByState[
+                static_cast<std::size_t>(stateIndex)];
+            return team >= 0 && team < static_cast<std::int32_t>(kStateCount);
+        };
+
+        // Preflight pass 1: validate each type-4 Cannon which targets this base.
+        if (newOwnerStateIndex != -1) {
+            if (!validTeam(newOwnerStateIndex)) {
+                result.status = SetBaseUserCannonCleanupStatus::invalid_team_index;
+                return result;
+            }
+            for (std::size_t index = 0; index < kBaseCount; ++index) {
+                const BaseRuntimeRecord* cannon =
+                    baseRuntime_.base(static_cast<std::int32_t>(index));
+                if (cannon == nullptr || !cannon->occupied() ||
+                    cannon->baseTypeIndex != 4 ||
+                    !cannon->cannonTargetIndex28.has_value() ||
+                    *cannon->cannonTargetIndex28 != changedBaseIndex ||
+                    cannon->ownerStateIndex == -1) {
+                    continue;
+                }
+                if (cannon->ownerStateIndex < 0 ||
+                    cannon->ownerStateIndex >= static_cast<std::int8_t>(kStateCount)) {
+                    result.status =
+                        SetBaseUserCannonCleanupStatus::invalid_cannon_owner_state;
+                    return result;
+                }
+                if (!validTeam(cannon->ownerStateIndex)) {
+                    result.status = SetBaseUserCannonCleanupStatus::invalid_team_index;
+                    return result;
+                }
+            }
+
+            // Preflight pass 2: validate the changed Cannon's current target.
+            if (changedBase->baseTypeIndex == 4 &&
+                changedBase->cannonTargetIndex28.has_value() &&
+                *changedBase->cannonTargetIndex28 != -1) {
+                const std::int32_t targetIndex =
+                    *changedBase->cannonTargetIndex28;
+                if (targetIndex < 0 ||
+                    targetIndex >= static_cast<std::int32_t>(kBaseCount)) {
+                    result.status = SetBaseUserCannonCleanupStatus::invalid_target_base;
+                    return result;
+                }
+                const BaseRuntimeRecord* target = baseRuntime_.base(targetIndex);
+                if (target == nullptr) {
+                    result.status = SetBaseUserCannonCleanupStatus::invalid_target_base;
+                    return result;
+                }
+                if (target->ownerStateIndex != -1) {
+                    if (target->ownerStateIndex < 0 ||
+                        target->ownerStateIndex >=
+                            static_cast<std::int8_t>(kStateCount)) {
+                        result.status =
+                            SetBaseUserCannonCleanupStatus::invalid_target_owner_state;
+                        return result;
+                    }
+                    if (!validTeam(target->ownerStateIndex)) {
+                        result.status =
+                            SetBaseUserCannonCleanupStatus::invalid_team_index;
+                        return result;
+                    }
+                }
+            }
+        }
+
+        // Mutation pass 1: clear existing Cannons made friendly by the capture.
+        if (newOwnerStateIndex != -1) {
+            const std::int32_t newOwnerTeam =
+                teamIndexByState[static_cast<std::size_t>(newOwnerStateIndex)];
+            for (std::size_t index = 0; index < kBaseCount; ++index) {
+                BaseRuntimeRecord* cannon =
+                    const_cast<BaseRuntimeRecord*>(
+                        baseRuntime_.base(static_cast<std::int32_t>(index)));
+                if (cannon == nullptr || !cannon->occupied() ||
+                    cannon->baseTypeIndex != 4 ||
+                    !cannon->cannonTargetIndex28.has_value() ||
+                    *cannon->cannonTargetIndex28 != changedBaseIndex ||
+                    cannon->ownerStateIndex == -1) {
+                    continue;
+                }
+                const std::int32_t cannonTeam =
+                    teamIndexByState[static_cast<std::size_t>(
+                        cannon->ownerStateIndex)];
+                if (cannonTeam == newOwnerTeam) {
+                    cannon->cannonTargetIndex28 = -1;
+                    ++result.existingCannonTargetsCleared;
+                }
+            }
+
+            // Mutation pass 2: clear the changed Cannon's own now-friendly target.
+            if (changedBase->baseTypeIndex == 4 &&
+                changedBase->cannonTargetIndex28.has_value() &&
+                *changedBase->cannonTargetIndex28 != -1) {
+                const std::int32_t targetIndex =
+                    *changedBase->cannonTargetIndex28;
+                const BaseRuntimeRecord* target = baseRuntime_.base(targetIndex);
+                if (target != nullptr && target->ownerStateIndex != -1) {
+                    const std::int32_t targetTeam =
+                        teamIndexByState[static_cast<std::size_t>(
+                            target->ownerStateIndex)];
+                    if (targetTeam == newOwnerTeam) {
+                        BaseRuntimeRecord* mutableChanged =
+                            const_cast<BaseRuntimeRecord*>(changedBase);
+                        mutableChanged->cannonTargetIndex28 = -1;
+                        result.changedCannonTargetCleared = true;
+                    }
+                }
+            }
+        }
+
+        result.status = SetBaseUserCannonCleanupStatus::success;
         return result;
     }
 

@@ -1334,6 +1334,117 @@ bool testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo() {
                   "skipped non-type-2 speed loop leaves all army words unchanged");
 }
 
+bool testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[3].baseTypeIndex = 4;
+    map.bases[3].ownerStateIndex = 1;
+    map.bases[4].baseTypeIndex = 4;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[5].baseTypeIndex = 3;
+    map.bases[5].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(3, 8)
+                    && runtime.baseRuntime().setCannonTargetIndex28(4, 8)
+                    && runtime.baseRuntime().setCannonTargetIndex28(5, 8),
+                "Cannon target fixture words are explicitly initialized")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};
+    const auto result =
+        runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* friendly = runtime.baseRuntime().base(3);
+    const auto* hostile = runtime.baseRuntime().base(4);
+    const auto* nonCannon = runtime.baseRuntime().base(5);
+    return expect(result.status == game::SetBaseUserCannonCleanupStatus::success
+                      && result.existingCannonTargetsCleared == 1
+                      && !result.changedCannonTargetCleared,
+                  "capture clears exactly one existing Cannon on the new owner's team")
+        && expect(friendly != nullptr
+                      && friendly->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1}
+                      && hostile != nullptr
+                      && hostile->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8}
+                      && nonCannon != nullptr
+                      && nonCannon->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8},
+                  "foreign-team Cannons and non-Cannon references remain unchanged");
+}
+
+bool testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 4;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[9].baseTypeIndex = 0;
+    map.bases[9].ownerStateIndex = 2;
+    map.bases[10].baseTypeIndex = 4;
+    map.bases[10].ownerStateIndex = 1;
+    map.bases[11].baseTypeIndex = 0;
+    map.bases[11].ownerStateIndex = 3;
+    map.bases[12].baseTypeIndex = 0;
+    map.bases[12].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(8, 9)
+                    && runtime.baseRuntime().setCannonTargetIndex28(10, 11)
+                    && runtime.baseRuntime().setCannonTargetIndex28(12, -1),
+                "changed Cannon target fixture words are stored")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,0,1}};
+    const auto result = runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* changed = runtime.baseRuntime().base(8);
+    const auto* foreign = runtime.baseRuntime().base(10);
+    return expect(result.status == game::SetBaseUserCannonCleanupStatus::success
+                      && result.changedCannonTargetCleared
+                      && result.existingCannonTargetsCleared == 0,
+                  "changed Cannon drops its target when target owner's team becomes friendly")
+        && expect(changed != nullptr
+                      && changed->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1}
+                      && foreign != nullptr
+                      && foreign->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{11}
+                      && !runtime.baseRuntime().base(12)->cannonTargetIndex28.has_value(),
+                  "foreign and unknown/non-target Cannon fields are not changed");
+}
+
+bool testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = 4;
+    map.bases[2].ownerStateIndex = 4; // malformed state selector
+    map.bases[3].baseTypeIndex = 4;
+    map.bases[3].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.baseRuntime().setCannonTargetIndex28(2, 8)
+                    && runtime.baseRuntime().setCannonTargetIndex28(3, 8),
+                "Cannon invalid-owner fixture targets are stored")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};
+    const auto invalid = runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* row2 = runtime.baseRuntime().base(2);
+    const auto* row3 = runtime.baseRuntime().base(3);
+    const auto neutral = runtime.applySetBaseUserCannonTargetCleanup(8, -1, teams);
+    const auto invalidNew = runtime.applySetBaseUserCannonTargetCleanup(8, 4, teams);
+    const std::array<std::int32_t,game::kStateCount> invalidTeams{{0,0,-1,1}};
+    const auto invalidTeam = runtime.applySetBaseUserCannonTargetCleanup(8, 0, invalidTeams);
+
+    return expect(invalid.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_cannon_owner_state
+                      && neutral.status == game::SetBaseUserCannonCleanupStatus::success
+                      && invalidNew.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_new_owner_state
+                      && invalidTeam.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_team_index,
+                  "Cannon cleanup distinguishes neutral and invalid state/team inputs")
+        && expect(row2 != nullptr && row2->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{8}
+                      && row3 != nullptr && row3->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{8},
+                  "preflight validation prevents partial Cannon-target clearing");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1872,6 +1983,9 @@ int main() {
         && testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically()
         && testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder()
         && testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo()
+        && testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets()
+        && testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon()
+        && testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1894,6 +2008,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 50 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 53 MapRouteRuntime test groups\n";
     return 0;
 }
