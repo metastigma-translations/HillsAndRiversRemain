@@ -820,3 +820,13 @@ Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus initializati
 - The whole executable code-section direct-reference scan finds exactly three getText calls per slice, all inside TutorialStatus::createTexture. No other internal label producer/override callsite exists in the retained __TEXT,__text.
 
 The shared Game::createTexture call from updateIntroduction does not bypass this selector gate; Story selector0 skips TutorialStatus setup. The V6 o_/CommonSentence/MoveHead/40 lookup and fallback behavior are therefore scoped to Tutorial selector2. External code/resource injection or resources absent from the reduced archive remain outside this static negative-callsite result.
+
+## TutorialStatus Texture::load missing-resource behavior — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus image Texture::load failure path”.
+
+Both TutorialStatus image resources use the normal Texture::load pipeline: ARMv7 entry 0x58BD8 / ARMv6 0x5A160. The loader calls Texture::dispose first (V7 0x58BEC / V6 0x5A174); dispose deletes a nonzero GL name and sets Texture +0 to zero. Only after ipl::createTexture returns does load store the replacement GL name/dimensions.
+
+ipl::createTexture calls File::readAllFileBundle and File::readAllFile. If the ifstream state after open is nonzero, the code logs “File::readAllFile : invalid file(%s)” and calls __assert_rtn (ARMv7 check 0x57858–0x57860/assert 0x57898, line27; ARMv6 check 0x58D74–0x58D7C/assert 0x58ED4, line43). No empty Texture or previous-texture fallback is created. bundlePath also has no explicit nil guard between pathForResource:ofType:, UTF8String and std::string construction. The UIImage → CGImage path has no explicit nil guard either.
+
+**Inferred conditionally:** if either PNG is missing from the actual runtime bundle, this code has no graceful placeholder/old-texture fallback; it reaches an unchecked nil-string path or invalid-file assertion depending on NSBundle's result. The supplied reduced archive omits both files, but may be incomplete relative to the original app. No live device failure was observed.
