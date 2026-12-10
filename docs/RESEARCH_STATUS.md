@@ -1245,3 +1245,8 @@ CI #1404 passed Python and native jobs for `f0136d248a3882afae28635f91c63e2d56da
 ## suspendLoad map-seed precedence — ARMv6/ARMv7 and regression test — 2026-12-10
 
 Both suspendLoad implementations call GameStart(true) before the STATE_DATA restore loop. GameStart calls initState() and LoadMapData(true) (V7 0x37F28/0x37F34; V6 0x3907C/0x39088); the packed record loop begins later (V7 0x38D64; V6 0x39F34). Thus suspend words 0/1/4/20 overwrite map seed values and restore the two previously unknown Field-HQ values. Added a four-state regression test that verifies this precedence and exact 160-word re-export. Native MapRouteRuntime suite grows to 87 groups; CI pending.
+
+
+## StateDataRuntime / suspend state — current verified summary — 2026-12-10
+
+The four projected fields have distinct provenance: MapState supplies +0x04 and conditionally +0x00, while +0x10 and +0x3C[8] have no MapState seed. This does not mean they are absent from suspend: both ARM architectures call GameStart(true) → initState → LoadMapData(true) before restoring the 40-word STATE_DATA records, which then overwrite +0x00/+0x04 and restore +0x10/+0x3C[8]. The portable adapter retains complete raw records and supports atomic cursor-relative 160-word four-state blocks. CI #1406 passed both jobs; native output is 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.

@@ -609,3 +609,8 @@ The new cursor-relative block restore/export helpers pass native and Python CI. 
 ## suspendLoad StateData seed precedence — 2026-12-10
 
 The saved four-state block restores after GameStart(true) and LoadMapData(true), so it supersedes the earlier MapState +0x00/+0x04 seeds and fills +0x10/+0x3C[8]. A dedicated four-state regression test covers this order. The portable suspend adapter is complete as a cursor-relative 160-word core API; the outer engine suspend vector owner is not present in this repository.
+
+
+## Current StateDataRuntime / suspend state — 2026-12-10
+
+MapState seeds +0x04 and conditionally +0x00; it does not provide an initial map seed for +0x10 or +0x3C[8]. On suspendLoad, both ARMv6 and ARMv7 call GameStart(true) (initState then LoadMapData(true)) before restoring the 40-word STATE_DATA record, so saved words 0,1,4,20 overwrite the map-seeded values and restore the previously unseeded Field-HQ target/duration. The portable core retains each full 40-word record and exposes atomic, cursor-relative 160-word restore/export for all four states; it never fabricates opaque words or a fixed outer-vector offset. CI #1406 passes with 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. No outer Game suspend-vector owner is implemented in this repository.
