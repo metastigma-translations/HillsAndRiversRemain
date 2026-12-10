@@ -457,7 +457,7 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `a37347cc6e7b2b22dbeaeaf525c8
 
 Portable bound rule: validate signed state index 0..3 and BASE_DATA headBase 0..99 before indexing; -1 is not a valid target. Game +0xA644's source/range and selector11's player-facing visual label remain open.
 
-**Next bounded step — reconcile Objective-C class/selector references used by TutorialStatus::getText:** the second objc_msgSend's selector is confirmed as `localizedStringForKey:value:table:` and its key/value/table arguments are decoded. The preceding objc_msgSend uses V7 SELRef 0x100628 → `setFloat:forKey:` and zero-on-disk classref cell 0x100734; V6 uses SELRef 0x102228 → `networkStatusNotificationsEnabled` and zero-on-disk classref 0x102734. Determine which Objective-C class each classref resolves to, whether the runtime patches those cells, and whether the first message can return the receiver required by the localized-string call. Inspect section relocation flags, dynamic symbol entries, classref pool ordering, equivalent message patterns elsewhere, and exact V7/V6 callsite ABI. Keep architecture-specific table/key values as recorded; do not normalize V6 `o_`/`CommonSentence`/`40` to the V7 values until pointer flow is reconciled.
+**Next:** investigate the remaining ARMv6 localization table/key mismatch. The prior supposed receiver anomaly is corrected: the first TutorialStatus::getText message is `[NSBundle mainBundle]` in both slices. V7 selector-ref 0x100528 → `mainBundle`, classref 0x100734 has external relocation record10 to `_OBJC_CLASS_$_NSBundle`; V6 selector-ref 0x102528 → `mainBundle`, classref 0x102734 has the same external relocation. The second call is `localizedStringForKey:value:table:`. V7 table/key values match Tutorial.strings; V6 passes table `o_` and keys `CommonSentence`, `MoveHead`, `40`. Determine whether `o_` exists as a table alias elsewhere or whether an alternate localized resource is present/missing; do not claim key40 comes from CommonSentence.strings unless the actual table argument is reconciled.
 
 ## Latest confirmed checkpoint — TutorialStatus delayed checkmark Animation — 2026-12-10
 
@@ -516,3 +516,16 @@ The supplied `English.lproj/Tutorial.strings` binary plist has 28 entries and di
 V6 remains discrepant: its getText arguments are table `o_`, keys `CommonSentence`, `MoveHead`, `40`; there is no `English.lproj/o_.strings` in the extracted .app. `CommonSentence.strings` contains key40 → `Woo hoo!\r\nNow we're cookin'!\r\n  `, but V6 does not pass `CommonSentence` as its table name. Keep the V6 output unresolved; do not synthesize labels from another table.
 
 **Next:** reconcile the first Objective-C message send in TutorialStatus::getText. The second send is correctly identified as `localizedStringForKey:value:table:` and its arguments are known. The preceding receiver setup has V7 selector `setFloat:forKey:` with zero-on-disk classref 0x100734, versus V6 selector `networkStatusNotificationsEnabled` with zero-on-disk classref 0x102734. Compare with the known-good `IntroductionText::loadText` mainBundle→localizedString sequence; inspect exact selector/classref cells, relocations/binds, Objective-C metadata and surrounding method ABI. Do not call this `[NSBundle mainBundle]` until proven, and do not normalize the two architecture slices.
+
+## Latest correction — TutorialStatus Objective-C receiver is NSBundle mainBundle in both slices — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `eb9901af8af8753a8d7dcf0a3b154141dc6b2e8d`; research-status correction `ef30ca4e45c411d90bb21bd3108ba76b3af702c5`.
+
+The previous claim that the first TutorialStatus::getText objc_msgSend had `setFloat:forKey:` / `networkStatusNotificationsEnabled` selectors was an address-calculation error and is withdrawn. Correct indexed-LDR effective addresses:
+- ARMv7 0xE5F48 reads SELRef 0x100528 → cstring 0xF5C28 `mainBundle`; ARMv7 0xE5F4C reads classref 0x100734.
+- ARMv6 0xE7D8C reads SELRef 0x102528 → cstring 0xF7C28 `mainBundle`; ARMv6 0xE7D90 reads classref 0x102734.
+- Each classref has a zero raw word but external relocation record index10, r_info0x0C00620E, symbol index25102 `_OBJC_CLASS_$_NSBundle`, pcrel0/length2/extern1/type0. Zero-on-disk is normal for this relocated class pointer.
+
+Thus both slices call `[NSBundle mainBundle]`, then localizedStringForKey:value:table:. The true remaining discrepancy is only V6 table/key data (`o_`, `CommonSentence`, `MoveHead`, `40`) versus V7 (`Tutorial`, `Troop`, `MoveHead`, `Item`).
+
+**Next:** search the complete extracted bundle for localization resources/table aliases matching `o_` and inspect the V6 CFString/table call arguments against all resource lproj directories. Keep the existing CommonSentence.strings key40 value as a separate observation; do not treat it as the value returned by table `o_`.
