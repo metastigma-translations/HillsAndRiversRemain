@@ -671,3 +671,9 @@ Detailed ARMv6/ARMv7 addresses in docs/YAS_FORMAT_NOTES.md.
 - TutorialStatus destructor destroys AnimationMap before shared Texture +0x48. Old marker map therefore dies with the old Game. Persistent checkmarks last for one Game/TutorialStatus lifetime.
 
 **Next bounded task:** trace any Tutorial selector2 transition which leaves Game through a path other than GameOver result0/Manager scene1, particularly Result selector branch and menu/return handlers. Confirm all direct Manager::setNextScene callsites from Game and identify whether any leave and later re-enter without object reconstruction. Keep retry and internal GameStart paths separate; do not assume every mode switch replaces Game unless setNextScene is actually called.
+
+## Latest confirmed checkpoint — complete direct Game-to-Manager scene-exit census — 2026-12-10
+
+Fresh disassembly of the original archive confirms 18 direct `Manager::setNextScene(int)` references in each ARM slice, four inside `Scene::Game`. The newly established Tutorial selector-2 exit is `Game::updateFadeOut`: V7 callsite 0x34E24, V6 0x35F14; it follows `endEventScene`, requires Game +0xA850 == Game +0xA7E8, then selector +0xA7E4==2 and requests scene1 after updating SaveData::Mode. This is separate from GameOver result0 (V7 0x38288 / V6 0x39418). The remaining Game callers are `toEndEpilogueMode` (selector3; V7 0x17978 / V6 0x18570) and `updateResult` (selector1→scene2; V7 0x3872C / V6 0x398DC). ARMv6/ARMv7 gates agree. Full census and negative boundaries are in docs/YAS_FORMAT_NOTES.md.
+
+**Next bounded task:** trace the non-Game Manager::setNextScene callers in Menu, Result, Free, Title and NetworkMenu, identify their requested scene IDs and entry gates, then establish whether any return path can resume the same Tutorial Game or always constructs a fresh scene4 Game. Do not equate a menu transition with a retained Game unless the scene-map ownership proves it.
