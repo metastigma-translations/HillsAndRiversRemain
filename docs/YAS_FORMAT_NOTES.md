@@ -2383,3 +2383,77 @@ Apple documents that `localizedString(forKey:value:table:)` returns `value` when
 - actual rendered output and the device's `NSShowNonLocalizedStrings` setting.
 
 The absence of `wholebody_damon.png` as a file in the reduced archive does not prevent this fallback-text path: the string is rasterized as text and is never opened as a PNG in these three calls.
+
+
+## TutorialStatus initialization/update/draw are selector-2-only — complete direct-call census — 2026-12-10
+
+This audit checks every direct TutorialStatus symbol reference in the retained ARMv7 and ARMv6 __TEXT,__text disassemblies, not merely the already known constructor path.
+
+### Creation gate and all Game::createTexture callers
+
+Scene::Game::createTexture() contains the sole direct call to TutorialStatus::createTexture() in each slice. Before reaching it, the method compares Game +0xA7E4 with literal 2:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load mode selector | 0x16674–0x16678 | 0x171AC–0x171B4 |
+| Compare selector with 2 | 0x1667C | 0x171B8 |
+| Branch around TutorialStatus setup when unequal | 0x16680 → 0x16754 | 0x171BC → 0x17290 |
+| Call TutorialStatus::createTexture | 0x16750 | 0x1728C |
+
+All direct callers of Game::createTexture itself were also enumerated. They all converge through the selector comparison above:
+
+| Caller | ARMv7 call/tail-branch | ARMv6 call/tail-branch |
+|---|---:|---:|
+| Game::updateIntroduction | 0x17614 | 0x181E0 |
+| Game::startEpilogue | 0x382F4 | 0x39494 |
+| Game::startTutorial | 0x39C68 | 0x3AE70 |
+| Game::startNetworkGame | 0x3A090 | 0x3B2A0 |
+| Game::startFreeGame | 0x3A3F8 | 0x3B620 |
+| Game::startResumeGame | 0x3A6B8 | 0x3B910 |
+
+The fact that updateIntroduction also calls the shared Game::createTexture method does not create a Story-mode TutorialStatus panel: the shared method skips that subobject's texture setup unless the current selector is exactly 2. Epilogue, Network, Free Map and Resume callers are subject to the same inner gate; their caller identity does not override it.
+
+### Update gate
+
+The only direct call to TutorialStatus::update() in each complete slice is from Game::updateGamePlay. The call is guarded by the same exact selector value:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load Game +0xA7E4 | 0x30D9C | 0x31DCC |
+| Compare with 2 | 0x30DA0 | 0x31DD0 |
+| Skip call when unequal | 0x30DA4 → 0x30DB4 | 0x31DD4 → 0x31DE4 |
+| Call TutorialStatus::update | 0x30DB0 | 0x31DE0 |
+
+Thus the three delayed checkmark counters and their Animation map are advanced only on selector-2 GamePlay update passes. The previously documented threshold of 31 updateWait invocations is not a global-frame threshold for other modes.
+
+### Draw gate
+
+The only direct call to TutorialStatus::draw() in each complete slice is from Game::DrawGamePlay, again behind an exact selector-2 comparison:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load selector | 0x3DFE4 | 0x3F2D0 |
+| Compare with 2 | 0x3DFE8 | 0x3F2D4 |
+| Skip call when unequal | 0x3DFEC → 0x3DFFC | 0x3F2D8 → 0x3F2E8 |
+| Call TutorialStatus::draw | 0x3DFF8 | 0x3F2E4 |
+
+For selector 2, the draw routine calls drawWindow, drawSections, then draws the entries in the Animation map. For selectors other than 2 this entire TutorialStatus draw call is skipped.
+
+### Complete direct-reference census
+
+A symbol-reference scan over the full retained ARMv7 and ARMv6 __TEXT,__text disassemblies found the same direct-call inventory in both slices:
+
+| Symbol | ARMv7 direct calls | ARMv6 direct calls | Result |
+|---|---:|---:|---|
+| TutorialStatus::createTexture | 1 (Game::createTexture) | 1 (Game::createTexture) | sole creation route, selector-2 gate |
+| TutorialStatus::getText | 3 (all inside createTexture) | 3 (all inside createTexture) | no secondary label producer |
+| TutorialStatus::update | 1 (Game::updateGamePlay) | 1 (Game::updateGamePlay) | selector-2 gate |
+| TutorialStatus::draw | 1 (Game::DrawGamePlay) | 1 (Game::DrawGamePlay) | selector-2 gate |
+| TutorialStatus::check | 3 | 3 | previously documented troop / longTap / shield paths |
+| TutorialStatus constructors/destructor | lifecycle calls | lifecycle calls | object ownership/cleanup, not an alternate label producer |
+
+The only getText callers are the three slots in TutorialStatus::createTexture; no other method supplies alternate keys/table values to these three section textures. The only internal creation path reaches the already identified V6 constants/table. No in-binary direct override or mode-independent initialization path was found in the complete two-slice text section.
+
+**Confirmed:** TutorialStatus texture creation, update and draw are all guarded by Game +0xA7E4 == 2 in both architectures. The V6 table/key mismatch is therefore confined to the selector-2 TutorialStatus implementation; no alternate internal callsite substitutes V7 keys or a different localization table.
+
+**Scope limit:** this negative callsite census covers the retained executable's complete __TEXT,__text direct references. It does not exclude external code injection, runtime modification, or resources omitted from the reduced app archive. No such override is evidenced by the supplied binary.
