@@ -1506,7 +1506,9 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
             return false;
         }
     }
-    if (!runtime.setBaseDispatchPool(8, 2, 60) ||
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0) ||
+        !runtime.setBaseDispatchPool(8, 2, 60) ||
         !runtime.setPendingBaseSendAmount(8, 2, -7) ||
         !runtime.setRawBattleWord20(8, 77)) return false;
 
