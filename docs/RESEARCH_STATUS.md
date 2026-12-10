@@ -46,7 +46,7 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 
 **Confirmed Cannon target/hit vector:** CannonAnimation::playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It reads the Vector2 list at CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), installs the owner +0x27C callback on first embedded Animation +0x04 (V7 setRange 0xD7850; V6 0xD959C), then calls setPositions from +0x268 (V7 0xD78DC; V6 0xD9628) and play(1). playHitAnimation uses that same +0x268 list on the third embedded Animation +0x194/+404; playShotAnimation uses the distinct list +0x25C on middle child +0xCC/+204. Constructor initializes two vector triples at +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. Technical note docs/YAS_FORMAT_NOTES.md commit 05432538194cf89cb570a7e176699f67eb7fec80.
 
-**Next:** identify who populates CannonAnimation +0x268 (and +0x25C for comparison): trace all owner-field writers and callers before playTargetAnimation/playHitAnimation/playShotAnimation, including any vector assignment/copy helpers. Do not assign a coordinate-space label until the producer's input is established.
+**Current next task:** trace the three callers of TutorialStatus::check(int), establish the actual keys/conditions for slots0..2, and resolve the shared Texture +0x48 resource path. The CannonAnimation +0x268/+0x25C producer audit remains a separate open YAS investigation; do not confuse it with the current TutorialStatus handoff.
 ## Open / not yet proven
 
 - The sequential Story loader stall for map.dat sections 6–9 (mode 3, control 7/11) remains unresolved; preserve bounded validation and do not patch around it without new native/runtime evidence.
@@ -711,3 +711,21 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit a37347cc6e7b2b22dbeaeaf525c8d40
 **Open:** source/range of Game +0xA644 and visual label of selector11. The native arrays are fixed-size; portable implementation must validate signed STATE_DATA index 0..3 and BASE_DATA headBase 0..99, without accepting -1.
 
 **Next:** trace TutorialStatus::updateWait, owner map +0x90, Texture member +0x48, and `Animation::setPosition` formula in ARMv6/ARMv7. Preserve its three timer slots and update-pass threshold separately from the Script effect producer.
+
+## TutorialStatus delayed checkmark Animation producer — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit c48a1d1d24de00537acf58cb4f339d31207e5cb5.
+
+**Confirmed ARMv7/ARMv6:** TutorialStatus is embedded at Game +0x41E0 (Game constructor calls TutorialStatus C1 at V7 0x326DC / V6 0x337AC). Member layout includes a Texture at +0x00, another shared Texture at +0x48, unordered_map<int,yas::Animation> at +0x90, Texture[3] at +0xAC, and int[3] wait counters at +0x184. Constructor initializes all three wait counters to -1 (V7 0xE653C–0xE6548; V6 0xE8380–0xE838C).
+
+`check(int key)` (V7 0xE6204 / V6 0xE804C) looks in the Animation map; if the key already exists it does nothing, otherwise it sets waitCounter[key]=0. `updateWait()` (V7 0xE624C / V6 0xE8094) loops keys0..2, increments every nonnegative counter, and fires only when the incremented value is >30. From zero, this is the 31st updateWait call. It clears the counter to -1, plays Manager SE20, inserts/gets AnimationMap[key], opens `checkmark.yas`, supplies the shared Texture +0x48, sets visible, assigns position and plays mode0.
+
+Coordinates are exact: `x=341.0f`, `y=71+26*key`. ARMv7 VFP sequence calculates 12*key + key, doubles, adds71 and converts to float; X literal at V7 0xE63A0 is 0x43AA8000=341.0f. The ARMv6 code uses the same integer expression around 0xE8170–0xE8188; its VFP words remain raw `.long`, but setPosition call at 0xE81A4 matches.
+
+Animation path: ARMv7 open `checkmark.yas` at 0xE62E8 (string target VA 0xFA23C), loadTexture(shared this+0x48) 0xE6300, setVisible 0xE6318, setPosition 0xE6360, play(0) 0xE6378. ARMv6 corresponding target VA for the same string is 0xFC23C; open 0xE8130, loadTexture 0xE8148, visible 0xE8160, position 0xE81A4, play 0xE81BC.
+
+`update()` calls updateWait then updates all Animation map entries (V7 0xE63B4; V6 0xE81F8). `draw()` draws window, three section Texture entries, then all map Animations (V7 0xE619C/0xE61A4/map draw 0xE61C8; V6 0xE7FE4/0xE7FEC/map draw 0xE8010). Section textures +0xAC use GL_LINEAR and draw at X364/Y74,100,126; window Texture +0x00 uses GL_NEAREST. Exact addresses and literals are in the technical note.
+
+**Open:** caller conditions/actual keys passed to check(int), local labels for keys0..2, localization source keys/text for the section Textures, and resource path loaded into shared Texture +0x48.
+
+**Next:** trace all three Game::TutorialStatus::check callsites (V7 0x22F54, 0x2A730, 0x311F8; paired ARMv6 callsites from the call table), establish the key values and triggering conditions, then resolve the +0x48 Texture::load NSString resource path. Do not assign player-facing labels to numeric keys without localization/caller proof.
