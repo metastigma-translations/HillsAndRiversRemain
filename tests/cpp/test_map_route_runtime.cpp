@@ -821,6 +821,36 @@ bool testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically() {
                   "invalid SetBaseUser calls do not change counters");
 }
 
+bool testSetBaseUserOwnerTransitionResetsShieldAndFortCounter() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 5;
+    map.bases[11].ownerStateIndex = 0;
+    map.bases[12].baseTypeIndex = 2;
+    map.bases[12].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto fortTransition = runtime.setBaseUserOwnerTransition(11, 2);
+    const auto ordinaryTransition = runtime.setBaseUserOwnerTransition(12, 3);
+    const auto* fort = runtime.baseRuntime().base(11);
+    const auto* ordinary = runtime.baseRuntime().base(12);
+
+    return expect(fortTransition == game::BaseOwnershipTransitionStatus::success
+                      && ordinaryTransition ==
+                         game::BaseOwnershipTransitionStatus::success,
+                  "SetBaseUser per-base reset transitions succeed")
+        && expect(fort != nullptr
+                      && fort->type5TurnCounter24 ==
+                         std::optional<std::int32_t>{0}
+                      && fort->shieldDuration30 ==
+                         std::optional<std::int32_t>{0},
+                  "raw type 5 clears +0x24 and every occupied base clears +0x30")
+        && expect(ordinary != nullptr
+                      && !ordinary->type5TurnCounter24.has_value()
+                      && ordinary->shieldDuration30 ==
+                         std::optional<std::int32_t>{0},
+                  "non-type-5 base does not write +0x24 but still clears Shield +0x30");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1347,6 +1377,7 @@ int main() {
         && testSetBaseUserOwnerTransitionMovesTypeCounter()
         && testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner()
         && testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically()
+        && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1369,6 +1400,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 38 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 39 MapRouteRuntime test groups\n";
     return 0;
 }

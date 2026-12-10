@@ -441,6 +441,12 @@ public:
                 detail::subtractNativeInt32(countBeforeDecrement, 1);
         }
 
+        // SetBaseUser first clears Fort progress (+0x24 for raw type 5) and
+        // Shield duration (+0x30 for every occupied record), before counters.
+        if (!baseRuntime_.applySetBaseUserResetFields(baseIndex)) {
+            return BaseOwnershipTransitionStatus::unoccupied_base;
+        }
+
         // All preconditions are checked. Preserve the native write order,
         // including increment/decrement when both owners are the same.
         (void)stateBaseTypeCounters_.setValue(

@@ -479,3 +479,8 @@ The portable game core now connects the documented `IsSallyBase` predicate to th
 ## Common SetBaseUser counters — 2026-12-10
 
 The runtime now has an explicit common owner/type-counter transition for one occupied base. It preserves native write order (new-owner type counter increment, BASE_DATA owner update, previous-owner decrement unless neutral), 32-bit wrap, same-owner net behavior, and rejects invalid state/type indices before mutation. Three focused MapRouteRuntime integration groups cover the transition. Event, popup and ownership-dependent cleanup callbacks remain outside this projection.
+
+
+## SetBaseUser Fort/Shield cleanup — 2026-12-10
+
+The common owner-transition projection now includes the confirmed Fort +0x24 reset for raw type 5 and the unconditional Shield +0x30 reset on occupied records. Both runtime values are optional because MapState does not supply their initial contents. One focused MapRouteRuntime integration group verifies that non-Fort bases do not receive the +0x24 write.

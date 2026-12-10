@@ -43,3 +43,14 @@ The operation preserves native order:
 The arithmetic uses explicit 32-bit wrapping. A neutral capture omits step 3. A same-owner call still performs increment, owner write and decrement, leaving the counter unchanged. The portable safety boundary rejects owner/type values that would index outside the documented four-state/eight-type tables.
 
 This method deliberately does not run EventCheck/PopupSetIn or the Shield, Cannon, Fort, Field HQ, head-base, army-speed and BGM side effects. Direct field setters also remain raw setters; callers that mutate type/owner outside this explicit transition do not get implicit counter maintenance.
+
+
+## SetBaseUser per-base reset fields
+
+The mutable record now carries optional raw projections for BASE_DATA +0x24 (type-specific counter) and +0x30 (Shield duration). Their initial values are deliberately unknown because the owned MapState seed does not contain these runtime words.
+
+The common `setBaseUserOwnerTransition` operation now applies the confirmed native reset order before counter/owner writes:
+- raw base type 5: write +0x24 = 0;
+- every occupied record on this path: write +0x30 = 0.
+
+A non-type-5 base's +0x24 optional is left untouched. These fields are not assigned constructor defaults or copied from the 14-byte map seed. This increment does not model Bombard +0x24 behavior for raw type 4 or any other type-specific consumer.

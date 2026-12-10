@@ -22,8 +22,13 @@ struct BaseRuntimeRecord {
     std::int8_t baseTypeIndex{-1};
     std::int8_t ownerStateIndex{-1};
     std::array<std::int32_t, kBaseSoldierSlotCount> soldierCounts{};
-    // These are populated only by the explicit SetBattle projection. An empty
-    // optional means the value has not yet been modeled for this runtime base.
+    // BASE_DATA +0x24 is type-specific; SetBaseUser's confirmed raw-type-5
+    // branch resets it. Other initial values remain unknown.
+    std::optional<std::int32_t> type5TurnCounter24{};
+    // BASE_DATA +0x30 Shield duration; initial value remains unknown until a
+    // runtime writer supplies it or SetBaseUser clears it.
+    std::optional<std::int32_t> shieldDuration30{};
+    // These are populated only by the explicit SetBattle projection.
     std::optional<std::int32_t> battleAttackerStateIndex{};
     std::optional<std::int32_t> rawBattleWord20{};
 
@@ -32,8 +37,8 @@ struct BaseRuntimeRecord {
     }
 };
 
-// Mutable runtime projection of BASE_DATA type/owner. MapState remains the
-// immutable source snapshot; all other BASE_DATA fields stay there for now.
+// Mutable runtime projection of selected BASE_DATA runtime fields.
+// MapState remains the immutable source snapshot; unmodeled fields stay there.
 class BaseRuntimeState {
 public:
     BaseRuntimeState() = default;
@@ -102,6 +107,23 @@ public:
             if (record.occupied()) ++count;
         }
         return count;
+    }
+
+    // SetBaseUser's common nonempty-record cleanup, before owner/counter writes:
+    // raw type 5 resets +0x24; every occupied base clears Shield +0x30.
+    [[nodiscard]] bool applySetBaseUserResetFields(
+        std::int32_t index) noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        BaseRuntimeRecord& record = bases_[static_cast<std::size_t>(index)];
+        if (!record.occupied()) return false;
+        if (record.baseTypeIndex == 5) {
+            record.type5TurnCounter24 = 0;
+        }
+        record.shieldDuration30 = 0;
+        return true;
     }
 
     [[nodiscard]] bool setBattleHandoffFields(

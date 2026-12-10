@@ -858,7 +858,9 @@ Four integration test groups cover a same-team/different-owner handoff, nonmatch
 
 **Completed:** `MapRouteRuntime::setBaseUserOwnerTransition` now models the common SetBaseUser counter/owner sequence for an occupied base with a valid raw type. It increments the new owner's type counter, writes BASE_DATA +0x04, then decrements the previous owner's counter unless it is -1. Same-owner calls preserve the native increment/write/decrement order and net counter; invalid values are rejected before mutation.
 
-**Next bounded implementation task:** add the two directly documented per-base transition resets to BaseRuntimeState: clear Shield timer BASE_DATA +0x30 on the common occupied-base path, and reset BASE_DATA +0x24 only when raw type is 5. Keep Cannon target scans, head-base/Field HQ updates, army-speed refresh, BGM, EventCheck/PopupSetIn and other wider side effects out of that increment.
+**Completed:** the common SetBaseUser transition now resets BASE_DATA +0x30 to zero for each occupied record and resets +0x24 only when raw base type is 5. Both are represented as optional runtime values so initial words absent from MapState are not guessed. The writes occur before type-counter and owner writes.
+
+**Next bounded implementation task:** preserve the native ordering around the Sally handoff and old-owner counter decrement. Add a staged/combined SetBaseUser API so the order is: per-base reset, new-owner counter increment, BASE_DATA owner write, conditional Sally IsSallyBase → SetBattle → +0xA698 clear, then old-owner counter decrement. Keep the existing raw/caller-selected helpers available for isolated tests; do not merge EventCheck/PopupSetIn, Cannon scans, head-base/Field HQ, army-speed or BGM into this stage.
 
 
 ## Implementation checkpoint — common SetBaseUser owner/type-counter transition — 2026-12-10
@@ -870,4 +872,11 @@ Three integration test groups cover ordinary transfer, neutral capture, same-own
 **Next bounded implementation task:** add the directly documented per-base cleanup writes: BASE_DATA +0x30 Shield timer to zero on the common occupied-base path, and BASE_DATA +0x24 to zero only for raw type 5. Do not combine Cannon target scans, head-base/Field HQ, army-speed, BGM, EventCheck/PopupSetIn, or Sally handoff into that field-reset increment.
 
 
-**CI correction note — run #1354:** the native MapRouteRuntime target compiled successfully. Its new neutral-capture test then failed because the fixture also contained a second, already-owned state-2 type-4 base; the expected post-capture counter was incorrectly set to 1 instead of 2. The implementation correctly increments the existing counter. The test now accounts for the pre-existing base; rerun validation before treating this checkpoint as green.
+**CI correction note — runs #1354–#1356:** #1354 compiled the native MapRouteRuntime target but failed its new neutral-capture assertion because the fixture already contained another state-2 type-4 base; the expected count was corrected from 1 to 2. A transient tree-construction mistake caused #1355 to run against an incomplete intermediate commit; the full tree was restored in #1356. The restored commit passed both Python and native C++ jobs, including `[PASS] 38 MapRouteRuntime test groups`.
+
+
+## Implementation checkpoint — SetBaseUser Fort/Shield reset fields — 2026-12-10
+
+Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing their initial contents. The common SetBaseUser operation now writes +0x24=0 only for raw type 5 and +0x30=0 for every occupied record, before updating STATE_DATA type counters and BASE_DATA owner. Tests cover a Fort and a non-Fort base, including the absence of an unsupported +0x24 write for other types.
+
+**Next bounded implementation task:** add a staged/combined SetBaseUser flow that can run the Sally-selected IsSallyBase/SetBattle handoff after the owner write but before decrementing the previous owner's type counter. Preserve that exact native order and keep EventCheck/PopupSetIn and the wider Cannon/Head Base/Field HQ/army-speed/BGM effects separate.

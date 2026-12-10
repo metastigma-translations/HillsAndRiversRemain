@@ -1066,3 +1066,8 @@ Four integration test groups cover same-team/different-owner selection, guard re
 ## Implementation checkpoint — common SetBaseUser owner/type-counter transition — 2026-12-10
 
 `MapRouteRuntime::setBaseUserOwnerTransition` now models the confirmed native counter/owner sequence for a single occupied BASE_DATA row: increment new owner's counter for the raw type, write +0x04, then decrement the previous owner's counter unless it is -1. Same-owner ordered updates net to zero; invalid table indices are rejected before mutation. Three focused integration test groups were added. This remains a portable runtime projection, not a full SetBaseUser replacement. The reverse-engineering baseline remains frozen at approximately 70%. See `docs/BASE_RUNTIME_STATE.md`, `docs/STATE_BASE_TYPE_COUNTERS.md` and `docs/HANDOFF.md`.
+
+
+## Implementation checkpoint — SetBaseUser Fort/Shield reset fields — 2026-12-10
+
+`BaseRuntimeRecord` now carries optional raw runtime values for BASE_DATA +0x24 and +0x30. The common owner transition applies the confirmed pre-counter writes: +0x24=0 only for raw type 5 and +0x30=0 for each occupied record. Initial values remain unknown and are not inferred from MapState. One focused integration test group covers Fort and non-Fort behavior. The frozen reverse-engineering baseline remains approximately 70%; this is a runtime-model increment, not a complete SetBaseUser port.
