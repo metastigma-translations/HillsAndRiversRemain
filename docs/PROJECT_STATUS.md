@@ -811,3 +811,12 @@ Parsed the full ARMv6 and ARMv7 disassemblies for direct GL import stubs and ass
 Disassembled the generic ipl::pushClip/popClip helper pair and representative clip callers (WarInfo, ChangeBaseUser, TitlePicker, NumberPicker, LargePicker). The generic helper defines/enables clip planes 0 and 1; the picker/UI paths generally use plane 0. Also disassembled ipl::Graphic::drawLine/fillRect and Scene::Game::drawMap: texturing and color-array state are switched for primitive drawing, while drawMap disables blend for its map tile pass and restores blend before override-map work. Exact addresses and scope limits are in audit sections 16–19.
 
 Still open: decode all other glEnable/glDisable enum arguments, audit every early-return/restore path, fully map clip-plane equations to logical edges and prove all matrix stack invariants.
+
+
+## GL state argument classification — 2026-12-10
+
+Completed the call-site argument trace for all 18 glEnable and 18 glDisable imports in both ARMv6 and ARMv7. They resolve to GL_TEXTURE_2D (6 each), GL_BLEND (4 each) and GL_CLIP_PLANE0/1 (8 each). Also decoded all 27 glEnableClientState and 27 glDisableClientState arguments: the Manager baseline pair is GL_VERTEX_ARRAY and GL_TEXTURE_COORD_ARRAY; every other direct call uses GL_COLOR_ARRAY. The 25 containing draw functions are enumerated in docs/RENDERER_NATIVE_PATH_AUDIT.md section 20.
+
+Special control-flow caveats are recorded: NumberPicker has two plane enables and one disable site; ChangeBaseUser has two separate clip cleanup sites; ReplaceItem::draw's color-array disable is conditional. Product::drawProductIcon uses a two-vertex GL_LINES path with float colors and line width 1.0, unlike Graphic::drawLine's unsigned-byte color path.
+
+This closes the direct enum arguments, not complete lifetime/restoration proof. Remaining renderer work includes each caller's early-return/exception behavior, full clip-plane geometry, fade/scene composition and device-side visual comparison.

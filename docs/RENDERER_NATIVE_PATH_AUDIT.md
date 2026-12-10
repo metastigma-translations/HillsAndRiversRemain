@@ -488,3 +488,71 @@ Still open:
 - fade/tone/flash geometry, non-Game scene composition and actual device-side visual comparison.
 
 Next task: decode the remaining state-mutation callers from the direct-import census in bounded groups, beginning with GL_BLEND/GL_TEXTURE_2D and GL_COLOR_ARRAY toggles outside the already analyzed helpers. Keep each claim tied to its function and constant argument.
+
+
+## 20. All direct glEnable/glDisable arguments classified
+
+Every one of the 18 direct glEnable calls and 18 direct glDisable calls from the census in section 16 was traced to its caller and its enum argument in both executable slices. The argument classification agrees across ARMv6 and ARMv7.
+
+The 18 enable calls divide into three groups:
+
+| Enabled state | Calls | Native call sites |
+|---|---:|---|
+| GL_TEXTURE_2D (0x0DE1) | 6 | Manager constructor; Graphic::drawLine; Graphic::fillRect; CommonWindow::gradationLeftToRightRect; CommonWindow::gradationRect; Product::drawProductIcon |
+| GL_BLEND (0x0BE2) | 4 | Manager constructor; Game::drawMap; Game::DrawStateGauge; WarInfo::draw |
+| GL_CLIP_PLANE0/1 (0x3000/0x3001) | 8 | ipl::pushClip defines both planes; ChangeBaseUser::pushClip defines plane 0; WarInfo, TitlePicker, NumberPicker and LargePicker enable plane 0 (NumberPicker has two enable sites) |
+| **Total** | **18** | |
+
+The 18 disable calls divide into the matching groups:
+
+| Disabled state | Calls | Native call sites |
+|---|---:|---|
+| GL_TEXTURE_2D (0x0DE1) | 6 | Manager destructor; Graphic::drawLine; Graphic::fillRect; CommonWindow::gradationLeftToRightRect; CommonWindow::gradationRect; Product::drawProductIcon |
+| GL_BLEND (0x0BE2) | 4 | Manager destructor; Game::drawMap; Game::DrawStateGauge; WarInfo::draw |
+| GL_CLIP_PLANE0/1 (0x3000/0x3001) | 8 | ipl::popClip disables both planes; ChangeBaseUser::draw has two plane-0 cleanup sites; WarInfo, TitlePicker, NumberPicker and LargePicker disable plane 0 |
+| **Total** | **18** | |
+
+The enable/disable totals are not a promise that every pair runs unconditionally in one straight-line path. In particular, ChangeBaseUser has two separate cleanup sites and NumberPicker has two plane-0 enable sites but one disable call site. Preserve each function's control flow rather than converting the census into a global state stack without further proof.
+
+### Client-array arguments
+
+All 27 glEnableClientState and all 27 glDisableClientState calls were also classified:
+
+- Manager constructor/destructor account for one GL_VERTEX_ARRAY (0x8074) pair and one GL_TEXTURE_COORD_ARRAY (0x8078) pair.
+- The other 25 enable sites and 25 disable sites pass GL_COLOR_ARRAY (0x8076).
+
+The 25 non-Manager containing functions are:
+
+1. Scene::Base::drawBlackFade
+2. Scene::Game::drawTutorialButton
+3. Scene::Game::drawItemButton
+4. Scene::Game::drawSelectableBase
+5. Scene::Title::drawPicker
+6. ipl::Graphic::drawLine
+7. ipl::Graphic::fillRect
+8. yas::Animation::draw
+9. Scene::EventText::drawSeekBar
+10. Scene::EventText::drawSkipButton
+11. Scene::EventText::drawRight
+12. Scene::EventText::drawLeft
+13. Scene::ItemSelect::drawSelectItem
+14. Scene::ItemSelect::drawItems
+15. Scene::ItemUsed::drawItem
+16. Scene::CommonWindow::gradationLeftToRightRect
+17. Scene::CommonWindow::gradationRect
+18. Scene::TitlePicker::drawHelpText
+19. Scene::GameOver::drawFace
+20. Scene::StoryMenu::drawButton
+21. Scene::FreeMenu::drawButton
+22. Scene::ReplaceItem::draw
+23. Control::NumberPicker::drawButton
+24. Control::LargePicker::drawButton
+25. Scene::Product::drawProductIcon
+
+These are direct argument classifications, not proof that every individual draw helper restores state on every return path. Scene::ReplaceItem::draw has a conditional GL_COLOR_ARRAY disable branch; retain that condition in any port until its enclosing branch is reproduced.
+
+### Additional confirmed stateful primitive detail
+
+Scene::Product::drawProductIcon has a non-textured line primitive: it disables GL_TEXTURE_2D, enables GL_COLOR_ARRAY, sets glLineWidth(1.0), supplies two-component GL_FLOAT vertices and four-component GL_FLOAT colors, submits glDrawArrays(GL_LINES, 0, 2), then disables GL_COLOR_ARRAY and re-enables GL_TEXTURE_2D. This is separate from Graphic::drawLine, which uses indexed GL_LINES and an unsigned-byte color array.
+
+The combined census and argument classification closes the enum values for the direct glEnable/glDisable and glEnableClientState/glDisableClientState calls. It does not close every state lifetime or early-return path, and it does not prove that the graphics contract is ready for visual parity.

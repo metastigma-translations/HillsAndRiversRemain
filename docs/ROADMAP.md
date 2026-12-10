@@ -477,3 +477,10 @@ ARMv6/ARMv7 paired disassembly now confirms the complete outer frame callback se
 Paired ARMv6/ARMv7 direct-import census complete: 264 direct GL call sites across 37 GL functions per slice, with all (API,function) pair counts matching. The 13 glClipPlanef callers and absence of direct glScissor imports have been verified. The generic ipl clip stack, picker/UI plane-0 callers, line/fill primitive state and Game map blend toggle have been disassembled and documented in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19.
 
 **Still open:** decode remaining glEnable/glDisable argument values, audit state restoration and early-return paths, map all clip equations to logical rectangle boundaries, then trace non-Game scene composition. Do not equate the current GL census with complete visual parity.
+
+
+## GL enable/disable argument classification checkpoint — 2026-12-10
+
+All direct arguments to the 18 glEnable and 18 glDisable calls are now resolved in ARMv6/ARMv7: GL_TEXTURE_2D, GL_BLEND and GL_CLIP_PLANE0/1. All 27 client-state enable and 27 disable arguments are resolved as the Manager's vertex/UV arrays plus GL_COLOR_ARRAY in 25 draw helpers. The full caller list and conditional cleanup caveats are recorded in docs/RENDERER_NATIVE_PATH_AUDIT.md section 20.
+
+**Still open:** verify state restoration on all exits, especially conditional/early-return paths; derive logical rectangle orientation for clip planes; inspect remaining scene/fade layers and validate on a GPU.

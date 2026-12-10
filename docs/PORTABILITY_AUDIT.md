@@ -139,3 +139,10 @@ This evidence closes the outer frame and major call-order path only. Per-helper 
 A full call-site census of both retained Mach-O slices found 264 direct GL symbol-stub calls across 37 imported GL functions per slice, with exact agreement by API and containing function. There are 13 direct glClipPlanef calls and no direct glScissor import. The generic ipl clip helper uses clip planes 0 and 1; UI-specific callers generally set clip plane 0. Actual GL state is also modified inside Graphic::drawLine, Graphic::fillRect and Game::drawMap, so the Manager constructor baseline is not invariant across all draw calls.
 
 See docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19 for full direct-API counts, caller addresses and disassembly scope. The audit does not yet close every glEnable/glDisable argument, all helper restoration paths or exact visual parity.
+
+
+## glEnable/glDisable and client-array argument classification — 2026-12-10
+
+All 18 direct glEnable and 18 glDisable arguments have now been identified in both executable slices: GL_TEXTURE_2D (six enable/six disable), GL_BLEND (four/four), and GL_CLIP_PLANE0/1 (eight/eight). All 27 direct glEnableClientState and 27 glDisableClientState calls are classified as one Manager pair for GL_VERTEX_ARRAY, one Manager pair for GL_TEXTURE_COORD_ARRAY, and 25 GL_COLOR_ARRAY sites in other draw functions.
+
+The caller list and path caveats (conditional ReplaceItem cleanup; separate NumberPicker/ChangeBaseUser branches) are in docs/RENDERER_NATIVE_PATH_AUDIT.md section 20. This is an argument-level audit and does not yet prove every state is restored on every return path.

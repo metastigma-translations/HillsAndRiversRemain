@@ -1542,3 +1542,18 @@ A paired full-text disassembly pass covered both ARMv7 and ARMv6 slices and assi
 No direct imports for glScissor, blend equation/color, depth, culling, alpha test, polygon offset or stencil APIs were found. This is a direct-import statement only, not a claim that no equivalent behavior can exist indirectly. Full enum/restore audit for every enable/disable and exact clip-plane geometry remain open.
 
 All findings are now in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 16–19. The next bounded task is to decode the remaining GL_ENABLE/GL_DISABLE caller arguments in groups. No graphics backend has been selected.
+
+
+## All direct GL enable/disable enum arguments — verified checkpoint — 2026-12-10
+
+After the 264-call whole-binary census, every direct glEnable/glDisable argument was traced to its caller in both ARM slices. All 18 glEnable and 18 glDisable sites resolve into three state groups: six GL_TEXTURE_2D, four GL_BLEND and eight GL_CLIP_PLANE0/1 operations on each side. The detailed function grouping is in docs/RENDERER_NATIVE_PATH_AUDIT.md section 20.
+
+All 27 glEnableClientState and 27 glDisableClientState call arguments were also decoded: Manager constructor/destructor supply GL_VERTEX_ARRAY and GL_TEXTURE_COORD_ARRAY; the remaining 25 sites on each side supply GL_COLOR_ARRAY. The 25 caller functions are enumerated in section 20.
+
+Important path details retained:
+- NumberPicker has two clip-plane-0 enable sites but one disable site.
+- ChangeBaseUser::draw has two separate clip-plane-0 cleanup sites.
+- ReplaceItem::draw has a conditional GL_COLOR_ARRAY disable branch; don't assume unconditional state restoration.
+- Product::drawProductIcon uses GL_LINES with glLineWidth(1.0), float vertex and float color arrays; this differs from Graphic::drawLine's unsigned-byte color array path.
+
+This closes direct enum arguments, not all state lifetime/early-return behavior or visual parity. The next step is to audit restore paths and condition boundaries in the remaining color-array callers, then finish the clip-plane geometry. Findings are saved in audit section 20.
