@@ -1,0 +1,161 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  native-progression-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Free Map progression tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_unlocks.cpp
+          -o /tmp/test_free_map_unlocks
+      - name: Run Free Map progression tests
+        run: /tmp/test_free_map_unlocks
+      - name: Build Free Map save codec tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_save_codec.cpp
+          -o /tmp/test_free_map_save_codec
+      - name: Run Free Map save codec tests
+        run: /tmp/test_free_map_save_codec
+      - name: Build indexed DAT tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_indexed_dat.cpp
+          -o /tmp/test_indexed_dat
+      - name: Run indexed DAT tests
+        run: /tmp/test_indexed_dat
+      - name: Build FreeMapResource tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_resource.cpp
+          -o /tmp/test_free_map_resource
+      - name: Run FreeMapResource tests
+        run: /tmp/test_free_map_resource
+      - name: Build Free Map section parser tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_section.cpp
+          -o /tmp/test_free_map_section
+      - name: Run Free Map section parser tests
+        run: /tmp/test_free_map_section
+      - name: Build Free Map scenario integration tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_scenario.cpp
+          -o /tmp/test_free_map_scenario
+      - name: Run Free Map scenario integration tests
+        run: /tmp/test_free_map_scenario
+      - name: Build platform-neutral MapState tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_map_state.cpp
+          -o /tmp/test_map_state
+      - name: Run platform-neutral MapState tests
+        run: /tmp/test_map_state
+      - name: Build native MapState navigation tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_map_navigation.cpp
+          -o /tmp/test_map_navigation
+      - name: Run native MapState navigation tests
+        run: /tmp/test_map_navigation
+      - name: Build directional reservation mask tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_directional_reservations.cpp
+          -o /tmp/test_directional_reservations
+      - name: Run directional reservation mask tests
+        run: /tmp/test_directional_reservations
+      - name: Build native army route reservation tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_route_reservations.cpp
+          -o /tmp/test_army_route_reservations
+      - name: Run native army route reservation tests
+        run: /tmp/test_army_route_reservations
+      - name: Build native army movement progress tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_movement_progress.cpp
+          -o /tmp/test_army_movement_progress
+      - name: Run native army movement progress tests
+        run: /tmp/test_army_movement_progress
+      - name: Build native Sally mode runtime state tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_sally_mode_runtime_state.cpp
+          -o /tmp/test_sally_mode_runtime_state
+      - name: Run native Sally mode runtime state tests
+        run: /tmp/test_sally_mode_runtime_state
+      - name: Build native map route runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_map_route_runtime.cpp
+          -o /tmp/test_map_route_runtime
+      - name: Run native map route runtime tests
+        run: /tmp/test_map_route_runtime
+      - name: Build native base dispatch runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_base_dispatch_runtime.cpp
+          -o /tmp/test_base_dispatch_runtime
+      - name: Run native base dispatch runtime tests
+        run: /tmp/test_base_dispatch_runtime
+      - name: Build native base runtime state tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_base_runtime_state.cpp
+          -o /tmp/test_base_runtime_state
+      - name: Run native base runtime state tests
+        run: /tmp/test_base_runtime_state
+      - name: Build native STATE_DATA base-type counter tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_state_base_type_counters.cpp
+          -o /tmp/test_state_base_type_counters
+      - name: Run native STATE_DATA base-type counter tests
+        run: /tmp/test_state_base_type_counters
+      - name: Build native battle runtime integration tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_runtime.cpp
+          -o /tmp/test_battle_runtime
+      - name: Run native battle runtime integration tests
+        run: /tmp/test_battle_runtime
+      - name: Build native battle math tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_battle_math.cpp
+          -o /tmp/test_battle_math
+      - name: Run native battle math tests
+        run: /tmp/test_battle_math
+      - name: Build native MT19937 tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_mt19937.cpp
+          -o /tmp/test_native_mt19937
+      - name: Run native MT19937 tests
+        run: /tmp/test_native_mt19937
+      - name: Build native event flag tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_native_event_flags.cpp
+          -o /tmp/test_native_event_flags
+      - name: Run native event flag tests
+        run: /tmp/test_native_event_flags

@@ -1,0 +1,174 @@
+# Suspend-save serialization of STATE_DATA and Hold timers
+
+This note answers whether an active Hold effect survives the game's suspend-save / suspend-load path. The result is confirmed in both ARMv7 and ARMv6 slices.
+
+## Result
+
+**Yes.** The active Hold timer is serialized and restored as part of each faction's full `STATE_DATA` record.
+
+The Hold value is `STATE_DATA +0x3C[4]`. The entire ten-element integer array beginning at `STATE_DATA +0x3C` is written into the suspend payload and copied back during suspend load. There is no special-case reset of this array in the restoration path. Therefore an in-progress Hold effect resumes with its saved remaining counter, rather than restarting at 450/600/750 or being cleared.
+
+## Save path
+
+`Scene::Game::suspendSave(bool)` walks the four `STATE_DATA` records beginning at `Game +0x5450`. The current-record pointer advances by 172 bytes (`0xAC`) per iteration, covering all four records.
+
+### Exact packed record layout — corrected after paired ARMv6/ARMv7 recheck
+
+**Correction to the earlier description:** the five-scalar-field summary was incomplete. It omitted the leading `STATE_DATA +0x00` word and the additional scalar at `+0x24`. The current ARMv6 and ARMv7 disassemblies both confirm the same 40-word record below.
+
+The in-memory `STATE_DATA` record has a stride of `0xAC` (172 bytes), but the suspend payload does **not** copy that whole object. For each state, it appends exactly 40 signed 32-bit words (160 bytes) in this order:
+
+| Packed word indices | Source in STATE_DATA | Count | Packed byte range |
+|---:|---|---:|---:|
+| 0 | `+0x00` | 1 | `0x000–0x003` |
+| 1 | `+0x04` | 1 | `0x004–0x007` |
+| 2 | `+0x08` | 1 | `0x008–0x00B` |
+| 3 | `+0x0C` | 1 | `0x00C–0x00F` |
+| 4 | `+0x10` | 1 | `0x010–0x013` |
+| 5 | `+0x14` | 1 | `0x014–0x017` |
+| 6 | `+0x24` | 1 | `0x018–0x01B` |
+| 7–11 | `+0x28[0..4]` | 5 | `0x01C–0x02F` |
+| 12–21 | `+0x3C[0..9]` | 10 | `0x030–0x057` |
+| 22–29 | `+0x64[0..7]` | 8 | `0x058–0x077` |
+| 30–39 | `+0x84[0..9]` | 10 | `0x078–0x09F` |
+
+Thus `STATE_DATA +0x00` (teamIndex) is the first serialized word, `+0x24` is the seventh, and Field-HQ duration `+0x3C[8]` is packed word 20. The full `+0x3C[0..9]` array is copied, not just Hold or Field-HQ elements.
+
+The memory bytes `+0x18..+0x23` (three words) are **not** serialized in this record. They are skipped between the saved `+0x14` and `+0x24` fields. Do not model the 40-word payload as a byte-for-byte `0xAC)-byte STATE_DATA copy, and do not insert placeholder words for this gap.
+
+The four source records start at Game `+0x5450`, then advance by `0xAC`: `+0x5450`, `+0x54FC`, `+0x55A8`, `+0x5654`; the end pointer is `+0x5700`. The packed STATE_DATA contribution is therefore 4 × 40 = 160 words (640 bytes), interleaved in the larger suspend vector with other Game data.
+
+#### Save-path instruction evidence
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendSave()` entry | `0x2BBAC` | `0x2CAEC` |
+| First `+0x00` `push_back` | `0x2C1C4–0x2C1CC` | `0x2D104–0x2D10C` |
+| Scalar `+0x04,+0x08,+0x0C,+0x10,+0x14,+0x24` pushes | `0x2C0D0–0x2C138` | `0x2D014–0x2D078` |
+| Copy `+0x28[5]` | `0x2C148` | `0x2D08C` |
+| Copy `+0x3C[10]` | `0x2C160` | `0x2D0A0` |
+| Copy `+0x64[8]` | `0x2C174` | `0x2D0B4` |
+| Copy `+0x84[10]` | `0x2C188` | `0x2D0C8` |
+| Advance source record by `0xAC` | `0x2C190` | `0x2D0D0` |
+
+#### Load-path instruction evidence
+
+The loader consumes the same packed order and restores each word/array to its original native field offset. This confirms that the words are not merely present in the save vector; all listed words are restored to the matching STATE_DATA fields.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendLoad()` entry | `0x389E8` | `0x39BB8` |
+| Load packed word 0 into `+0x00` | `0x38D78–0x38D80` | `0x39F4C–0x39F50` |
+| Restore scalar words to `+0x04..+0x24` | `0x38D84–0x38DB8` | `0x39F54–0x39F88` |
+| Restore `+0x28[5]` | `0x38DD0–0x38DE0` | `0x39F9C–0x39FC0` |
+| Restore `+0x3C[10]` | `0x38E08–0x38E1C` | `0x39FD0–0x39FEC` |
+| Restore `+0x64[8]` | `0x38E4C–0x38E60` | `0x3A00C–0x3A030` |
+| Restore `+0x84[10]` | `0x38E90–0x38EA4` | `0x3A060–0x3A074` |
+| Advance destination record by `0xAC` | `0x38EB8` | `0x3A088` |
+
+The loop compares the current record pointer with the end of four records in both slices. ARMv6 and ARMv7 therefore agree on field order, array lengths, packed size and destination stride.
+
+The Hold counter is element 4 of the ten-int array at +0x3C, so it is included in the serialized sequence. This is a whole-array copy, not a reconstruction from item inventory or a derived duration. The same applies to the Field-HQ duration at +0x3C[8] and every other array element.
+
+**StateDataRuntime relevance:** all four currently projected fields (+0x00, +0x04, +0x10 and +0x3C[8]) are present in the packed record. The additional scalar +0x24 and all non-projected words/arrays must also be retained verbatim by a lossless adapter. The three unsaved words at +0x18..+0x20 must remain outside that packed adapter rather than being fabricated.
+
+## Load path
+
+`Scene::Game::suspendLoad()` rebuilds the four `STATE_DATA` records after the game state is initialized. It reads the saved ten-int block and copies it into the target record at +0x3C. The target record pointer advances by the same 172-byte stride, and the loop ends at `Game +0x5700` (the address immediately after the four-record state array).
+
+| ARM slice | Function / key instruction |
+|---|---:|
+| ARMv7 | `suspendLoad()` entry `0x389E8`; destination `STATE_DATA +0x3C` at `0x38E00–0x38E1C`; record stride `0xAC` at `0x38EB8` |
+| ARMv6 | `suspendLoad()` entry `0x39BB8`; destination `STATE_DATA +0x3C` at `0x39FD0–0x39FEC`; matching loop is in the same four-record restore block |
+
+Consequently, the exact remaining Hold count is restored before normal gameplay updates resume. As established in `docs/GAME_HOLD_ITEM_LIFECYCLE_NOTES.md`, the counter only ticks on eligible process-9 update passes; time while the game is suspended does not consume those update passes.
+
+## Important distinction: compact StorySlot snapshot
+
+`Scene::Game::createSaveData()` / `loadSaveData()` are separate compact StorySlot helpers. Their 72-byte copy concerns a selected faction's smaller subset of state fields; it is not the full suspend payload described above. Do not use the compact helper's omission of the `+0x3C` timer array to conclude that suspend-save drops Hold. The full `suspendSave()` / `suspendLoad()` path demonstrably includes and restores it.
+
+## Scope
+
+This proves persistence through the native suspend-save / resume mechanism. It does not by itself establish behavior of any external/manual save format not routed through these functions, nor does it test a live device session. The matching serialization and restoration control flow is statically confirmed in both executable slices.
+
+## In-progress Sally/manual send normalization
+
+The same `suspendSave()` function also handles an uncommitted manual Sally preparation, but it does not persist it as an active mode. This is an explicit normalization of the **temporary save snapshot** after BASE_DATA and ARMY_DATA have been copied:
+
+1. If `Game +0xA698 == 0`, this branch is skipped.
+2. In the saved Game scalar block, the selected source index at `Game +0xA620` is replaced with -1.
+3. In the saved copy of the selected BASE_DATA row, soldier count at `+0x08` is replaced with that active faction's dispatch-pool value at `+0x8C`.
+4. The saved pending-send gauge at `BASE_DATA +0xA0 + 4*activeState` is set to 0.
+5. In the saved copy of `ARMY_DATA[Game +0xABB8]`, owner `+0x00` and source snapshot `+0x04` are set to -1.
+
+ARMv7 sequence: `0x2BC94–0x2BD64`. ARMv6 matching sequence: `0x2CBD4–0x2CCA4`. These stores target the stack-backed snapshot copies, not the live Game/BASE_DATA/ARMY_DATA objects. This makes an uncommitted send resume as cancelled/rolled back in the loaded snapshot: it does not resume as an active Sally selection. A committed send is different: after `troop()` calls `SetArmyMove()`, the army row is an ordinary moving army and goes through the normal array serialization.
+
+The preceding Teleporter handling is also distinct: if `Game +0xABBC != -1`, `suspendSave()` marks the saved handoff field -1 and calls `teleportArmyArrival()` on the live game before copying the arrays. That resolves the temporary Teleporter army before the snapshot is formed; it is not the Sally normalization path.
+
+
+## Adapter contract — lossless raw packed record
+
+The appropriate portable representation is a fixed `std::array<int32_t,40>` for each state record. Expose field-offset-to-packed-word mapping for the serialized ranges only. In particular:
+- teamIndex `+0x00` → packed word 0;
+- main-head `+0x04` → word 1;
+- Field-HQ target `+0x10` → word 4;
+- `+0x24` (currently outside StateDataRuntime) → word 6;
+- Hold `+0x3C[4]` → word 16;
+- Field-HQ timer `+0x3C[8]` → word 20.
+
+A restored record must be retained in full, even though StateDataRuntime exposes only four fields. On export, overlay those four live projected values onto the retained 40-word copy; all other 36 words remain bit-for-bit unchanged. A runtime created from MapState without a restored suspend record cannot synthesize a complete 40-word record and must report that no lossless packed snapshot is available.
+
+## Portable adapter now implemented
+
+Added `core/game/state_data_suspend_record.hpp` as a fixed 40-word record with the exact native-offset mapping. `StateDataRuntime::restoreSuspendRecordFromWords` accepts exactly 40 int32 words, retains the complete record, and seeds +0x00/+0x04/+0x10/+0x3C[8]. `exportSuspendRecord` copies the retained snapshot and overlays only those four current projected values. A MapState-only runtime reports `suspend_record_unavailable`; it does not invent the remaining 36 words. See the implementation checkpoint in `docs/HANDOFF.md` and tests in `test_map_route_runtime.cpp`.
+
+
+## Portable adapter CI verification — 2026-12-10
+
+CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the four new packed-record mapping, opaque-word preservation, no-fabrication and invalid-input tests. Run #1400 was a test-source syntax failure caused by the adjacent ArmyArrival test's missing opening brace; that brace was restored in 4ef752c and no adapter/runtime code change was necessary.
+
+
+## Outer suspend cursor boundary — paired architecture confirmation
+
+The 40-word-per-state rows are not preceded by a count or per-state length marker in the inspected loops. They are an inline segment of the larger suspend vector.
+
+**Save side:** the current output vector is already being appended to through a `std::vector<int>` back-insert iterator when the four-state loop begins. The source-record pointer is initialized to `Game +0x5450`; after each record, the source pointer advances by `0xAC`. The loop terminates at `Game +0x5700`, then falls through to the next suspend payload section:
+- ARMv7: state-loop setup `0x2C094–0x2C0A8`, next-record stride `0x2C190`, four-record exit `0x2C1A4–0x2C1D4`;
+- ARMv6: setup `0x2CFD4–0x2CFE8`, stride `0x2D0D0`, four-record exit `0x2D0D8–0x2D114`.
+
+**Load side:** the current payload read cursor enters the state loop in `r1`; it is not reconstructed from a global constant offset. Each iteration consumes the exact 40-word field sequence and advances the destination STATE_DATA pointer by `0xAC`. After four destination records, the loop falls through to the next payload group:
+- ARMv7: loop entry/compare `0x38D64–0x38D70`, next-record stride `0x38EB8`, four-record exit `0x38ECC`;
+- ARMv6: loop entry/compare `0x39F34–0x39F40`, next-record stride `0x3A088`, four-record exit `0x3A09C`.
+
+No absolute word index for this segment is encoded at the STATE_DATA loop itself; its start is the caller's current vector cursor after earlier suspend fields. Its exact relative extent is 4 × 40 = 160 contiguous int32 words. Therefore a safe block API accepts the caller's current cursor pointer and requires a word count of exactly 160. It must not expose or assume a fixed offset into the entire suspend vector.
+
+
+## Four-state cursor-relative block adapter
+
+The portable `StateDataRuntime` now also exposes `restoreSuspendBlockFromWords` and `exportSuspendBlockToWords`. Both accept the caller's current suspend-vector cursor and require exactly 160 consecutive int32 words. Restore stages a copy of the complete runtime and commits only after all four 40-word records decode. Export stages the complete 160-word result and writes to the caller only when all four retained snapshots exist and every projected overlay succeeds. These methods do not know or invent an absolute offset in the outer suspend vector.
+
+
+## Four-state block adapter CI verification — 2026-12-10
+
+CI #1404 passed both Python and native jobs for main SHA `f0136d248a3882afae28635f91c63e2d56da9a30`. Native output: 86 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the cursor-relative four-state restore/export tests; the block helper requires exactly 160 words and stages both directions atomically.
+
+
+## suspendLoad initialization precedence — ARMv6/ARMv7 confirmed
+
+The four packed STATE_DATA records are restored **after** the map initialization pass in both architectures. The suspendLoad caller explicitly passes `true` to `GameStart(bool)`; GameStart calls `initState()`, then `LoadMapData(true)`, and only after returning does suspendLoad reach the 4 × 40-word STATE_DATA restore loop.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| suspendLoad calls `GameStart(true)` | `0x38AE0` (sets r1=1 at `0x38ADC`) | `0x39CB0` (sets r1=1 at `0x39CAC`) |
+| GameStart entry | `0x37F10` | `0x39064` |
+| GameStart calls `initState()` | `0x37F28` | `0x3907C` |
+| GameStart calls `LoadMapData(true)` | `0x37F34` (r1=1 at `0x37F30`) | `0x39088` (r1=1 at `0x39084`) |
+| suspendLoad enters packed STATE_DATA loop | `0x38D64` | `0x39F34` |
+
+Consequently, the map initialization values are only the initial state. The saved packed record is restored later and overwrites all serialized fields, including:
+- +0x00 teamIndex, even if the MapState SetRegulation override did not seed it;
+- +0x04 main-head base index;
+- +0x10 Field-HQ target;
+- +0x3C[8] Field-HQ duration.
+
+The two fields that MapState did not seed (+0x10 and +0x3C[8]) therefore become known from the saved suspend record. Saved values also replace MapState-derived +0x00/+0x04 values. The portable precedence is: construct StateDataRuntime from MapState first, then call `restoreSuspendBlockFromWords` at the current suspend cursor. A regression test covers all four states and verifies the restored values supersede map seeds while the complete 160-word snapshot remains bit-exact.

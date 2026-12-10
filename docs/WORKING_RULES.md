@@ -1,0 +1,50 @@
+# Mandatory research and checkpoint workflow
+
+This file is mandatory for every analysis, reverse-engineering, implementation, and resumed session in this repository.
+
+## Mandatory working rule
+
+> **Analyze → save the first confirmed fact → commit → verify → continue.**
+>
+> A commit is a checkpoint, **not** a stopping point. After every verified commit, continue the next analysis step automatically. Do not wait for approval or for the user to say “ok”.
+
+1. Start by reading the current handoff/status, checking `main`, and resuming from the next recorded action.
+2. The moment the **first independently confirmed fact** is found, document it immediately in the relevant technical document, update `docs/RESEARCH_STATUS.md` and `docs/HANDOFF.md`, then commit. Do not collect several findings before saving.
+3. Verify the commit SHA and that `main` points to it. Record the SHA and next action.
+4. **Immediately continue analysis after verification.** Repeat the same cycle for each new confirmed fact. Never stop just because a commit was made; never ask whether to continue.
+5. Stop only when a real user decision/question or missing input is required, a genuine technical/access/tool blocker prevents further proof, or the user explicitly says to stop. Save confirmed work before raising a blocker.
+6. Label evidence **Confirmed / Inferred / Open** and preserve exact addresses, bytes, offsets, call chains, sources, negative results, and corrections. Never present an inference as proof.
+7. Keep the handoff and progress percentage current. The percentage measures documented research only unless explicitly stated otherwise; it is not a playability measure.
+
+## Scope guard — implementation takes precedence
+
+- `docs/HANDOFF.md` selects exactly one active workstream. Once it selects implementation, do not append new reverse-engineering tasks to the active queue.
+- Unknowns discovered during implementation go into the existing Open/backlog notes. Continue using already confirmed behavior unless that specific unknown blocks the current deliverable.
+- Reopen reverse engineering only for a concrete implementation blocker, and investigate only the smallest necessary caller/data path. Do not start adjacent audits “for completeness”.
+- The approximately 70% research estimate is a frozen qualitative baseline, not a daily progress meter. Do not expand its denominator by adding newly discovered questions. Change it only when a finite, pre-existing research milestone is closed.
+- Progress is now reported by shipped implementation artifacts and verified tests. Do not imply that documentation commits increase playable-port readiness.
+
+**This workflow is mandatory for every analysis and implementation session.**
+
+## Repository-specific file roles
+
+- `docs/WORKING_RULES.md` — this mandatory workflow. Read it before doing any work.
+- `docs/RESEARCH_STATUS.md` — concise current research status, completed/active/open areas, blockers, and research-only percentage.
+- `docs/HANDOFF.md` — the single next bounded action, evidence already established, last verified commit, and exact resume point.
+- `docs/PROJECT_STATUS.md` — detailed project and technical status; retain its existing subsystem evidence.
+- `docs/ROADMAP.md` — stages and ordered technical milestones.
+- `START_HERE__SOURCE_ARCHIVE_AND_SESSION_HANDOFF.md` — compatibility/start entry point. It must link to the files above and must not contradict the current handoff.
+
+The concise status/handoff files are navigation and current-state records, not replacements for the detailed technical notes. Do not duplicate long technical analyses into them.
+
+## Evidence and correction discipline
+
+- The executable/archive is the authority for native behavior. A statement in an earlier assistant message or an existing document is a lead to verify, not proof by itself.
+- Check both ARMv6 and ARMv7 when both slices exist. Record architecture-specific differences instead of smoothing them over.
+- Keep facts, inferences, and unknowns visibly separate.
+- A correction must explicitly identify the prior false statement, state the corrected behavior, and link the technical evidence. Do not leave contradictory old wording active elsewhere in the handoff/status.
+- Do not claim a live playthrough, runtime capture, user-visible result, wall-clock duration, or parity unless that evidence was actually obtained.
+- A green CI run validates only the tests that ran; it does not prove unrelated native behavior.
+- Do not stop after a documentation or code commit. Verify the new main HEAD, then continue the next bounded task immediately.
+- Never ask the user to repeat information already present in repository files or the existing archive/Library. Ask only when a genuine missing input or user decision blocks proof.
+- Preserve all source resources and unknown binary fields. Do not quietly patch around a native parser/data discrepancy.

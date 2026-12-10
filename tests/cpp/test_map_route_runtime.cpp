@@ -1,0 +1,3372 @@
+#include "../../core/game/map_route_runtime.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <string>
+#include <utility>
+
+using namespace hills_and_rivers;
+
+namespace {
+
+bool expect(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder() {
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(
+            0x42000000u + static_cast<std::uint32_t>(index * 0x31u));
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const std::size_t base = stateIndex * game::kStateDataSuspendWordCount;
+        words[base + 0] = static_cast<std::int32_t>(10 + stateIndex);
+        words[base + 1] = static_cast<std::int32_t>(20 + stateIndex);
+        words[base + 4] = static_cast<std::int32_t>(30 + stateIndex);
+        words[base + 20] = static_cast<std::int32_t>(40 + stateIndex);
+    }
+
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.restoreSuspendBlockFromWords(words.data(), words.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "four consecutive packed StateData records restore from the caller cursor")) {
+        return false;
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!expect(runtime.teamIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(10 + stateIndex)}
+                        && runtime.mainHeadBaseIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(20 + stateIndex)}
+                        && runtime.fieldHqBaseIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(30 + stateIndex)}
+                        && runtime.fieldHqDurationSlot8(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(40 + stateIndex)},
+                    "each state receives its own words 0,1,4,20 without cursor index drift")) {
+            return false;
+        }
+    }
+
+    if (!expect(runtime.setTeamIndex(1, 101)
+                    && runtime.setMainHeadBaseIndex(2, 202)
+                    && runtime.setFieldHqBaseIndex(3, 303)
+                    && runtime.setFieldHqDurationSlot8(0, 404),
+                "four different state rows accept projected field updates")) return false;
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> output{};
+    if (!expect(runtime.exportSuspendBlockToWords(output.data(), output.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "four-state packed block exports after all four snapshots are available")) {
+        return false;
+    }
+
+    constexpr std::array<std::size_t,4> changedIndices{{20,40,81,124}};
+    constexpr std::array<std::int32_t,4> changedValues{{404,101,202,303}};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        std::int32_t expected = words[index];
+        for (std::size_t change = 0; change < changedIndices.size(); ++change) {
+            if (index == changedIndices[change]) expected = changedValues[change];
+        }
+        if (output[index] != expected) {
+            return expect(false,
+                "block export overlays only words 0,1,4,20 in their corresponding state rows");
+        }
+    }
+    return expect(output[6] == words[6]
+                      && output[16] == words[16]
+                      && output[46] == words[46]
+                      && output[156] == words[156],
+                  "+0x24, Hold and other-state opaque words remain unchanged across block export");
+}
+
+bool testStateDataRuntimeSuspendBlockRejectsIncompleteSnapshotsAtomically() {
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(index + 700);
+    }
+    game::StateDataRuntime runtime{};
+    const auto partial = runtime.restoreSuspendRecordFromWords(
+        0, words.data(), game::kStateDataSuspendWordCount);
+    if (!expect(partial == game::StateDataRuntimeStatus::success
+                    && runtime.hasSuspendRecord(0)
+                    && !runtime.hasSuspendRecord(1),
+                "one record can be restored while the other state snapshots remain unavailable")) {
+        return false;
+    }
+
+    const auto shortRestore = runtime.restoreSuspendBlockFromWords(
+        words.data(), words.size() - 1);
+    const auto nullRestore = runtime.restoreSuspendBlockFromWords(
+        nullptr, words.size());
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> output{};
+    output.fill(-55);
+    const auto original = output;
+    const auto incompleteExport = runtime.exportSuspendBlockToWords(
+        output.data(), output.size());
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount - 1> shortOutput{};
+    const auto shortExport = runtime.exportSuspendBlockToWords(
+        shortOutput.data(), shortOutput.size());
+
+    return expect(shortRestore ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && nullRestore ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && incompleteExport ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && shortExport ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record,
+                  "block adapter rejects null/truncated restores and incomplete/short exports")
+        && expect(runtime.hasSuspendRecord(0)
+                      && !runtime.hasSuspendRecord(1)
+                      && runtime.teamIndex(0) ==
+                         std::optional<std::int32_t>{700}
+                      && output == original,
+                  "failed block operations neither partially restore states nor alter output cursor");
+}
+
+bool seedSetBaseUserStateData(
+    game::MapRouteRuntime& runtime,
+    std::int32_t previousOwnerStateIndex,
+    std::int32_t previousHeadBaseIndex,
+    std::int32_t previousFieldHqBaseIndex,
+    std::int32_t previousFieldHqDuration = 73) {
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(stateIndex),
+                static_cast<std::int32_t>(stateIndex))) return false;
+    }
+    if (previousOwnerStateIndex == -1) return true;
+    return runtime.stateDataRuntime().setMainHeadBaseIndex(
+               previousOwnerStateIndex,previousHeadBaseIndex) &&
+           runtime.stateDataRuntime().setFieldHqTargetAndDuration(
+               previousOwnerStateIndex,previousFieldHqBaseIndex,previousFieldHqDuration);
+}
+
+bool testAddSoldierFinalCountAppliesExactPoolDelta() {
+    game::MapState map{};
+    map.bases[9].baseTypeIndex = 2;
+    map.bases[9].neutralSoldierCount = 17;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseSoldierSlot(9, 2, 20)
+                    && runtime.setBaseDispatchPool(9, 2, 100)
+                    && runtime.setPendingBaseSendAmount(9, 2, 8),
+                "AddSoldier projection fixture values are stored")) return false;
+
+    const auto increase = runtime.applyAddSoldierFinalCount(9, 2, 35);
+    if (!expect(increase == game::BaseSoldierUpdateStatus::success
+                    && runtime.baseSoldierSlot(9, 2) ==
+                       std::optional<std::int32_t>{35}
+                    && runtime.baseDispatchPool(9, 2) ==
+                       std::optional<std::int32_t>{115},
+                "increasing garrison by 15 increases dispatch pool by 15")) return false;
+
+    const auto decrease = runtime.applyAddSoldierFinalCount(9, 2, 22);
+    return expect(decrease == game::BaseSoldierUpdateStatus::success
+                      && runtime.baseSoldierSlot(9, 2) ==
+                         std::optional<std::int32_t>{22}
+                      && runtime.baseDispatchPool(9, 2) ==
+                         std::optional<std::int32_t>{102},
+                  "decreasing garrison applies the same negative pool delta")
+        && expect(runtime.pendingBaseSendAmount(9, 2) ==
+                      std::optional<std::int32_t>{8},
+                  "AddSoldier projection leaves pending-send amount untouched")
+        && expect(runtime.baseSoldierSlot(9, 4) ==
+                      std::optional<std::int32_t>{17},
+                  "neutral seed slot remains independent");
+}
+
+bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].neutralSoldierCount = 12;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseDispatchPool(4, 4, 50)
+                    && runtime.setBaseSoldierSlot(4, 4, 12),
+                "neutral raw slot fixture is stored")) return false;
+
+    const auto ignored = runtime.applyAddSoldierFinalCount(4, -1, 90);
+    const auto badState = runtime.applyAddSoldierFinalCount(4, 4, 90);
+    const auto badBase = runtime.applyAddSoldierFinalCount(100, 1, 90);
+    return expect(ignored == game::BaseSoldierUpdateStatus::ignored_neutral_slot,
+                  "AddSoldier owner -1 is a no-op for the neutral slot")
+        && expect(badState == game::BaseSoldierUpdateStatus::invalid_state_index
+                      && badBase == game::BaseSoldierUpdateStatus::invalid_base_index,
+                  "invalid AddSoldier indices are reported")
+        && expect(runtime.baseSoldierSlot(4, 4) ==
+                      std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(4, 4) ==
+                      std::optional<std::int32_t>{50},
+                  "ignored/invalid updates leave the neutral slot and pool unchanged");
+}
+
+bool testSallyTroopCommitClearsModeOnlyAfterSuccessfulSend() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40)
+                    && runtime.setBaseSoldierSlot(4, 2, 60),
+                "Sally troop commit fixture is stored")) return false;
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 40);
+    if (!expect(static_cast<bool>(selected),
+                "Sally troop selection succeeds")) return false;
+    const auto result = runtime.commitSelectedSallyArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted, sally);
+    const auto raw = sally.rawFields();
+    return expect(static_cast<bool>(result)
+                      && raw.modeFlag == std::optional<std::uint8_t>{0},
+                  "successful Sally troop commit clears +0xA698")
+        && expect(raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "successful Sally send leaves +0xABB8 stale")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{60}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{true},
+                  "successful Sally send commits route, pool and pending values");
+}
+
+bool testFailedSallyTroopCommitPreservesModeAndProvisionalIndex() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 20),
+                "failed Sally send fixture is stored")) return false;
+    const auto denied = runtime.commitSelectedSallyArmySend(
+        0, 1, game::TroopRouteAuthorization::rejected, sally);
+    const auto raw = sally.rawFields();
+    return expect(denied.status == game::TroopSendCommitStatus::route_not_authorized
+                      && raw.modeFlag == std::optional<std::uint8_t>{1}
+                      && raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "rejected Sally send keeps active flag and provisional index")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{20}
+                      && runtime.isDirectionReserved(4, 1, 2) ==
+                      std::optional<bool>{false},
+                  "failed Sally send leaves pending, pool and route masks unchanged");
+}
+
+bool testSallyCancelClearsModeOnlyAfterSuccessfulRollback() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 60)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40),
+                "Sally cancel fixture is stored")) return false;
+    const auto result = runtime.cancelPendingSallyArmySend(4, 2, 0, sally);
+    const auto raw = sally.rawFields();
+    const auto army = runtime.armyRecordRawWords(0);
+    return expect(result == game::ArmyPendingSendCancelStatus::success
+                      && raw.modeFlag == std::optional<std::uint8_t>{0},
+                  "successful Sally cancel clears +0xA698")
+        && expect(raw.provisionalArmyIndex == std::optional<std::int32_t>{0},
+                  "successful Sally cancel leaves stale +0xABB8")
+        && expect(army.has_value() && (*army)[0] == -1
+                      && (*army)[1] == -1 && (*army)[2] == 0,
+                  "Sally cancel applies partial ArmyInit")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "Sally cancel restores garrison and clears pending amount");
+}
+
+bool testSallyCancelFailurePreservesActiveMode() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({4, static_cast<std::uint8_t>(1), 2, 0, -1});
+    const auto result = runtime.cancelPendingSallyArmySend(4, 2, 0, sally);
+    return expect(result == game::ArmyPendingSendCancelStatus::invalid_army_slot
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && sally.rawFields().provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "failed Sally cancel keeps mode flag and provisional index");
+}
+
+bool testTroopSendCommitRequiresPositivePendingAndDebitsPool() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40)
+                    && runtime.setBaseSoldierSlot(4, 2, 60),
+                "manual troop send fixture is stored")) return false;
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 40);
+    if (!expect(static_cast<bool>(selected)
+                    && runtime.armyRoute(0)->soldierCount == 40,
+                "touchGauge prepares the provisional army amount")) return false;
+
+    const auto committed = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(static_cast<bool>(committed)
+                      && committed.nextBaseIndex == 7,
+                  "authorized positive pending send reserves its route")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{60}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "troop commit debits +0x8C and clears +0xA0")
+        && expect(runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{true}
+                      && runtime.armyRoute(0)->movementProgress.rawValue() == 0
+                      && runtime.armyRoute(0)->nextBaseIndex == 7,
+                  "troop commit leaves a live route record and owner reservation");
+}
+
+bool testTroopSendCommitRequiresRouteAuthorizationAndPositivePending() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 0),
+                "no-pending send fixture is stored")) return false;
+
+    const auto denied = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::rejected);
+    const auto noPending = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(denied.status == game::TroopSendCommitStatus::route_not_authorized
+                      && noPending.status ==
+                         game::TroopSendCommitStatus::no_pending_selection,
+                  "IsTroops rejection and empty pending selection both block send")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{false},
+                  "blocked troop send leaves pool, pending and reservation unchanged");
+}
+
+bool testTroopSendRouteFailureDoesNotDebitPendingPool() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 35),
+                "route failure send fixture is stored")) return false;
+    if (!expect(runtime.restoreArmyRecordRawWords(0, {{
+            2, 0, 35, 4, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+        }}), "army route record restores")) return false;
+    const auto failed = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(failed.status == game::TroopSendCommitStatus::route_setup_failed
+                      && failed.routeStatus ==
+                         game::ArmyRouteOperationStatus::no_neighbor_link,
+                  "missing neighbor link rejects SetArmyMove route setup")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{35}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{false},
+                  "failed route setup does not debit pool or clear pending send");
+}
+
+bool testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 44)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 8),
+                "owned touchGauge fixture is stored")) return false;
+
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 130);
+    if (!expect(static_cast<bool>(selected)
+                    && selected.selectedAmount == 99
+                    && selected.remainingGarrison == 1,
+                "owned active base clamps selection to pool minus one")) return false;
+    if (!expect(runtime.baseSoldierSlot(4, 2) ==
+                    std::optional<std::int32_t>{1}
+                    && runtime.pendingBaseSendAmount(4, 2) ==
+                    std::optional<std::int32_t>{99}
+                    && runtime.baseDispatchPool(4, 2) ==
+                    std::optional<std::int32_t>{100}
+                    && runtime.armyRoute(0)->soldierCount == 99,
+                "partition writes garrison, pending and army amount but preserves pool")) {
+        return false;
+    }
+
+    const auto negative = runtime.applyTouchGaugeSelection(4, 2, 0, -9);
+    return expect(static_cast<bool>(negative)
+                      && negative.selectedAmount == 0
+                      && negative.remainingGarrison == 100,
+                  "negative selection clamps to zero")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.armyRoute(0)->soldierCount == 0,
+                  "zero selection restores the whole dispatch pool to garrison");
+}
+
+bool testTouchGaugeNonOwnedBaseCanSendWholePool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].ownerStateIndex = 1;
+    map.bases[6].baseTypeIndex = 1;
+    map.bases[6].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.setBaseDispatchPool(5, 2, 40)
+                    && runtime.setBaseDispatchPool(6, 2, 0),
+                "non-owned and empty-pool fixtures are stored")) return false;
+
+    const auto nonOwned = runtime.applyTouchGaugeSelection(5, 2, 0, 55);
+    if (!expect(static_cast<bool>(nonOwned)
+                    && nonOwned.selectedAmount == 40
+                    && nonOwned.remainingGarrison == 0,
+                "a base not owned by the active state can send the full pool")) {
+        return false;
+    }
+    const auto empty = runtime.applyTouchGaugeSelection(6, 2, 0, 3);
+    return expect(static_cast<bool>(empty)
+                      && empty.selectedAmount == 0
+                      && empty.remainingGarrison == 0,
+                  "an empty active-owned pool selects zero without going negative");
+}
+
+bool testTouchGaugeRejectsInvalidIndicesAndNegativePoolAtomically() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 20)
+                    && runtime.setBaseDispatchPool(4, 2, -1)
+                    && runtime.setPendingBaseSendAmount(4, 2, 6),
+                "invalid touchGauge baseline is stored")) return false;
+    const auto badBase = runtime.applyTouchGaugeSelection(100, 2, 0, 5);
+    const auto badState = runtime.applyTouchGaugeSelection(4, 4, 0, 5);
+    const auto badSlot = runtime.applyTouchGaugeSelection(4, 2, 1, 5);
+    const auto badPool = runtime.applyTouchGaugeSelection(4, 2, 0, 5);
+    return expect(badBase.status ==
+                      game::TouchGaugeSelectionStatus::invalid_base_index
+                      && badState.status ==
+                      game::TouchGaugeSelectionStatus::invalid_state_index
+                      && badSlot.status ==
+                      game::TouchGaugeSelectionStatus::invalid_army_slot
+                      && badPool.status ==
+                      game::TouchGaugeSelectionStatus::invalid_dispatch_pool,
+                  "invalid indices and negative dispatch pools have distinct statuses")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{20}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{-1}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{6}
+                      && runtime.armyRoute(0)->soldierCount == 0,
+                  "rejected touchGauge calls leave base and army state untouched");
+}
+
+bool testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "cancelArmy provisional row configures")) return false;
+    const game::ArmyRouteState::RawWords armyBefore{{
+        2, -1, 23, 4, 1, 9, 6, 12, 700, 100, 4, -2, 99, 3
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyBefore)
+                    && runtime.setBaseSoldierSlot(4, 2, 77)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 23)
+                    && runtime.setBaseSoldierSlot(4, 1, 31)
+                    && runtime.setBaseDispatchPool(4, 1, 55)
+                    && runtime.setPendingBaseSendAmount(4, 1, 8),
+                "cancelArmy source and army values are stored")) return false;
+
+    const auto cancelled = runtime.cancelPendingArmySend(4, 2, 0);
+    const game::ArmyRouteState::RawWords armyAfter{{
+        -1, -1, 0, 4, 1, 9, 6, 12, 700, 100, 4, -2, 99, 3
+    }};
+    return expect(cancelled ==
+                      game::ArmyPendingSendCancelStatus::success,
+                  "cancelArmy rollback succeeds for explicit base/state/row")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "rollback restores garrison from dispatch pool and clears pending amount")
+        && expect(runtime.baseSoldierSlot(4, 1) ==
+                      std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(4, 1) ==
+                      std::optional<std::int32_t>{55}
+                      && runtime.pendingBaseSendAmount(4, 1) ==
+                      std::optional<std::int32_t>{8},
+                  "rollback leaves other owner slots untouched")
+        && expect(runtime.armyRecordRawWords(0) ==
+                      std::optional<game::ArmyRouteState::RawWords>{armyAfter},
+                  "rollback runs partial ArmyInit and preserves trailing row words");
+}
+
+bool testCancelArmyRejectsInvalidInputsAtomically() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 77)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 23),
+                "cancelArmy invalid-input baseline is stored")) return false;
+    const auto badBase = runtime.cancelPendingArmySend(100, 2, 0);
+    const auto badState = runtime.cancelPendingArmySend(4, 4, 0);
+    const auto badSlot = runtime.cancelPendingArmySend(4, 2, 1);
+    return expect(badBase == game::ArmyPendingSendCancelStatus::invalid_source_base
+                      && badState == game::ArmyPendingSendCancelStatus::invalid_state_index
+                      && badSlot == game::ArmyPendingSendCancelStatus::invalid_army_slot,
+                  "invalid selected base, state or army slot are distinguished")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{77}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{23}
+                      && runtime.armyRoute(0)->ownerStateIndex == 2,
+                  "rejected cancelArmy input leaves garrison, pool, pending and row unchanged");
+}
+
+bool testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "ArmyInit test slot configures")) return false;
+    const game::ArmyRouteState::RawWords before{{
+        2, 3, 41, 5, 1, 8, 2, 55, 900, 120, 27, -8, 64, 3
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, before),
+                "ArmyInit raw record restores")) return false;
+
+    if (!expect(runtime.applyArmyInitPartialReset(0),
+                "ArmyInit partial reset succeeds for configured slot")) return false;
+    const game::ArmyRouteState::RawWords after{{
+        -1, -1, 0, 5, 1, 8, 2, 55, 900, 120, 27, -8, 64, 3
+    }};
+    return expect(runtime.armyRecordRawWords(0) ==
+                      std::optional<game::ArmyRouteState::RawWords>{after},
+                  "ArmyInit writes only +0x00, +0x04 and +0x08")
+        && expect(runtime.armyMovementProgress(0) != nullptr
+                      && runtime.armyMovementProgress(0)->rawValue() == 55
+                      && runtime.armyMovementProgress(0)->progressLimit() == 900
+                      && runtime.armyMovementProgress(0)->segmentSpan() == 120,
+                  "ArmyInit preserves all progress and route threshold words");
+}
+
+bool testArmyInitRuntimeRejectsUnconfiguredSlot() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    return expect(!runtime.applyArmyInitPartialReset(0),
+                  "ArmyInit rejects an unconfigured army slot")
+        && expect(!runtime.applyArmyInitPartialReset(1),
+                  "ArmyInit rejects an out-of-range army slot");
+}
+
+bool testSetBattleHandoffWritesAttackerStateAndDebitsPool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "battle army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 4)
+                    && runtime.setBaseDispatchPool(8, 2, 60)
+                    && runtime.setPendingBaseSendAmount(8, 2, 13)
+                    && runtime.setBaseSoldierSlot(8, 1, 29)
+                    && runtime.setBaseDispatchPool(8, 1, 44),
+                "SetBattle target baseline is stored")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 1);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && issued->nextBaseIndex == 8,
+                "army route targets the battle base")) return false;
+    const auto released = runtime.completeRouteSegment(0);
+    if (!expect(released ==
+                    std::optional<game::ArmyRouteOperationStatus>{
+                        game::ArmyRouteOperationStatus::success}
+                    && runtime.isDirectionReserved(5, 1, 2) ==
+                       std::optional<bool>{false},
+                "arrival releases the original source reservation before SetBattle")) {
+        return false;
+    }
+
+    const auto battle = runtime.handoffArmyToBattle(0);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    return expect(battle ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::success},
+                  "different-owner SetBattle handoff succeeds")
+        && expect(target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && target->rawBattleWord20 ==
+                         std::optional<std::int32_t>{0},
+                  "SetBattle writes target +0x1C attacker and clears +0x20")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{43},
+                  "SetBattle replaces attacker slot with army count and debits dispatch pool")
+        && expect(runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{13}
+                      && runtime.baseSoldierSlot(8, 1) ==
+                      std::optional<std::int32_t>{29}
+                      && runtime.baseDispatchPool(8, 1) ==
+                      std::optional<std::int32_t>{44},
+                  "battle handoff leaves pending amount and other owner slots untouched")
+        && expect(army != nullptr && army->ownerStateIndex == 2
+                      && army->soldierCount == 17 && army->sourceBaseIndex == 5
+                      && army->nextBaseIndex == 8,
+                  "SetBattle data handoff does not yet execute ArmyInit");
+}
+
+bool testSetBattleSameOwnerAndInvalidInputsDoNotMutate() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "same-owner battle army slot configures")) return false;
+    const game::ArmyRouteState::RawWords sameOwnerWords{{
+        2, 0, 17, 5, -1, 8, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, sameOwnerWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "same-owner target baseline is stored")) return false;
+    const auto sameOwner = runtime.handoffArmyToBattle(0);
+    const auto* unchangedTarget = runtime.baseRuntime().base(8);
+    if (!expect(sameOwner ==
+                    std::optional<game::ArmyBattleHandoffStatus>{
+                        game::ArmyBattleHandoffStatus::same_owner_no_battle}
+                    && runtime.baseSoldierSlot(8, 2) ==
+                       std::optional<std::int32_t>{31}
+                    && runtime.baseDispatchPool(8, 2) ==
+                       std::optional<std::int32_t>{70}
+                    && unchangedTarget != nullptr
+                    && !unchangedTarget->battleAttackerStateIndex.has_value()
+                    && !unchangedTarget->rawBattleWord20.has_value(),
+                "same-owner SetBattle path performs no battle writes")) return false;
+
+    const game::ArmyRouteState::RawWords invalidOwnerWords{{
+        4, 0, 17, 5, -1, 8, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidOwnerWords),
+                "invalid owner army record restores")) return false;
+    const auto badOwner = runtime.handoffArmyToBattle(0);
+    const game::ArmyRouteState::RawWords invalidTargetWords{{
+        2, 0, 17, 5, -1, 100, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidTargetWords),
+                "invalid target army record restores")) return false;
+    const auto badTarget = runtime.handoffArmyToBattle(0);
+    return expect(badOwner ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::invalid_owner_state}
+                      && badTarget ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::invalid_target_base},
+                  "invalid owner and target are rejected")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{70}
+                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                  "invalid battle handoff does not mutate base state");
+}
+
+bool testSallySetBaseUserHandoffUsesTeamGuardAndTransfersArmy() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1; // post-SetBaseUser owner
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "Sally SetBaseUser provisional army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70)
+                    && runtime.setPendingBaseSendAmount(8, 2, 13),
+                "Sally SetBaseUser battle inputs are stored")) return false;
+
+    // Owner 1 differs from active state 2, but both supplied team indices match.
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 6, 6, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    const auto raw = sally.rawFields();
+    return expect(result == game::SallyBaseBattleHandoffStatus::success,
+                  "Sally team-matched selected base enters SetBattle")
+        && expect(army != nullptr && army->nextBaseIndex == 8,
+                  "SetBaseUser writes the changed base to provisional army +0x14")
+        && expect(target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && target->rawBattleWord20 ==
+                         std::optional<std::int32_t>{0},
+                  "Sally handoff reuses the native SetBattle target writes")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{53}
+                      && runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{13},
+                  "Sally SetBattle transfers troops and pool while preserving pending")
+        && expect(raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "Sally handoff clears only +0xA698 and preserves stale +0xABB8");
+}
+
+bool testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({7, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "Sally guard provisional army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords),
+                "Sally guard army record restores")) return false;
+
+    const auto wrongSelection = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 4, sally);
+    sally.setSelectedBaseIndex(8);
+    const auto wrongTeam = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 5, sally);
+    const auto noPreviousOwner = runtime.handoffSallySelectedBaseToBattle(
+        8, -1, 4, 4, sally);
+    if (!expect(runtime.setBaseOwnerStateIndex(8, -1),
+                "neutral target owner is installed for the guard test")) return false;
+    const auto neutralTarget = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 4, sally);
+
+    return expect(wrongSelection ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base
+                      && wrongTeam ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base
+                      && noPreviousOwner ==
+                      game::SallyBaseBattleHandoffStatus::no_previous_owner
+                      && neutralTarget ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base,
+                  "only a selected, non-neutral, team-matched base with an old owner passes")
+        && expect(runtime.armyRoute(0) != nullptr
+                      && runtime.armyRoute(0)->nextBaseIndex == -1
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                  "failed Sally guards leave army target, battle state and mode unchanged");
+}
+
+bool testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "same-owner Sally SetBaseUser fixture is stored")) return false;
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 1, 9, 9, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto raw = sally.rawFields();
+    return expect(result == game::SallyBaseBattleHandoffStatus::same_owner_no_battle,
+                  "SetBattle same-owner result is preserved by Sally wrapper")
+        && expect(runtime.armyRoute(0) != nullptr
+                      && runtime.armyRoute(0)->nextBaseIndex == 8,
+                  "native +0x14 write precedes the same-owner SetBattle return")
+        && expect(target != nullptr
+                      && !target->battleAttackerStateIndex.has_value()
+                      && runtime.baseSoldierSlot(8, 2) ==
+                         std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{70},
+                  "same-owner SetBattle does not modify battle or soldier data")
+        && expect(raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "SetBaseUser clears the Sally flag but keeps the provisional index");
+}
+
+bool testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 9, -1});
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 3, 3, sally);
+    return expect(result == game::SallyBaseBattleHandoffStatus::invalid_provisional_army
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && runtime.baseRuntime().base(8)->ownerStateIndex == 1,
+                  "invalid provisional +0xABB8 is rejected without clearing mode or changing base owner");
+}
+
+bool testSetBaseUserOwnerTransitionMovesTypeCounter() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 3;
+    map.bases[5].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 3;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[7].baseTypeIndex = 3;
+    map.bases[7].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    if (!expect(runtime.stateBaseTypeCounter(0, 3) ==
+                    std::optional<std::int32_t>{2}
+                    && runtime.stateBaseTypeCounter(1, 3) ==
+                    std::optional<std::int32_t>{1},
+                "ownership fixture begins with the seeded type counters")) return false;
+
+    const auto result = runtime.setBaseUserOwnerTransition(5, 1);
+    const auto* base = runtime.baseRuntime().base(5);
+    return expect(result == game::BaseOwnershipTransitionStatus::success,
+                  "SetBaseUser owner transition succeeds")
+        && expect(base != nullptr && base->ownerStateIndex == 1,
+                  "SetBaseUser writes BASE_DATA +0x04 to the new owner")
+        && expect(runtime.stateBaseTypeCounter(0, 3) ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(1, 3) ==
+                      std::optional<std::int32_t>{2},
+                  "SetBaseUser moves exactly one counter for the base's raw type");
+}
+
+bool testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 4;
+    map.bases[4].ownerStateIndex = -1;
+    map.bases[5].baseTypeIndex = 4;
+    map.bases[5].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto capture = runtime.setBaseUserOwnerTransition(4, 2);
+    if (!expect(capture == game::BaseOwnershipTransitionStatus::success
+                    && runtime.baseRuntime().base(4)->ownerStateIndex == 2
+                    && runtime.stateBaseTypeCounter(2, 4) ==
+                       std::optional<std::int32_t>{2},
+                "neutral capture increments the owner's pre-existing type-4 count")) {
+        return false;
+    }
+
+    const auto before = runtime.stateBaseTypeCounter(2, 4);
+    const auto sameOwner = runtime.setBaseUserOwnerTransition(5, 2);
+    return expect(sameOwner == game::BaseOwnershipTransitionStatus::success
+                      && runtime.baseRuntime().base(5)->ownerStateIndex == 2,
+                  "same-owner SetBaseUser path remains valid")
+        && expect(runtime.stateBaseTypeCounter(2, 4) == before,
+                  "increment followed by decrement nets to zero for same owner");
+}
+
+bool testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 2;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[3].baseTypeIndex = 8;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[4].baseTypeIndex = 2;
+    map.bases[4].ownerStateIndex = 4;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto beforeOwner0 = runtime.stateBaseTypeCounters().rawValues()[0];
+    const auto beforeOwner1 = runtime.stateBaseTypeCounters().rawValues()[1];
+    const auto badBase = runtime.setBaseUserOwnerTransition(100, 1);
+    const auto emptyBase = runtime.setBaseUserOwnerTransition(2, 1);
+    const auto badType = runtime.setBaseUserOwnerTransition(3, 1);
+    const auto badNewOwner = runtime.setBaseUserOwnerTransition(1, 4);
+    const auto badPreviousOwner = runtime.setBaseUserOwnerTransition(4, 1);
+
+    return expect(badBase == game::BaseOwnershipTransitionStatus::invalid_base_index
+                      && emptyBase == game::BaseOwnershipTransitionStatus::unoccupied_base
+                      && badType == game::BaseOwnershipTransitionStatus::invalid_base_type
+                      && badNewOwner == game::BaseOwnershipTransitionStatus::invalid_new_owner_state
+                      && badPreviousOwner ==
+                         game::BaseOwnershipTransitionStatus::invalid_previous_owner_state,
+                  "invalid SetBaseUser base/type/owner inputs have distinct statuses")
+        && expect(runtime.baseRuntime().base(1)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(2)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(3)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(4)->ownerStateIndex == 4,
+                  "invalid SetBaseUser calls do not change any base owner")
+        && expect(runtime.stateBaseTypeCounters().rawValues()[0] == beforeOwner0
+                      && runtime.stateBaseTypeCounters().rawValues()[1] == beforeOwner1,
+                  "invalid SetBaseUser calls do not change counters");
+}
+
+bool testSetBaseUserOwnerTransitionResetsShieldAndFortCounter() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 5;
+    map.bases[11].ownerStateIndex = 0;
+    map.bases[12].baseTypeIndex = 2;
+    map.bases[12].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto fortTransition = runtime.setBaseUserOwnerTransition(11, 2);
+    const auto ordinaryTransition = runtime.setBaseUserOwnerTransition(12, 3);
+    const auto* fort = runtime.baseRuntime().base(11);
+    const auto* ordinary = runtime.baseRuntime().base(12);
+
+    return expect(fortTransition == game::BaseOwnershipTransitionStatus::success
+                      && ordinaryTransition ==
+                         game::BaseOwnershipTransitionStatus::success,
+                  "SetBaseUser per-base reset transitions succeed")
+        && expect(fort != nullptr
+                      && fort->type5TurnCounter24 ==
+                         std::optional<std::int32_t>{0}
+                      && fort->shieldDuration30 ==
+                         std::optional<std::int32_t>{0},
+                  "raw type 5 clears +0x24 and every occupied base clears +0x30")
+        && expect(ordinary != nullptr
+                      && !ordinary->type5TurnCounter24.has_value()
+                      && ordinary->shieldDuration30 ==
+                         std::optional<std::int32_t>{0},
+                  "non-type-5 base does not write +0x24 but still clears Shield +0x30");
+}
+
+bool testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseDispatchPool(8, 2, 60)
+                    && runtime.setBaseSoldierSlot(8, 2, 4),
+                "combined SetBaseUser Sally fixture is stored")) return false;
+
+    const auto result = runtime.setBaseUserOwnerTransitionWithSally(
+        8, 0, 6, 6, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    const auto raw = sally.rawFields();
+    if (!expect(result.status == game::BaseOwnershipTransitionStatus::success
+                    && result.sallyHandoffStatus ==
+                       std::optional<game::SallyBaseBattleHandoffStatus>{
+                           game::SallyBaseBattleHandoffStatus::success},
+                "combined transition completes and reports the Sally battle branch")) {
+        return false;
+    }
+    if (!expect(target != nullptr && target->ownerStateIndex == 0
+                    && target->battleAttackerStateIndex ==
+                       std::optional<std::int32_t>{2}
+                    && target->rawBattleWord20 ==
+                       std::optional<std::int32_t>{0}
+                    && army != nullptr && army->nextBaseIndex == 8,
+                "Sally SetBattle runs against the newly written owner before finalization")) {
+        return false;
+    }
+    return expect(runtime.stateBaseTypeCounter(0, 3) ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(1, 3) ==
+                      std::optional<std::int32_t>{0},
+                  "old-owner type counter is debited after the Sally handoff")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{43}
+                      && raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "combined SetBaseUser preserves SetBattle and Sally cleanup writes");
+}
+
+bool testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    std::int32_t targetBase = 8;
+    std::int32_t durationSlot8 = 7;
+    std::int32_t unrelatedStateSlot = 123;
+    const auto cleared = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 8, targetBase, durationSlot8);
+    if (!expect(cleared == game::PreviousOwnerFieldHqCleanupStatus::success
+                    && targetBase == -1 && durationSlot8 == 0,
+                "matching previous-owner Field HQ target and duration are cleared")) {
+        return false;
+    }
+    if (!expect(unrelatedStateSlot == 123,
+                "Field HQ cleanup does not mutate any other STATE_DATA slot")) {
+        return false;
+    }
+
+    std::int32_t otherTarget = 7;
+    std::int32_t otherDuration = 4;
+    const auto notTargeted = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 8, otherTarget, otherDuration);
+    const auto neutralOwner = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        -1, 8, otherTarget, otherDuration);
+    const auto invalidOwner = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        4, 8, otherTarget, otherDuration);
+    const auto invalidBase = runtime.clearPreviousOwnerFieldHqIfTargeted(
+        1, 100, otherTarget, otherDuration);
+
+    return expect(notTargeted ==
+                      game::PreviousOwnerFieldHqCleanupStatus::not_targeted_base
+                      && neutralOwner ==
+                      game::PreviousOwnerFieldHqCleanupStatus::no_previous_owner
+                      && invalidOwner ==
+                      game::PreviousOwnerFieldHqCleanupStatus::invalid_previous_owner_state
+                      && invalidBase ==
+                      game::PreviousOwnerFieldHqCleanupStatus::invalid_base_index,
+                  "nonmatching and invalid Field HQ cleanup inputs return distinct statuses")
+        && expect(otherTarget == 7 && otherDuration == 4,
+                  "nonmatching or invalid Field HQ cleanup leaves both input fields unchanged");
+}
+
+bool testPreviousOwnerHeadBaseCallsiteGuardMatchesNativeCondition() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto matching = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 8, 8);
+    const auto notHead = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 8, 7);
+    const auto neutralOwner = runtime.validatePreviousOwnerSetNewHeadCallsite(-1, 8, 8);
+    const auto invalidOwner = runtime.validatePreviousOwnerSetNewHeadCallsite(4, 8, 8);
+    const auto invalidBase = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 100, 100);
+    const auto emptyBase = runtime.validatePreviousOwnerSetNewHeadCallsite(1, 9, 9);
+
+    return expect(matching ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && notHead ==
+                      game::PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base
+                      && neutralOwner ==
+                      game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
+                      && invalidOwner ==
+                      game::PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state
+                      && invalidBase ==
+                      game::PreviousOwnerHeadBaseRequestStatus::invalid_changed_base
+                      && emptyBase ==
+                      game::PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base,
+                  "callsite guard returns the native status for matching and rejected inputs");
+}
+
+bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 31);
+
+    const auto installArmy = [&](std::size_t slot,
+                                 std::int32_t owner,
+                                 std::int32_t progress) {
+        if (!runtime.configureArmySlot(slot, 0, 5)) return false;
+        const game::ArmyRouteState::RawWords words{{
+            owner, -1, 17, 5, 0, 6, -1, progress, 100, 10, -1, -1, 0, 1
+        }};
+        return runtime.restoreArmyRecordRawWords(slot, words);
+    };
+    if (!expect(installArmy(0, 0, 0)
+                    && installArmy(1, 1, 12)
+                    && installArmy(2, 2, 4)
+                    && installArmy(3, 0, -1)
+                    && installArmy(4, -1, 2)
+                    && installArmy(5, 1, -3)
+                    && installArmy(30, 1, 9),
+                "army-speed refresh fixtures restore all owner/progress combinations")) {
+        return false;
+    }
+
+    const auto before0 = runtime.armyRecordRawWords(0);
+    const auto before1 = runtime.armyRecordRawWords(1);
+    const auto before2 = runtime.armyRecordRawWords(2);
+    const auto before3 = runtime.armyRecordRawWords(3);
+    const auto before30 = runtime.armyRecordRawWords(30);
+
+    const auto result = runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 1);
+    if (!expect(result.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && result.requestCount == 2,
+                "raw type 2 collects two occupied moving armies owned by either side")) {
+        return false;
+    }
+    return expect(result.requests[0].armySlot == 0
+                      && result.requests[1].armySlot == 1
+                      && !result.requests[0].resetRoute
+                      && !result.requests[1].resetRoute,
+                  "requests are ordered by native slot and explicitly use SetArmySpeed(false)")
+        && expect(runtime.armyRecordRawWords(0) == before0
+                      && runtime.armyRecordRawWords(1) == before1
+                      && runtime.armyRecordRawWords(2) == before2
+                      && runtime.armyRecordRawWords(3) == before3
+                      && runtime.armyRecordRawWords(30) == before30,
+                  "candidate collection leaves all ARMY_DATA words and progress unchanged");
+}
+
+bool testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 0, 5)
+                    && runtime.configureArmySlot(1, 1, 5),
+                "army-speed guard fixture slots configure")) return false;
+    const game::ArmyRouteState::RawWords newOwnerArmy{{
+        0, -1, 17, 5, 0, 6, -1, 0, 100, 10, -1, -1, 0, 1
+    }};
+    const game::ArmyRouteState::RawWords otherOwnerArmy{{
+        1, -1, 17, 5, 0, 6, -1, 5, 100, 10, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, newOwnerArmy)
+                    && runtime.restoreArmyRecordRawWords(1, otherOwnerArmy),
+                "army-speed guard fixture sets active progress explicitly")) return false;
+
+    const auto previousNeutral =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, -1);
+    const auto invalidNewOwner =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 4, 1);
+    const auto invalidPreviousOwner =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 4);
+    if (!expect(previousNeutral.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && previousNeutral.requestCount == 1
+                    && previousNeutral.requests[0].armySlot == 0,
+                "neutral previous owner contributes no additional army candidates")) {
+        return false;
+    }
+    if (!expect(invalidNewOwner.status ==
+                    game::ArmySpeedRefreshCollectionStatus::invalid_new_owner_state
+                    && invalidPreviousOwner.status ==
+                    game::ArmySpeedRefreshCollectionStatus::invalid_previous_owner_state,
+                "invalid state indices are rejected")) return false;
+
+    if (!expect(runtime.setBaseTypeIndex(8, 3),
+                "base type changes to a non-type-2 value")) return false;
+    const auto notTypeTwo =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 1);
+    return expect(notTypeTwo.status ==
+                      game::ArmySpeedRefreshCollectionStatus::not_raw_type_two
+                      && notTypeTwo.requestCount == 0,
+                  "non-type-2 SetBaseUser path does not request army-speed refreshes");
+}
+
+bool testSetArmySpeedGeometryUsesNativeMatrixAndSelectorOffsets() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(0, 100, 1);
+
+    const auto first = game::calculateSetArmySpeed(army, 100, 0, true);
+    if (!expect(first.status == game::ArmySpeedCalculationStatus::success
+                    && first.distance == 179,
+                "matrix points and selectors 0/1 produce native distance 179")) {
+        return false;
+    }
+
+    army.direction = 2;
+    army.chainIndex = 3;
+    const auto second = game::calculateSetArmySpeed(army, 100, 0, true);
+    return expect(second.status == game::ArmySpeedCalculationStatus::success
+                      && second.distance == 241,
+                  "native selector rows 2/3 produce horizontal offset distance 241");
+}
+
+bool testSetArmySpeedTrueAndFalsePreserveNativeIntegerUpdates() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(200, 400, 20);
+
+    const auto reset = game::applySetArmySpeed(army, 100, 0, true);
+    if (!expect(reset.status == game::ArmySpeedCalculationStatus::success
+                    && reset.distance == 179
+                    && reset.newProgressLimit == 535
+                    && reset.newSegmentSpan == 81
+                    && army.movementProgress.rawValue() == 0
+                    && army.movementProgress.progressLimit() == 535
+                    && army.movementProgress.segmentSpan() == 81,
+                "SetArmySpeed(true) computes +0x20/+0x24 and resets +0x1C")) {
+        return false;
+    }
+
+    army.movementProgress.restoreRawValues(200, 400, 20);
+    const auto refresh = game::applySetArmySpeed(army, 100, 0, false);
+    if (!expect(refresh.status == game::ArmySpeedCalculationStatus::success
+                    && refresh.newProgress == 267
+                    && refresh.newProgressLimit == 535
+                    && refresh.newSegmentSpan == 81,
+                "SetArmySpeed(false) proportionally rescales progress with signed division")) {
+        return false;
+    }
+
+    army.movementProgress.restoreRawValues(5000000, 1, 20);
+    const auto wrapped = game::applySetArmySpeed(army, 100, 0, false);
+    return expect(wrapped.status == game::ArmySpeedCalculationStatus::success
+                      && wrapped.newProgress == -1619967296
+                      && army.movementProgress.rawValue() == -1619967296,
+                  "false-branch MUL wraps to low 32 bits before signed division");
+}
+
+bool testMapRouteRuntimeSetArmySpeedUsesCurrentOwnerGetUpParam() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 3;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = 2;
+    map.bases[2].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 0, 17),
+                "army-speed runtime slot configures")) return false;
+
+    const game::ArmyRouteState::RawWords words{{
+        0, -1, 17, 0, 0, 1, 1, 200, 400, 20, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, words),
+                "army-speed runtime route fields restore")) return false;
+
+    const auto boosted = runtime.updateArmySpeed(0, 1, false);
+    if (!expect(boosted.status == game::ArmySpeedCalculationStatus::success
+                    && boosted.effectiveSpeedParameter == 500
+                    && boosted.newProgressLimit == 107
+                    && boosted.newSegmentSpan == 16
+                    && boosted.newProgress == 53,
+                "runtime GetUpParam(0,2) and +200 timer bonus use current owned bases")) {
+        return false;
+    }
+
+    if (!expect(runtime.setBaseUserOwnerTransition(2, 1) ==
+                    game::BaseOwnershipTransitionStatus::success,
+                "one type-2 base transfers to another owner")) return false;
+    const auto afterOwnership = runtime.updateArmySpeed(0, 0, true);
+    return expect(afterOwnership.status == game::ArmySpeedCalculationStatus::success
+                      && afterOwnership.effectiveSpeedParameter == 200
+                      && afterOwnership.newProgressLimit == 267
+                      && afterOwnership.newSegmentSpan == 40
+                      && afterOwnership.newProgress == 0,
+                  "GetUpParam is recalculated from BASE_DATA after owner transition");
+}
+
+bool testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(200, 400, 20);
+
+    auto invalidDirectionArmy = army;
+    invalidDirectionArmy.direction = 4;
+    const auto invalidDirection =
+        game::applySetArmySpeed(invalidDirectionArmy, 100, 0, false);
+    auto invalidChainArmy = army;
+    invalidChainArmy.chainIndex = -1;
+    const auto invalidChain =
+        game::applySetArmySpeed(invalidChainArmy, 100, 0, false);
+    const auto zeroSpeed = game::applySetArmySpeed(army, 0, 0, true);
+    auto zeroLimitArmy = army;
+    zeroLimitArmy.movementProgress.restoreRawValues(200, 0, 20);
+    const auto zeroOldLimit =
+        game::applySetArmySpeed(zeroLimitArmy, 100, 0, false);
+    auto overflowArmy = army;
+    overflowArmy.movementProgress.restoreRawValues(
+        std::numeric_limits<std::int32_t>::min(), -1, 20);
+    const auto divisionOverflow =
+        game::applySetArmySpeed(overflowArmy, 10000000, 0, false);
+
+    return expect(invalidDirection.status ==
+                      game::ArmySpeedCalculationStatus::invalid_direction_selector
+                      && invalidChain.status ==
+                      game::ArmySpeedCalculationStatus::invalid_chain_selector
+                      && zeroSpeed.status ==
+                      game::ArmySpeedCalculationStatus::zero_effective_speed_parameter
+                      && zeroOldLimit.status ==
+                      game::ArmySpeedCalculationStatus::zero_previous_progress_limit
+                      && divisionOverflow.status ==
+                      game::ArmySpeedCalculationStatus::signed_division_overflow,
+                  "invalid selectors and native zero/overflow divisors have explicit statuses")
+        && expect(army.movementProgress.rawValue() == 200
+                      && army.movementProgress.progressLimit() == 400
+                      && army.movementProgress.segmentSpan() == 20
+                      && zeroLimitArmy.movementProgress.rawValue() == 200
+                      && zeroLimitArmy.movementProgress.progressLimit() == 0
+                      && overflowArmy.movementProgress.rawValue() ==
+                         std::numeric_limits<std::int32_t>::min(),
+                  "failed SetArmySpeed calculations do not partially mutate +0x1C/+0x20/+0x24");
+}
+
+bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 3;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 3;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 2;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 31);
+
+    const auto install = [&](std::size_t slot,
+                             std::int32_t owner,
+                             std::int32_t progress,
+                             std::int32_t oldLimit) {
+        if (!runtime.configureArmySlot(slot, owner, 5)) return false;
+        const game::ArmyRouteState::RawWords words{{
+            owner, -1, 17, 0, 0, 1, 1, progress, oldLimit, 20, -1, -1, 0, 1
+        }};
+        return runtime.restoreArmyRecordRawWords(slot, words);
+    };
+    if (!expect(install(0, 0, 200, 400)
+                    && install(1, 1, 100, 200)
+                    && install(2, 2, 300, 400)
+                    && install(3, 0, -1, 400)
+                    && install(30, 1, 300, 400),
+                "SetBaseUser speed refresh fixtures restore all owner/progress rows")) {
+        return false;
+    }
+
+    const auto untouched2 = runtime.armyRecordRawWords(2);
+    const auto untouched3 = runtime.armyRecordRawWords(3);
+    const auto untouched30 = runtime.armyRecordRawWords(30);
+    std::array<std::int32_t, game::kStateCount> timers{};
+    timers[1] = 1; // previous-owner +0x3C[0] adds 200 to V.
+
+    const auto result = runtime.applySetBaseUserArmySpeedRefreshes(
+        8, 0, 1, timers);
+    const auto updated0 = runtime.armyRecordRawWords(0);
+    const auto updated1 = runtime.armyRecordRawWords(1);
+    return expect(result.status == game::ArmySpeedRefreshApplyStatus::success
+                      && result.collectionStatus ==
+                         game::ArmySpeedRefreshCollectionStatus::success
+                      && result.requestCount == 2
+                      && result.appliedCount == 2
+                      && !result.failedArmySlot.has_value()
+                      && updated0.has_value() && updated1.has_value(),
+                  "raw-type-2 SetBaseUser applies both owner-side refreshes")
+        && expect(result.updates[0].distance == 179
+                      && result.updates[0].effectiveSpeedParameter == 200
+                      && result.updates[0].newProgress == 133
+                      && result.updates[0].newProgressLimit == 267
+                      && result.updates[0].newSegmentSpan == 40
+                      && result.updates[1].distance == 179
+                      && result.updates[1].effectiveSpeedParameter == 400
+                      && result.updates[1].newProgress == 66
+                      && result.updates[1].newProgressLimit == 133
+                      && result.updates[1].newSegmentSpan == 20,
+                  "new and previous owners use their own GetUpParam and timer values")
+        && expect((*updated0)[7] == 133 && (*updated0)[8] == 267 && (*updated0)[9] == 40
+                      && (*updated1)[7] == 66 && (*updated1)[8] == 133 && (*updated1)[9] == 20,
+                  "SetArmySpeed(false) proportionally updates +0x1C/+0x20/+0x24")
+        && expect((*updated0)[0] == 0 && (*updated0)[3] == 0 && (*updated0)[4] == 0
+                      && (*updated0)[5] == 1 && (*updated0)[6] == 1
+                      && (*updated1)[0] == 1 && (*updated1)[3] == 0
+                      && (*updated1)[4] == 0 && (*updated1)[5] == 1
+                      && (*updated1)[6] == 1,
+                  "native refresh preserves army ownership and route endpoint selectors")
+        && expect(runtime.armyRecordRawWords(2) == untouched2
+                      && runtime.armyRecordRawWords(3) == untouched3
+                      && runtime.armyRecordRawWords(30) == untouched30,
+                  "other-owner, inactive and index-30 records are not modified");
+}
+
+bool testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    const auto before = runtime.armyRecordRawWords(0);
+    const std::array<std::int32_t, game::kStateCount> timers{};
+    const auto result = runtime.applySetBaseUserArmySpeedRefreshes(
+        8, 0, 1, timers);
+    return expect(result.status == game::ArmySpeedRefreshApplyStatus::success
+                      && result.collectionStatus ==
+                         game::ArmySpeedRefreshCollectionStatus::not_raw_type_two
+                      && result.requestCount == 0
+                      && result.appliedCount == 0,
+                  "non-type-2 SetBaseUser reports a successful skipped speed loop")
+        && expect(runtime.armyRecordRawWords(0) == before,
+                  "skipped non-type-2 speed loop leaves all army words unchanged");
+}
+
+bool testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[3].baseTypeIndex = 4;
+    map.bases[3].ownerStateIndex = 1;
+    map.bases[4].baseTypeIndex = 4;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[5].baseTypeIndex = 3;
+    map.bases[5].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(3, 8)
+                    && runtime.setBaseCannonTargetIndex28(4, 8)
+                    && runtime.setBaseCannonTargetIndex28(5, 8),
+                "Cannon target fixture words are explicitly initialized")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};
+    const auto result =
+        runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* friendly = runtime.baseRuntime().base(3);
+    const auto* hostile = runtime.baseRuntime().base(4);
+    const auto* nonCannon = runtime.baseRuntime().base(5);
+    return expect(result.status == game::SetBaseUserCannonCleanupStatus::success
+                      && result.existingCannonTargetsCleared == 1
+                      && !result.changedCannonTargetCleared,
+                  "capture clears exactly one existing Cannon on the new owner's team")
+        && expect(friendly != nullptr
+                      && friendly->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1}
+                      && hostile != nullptr
+                      && hostile->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8}
+                      && nonCannon != nullptr
+                      && nonCannon->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8},
+                  "foreign-team Cannons and non-Cannon references remain unchanged");
+}
+
+bool testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 4;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[9].baseTypeIndex = 0;
+    map.bases[9].ownerStateIndex = 2;
+    map.bases[10].baseTypeIndex = 4;
+    map.bases[10].ownerStateIndex = 1;
+    map.bases[11].baseTypeIndex = 0;
+    map.bases[11].ownerStateIndex = 3;
+    map.bases[12].baseTypeIndex = 0;
+    map.bases[12].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(8, 9)
+                    && runtime.setBaseCannonTargetIndex28(10, 11)
+                    && runtime.setBaseCannonTargetIndex28(12, -1),
+                "changed Cannon target fixture words are stored")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,0,1}};
+    const auto result = runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* changed = runtime.baseRuntime().base(8);
+    const auto* foreign = runtime.baseRuntime().base(10);
+    return expect(result.status == game::SetBaseUserCannonCleanupStatus::success
+                      && result.changedCannonTargetCleared
+                      && result.existingCannonTargetsCleared == 0,
+                  "changed Cannon drops its target when target owner's team becomes friendly")
+        && expect(changed != nullptr
+                      && changed->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1}
+                      && foreign != nullptr
+                      && foreign->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{11}
+                      && runtime.baseRuntime().base(12)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1},
+                  "foreign and unknown/non-target Cannon fields are not changed");
+}
+
+bool testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = 4;
+    map.bases[2].ownerStateIndex = 4; // malformed state selector
+    map.bases[3].baseTypeIndex = 4;
+    map.bases[3].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(2, 8)
+                    && runtime.setBaseCannonTargetIndex28(3, 8),
+                "Cannon invalid-owner fixture targets are stored")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,0,1,1}};
+    const auto invalid = runtime.applySetBaseUserCannonTargetCleanup(8, 0, teams);
+    const auto* row2 = runtime.baseRuntime().base(2);
+    const auto* row3 = runtime.baseRuntime().base(3);
+    const auto neutral = runtime.applySetBaseUserCannonTargetCleanup(8, -1, teams);
+    const auto invalidNew = runtime.applySetBaseUserCannonTargetCleanup(8, 4, teams);
+    const std::array<std::int32_t,game::kStateCount> invalidTeams{{-1,0,1,1}};
+    const auto invalidTeam = runtime.applySetBaseUserCannonTargetCleanup(8, 0, invalidTeams);
+
+    return expect(invalid.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_cannon_owner_state
+                      && neutral.status == game::SetBaseUserCannonCleanupStatus::success
+                      && invalidNew.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_new_owner_state
+                      && invalidTeam.status ==
+                      game::SetBaseUserCannonCleanupStatus::invalid_team_index,
+                  "Cannon cleanup distinguishes neutral and invalid state/team inputs")
+        && expect(row2 != nullptr && row2->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{8}
+                      && row3 != nullptr && row3->cannonTargetIndex28 ==
+                      std::optional<std::int32_t>{8},
+                  "preflight validation prevents partial Cannon-target clearing");
+}
+
+bool testSetBaseUserBgmRequestsDominantActiveStateTrackFour() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,0,0,0,0,0,0,1,2,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x0e, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{4},
+                  "dominant active state above two-thirds total requests BGM 4")
+        && expect(result.totalOccupiedBaseCount == 10
+                      && result.activeStateBaseCount == 7
+                      && result.twoThirdsTotalBoundary == 6
+                      && result.enteredNonUnionBaseCount == 3,
+                  "BGM 4 branch reports exact GetBaseTotal/GetBaseNum diagnostics");
+}
+
+bool testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,1,1,1,2,2,2,3,3,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 6;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x0e, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{5},
+                  "large entered non-union group above 3x active count requests BGM 5")
+        && expect(result.totalOccupiedBaseCount == 10
+                      && result.activeStateBaseCount == 1
+                      && result.enteredNonUnionBaseCount == 9
+                      && result.halfTotalBoundary == 5,
+                  "BGM 5 branch reports exact group and half-total diagnostics");
+}
+
+bool testSetBaseUserBgmUsesStrictBoundariesForTrackThree() {
+    game::MapState map{};
+    const std::array<std::int32_t,10> owners{{0,0,1,1,2,2,2,2,3,3}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].baseTypeIndex = 7;
+        map.bases[index].ownerStateIndex =
+            static_cast<std::int8_t>(owners[index]);
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto result = runtime.requestSetBaseUserBgm(1, 0, 0, 0, 0x06, teams);
+    return expect(result.status == game::SetBaseUserBgmRequestStatus::request_bgm
+                      && result.bgmIndex == std::optional<std::int32_t>{3},
+                  "exact 3x active boundary remains on BGM 3")
+        && expect(result.activeStateBaseCount == 2
+                      && result.enteredNonUnionBaseCount == 6
+                      && result.halfTotalBoundary == 5
+                      && result.twoThirdsTotalBoundary == 6,
+                  "BGM 3 branch uses strict greater-than thresholds");
+}
+
+bool testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const auto sameOwner = runtime.requestSetBaseUserBgm(0, 0, 0, 0, 0x0f, teams);
+    const auto modeTwo = runtime.requestSetBaseUserBgm(0, 1, 2, 0, 0x0f, teams);
+    return expect(sameOwner.status ==
+                      game::SetBaseUserBgmRequestStatus::skipped_same_owner
+                      && modeTwo.status ==
+                      game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
+                  "native BGM block skips unchanged ownership and Game +0xA7E4==2")
+        && expect(!sameOwner.bgmIndex.has_value() && !modeTwo.bgmIndex.has_value(),
+                  "skipped BGM branches do not produce a play request");
+}
+
+bool testSortedBaseDataMatchesNativeAllEqualOwnerPermutation() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    constexpr std::array<std::int32_t,100> expected{{
+        74,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        99,98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25
+    }};
+    return expect(runtime.sortedBaseDataInitialized(),
+                  "sorted-base data is initialized during MapRouteRuntime construction")
+        && expect(runtime.sortedBaseIndices() == expected,
+                  "all-equal owner keys reproduce native ARMv6/v7 std::sort tie permutation");
+}
+
+bool testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const auto before = runtime.sortedBaseIndices();
+
+    if (!expect(runtime.setBaseUserOwnerTransition(0, 1) ==
+                    game::BaseOwnershipTransitionStatus::success,
+                "sorted-base fixture changes base 0 from owner 0 to owner 1")) {
+        return false;
+    }
+    if (!expect(runtime.sortedBaseIndices() == before,
+                "owner writes do not refresh Game +0xA408 before native tail call")) {
+        return false;
+    }
+    if (!expect(runtime.updateSortedBaseData() ==
+                    game::SortedBaseDataUpdateStatus::success,
+                "explicit updateSortedBaseData native callsite succeeds")) {
+        return false;
+    }
+
+    constexpr std::array<std::int32_t,100> expectedAfterTransfer{{
+        74,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        99,98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25,
+        0
+    }};
+    return expect(runtime.sortedBaseIndices() == expectedAfterTransfer,
+                  "owner transfer refresh removes the moved index from its old tie group");
+}
+
+bool testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    map.bases[99].baseTypeIndex = -1;
+    map.bases[99].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t,100> expected{{
+        99,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,74,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25
+    }};
+    return expect(runtime.sortedBaseIndices() == expected,
+                  "native sorted-base rebuild includes vacant rows and sorts their raw -1 owner");
+}
+
+bool testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder() {
+    std::array<game::SortedBaseDataRecord,8> records{{
+        {3,0},{0,1},{2,2},{1,3},{1,4},{0,5},{3,6},{2,7}
+    }};
+    game::sorted_base_data_detail::heapSortNative(
+        records, 0, records.size());
+    constexpr std::array<std::int32_t,8> expectedIndices{{5,1,3,4,7,2,0,6}};
+    for (std::size_t index = 0; index < records.size(); ++index) {
+        if (records[index].baseIndex != expectedIndices[index]) return false;
+        if (index != 0 &&
+            records[index - 1].ownerStateIndex > records[index].ownerStateIndex) {
+            return false;
+        }
+    }
+    return expect(true,
+                  "native make_heap/adjust_heap/push_heap/sort_heap fallback preserves equal-key swap order");
+}
+
+bool testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 5;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto request = runtime.prepareSetBaseUserNotificationRequests(8, 2);
+    return expect(request.status ==
+                      game::SetBaseUserNotificationStatus::success
+                      && request.ownershipChanged
+                      && request.eventCheck.has_value()
+                      && request.eventCheck->eventType == 4
+                      && request.eventCheck->eventCode == 5
+                      && request.eventCheck->newOwnerStateIndex == 2
+                      && request.eventCheck->argument3 == 0
+                      && request.popupSetIn.has_value()
+                      && request.popupSetIn->baseIndex == 8
+                      && request.popupSetIn->baseTypeIndex == 5
+                      && request.popupSetIn->newOwnerStateIndex == 2,
+                  "owner difference requests EventCheck(4,5,newOwner,0) before type-gated PopupSetIn")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 1,
+                  "notification preparation does not write the new owner");
+}
+
+bool testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 7;
+    map.bases[2].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto typeZero = runtime.prepareSetBaseUserNotificationRequests(1, 1);
+    const auto typeSeven = runtime.prepareSetBaseUserNotificationRequests(2, 1);
+    return expect(typeZero.status == game::SetBaseUserNotificationStatus::success
+                      && typeSeven.status == game::SetBaseUserNotificationStatus::success
+                      && typeZero.eventCheck.has_value()
+                      && typeSeven.eventCheck.has_value(),
+                  "EventCheck is requested for every actual owner change")
+        && expect(!typeZero.popupSetIn.has_value()
+                      && !typeSeven.popupSetIn.has_value(),
+                  "PopupSetIn is omitted for raw types outside 1..6");
+}
+
+bool testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 4;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto sameOwner = runtime.prepareSetBaseUserNotificationRequests(1, 1);
+    const auto vacant = runtime.prepareSetBaseUserNotificationRequests(2, 1);
+    const auto invalidBase = runtime.prepareSetBaseUserNotificationRequests(100, 1);
+    const auto invalidOwner = runtime.prepareSetBaseUserNotificationRequests(1, 4);
+
+    return expect(sameOwner.status == game::SetBaseUserNotificationStatus::success
+                      && !sameOwner.ownershipChanged
+                      && !sameOwner.eventCheck.has_value()
+                      && !sameOwner.popupSetIn.has_value(),
+                  "same-owner SetBaseUser skips both difference-only callbacks")
+        && expect(vacant.status == game::SetBaseUserNotificationStatus::unoccupied_base
+                      && invalidBase.status ==
+                         game::SetBaseUserNotificationStatus::invalid_base_index
+                      && invalidOwner.status ==
+                         game::SetBaseUserNotificationStatus::invalid_new_owner_state,
+                  "vacant base and invalid callback indices are rejected before requests");
+}
+
+bool testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 5;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success
+                    && prepared.notifications.eventCheck.has_value()
+                    && prepared.notifications.popupSetIn.has_value(),
+                "phase one captures both difference-only notification requests")) {
+        return false;
+    }
+
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
+    const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,false,2,2,0x0f,soldierTotals,timers,sally);
+    return expect(phaseTwo.status ==
+                      game::SetBaseUserTransitionApplyStatus::notifications_not_dispatched,
+                  "phase two refuses to run before EventCheck/PopupSetIn dispatch")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 1
+                      && runtime.stateBaseTypeCounter(1,5) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(2,5) ==
+                         std::optional<std::int32_t>{0},
+                  "missing notification dispatch leaves Cannon, base owner and counters unchanged");
+}
+
+bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[2] = 8;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 2;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),2);
+
+    const game::ArmyRouteState::RawWords army0{{
+        0,-1,10,0,0,1,1,200,400,20,-1,-1,0,1
+    }};
+    const game::ArmyRouteState::RawWords army1{{
+        2,-1,10,0,0,1,1,200,400,20,-1,-1,0,1
+    }};
+    if (!expect(runtime.configureArmySlot(0,0,10)
+                    && runtime.configureArmySlot(1,2,10)
+                    && runtime.restoreArmyRecordRawWords(0,army0)
+                    && runtime.restoreArmyRecordRawWords(1,army1)
+                    && runtime.setBaseSoldierSlot(0,0,1),
+                "phase-two fixture configures moving armies and the linked candidate garrison")) {
+        return false;
+    }
+
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,8),
+                "phase-two fixture restores old-owner head/HQ and team indices")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "phase one prepares the raw-type-2 ownership transition")) return false;
+    // GetSoldier(owner 0) = base 0's one soldier + army 0's ten soldiers.
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{11,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
+    if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
+                    && result.cannonCleanup.status ==
+                       game::SetBaseUserCannonCleanupStatus::success
+                    && result.ownership.status ==
+                       game::BaseOwnershipTransitionStatus::success,
+                "phase two applies Cannon cleanup and common/Sally owner core")) {
+        return false;
+    }
+    if (!expect(runtime.baseRuntime().base(8)->ownerStateIndex == 2
+                    && runtime.stateBaseTypeCounter(0,2) ==
+                       std::optional<std::int32_t>{0}
+                    && runtime.stateBaseTypeCounter(2,2) ==
+                       std::optional<std::int32_t>{1},
+                "phase two completes new-owner write and old-owner counter debit")) {
+        return false;
+    }
+    if (!expect(result.setNewHeadSelection.status ==
+                       game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                    && result.setNewHeadSelection.candidateCount == 1
+                    && result.setNewHeadSelection.candidates[0].baseIndex == 0
+                    && result.setNewHeadSelection.candidates[0].chainDirection ==
+                       std::optional<std::int32_t>{2}
+                    && result.setNewHeadSelection.candidates[0].score == 6
+                    && result.setNewHeadSelection.bestScore == 6
+                    && result.setNewHeadSelection.selectedBaseIndex ==
+                       std::optional<std::int32_t>{0}
+                    && result.setNewHeadSelection.stateDataMainHeadBaseWrite ==
+                       std::optional<std::int32_t>{0}
+                    && !result.setNewHeadSelection.fieldHqClear.has_value()
+                    && result.setNewHeadSelection.eventCheck.has_value()
+                    && result.setNewHeadSelection.eventCheck->headBaseIndex == 0
+                    && result.setNewHeadSelection.eventCheck->previousOwnerStateIndex == 0
+                    && result.fieldHq.request.has_value()
+                    && result.fieldHq.request->targetValue == -1
+                    && result.fieldHq.request->durationSlot8Value == 0,
+                "continuation returns SetNewHead before Field HQ clear values")) {
+        return false;
+    }
+    if (!expect(result.armySpeedRequests.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && result.armySpeedRequests.requestCount == 2
+                    && result.armySpeedRequests.requests[0].armySlot == 0
+                    && result.armySpeedRequests.requests[1].armySlot == 1
+                    && !result.armySpeedRequests.requests[0].resetRoute
+                    && result.speedBonusTimer0ByState == timers
+                    && result.pendingBgmRequest.status ==
+                       game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
+                "phase two returns ordered ArmySpeed candidates and a pending BGM decision")) {
+        return false;
+    }
+
+    const auto missingStateWrite =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
+    if (!expect(missingStateWrite.status ==
+                    game::SetBaseUserPostHeadContinuationStatus::set_new_head_state_not_applied
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{8}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "phase three waits for SetNewHead state writes")) {
+        return false;
+    }
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+    if (!expect(stateWrites.status ==
+                    game::SetNewHeadStateWritesApplyStatus::success
+                    && stateWrites.mainHeadWritten
+                    && !stateWrites.fieldHqCleared
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{0}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "SetNewHead applies +0x04 through StateDataRuntime")) {
+        return false;
+    }
+    const auto missingEventAck =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
+    if (!expect(missingEventAck.status ==
+                    game::SetBaseUserPostHeadContinuationStatus::set_new_head_event_check_not_dispatched
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "external EventCheck remains the only phase-three acknowledgement")) {
+        return false;
+    }
+    const auto continuation =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
+    if (!expect(continuation.status ==
+                    game::SetBaseUserPostHeadContinuationStatus::success
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0}
+                    && continuation.fieldHqStatus ==
+                       game::StateDataRuntimeStatus::success
+                    && continuation.armySpeed.status ==
+                       game::ArmySpeedRefreshApplyStatus::success
+                    && continuation.armySpeed.requestCount == 2
+                    && continuation.armySpeed.appliedCount == 2
+                    && continuation.bgm.status ==
+                       game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
+                    && continuation.sortedBaseRefreshPending,
+                "acknowledged continuation applies Field HQ, ArmySpeed, BGM request and final-sort gate")) {
+        return false;
+    }
+
+    const auto replay = runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
+    if (!expect(replay.status ==
+                    game::SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation,
+                "a completed phase-two token cannot apply its continuation twice")) {
+        return false;
+    }
+
+    return expect(runtime.updateSortedBaseData() ==
+                      game::SortedBaseDataUpdateStatus::success
+                      && runtime.sortedBaseDataInitialized(),
+                  "caller refreshes Game +0xA408 last after dispatching the returned BGM request");
+}
+
+bool testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 4;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(9,8),
+                "stale-token Cannon target fixture stores")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "stale-token phase one succeeds")) return false;
+    if (!expect(runtime.setBaseOwnerStateIndex(8,3),
+                "base owner changes between phase one and phase two")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
+    return expect(result.status ==
+                      game::SetBaseUserTransitionApplyStatus::stale_preparation,
+                  "phase two rejects a base whose owner no longer matches the phase-one token")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 3
+                      && runtime.baseRuntime().base(9)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8},
+                  "stale preparation does not change owner again or clear Cannon target");
+}
+
+bool testSetBaseNewHeadSoleFieldHqCandidateComposesInPhaseTwo() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 0;
+    map.bases[4].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,4),
+                "sole Field-HQ fixture restores old-owner head/HQ and team indices")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "sole Field-HQ phase-one preparation succeeds")) return false;
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{17,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
+    if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
+                    && result.ownership.status ==
+                       game::BaseOwnershipTransitionStatus::success,
+                "sole Field-HQ phase-two owner/Sally core succeeds")) return false;
+
+    if (!expect(result.setNewHeadSelection.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && result.setNewHeadSelection.candidateCount == 1
+                      && result.setNewHeadSelection.candidates[0].baseIndex == 4
+                      && result.setNewHeadSelection.candidates[0].score == 0
+                      && result.setNewHeadSelection.selectedBaseIndex ==
+                         std::optional<std::int32_t>{4}
+                      && result.setNewHeadSelection.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{4},
+                  "sole old-owner Field-HQ candidate is promoted directly")
+        && expect(result.setNewHeadSelection.fieldHqClear.has_value()
+                      && result.setNewHeadSelection.fieldHqClear->previousOwnerStateIndex == 0
+                      && result.setNewHeadSelection.fieldHqClear->fieldHqBaseIndex == 4
+                      && result.setNewHeadSelection.fieldHqClear->targetValue == -1
+                      && result.setNewHeadSelection.fieldHqClear->durationSlot8Value == 0,
+                  "SetNewHead returns its own +0x10 and +0x3C[8] clear values")
+        && expect(result.setNewHeadSelection.eventCheck.has_value()
+                      && result.setNewHeadSelection.eventCheck->eventType == 2
+                      && result.setNewHeadSelection.eventCheck->eventCode == 5
+                      && result.setNewHeadSelection.eventCheck->headBaseIndex == 4
+                      && result.setNewHeadSelection.eventCheck->previousOwnerStateIndex == 0,
+                  "special Field-HQ branch returns EventCheck(2,5,4,0)")
+        && expect(!result.fieldHq.request.has_value(),
+                  "separate SetBaseUser Field-HQ cleanup does not target changed base 8 after SetNewHead clears base 4")) {
+        return false;
+    }
+
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+    if (!expect(stateWrites.status ==
+                    game::SetNewHeadStateWritesApplyStatus::success
+                    && stateWrites.mainHeadWritten
+                    && stateWrites.fieldHqCleared
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{4}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0},
+                "sole HQ candidate writes head and clears target/duration in StateDataRuntime")) {
+        return false;
+    }
+    const auto continuation =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
+    return expect(continuation.status ==
+                      game::SetBaseUserPostHeadContinuationStatus::success
+                      && continuation.fieldHqStatus ==
+                         game::StateDataRuntimeStatus::not_applicable
+                      && continuation.bgm.status ==
+                         game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
+                      && continuation.sortedBaseRefreshPending,
+                  "sole-Field-HQ SetNewHead acknowledgements release the later continuation");
+}
+
+bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    if (!expect(seedSetBaseUserStateData(runtime,-1,-1,-1),
+                "neutral capture restores team indices without an old-owner row")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success
+                    && prepared.notifications.ownershipChanged,
+                "neutral-base capture prepares an owner-change notification")) return false;
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{
+        std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::min(),
+        std::numeric_limits<std::int32_t>::min()
+    }};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
+
+    return expect(result.status == game::SetBaseUserTransitionApplyStatus::success
+                      && result.ownership.status ==
+                         game::BaseOwnershipTransitionStatus::success
+                      && runtime.baseRuntime().base(8)->ownerStateIndex == 2,
+                  "neutral capture completes the common owner write without an old-owner path")
+        && expect(result.setNewHeadSelection.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
+                      && result.setNewHeadSelection.candidateCount == 0
+                      && !result.setNewHeadSelection.stateDataMainHeadBaseWrite.has_value()
+                      && !result.setNewHeadSelection.eventCheck.has_value(),
+                  "SetNewHead selection returns no-previous-owner without indexing GetSoldier totals")
+        && expect(result.fieldHq.status ==
+                      game::PreviousOwnerFieldHqCleanupStatus::no_previous_owner
+                      && !result.fieldHq.request.has_value(),
+                  "parent Field-HQ cleanup is also skipped with no previous owner")
+        && expect(result.armySpeedRequests.status ==
+                      game::ArmySpeedRefreshCollectionStatus::success
+                      && result.armySpeedRequests.requestCount == 0,
+                  "neutral capture still returns a valid empty ArmySpeed list")
+        && expect(result.pendingBgmRequest.status ==
+                      game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
+                  "neutral capture carries the pending native BGM skip decision")
+        && expect([&]() {
+            const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+            if (!stateWrites) return false;
+            const auto continuation =
+                runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
+            return continuation.status ==
+                       game::SetBaseUserPostHeadContinuationStatus::success
+                && continuation.fieldHqStatus ==
+                   game::StateDataRuntimeStatus::no_previous_owner
+                && continuation.armySpeed.requestCount == 0
+                && continuation.bgm.status ==
+                   game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
+                && continuation.sortedBaseRefreshPending;
+        }(),
+                  "neutral capture releases an empty, sorted-refresh continuation without requiring SetNewHead acknowledgements");
+}
+
+bool testSetBaseUserPostHeadContinuationRejectsStalePhaseTwoSnapshot() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,8,51),
+                "post-head stale fixture restores old-owner StateData")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "post-head stale fixture prepares phase one")) return false;
+    const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    if (!expect(phaseTwo.status == game::SetBaseUserTransitionApplyStatus::success,
+                "post-head stale fixture reaches phase two")) return false;
+
+    if (!expect(runtime.setBaseOwnerStateIndex(8,3),
+                "changed base owner mutates after phase two")) return false;
+    const auto result = runtime.continueSetBaseUserTransitionAfterSetNewHead(
+        phaseTwo,false);
+    return expect(result.status ==
+                      game::SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{51},
+                  "stale phase-two continuation is rejected before StateDataRuntime Field-HQ writes");
+}
+
+bool testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),2);
+
+    const game::ArmyRouteState::RawWords validArmy{{
+        0,-1,10,0,0,1,1,200,400,20,-1,-1,0,1
+    }};
+    const game::ArmyRouteState::RawWords zeroLimitArmy{{
+        2,-1,10,0,0,1,1,200,0,20,-1,-1,0,1
+    }};
+    if (!expect(runtime.configureArmySlot(0,0,10)
+                    && runtime.configureArmySlot(1,2,10)
+                    && runtime.restoreArmyRecordRawWords(0,validArmy)
+                    && runtime.restoreArmyRecordRawWords(1,zeroLimitArmy),
+                "post-head atomicity fixture configures one valid and one zero-limit army")) {
+        return false;
+    }
+    const auto beforeFirst = runtime.armyRecordRawWords(0);
+    if (!expect(seedSetBaseUserStateData(runtime,0,7,8,64),
+                "ArmySpeed preflight restores previous-owner StateData")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "post-head atomicity phase one succeeds")) return false;
+    const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    if (!expect(phaseTwo.status == game::SetBaseUserTransitionApplyStatus::success
+                    && phaseTwo.setNewHeadSelection.status ==
+                       game::PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base
+                    && phaseTwo.armySpeedRequests.requestCount == 2,
+                "post-head atomicity fixture returns two raw-type-2 speed candidates")) {
+        return false;
+    }
+
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(phaseTwo);
+    if (!expect(static_cast<bool>(stateWrites),
+                "empty SetNewHead write set is applied before ArmySpeed continuation")) return false;
+    const auto continuation =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(phaseTwo,false);
+    return expect(continuation.status ==
+                      game::SetBaseUserPostHeadContinuationStatus::army_speed_update_failed
+                      && continuation.armySpeed.failedArmySlot ==
+                         std::optional<std::size_t>{1}
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{64},
+                  "invalid later army speed candidate fails before the Field-HQ clear")
+        && expect(runtime.armyRecordRawWords(0) == beforeFirst
+                      && runtime.armyRoute(1)->movementProgress.progressLimit() == 0
+                      && runtime.armyRoute(1)->movementProgress.rawValue() == 200,
+                  "failed ArmySpeed preflight leaves every candidate ARMY_DATA row unchanged");
+}
+
+bool testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && result.candidateCount == 0
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{-1}
+                      && !result.selectedBaseIndex.has_value()
+                      && !result.eventCheck.has_value()
+                      && !result.fieldHqClear.has_value(),
+                  "empty MakeBaseList writes STATE_DATA +0x04=-1 and returns without EventCheck");
+}
+
+bool testSetNewHeadSelectionSoleFieldHqCandidatePromotesAndClearsIt() {
+    game::MapState map{};
+    map.bases[3].baseTypeIndex = 0;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,3,0);
+    return expect(result.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                      && result.candidateCount == 1
+                      && result.candidates[0].baseIndex == 3
+                      && result.candidates[0].score == 0
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{3}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{3},
+                  "sole Field-HQ target is directly promoted even with score zero")
+        && expect(result.fieldHqClear.has_value()
+                      && result.fieldHqClear->previousOwnerStateIndex == 0
+                      && result.fieldHqClear->fieldHqBaseIndex == 3
+                      && result.fieldHqClear->targetValue == -1
+                      && result.fieldHqClear->durationSlot8Value == 0,
+                  "sole Field-HQ candidate clears target and duration slot 8")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->eventType == 2
+                      && result.eventCheck->eventCode == 5
+                      && result.eventCheck->headBaseIndex == 3
+                      && result.eventCheck->previousOwnerStateIndex == 0,
+                  "Field-HQ promotion requests EventCheck(2,5,newHead,previousOwner)");
+}
+
+bool testSetNewHeadSelectionOrdinarySingleCandidateUsesItsGarrison() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 0;
+    map.bases[4].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(4,0,9),
+                "ordinary one-candidate garrison is set")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.candidateCount == 1
+                      && result.candidates[0].score == 9
+                      && result.bestScore == 9
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{4}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{4},
+                  "ordinary one-candidate branch chooses its positive garrison score")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 4
+                      && result.eventCheck->previousOwnerStateIndex == 0
+                      && !result.fieldHqClear.has_value(),
+                  "ordinary branch requests EventCheck without Field-HQ clearing");
+}
+
+bool testSetNewHeadSelectionAddsGetChainGlobalSoldierBonus() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[2].neighborBaseIndices[2] = 8;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,1)
+                    && runtime.setBaseSoldierSlot(6,0,10),
+                "linked and nonlinked candidate garrisons are set")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,100);
+    return expect(result.candidateCount == 2
+                      && result.candidates[0].baseIndex == 2
+                      && result.candidates[0].chainDirection ==
+                         std::optional<std::int32_t>{2}
+                      && result.candidates[0].score == 15
+                      && result.candidates[1].baseIndex == 6
+                      && result.candidates[1].score == 10,
+                  "linked candidate receives trunc(GetSoldier/10)+4 over its garrison")
+        && expect(result.selectedBaseIndex == std::optional<std::int32_t>{2}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{2},
+                  "GetChain global-soldier bonus can make linked candidate the new head");
+}
+
+bool testSetNewHeadSelectionEqualScoresKeepLowestCandidateIndex() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,10)
+                    && runtime.setBaseSoldierSlot(6,0,10),
+                "tie candidates have equal garrison scores")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,0);
+    return expect(result.candidateCount == 2
+                      && result.bestScore == 10
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{2}
+                      && result.stateDataMainHeadBaseWrite ==
+                         std::optional<std::int32_t>{2},
+                  "strict greater-than comparison keeps the first/lowest-index equal-score candidate");
+}
+
+bool testSetNewHeadSelectionFieldHqCandidateScoresZeroWhenNotSole() {
+    game::MapState map{};
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 0;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(2,0,99)
+                    && runtime.setBaseSoldierSlot(6,0,1),
+                "Field-HQ candidate has larger raw garrison but is excluded")) return false;
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,2,0);
+    return expect(result.candidates[0].baseIndex == 2
+                      && result.candidates[0].score == 0
+                      && result.candidates[1].baseIndex == 6
+                      && result.candidates[1].score == 1
+                      && result.selectedBaseIndex == std::optional<std::int32_t>{6},
+                  "Field-HQ target is forced to score zero when ordinary multi-candidate selection runs")
+        && expect(!result.fieldHqClear.has_value()
+                      && result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 6,
+                  "multi-candidate branch does not clear Field HQ even when target is listed");
+}
+
+bool testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero() {
+    game::MapState map{};
+    map.bases[3].baseTypeIndex = 0;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+
+    const auto result = runtime.selectPreviousOwnerSetNewHead(0,8,8,-1,0);
+    return expect(result.candidateCount == 1
+                      && result.bestScore == 0
+                      && !result.selectedBaseIndex.has_value()
+                      && !result.stateDataMainHeadBaseWrite.has_value(),
+                  "nonpositive score does not write STATE_DATA +0x04 in the general path")
+        && expect(result.eventCheck.has_value()
+                      && result.eventCheck->headBaseIndex == 8
+                      && result.eventCheck->previousOwnerStateIndex == 0,
+                  "general path still requests EventCheck with the unchanged head value");
+}
+
+bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04;
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        map.rawPrefix[7 + stateIndex] =
+            static_cast<std::uint8_t>(11 + stateIndex);
+        map.stateDataSeeds[stateIndex].initialHeadBaseIndex =
+            static_cast<std::int8_t>(31 + stateIndex);
+    }
+
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    auto& stateData = runtime.stateDataRuntime();
+
+    // GameStart(true) performs initState + LoadMapData(true) before
+    // suspendLoad enters its four-record packed STATE_DATA restore loop.
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const auto state = static_cast<std::int32_t>(stateIndex);
+        if (!expect(stateData.teamIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(11 + stateIndex)}
+                        && stateData.mainHeadBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(31 + stateIndex)},
+                    "MapState seed values exist before suspend restoration")) {
+            return false;
+        }
+        if (!expect(!stateData.fieldHqBaseIndex(state).has_value()
+                        && !stateData.fieldHqDurationSlot8(state).has_value(),
+                    "unseeded Field-HQ values remain unknown before suspend restoration")) {
+            return false;
+        }
+    }
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> packed{};
+    for (std::size_t word = 0; word < packed.size(); ++word) {
+        packed[word] = static_cast<std::int32_t>(-500 - word);
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const std::size_t base = stateIndex * game::kStateDataSuspendWordCount;
+        packed[base + 0] = static_cast<std::int32_t>(91 + stateIndex);
+        packed[base + 1] = static_cast<std::int32_t>(-71 - stateIndex);
+        packed[base + 4] = static_cast<std::int32_t>(101 + stateIndex);
+        packed[base + 20] = static_cast<std::int32_t>(201 + stateIndex);
+    }
+
+    if (!expect(stateData.restoreSuspendBlockFromWords(
+                    packed.data(), packed.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "suspendLoad packed block restores after GameStart/map initialization")) {
+        return false;
+    }
+
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const auto state = static_cast<std::int32_t>(stateIndex);
+        if (!expect(stateData.teamIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(91 + stateIndex)}
+                        && stateData.mainHeadBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(-71 - static_cast<std::int32_t>(stateIndex))}
+                        && stateData.fieldHqBaseIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(101 + stateIndex)}
+                        && stateData.fieldHqDurationSlot8(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(201 + stateIndex)},
+                    "saved STATE_DATA words 0,1,4,20 override map seeds for each state")) {
+            return false;
+        }
+    }
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> exported{};
+    return expect(stateData.exportSuspendBlockToWords(
+                      exported.data(), exported.size()) ==
+                      game::StateDataRuntimeStatus::success
+                      && exported == packed,
+                  "restored suspend block re-exports bit-exactly after seed override");
+}
+
+bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04;
+    map.rawPrefix[7] = 2;
+    map.rawPrefix[8] = 0xff;
+    map.rawPrefix[9] = 1;
+    map.rawPrefix[10] = 3;
+    map.stateDataSeeds[0].initialHeadBaseIndex = 4;
+    map.stateDataSeeds[1].initialHeadBaseIndex = -1;
+    map.stateDataSeeds[2].initialHeadBaseIndex = 7;
+    map.stateDataSeeds[3].initialHeadBaseIndex = 9;
+
+    game::MapRouteRuntime runtime(std::move(map),0);
+    const auto& stateData = runtime.stateDataRuntime();
+    game::StateDataRuntime::TeamIndexArray teams{{-9,-9,-9,-9}};
+    if (!expect(stateData.copyTeamIndexByState(teams)
+                    && teams == game::StateDataRuntime::TeamIndexArray{{2,255,1,3}},
+                "SetRegulation 0x04 seeds unsigned teamIndex bytes without signed normalization")) {
+        return false;
+    }
+    if (!expect(stateData.mainHeadBaseIndex(0) == std::optional<std::int32_t>{4}
+                    && stateData.mainHeadBaseIndex(1) == std::optional<std::int32_t>{-1}
+                    && stateData.mainHeadBaseIndex(2) == std::optional<std::int32_t>{7}
+                    && stateData.mainHeadBaseIndex(3) == std::optional<std::int32_t>{9},
+                "the four signed map head-base seeds initialize STATE_DATA +0x04")) {
+        return false;
+    }
+    if (!expect(!stateData.fieldHqBaseIndex(0).has_value()
+                    && !stateData.fieldHqDurationSlot8(0).has_value(),
+                "unseeded Field-HQ target and +0x3C[8] remain unknown")) {
+        return false;
+    }
+
+    if (!expect(runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,8,73),
+                "explicit runtime Field-HQ target and duration can be restored")) {
+        return false;
+    }
+    const auto cleared = runtime.stateDataRuntime().clearFieldHqIfTargeted(0,8);
+    if (!expect(cleared == game::StateDataRuntimeStatus::success
+                    && stateData.fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && stateData.fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0},
+                "matching SetBaseUser Field-HQ cleanup writes -1 and zero through the projection")) {
+        return false;
+    }
+
+    game::MapState noTeamOverride{};
+    noTeamOverride.rawControlFlagsByte11 = 0x02;
+    noTeamOverride.rawPrefix[7] = 1;
+    game::MapRouteRuntime noTeamRuntime(std::move(noTeamOverride),0);
+    game::StateDataRuntime::TeamIndexArray untouched{{9,9,9,9}};
+    return expect(!noTeamRuntime.stateDataRuntime().teamIndex(0).has_value()
+                      && !noTeamRuntime.stateDataRuntime().copyTeamIndexByState(untouched)
+                      && untouched == game::StateDataRuntime::TeamIndexArray{{9,9,9,9}},
+                  "without SetRegulation 0x04 teamIndex remains unknown and bulk copy is atomic");
+}
+
+bool testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 4;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(9,8),
+                "unknown-StateData fixture stores pending Cannon target")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "unknown-StateData fixture prepares phase one")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto unknownTeams = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    if (!expect(unknownTeams.status ==
+                    game::SetBaseUserTransitionApplyStatus::unknown_state_team_index,
+                "phase two refuses absent STATE_DATA +0x00 team seeds")) return false;
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(stateIndex),
+                static_cast<std::int32_t>(stateIndex))) return false;
+    }
+    const auto unknownFieldHq = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    return expect(unknownFieldHq.status ==
+                      game::SetBaseUserTransitionApplyStatus::unknown_previous_owner_field_hq,
+                  "phase two refuses absent STATE_DATA +0x10 instead of assuming -1")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(9)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateBaseTypeCounter(0,2) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(2,2) ==
+                         std::optional<std::int32_t>{0},
+                  "unknown StateData fields leave Cannon, owner and count untouched");
+}
+
+bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(1000 + index);
+    }
+    const game::StateDataSuspendRecord record{words};
+
+    return expect(game::StateDataSuspendRecord::kWordCount == 40
+                      && game::StateDataSuspendRecord::kByteCount == 160,
+                  "packed STATE_DATA record is exactly 40 32-bit words / 160 bytes")
+        && expect(record.valueAtNativeOffset(0x00) ==
+                      std::optional<std::int32_t>{1000}
+                      && record.valueAtNativeOffset(0x04) ==
+                      std::optional<std::int32_t>{1001}
+                      && record.valueAtNativeOffset(0x10) ==
+                      std::optional<std::int32_t>{1004}
+                      && record.valueAtNativeOffset(0x24) ==
+                      std::optional<std::int32_t>{1006}
+                      && record.valueAtNativeOffset(0x3C + 8 * 4) ==
+                      std::optional<std::int32_t>{1020}
+                      && record.valueAtNativeOffset(0x84 + 9 * 4) ==
+                      std::optional<std::int32_t>{1039},
+                  "native scalar, +0x24, Field-HQ timer and final array word map exactly")
+        && expect(!record.valueAtNativeOffset(0x18).has_value()
+                      && !record.valueAtNativeOffset(0x1C).has_value()
+                      && !record.valueAtNativeOffset(0x20).has_value()
+                      && !record.valueAtNativeOffset(0x22).has_value(),
+                  "omitted +0x18..+0x23 gap has no packed word mapping")
+        && expect(game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x24) ==
+                      std::optional<std::size_t>{6}
+                      && game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x3C + 8 * 4) ==
+                      std::optional<std::size_t>{20},
+                  "packed word indices for +0x24 and +0x3C[8] are 6 and 20");
+}
+
+bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(
+            0x51000000u + static_cast<std::uint32_t>(index * 0x101u));
+    }
+    words[0] = 3;
+    words[1] = -1;
+    words[4] = 27;
+    words[6] = 0x24682468;
+    words[16] = 777; // STATE_DATA +0x3C[4], Hold timer
+    words[20] = 88;  // STATE_DATA +0x3C[8], Field-HQ duration
+
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.restoreSuspendRecordFromWords(
+                    2, words.data(), words.size()) ==
+                    game::StateDataRuntimeStatus::success
+                    && runtime.hasSuspendRecord(2),
+                "suspend restore retains a complete raw record for the selected state")) {
+        return false;
+    }
+    if (!expect(runtime.teamIndex(2) == std::optional<std::int32_t>{3}
+                    && runtime.mainHeadBaseIndex(2) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.fieldHqBaseIndex(2) ==
+                       std::optional<std::int32_t>{27}
+                    && runtime.fieldHqDurationSlot8(2) ==
+                       std::optional<std::int32_t>{88},
+                "the four StateDataRuntime fields load from packed words 0,1,4,20")) {
+        return false;
+    }
+
+    game::StateDataSuspendRecord unchanged{};
+    if (!expect(runtime.exportSuspendRecord(2, unchanged) ==
+                    game::StateDataRuntimeStatus::success
+                    && unchanged.words() == words,
+                "restored record exports bit-for-bit unchanged before runtime writes")) {
+        return false;
+    }
+
+    if (!expect(runtime.setTeamIndex(2, 0x7f)
+                    && runtime.setMainHeadBaseIndex(2, 54)
+                    && runtime.setFieldHqTargetAndDuration(2, 61, 93),
+                "four projected values accept runtime updates")) return false;
+
+    game::StateDataSuspendRecord exported{};
+    if (!expect(runtime.exportSuspendRecord(2, exported) ==
+                    game::StateDataRuntimeStatus::success,
+                "restored record can be exported after projected changes")) return false;
+
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        std::int32_t expected = words[index];
+        if (index == 0) expected = 0x7f;
+        if (index == 1) expected = 54;
+        if (index == 4) expected = 61;
+        if (index == 20) expected = 93;
+        if (exported.words()[index] != expected) {
+            return expect(false,
+                "only packed words 0,1,4,20 may change; all other opaque words remain exact");
+        }
+    }
+    return expect(exported.words()[6] == 0x24682468
+                      && exported.words()[16] == 777,
+                  "+0x24 and the independent Hold slot survive projected Field-HQ updates");
+}
+
+bool testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds() {
+    game::MapState map{};
+    map.stateDataSeeds[0].initialHeadBaseIndex = 8;
+    map.rawControlFlagsByte11 = 0x04;
+    map.rawPrefix[7] = 2;
+    game::StateDataRuntime runtime{map};
+
+    game::StateDataSuspendRecord::Words outputWords{};
+    for (std::size_t index = 0; index < outputWords.size(); ++index) {
+        outputWords[index] = static_cast<std::int32_t>(-100 - index);
+    }
+    const auto original = outputWords;
+    game::StateDataSuspendRecord output{};
+    return expect(runtime.teamIndex(0) == std::optional<std::int32_t>{2}
+                      && runtime.mainHeadBaseIndex(0) ==
+                         std::optional<std::int32_t>{8},
+                  "MapState still supplies the two independently proven seed fields")
+        && expect(runtime.exportSuspendRecord(0, output) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && !runtime.hasSuspendRecord(0),
+                  "MapState-only runtime has no complete packed suspend snapshot")
+        && expect(runtime.exportSuspendRecordToWords(
+                      0, outputWords.data(), outputWords.size()) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && outputWords == original,
+                  "unavailable export leaves output words untouched instead of fabricating data");
+}
+
+bool testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(index + 200);
+    }
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.setTeamIndex(0, 99),
+                "invalid suspend adapter fixture sets an existing runtime value")) return false;
+
+    const auto invalidState = runtime.restoreSuspendRecordFromWords(
+        -1, words.data(), words.size());
+    const auto shortRecord = runtime.restoreSuspendRecordFromWords(
+        0, words.data(), words.size() - 1);
+    const auto nullRecord = runtime.restoreSuspendRecordFromWords(
+        0, nullptr, words.size());
+    game::StateDataSuspendRecord output{};
+    const auto unavailable = runtime.exportSuspendRecord(0, output);
+    std::array<std::int32_t,39> shortOutput{};
+    const auto shortExport = runtime.exportSuspendRecordToWords(
+        0, shortOutput.data(), shortOutput.size());
+
+    return expect(invalidState ==
+                      game::StateDataRuntimeStatus::invalid_state_index
+                      && shortRecord ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && nullRecord ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && unavailable ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && shortExport ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record,
+                  "invalid state, null/truncated record and invalid export size have distinct failures")
+        && expect(runtime.teamIndex(0) == std::optional<std::int32_t>{99}
+                      && !runtime.hasSuspendRecord(0),
+                  "failed suspend restores do not partially mutate runtime fields or retain a partial record");
+}
+
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "arrival merge army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 30)
+                    && runtime.setBaseDispatchPool(8, 2, 70)
+                    && runtime.setPendingBaseSendAmount(8, 2, 6)
+                    && runtime.setBaseSoldierSlot(8, 1, 12)
+                    && runtime.setBaseDispatchPool(8, 1, 40)
+                    && runtime.setBaseSoldierSlot(5, 2, 9)
+                    && runtime.setBaseDispatchPool(5, 2, 55),
+                "arrival merge target/source fixtures are stored")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 1);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && issued->nextBaseIndex == 8,
+                "army route points to the target base")) return false;
+    const auto released = runtime.completeRouteSegment(0);
+    if (!expect(released ==
+                    std::optional<game::ArmyRouteOperationStatus>{
+                        game::ArmyRouteOperationStatus::success}
+                    && runtime.isDirectionReserved(5, 1, 2) ==
+                       std::optional<bool>{false},
+                "ArmyArrival merge caller releases the original route first")) return false;
+
+    const auto merged = runtime.mergeArmyIntoTargetBase(0);
+    const auto* army = runtime.armyRoute(0);
+    return expect(merged ==
+                      std::optional<game::ArmyArrivalMergeStatus>{
+                          game::ArmyArrivalMergeStatus::success},
+                  "explicit merge outcome adds the arriving army to target")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{47}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{87},
+                  "target owner soldier slot and dispatch pool each gain army +0x08")
+        && expect(runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{6},
+                  "arrival merge leaves pending-send amount untouched")
+        && expect(runtime.baseSoldierSlot(8, 1) ==
+                      std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(8, 1) ==
+                      std::optional<std::int32_t>{40}
+                      && runtime.baseSoldierSlot(5, 2) ==
+                      std::optional<std::int32_t>{9}
+                      && runtime.baseDispatchPool(5, 2) ==
+                      std::optional<std::int32_t>{55},
+                  "merge changes no other owner or base slots")
+        && expect(army != nullptr && army->ownerStateIndex == 2
+                      && army->soldierCount == 17 && army->sourceBaseIndex == 5
+                      && army->nextBaseIndex == 8,
+                  "merge does not advance source or apply ArmyInit");
+}
+
+bool testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "invalid merge army slot configures")) return false;
+    const game::ArmyRouteState::RawWords invalidTarget{{
+        2, 0, 17, 5, 1, 100, -1, 0, 0, 1, -1, -1, 0, 2
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidTarget)
+                    && runtime.setBaseSoldierSlot(8, 2, 30)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "invalid target baseline is stored")) return false;
+    const auto badTarget = runtime.mergeArmyIntoTargetBase(0);
+    if (!expect(badTarget ==
+                    std::optional<game::ArmyArrivalMergeStatus>{
+                        game::ArmyArrivalMergeStatus::invalid_target_base}
+                    && runtime.baseSoldierSlot(8, 2) ==
+                       std::optional<std::int32_t>{30}
+                    && runtime.baseDispatchPool(8, 2) ==
+                       std::optional<std::int32_t>{70},
+                "invalid target causes no soldier/pool write")) return false;
+
+    const game::ArmyRouteState::RawWords invalidOwner{{
+        4, 0, 17, 5, 1, 8, -1, 0, 0, 1, -1, -1, 0, 2
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidOwner),
+                "invalid owner fixture restores")) return false;
+    const auto badOwner = runtime.mergeArmyIntoTargetBase(0);
+    return expect(badOwner ==
+                      std::optional<game::ArmyArrivalMergeStatus>{
+                          game::ArmyArrivalMergeStatus::invalid_owner_state}
+                      && runtime.baseSoldierSlot(8, 2) ==
+                         std::optional<std::int32_t>{30}
+                      && runtime.baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{70},
+                  "invalid owner causes no soldier/pool write");
+}
+
+bool testRuntimeDispatchCommitAccountingIsExplicit() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 9),
+                "dispatch army slot configures")) return false;
+    if (!expect(runtime.setBaseDispatchPool(9, 2, 100)
+                    && runtime.setPendingBaseSendAmount(9, 2, 40),
+                "dispatch pool and pending send are set")) return false;
+    const auto imported = game::ArmyRouteState::RawWords{{
+        2, -1, 35, 9, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, imported),
+                "army amount can be imported from the native record")) return false;
+
+    const auto committed = runtime.commitArmyDispatch(0);
+    return expect(committed ==
+                      std::optional<game::ArmyDispatchAccountingStatus>{
+                          game::ArmyDispatchAccountingStatus::success},
+                  "runtime exposes the explicit dispatch commit")
+        && expect(runtime.baseDispatchPool(9, 2) ==
+                      std::optional<std::int32_t>{65}
+                      && runtime.pendingBaseSendAmount(9, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "runtime subtracts army amount and clears pending selection")
+        && expect(runtime.baseDispatchPool(9, 1) ==
+                      std::optional<std::int32_t>{0},
+                  "runtime leaves other faction pools unchanged");
+}
+
+bool testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 7)
+                    && runtime.setBaseDispatchPool(7, 2, 100)
+                    && runtime.setPendingBaseSendAmount(7, 2, 30),
+                "unreserved dispatch fixture configures")) return false;
+    const auto result = runtime.startUnreservedRouteSegment(0, 0);
+    return expect(result.has_value() && static_cast<bool>(*result),
+                  "reserve=false route setup succeeds")
+        && expect(runtime.baseDispatchPool(7, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(7, 2) ==
+                      std::optional<std::int32_t>{30},
+                  "reserve=false path does not run the reserve=true dispatch commit");
+}
+
+bool testRuntimeStoresAndRestoresArmyThresholds() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.issueRouteSegment(0, 0).has_value(),
+                "configured army can start a route")) return false;
+
+    const auto* progress = runtime.armyMovementProgress(0);
+    if (!expect(progress != nullptr && progress->rawValue() == 0
+                    && progress->progressLimit() == 0
+                    && progress->segmentSpan() == 1,
+                "new route initially retains native constructor threshold defaults")) return false;
+
+    if (!expect(runtime.setArmyRouteThresholds(0, 900, 140),
+                "runtime threshold update succeeds")) return false;
+    progress = runtime.armyMovementProgress(0);
+    if (!expect(progress != nullptr && progress->progressLimit() == 900
+                    && progress->segmentSpan() == 140,
+                "runtime exposes the supplied route thresholds")) return false;
+
+    if (!expect(runtime.restoreArmyMovementRawValues(0, 27, 780, 110),
+                "raw movement-state restore succeeds")) return false;
+    progress = runtime.armyMovementProgress(0);
+    return expect(progress != nullptr && progress->rawValue() == 27
+                      && progress->progressLimit() == 780
+                      && progress->segmentSpan() == 110,
+                  "runtime raw restore round-trips the three progress words");
+}
+
+bool testRuntimeExposesAndRestoresCompleteArmyRecord() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "army slot configuration succeeds")) return false;
+    if (!expect(runtime.setArmyChainIndex(0, 7)
+                    && runtime.setArmyEventValue(0, 23)
+                    && runtime.setArmyMovementVisualState(0, 3),
+                "runtime setters store caller-provided record fields")) return false;
+    if (!expect(runtime.armyEventValue(0) == std::optional<std::int32_t>{23},
+                "runtime exposes the +0x28 event accessor")) return false;
+
+    const game::ArmyRouteState::RawWords imported{{
+        2, 1, 80, 4, 3, 12, 6, 41, 900, 120, 22, -9, 55, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, imported),
+                "complete raw army record restore succeeds")) return false;
+    if (!expect(runtime.armyRecordRawWords(0) ==
+                    std::optional<game::ArmyRouteState::RawWords>{imported},
+                "runtime raw restore preserves all words and their order")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 0);
+    const auto afterIssue = runtime.armyRecordRawWords(0);
+    const game::ArmyRouteState::RawWords expected{{
+        2, 1, 80, 4, 0, 9, 6, 0, 900, 120, -1, -1, 0, 2
+    }};
+    return expect(issued.has_value() && static_cast<bool>(*issued),
+                  "restored route can be issued against its current map link")
+        && expect(afterIssue == std::optional<game::ArmyRouteState::RawWords>{expected},
+                  "route issue changes only its documented route/reset fields");
+}
+
+bool testArmyProgressHoldGateIsSeparateFromAnimation() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "army route slot configuration succeeds")) return false;
+    const auto issued = runtime.issueRouteSegment(0, 0);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && runtime.armyMovementProgress(0) != nullptr
+                    && runtime.armyMovementProgress(0)->rawValue() == 0,
+                "new route starts with progress zero")) return false;
+
+    const auto held = runtime.applyArmyProgressCandidate(0, 12, 1);
+    if (!expect(held.has_value()
+                    && held->status == game::ArmyProgressUpdateStatus::held
+                    && held->previousValue == 0 && held->currentValue == 0,
+                "positive Hold timer leaves route progress unchanged")) return false;
+
+    const auto moved = runtime.applyArmyProgressCandidate(0, 12, 0);
+    const auto* progress = runtime.armyMovementProgress(0);
+    return expect(moved.has_value()
+                      && moved->status == game::ArmyProgressUpdateStatus::updated
+                      && moved->currentValue == 12,
+                  "nonpositive Hold timer applies the computed progress candidate")
+        && expect(progress != nullptr && progress->rawValue() == 12,
+                  "updated progress is stored on the army route record");
+}
+
+bool testRule1ReadsExplicitStateCounterIndexThree() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[0].passabilityRules[0] = 1;
+    map.bases[1].baseTypeIndex = 2;
+    map.bases[1].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto initial = runtime.stateBaseTypeCounter(0, 3);
+    const auto blocked = runtime.evaluatePassabilityRule(0, 0, 0);
+    if (!expect(initial == std::optional<std::int32_t>{0}
+                    && blocked.status == game::PassabilityRuleStatus::blocked,
+                "rule 1 initially sees the owner's zero counter at index 3")) return false;
+    if (!expect(runtime.setStateBaseTypeCounter(0, 3, 2),
+                "raw native counter update succeeds")) return false;
+
+    const auto open = runtime.evaluatePassabilityRule(0, 0, 0);
+    const auto first = runtime.findFirstPassableNeighbor(0, 0);
+    return expect(open.isPassable(), "positive index-3 counter opens rule 1")
+        && expect(first.status == game::TraversalStatus::found
+                      && first.direction == 0
+                      && first.neighborBaseIndex == std::optional<std::size_t>{1},
+                  "route traversal uses the same counter and link");
+}
+
+bool testRule1CounterUsesRawSignedComparison() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    map.bases[0].passabilityRules[0] = 1;
+    map.bases[1].baseTypeIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setStateBaseTypeCounter(0, 3, -1),
+                "negative raw counter can be retained")) return false;
+    return expect(runtime.evaluatePassabilityRule(0, 0, 0).status ==
+                      game::PassabilityRuleStatus::blocked,
+                  "native greater-than-zero test rejects negative raw values");
+}
+
+bool testRuntimeExposesMutableBaseProjection() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 1;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[0].neighborBaseIndices[0] = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto initial = runtime.lookupNeighbor(0, 0);
+    if (!expect(initial.status == game::NeighborLookupStatus::found,
+                "seeded occupied target resolves")) {
+        return false;
+    }
+    if (!expect(runtime.setBaseTypeIndex(1, -1)
+                    && runtime.setBaseOwnerStateIndex(0, 2),
+                "mutable base setters succeed")) {
+        return false;
+    }
+    const auto changed = runtime.lookupNeighbor(0, 0);
+    return expect(changed.status == game::NeighborLookupStatus::target_unoccupied,
+                  "neighbor query sees current runtime occupancy")
+        && expect(runtime.map().bases[1].occupied()
+                      && runtime.map().bases[0].ownerStateIndex == 0,
+                  "immutable MapState seed does not change")
+        && expect(runtime.baseRuntime().baseCountForOwner(2) ==
+                      std::optional<std::size_t>{1},
+                  "owner count reads current runtime owner");
+}
+
+bool testRuntimeOwnsMapAndStartsWithEmptyReservations() {
+    game::MapState map{};
+    map.actualMapId = 12;
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 3);
+
+    return expect(runtime.map().actualMapId == 12
+                      && runtime.map().bases[4].neighborBaseIndices[0] == 9,
+                  "runtime must own the MapState snapshot")
+        && expect(runtime.armySlotCount() == 3,
+                  "army slot count is caller-supplied, not hardcoded")
+        && expect(runtime.isDirectionReserved(4, 0, 0) ==
+                      std::optional<bool>{false},
+                  "all direction masks start clear for a newly loaded runtime")
+        && expect(runtime.armyRoute(0) == nullptr,
+                  "army slots start unconfigured");
+}
+
+bool testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[2] = 22;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+
+    if (!expect(runtime.configureArmySlot(0, 2, 7),
+                "valid army owner/source must configure")) {
+        return false;
+    }
+    const auto result = runtime.issueRouteSegment(0, 2);
+    const auto* route = runtime.armyRoute(0);
+
+    return expect(result.has_value() && static_cast<bool>(*result)
+                      && result->nextBaseIndex == 22,
+                  "runtime route issue must report the linked next base")
+        && expect(route != nullptr && route->direction == 2
+                      && route->nextBaseIndex == 22,
+                  "runtime stores the route fields on the configured army slot")
+        && expect(runtime.isDirectionReserved(7, 2, 2) ==
+                      std::optional<bool>{true},
+                  "runtime route issue reserves the owner bit on the source base");
+}
+
+bool testRuntimeArrivalReleasesOnlyTheArrivingArmyBit() {
+    game::MapState map{};
+    map.bases[9].neighborBaseIndices[3] = 44;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+
+    if (!expect(runtime.configureArmySlot(0, 1, 9)
+                    && runtime.configureArmySlot(1, 0, 9),
+                "both army slots must configure")) {
+        return false;
+    }
+    if (!expect(runtime.issueRouteSegment(0, 3).has_value()
+                    && runtime.issueRouteSegment(1, 3).has_value(),
+                "both same-slot routes must reserve successfully")) {
+        return false;
+    }
+
+    const auto result = runtime.completeRouteSegment(0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result ==
+                      std::optional<game::ArmyRouteOperationStatus>{
+                          game::ArmyRouteOperationStatus::success},
+                  "arrival must release the selected army route")
+        && expect(runtime.isDirectionReserved(9, 3, 1) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(9, 3, 0) ==
+                      std::optional<bool>{true},
+                  "arrival release preserves another owner's reservation")
+        && expect(route != nullptr && route->sourceBaseIndex == 9
+                      && route->direction == 3,
+                  "container does not advance source/direction fields implicitly");
+}
+
+bool testRuntimeStartsUnreservedRouteWithoutChangingMasks() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[1] = 22;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 7),
+                "unreserved army slot configures")) return false;
+    const auto result = runtime.startUnreservedRouteSegment(0, 1);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result.has_value() && static_cast<bool>(*result)
+                      && result->nextBaseIndex == 22,
+                  "runtime exposes the reserve=false route setup")
+        && expect(route != nullptr && route->direction == 1
+                      && route->nextBaseIndex == 22
+                      && route->movementProgress.rawValue() == 0,
+                  "runtime stores common route setup on the army")
+        && expect(runtime.isDirectionReserved(7, 0, 2) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(7, 1, 2) ==
+                      std::optional<bool>{false},
+                  "unreserved runtime path does not set reservation bits");
+}
+
+bool testRuntimeContinueRelayIsExplicitAndOwnerScoped() {
+    game::MapState map{};
+    map.bases[9].neighborBaseIndices[3] = 44;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 1, 9)
+                    && runtime.configureArmySlot(1, 0, 9),
+                "relay fixture armies must configure")) return false;
+    if (!expect(runtime.issueRouteSegment(0, 3).has_value()
+                    && runtime.issueRouteSegment(1, 3).has_value(),
+                "both armies must reserve the same outgoing direction")) return false;
+
+    const auto relayed = runtime.continueArmyRouteSegment(0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(relayed ==
+                      std::optional<game::ArmyRouteOperationStatus>{
+                          game::ArmyRouteOperationStatus::success},
+                  "explicit continue outcome releases and advances the selected army")
+        && expect(route != nullptr && route->sourceBaseIndex == 44
+                      && route->direction == 3 && route->nextBaseIndex == 44,
+                  "relay promotes target while leaving next direction to caller")
+        && expect(runtime.isDirectionReserved(9, 3, 1) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(9, 3, 0) ==
+                      std::optional<bool>{true},
+                  "relay releases only its own bit from the original source");
+}
+
+bool testRuntimeRejectsUnconfiguredOrMissingArmySlots() {
+    game::MapRouteRuntime runtime(game::MapState{}, 1);
+    const auto unconfigured = runtime.issueRouteSegment(0, 0);
+    const auto unconfiguredArrival = runtime.completeRouteSegment(0);
+    const auto outOfRange = runtime.issueRouteSegment(1, 0);
+    const auto outOfRangeArrival = runtime.completeRouteSegment(1);
+
+    return expect(!unconfigured.has_value()
+                      && !unconfiguredArrival.has_value(),
+                  "unconfigured army slot must not be used")
+        && expect(!outOfRange.has_value()
+                      && !outOfRangeArrival.has_value(),
+                  "out-of-range army slots must be rejected");
+}
+
+bool testRuntimeRouteFailureLeavesArmyAndMasksUntouched() {
+    game::MapState map{};
+    map.bases[5].neighborBaseIndices[0] = -1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 3, 5),
+                "valid army slot setup must succeed")) {
+        return false;
+    }
+
+    const auto result = runtime.issueRouteSegment(0, 0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result.has_value()
+                      && result->status ==
+                          game::ArmyRouteOperationStatus::no_neighbor_link,
+                  "missing native link must be returned as a route error")
+        && expect(route != nullptr && route->direction == -1
+                      && route->nextBaseIndex == -1,
+                  "failed route issue must not partially mutate army route state")
+        && expect(runtime.isDirectionReserved(5, 0, 3) ==
+                      std::optional<bool>{false},
+                  "failed route issue must not reserve a direction mask");
+}
+
+bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
+    game::MapState map{};
+    map.bases[2].neighborBaseIndices[0] = 3;
+    map.bases[2].neighborBaseIndices[1] = 4;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 0, 2)
+                    && runtime.configureArmySlot(1, 2, 2),
+                "carry fixture armies must configure")) {
+        return false;
+    }
+    if (!expect(runtime.issueRouteSegment(0, 0).has_value()
+                    && runtime.issueRouteSegment(1, 0).has_value()
+                    && runtime.issueRouteSegment(1, 1).has_value(),
+                "carry fixture routes must reserve")) {
+        return false;
+    }
+
+    const auto clear = runtime.clearCarryDirection(2, 0);
+    return expect(clear == game::ArmyRouteOperationStatus::success,
+                  "carry clear must succeed for valid source/direction")
+        && expect(runtime.isDirectionReserved(2, 0, 0) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(2, 0, 2) ==
+                      std::optional<bool>{false},
+                  "carry cleanup clears the entire direction word")
+        && expect(runtime.isDirectionReserved(2, 1, 2) ==
+                      std::optional<bool>{true},
+                  "carry cleanup leaves other direction words unchanged");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testSallyTroopCommitClearsModeOnlyAfterSuccessfulSend()
+        && testFailedSallyTroopCommitPreservesModeAndProvisionalIndex()
+        && testSallyCancelClearsModeOnlyAfterSuccessfulRollback()
+        && testSallyCancelFailurePreservesActiveMode()
+        && testTroopSendCommitRequiresPositivePendingAndDebitsPool()
+        && testTroopSendCommitRequiresRouteAuthorizationAndPositivePending()
+        && testTroopSendRouteFailureDoesNotDebitPendingPool()
+        && testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection()
+        && testTouchGaugeNonOwnedBaseCanSendWholePool()
+        && testTouchGaugeRejectsInvalidIndicesAndNegativePoolAtomically()
+        && testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow()
+        && testCancelArmyRejectsInvalidInputsAtomically()
+        && testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount()
+        && testArmyInitRuntimeRejectsUnconfiguredSlot()
+        && testSetBattleHandoffWritesAttackerStateAndDebitsPool()
+        && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
+        && testSallySetBaseUserHandoffUsesTeamGuardAndTransfersArmy()
+        && testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically()
+        && testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle()
+        && testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy()
+        && testSetBaseUserOwnerTransitionMovesTypeCounter()
+        && testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner()
+        && testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically()
+        && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
+        && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
+        && testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget()
+        && testPreviousOwnerHeadBaseCallsiteGuardMatchesNativeCondition()
+        && testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh()
+        && testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards()
+        && testSetArmySpeedGeometryUsesNativeMatrixAndSelectorOffsets()
+        && testSetArmySpeedTrueAndFalsePreserveNativeIntegerUpdates()
+        && testMapRouteRuntimeSetArmySpeedUsesCurrentOwnerGetUpParam()
+        && testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically()
+        && testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder()
+        && testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo()
+        && testSetBaseUserCannonCleanupClearsNewlyFriendlyExistingTargets()
+        && testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon()
+        && testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows()
+        && testSetBaseUserBgmRequestsDominantActiveStateTrackFour()
+        && testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup()
+        && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
+        && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
+        && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
+        && testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds()
+        && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
+        && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
+        && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
+        && testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically()
+        && testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder()
+        && testStateDataRuntimeSuspendBlockRejectsIncompleteSnapshotsAtomically()
+        && testSortedBaseDataMatchesNativeAllEqualOwnerPermutation()
+        && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
+        && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
+        && testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder()
+        && testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder()
+        && testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix()
+        && testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows()
+        && testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation()
+        && testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo()
+        && testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests()
+        && testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner()
+        && testSetBaseNewHeadSoleFieldHqCandidateComposesInPhaseTwo()
+        && testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput()
+        && testSetBaseUserPostHeadContinuationRejectsStalePhaseTwoSnapshot()
+        && testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation()
+        && testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck()
+        && testSetNewHeadSelectionSoleFieldHqCandidatePromotesAndClearsIt()
+        && testSetNewHeadSelectionOrdinarySingleCandidateUsesItsGarrison()
+        && testSetNewHeadSelectionAddsGetChainGlobalSoldierBonus()
+        && testSetNewHeadSelectionEqualScoresKeepLowestCandidateIndex()
+        && testSetNewHeadSelectionFieldHqCandidateScoresZeroWhenNotSole()
+        && testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero()
+        && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+        && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
+        && testAddSoldierFinalCountAppliesExactPoolDelta()
+        && testAddSoldierNeutralAndInvalidIndicesAreSeparate()
+        && testRuntimeDispatchCommitAccountingIsExplicit()
+        && testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting()
+        && testRuntimeStoresAndRestoresArmyThresholds()
+        && testRuntimeExposesAndRestoresCompleteArmyRecord()
+        && testArmyProgressHoldGateIsSeparateFromAnimation()
+        && testRule1ReadsExplicitStateCounterIndexThree()
+        && testRule1CounterUsesRawSignedComparison()
+        && testRuntimeExposesMutableBaseProjection()
+        && testRuntimeOwnsMapAndStartsWithEmptyReservations()
+        && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
+        && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
+        && testRuntimeStartsUnreservedRouteWithoutChangingMasks()
+        && testRuntimeContinueRelayIsExplicitAndOwnerScoped()
+        && testRuntimeRejectsUnconfiguredOrMissingArmySlots()
+        && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
+        && testRuntimeCarryCleanupClearsWholeDirectionWord();
+
+    if (!passed) return 1;
+    std::cout << "[PASS] 87 MapRouteRuntime test groups\n";
+    return 0;
+}

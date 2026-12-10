@@ -1,0 +1,141 @@
+# Game update and process dispatch
+
+This note describes how the native application reaches the game's per-process update routines. It is based on the retained ARMv6 and ARMv7 executable slices. It does not infer a fixed frame rate, turn duration, or movement time from the rendering callback.
+
+## 1. Render callback → manager → current scene
+
+| Function | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `-[EAGLView drawView]` | `0x3C90` | `0x4500` |
+| `Manager::update()` | `0xE03A8` | `0xE21A8` |
+| `Scene::Game::update()` | `0x3A76C` | `0x3B9DC` |
+| `Scene::Game::GameScene()` | `0x387C8` | `0x3998C` |
+| `Scene::Game::setProcess(int)` | `0x12C8C` | `0x136C4` |
+| `Scene::Game::updateGamePlay()` | `0x30B2C` | `0x31B5C` |
+
+`-[EAGLView drawView]` configures the OpenGL viewport/clear, calls `Manager::update()`, then calls `Manager::draw()`. The direct call is at ARMv7 `0x3CFC` and ARMv6 `0x456C`. Within one `drawView` invocation, update therefore precedes draw and is reached once.
+
+`Manager::update()` performs these steps:
+
+1. Returns immediately when Manager byte `+0x40` is nonzero.
+2. Checks pending scene ID at Manager `+0x11C`; if it is not -1, calls `startChangeScene(id)`, then resets the field to -1.
+3. Looks up the current scene in the scene map, dereferences its shared pointer, and calls the virtual function pointer at vtable offset `+0x08` once.
+4. Calls `Manager::updateFps()`.
+
+For the Game scene, that virtual update reaches `Scene::Game::update()`. The callback chain proves an update per `drawView` callback; it does **not** prove the callback frequency (60 Hz or otherwise). Do not convert per-update counters into seconds without independent timing evidence.
+
+## 2. Game::update chooses texture loading or GameScene
+
+At entry, `Scene::Game::update()` increments the signed integer at `Game +0xA690`. It contains a signed-range reset branch; the field's higher-level meaning is not established by this routine alone.
+
+It then reads `Game +0xABC0`:
+
+- if the signed value is **greater than 15**, it branches to `GameScene()`;
+- otherwise it calls `loadMapTexture()`.
+
+The branch is ARMv7 `0x3A78C–0x3A79C` and ARMv6 `0x3B9FC–0x3BA0C`. This is a strict signed `> 15` condition, not `>= 15`. The semantic name of `Game +0xABC0` is not recovered; do not call it a frame counter, delay, or timer based on this branch alone.
+
+## 3. GameScene pre-dispatch guards
+
+When `GameScene()` is reached, it performs the following sequence:
+
+1. `updateFlagAnimation()`.
+2. `updateDialog()`.
+3. If `updateDialog()` returns nonzero, the routine returns unless `Game +0xA7E4 == 5`.
+4. It reads the process selector at `Game +0xA844`.
+5. If process is 8, it calls `updateStartAnimation()` and returns immediately. This special path bypasses both `Script::EventCtrl()` and `Script::isRun()`.
+6. For other processes, it calls `Script::EventCtrl()`, then `Script::isRun()`.
+7. If the script is still running, the routine returns unless process is 20. Process 20 is deliberately allowed to continue through the dispatch while the script is running.
+
+These guards explain why the presence of a running script does not uniformly pause the Game scene. Process 8 bypasses the script check; process 20 is the only ordinary switch value allowed through a still-running script.
+
+## 4. Native process table
+
+The switch reads `Game +0xA844`, accepts values 0 through 22, and dispatches as follows. ARMv6 and ARMv7 contain the same table and branch layout.
+
+| Process | Native update routine |
+|---:|---|
+| 0 | `updateIntroduction()` |
+| 1 | `updatePreEvent()` |
+| 2 | `updateFadeIn()` |
+| 3 | `updateStageAnimation()` |
+| 4 | `updateMapView()` |
+| 5 | `updateBaseSelectInfo()` |
+| 6 | `updateBaseSelect()` |
+| 7 | `updateWaitBaseSelect()` |
+| 8 | `updateStartAnimation()` (normally handled by the earlier special case) |
+| 9 | `updateGamePlay()` |
+| 10 | `updateGameEnd()` |
+| 11 | `updateFadeOut()` |
+| 12 | `updateItemSelect()` |
+| 13 | `updateItemUsed()` |
+| 14 | `updateItemEffect()` |
+| 15 | `updateSelectItemBase()` |
+| 16 | `updateSelectItemBase()` |
+| 17 | `updateMenu()` |
+| 18 | `updateResult()` |
+| 19 | `updateGameOver()` |
+| 20 | `updateEnding()` |
+| 21 | `Scene::Congraturation::update()` |
+| 22 | `updateWinAnimation()` |
+
+The process selector is not a vague gameplay mode: it is a concrete dispatch index. In ordinary process 9, `GameScene()` reaches `updateGamePlay()`. Therefore the native path to a GamePlay pass is:
+
+```
+EAGLView::drawView
+  -> Manager::update
+     -> current Scene virtual update (vtable +0x08)
+        -> Game::update
+           -> if Game+0xABC0 > 15: GameScene
+              -> dialog/script guards pass
+                 -> process Game+0xA844 == 9
+                    -> updateGamePlay
+  -> Manager::draw
+```
+
+This outer path combines with the already documented internal `updateGamePlay()` order in `docs/BATTLE_RNG_STREAM_NOTES.md`: character/battle processing first, then computer AI (except mode 5), turn-end processing, game-end check, and the per-update bombard/item/visual updates.
+
+## 5. Setter bound does not match switch bound
+
+`setProcess(int)` stores its argument when the unsigned comparison says it is `<= 23`; larger values assert. The `GameScene()` switch, however, only has cases 0–22 and sends any selector greater than 22 to an assertion path.
+
+Thus value 23 is accepted by the setter but not dispatched by the switch. No normal process meaning for 23 has been established. Keep this as an observed bound mismatch; do not invent a missing 23rd process or assume the value is reachable.
+
+## 6. What this chronology does and does not establish
+
+Confirmed:
+- A Game scene update is called through the scene virtual update slot once per `Manager::update()`.
+- `Manager::update()` is called by `EAGLView::drawView` before drawing.
+- `Game::update()` reaches `GameScene()` only on the `Game +0xABC0 > 15` branch.
+- GameScene's dialog/script guards and process selector determine whether process 9 reaches `updateGamePlay()`.
+- The same control flow and process table are present in ARMv6 and ARMv7.
+
+Not established:
+- The actual frequency of `drawView` callbacks on device.
+- Whether rendering is synchronized to a particular refresh rate in every supported device/configuration.
+- Exact mapping from UIKit touch callbacks to every Game input handler.
+- That one GamePlay pass equals a turn, a second, or a completed army move.
+- The semantic name of `Game +0xABC0`.
+
+For the unresolved touch/action dispatch, continue from the Objective-C event handlers and their calls into Manager/current Scene. Do not equate the render callback with a fixed simulation timestep before that path is fully established.
+
+
+## 7. EventCtrl scheduling and process-9 pause
+
+GameScene() calls Script::EventCtrl() and then Script::isRun() before dispatching the process selector. EventCtrl() advances the current Script command and related message/selection/effect/fade controllers; it does not merely poll the event queue.
+
+The active-script test is exact: Script::isRun() returns true iff Script +0x108 != -1 (ARMv7 0x6D734). For a true result, GameScene() returns without reaching the process switch unless Game +0xA844 == 20. Process 20 is the only explicit exception.
+
+A turn-end EventCheck is called from inside process-9 updateGamePlay(), after the current update's EventCtrl/isRun guard has already passed. If it reserves an event while Script is idle, the active-event field becomes nonnegative during that process-9 call; that current updateGamePlay() invocation is not unwound. On the next GameScene update, EventCtrl advances the event and the subsequent isRun check blocks process 9 while the event remains active. If another event is already active, the new event is queued and becomes active when ScriptFuncEnd completes the current event. The pause therefore delays later process-9 passes and the +0xA744 TurnEndFunc countdown; it does not retroactively cancel the pass that detected the event.
+
+See MAP_EVENT_NOTES.md, “EventCtrl scheduling and the active-script gate”, for the traced queue promotion and controller order. This is confirmed static control flow in both ARM slices, not a runtime observation of a bundled turn-end event.
+
+## 8. Script command stepping and pause duration
+
+ScriptFunc does not impose a one-command-per-frame rule. For ordinary states it dispatches the current opcode; a handler returning zero is treated as synchronously complete, so ScriptFunc increments Script +0x10C and may execute the next command during the same EventCtrl call. A nonzero handler result returns early and leaves the active event running for later updates.
+
+The explicit wait command is a verified example. Its handler advances the command cursor, sets state Script +0x110 = 28, stores 2 * argument_byte_1 at Script +0x114, and returns nonzero. While state 28 is active, Script::wait() decrements +0x114 on each later ScriptFunc call; at post-decrement <= 0 it sets the state to -1. The next scene update can then resume the next command. These are update-call counts, not seconds.
+
+ScriptFunc also has explicit early-return gates for states 0, 18, 24, 36 and a wait-helper path for 28/29. State 18 is gated by byte +0xB48. Their broader meanings are not assigned here. The command dispatch jump table spans opcode bytes 0–42; named command handlers and still-unassigned entries are documented in MAP_EVENT_NOTES.md. When the per-event command limit loaded through +0xB20 is reached, ScriptFunc calls ScriptFuncEnd, which clears the active state and promotes the first queued event if present.
+
+Therefore an active event can pause process 9 for a variable number of GameScene updates: several synchronous commands may run in one EventCtrl call, while waits and asynchronous command handlers keep isRun() true across subsequent calls. No concrete event duration is claimed without a real nonzero event record.

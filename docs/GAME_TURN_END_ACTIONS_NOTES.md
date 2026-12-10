@@ -1,0 +1,165 @@
+# Native logical turn-end actions and timed special bases
+
+This note records the work performed by `Scene::Game::turnEnd()` at a logical turn boundary, followed by its three unconditional special-base processors. It is an ARMv6/ARMv7 trace. Keep this function distinct from `TurnEndFunc()`, which only advances the +0xA744 update-pass countdown and decides when this routine is called.
+
+## 1. Entry order and the Game +0xA850 gate
+
+| Function / operation | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `Scene::Game::turnEnd()` | `0x1D4D8` | `0x1E178` |
+| `playSe(3)` | `0x1D534` | `0x1E1D4` |
+| `EventCheck(4,1,0,0)` | `0x1D550` | `0x1E1F0` |
+| Increment `Game +0xA7F8` | `0x1D564–0x1D570` | `0x1E204–0x1E210` |
+| Test `Game +0xA850 == -1` | `0x1D560–0x1D574` | `0x1E1F8–0x1E214` |
+
+At entry, turnEnd:
+1. plays sound effect 3;
+2. calls `EventCheck(4,1,0,0)`;
+3. increments `Game +0xA7F8` by one;
+4. tests the raw integer at `Game +0xA850`.
+
+The four arguments are established from the call setup in both executable slices:
+
+- ARMv7 call at `0x1D550`: `r1=4`, `r2=1`, `r3=0`, and the fourth stack argument is 0.
+- ARMv6 call at `0x1E1F0`: the same argument values.
+- The Game wrapper forwards them unchanged to the embedded Script object: ARMv7 `Scene::Game::EventCheck` at `0x14758`, ARMv6 at `0x15200`; both add 4 to the Game pointer and call `Script::EventCheck`.
+
+This is a **type-4 Extra Event check**, not type 0. `Script::EventCheck` first searches from event index 0 for an appearing record whose signed byte +1 is 4 and signed byte +18 is 1. It then dispatches type 4 to `CheckExtraEvent` (ARMv7 `0x6F86C`, ARMv6 `0x7109C`) with selector 1. Selector 1 reads a signed BE16 value at descriptor offsets +19..+20 using `FileManager::GetBuffTo2Byte`; it returns true immediately for sentinel `0x270F`, otherwise it requires equality with `Scene::Game::getTurnCount()`, which reads `Game +0xA7F8`. The third EventCheck argument, 0, is not read by this selector-1 branch. Because this occurs before `turnEnd()` increments +0xA7F8, the comparison uses the pre-increment displayed turn count. A passing event is reserved with `ReserveScript` only when `Game::hasWinner()` is false. The reserve function first places the event index in the first free slot of the 16-entry queue at Script +0xC8; this call reserves an event for later EventCtrl processing rather than executing the body inline.
+
+A concrete bundled match exists in the fixed map.dat selector-2 section 11 (zero-based index 10), event index 5. Its descriptor is type 4, immediately appearing, byte +18 = 1, and signed BE16 +19..+20 = 0, so it matches EventCheck(4,1,0,0) at displayed turn count zero when no winner exists. The same predicate occurs in the corresponding section 11 records of trial_map.dat and tgs2009_map.dat. Its descriptor and nested commands are documented in MAP_EVENT_NOTES.md. This is static content/dispatch agreement, not a live runtime capture or proof that this fixed selector-2 resource is reached by the ordinary Story selector-0 path.
+
+Only when `Game +0xA850 == -1` does it enter the four-state loop that processes Bomb and Field HQ state. If the field is not -1, that state loop and its BombAnimation handoff are skipped. The routine still reaches the final special-base calls in section 4.
+
+Do not assign a semantic name to +0xA850 from this gate alone. It is also checked by `updateComputer()` before its parameterless `ComputerUseItem()` path (see [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md)); its broader meaning is not established by these consumers.
+
+## 2. Entered-state processing: Bomb and Field HQ
+
+When the +0xA850 gate passes, turnEnd visits STATE_DATA slots 0, 1, 2, and 3. A state is processed only when its bit is set in `Game +0xA7EC`.
+
+### Bomb countdown (STATE_DATA +0x3C[7])
+
+For each entered state:
+- if `STATE_DATA +0x3C[7]` is positive, turnEnd decrements it by one;
+- when the new value becomes zero, it writes -1 to the counter and reads the Bomb target BASE_DATA index from `STATE_DATA +0x08`;
+- when that target index is not -1, it reads the target's position at BASE_DATA +0x84 and appends the position to a local vector;
+- after the state loop, a nonempty vector starts `BombAnimation::play()` and sets the Game-wide animation flag `Game +0xA806`.
+
+The animation setup is conditional on the target-position vector being nonempty. The later troop/army mutation is not performed by this countdown block: `updateBombItem()` handles the pending `+0x3C[7] == -1` resolution from the normal Game update path. The exact Bomb state fields and integer troop-reduction rules are in [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md), section “Native Bomb state fields and turn sequence”.
+
+### Field HQ reinforcement (STATE_DATA +0x3C[8])
+
+After the Bomb block for an entered state, turnEnd checks the Field HQ duration at `STATE_DATA +0x3C[8]`.
+
+When it is positive:
+- it reads the target BASE_DATA index from `STATE_DATA +0x10`;
+- calls `AddSoldier(targetBase, stateIndex, amount)` using the same per-turn reinforcement amount calculated for the primary headquarters in this turnEnd invocation;
+- decrements the +0x3C[8] duration;
+- when the decremented value reaches zero, it clears `STATE_DATA +0x10` to -1.
+
+This is the temporary second reinforcement target from the Field HQ item, not a second permanent headquarters. Its writer, ownership-change cleanup, head-base interaction, and ordinary-save versus suspend-save behavior are detailed in [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md), section “STATE_DATA +0x10 — Field HQ target base”.
+
+### Primary headquarters reinforcement and the Gold Mine multiplier
+
+The same turnEnd invocation calculates one per-turn reinforcement amount and applies it to the primary headquarters at `STATE_DATA +0x04` when that index is valid. The calculation reads the active state's base-type count at `STATE_DATA +0x64[6]` and applies this sequence:
+
+```
+baseAmount = trunc_toward_zero(GetUpParam(stateIndex, 0) / 100) + 3
+activeGoldMineCount = STATE_DATA[stateIndex].baseTypeCount[6]
+reinforcementAmount =
+    trunc_toward_zero(baseAmount * (activeGoldMineCount + 2) / 2)
+```
+
+The native order is significant:
+1. `GetUpParam(stateIndex, 0)` is evaluated with selector 0. This variant starts at 0 and sums the selector-0 static table contribution for the bases owned by that state.
+2. The result is divided by 100 using native signed-integer division (truncation toward zero), then 3 is added.
+3. The value is multiplied by the number of owned base-type-6 records plus 2.
+4. The product is divided by 2 with signed truncation toward zero.
+
+For nonnegative game-state values, each owned type-6 base adds one half of the base reinforcement amount: 0 active Gold Mines gives 1.0×, 1 gives 1.5×, 2 gives 2.0×, and so forth. The same computed amount is used for the primary HQ and an active Field HQ target.
+
+This calculation provides a native implementation cross-check for the English help text, which says that an occupied Gold Mine increases troops added each turn by 50%. The counter is the owner's STATE_DATA type-6 count; type 7, written when a Gold Mine expires below, is not included in this count. Do not replace the integer operation order with floating-point arithmetic.
+
+ARMv7's relevant instructions are around `0x1D6A8–0x1D708` (GetUpParam, signed /100, +3, multiply by count[6]+2, /2); the Field HQ and primary HQ AddSoldier paths follow in `0x1D710–0x1D910`. ARMv6 has the matching sequence around `0x1E348–0x1E3A8`, with primary/Field HQ updates through `0x1E5B0`.
+
+## 3. BombAnimation handoff
+
+After all four entered-state slots have been checked, turnEnd tests whether the collected Bomb target-position vector is empty. If it is nonempty, it:
+- loads the Bomb animation texture if the texture has not already been loaded;
+- assigns the collected positions to the embedded `BombAnimation` object;
+- calls `BombAnimation::play()`;
+- sets byte `Game +0xA806` to 1.
+
+ARMv7 setup and play sequence: `0x1D928–0x1D9BC`; ARMv6: `0x1E5C8–0x1E65C`. The update-time flag consumer and Bomb troop resolution remain separate from this turn-end countdown; see [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md).
+
+## 4. Unconditional post-state processors: Bombard → Fort → Gold Mine
+
+After the optional entered-state/BombAnimation block, turnEnd calls these three methods in a fixed order, including when +0xA850 is not -1:
+
+| Method | ARMv7 entry / call | ARMv6 entry / call | Native role |
+|---|---:|---:|---|
+| `turnEndBombard()` | `0x1D0A8 / 0x1D9CC` | `0x1DD3C / 0x1E66C` | Cannon/bombard target selection |
+| `turnEndFort()` | `0x1BB78 / 0x1D9D4` | `0x1C7F0 / 0x1E674` | Five-turn Fort transformation |
+| `turnEndGoldMine()` | `0x1B92C / 0x1D9DC` | `0x1C5A4 / 0x1E67C` | Three-turn Gold Mine transformation |
+
+The call order in both slices is therefore **Bombard, Fort, Gold Mine**. The pre-existing Cannon path is covered in [MAP_RECORD_NOTES.md](MAP_RECORD_NOTES.md) and [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md); the following sections record the two additional timed base transformations.
+
+## 5. Fort: owned type-5 base becomes type 1 after five logical turn ends
+
+`turnEndFort()` scans the 100 BASE_DATA records. For an occupied type-5 base whose owner at `BASE_DATA +0x04` is not -1:
+1. increments that base's `BASE_DATA +0x24` counter;
+2. continues while the incremented value is <=4;
+3. when it becomes greater than 4, writes base type index 1 to `BASE_DATA +0x00`;
+4. decrements the owning state's type-5 count at `STATE_DATA +0x64[5]`;
+5. increments that state's type-1 count at `STATE_DATA +0x64[1]`;
+6. calls `PopupSetIn(1,-1,-1)` and plays sound effect 15.
+
+Because the counter is incremented before the strict `>4` test, a base that remains an owned type-5 base through five invocations of turnEndFort transforms on the fifth logical turn-end. The original English special-base explanation says a Fort becomes a Castle after five turns; the native transformation to base type 1 and the state counter updates confirm the implemented transition. Do not equate this per-base +0x24 field with the Game-wide +0xA744 countdown.
+
+ARMv7's first-record path includes the +0x24 increment/threshold at `0x1BBA4–0x1BBB4`, the type-1 store at `0x1BBE8`, and the owning-state counts at `0x1BBF0–0x1BC28`. The same operations appear in ARMv6 at `0x1C81C–0x1C82C`, `0x1C860`, and `0x1C864–0x1C8A0`; equivalent repeated record blocks are present in both slices.
+
+## 6. Gold Mine: owned type-6 base becomes type 7 after three logical turn ends
+
+`turnEndGoldMine()` scans the 100 BASE_DATA records. For an occupied type-6 base whose owner at `BASE_DATA +0x04` is not -1:
+1. increments that base's `BASE_DATA +0x24` counter;
+2. continues while the incremented value is <=2;
+3. when it becomes greater than 2, writes base type index 7 to `BASE_DATA +0x00`;
+4. decrements the owning state's type-6 count at `STATE_DATA +0x64[6]`;
+5. increments that state's type-7 count at `STATE_DATA +0x64[7]`.
+
+The counter is incremented before the strict `>2` test, so an owned type-6 base that remains eligible transforms on the third logical turn-end. The type-6 count used by the headquarters reinforcement calculation is decremented when the base becomes type 7. Consequently the third turn's headquarters reinforcement is calculated while the mine is still type 6, and the conversion occurs later in the same `turnEnd()` call (because turnEnd calculates/applies reinforcement before its final `turnEndGoldMine()` call).
+
+The executable proves the type-6 → type-7 transition and the corresponding base-type counter changes. The player-facing help identifies the three-turn Gold Mine bonus, but this note does not assign a visual or source-level class name to base type 7. Keep that type index as 7 unless a separate native consumer or resource proves a more specific label.
+
+ARMv7's first-record path includes the +0x24 increment/threshold at `0x1B958–0x1B968`, the type-7 store at `0x1B97C`, and the owning-state counts at `0x1B984–0x1B9BC`. ARMv6 has the matching instructions at `0x1C5D0–0x1C5E0`, `0x1C5F4`, and `0x1C5F8–0x1C634`; equivalent repeated record blocks are present in both slices.
+
+## 7. Cross-slice agreement and limits
+
+ARMv6 and ARMv7 agree on:
+- sound 3 and `EventCheck(4,1,0,0)` at turnEnd entry, followed by incrementing +0xA7F8;
+- the `Game +0xA850 == -1` gate around the entered-state Bomb/Field HQ loop and BombAnimation handoff;
+- the per-entered-state Bomb slot-7 decrement and expiry marker -1;
+- the Field HQ slot-8 decrement, target +0x10 reinforcement, and target clear at expiry;
+- the GetUpParam selector-0 /100, +3, active type-6 count +2, and /2 order for headquarters reinforcement;
+- the unconditional post-loop call order `turnEndBombard → turnEndFort → turnEndGoldMine`;
+- Fort type 5 → type 1 after the incremented +0x24 counter exceeds 4, with state type-count transfer 5→1;
+- Gold Mine type 6 → type 7 after the incremented +0x24 counter exceeds 2, with state type-count transfer 6→7.
+
+Not established by these routines alone:
+- the visual/resource identity represented by base type index 7;
+- a wall-clock duration for any of the turn-end counters;
+- whether an unusual nonstandard caller reaches these helpers outside the normal logical turn-end path.
+
+Do not map `BASE_DATA +0x24` to one universal timer: it is reused by different base-type-specific turn-end logic, including Cannon/Bombard, Fort and Gold Mine.
+
+
+## 8. Deferred event execution and its effect on later turn countdowns
+
+The EventCheck(4,1,0,0) call described in section 1 only reserves an event; its command body is not executed inline by turnEnd(). The follow-on path is:
+
+1. ReserveScript makes the event active immediately when Script +0x108 == -1; otherwise it places it in the first free of 16 pending slots.
+2. The current GameScene() invocation has already called EventCtrl() and passed its isRun() guard before process 9 enters updateGamePlay() and reaches turnEnd(). The just-reserved event therefore cannot be advanced by that invocation's earlier EventCtrl call.
+3. The current process-9 updateGamePlay() invocation finishes. On the next GameScene update, EventCtrl() advances the active event, then isRun() detects Script +0x108 != -1.
+4. For ordinary processes, the active-script guard returns before process dispatch. Process 20 is the explicit exception. Consequently process 9—and therefore later TurnEndFunc() countdown decrements—does not run while the script remains active.
+5. If an event was queued behind another active script, ScriptFuncEnd() promotes the first queued event when the current script ends; the active-script gate remains in effect across the handoff if another event becomes active.
+
+The relevant ARMv7 routines are Script::ReserveScript 0x709CC, Script::isRun 0x6D734, Script::EventCtrl 0x73BF8, Script::ScriptFunc 0x73840, Script::ScriptFuncEnd 0x70D00, and Game::GameScene 0x387C8. ARMv6 has the same scheduling and pause behavior. This establishes how a matching turn-end event can delay later logical turn countdowns; it does not establish that any supplied scenario currently contains such an event (the completed archive event-table examples have count zero).

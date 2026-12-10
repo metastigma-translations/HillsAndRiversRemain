@@ -1,0 +1,209 @@
+# Game turn cadence and the Game +0xA744 counter
+
+This note records the counter that links the per-update GamePlay path to the logical `turnEnd()` operation. It is an ARMv6/ARMv7 instruction trace. The counter is described by offset and behavior; no source-level member name is assumed.
+
+## 1. Relevant functions and call path
+
+| Function | ARMv7 VA | ARMv6 VA | Role |
+|---|---:|---:|---|
+| `Scene::Game::GameStart(bool)` | `0x37F10` | `0x39064` | Seeds Game +0xA744 from its bool argument |
+| `Scene::Game::ComputerFunc(int)` | `0x2545C` | `0x26298` | Gates ComputerMoveHead / ComputerAvoidBomb on the counter and difficulty |
+| `Scene::Game::TurnEndFunc()` | `0x25658` | `0x264AC` | Advances the counter and invokes logical turn-end at zero |
+| `Scene::Game::turnEnd()` | `0x1D4D8` | `0x1E178` | Applies the logical turn-end actions |
+| `Scene::Game::updateGamePlay()` | `0x30B2C` | `0x31B5C` | Calls updateComputer, then TurnEndFunc |
+
+The only direct call to `TurnEndFunc()` in the retained ARMv6/ARMv7 slices is from `updateGamePlay()`:
+- ARMv7: call at `0x30DCC`;
+- ARMv6: call at `0x31DFC`.
+
+That call is reached only while the GameScene process dispatcher is in process 9 and its dialog/script gates permit `updateGamePlay()`. Therefore +0xA744 advances in **TurnEndFunc invocations**, not on every UIKit callback unconditionally.
+
+## 2. Initialization and persistence
+
+`GameStart(bool)` takes the low byte of its bool argument and stores that value directly at `Game +0xA744`:
+
+- ARMv7: `movw r12,#0xA744` at `0x37F88`, then `str r6,[r4,r12]` at `0x37FA0`;
+- ARMv6: the literal-pool word at `0x39194` is `0x0000A744`; it is loaded at `0x390D0` and the bool byte value is stored through it at `0x390F4`.
+
+The suspend snapshot also preserves the field as integer vector entry 28; the matching suspendLoad path restores it. See [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md), section 9, for the complete vector layout and the new-Game resume lifecycle. On resume, `GameStart(true)` seeds the new object's field temporarily, but the saved entry-28 value is restored before resumed gameplay. Do not model the resumed countdown as permanently reset to 1.
+
+## 3. TurnEndFunc countdown and rollover
+
+The counter decrement and the -7 clamp are distinct operations in `TurnEndFunc()`.
+
+### Entry and decrement
+
+The entry first checks the mode selector at `Game +0xA7E4`:
+- for selector 5 (Network), it calls `isServer()`; a non-server/client returns immediately, before decrementing +0xA744 or running this method's timer/effect passes;
+- for selector 5 on the server, and for selectors other than 5, execution continues.
+
+The counter is then decremented once:
+
+- ARMv7: offset materialized at `0x25A60`; load at `0x25A64`, subtract 1 at `0x25A68`, store at `0x25A70`;
+- ARMv6: literal-pool offset is loaded at `0x268AC`; the value is loaded at `0x268B4`, decremented at `0x268B8`, and stored at `0x268C0`.
+
+If the decremented result is nonzero, the code skips the `turnEnd()` call and enters the normal per-state/per-base update loops. If the result is exactly zero, it branches to `turnEnd()` before entering those loops:
+
+- ARMv7 call site: `0x256E0`;
+- ARMv6 call site: `0x26534`.
+
+So the condition is the post-decrement value **equal to zero**, not merely reaching a negative value or being below a threshold.
+
+### Negative bootstrap and 400-pass reset
+
+After the per-state/per-base update work, `TurnEndFunc()` checks the current +0xA744 value and clamps it to 400 when it is less than or equal to -7:
+
+- ARMv7: load at `0x25A0C`, `cmn r3,#7` at `0x25A10`, conditional `movle #400` / store at `0x25A14–0x25A18`;
+- ARMv6: load at `0x2685C`, `cmn r3,#7` at `0x26860`, conditional `movle #400` / store at `0x26864–0x26868`.
+
+The clamp occurs **after** the decrement and the method's per-update work in that invocation. Consequently, starting from the fresh-start value 0, the counter progresses through -1, -2, …, -7; the invocation that produces -7 then resets the field to 400. Subsequent invocations count down 400, 399, …, 1, 0. The invocation that changes 1 to 0 calls `turnEnd()`.
+
+For a fresh local-mode start where `GameStart(false)` set +0xA744 to 0, and assuming every consecutive process-9 update reaches `TurnEndFunc()`:
+- the first logical `turnEnd()` occurs on the 407th `TurnEndFunc()` invocation: seven negative bootstrap passes, then 400 countdown passes;
+- subsequent `turnEnd()` calls are separated by 407 `TurnEndFunc()` invocations: the seven-pass negative rollover followed by the 400-countdown interval.
+
+This is an exact count of native method invocations, **not seconds, frames, or wall-clock time**. Pauses, dialogs, script gates, and scene/process transitions can prevent a GamePlay pass from reaching TurnEndFunc and therefore extend elapsed real time.
+
+## 4. Network server/client distinction
+
+Selector 5 has an explicit server split:
+
+- A network client returns from `TurnEndFunc()` at the entry `isServer()` check. It does not decrement +0xA744 or run the local per-update loops in this method.
+- A network server follows the same decrement/zero test. When the method reaches its tail with selector 5 and +0xA744 equal to zero, it refreshes sorted base/army data and calls `sendTurnEnd()`:
+  - ARMv7 call at `0x25A54`;
+  - ARMv6 call at `0x268A4`.
+
+In the server path, the same invocation that decrements +0xA744 to zero first calls `turnEnd()`, performs the method's update loops, then reaches the `sendTurnEnd()` branch. Do not apply this server message path to local selectors or to network clients.
+
+## 5. Difficulty-scaled computer head/evacuation checkpoint
+
+`ComputerFunc(state)` reads both `Game +0xA7F0` (difficulty index) and `Game +0xA744` (countdown). It calls `ComputerMoveHead(state)` followed by `ComputerAvoidBomb(state)` only when:
+
+```
+Game[A744] == 1 + 10 * (5 - Game[A7F0])
+```
+
+This multiplication by 10 is confirmed instruction-by-instruction in both slices:
+- ARMv7 `0x25478–0x25494`: compute `5 - difficulty`, shift left by 1 and by 3 (2x + 8x), add them, then add 1 and compare with Game +0xA744;
+- ARMv6 `0x262B4–0x262D0`: the same `2x + 8x + 1` sequence and equality test.
+
+For the five native Free Map difficulty indices 0 through 4, the equality values are:
+
+| Game +0xA7F0 | Difficulty | ComputerMoveHead / ComputerAvoidBomb gate |
+|---:|---|---:|
+| 0 | Easy | 51 |
+| 1 | Normal | 41 |
+| 2 | Hard | 31 |
+| 3 | Very Hard | 21 |
+| 4 | Hardest | 11 |
+
+This is one countdown checkpoint per difficulty cycle. The actual call still depends on `updateComputer()`'s outer script/entered-state/active-state/ruined-state guards and on the relevant state reaching `ComputerFunc()`. The rest of the ComputerFunc order remains ComputerInroad → ComputerSendArmy → ComputerRetreat → ComputerUseItem, as documented in [COMPUTER_AI_NOTES.md](COMPUTER_AI_NOTES.md) and [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md).
+
+**Correction:** an earlier RNG-note table recorded `1 + 9 * (5 - difficulty)`. That factor was incorrect. The native instructions perform `2*(5-d) + 8*(5-d) + 1`, i.e. `1 + 10*(5-d)`. The table in section 7 of [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md) is being corrected to match.
+
+## 6. HUD TimerEffect rendering linkage
+
+The +0xA744 countdown is directly consumed by the native HUD timer renderer. This is not inferred from the class name: the object layout and instructions connect the Game field to the draw calculation.
+
+### Game::DrawPlayInfo passes the displayed counter and the TimerEffect subobject
+
+| Function / call | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `Scene::Game::DrawPlayInfo() const` | `0x180B0` | `0x18CB4` |
+| `TimerEffect::draw(int) const` call | `0x180D0` | `0x18CD4` |
+| `Scene::GameDetail::TimerEffect::draw(int) const` | `0x6AA74` | `0x6C1F8` |
+| `TimerEffect::drawTurn(int) const` | `0x6A880` | `0x6C004` |
+| `TimerEffect::drawTimerEffect(int,int,int,int) const` | `0x6A740` | `0x6BEC4` |
+
+In both slices, `DrawPlayInfo()` computes the embedded TimerEffect address as:
+
+```
+timerEffect = Game + 0xA600 + 0xD4 = Game + 0xA6D4
+```
+
+It then loads `Game +0xA7F8` and passes that integer as the argument to `TimerEffect::draw(int)`.
+
+### TimerEffect::draw reads +0xA744 through its own object layout
+
+The embedded TimerEffect subobject begins at `Game +0xA6D4`. Inside `TimerEffect::draw`, the code loads the integer at `this + 0x70`:
+
+- ARMv7 load: `0x6AADC`, `ldr r9,[r5,#0x70]`;
+- ARMv6 load: `0x6C260`, same field-relative read.
+
+Because `this = Game +0xA6D4`, the address is exactly:
+
+```
+(Game + 0xA6D4) + 0x70 = Game + 0xA744
+```
+
+The draw routine calls `drawTimeIcon()`, draws the numeric value through `drawTurn()`, draws the timer frame, and then uses the value from `this+0x70` in its integer progress calculation before calling `drawTimerEffect(...)` to draw the segmented timer graphic. Therefore:
+
+- `Game +0xA744` is both the logical per-update countdown used by `TurnEndFunc()` and an input to the visible TimerEffect progress graphic.
+- `Game +0xA7F8` is the separate numeric value passed to `drawTurn()`.
+
+### +0xA7F8 is the displayed turn counter
+
+The value passed to `drawTurn()` has a distinct lifecycle in the same two slices:
+
+- `GameStart(bool)` stores its low-byte bool argument into both `Game +0xA744` and `Game +0xA7F8`. ARMv7 writes +0xA7F8 at `0x37F68` and +0xA744 at `0x37FA0`; ARMv6 writes the matching fields at `0x390BC` and `0x390F4`.
+- `turnEnd()` increments `Game +0xA7F8` by one at every logical turn-end entry. ARMv7 reads/adds/stores at `0x1D564–0x1D570`; ARMv6 does the same at `0x1E204–0x1E210`.
+- `TimerEffect::draw()` passes this value into `drawTurn()`. Values above 999 are clamped to 999 before the digit drawing path; `drawTurn()` renders one, two or three digits.
+
+This proves that the HUD combines two different pieces of state: the update-pass countdown's graphical progress and a displayed turn counter. The numeric value is not a seconds readout, and the progress graphic does not establish a wall-clock duration for +0xA744.
+
+## 7. Logical turn-end work after the countdown reaches zero
+
+The full order inside `turnEnd()`, including Bomb/Field HQ handling and the timed Fort/Gold Mine base transitions, is recorded in [GAME_TURN_END_ACTIONS_NOTES.md](GAME_TURN_END_ACTIONS_NOTES.md). The confirmed top-level sequence is:
+
+```
+playSe(3)
+EventCheck(4, 1, 0, 0)
+Game +0xA7F8 += 1
+if Game +0xA850 == -1:
+    process entered states 0..3:
+        Bomb countdown / expiration target collection
+        Field HQ reinforcement / duration decrement
+    if Bomb target-position list is nonempty:
+        BombAnimation::play()
+        Game +0xA806 = 1
+turnEndBombard()
+turnEndFort()
+turnEndGoldMine()
+```
+
+The +0xA850 comparison gates the entered-state Bomb and Field HQ loop plus BombAnimation setup; it does not skip the three final helper calls. Its wider semantic label remains unknown.
+
+The same note records the newly confirmed active-Gold-Mine reinforcement multiplier and the two type transitions:
+- Fort (base type 5) increments its per-base +0x24 counter and becomes type 1 after the incremented value exceeds 4; the owning state's type counts transfer from 5 to 1.
+- Gold Mine (type 6) increments +0x24 and becomes type 7 after the incremented value exceeds 2; type counts transfer from 6 to 7. The routine proves type 7, but not its visual/source-level name.
+- Primary HQ reinforcement is based on `trunc((trunc(GetUpParam(state,0)/100)+3) * (ownedType6BaseCount+2) / 2)`. The Gold Mine count is read before `turnEndGoldMine()` runs, so the third logical turn-end still receives its +50% bonus before the mine changes from type 6 to type 7.
+
+These are logical turn-end actions, not per-update timer ticks. They run only when the +0xA744 countdown reaches its native zero boundary and `TurnEndFunc()` calls `turnEnd()`.
+
+## 8. What remains unknown
+
+- The conversion from +0xA744 update passes to wall-clock seconds is not established by the binary-only trace; `drawView` callback frequency is not proven.
+- The -7 bootstrap length and 400-count interval are directly observed, but the original source-level names/rationale for those constants are not recoverable.
+- The precise network protocol consequences of `sendTurnEnd()` are outside this countdown trace.
+- The HUD relationship is now confirmed in section 6: TimerEffect reads +0xA744 at its subobject-relative +0x70 and uses it to calculate the segmented progress graphic. Exact wall-clock duration and a device-independent frame/second mapping remain unproven.
+
+Keep +0xA744 as a native update-pass countdown and preserve the mode/server guards. Do not rename it to seconds or turn-count without further runtime evidence.
+
+
+## 9. Separate Script timer counter polled from TurnEndFunc
+
+There is a second, independent timer mechanism in TurnEndFunc(), distinct from the logical-turn countdown at Game +0xA744 documented above.
+
+The Script object is embedded at Game +0x04. The Game::EventCheck wrapper proves this by adding 4 to the Game pointer before calling Script::EventCheck. Consequently Script +0x10 aliases Game +0x14, while Script +0x0C aliases Game +0x10. Do not confuse these fields with Game +0xA744 or Game +0xA7F8.
+
+In both ARM slices, the end of TurnEndFunc() contains a Script timer update:
+- ARMv7 TurnEndFunc entry 0x25658; timer block 0x258EC–0x25980.
+- ARMv6 entry 0x264AC; timer block 0x2672C–0x267D4.
+- It calls Script::isTimerOn() (bit 0 of Script +0x0C). If off, this timer block skips the update and the type-5 event poll.
+- If on, it calls isTimerCountUp() (bit 1). Count-up increments Game +0x14 by one and clamps against Script::getTimerMax(); count-down subtracts one and clamps at zero.
+- After storing the new value, it invokes EventCheck(5,0,0,0) once for that TurnEndFunc pass. The type-5 check therefore observes the already-updated value.
+- This call occurs on each eligible TurnEndFunc invocation, not only when the separate +0xA744 logical-turn countdown reaches zero.
+
+The real timer-trigger data and command/event connection are detailed in MAP_EVENT_NOTES.md: UseItem(5) can reserve a type-4 event that configures a 60-unit count-down; the type-5 one-shot descriptor then becomes eligible when the aliased Game +0x14 value reaches zero. The same note records the relevant descriptor initialization and EventCtrl scheduling. This is a fixed map.dat selector-2 section example, not a live runtime capture or proof that the normal fresh-Story selector-0 path loads that section.
+
+The app's EAGLView is configured with a nominal animation interval of 1/30 second (see EAGLVIEW_UPDATE_CADENCE_NOTES.md), so 60 uninterrupted TurnEndFunc timer passes correspond to a nominal two-second interval. Process-9 gates, active scripts/dialogs, delayed callbacks and other scene states can extend wall-clock time; retain the exact native unit as eligible TurnEndFunc passes, not guaranteed seconds.
