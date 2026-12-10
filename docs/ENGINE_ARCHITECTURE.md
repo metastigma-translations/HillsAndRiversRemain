@@ -1,0 +1,51 @@
+# Engine architecture — implementation baseline
+
+## Reference project
+
+The project owner supplied CRO-U-metastigma-0.7.4 as an architectural example:
+https://github.com/metastigma-translations/CRO-U-metastigma-0.7.4
+
+Its useful patterns are:
+- a C++17 game/core library separated from the application entry point;
+- SDL3 as the cross-platform window, input, audio and filesystem boundary;
+- renderer logic separated from graphics-device implementations through a virtual render-device interface;
+- platform lifecycle and interrupted-input handling isolated into small, directly testable components;
+- event scripts driven by an explicit runner/host boundary rather than direct platform calls from the interpreter.
+
+CRO-U is a different game and its native game rules, scene classes, resource tables, timing assumptions and gameplay implementation are not transferable to Hills and Rivers Remain. The reference repository is GPL-2.0. This implementation uses its architecture as a design reference; no CRO-U source file or code fragment has been copied into this repository.
+
+## Rules specific to Hills and Rivers Remain
+
+The engine must follow the recovered ARMv6/ARMv7 control flow, not CRO-U's frame scheduler.
+
+- EAGLView::drawView invokes Manager::update() and then Manager::draw().
+- Scene::Game::update() enters GameScene() only when signed Game +0xABC0 > 15; otherwise it calls loadMapTexture().
+- Inside GameScene(), updateFlagAnimation() precedes updateDialog(). A nonzero dialog result blocks the process switch except when Game +0xA7E4 == 5.
+- Process 8 runs updateStartAnimation() and bypasses both Script::EventCtrl() and Script::isRun().
+- Other processes run EventCtrl() before isRun(). A running script blocks the selected process except process 20.
+- The switch dispatches process selectors 0..22. setProcess(int) accepts 0..23, so 23 is an observed setter/switch mismatch, not a 24th handler.
+- The callback trace proves one Game update per drawView callback, but not a fixed callback frequency. No fixed 20 Hz simulation clock is introduced.
+
+See GAME_UPDATE_DISPATCH_NOTES.md for the full native evidence and caveats.
+
+## First implemented engine slice
+
+core/engine/game_engine_runtime.hpp adds a platform-neutral GameEngineRuntime:
+
+- It owns the existing MapRouteRuntime, making the map/base/army/state projections available to registered process handlers.
+- GameEngineHost is the adapter seam for flag animation, dialog control, map texture loading, start animation, script/event control and drawing. The interface contains no SDL, OpenGL, Vulkan or platform headers.
+- A process handler is registered only when an implementation exists. Missing handlers return process_handler_missing; the runtime never treats an absent process as a successful no-op.
+- setProcessSelector() preserves the native 0..23 setter range, while dispatch rejects values outside the 0..22 switch.
+- runFrame() performs one Game update pass and then calls draw, including when a dialog or event script blocks the process switch.
+
+The first slice intentionally does not claim to implement any of the 23 native process bodies, the outer Manager scene map, the Objective-C application shell, rendering, audio or storage. The raw Game +0xA690 counter is also not projected yet; its signed-range reset behavior is a separate detail and must be implemented from its exact semantics rather than approximated.
+
+## Planned engine layers
+
+1. **Game core:** process state, resource ownership, map/army/battle/event/save runtimes. No direct platform dependencies.
+2. **Platform application:** SDL3 lifecycle, window, input, filesystem and audio-device adapters. Background/focus/touch cancellation must be tested separately from game rules.
+3. **Rendering:** a logical game-renderer interface with a first backend that reproduces the original 2D/OpenGL ES presentation; other backends can be added without changing simulation code.
+4. **Scene/process implementation:** implement the native process bodies in recovered order, beginning with the strategic map/gameplay path and the already-tested map, army and battle kernels.
+5. **Application packaging:** desktop first, then Android with the same core and assets.
+
+The renderer/backend decision remains open until the logical draw contract and original PVR texture handling are brought together. SDL3 is the selected platform-layer direction; it is not yet a dependency of the portable core.

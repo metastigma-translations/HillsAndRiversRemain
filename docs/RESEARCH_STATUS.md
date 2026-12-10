@@ -1292,3 +1292,8 @@ applyBattleRoundOutcomeBaseFlags revalidates the read-only GetTotalSoldier outco
 ## Implementation checkpoint — ordered defender settlement planning — 2026-12-10
 
 buildBattleSettlementPlan now represents the verified ordinary-capture and Sally settlement request order without invoking engine callbacks or mutating runtime state. The planner preserves pending-send nonzero semantics and the two Sally branch gates as explicit inputs. CI #1427 passed 251 native test groups and 52 Python tests for main SHA 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b. Research baseline remains frozen at approximately 70%.
+
+
+## Engine architecture reference checked — 2026-12-10
+
+The supplied CRO-U 0.7.4 repository confirms a practical C++17 / SDL3 / platform-adapter architecture, including a renderer-device boundary, a script host interface, and isolated lifecycle/input cancellation. It is an architecture reference only: its GPL-2.0 source code was not copied and its game logic/timing are not applicable. Hills and Rivers Remain's confirmed update cadence remains one Game update per native drawView callback with no established fixed frequency. The frozen research-only estimate remains approximately 70%; this is implementation planning, not a change to the research denominator.

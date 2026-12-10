@@ -414,3 +414,10 @@ Added stale-result-checked application of the two confirmed non-settlement write
 ## Stage 4 implementation checkpoint — ordered battle settlement planning — 2026-12-10
 
 Added buildBattleSettlementPlan, a read-only action planner for ordinary capture and Sally nonzero/zero-pending branches. It preserves the exact event order and treats any nonzero pending value as transfer, including negative values. CI #1427 passed 251 native test groups and 52 Python tests. Next: failure-atomic application of the Sally nonzero transfer's internal runtime fields after caller-owned SetBaseUser.
+
+
+## Engine implementation — first runtime scheduler slice — 2026-12-10
+
+Added core/engine/game_engine_runtime.hpp as the first executable coordinator. It owns the tested map/runtime projection, exposes platform/event/draw services through GameEngineHost, applies the native texture-loading and GameScene gates, and dispatches only explicitly registered process handlers. It preserves process 8 and 20 exceptions and the setter/switch range mismatch. Nine native test groups are added to CI.
+
+**Next:** implement the SDL3 application/lifecycle/input shell as a separate platform adapter. Do not copy CRO-U game logic and do not adopt its 20 Hz simulation clock. The exact H&R native drawView-driven update boundary remains authoritative. Renderer backend selection stays open pending logical draw-contract and PVR-path work.

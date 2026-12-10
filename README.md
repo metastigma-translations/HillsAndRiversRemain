@@ -35,6 +35,7 @@ Tools and format notes:
 - Scenario-30 `mapFill` override pairs and numeric source/destination rectangles are documented in [map-event notes](docs/MAP_EVENT_NOTES.md).
 
 See:
+- [Engine architecture and current implementation](docs/ENGINE_ARCHITECTURE.md)
 - [Project status](docs/PROJECT_STATUS.md)
 - [Source materials and hashes](docs/SOURCE_MATERIALS.md)
 - [Portability audit](docs/PORTABILITY_AUDIT.md)
@@ -46,8 +47,9 @@ See:
 2. Recover the custom resource formats and the game's data model.
 3. Reconstruct deterministic game rules and state transitions from the retained native symbols and ARM code.
 4. Build a platform-neutral C++ game core.
-5. Put rendering, input, storage, lifecycle, audio, and platform services behind adapters.
-6. Bring up desktop targets first, then reuse the same core on Android.
+5. Use SDL3 as the cross-platform application/platform layer while keeping the game core independent.
+6. Keep rendering behind a device interface; choose the first backend after the logical draw contract and original PVR texture path are connected.
+7. Bring up desktop targets first, then reuse the same core on Android.
 
 The renderer and platform stack will be selected after the original rendering requirements and resource formats are better understood. No engine choice is assumed yet.
 

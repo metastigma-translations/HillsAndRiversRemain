@@ -737,3 +737,12 @@ CI #1470 passed: 270 native test groups (43 BattleRuntime integration groups) an
 The portable battle settlement path now covers both Sally branches. Zero pending runs the Sally cleanup then ordinary two-owner capture path through EventCheck(2,5). Nonzero pending runs the Sally handoff and raw pending transfer/partial ArmyInit, and explicitly bypasses ordinary capture callbacks and the second SetBaseUser.
 
 Live engine callback integration remains unavailable in this repo: complete tree inspection found 136 entries and 20 C++ source translation units, all under \`tests/cpp/\`; no production game-loop/Scene::Game or Objective-C engine implementation is present. External Scene::Game/Manager source or the corresponding binding layer is required before connecting actual Sound, ItemDrop, EventCheck, PopupSetIn and BGM callbacks. Portable acknowledgements are not live dispatch.
+
+
+## Game engine runtime foundation — 2026-12-10
+
+Inspected CRO-U-metastigma-0.7.4 as the user's architecture reference. The reusable design lessons are the C++ core / SDL3 platform split, renderer-device interface, explicit event host and independently tested lifecycle/input cancellation. CRO-U is GPL-2.0; no code was copied and no game-specific implementation was transplanted.
+
+Added core/engine/game_engine_runtime.hpp: an owning GameEngineRuntime over MapRouteRuntime, host interfaces for the native scene-update services, process-handler registration, and the recovered GameScene guard/dispatch ordering. It preserves the 0..23 setter versus 0..22 switch mismatch and reports missing handlers instead of silently succeeding. The runtime does not add a synthetic frame rate. Nine standalone native test groups and CI wiring were added; verification pending.
+
+This is the scheduler/ownership foundation, not a playable engine yet. The outer Manager scene map, concrete process handlers, SDL3 application shell, rendering, audio, storage and packaging remain to be implemented. See docs/ENGINE_ARCHITECTURE.md.

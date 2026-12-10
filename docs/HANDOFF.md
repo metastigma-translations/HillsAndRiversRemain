@@ -1401,3 +1401,12 @@ CI #1470 passed on commit \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`: 270 nati
 The zero-pending Sally branch is tested through 0→active→attacker owner/counter changes and the full capture continuation. The nonzero-pending Sally branch is tested through the first SetBaseUser/Sally handoff, sorted refresh, raw pending→soldier/dispatch transfer and partial ArmyInit, while proving ordinary capture callbacks and the second SetBaseUser are not scheduled.
 
 Callback owner finding: the complete repository tree has 136 entries; all 20 C++ translation units are under \`tests/cpp/\`. No patchable engine/game-loop or Scene::Game implementation is present. The native call graph is documented in \`GAME_UPDATE_DISPATCH_NOTES.md\`, \`MAP_EVENT_NOTES.md\` and \`INPUT_DISPATCH_NOTES.md\`; actual live integration needs the external engine source/binding layer. Portable callback booleans remain caller-provided acknowledgements.
+
+
+## Engine runtime kickoff — CRO-U architecture reference — 2026-12-10
+
+The user supplied metastigma-translations/CRO-U-metastigma-0.7.4 as an architectural example. Inspected its README, GPL-2.0 license, engine layout, SDL3 application callbacks, lifecycle/input-cancel components, RenderDevice interface and EventRunner/EventHost boundary. Use the separation pattern only; CRO-U's game-specific logic and fixed 20 Hz game clock do not apply here, and no CRO-U source code was copied.
+
+The first platform-neutral engine slice is now authored in core/engine/game_engine_runtime.hpp. It owns MapRouteRuntime, provides a GameEngineHost adapter boundary, reproduces the verified Game::update/GameScene guards and process dispatch range, and makes missing process handlers explicit. runFrame keeps native update-before-draw order. Nine native test groups cover the exact gates/order and MapRouteRuntime access. CI is pending for this checkpoint.
+
+**Next bounded task after CI:** add the SDL3 platform application shell (event/lifecycle/input boundary) without importing any CRO-U game code or imposing a 20 Hz tick. Keep rendering behind a separate interface; first inspect the original PVR/textures and draw primitives before choosing GL/GLES versus Vulkan.
