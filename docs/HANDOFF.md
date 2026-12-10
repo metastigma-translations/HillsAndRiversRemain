@@ -1030,3 +1030,12 @@ Added `prepareSetBaseUserNotificationRequests` to expose the native difference-o
 CI #1379 passed both Python and native jobs for main commit `de82178fbed8ef905663446adcf805a8cd43d9cb`. Native output: 64 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. CI #1378 was a test-fixture compile failure (missing aggregate equality operators and a lost opening brace); both were corrected without changing runtime behavior.
 
 **Next bounded implementation task:** assemble the already-proven SetBaseUser stages into an explicit two-phase integration boundary. Phase 1 should validate the changed base and expose the difference-only EventCheck/PopupSetIn requests plus the required Cannon cleanup inputs; the external engine executes those callbacks in order. Phase 2, called only after that external boundary, should apply Cannon target cleanup, Fort/Shield resets, new-owner counter increment and BASE_DATA owner write, Sally handoff, old-owner decrement, previous-owner head/Field-HQ cleanup requests, raw-type-2 army-speed refresh, BGM request and explicit sorted-base refresh in native order. Keep engine-owned EventCheck/Popup/audio/SetNewHead calls as requests, not fake side effects, and make phase ordering/invalid-input behavior testable.
+
+
+## Implementation checkpoint — two-phase SetBaseUser composition — 2026-12-10
+
+Added `prepareSetBaseUserTransition` as the phase-one validated snapshot and ordered EventCheck/PopupSetIn request bundle. Added `applySetBaseUserTransitionAfterNotifications` as phase two: it requires the external notification-dispatch acknowledgement, checks that the base's raw type/previous owner still match the prepared token, preflights owner counters, applies the pre-owner Cannon target cleanup, and then runs the common Fort/Shield/counter/owner/Sally core.
+
+The phase-two result carries the post-owner continuation in native order: SetNewHead request, Field HQ clear request, raw-type-2 ArmySpeed candidate list, BGM request and a pending final sorted-base refresh. The caller executes SetNewHead first, applies Field HQ writes second, applies `applySetBaseUserArmySpeedRefreshes` next, dispatches the BGM request, and calls `updateSortedBaseData` last. No engine-owned UI, SetNewHead, audio or callback behavior is faked inside the portable runtime.
+
+Three new integration groups cover the notification-dispatch gate, the successful two-phase raw-type-2 transition with ordered post-owner requests, and stale phase-one token rejection without mutating Cannon/base state. CI verification is pending.

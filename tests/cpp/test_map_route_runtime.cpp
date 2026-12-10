@@ -1688,6 +1688,158 @@ bool testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows() {
                   "vacant base and invalid callback indices are rejected before requests");
 }
 
+bool testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 5;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success
+                    && prepared.notifications.eventCheck.has_value()
+                    && prepared.notifications.popupSetIn.has_value(),
+                "phase one captures both difference-only notification requests")) {
+        return false;
+    }
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
+    const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,false,teams,2,2,0x0f,8,8,timers,sally);
+    return expect(phaseTwo.status ==
+                      game::SetBaseUserTransitionApplyStatus::notifications_not_dispatched,
+                  "phase two refuses to run before EventCheck/PopupSetIn dispatch")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 1
+                      && runtime.stateBaseTypeCounter(1,5) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(2,5) ==
+                         std::optional<std::int32_t>{0},
+                  "missing notification dispatch leaves Cannon, base owner and counters unchanged");
+}
+
+bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 2;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),2);
+
+    const game::ArmyRouteState::RawWords army0{{
+        0,-1,10,0,0,1,1,200,400,20,-1,-1,0,1
+    }};
+    const game::ArmyRouteState::RawWords army1{{
+        2,-1,10,0,0,1,1,200,400,20,-1,-1,0,1
+    }};
+    if (!expect(runtime.configureArmySlot(0,0,10)
+                    && runtime.configureArmySlot(1,2,10)
+                    && runtime.restoreArmyRecordRawWords(0,army0)
+                    && runtime.restoreArmyRecordRawWords(1,army1),
+                "phase-two fixture configures one moving army for each owner")) {
+        return false;
+    }
+
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "phase one prepares the raw-type-2 ownership transition")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,teams,2,2,0x0f,8,8,timers,sally);
+    if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
+                    && result.cannonCleanup.status ==
+                       game::SetBaseUserCannonCleanupStatus::success
+                    && result.ownership.status ==
+                       game::BaseOwnershipTransitionStatus::success,
+                "phase two applies Cannon cleanup and common/Sally owner core")) {
+        return false;
+    }
+    if (!expect(runtime.baseRuntime().base(8)->ownerStateIndex == 2
+                    && runtime.stateBaseTypeCounter(0,2) ==
+                       std::optional<std::int32_t>{0}
+                    && runtime.stateBaseTypeCounter(2,2) ==
+                       std::optional<std::int32_t>{1},
+                "phase two completes new-owner write and old-owner counter debit")) {
+        return false;
+    }
+    if (!expect(result.setNewHead.request.has_value()
+                    && result.setNewHead.request->previousOwnerStateIndex == 0
+                    && result.fieldHq.request.has_value()
+                    && result.fieldHq.request->targetValue == -1
+                    && result.fieldHq.request->durationSlot8Value == 0,
+                "continuation returns SetNewHead before Field HQ clear values")) {
+        return false;
+    }
+    if (!expect(result.armySpeedRequests.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && result.armySpeedRequests.requestCount == 2
+                    && result.armySpeedRequests.requests[0].armySlot == 0
+                    && result.armySpeedRequests.requests[1].armySlot == 1
+                    && !result.armySpeedRequests.requests[0].resetRoute
+                    && result.speedBonusTimer0ByState == timers
+                    && result.bgm.status ==
+                       game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
+                    && result.sortedBaseRefreshPending,
+                "continuation returns ordered ArmySpeed candidates, BGM skip and sorted refresh boundary")) {
+        return false;
+    }
+
+    // The external caller applies SetNewHead first, then the Field HQ writes.
+    std::int32_t fieldTarget = result.fieldHq.request->targetValue;
+    std::int32_t fieldTimer = result.fieldHq.request->durationSlot8Value;
+    if (!expect(fieldTarget == -1 && fieldTimer == 0,
+                "caller can apply the returned Field HQ request after SetNewHead")) {
+        return false;
+    }
+    const auto refreshed = runtime.applySetBaseUserArmySpeedRefreshes(
+        8,2,0,result.speedBonusTimer0ByState);
+    if (!expect(refreshed.status == game::ArmySpeedRefreshApplyStatus::success
+                    && refreshed.requestCount == 2
+                    && refreshed.appliedCount == 2,
+                "caller applies raw-type-2 SetArmySpeed(false) after head/Field HQ")) {
+        return false;
+    }
+    return expect(runtime.updateSortedBaseData() ==
+                      game::SortedBaseDataUpdateStatus::success
+                      && runtime.sortedBaseDataInitialized(),
+                  "caller refreshes Game +0xA408 last after the BGM request");
+}
+
+bool testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 4;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(9,8),
+                "stale-token Cannon target fixture stores")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "stale-token phase one succeeds")) return false;
+    if (!expect(runtime.setBaseOwnerStateIndex(8,3),
+                "base owner changes between phase one and phase two")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,teams,2,2,0x0f,-1,-1,timers,sally);
+    return expect(result.status ==
+                      game::SetBaseUserTransitionApplyStatus::stale_preparation,
+                  "phase two rejects a base whose owner no longer matches the phase-one token")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 3
+                      && runtime.baseRuntime().base(9)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8},
+                  "stale preparation does not change owner again or clear Cannon target");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -2240,6 +2392,9 @@ int main() {
         && testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder()
         && testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix()
         && testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows()
+        && testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo()
+        && testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests()
+        && testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -2262,6 +2417,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 64 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 67 MapRouteRuntime test groups\n";
     return 0;
 }

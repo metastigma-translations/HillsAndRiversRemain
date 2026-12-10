@@ -73,6 +73,23 @@ enum class PreviousOwnerFieldHqCleanupStatus {
     invalid_base_index
 };
 
+struct PreviousOwnerFieldHqClearCallRequest {
+    std::int32_t previousOwnerStateIndex{-1};
+    std::int32_t changedBaseIndex{-1};
+    std::int32_t targetValue{-1};
+    std::int32_t durationSlot8Value{0};
+};
+
+struct PreviousOwnerFieldHqCleanupRequestResult {
+    PreviousOwnerFieldHqCleanupStatus status{
+        PreviousOwnerFieldHqCleanupStatus::invalid_base_index};
+    std::optional<PreviousOwnerFieldHqClearCallRequest> request{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return request.has_value();
+    }
+};
+
 enum class SetBaseUserCannonCleanupStatus {
     success,
     invalid_changed_base,
@@ -224,6 +241,54 @@ struct BaseOwnershipTransitionResult {
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == BaseOwnershipTransitionStatus::success;
+    }
+};
+
+// Phase 1 token captures the base identity and pre-transition owner/type.
+// Phase 2 rejects it if the underlying BASE_DATA row changed in between.
+struct PreparedSetBaseUserTransition {
+    SetBaseUserNotificationStatus status{
+        SetBaseUserNotificationStatus::invalid_base_index};
+    std::int32_t baseIndex{-1};
+    std::int32_t baseTypeIndex{-1};
+    std::int32_t previousOwnerStateIndex{-1};
+    std::int32_t newOwnerStateIndex{-1};
+    SetBaseUserNotificationRequests notifications{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetBaseUserNotificationStatus::success;
+    }
+};
+
+enum class SetBaseUserTransitionApplyStatus {
+    success,
+    invalid_preparation,
+    notifications_not_dispatched,
+    stale_preparation,
+    invalid_active_state,
+    invalid_state_counter,
+    cannon_cleanup_failed,
+    ownership_transition_failed,
+    army_refresh_collection_failed,
+    bgm_request_failed
+};
+
+// Phase-two output: after the core ownership/Sally writes, the caller executes
+// SetNewHead, then the Field HQ writes, then ArmySpeed, then BGM, then sorted data.
+struct SetBaseUserTransitionApplyResult {
+    SetBaseUserTransitionApplyStatus status{
+        SetBaseUserTransitionApplyStatus::invalid_preparation};
+    SetBaseUserCannonCleanupResult cannonCleanup{};
+    BaseOwnershipTransitionResult ownership{};
+    PreviousOwnerSetNewHeadRequestResult setNewHead{};
+    PreviousOwnerFieldHqCleanupRequestResult fieldHq{};
+    ArmySpeedRefreshRequestResult armySpeedRequests{};
+    std::array<std::int32_t,kStateCount> speedBonusTimer0ByState{};
+    SetBaseUserBgmRequestResult bgm{};
+    bool sortedBaseRefreshPending{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetBaseUserTransitionApplyStatus::success;
     }
 };
 
@@ -1527,6 +1592,65 @@ public:
         return result;
     }
 
+    // Read-only request for the ordered SetBaseUser continuation. The caller
+    // executes SetNewHead first, then applies these two Field HQ writes.
+    [[nodiscard]] PreviousOwnerFieldHqCleanupRequestResult
+    makePreviousOwnerFieldHqClearRequest(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t changedBaseIndex,
+        std::int32_t fieldHqTargetBaseIndex) const noexcept
+    {
+        if (previousOwnerStateIndex == -1) {
+            return {PreviousOwnerFieldHqCleanupStatus::no_previous_owner,
+                    std::nullopt};
+        }
+        if (previousOwnerStateIndex < 0 ||
+            previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {PreviousOwnerFieldHqCleanupStatus::invalid_previous_owner_state,
+                    std::nullopt};
+        }
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {PreviousOwnerFieldHqCleanupStatus::invalid_base_index,
+                    std::nullopt};
+        }
+        const BaseRuntimeRecord* changedBase = baseRuntime_.base(changedBaseIndex);
+        if (changedBase == nullptr || !changedBase->occupied()) {
+            return {PreviousOwnerFieldHqCleanupStatus::invalid_base_index,
+                    std::nullopt};
+        }
+        if (fieldHqTargetBaseIndex != changedBaseIndex) {
+            return {PreviousOwnerFieldHqCleanupStatus::not_targeted_base,
+                    std::nullopt};
+        }
+        return {PreviousOwnerFieldHqCleanupStatus::success,
+                PreviousOwnerFieldHqClearCallRequest{
+                    previousOwnerStateIndex, changedBaseIndex, -1, 0}};
+    }
+
+    // Phase 1: capture the raw base identity and the external notifications.
+    [[nodiscard]] PreparedSetBaseUserTransition prepareSetBaseUserTransition(
+        std::int32_t baseIndex,
+        std::int32_t newOwnerStateIndex) const noexcept
+    {
+        PreparedSetBaseUserTransition result{};
+        result.notifications =
+            prepareSetBaseUserNotificationRequests(baseIndex,newOwnerStateIndex);
+        result.status = result.notifications.status;
+        if (!result.notifications) return result;
+
+        const BaseRuntimeRecord* base = baseRuntime_.base(baseIndex);
+        if (base == nullptr || !base->occupied()) {
+            result.status = SetBaseUserNotificationStatus::unoccupied_base;
+            return result;
+        }
+        result.baseIndex = baseIndex;
+        result.baseTypeIndex = base->baseTypeIndex;
+        result.previousOwnerStateIndex = base->ownerStateIndex;
+        result.newOwnerStateIndex = newOwnerStateIndex;
+        return result;
+    }
+
     // The caller supplies aliases for the previous owner's STATE_DATA fields:
     // +0x10 (Field HQ target base) and +0x3C[8] (its duration slot).
     // Only the matching target and duration are changed; no other STATE_DATA
@@ -1555,6 +1679,127 @@ public:
         fieldHqTargetBaseIndex = -1;
         fieldHqDurationSlot8 = 0;
         return PreviousOwnerFieldHqCleanupStatus::success;
+    }
+
+    // Phase 2: call only after the external layer has executed the EventCheck
+    // and optional PopupSetIn requests from phase 1, in that exact order.
+    // The result exposes the continuation after the core owner/Sally writes;
+    // it does not call SetNewHead, mutate Field HQ state, play audio, or
+    // perform the final sorted-base refresh on behalf of the engine layer.
+    [[nodiscard]] SetBaseUserTransitionApplyResult
+    applySetBaseUserTransitionAfterNotifications(
+        const PreparedSetBaseUserTransition& prepared,
+        bool preOwnerNotificationsDispatched,
+        const std::array<std::int32_t,kStateCount>& teamIndexByState,
+        std::int32_t activeStateIndex,
+        std::int32_t gameBgmModeFlagA7E4,
+        std::uint32_t enteredStateMaskA7EC,
+        std::int32_t previousOwnerHeadBaseIndex,
+        std::int32_t previousOwnerFieldHqTargetBaseIndex,
+        const std::array<std::int32_t,kStateCount>& speedBonusTimer0ByState,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        SetBaseUserTransitionApplyResult result{};
+        if (!prepared) {
+            result.status = SetBaseUserTransitionApplyStatus::invalid_preparation;
+            return result;
+        }
+        if ((prepared.notifications.eventCheck.has_value() ||
+             prepared.notifications.popupSetIn.has_value()) &&
+            !preOwnerNotificationsDispatched) {
+            result.status =
+                SetBaseUserTransitionApplyStatus::notifications_not_dispatched;
+            return result;
+        }
+        if (activeStateIndex < 0 ||
+            activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = SetBaseUserTransitionApplyStatus::invalid_active_state;
+            return result;
+        }
+
+        // A phase-one token is valid only while type and previous owner still match.
+        const BaseRuntimeRecord* currentBase =
+            baseRuntime_.base(prepared.baseIndex);
+        if (currentBase == nullptr || !currentBase->occupied() ||
+            currentBase->baseTypeIndex != prepared.baseTypeIndex ||
+            currentBase->ownerStateIndex != prepared.previousOwnerStateIndex) {
+            result.status = SetBaseUserTransitionApplyStatus::stale_preparation;
+            return result;
+        }
+
+        // Preflight owner counter indices before the pre-owner Cannon mutation.
+        if (!stateBaseTypeCounters_.value(
+                prepared.newOwnerStateIndex,prepared.baseTypeIndex).has_value() ||
+            (prepared.previousOwnerStateIndex != -1 &&
+             !stateBaseTypeCounters_.value(
+                 prepared.previousOwnerStateIndex,prepared.baseTypeIndex).has_value())) {
+            result.status = SetBaseUserTransitionApplyStatus::invalid_state_counter;
+            return result;
+        }
+
+        // Native order: Cannon cleanup precedes the Fort/Shield resets and owner write.
+        result.cannonCleanup = applySetBaseUserCannonTargetCleanup(
+            prepared.baseIndex,prepared.newOwnerStateIndex,teamIndexByState);
+        if (!result.cannonCleanup) {
+            result.status = SetBaseUserTransitionApplyStatus::cannon_cleanup_failed;
+            return result;
+        }
+
+        result.ownership = setBaseUserOwnerTransitionWithSally(
+            prepared.baseIndex,
+            prepared.newOwnerStateIndex,
+            teamIndexByState[static_cast<std::size_t>(prepared.newOwnerStateIndex)],
+            teamIndexByState[static_cast<std::size_t>(activeStateIndex)],
+            sallyMode);
+        if (!result.ownership) {
+            result.status = SetBaseUserTransitionApplyStatus::ownership_transition_failed;
+            return result;
+        }
+
+        // These are ordered continuation requests after the core owner/Sally path:
+        // SetNewHead must execute before applying the Field HQ target/timer values.
+        result.setNewHead = makePreviousOwnerSetNewHeadRequest(
+            prepared.previousOwnerStateIndex,
+            prepared.baseIndex,
+            previousOwnerHeadBaseIndex);
+        result.fieldHq = makePreviousOwnerFieldHqClearRequest(
+            prepared.previousOwnerStateIndex,
+            prepared.baseIndex,
+            previousOwnerFieldHqTargetBaseIndex);
+
+        result.armySpeedRequests = collectSetBaseUserArmySpeedRefreshRequests(
+            prepared.baseIndex,
+            prepared.newOwnerStateIndex,
+            prepared.previousOwnerStateIndex);
+        if (result.armySpeedRequests.status !=
+                ArmySpeedRefreshCollectionStatus::success &&
+            result.armySpeedRequests.status !=
+                ArmySpeedRefreshCollectionStatus::not_raw_type_two) {
+            result.status =
+                SetBaseUserTransitionApplyStatus::army_refresh_collection_failed;
+            return result;
+        }
+        result.speedBonusTimer0ByState = speedBonusTimer0ByState;
+
+        // BGM is returned as a request here; the caller dispatches it after
+        // applying the ArmySpeed refreshes. The sorted list is refreshed last.
+        result.bgm = requestSetBaseUserBgm(
+            prepared.previousOwnerStateIndex,
+            prepared.newOwnerStateIndex,
+            gameBgmModeFlagA7E4,
+            activeStateIndex,
+            enteredStateMaskA7EC,
+            teamIndexByState);
+        if (result.bgm.status != SetBaseUserBgmRequestStatus::request_bgm &&
+            result.bgm.status != SetBaseUserBgmRequestStatus::skipped_same_owner &&
+            result.bgm.status != SetBaseUserBgmRequestStatus::skipped_mode_flag_two) {
+            result.status = SetBaseUserTransitionApplyStatus::bgm_request_failed;
+            return result;
+        }
+
+        result.sortedBaseRefreshPending = true;
+        result.status = SetBaseUserTransitionApplyStatus::success;
+        return result;
     }
 
     // Caller-driven boundary for the confirmed SetNewHead(previousOwner,changedBase)

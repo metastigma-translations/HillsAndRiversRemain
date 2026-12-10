@@ -221,3 +221,10 @@ The consumers preserve traversal order; they do not sort equal-owner groups inde
 `MapRouteRuntime::prepareSetBaseUserNotificationRequests` models the pre-owner-write notification branch without calling engine UI/event code. A changed owner returns the fixed `EventCheck(4,5,newOwner,0)` request and, only for raw base types 1..6, a `PopupSetIn(baseIndex,baseType,newOwner)` request. The fields are explicit and ordered; an unchanged owner produces neither.
 
 The caller must execute EventCheck first and PopupSetIn second (when present) before the already-implemented raw-type-4 Cannon cleanup and common owner write. The portable core does not claim that a callback ran merely because a request was prepared.
+
+
+## Portable two-phase SetBaseUser composition
+
+The phase-one request snapshot is `PreparedSetBaseUserTransition`; it captures base index, raw type, old owner and new owner, plus the already-documented EventCheck/PopupSetIn requests. The external engine must execute EventCheck first and PopupSetIn second where present.
+
+Phase two is `applySetBaseUserTransitionAfterNotifications`. It refuses an unacknowledged callback boundary or a stale snapshot, then applies Cannon cleanup and the common owner/Sally writes in native order. Its result exposes the remainder as explicit continuation requests: SetNewHead, Field HQ target/timer clear, the raw-type-2 army-speed candidate set, BGM selection, and a required final sorted-base update. The caller must execute SetNewHead before applying Field HQ, ArmySpeed after both, BGM after ArmySpeed, and updateSortedBaseData last. No external callback is executed by the portable core.

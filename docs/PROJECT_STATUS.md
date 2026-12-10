@@ -514,3 +514,8 @@ The original four Game +0xA408 consumers have no corresponding portable renderer
 ## SetBaseUser notification request boundary — 2026-12-10
 
 The portable core now prepares difference-only EventCheck/PopupSetIn requests before the ownership write, preserving native arguments and order while leaving the actual event/UI callbacks to the engine integration. Three native tests cover changed-owner arguments, PopupSetIn raw-type filtering and same-owner/invalid cases. CI #1379 passed.
+
+
+## Two-phase SetBaseUser composition — 2026-12-10
+
+The portable core now composes pre-owner notification requests with the Cannon and common ownership/Sally transition. A validated phase-one snapshot is required; phase two checks that the base was not changed in between and requires the external notification boundary. The result exposes the post-owner continuation requests in native order without invoking engine UI, audio or SetNewHead functions. Three integration groups cover the phase boundary and stale preparation.

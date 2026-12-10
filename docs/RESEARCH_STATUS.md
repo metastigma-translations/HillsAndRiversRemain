@@ -1148,3 +1148,8 @@ The four original consumers (drawBase, drawGoldMineAnimation, drawBuildFort and 
 ## SetBaseUser difference-only notifications — implementation — 2026-12-10
 
 `prepareSetBaseUserNotificationRequests` now returns the native EventCheck(4,5,newOwner,0) request for owner changes and the raw-type-gated PopupSetIn request for types 1..6. It is read-only; external engine callbacks remain external. Three integration groups cover arguments/order, type filtering, same-owner skip and invalid inputs. CI #1379 passed both Python and native jobs with 64 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups.
+
+
+## SetBaseUser phase composition — implementation checkpoint — 2026-12-10
+
+Added a two-phase SetBaseUser boundary. Phase one captures the base/type/old-owner snapshot and EventCheck/PopupSetIn requests. Phase two requires external notification dispatch, rejects stale snapshots, applies Cannon cleanup and common owner/Sally core, then returns ordered SetNewHead, Field HQ, ArmySpeed, BGM and sorted-base continuation data. Three focused integration groups cover callback gating, successful continuation ordering and stale-token atomicity. The actual engine-owned callbacks remain external.
