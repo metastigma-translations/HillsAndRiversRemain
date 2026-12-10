@@ -597,3 +597,15 @@ Detailed ARM/data evidence is in docs/YAS_FORMAT_NOTES.md.
 - Reduced archive absence is confirmed; original/full app contents and live rendered behavior are Open.
 
 **Next bounded task:** trace whether the shared Texture +0x48 is disposed/reloaded across TutorialStatus teardown/recreation and whether the Animation map's shared_ptr/object cleanup releases only its frame metadata or also the shared Texture. Preserve the distinction between externally supplied +0x64 (non-owning override input) and internally owned Animation +0x68 map resources. This determines lifetime/ownership and whether failed reloads can retain or clear the previous image.
+
+## Latest confirmed checkpoint — TutorialStatus shared Texture lifetime — 2026-12-10
+
+Detailed direct ARM evidence is in docs/YAS_FORMAT_NOTES.md.
+
+- Animation C2 initializes +0x64=0 (V7 0x78E80; V6 0x7A6D8). TutorialStatus passes +0x48 to Animation::loadTexture, which stores the pointer directly at +0x64 (V7 0x79020; V6 0x7A878); it is borrowed, not shared_ptr-owned.
+- Animation::close V7 0x78614 / V6 0x79E78 does not clear +0x64, +0x68 or +0x84. Animation::open calls close; TutorialStatus then rewrites +0x64 using its current +0x48.
+- Animation::disposeTexture V7 0x787D4 / V6 0x7A02C clears only internal shared_ptr map +0x68. Its only two direct callers per slice are Game::updateStartAnimation (Game +0x45DC; V7 0x17060/V6 0x17C00) and Game::updateStageAnimation (Game +0x4514; V7 0x17154/V6 0x17CFC). No TutorialStatus AnimationMap entry is passed to these callsites.
+- Animation destructor V7 0x78B30 / V6 0x7A388 destroys its +0x68/+0x84 owned maps and +0xA8 vector, not the borrowed +0x64 pointer.
+- TutorialStatus destructor V7 0x467F0 / V6 0x47B0C destroys its AnimationMap +0x90 before Texture +0x48. Therefore the owner Texture outlives all AnimationMap values that borrow its address.
+
+**Next bounded task:** trace the Game/TutorialStatus construction and destruction/recreation paths for selector2, determine whether Game::createTexture can reload +0x48 on a live object or whether it is one-shot per Game lifetime, and check if any reset of AnimationMap occurs before TutorialStatus destructor. Preserve exact caller gates and do not infer lifecycle frequency from the number of static callers alone.
