@@ -257,3 +257,10 @@ The plan-aware mode-clear gate and both zero-pending subcases are covered, but t
 ## Sally zero-pending end-to-end owner/capture test — 2026-12-10
 
 Added \`testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture\`. It initializes a valid Sally army for active state 1, an attacker in state 2 and a base initially owned by state 0. The test drives the real first SetBaseUser phase-two owner/Sally path (0→1, including the same-owner/no-battle Sally handoff and mode clear), its SetNewHead/phase-three/sorted refresh, then zero-pending ArmyInit cleanup, the ordinary capture bridge and second SetBaseUser (1→2). It checks both type-counter debits/credits, both notification barriers, the phase-three/BGM gate, sorted refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5). Test target count is now 42 BattleRuntime groups. Source test commit: \`0d9e49542f80f1dde709afc00d97e053a198cf25\`. CI pending.
+
+
+## Current verified boundary after CI #1456
+
+The Sally zero-pending branch now has one end-to-end portable integration test through both SetBaseUser ownership transitions and the battle capture continuation. It proves state0→state1→state2 owner/counter changes, Sally SetBattle same-owner/no-battle handling and mode clear, zero-pending ArmyInit cleanup, the external pre-capture callback barrier, second SetBaseUser notifications and phase-two/three, BGM skip path, SortedBaseData refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5).
+
+The test treats callback acknowledgement booleans as caller-provided inputs; it does not dispatch real native sound/UI/event callbacks. Next implementation must locate an actual game-loop callback owner before connecting the portable request objects to live engine calls. Do not invent a callback dispatcher in the portable core.

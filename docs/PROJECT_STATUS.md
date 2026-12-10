@@ -710,3 +710,12 @@ CI #1453 passed: 268 native test groups (41 BattleRuntime integration groups) an
 Plan-aware Sally mode handling now distinguishes whether the plan contains SetBaseUser(active): after that handoff, +0xA698 must be zero; without it, mode remains active through zero-pending cleanup. Negative tests assert the flag value at the exact pre-/post-transition point. Test/source SHA: \`d34977981c2a77bece15fdc61791304b213d3908\`.
 
 Next: validate the full Sally zero-pending branch through ordinary capture and the second SetBaseUser transition, with distinct Sally-active and battle-attacker states.
+
+
+## Full Sally zero-pending capture verified — 2026-12-10
+
+CI #1456 passed: 269 native test groups, including 42 BattleRuntime integration groups, and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48619603204
+
+The new end-to-end Sally zero-pending test now covers owner/counter transitions 0→1→2, actual Sally SetBaseUser same-owner/no-battle handoff and mode clear, zero cleanup, the ordinary capture path through SetBaseUser phase two/three, sorted refresh, EventCheck(2,6), attacker main-head assignment and EventCheck(2,5).
+
+Remaining boundary: callback acknowledgement is still provided by the caller; the portable runtime does not execute Sound, ItemDrop, EventCheck, PopupSetIn or BGM. Next step is to identify the actual live game-loop/event dispatcher callsite before attempting engine integration.

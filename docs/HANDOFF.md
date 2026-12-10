@@ -1370,3 +1370,12 @@ CI #1453 passed at source/test SHA \`d34977981c2a77bece15fdc61791304b213d3908\`:
 The Sally mode flag is now checked against the actual SetBaseUser order: a planned SetBaseUser(active) must already have cleared +0xA698 before internal settlement; when no owner transition is in the plan, the mode must still be active until cleanup clears it. Tests call the real \`setBaseUserOwnerTransitionWithSally\` path rather than faking the owner write. Pre-transition negative tests preserve modeFlag=1; stale-pending tests after that transition preserve modeFlag=0.
 
 Next: add one end-to-end Sally zero-pending capture test with a different Sally active state and attacker state, proving the two owner/counter changes and then the full existing SetBaseUser completion chain.
+
+
+## Passing checkpoint — full Sally zero-pending capture — 2026-12-10
+
+CI #1456 passed on test commit \`0d9e49542f80f1dde709afc00d97e053a198cf25\`: 269 native test groups, including 42 BattleRuntime integration groups, and 52 Python tests; both GitHub Actions jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48619603204
+
+The new full Sally zero-pending scenario runs the first real SetBaseUser owner transition 0→1 with the Sally handoff returning same-owner/no-battle and clearing +0xA698; applies the zero pending ArmyInit cleanup; then completes ordinary capture SetBaseUser 1→2 through phase one/two/three, counter updates, sorted refresh, EventCheck(2,6), attacker main-head assignment and EventCheck(2,5).
+
+Native sound/UI/EventCheck callbacks themselves are still caller-owned. Current test booleans acknowledge those barriers as external inputs; this does not prove a live engine callback owner has been wired. Next: inspect the remaining repository for the actual game-loop/event-dispatch owner and connect only through its verified callsite. If the repository contains no engine callsite, document the boundary and continue portable contract/test work without fabricating integration.
