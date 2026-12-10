@@ -42,3 +42,10 @@ The native constructor defaults are confirmed by the constructor table in `docs/
 ## Full ARMY_DATA word preservation
 
 The progress value is embedded in a fourteen-word `ArmyRouteState` record. Raw import/export preserves +0x1C/+0x20/+0x24 with all other ARMY_DATA words in native word order. This does not implement native suspend byte framing or endian conversion. Constructor defaults and partial ArmyInit reset are in `docs/ARMY_DATA_RUNTIME.md`.
+
+
+## SetBaseUser raw-type-2 refresh candidate collection
+
+`MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` models the SetBaseUser loop that scans the native 30 ARMY_DATA records when the changed base's raw type is 2. A row is returned only when it is configured/occupied (`+0x00 != -1)), has active movement progress (`+0x1C >= 0`), and its owner equals either the requested new owner or the previous owner. The result is a fixed-capacity ordered request list with `resetRoute=false`, corresponding to `SetArmySpeed(index,false)`.
+
+The collector is read-only: it does not change progress, route endpoints, reservations or thresholds. If the MapRouteRuntime was constructed with fewer than 30 slots, only those configured slots can be examined; if it has more, slots at index 30 and above are deliberately ignored because the native array has 30 records. The actual SetArmySpeed calculation and proportional-progress adjustment remain unimplemented here.

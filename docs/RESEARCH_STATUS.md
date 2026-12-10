@@ -1086,3 +1086,8 @@ The SetBaseUser Field HQ side effect is now represented by `MapRouteRuntime::cle
 ## Implementation checkpoint — previous-owner main head-base request — 2026-12-10
 
 The documented SetBaseUser callsite is now represented by `makePreviousOwnerSetNewHeadRequest`. It returns a SetNewHead call request only when the previous owner's supplied STATE_DATA +0x04 equals the occupied changed base. The helper does not implement the replacement-selection algorithm or mutate STATE_DATA. One focused integration group covers the matching and rejected cases; the reverse-engineering baseline remains unchanged.
+
+
+## Implementation checkpoint — raw-type-2 army-speed refresh candidates — 2026-12-10
+
+The SetBaseUser raw-type-2 army-speed loop now has a read-only candidate projection. It scans no more than 30 ARMY_DATA rows and returns only configured/occupied records with +0x1C >= 0 and owner equal to new or previous owner, as explicit `SetArmySpeed(index,false)` requests. Two MapRouteRuntime integration groups verify selection and immutability. The actual threshold and proportional-progress formula remains separate and unimplemented; the reverse-engineering baseline remains unchanged.

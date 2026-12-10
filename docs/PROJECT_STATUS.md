@@ -484,3 +484,8 @@ The runtime now has an explicit common owner/type-counter transition for one occ
 ## SetBaseUser Fort/Shield cleanup — 2026-12-10
 
 The common owner-transition projection now includes the confirmed Fort +0x24 reset for raw type 5 and the unconditional Shield +0x30 reset on occupied records. Both runtime values are optional because MapState does not supply their initial contents. One focused MapRouteRuntime integration group verifies that non-Fort bases do not receive the +0x24 write.
+
+
+## Raw-type-2 army-speed refresh candidates — 2026-12-10
+
+The SetBaseUser path now exposes the confirmed candidate set for `SetArmySpeed(index,false)` on raw base type 2. Collection is capped at the native 30 ARMY_DATA records and is read-only; it does not recalculate thresholds or alter current movement progress.

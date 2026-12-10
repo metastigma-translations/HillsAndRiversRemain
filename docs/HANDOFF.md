@@ -885,7 +885,9 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 
 **Completed:** `MapRouteRuntime::makePreviousOwnerSetNewHeadRequest` returns the confirmed `SetNewHead(previousOwner,changedBase)` request only when the previous owner exists, the changed base is occupied, and the prior owner's supplied STATE_DATA +0x04 equals the changed base. It does not choose or write the replacement base.
 
-**Next bounded implementation task:** model the raw-type-2 army-speed refresh candidate set from the confirmed SetBaseUser loop: only occupied armies with movement progress +0x1C >= 0 and owner equal to new or previous owner are candidates; expose an explicit SetArmySpeed(false) refresh request without restarting routes or changing progress. Keep the actual speed formula and unrelated side effects separate.
+**Completed:** `MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` scans at most 30 ARMY_DATA rows for raw type 2, selecting rows with owner +0x00 != -1, progress +0x1C >= 0, and owner equal to the new or previous owner. Each result requests `SetArmySpeed(index,false)`; collection is read-only.
+
+**Next bounded implementation task:** trace the SetArmySpeed(false) threshold/progress calculation from the already documented ARM code and implement only when all operands, integer widths, route geometry and division/rounding behavior are proven. Otherwise add a narrowly scoped note describing the remaining exact unknowns; do not approximate the proportional-progress formula.
 
 
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
@@ -903,3 +905,10 @@ Added `clearPreviousOwnerFieldHqIfTargeted` as a narrow projection of the native
 ## Implementation checkpoint — previous-owner main head-base request — 2026-12-10
 
 Added `makePreviousOwnerSetNewHeadRequest` as a caller-driven projection of the native SetBaseUser callsite. It produces `SetNewHead(previousOwner,changedBase)` only when the previous owner is valid, the changed base is occupied, and the supplied old STATE_DATA +0x04 equals that base. No replacement selection or STATE_DATA write is inferred. One integration test group covers the match and all no-request guards.
+
+
+## Implementation checkpoint — raw-type-2 army-speed refresh candidates — 2026-12-10
+
+Added the native 30-row ARMY_DATA scan as `collectSetBaseUserArmySpeedRefreshRequests`. For a raw-type-2 changed base, it returns configured rows with owner +0x00 other than -1, movement progress +0x1C nonnegative, and owner matching either the new or previous owner. Results explicitly set `resetRoute=false` to represent `SetArmySpeed(index,false)`. The fixed-capacity result preserves native row order and avoids allocation. The collector does not invoke the speed routine or mutate progress/route data.
+
+Two integration test groups cover both owner sides, inactive/empty/nonmatching rows, the 30-record cap, neutral previous owner, invalid state inputs, non-type-2 guard and read-only behavior.

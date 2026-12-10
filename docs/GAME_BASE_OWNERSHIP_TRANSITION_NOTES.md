@@ -118,3 +118,8 @@ The documented SetBaseUser condition for the previous owner's Field HQ is expose
 ## Portable projection — previous-owner main head-base request
 
 The documented callsite invokes `SetNewHead(previousOwner,changedBase)` only when the previous owner's STATE_DATA +0x04 main-head base index equals the changed base. `MapRouteRuntime::makePreviousOwnerSetNewHeadRequest` exposes that exact request after validating the previous owner and occupied changed base. It returns the two call arguments and deliberately does not implement SetNewHead's replacement-selection algorithm or any STATE_DATA write.
+
+
+## Portable projection — raw-type-2 SetArmySpeed refresh candidates
+
+The SetBaseUser raw-type-2 scan is represented by `MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests`. It examines at most 30 native ARMY_DATA rows and returns slots with owner +0x00 other than -1, signed progress +0x1C >= 0, and owner equal to the requested new or previous owner. Each request explicitly carries `resetRoute=false`, mapping to `SetArmySpeed(index,false)`. Candidate collection does not invoke SetArmySpeed, mutate +0x1C, or alter route/reservation fields.

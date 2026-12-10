@@ -988,6 +988,96 @@ bool testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead() {
                   "only the proven previous-head match returns a call request");
 }
 
+bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 31);
+
+    const auto installArmy = [&](std::size_t slot,
+                                 std::int32_t owner,
+                                 std::int32_t progress) {
+        if (!runtime.configureArmySlot(slot, 0, 5)) return false;
+        const game::ArmyRouteState::RawWords words{{
+            owner, -1, 17, 5, 0, 6, -1, progress, 100, 10, -1, -1, 0, 1
+        }};
+        return runtime.restoreArmyRecordRawWords(slot, words);
+    };
+    if (!expect(installArmy(0, 0, 0)
+                    && installArmy(1, 1, 12)
+                    && installArmy(2, 2, 4)
+                    && installArmy(3, 0, -1)
+                    && installArmy(4, -1, 2)
+                    && installArmy(5, 1, -3)
+                    && installArmy(30, 1, 9),
+                "army-speed refresh fixtures restore all owner/progress combinations")) {
+        return false;
+    }
+
+    const auto before0 = runtime.armyRecordRawWords(0);
+    const auto before1 = runtime.armyRecordRawWords(1);
+    const auto before2 = runtime.armyRecordRawWords(2);
+    const auto before3 = runtime.armyRecordRawWords(3);
+    const auto before30 = runtime.armyRecordRawWords(30);
+
+    const auto result = runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 1);
+    if (!expect(result.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && result.requestCount == 2,
+                "raw type 2 collects two occupied moving armies owned by either side")) {
+        return false;
+    }
+    return expect(result.requests[0].armySlot == 0
+                      && result.requests[1].armySlot == 1
+                      && !result.requests[0].resetRoute
+                      && !result.requests[1].resetRoute,
+                  "requests are ordered by native slot and explicitly use SetArmySpeed(false)")
+        && expect(runtime.armyRecordRawWords(0) == before0
+                      && runtime.armyRecordRawWords(1) == before1
+                      && runtime.armyRecordRawWords(2) == before2
+                      && runtime.armyRecordRawWords(3) == before3
+                      && runtime.armyRecordRawWords(30) == before30,
+                  "candidate collection leaves all ARMY_DATA words and progress unchanged");
+}
+
+bool testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 0, 5)
+                    && runtime.configureArmySlot(1, 1, 5),
+                "army-speed guard fixture slots configure")) return false;
+
+    const auto previousNeutral =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, -1);
+    const auto invalidNewOwner =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 4, 1);
+    const auto invalidPreviousOwner =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 4);
+    if (!expect(previousNeutral.status ==
+                    game::ArmySpeedRefreshCollectionStatus::success
+                    && previousNeutral.requestCount == 1
+                    && previousNeutral.requests[0].armySlot == 0,
+                "neutral previous owner contributes no additional army candidates")) {
+        return false;
+    }
+    if (!expect(invalidNewOwner.status ==
+                    game::ArmySpeedRefreshCollectionStatus::invalid_new_owner_state
+                    && invalidPreviousOwner.status ==
+                    game::ArmySpeedRefreshCollectionStatus::invalid_previous_owner_state,
+                "invalid state indices are rejected")) return false;
+
+    if (!expect(runtime.setBaseTypeIndex(8, 3),
+                "base type changes to a non-type-2 value")) return false;
+    const auto notTypeTwo =
+        runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 1);
+    return expect(notTypeTwo.status ==
+                      game::ArmySpeedRefreshCollectionStatus::not_raw_type_two
+                      && notTypeTwo.requestCount == 0,
+                  "non-type-2 SetBaseUser path does not request army-speed refreshes");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1518,6 +1608,8 @@ int main() {
         && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
         && testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget()
         && testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead()
+        && testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh()
+        && testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1540,6 +1632,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 42 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 44 MapRouteRuntime test groups\n";
     return 0;
 }

@@ -10,6 +10,8 @@
 
 namespace hills_and_rivers::game {
 
+inline constexpr std::size_t kNativeArmyDataRecordCount = 30;
+
 using BaseDirectionReservationTable =
     std::array<DirectionReservationMasks, kBaseCount>;
 

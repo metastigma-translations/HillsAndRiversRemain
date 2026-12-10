@@ -61,6 +61,34 @@ struct PreviousOwnerSetNewHeadRequestResult {
     }
 };
 
+enum class ArmySpeedRefreshCollectionStatus {
+    success,
+    not_raw_type_two,
+    invalid_changed_base,
+    unoccupied_changed_base,
+    invalid_base_type,
+    invalid_new_owner_state,
+    invalid_previous_owner_state
+};
+
+struct ArmySpeedRefreshRequest {
+    std::size_t armySlot{0};
+    // false maps to SetArmySpeed(armySlot,false), recalculating thresholds
+    // without starting a new route or resetting ARMY_DATA +0x1C.
+    bool resetRoute{false};
+};
+
+struct ArmySpeedRefreshRequestResult {
+    ArmySpeedRefreshCollectionStatus status{
+        ArmySpeedRefreshCollectionStatus::invalid_changed_base};
+    std::array<ArmySpeedRefreshRequest,kNativeArmyDataRecordCount> requests{};
+    std::size_t requestCount{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ArmySpeedRefreshCollectionStatus::success;
+    }
+};
+
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -440,6 +468,77 @@ public:
         if (status != BaseOwnershipTransitionStatus::success) return status;
         finishBaseUserOwnerTransition(prepared);
         return BaseOwnershipTransitionStatus::success;
+    }
+
+    // Collect the exact raw-type-2 SetBaseUser refresh candidates.
+    // The returned requests represent SetArmySpeed(index,false); the actual
+    // threshold/proportional-progress calculation remains a separate caller step.
+    [[nodiscard]] ArmySpeedRefreshRequestResult
+    collectSetBaseUserArmySpeedRefreshRequests(
+        std::int32_t changedBaseIndex,
+        std::int32_t newOwnerStateIndex,
+        std::int32_t previousOwnerStateIndex) const noexcept
+    {
+        ArmySpeedRefreshRequestResult result{};
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            result.status =
+                ArmySpeedRefreshCollectionStatus::invalid_changed_base;
+            return result;
+        }
+
+        const BaseRuntimeRecord* changedBase = baseRuntime_.base(changedBaseIndex);
+        if (changedBase == nullptr || !changedBase->occupied()) {
+            result.status =
+                ArmySpeedRefreshCollectionStatus::unoccupied_changed_base;
+            return result;
+        }
+        const std::int32_t rawBaseTypeIndex = changedBase->baseTypeIndex;
+        if (rawBaseTypeIndex < 0 ||
+            rawBaseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
+            result.status = ArmySpeedRefreshCollectionStatus::invalid_base_type;
+            return result;
+        }
+        if (rawBaseTypeIndex != 2) {
+            result.status = ArmySpeedRefreshCollectionStatus::not_raw_type_two;
+            return result;
+        }
+        if (newOwnerStateIndex < 0 ||
+            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status =
+                ArmySpeedRefreshCollectionStatus::invalid_new_owner_state;
+            return result;
+        }
+        if (previousOwnerStateIndex != -1 &&
+            (previousOwnerStateIndex < 0 ||
+             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
+            result.status =
+                ArmySpeedRefreshCollectionStatus::invalid_previous_owner_state;
+            return result;
+        }
+
+        const std::size_t scanCount =
+            armyRoutes_.size() < kNativeArmyDataRecordCount
+                ? armyRoutes_.size()
+                : kNativeArmyDataRecordCount;
+        for (std::size_t armySlot = 0; armySlot < scanCount; ++armySlot) {
+            if (!armyRoutes_[armySlot].has_value()) continue;
+            const ArmyRouteState& army = *armyRoutes_[armySlot];
+            if (army.ownerStateIndex == -1 ||
+                army.movementProgress.rawValue() < 0) {
+                continue;
+            }
+            if (army.ownerStateIndex != newOwnerStateIndex &&
+                army.ownerStateIndex != previousOwnerStateIndex) {
+                continue;
+            }
+
+            result.requests[result.requestCount++] =
+                ArmySpeedRefreshRequest{armySlot, false};
+        }
+
+        result.status = ArmySpeedRefreshCollectionStatus::success;
+        return result;
     }
 
     [[nodiscard]] NeighborLookupResult lookupNeighbor(
