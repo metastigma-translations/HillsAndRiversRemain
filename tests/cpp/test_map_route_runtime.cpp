@@ -254,6 +254,28 @@ bool testRuntimeArrivalReleasesOnlyTheArrivingArmyBit() {
                   "container does not advance source/direction fields implicitly");
 }
 
+bool testRuntimeStartsUnreservedRouteWithoutChangingMasks() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[1] = 22;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 7),
+                "unreserved army slot configures")) return false;
+    const auto result = runtime.startUnreservedRouteSegment(0, 1);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result.has_value() && static_cast<bool>(*result)
+                      && result->nextBaseIndex == 22,
+                  "runtime exposes the reserve=false route setup")
+        && expect(route != nullptr && route->direction == 1
+                      && route->nextBaseIndex == 22
+                      && route->movementProgress.rawValue() == 0,
+                  "runtime stores common route setup on the army")
+        && expect(runtime.isDirectionReserved(7, 0, 2) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(7, 1, 2) ==
+                      std::optional<bool>{false},
+                  "unreserved runtime path does not set reservation bits");
+}
+
 bool testRuntimeContinueRelayIsExplicitAndOwnerScoped() {
     game::MapState map{};
     map.bases[9].neighborBaseIndices[3] = 44;
@@ -362,12 +384,13 @@ int main() {
         && testRuntimeOwnsMapAndStartsWithEmptyReservations()
         && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
         && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
+        && testRuntimeStartsUnreservedRouteWithoutChangingMasks()
         && testRuntimeContinueRelayIsExplicitAndOwnerScoped()
         && testRuntimeRejectsUnconfiguredOrMissingArmySlots()
         && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 12 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 13 MapRouteRuntime test groups\n";
     return 0;
 }

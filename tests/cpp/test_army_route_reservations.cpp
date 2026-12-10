@@ -102,6 +102,73 @@ bool testSetArmyMoveResetsDocumentedAuxiliaryWords() {
                   "other direction slots remain independent");
 }
 
+bool testSetArmyMoveWithoutReservationAppliesCommonSetupOnly() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[1] = 22;
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 2;
+    army.sourceOwnerAffiliation = 3;
+    army.soldierCount = 55;
+    army.sourceBaseIndex = 7;
+    army.setChainIndex(6);
+    army.setArmyEvent(19);
+    army.rawWord2C = 28;
+    army.rawWord30 = 30;
+    army.movementProgress.restoreRawValues(88, 940, 120);
+    army.movementVisualState = 1;
+    if (!expect(reservations[7].reserve(0, 0),
+                "unreserved route fixture unrelated reservation must be accepted")) return false;
+    const auto masksBefore = reservations[7].rawMasks();
+
+    const auto result =
+        game::startArmyRouteSegmentWithoutReservation(map, army, 1);
+    return expect(static_cast<bool>(result) && result.nextBaseIndex == 22,
+                  "reserve=false setup resolves the same native neighbor link")
+        && expect(army.direction == 1 && army.nextBaseIndex == 22,
+                  "reserve=false setup writes direction and target")
+        && expect(army.movementProgress.rawValue() == 0
+                      && army.movementProgress.progressLimit() == 940
+                      && army.movementProgress.segmentSpan() == 120,
+                  "reserve=false setup resets only progress and preserves supplied thresholds")
+        && expect(army.getArmyEvent() == -1
+                      && army.rawWord2C == -1 && army.rawWord30 == 0
+                      && army.movementVisualState == 2,
+                  "reserve=false setup performs the shared auxiliary field and visual writes")
+        && expect(army.chainIndex == 6
+                      && army.sourceOwnerAffiliation == 3
+                      && army.soldierCount == 55,
+                  "reserve=false setup preserves caller-owned chain and dispatch fields")
+        && expect(reservations[7].rawMasks() == masksBefore
+                      && reservations[7].isReserved(0, 0) ==
+                         std::optional<bool>{true}
+                      && reservations[7].isReserved(1, 2) ==
+                         std::optional<bool>{false},
+                  "reserve=false setup does not mutate any reservation mask");
+}
+
+bool testUnreservedRouteSetupRejectsMissingLinkAtomically() {
+    game::MapState map{};
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 1;
+    army.sourceBaseIndex = 4;
+    army.direction = 77;
+    army.nextBaseIndex = 88;
+    army.setArmyEvent(12);
+    army.movementProgress.restoreRawValues(30, 500, 60);
+    const auto before = army.rawWords();
+    const auto result =
+        game::startArmyRouteSegmentWithoutReservation(map, army, 0);
+    return expect(result.status == game::ArmyRouteOperationStatus::no_neighbor_link,
+                  "unreserved route setup still rejects an absent native link")
+        && expect(army.rawWords() == before,
+                  "failed unreserved setup leaves all fourteen words untouched")
+        && expect(reservations[4].rawMasks() ==
+                      game::DirectionReservationMasks::Storage{{0, 0, 0, 0}},
+                  "failed unreserved setup does not mutate reservation masks");
+}
+
 bool testNoLinkDoesNotMutateArmyOrMasks() {
     game::MapState map{};
     map.bases[3].neighborBaseIndices = {{-1, -1, -1, -1}};
@@ -315,6 +382,8 @@ int main() {
         && testRawRestoreAndArmyInitPartialReset()
         && testArmyEventAndMovementVisualAccessors()
         && testSetArmyMoveResetsDocumentedAuxiliaryWords()
+        && testSetArmyMoveWithoutReservationAppliesCommonSetupOnly()
+        && testUnreservedRouteSetupRejectsMissingLinkAtomically()
         && testNoLinkDoesNotMutateArmyOrMasks()
         && testReservationValidatesIndicesAndLinkRange()
         && testArrivalClearsOnlyThisArmyOwnerBit()
@@ -325,6 +394,6 @@ int main() {
         && testArrivalAndCarryRejectInvalidFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 12 ArmyRouteReservation test groups\n";
+    std::cout << "[PASS] 14 ArmyRouteReservation test groups\n";
     return 0;
 }

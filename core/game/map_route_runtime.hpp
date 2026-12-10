@@ -240,6 +240,20 @@ public:
             map_, reservations_, *armyRoutes_[armySlot], direction);
     }
 
+    // Explicit SetArmyMove(..., reserve=false) projection. It performs the
+    // common army-record setup but leaves all reservation words untouched.
+    [[nodiscard]] std::optional<ArmyRouteReservationResult>
+    startUnreservedRouteSegment(
+        std::size_t armySlot,
+        std::int32_t direction) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return startArmyRouteSegmentWithoutReservation(
+            map_, *armyRoutes_[armySlot], direction);
+    }
+
     // Releases the original source/direction owner bit. The caller advances the
     // army's source base only after this call succeeds.
     [[nodiscard]] std::optional<ArmyRouteOperationStatus> completeRouteSegment(

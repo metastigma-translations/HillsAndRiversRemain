@@ -60,3 +60,8 @@ Configured slots expose `armyRecordRawWords` and `restoreArmyRecordRawWords` for
 ## Explicit relay transition
 
 `completeRouteSegment(slot)` remains a release-only operation and does not change the army's source/target fields. The separate `continueArmyRouteSegment(slot)` models the native continue/relay outcome: it releases the current source/direction owner bit and, only on success, changes source to the previously stored target. Invalid targets or invalid route fields do not advance the source. A valid route with an already-clear owner bit still completes the idempotent clear operation and advances; this is required for the non-reserving SetArmyMove path as well. The next direction/chain/route setup remains a separate caller action; no automatic relay or merge/battle choice is made.
+
+
+## Non-reserving route setup
+
+`startUnreservedRouteSegment(slot,direction)` exposes the `SetArmyMove(..., reserve=false)` common route setup. It resolves the link and writes the army route fields/progress start while leaving the entire reservation table unchanged. It does not execute the reserve-only EventCheck branch. The separate post-branch dispatch-pool debit/pending-amount clear remains outside MapRouteRuntime.

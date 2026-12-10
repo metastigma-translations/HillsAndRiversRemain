@@ -994,3 +994,8 @@ The army route layer now separates generic segment release from the native conti
 ## Verified implementation checkpoint — explicit relay / idempotent release — 2026-12-10
 
 Current main `19d58a472a53e59306190ee54662534a50627ab0`, CI #1339 success in both jobs. The relay transition remains distinct from generic release. Release is an idempotent owner-bit clear for valid indices; it does not require the bit to be set. Tests cover invalid-route rejection, target validation, valid relay, and the already-clear case.
+
+
+## Implementation checkpoint — non-reserving SetArmyMove route setup — 2026-12-10
+
+Added a separate `reserve=false` route-record setup API with the common ARMY_DATA route writes and no reservation-mask/EventCheck branch. The operation retains caller-provided geometry/chain words and validates route links atomically. Dispatch pool accounting (+0x8C/+0xA0) remains the next unimplemented bounded behavior. See `docs/ARMY_ROUTE_RESERVATIONS.md`.

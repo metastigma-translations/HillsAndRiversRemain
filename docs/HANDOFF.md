@@ -707,7 +707,9 @@ Successful reserve=true route setup applies documented SetArmyMove writes (+0x10
 
 **Completed in this checkpoint:** MapRouteRuntime now exposes explicit caller inputs for +0x18 GetChain, +0x28 army-event value and +0x34 movement-visual state. Exact GetArmyPath equality/boundary semantics and geometry-derived +0x34 transitions remain Open; do not infer them.\n\n**Completed in this checkpoint:** `relayArmyRouteSegment` / `MapRouteRuntime::continueArmyRouteSegment` now validate the saved target, release only this army's current reservation, then promote +0x14 to +0x0C. General `completeRouteSegment` remains release-only. Failed release or invalid target does not advance source. The next direction/chain is still caller-supplied.
 
-**Next bounded implementation task:** implement the documented `SetArmyMove(..., reserve=false)` route-initialization path as a separate non-reserving operation. Preserve the common route-field resets and progress start, but do not mutate reservation masks or run the reserve-only branch. Keep subsequent arrival/release behavior separate unless its callers establish it.
+**Completed:** `startArmyRouteSegmentWithoutReservation` and `MapRouteRuntime::startUnreservedRouteSegment` now implement the common route-record setup for `SetArmyMove(..., reserve=false)`. It validates source/direction/neighbor/owner; updates +0x10/+0x14, +0x28/+0x2C/+0x30, +0x1C and initial +0x34; preserves caller-supplied +0x18/+0x20/+0x24; and leaves all reservation words unchanged. The reserve-only `EventCheck` branch is omitted.
+
+**Next bounded implementation task:** model the documented post-branch dispatch accounting as a separate BASE_DATA runtime projection: subtract army +0x08 from the source base's +0x8C owner pool and clear the matching +0xA0 pending amount. Keep its input fields explicit; do not infer missing initial values or add implicit checks absent from native behavior.
 
 
 ## Verified checkpoint — complete ARMY_DATA runtime record — 2026-12-10
@@ -736,3 +738,10 @@ Direct tests cover successful promotion, owner-bit isolation, invalid target, mi
 - CI #1337 initially failed because the new test incorrectly expected an already-clear owner bit to make release fail. `DirectionReservationMasks::release` validates indices and performs an unconditional bit clear; absence of the bit is not an error. The test and docs now encode this idempotent behavior.
 
 The relay-only API validates target/route fields, applies the idempotent release, and promotes the saved target to source after a valid release call. Generic completion remains release-only. Next: implement the common SetArmyMove route initialization when `reserve=false`, without setting reservation bits or running the reserve-only EventCheck branch.
+
+
+## Implementation checkpoint — non-reserving SetArmyMove path — 2026-12-10
+
+Added `startArmyRouteSegmentWithoutReservation` and `MapRouteRuntime::startUnreservedRouteSegment`. This implements the common ARMY_DATA route record setup for `SetArmyMove(..., reserve=false)`: validated link and owner, direction/target, +0x28/+0x2C/+0x30 reset, progress +0x1C=0 and initial visual selector +0x34=owner. Caller inputs +0x18/+0x20/+0x24 remain preserved. The reservation-mask and EventCheck branch is absent; the complete reservation table is tested unchanged.
+
+The code uses shared validation/common-write helpers with the reserve=true path. Tests cover unchanged unrelated reservation bits and atomic no-link rejection. Dispatch pool writes at BASE_DATA +0x8C/+0xA0 remain a separate projection.

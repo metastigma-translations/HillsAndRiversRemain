@@ -110,10 +110,11 @@ struct ArmyRouteReservationResult {
     }
 };
 
-[[nodiscard]] inline ArmyRouteReservationResult reserveArmyRouteSegment(
+namespace detail {
+
+[[nodiscard]] inline ArmyRouteReservationResult validateArmyRouteSegment(
     const MapState& map,
-    BaseDirectionReservationTable& reservations,
-    ArmyRouteState& army,
+    const ArmyRouteState& army,
     std::int32_t direction) noexcept
 {
     if (army.sourceBaseIndex < 0 ||
@@ -139,8 +140,37 @@ struct ArmyRouteReservationResult {
         linkedBase >= static_cast<std::int8_t>(kBaseCount)) {
         return {ArmyRouteOperationStatus::invalid_neighbor_index, -1};
     }
+    return {ArmyRouteOperationStatus::success, linkedBase};
+}
 
-    const std::int32_t nextBaseIndex = linkedBase;
+constexpr void applyArmyRouteSegmentSetup(
+    ArmyRouteState& army,
+    std::int32_t direction,
+    std::int32_t nextBaseIndex) noexcept
+{
+    army.direction = direction;
+    army.nextBaseIndex = nextBaseIndex;
+    // SetArmyMove's common route-field resets. GetChain's +0x18 result and
+    // SetArmySpeed's +0x20/+0x24 geometry results remain caller-supplied.
+    army.setArmyEvent(-1);
+    army.rawWord2C = -1;
+    army.rawWord30 = 0;
+    army.movementProgress.startNewRoute();
+    army.movementVisualState = army.ownerStateIndex;
+}
+
+} // namespace detail
+
+[[nodiscard]] inline ArmyRouteReservationResult reserveArmyRouteSegment(
+    const MapState& map,
+    BaseDirectionReservationTable& reservations,
+    ArmyRouteState& army,
+    std::int32_t direction) noexcept
+{
+    const ArmyRouteReservationResult validated =
+        detail::validateArmyRouteSegment(map, army, direction);
+    if (!validated) return validated;
+
     const bool reserved = reservations[
         static_cast<std::size_t>(army.sourceBaseIndex)].reserve(
             direction, army.ownerStateIndex);
@@ -148,16 +178,24 @@ struct ArmyRouteReservationResult {
         return {ArmyRouteOperationStatus::invalid_direction, -1};
     }
 
-    army.direction = direction;
-    army.nextBaseIndex = nextBaseIndex;
-    // SetArmyMove's documented auxiliary-field resets. GetChain's +0x18
-    // result remains an explicit caller input; it is never guessed here.
-    army.setArmyEvent(-1);
-    army.rawWord2C = -1;
-    army.rawWord30 = 0;
-    army.movementProgress.startNewRoute();
-    army.movementVisualState = army.ownerStateIndex;
-    return {ArmyRouteOperationStatus::success, nextBaseIndex};
+    detail::applyArmyRouteSegmentSetup(army, direction, validated.nextBaseIndex);
+    return validated;
+}
+
+// SetArmyMove(..., reserve=false): performs the common record setup but
+// deliberately skips the reservation-mask and EventCheck branch.
+[[nodiscard]] inline ArmyRouteReservationResult
+startArmyRouteSegmentWithoutReservation(
+    const MapState& map,
+    ArmyRouteState& army,
+    std::int32_t direction) noexcept
+{
+    const ArmyRouteReservationResult validated =
+        detail::validateArmyRouteSegment(map, army, direction);
+    if (!validated) return validated;
+
+    detail::applyArmyRouteSegmentSetup(army, direction, validated.nextBaseIndex);
+    return validated;
 }
 
 [[nodiscard]] inline ArmyRouteOperationStatus releaseArmyRouteSegment(

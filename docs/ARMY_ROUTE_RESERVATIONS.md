@@ -55,3 +55,10 @@ The route state now also carries the signed ARMY_DATA +0x1C movement-progress pr
 `relayArmyRouteSegment` models only the native ArmyArrival continue/relay branch. It validates the saved target base, releases the current army owner's reservation bit from the original source/direction word, and promotes the saved target (+0x14) to the current source (+0x0C) only after release succeeds.
 
 This is deliberately separate from `releaseArmyRouteSegment`: merge/stop/battle outcomes can release the completed segment without advancing the source. An invalid target or invalid source/direction/owner fields leave the current source unchanged. Clearing an already-clear owner bit is idempotent: the mask operation succeeds for valid indices because it applies an unconditional bit clear; it does not report whether the bit was previously set. The relay helper does not choose the next direction, compute a new chain slot, or create the next segment; the caller must select and set up that next route explicitly.
+
+
+## Non-reserving SetArmyMove path
+
+`startArmyRouteSegmentWithoutReservation` implements the documented common ARMY_DATA setup for `SetArmyMove(..., reserve=false)`. It validates the same source/direction/neighbor/owner inputs, stores +0x10/+0x14, resets +0x28/+0x2C/+0x30, starts progress at +0x1C=0 and initializes +0x34 from the owner. It preserves caller-supplied +0x18 and the +0x20/+0x24 geometry results.
+
+Unlike `reserveArmyRouteSegment`, this operation does not mutate any directional reservation word and does not run the reserve-only `EventCheck(source,2,direction,0)` branch. Both operations share the same validation and common record writes. The later dispatch accounting at BASE_DATA +0x8C/+0xA0 is not part of this route-record helper.

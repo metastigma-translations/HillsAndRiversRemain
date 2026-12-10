@@ -58,3 +58,10 @@ The +0x28 `setArmyEvent/getArmyEvent` pair is represented as a signed accessor; 
 ## Explicit relay lifecycle
 
 The route layer exposes a relay-only transition that releases the current source/direction reservation and promotes +0x14 to +0x0C only after successful release. It is not part of generic segment completion and must only be called for the native continue/relay outcome. It does not choose the next direction or calculate a new chain value.
+
+
+## Non-reserving SetArmyMove
+
+`startArmyRouteSegmentWithoutReservation` performs the common ARMY_DATA route initialization but omits only the reserve=true mask/EventCheck branch. It still stores direction/target, applies the common auxiliary resets, resets progress +0x1C, and initializes +0x34. It preserves the caller-provided +0x18 and +0x20/+0x24 values.
+
+The later BASE_DATA dispatch accounting (+0x8C owner pool subtraction and +0xA0 pending amount clear) remains a separate unimplemented runtime layer. This helper does not claim to model all SetArmyMove side effects.
