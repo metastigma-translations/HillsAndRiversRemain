@@ -1198,3 +1198,8 @@ Added a generation-checked phase-three continuation. It requires external acknow
 ## STATE_DATA continuation projection contract — 2026-12-10
 
 The next implementation is deliberately limited to STATE_DATA +0x00 teamIndex, +0x04 main-head base, +0x10 Field-HQ target and +0x3C[8] duration. Seed provenance is recorded: +0x04 from signed map bytes 25..28, +0x00 from unsigned bytes 7..10 only under SetRegulation bit 0x04, while +0x10 and +0x3C[8] have no modeled initial map source. All unknowns stay optional; other state words remain opaque.
+
+
+## StateDataRuntime four-field seed projection — 2026-12-10
+
+Added the narrow StateDataRuntime class. It seeds +0x04 from signed map bytes, conditionally seeds +0x00 from unsigned SetRegulation bytes only under bit 0x04, and preserves absent +0x10/+0x3C[8] as optional. Other STATE_DATA words/arrays remain opaque. One native test group verifies seeding, unsigned sentinel preservation, unknown fields and targeted Field-HQ clearing.

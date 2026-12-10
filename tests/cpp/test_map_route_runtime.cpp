@@ -2263,6 +2263,64 @@ bool testSetNewHeadSelectionLeavesHeadUntouchedWhenAllScoresAreZero() {
                   "general path still requests EventCheck with the unchanged head value");
 }
 
+bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04;
+    map.rawPrefix[7] = 2;
+    map.rawPrefix[8] = 0xff;
+    map.rawPrefix[9] = 1;
+    map.rawPrefix[10] = 3;
+    map.stateDataSeeds[0].initialHeadBaseIndex = 4;
+    map.stateDataSeeds[1].initialHeadBaseIndex = -1;
+    map.stateDataSeeds[2].initialHeadBaseIndex = 7;
+    map.stateDataSeeds[3].initialHeadBaseIndex = 9;
+
+    game::MapRouteRuntime runtime(std::move(map),0);
+    const auto& stateData = runtime.stateDataRuntime();
+    game::StateDataRuntime::TeamIndexArray teams{{-9,-9,-9,-9}};
+    if (!expect(stateData.copyTeamIndexByState(teams)
+                    && teams == game::StateDataRuntime::TeamIndexArray{{2,255,1,3}},
+                "SetRegulation 0x04 seeds unsigned teamIndex bytes without signed normalization")) {
+        return false;
+    }
+    if (!expect(stateData.mainHeadBaseIndex(0) == std::optional<std::int32_t>{4}
+                    && stateData.mainHeadBaseIndex(1) == std::optional<std::int32_t>{-1}
+                    && stateData.mainHeadBaseIndex(2) == std::optional<std::int32_t>{7}
+                    && stateData.mainHeadBaseIndex(3) == std::optional<std::int32_t>{9},
+                "the four signed map head-base seeds initialize STATE_DATA +0x04")) {
+        return false;
+    }
+    if (!expect(!stateData.fieldHqBaseIndex(0).has_value()
+                    && !stateData.fieldHqDurationSlot8(0).has_value(),
+                "unseeded Field-HQ target and +0x3C[8] remain unknown")) {
+        return false;
+    }
+
+    if (!expect(runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,8,73),
+                "explicit runtime Field-HQ target and duration can be restored")) {
+        return false;
+    }
+    const auto cleared = runtime.stateDataRuntime().clearFieldHqIfTargeted(0,8);
+    if (!expect(cleared == game::StateDataRuntimeStatus::success
+                    && stateData.fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && stateData.fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0},
+                "matching SetBaseUser Field-HQ cleanup writes -1 and zero through the projection")) {
+        return false;
+    }
+
+    game::MapState noTeamOverride{};
+    noTeamOverride.rawControlFlagsByte11 = 0x02;
+    noTeamOverride.rawPrefix[7] = 1;
+    game::MapRouteRuntime noTeamRuntime(std::move(noTeamOverride),0);
+    game::StateDataRuntime::TeamIndexArray untouched{{9,9,9,9}};
+    return expect(!noTeamRuntime.stateDataRuntime().teamIndex(0).has_value()
+                      && !noTeamRuntime.stateDataRuntime().copyTeamIndexByState(untouched)
+                      && untouched == game::StateDataRuntime::TeamIndexArray{{9,9,9,9}},
+                  "without SetRegulation 0x04 teamIndex remains unknown and bulk copy is atomic");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -2808,6 +2866,7 @@ int main() {
         && testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup()
         && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
         && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
+        && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
         && testSortedBaseDataMatchesNativeAllEqualOwnerPermutation()
         && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
         && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
@@ -2851,6 +2910,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 78 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 79 MapRouteRuntime test groups\n";
     return 0;
 }

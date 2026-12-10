@@ -7,6 +7,7 @@
 #include "base_runtime_state.hpp"
 #include "sorted_base_data.hpp"
 #include "state_base_type_counters.hpp"
+#include "state_data_runtime.hpp"
 
 #include <array>
 #include <cstddef>
@@ -421,7 +422,7 @@ private:
 
 public:
     explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
-        : map_(std::move(map)), baseRuntime_(map_),
+        : map_(std::move(map)), stateDataRuntime_(map_), baseRuntime_(map_),
           stateBaseTypeCounters_(map_), armyRoutes_(armySlotCount) {
         // initBase/load-map construction calls updateSortedBaseData().
         (void)sortedBaseData_.update(baseRuntime_);
@@ -433,6 +434,14 @@ public:
 
     [[nodiscard]] const BaseRuntimeState& baseRuntime() const noexcept {
         return baseRuntime_;
+    }
+
+    [[nodiscard]] StateDataRuntime& stateDataRuntime() noexcept {
+        return stateDataRuntime_;
+    }
+
+    [[nodiscard]] const StateDataRuntime& stateDataRuntime() const noexcept {
+        return stateDataRuntime_;
     }
 
     // Explicit native refresh point: SetBaseUser tail, TurnEndFunc, initBase
@@ -2545,6 +2554,7 @@ private:
     }
 
     MapState map_{};
+    StateDataRuntime stateDataRuntime_{};
     std::uint64_t setBaseUserTransitionGeneration_{0};
     std::uint64_t completedSetBaseUserTransitionGeneration_{0};
     BaseRuntimeState baseRuntime_{};

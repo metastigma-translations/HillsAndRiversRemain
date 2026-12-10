@@ -48,3 +48,10 @@ CI #1387 passed Python and native progression jobs for commit `d85a92d9d9e477f08
 Phase two now returns a generation-tagged snapshot of the changed base, old/new owners, raw type, prior Field-HQ target and BGM inputs. It does not mark sorted-base refresh ready. The caller must first apply the optional SetNewHead STATE_DATA +0x04/special Field-HQ writes and dispatch EventCheck(2,5,head,owner) when the selection result contains one.
 
 `continueSetBaseUserTransitionAfterSetNewHead` gates the subsequent native steps. It rejects missing acknowledgements, reused generations, changed base identity, changed ArmySpeed candidate lists, and changed BGM/counter results. It precomputes every SetArmySpeed(false) update before applying the parent changed-base Field-HQ clear or mutating any army row. On success it applies the Field-HQ clear, commits speed updates in native army-slot order, returns the BGM request, and only then marks sorted-base refresh pending. The caller dispatches BGM and calls `updateSortedBaseData()` last.
+
+
+## StateDataRuntime four-field projection
+
+Added `core/game/state_data_runtime.hpp` as a deliberately narrow four-state projection. Its constructor restores STATE_DATA +0x04 from the signed MapState `StateDataSeed` values and restores +0x00 only when raw SetRegulation control bit 0x04 is present, reading bytes 7..10 as unsigned values. It leaves +0x10 and +0x3C[8] absent until explicitly restored or written. Team values are not defaulted to the state index, and unknown Field-HQ values are not defaulted to zero.
+
+The projection exposes optional getters and explicit setters, an all-or-nothing teamIndex array copy, and a targeted Field-HQ clear that writes +0x10=-1/+0x3C[8]=0 only when the old target matches the changed base. The other STATE_DATA words and remaining +0x3C elements remain opaque. MapRouteRuntime owns the projection and exposes it through `stateDataRuntime()`.

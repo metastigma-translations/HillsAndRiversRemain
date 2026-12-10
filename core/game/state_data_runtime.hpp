@@ -1,0 +1,185 @@
+#pragma once
+
+#include "map_state.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace hills_and_rivers::game {
+
+struct StateDataRuntimeRecord {
+    // STATE_DATA +0x00. Seeded only by the SetRegulation override bit.
+    std::optional<std::int32_t> teamIndex{};
+    // STATE_DATA +0x04. The map section always provides one signed byte per state.
+    std::optional<std::int32_t> mainHeadBaseIndex{};
+    // STATE_DATA +0x10 and +0x3C[8] have no MapState seed in this projection.
+    std::optional<std::int32_t> fieldHqBaseIndex{};
+    std::optional<std::int32_t> fieldHqDurationSlot8{};
+};
+
+enum class StateDataRuntimeStatus {
+    success,
+    no_previous_owner,
+    not_applicable,
+    invalid_state_index,
+    unknown_field,
+    field_hq_target_mismatch
+};
+
+// Narrow four-state view of fields touched by the SetBaseUser / SetNewHead
+// continuation. All other STATE_DATA words and array elements remain opaque.
+class StateDataRuntime {
+public:
+    using Storage = std::array<StateDataRuntimeRecord,kStateCount>;
+    using TeamIndexArray = std::array<std::int32_t,kStateCount>;
+
+    StateDataRuntime() = default;
+
+    explicit StateDataRuntime(const MapState& map) noexcept {
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            records_[stateIndex].mainHeadBaseIndex =
+                static_cast<std::int32_t>(
+                    map.stateDataSeeds[stateIndex].initialHeadBaseIndex);
+        }
+
+        // SetRegulation control bit 0x04 copies unsigned section bytes 7..10
+        // into STATE_DATA[0..3] +0x00. Without that override, leave teamIndex
+        // unknown rather than assuming state index == team index.
+        if ((map.rawControlFlagsByte11 & 0x04u) != 0) {
+            for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+                records_[stateIndex].teamIndex =
+                    static_cast<std::int32_t>(map.rawPrefix[7 + stateIndex]);
+            }
+        }
+        // +0x10 and +0x3C[8] deliberately remain nullopt: neither is supplied
+        // by the currently modeled Free Map state seed.
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> teamIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->teamIndex;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> mainHeadBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->mainHeadBaseIndex;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> fieldHqBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->fieldHqBaseIndex;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> fieldHqDurationSlot8(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->fieldHqDurationSlot8;
+    }
+
+    [[nodiscard]] bool setTeamIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->teamIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setMainHeadBaseIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->mainHeadBaseIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setFieldHqBaseIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->fieldHqBaseIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setFieldHqDurationSlot8(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->fieldHqDurationSlot8 = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setFieldHqTargetAndDuration(
+        std::int32_t stateIndex,
+        std::int32_t targetBaseIndex,
+        std::int32_t durationSlot8) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->fieldHqBaseIndex = targetBaseIndex;
+        record->fieldHqDurationSlot8 = durationSlot8;
+        return true;
+    }
+
+    // Used by SetBaseUser's changed-base cleanup. The duration's previous
+    // value need not be known: native code writes zero whenever the target matches.
+    [[nodiscard]] StateDataRuntimeStatus clearFieldHqIfTargeted(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t changedBaseIndex) noexcept {
+        if (previousOwnerStateIndex == -1) {
+            return StateDataRuntimeStatus::no_previous_owner;
+        }
+        auto* record = mutableState(previousOwnerStateIndex);
+        if (record == nullptr) return StateDataRuntimeStatus::invalid_state_index;
+        if (!record->fieldHqBaseIndex.has_value()) {
+            return StateDataRuntimeStatus::unknown_field;
+        }
+        if (*record->fieldHqBaseIndex != changedBaseIndex) {
+            return StateDataRuntimeStatus::field_hq_target_mismatch;
+        }
+        record->fieldHqBaseIndex = -1;
+        record->fieldHqDurationSlot8 = 0;
+        return StateDataRuntimeStatus::success;
+    }
+
+    [[nodiscard]] bool copyTeamIndexByState(
+        TeamIndexArray& output) const noexcept {
+        TeamIndexArray next{};
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            if (!records_[stateIndex].teamIndex.has_value()) return false;
+            next[stateIndex] = *records_[stateIndex].teamIndex;
+        }
+        output = next;
+        return true;
+    }
+
+    [[nodiscard]] const Storage& rawRecords() const noexcept {
+        return records_;
+    }
+
+private:
+    [[nodiscard]] const StateDataRuntimeRecord* state(
+        std::int32_t stateIndex) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return nullptr;
+        }
+        return &records_[static_cast<std::size_t>(stateIndex)];
+    }
+
+    [[nodiscard]] StateDataRuntimeRecord* mutableState(
+        std::int32_t stateIndex) noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return nullptr;
+        }
+        return &records_[static_cast<std::size_t>(stateIndex)];
+    }
+
+    Storage records_{};
+};
+
+} // namespace hills_and_rivers::game

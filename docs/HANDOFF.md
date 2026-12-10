@@ -1086,3 +1086,10 @@ Two new integration groups cover stale phase-two rejection and atomic preflight 
 Recorded the exact four-field scope and initial-value provenance for the next implementation. STATE_DATA records have a 0xAC stride; +0x04 is loaded from four signed map bytes, +0x00 is conditionally seeded by SetRegulation bit 0x04 from unsigned bytes 7..10, and +0x10/+0x3C[8] have no currently modeled initial map source. The full +0x3C array is included in suspend serialization. No defaults are inferred for unknown fields.
 
 **Next:** add the fixed four-state projection, wire SetNewHead writes and changed-base Field-HQ cleanup through it, and let phase three validate the resulting projection directly. EventCheck remains an external callback.
+
+
+## Implementation checkpoint — StateDataRuntime seed projection — 2026-12-10
+
+Added `core/game/state_data_runtime.hpp` with only the four STATE_DATA fields used by the SetBaseUser continuation. +0x04 is initialized from the four signed MapState head-base seeds. +0x00 is initialized from unsigned section bytes 7..10 only when SetRegulation bit 0x04 is set; otherwise all four teamIndex values remain unknown. +0x10 and +0x3C[8] remain optional until explicitly restored/written. A read-only all-four team-index copy refuses incomplete projections without modifying its output; a matching Field-HQ clear writes -1 and 0 as a pair.
+
+MapRouteRuntime now owns this projection. One integration test group verifies signed head seeds, unsigned team values (including 0xFF), unknown initial Field-HQ values and the matching cleanup. The phase-three API is not yet wired to these accessors; that remains the active next step.

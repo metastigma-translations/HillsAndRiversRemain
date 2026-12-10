@@ -564,3 +564,8 @@ The two-phase SetBaseUser flow now has an explicit gated continuation after SetN
 ## STATE_DATA projection scope — 2026-12-10
 
 The SetBaseUser continuation will receive a four-field STATE_DATA projection only. It will preserve the known signed main-head seed, conditionally seeded team values and unknown Field-HQ fields without inventing initial zeros or a full 0xAC record layout.
+
+
+## StateDataRuntime projection — 2026-12-10
+
+The portable runtime now owns an explicit projection of STATE_DATA +0x00/+0x04/+0x10/+0x3C[8]. Only the known map-seeded fields are initialized; unseeded team and Field-HQ values remain optional. It can copy all team indices atomically and clear a matching Field-HQ target/duration pair.
