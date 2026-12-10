@@ -532,7 +532,7 @@ game::MapRouteRuntime makeBattleCaptureSetBaseUserRuntime() {
     map.bases[8].baseTypeIndex = 1;
     map.bases[8].ownerStateIndex = 0;
     game::MapRouteRuntime runtime(std::move(map), 0);
-    constexpr std::array<std::int32_t, game::kStateCount> teams{{9, 9, 7, 7}};
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 0, 1, 1}};
     for (std::size_t state = 0; state < teams.size(); ++state) {
         const auto index = static_cast<std::int32_t>(state);
         if (!runtime.stateDataRuntime().setTeamIndex(index, teams[state]) ||
@@ -1335,7 +1335,8 @@ bool testBattleCaptureSetBaseUserPhaseTwoUsesExistingNotificationBarrier() {
         runtime, prepared, true, 2, 2, 0x0f, soldiers, timers, sally);
     const auto* afterApplied = runtime.baseRuntime().base(8);
     return expect(static_cast<bool>(applied) && afterApplied != nullptr,
-                  "acknowledged SetBaseUser notifications permit phase two")
+                  "acknowledged SetBaseUser notifications permit phase two (apply status " +
+                      std::to_string(static_cast<int>(applied.applyStatus)) + ")")
         && expect(applied.setBaseUser.previousOwnerStateIndex == 0 &&
                       applied.setBaseUser.newOwnerStateIndex == 2 &&
                       afterApplied->ownerStateIndex == 2,
