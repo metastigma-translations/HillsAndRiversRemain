@@ -1935,7 +1935,7 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
         prepared,true,teams,2,2,0x0f,-1,-1,soldierTotals,timers,sally);
 
-    return expect(result.status == SetBaseUserTransitionApplyStatus::success
+    return expect(result.status == game::SetBaseUserTransitionApplyStatus::success
                       && result.ownership.status ==
                          game::BaseOwnershipTransitionStatus::success
                       && runtime.baseRuntime().base(8)->ownerStateIndex == 2,
