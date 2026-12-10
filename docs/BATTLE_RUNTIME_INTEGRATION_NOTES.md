@@ -223,3 +223,8 @@ The helper does not dispatch UI/game callbacks. The current native integration t
 ## Test-fixture correction before CI rerun — 2026-12-10
 
 CI #1440 compiled the new adapters and failed one integration assertion in the positive phase-two test. The cause was the test's default-unknown Sally mode byte: the existing SetBaseUser owner transition correctly refuses to treat an unknown \`Game +0xA698\` as inactive. The new ordinary-capture fixtures now explicitly seed the known inactive Sally state (\`modeFlag=0\`, active state 2, provisional/teleporter -1), matching existing MapRouteRuntime integration-test conventions. No production validation was relaxed. Corrected test commit: \`52056afd06d79953f8890e1d20a46d4b53d865aa\`. CI rerun is pending.
+
+
+## Capture continuation fixture team-index correction — 2026-12-10
+
+The second CI rerun still failed at the positive SetBaseUser phase-two assertion. Inspection of the existing Cannon cleanup contract showed that STATE_DATA team indices used by SetBaseUser must be valid faction indices 0..3. The new battle calculation fixtures had used arbitrary team identifiers 9/7 (valid for coalition-equality math tests but not for SetBaseUser Cannon cleanup). The end-to-end capture fixture now uses team indices 0/1 while preserving two distinct coalitions; no battle formula or production behavior changed. The phase-two test assertion also prints the underlying SetBaseUser apply status on failure. Fix commit: \`247e81fa528e018ea36da9ca8ace11cb9c79f756\`. CI rerun pending.
