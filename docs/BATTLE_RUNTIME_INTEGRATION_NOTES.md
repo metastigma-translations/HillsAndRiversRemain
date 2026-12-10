@@ -204,7 +204,7 @@ The adapter requires an explicit caller acknowledgement that Sound(4), ItemDrop 
 - prepares the existing read-only \`MapRouteRuntime::prepareSetBaseUserTransition(base,attacker)\` token;
 - only after successful preparation clears BASE_DATA +0x1C to -1 and returns the SetBaseUser notification requests.
 
-The helper does not dispatch callbacks, apply the owner transition, or run the later EventCheck(2,6)/optional head assignment/EventCheck(2,5). The caller must still execute the returned SetBaseUser EventCheck(4,5) then PopupSetIn requests before calling the existing phase-two apply method. Five new BattleRuntime integration groups bring that target to 37 groups. Implementation commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. CI is pending; no passing result is attributed to this commit yet.
+The helper does not dispatch callbacks, apply the owner transition, or run the later EventCheck(2,6)/optional head assignment/EventCheck(2,5). The caller must still execute the returned SetBaseUser EventCheck(4,5) then PopupSetIn requests before calling the existing phase-two apply method. Five new BattleRuntime integration groups bring that target to 37 groups. Implementation commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. This change is awaiting CI verification on the main branch; no passing result is attributed to this commit yet.
 
 ## Next implementation contract — SetBaseUser phase two and battle post-capture continuation
 
