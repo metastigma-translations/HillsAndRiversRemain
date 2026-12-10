@@ -1240,6 +1240,99 @@ bool testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically() {
                   "failed SetArmySpeed calculations do not partially mutate +0x1C/+0x20/+0x24");
 }
 
+bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 3;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 3;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 2;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 31);
+
+    const auto install = [&](std::size_t slot,
+                             std::int32_t owner,
+                             std::int32_t progress,
+                             std::int32_t oldLimit) {
+        if (!runtime.configureArmySlot(slot, owner, 5)) return false;
+        const game::ArmyRouteState::RawWords words{{
+            owner, -1, 17, 0, 0, 1, 1, progress, oldLimit, 20, -1, -1, 0, 1
+        }};
+        return runtime.restoreArmyRecordRawWords(slot, words);
+    };
+    if (!expect(install(0, 0, 200, 400)
+                    && install(1, 1, 100, 200)
+                    && install(2, 2, 300, 400)
+                    && install(3, 0, -1, 400)
+                    && install(30, 1, 300, 400),
+                "SetBaseUser speed refresh fixtures restore all owner/progress rows")) {
+        return false;
+    }
+
+    const auto untouched2 = runtime.armyRecordRawWords(2);
+    const auto untouched3 = runtime.armyRecordRawWords(3);
+    const auto untouched30 = runtime.armyRecordRawWords(30);
+    std::array<std::int32_t, game::kStateCount> timers{};
+    timers[1] = 1; // previous-owner +0x3C[0] adds 200 to V.
+
+    const auto result = runtime.applySetBaseUserArmySpeedRefreshes(
+        8, 0, 1, timers);
+    const auto updated0 = runtime.armyRecordRawWords(0);
+    const auto updated1 = runtime.armyRecordRawWords(1);
+    return expect(result.status == game::ArmySpeedRefreshApplyStatus::success
+                      && result.collectionStatus ==
+                         game::ArmySpeedRefreshCollectionStatus::success
+                      && result.requestCount == 2
+                      && result.appliedCount == 2
+                      && !result.failedArmySlot.has_value(),
+                  "raw-type-2 SetBaseUser applies both owner-side refreshes")
+        && expect(result.updates[0].distance == 179
+                      && result.updates[0].effectiveSpeedParameter == 200
+                      && result.updates[0].newProgress == 133
+                      && result.updates[0].newProgressLimit == 267
+                      && result.updates[0].newSegmentSpan == 40
+                      && result.updates[1].distance == 179
+                      && result.updates[1].effectiveSpeedParameter == 400
+                      && result.updates[1].newProgress == 66
+                      && result.updates[1].newProgressLimit == 133
+                      && result.updates[1].newSegmentSpan == 20,
+                  "new and previous owners use their own GetUpParam and timer values")
+        && expect(updated0[7] == 133 && updated0[8] == 267 && updated0[9] == 40
+                      && updated1[7] == 66 && updated1[8] == 133 && updated1[9] == 20,
+                  "SetArmySpeed(false) proportionally updates +0x1C/+0x20/+0x24")
+        && expect(updated0[0] == 0 && updated0[3] == 0 && updated0[4] == 0
+                      && updated0[5] == 1 && updated0[6] == 1
+                      && updated1[0] == 1 && updated1[3] == 0
+                      && updated1[4] == 0 && updated1[5] == 1
+                      && updated1[6] == 1,
+                  "native refresh preserves army ownership and route endpoint selectors")
+        && expect(runtime.armyRecordRawWords(2) == untouched2
+                      && runtime.armyRecordRawWords(3) == untouched3
+                      && runtime.armyRecordRawWords(30) == untouched30,
+                  "other-owner, inactive and index-30 records are not modified");
+}
+
+bool testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    const auto before = runtime.armyRecordRawWords(0);
+    const std::array<std::int32_t, game::kStateCount> timers{};
+    const auto result = runtime.applySetBaseUserArmySpeedRefreshes(
+        8, 0, 1, timers);
+    return expect(result.status == game::ArmySpeedRefreshApplyStatus::success
+                      && result.collectionStatus ==
+                         game::ArmySpeedRefreshCollectionStatus::not_raw_type_two
+                      && result.requestCount == 0
+                      && result.appliedCount == 0,
+                  "non-type-2 SetBaseUser reports a successful skipped speed loop")
+        && expect(runtime.armyRecordRawWords(0) == before,
+                  "skipped non-type-2 speed loop leaves all army words unchanged");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1776,6 +1869,8 @@ int main() {
         && testSetArmySpeedTrueAndFalsePreserveNativeIntegerUpdates()
         && testMapRouteRuntimeSetArmySpeedUsesCurrentOwnerGetUpParam()
         && testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically()
+        && testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder()
+        && testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1798,6 +1893,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 48 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 50 MapRouteRuntime test groups\n";
     return 0;
 }

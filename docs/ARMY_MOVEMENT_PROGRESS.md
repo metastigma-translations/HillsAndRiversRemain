@@ -18,7 +18,7 @@ Hold reads STATE_DATA +0x3C[4] for the current army owner. A positive timer bran
 
 ## Deliberate separation and Open
 
-The value type contains no animation state and never pauses or updates walking animation. It does not implement `GetArmyPath`, `GetArmyPoint`, speed parameter scaling, segment orientation +0x34, interpolation, or arrival. The caller supplies the computed/clamped progress candidate. Exact movement increment and threshold-boundary math remain in the existing ARMY_DATA note and are not approximated here.
+The value type contains no animation state and never pauses or updates walking animation. Exact SetArmySpeed route geometry, speed parameter scaling and the +0x1C/+0x20/+0x24 update are implemented in `core/game/army_movement_speed.hpp`. Remaining separate paths include `GetArmyPath`, `GetArmyPoint`, segment orientation +0x34, interpolation, per-frame animation and arrival.
 
 Hold uses the raw signed timer comparison `> 0`; zero and negative values do not block progress. The timer is not converted into seconds or update counts by this projection.
 
@@ -34,7 +34,7 @@ The projection now also stores the two route-geometry words without interpretati
 
 `setRouteThresholds` stores the signed values supplied by the SetArmySpeed calculation. `restoreRawValues` restores +0x1C/+0x20/+0x24 together. MapRouteRuntime exposes both APIs.
 
-`SetArmySpeed(true)` computes +0x20/+0x24 from route geometry and speed. `SetArmySpeed(false)` recalculates the thresholds while preserving proportional current progress. This implementation preserves the supplied results; it does not attempt to derive them or perform the proportional recalculation.
+`calculateSetArmySpeed` / `applySetArmySpeed` derive the exact native +0x20/+0x24 values and implement both bool branches. The false branch preserves proportional progress using the low 32 bits of the native MUL result followed by signed division. `MapRouteRuntime::updateArmySpeed` supplies GetUpParam(owner,2) from current owned raw-type-2 bases; the owner's STATE_DATA +0x3C[0] remains an explicit input.
 
 The native constructor defaults are confirmed by the constructor table in `docs/ARMY_DATA_NOTES.md`. The current `GetArmyPath` note identifies comparisons against +0x24 and +0x20−+0x24 but this projection intentionally does not choose strict/equality boundary semantics or select a trajectory segment.
 
@@ -44,8 +44,26 @@ The native constructor defaults are confirmed by the constructor table in `docs/
 The progress value is embedded in a fourteen-word `ArmyRouteState` record. Raw import/export preserves +0x1C/+0x20/+0x24 with all other ARMY_DATA words in native word order. This does not implement native suspend byte framing or endian conversion. Constructor defaults and partial ArmyInit reset are in `docs/ARMY_DATA_RUNTIME.md`.
 
 
-## SetBaseUser raw-type-2 refresh candidate collection
+## SetBaseUser raw-type-2 refresh and application
 
-`MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` models the SetBaseUser loop that scans the native 30 ARMY_DATA records when the changed base's raw type is 2. A row is returned only when it is configured/occupied (`+0x00 != -1)), has active movement progress (`+0x1C >= 0`), and its owner equals either the requested new owner or the previous owner. The result is a fixed-capacity ordered request list with `resetRoute=false`, corresponding to `SetArmySpeed(index,false)`.
+ARMv6/ARMv7 SetBaseUser run this loop only when the changed base's raw type is 2. The callsite order is after the new-owner counter increment, BASE_DATA owner write, Sally SetBattle branch and old-owner counter debit, then the previous owner's SetNewHead and Field HQ cleanup. The loop scans ARMY_DATA rows 0..29 and calls `SetArmySpeed(index,false)` for each occupied row with +0x1C >= 0 and owner equal to either the new or previous owner.
 
-The collector is read-only: it does not change progress, route endpoints, reservations or thresholds. If the MapRouteRuntime was constructed with fewer than 30 slots, only those configured slots can be examined; if it has more, slots at index 30 and above are deliberately ignored because the native array has 30 records. The actual SetArmySpeed calculation and proportional-progress adjustment remain unimplemented here.
+`MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` returns the fixed-capacity candidate list. `applySetBaseUserArmySpeedRefreshes` applies those requests in native row order, using the supplied per-state STATE_DATA +0x3C[0] timer so each army receives its owner's own +200 modifier. A non-type-2 base is a successful no-op. Each army update changes only +0x1C/+0x20/+0x24. If a later row fails portable validation, earlier rows remain updated as separate native calls would; the result reports the failure slot and number already applied.
+
+The calculation itself is implemented by `army_movement_speed.hpp`; see `docs/ARMY_DATA_NOTES.md` for the ARMv6/ARMv7 instruction-level derivation.
+
+
+## SetArmySpeed complete calculation
+
+For source/target base matrix indices `s,t`, direction selector `d`, chain selector `c`:
+`P(i)=(160*(i%10)+240, 144*(i/10)+160)`.
+The selector vectors are `[(32,-9),(32,72),(-9,32),(72,32)]`. The source endpoint is `P(s)+offset[d]`; target is `P(t)+offset[c]`; `D=floor(sqrt(dx*dx+dy*dy))`.
+
+With `V=100+100*(owned raw-type-2 base count)+(timer0>0?200:0)`:
+- `R=trunc((31200+400D)/192)`;
+- `L=max(3,trunc(100R/V))`, stored to +0x20;
+- bool true: +0x1C=0;
+- bool false: +0x1C=trunc(low32(oldProgress*L)/oldLimit);
+- both: +0x24=max(1,trunc(39L/(D+78))).
+
+All signed divisions truncate toward zero; the false-branch product wraps to the low 32 bits before division. Invalid selectors, zero V, zero old limit and signed INT_MIN/-1 division report statuses with no partial per-army write.

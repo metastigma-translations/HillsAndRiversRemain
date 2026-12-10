@@ -247,3 +247,33 @@ The numerator is built with 32-bit shifts/add/subtract; the denominator is `D+78
 Important safety boundary: the native function has no visible pre-division guard for `V == 0`, old `+0x20 == 0` on the false branch, or `D+78 == 0`. The portable implementation must not invoke undefined division; it should surface an explicit invalid-input status for those cases rather than silently substitute a value. ARM `MUL` keeps only the low 32 bits before the signed division, so a wider mathematical product would not be equivalent.
 
 This establishes the integer update after `D` is available. The route geometry that produces `D`, the exact GetBasePoint coordinate source/table mapping, and safe handling of native zero divisors remain the next blockers before wiring a production helper.
+
+
+## SetArmySpeed geometry and integer updates — implemented, ARMv6/ARMv7 parity
+
+The ARMv6 symbol is `0x2275C–0x229A4`; ARMv7 is `0x21964–0x21BB0`. Both versions agree on the calculation below.
+
+### Geometry input D
+
+`MapData::indexToMatrix(i)` yields `matrixX=i%10`, `matrixY=i/10`. The loader sets BASE_DATA +0x84 to `160*matrixX+240` and +0x88 to `144*matrixY+160`. `GetBasePoint(i,false)` returns those coordinates plus common Game +0x08/+0x0C offsets; the common terms cancel between endpoints.
+
+The signed (x,y) selector table at row +8/+12 is shared by ARMv6 and ARMv7:
+- 0: (32,-9)
+- 1: (32,72)
+- 2: (-9,32)
+- 3: (72,32)
+
+ARMY_DATA +0x10 selects the source vector and +0x18 selects the target vector. Thus `D=floor(sqrt((sourceX-targetX)^2+(sourceY-targetY)^2))`. The maximum squared distance over all 100 matrix cells and selector offsets is 4,209,570, below 2^24, so the native VFP single-precision square sum is exact; converting it to integer and then taking double-precision square root/truncation is equivalent to integer floor square root.
+
+### Speed and progress formula
+
+`GetUpParam(owner,2)=100+100*(number of occupied raw-type-2 bases owned by owner)`. The native function then adds 200 when that owner's STATE_DATA +0x3C[0] is positive. Let the result be `V`:
+- `R=trunc_s32((31200+400*D)/192)`;
+- `L=max(3,trunc_s32((100*R)/V))`, stored at ARMY_DATA +0x20;
+- bool true writes +0x1C=0;
+- bool false writes +0x1C=`trunc_s32(low32(oldProgress*L)/old+0x20)`;
+- both branches write +0x24=`max(1,trunc_s32((39*L)/(D+78)))`.
+
+ARM MUL keeps only the low 32 product bits; signed `__divsi3` truncates toward zero. Geometry ensures D+78 is positive. Native does not guard V==0 or old +0x20==0 for false; the portable implementation reports errors instead of invoking undefined division.
+
+Implementation: `core/game/army_movement_speed.hpp`; the runtime wrapper `MapRouteRuntime::updateArmySpeed` calculates GetUpParam(owner,2) from current BaseRuntimeState and takes the STATE_DATA +0x3C[0] timer explicitly. The raw-type-2 SetBaseUser loop is applied by `applySetBaseUserArmySpeedRefreshes` after the owner/Sally/SetNewHead/Field-HQ stages, with each state's timer supplied explicitly.

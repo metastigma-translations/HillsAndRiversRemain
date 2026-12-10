@@ -926,7 +926,20 @@ The original archive hash is verified. ARMv7 `SetArmySpeed(int,bool)` begins at 
 
 The full integer update sequence is now recorded in `docs/ARMY_DATA_NOTES.md`. Both architectures agree on the minimum new +0x20 limit of 3, signed-truncating integer division, 32-bit low-word progress multiplication on the false branch, and the +0x24 result clamped to at least 1. Native zero-divisor cases are explicitly noted; no runtime approximation is implemented.
 
-**Next bounded task:** resolve the exact geometry distance input `D` from GetBasePoint, direction and chain data. Compare that output with the existing portable MapState / route geometry model; if source coordinates or lookup-table values are absent, preserve them as explicit inputs and leave the formula blocked until a real game-state fixture can supply them.
+**Completed:** `army_movement_speed.hpp` implements exact matrix-derived route distance and SetArmySpeed's ARMv6/ARMv7 integer formula; `MapRouteRuntime::updateArmySpeed` derives GetUpParam(owner,2) from current ownership and accepts STATE_DATA +0x3C[0] explicitly.
+
+**Active bounded implementation task:** connect the native raw-type-2 SetBaseUser loop. The disassembly places it after owner/Sally handling, old-owner counter debit, SetNewHead and Field HQ cleanup. It scans ARMY_DATA rows 0..29 and calls `SetArmySpeed(i,false)` for occupied rows with +0x1C >= 0 and owner=new or previous. Preserve per-owner +0x3C[0] timer inputs and row order; do not combine the subsequent BGM, Cannon or event/popup side effects.
 
 
 **CI correction note — run #1365:** the first native compile found that the insertion boundary before the existing ArmyArrival test had dropped its opening brace. The SetArmySpeed implementation/header compiled; this is a test-source syntax fix. The boundary is restored before re-running the native suite.
+
+
+## SetArmySpeed geometry and integer implementation — 2026-12-10
+
+The original archive has been revalidated against the recorded SHA-256. ARMv6/ARMv7 geometry and integer-update parity are recorded in `docs/ARMY_DATA_NOTES.md`; implementation is in `core/game/army_movement_speed.hpp`. `MapRouteRuntime::updateArmySpeed` derives GetUpParam(owner,2) from current BASE_DATA ownership and receives STATE_DATA +0x3C[0] explicitly. True/false behavior, low-word MUL and zero/overflow division safety are covered by four integration groups.
+
+### Native SetBaseUser order for the raw-type-2 loop
+
+Both ARMv6 and ARMv7 place the raw-type-2 scan after: new-owner type counter increment, BASE_DATA +0x04 write, optional Sally IsSallyBase/SetBattle/+0xA698 clear, previous-owner counter decrement, conditional SetNewHead, and previous-owner Field HQ target/timer cleanup. The type-2 branch then scans the native 30 ARMY_DATA records in slot order and calls SetArmySpeed(slot,false) only for rows with +0x00 != -1, +0x1C >= 0, and owner equal to the new or previous owner.
+
+**Next bounded implementation task:** expose one read-only-to-apply bridge that consumes the already-proven candidate list in native slot order and invokes `updateArmySpeed(slot,ownerTimer,false)`. Since StateData is not fully projected, accept the four +0x3C[0] timer values as explicit inputs. Stop and report the first invalid row without pretending earlier per-army native calls were rolled back.

@@ -90,6 +90,27 @@ struct ArmySpeedRefreshRequestResult {
     }
 };
 
+enum class ArmySpeedRefreshApplyStatus {
+    success,
+    candidate_collection_failed,
+    army_speed_update_failed
+};
+
+struct ArmySpeedRefreshApplyResult {
+    ArmySpeedRefreshApplyStatus status{
+        ArmySpeedRefreshApplyStatus::candidate_collection_failed};
+    ArmySpeedRefreshCollectionStatus collectionStatus{
+        ArmySpeedRefreshCollectionStatus::invalid_changed_base};
+    std::array<ArmySpeedCalculationResult,kNativeArmyDataRecordCount> updates{};
+    std::size_t requestCount{0};
+    std::size_t appliedCount{0};
+    std::optional<std::size_t> failedArmySlot{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ArmySpeedRefreshApplyStatus::success;
+    }
+};
+
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -585,6 +606,82 @@ public:
         }
 
         result.status = ArmySpeedRefreshCollectionStatus::success;
+        return result;
+    }
+
+    // Applies the raw-type-2 SetBaseUser loop after its preceding native
+    // side effects (owner/Sally, previous-owner debit, SetNewHead and Field HQ).
+    // The timer array maps STATE_DATA[state].+0x3C[0]; it is read separately
+    // for each army's owner, exactly as SetArmySpeed does.
+    [[nodiscard]] ArmySpeedRefreshApplyResult applySetBaseUserArmySpeedRefreshes(
+        std::int32_t changedBaseIndex,
+        std::int32_t newOwnerStateIndex,
+        std::int32_t previousOwnerStateIndex,
+        const std::array<std::int32_t,kStateCount>& speedBonusTimer0ByState) noexcept
+    {
+        ArmySpeedRefreshApplyResult result{};
+        const ArmySpeedRefreshRequestResult requests =
+            collectSetBaseUserArmySpeedRefreshRequests(
+                changedBaseIndex,
+                newOwnerStateIndex,
+                previousOwnerStateIndex);
+        result.collectionStatus = requests.status;
+        result.requestCount = requests.requestCount;
+
+        // SetBaseUser skips this loop entirely for every raw type except 2.
+        if (requests.status ==
+            ArmySpeedRefreshCollectionStatus::not_raw_type_two) {
+            result.status = ArmySpeedRefreshApplyStatus::success;
+            return result;
+        }
+        if (!requests) {
+            result.status =
+                ArmySpeedRefreshApplyStatus::candidate_collection_failed;
+            return result;
+        }
+
+        for (std::size_t requestIndex = 0;
+             requestIndex < requests.requestCount;
+             ++requestIndex) {
+            const ArmySpeedRefreshRequest& request =
+                requests.requests[requestIndex];
+            if (request.armySlot >= armyRoutes_.size() ||
+                !armyRoutes_[request.armySlot].has_value()) {
+                result.updates[requestIndex].status =
+                    ArmySpeedCalculationStatus::unconfigured_army_slot;
+                result.status =
+                    ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                result.failedArmySlot = request.armySlot;
+                return result;
+            }
+
+            const std::int32_t ownerStateIndex =
+                armyRoutes_[request.armySlot]->ownerStateIndex;
+            if (ownerStateIndex < 0 ||
+                ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+                result.updates[requestIndex].status =
+                    ArmySpeedCalculationStatus::invalid_owner_state;
+                result.status =
+                    ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                result.failedArmySlot = request.armySlot;
+                return result;
+            }
+
+            result.updates[requestIndex] = updateArmySpeed(
+                request.armySlot,
+                speedBonusTimer0ByState[
+                    static_cast<std::size_t>(ownerStateIndex)],
+                request.resetRoute);
+            if (!result.updates[requestIndex]) {
+                result.status =
+                    ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                result.failedArmySlot = request.armySlot;
+                return result;
+            }
+            ++result.appliedCount;
+        }
+
+        result.status = ArmySpeedRefreshApplyStatus::success;
         return result;
     }
 
