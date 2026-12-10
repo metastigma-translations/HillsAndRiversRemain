@@ -589,3 +589,8 @@ The portable core now retains each state's exact 40-word suspend record alongsid
 ## STATE_DATA suspend adapter — CI #1401 — 2026-12-10
 
 The fixed 40-word record adapter and StateDataRuntime snapshot overlay pass native and Python CI. Four new regression groups passed as part of 84 MapRouteRuntime groups; all opaque packed words remain intact when the four projected fields change. A complete record cannot be synthesized from a MapState-only runtime.
+
+
+## Suspend STATE_DATA block cursor — 2026-12-10
+
+The surrounding suspend serializer/loader confirms that the four packed records are an inline 160-word segment at the current vector cursor. There is no count prefix or fixed global offset. The correct block API boundary is caller-supplied cursor + exact word count; global suspend parsing remains outside the StateDataRuntime adapter.

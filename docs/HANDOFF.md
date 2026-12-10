@@ -1124,7 +1124,9 @@ Added `StateDataSuspendRecord`, an exact 40-word packed-record type with native 
 
 Four focused tests cover packed offset mapping, bit-for-bit preservation of all non-projected words (+0x24 and Hold included), no fabricated output from MapState-only state, and invalid/truncated input atomicity. CI verification is pending.
 
-**Next:** verify the outer suspend payload cursor and the total four-state block extent in both ARM slices; do not extend the adapter into an outer suspend parser unless the exact cursor boundary and total length are directly proven.
+**Confirmed:** the four-record STATE_DATA segment is appended inline to the existing suspend vector, with no count/length marker. The loader enters it using the current cursor and proceeds to the next payload section immediately after four records. The exact segment is 160 contiguous int32 words, but there is no absolute word index in the STATE_DATA loop. Paired ARM addresses and fall-through boundaries are recorded in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+**Next bounded implementation task:** add atomic four-state block helpers to StateDataRuntime. Restore should accept only a non-null current-cursor pointer with exactly 160 words and stage all four 40-word records before committing. Export should require all four retained snapshots, build a temporary 160-word array, overlay each state's four projected values, then copy to the caller's current cursor only after every state succeeds. Keep the helper cursor-relative; do not add a global suspend-vector parser or fixed absolute offset.
 
 
 **CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
@@ -1135,3 +1137,10 @@ Four focused tests cover packed offset mapping, bit-for-bit preservation of all 
 CI #1401 passed both Python and native jobs for `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The four new StateDataSuspendRecord tests pass. CI #1400 had only a syntax failure in the following ArmyArrival fixture boundary; the opening brace was restored in 4ef752c.
 
 **Active bounded task:** verify the outer suspend payload cursor around the four STATE_DATA records in both ARMv6 and ARMv7. Confirm that the loader consumes exactly 160 words in record order before continuing to the next payload section, and determine whether an unambiguous start offset/length exists for a block-level helper. Keep the currently verified per-record adapter as the boundary; do not infer a vector offset from a C++ object address.
+
+
+## Implementation checkpoint — outer STATE_DATA suspend cursor — 2026-12-10
+
+Compared the enclosing save/load loop boundaries in both architectures. Save appends 40 words per state to the current vector back-insert iterator; load begins with the current vector cursor and consumes the same packed order. The source/destination state pointer advances by 0xAC and the loop covers Game +0x5450 through +0x5700 (four records). After the fourth row both slices fall through directly to the next payload section; there is no length marker or fixed absolute vector offset for this segment.
+
+Exact boundaries: ARMv7 save 0x2C094 setup / 0x2C190 stride / 0x2C1D4 exit; load 0x38D64 loop / 0x38EB8 stride / 0x38ECC exit. ARMv6 save 0x2CFD4 setup / 0x2D0D0 stride / 0x2D114 exit; load 0x39F34 loop / 0x3A088 stride / 0x3A09C exit. CI #1401 remains green for the per-record adapter.

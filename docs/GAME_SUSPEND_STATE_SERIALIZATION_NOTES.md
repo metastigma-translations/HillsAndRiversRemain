@@ -126,3 +126,18 @@ Added `core/game/state_data_suspend_record.hpp` as a fixed 40-word record with t
 ## Portable adapter CI verification — 2026-12-10
 
 CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the four new packed-record mapping, opaque-word preservation, no-fabrication and invalid-input tests. Run #1400 was a test-source syntax failure caused by the adjacent ArmyArrival test's missing opening brace; that brace was restored in 4ef752c and no adapter/runtime code change was necessary.
+
+
+## Outer suspend cursor boundary — paired architecture confirmation
+
+The 40-word-per-state rows are not preceded by a count or per-state length marker in the inspected loops. They are an inline segment of the larger suspend vector.
+
+**Save side:** the current output vector is already being appended to through a `std::vector<int>` back-insert iterator when the four-state loop begins. The source-record pointer is initialized to `Game +0x5450`; after each record, the source pointer advances by `0xAC`. The loop terminates at `Game +0x5700`, then falls through to the next suspend payload section:
+- ARMv7: state-loop setup `0x2C094–0x2C0A8`, next-record stride `0x2C190`, four-record exit `0x2C1A4–0x2C1D4`;
+- ARMv6: setup `0x2CFD4–0x2CFE8`, stride `0x2D0D0`, four-record exit `0x2D0D8–0x2D114`.
+
+**Load side:** the current payload read cursor enters the state loop in `r1`; it is not reconstructed from a global constant offset. Each iteration consumes the exact 40-word field sequence and advances the destination STATE_DATA pointer by `0xAC`. After four destination records, the loop falls through to the next payload group:
+- ARMv7: loop entry/compare `0x38D64–0x38D70`, next-record stride `0x38EB8`, four-record exit `0x38ECC`;
+- ARMv6: loop entry/compare `0x39F34–0x39F40`, next-record stride `0x3A088`, four-record exit `0x3A09C`.
+
+No absolute word index for this segment is encoded at the STATE_DATA loop itself; its start is the caller's current vector cursor after earlier suspend fields. Its exact relative extent is 4 × 40 = 160 contiguous int32 words. Therefore a safe block API accepts the caller's current cursor pointer and requires a word count of exactly 160. It must not expose or assume a fixed offset into the entire suspend vector.

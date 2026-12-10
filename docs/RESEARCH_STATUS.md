@@ -1225,3 +1225,8 @@ Added an exact 40-word `StateDataSuspendRecord` and per-state optional raw snaps
 ## StateDataSuspendRecord adapter — CI verified — 2026-12-10
 
 CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups. Four new tests validate packed offset mapping, exact opaque-word preservation, no synthesized record from MapState-only input, and atomic invalid-length/state rejection. The next bounded check is the outer suspend payload cursor surrounding the 160-word four-state block.
+
+
+## Outer STATE_DATA suspend cursor — ARMv6/ARMv7 — 2026-12-10
+
+Confirmed the per-state records form an inline 160-word segment in the larger suspend vector. Save appends through the current vector back-insert iterator; load consumes from its current input cursor. There is no state-block length marker and no fixed absolute vector offset at the loop. Both architectures process four state records from Game +0x5450 to +0x5700 with +0xAC source/destination stride, then fall through to the next payload section. This supports a cursor-relative 160-word block adapter, not an outer absolute-offset parser.
