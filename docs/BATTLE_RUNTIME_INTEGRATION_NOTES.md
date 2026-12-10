@@ -206,12 +206,15 @@ The adapter requires an explicit caller acknowledgement that Sound(4), ItemDrop 
 
 The helper does not dispatch callbacks, apply the owner transition, or run the later EventCheck(2,6)/optional head assignment/EventCheck(2,5). The caller must still execute the returned SetBaseUser EventCheck(4,5) then PopupSetIn requests before calling the existing phase-two apply method. Five new BattleRuntime integration groups bring that target to 37 groups. Implementation commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. CI #1435 passed for source commit `1cf77ac546d3de7811ffa65797187081c1139f52`: 264 native test groups (37 BattleRuntime integration groups) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48614122783.
 
-## Next implementation contract — SetBaseUser phase two and battle post-capture continuation
+## Connected battle capture through SetBaseUser completion — 2026-12-10
 
-Build the next small adapter around the existing \`applySetBaseUserTransitionAfterNotifications\` API:
-1. accept the prepared token from the capture adapter only after its EventCheck(4,5)/PopupSetIn notifications are confirmed by the caller;
-2. preserve the external-input requirements for active state, BGM mode, entered mask, per-state GetSoldier totals, ArmySpeed timer slots and Sally runtime state;
-3. return the existing phase-two continuation object without running SetNewHead/EventCheck itself;
-4. expose the battle-specific post-SetBaseUser EventCheck(2,6), optional attacker head-base assignment and EventCheck(2,5) only after the SetBaseUser continuation's own ordering is satisfied.
+Extended \`core/game/battle_runtime.hpp\` from phase-one preparation through SetBaseUser's existing phase-two and phase-three APIs.
 
-Do not infer missing STATE_DATA fields or ArmyData totals, and do not collapse SetBaseUser's internal notifications with battle EventCheck callbacks.
+- \`applyBattleCaptureSetBaseUserAfterNotifications\` accepts only the prepared battle token after the caller has confirmed SetBaseUser EventCheck(4,5) and optional PopupSetIn. It rechecks the cleared +0x1C marker and unchanged previous owner/base type before invoking \`applySetBaseUserTransitionAfterNotifications\`.
+- After the caller applies the returned SetNewHead STATE_DATA writes and dispatches its optional SetNewHead EventCheck, the existing \`continueSetBaseUserTransitionAfterSetNewHead\` performs Field-HQ/ArmySpeed and returns its BGM request plus the pending sorted-base refresh.
+- \`completeBattleCaptureAfterSetBaseUser\` verifies phase-two/phase-three generations and identities, requires acknowledgement if a BGM request is actually required, updates SortedBaseData, then exposes battle EventCheck(2,6).
+- \`applyBattleCaptureAttackerHeadBaseAfterEventCheck26\` requires caller acknowledgement of EventCheck(2,6), confirms the attacker's main-head value is still the planned snapshot, applies STATE_DATA +0x04 = captured base only when the plan recorded -1, then returns EventCheck(2,5).
+
+The helper does not dispatch UI/game callbacks. The current native integration tests cover the ordinary capture path through SetBaseUser phase two, phase three, BGM skip/acknowledgement, sorted refresh, EventCheck(2,6), optional attacker head write and EventCheck(2,5). Three groups were added; BattleRuntime now reports 40 groups. Implementation checkpoint: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. CI is pending.
+
+## Next implementation contract — verify the Sally zero-pending capture path through SetBaseUser phase two/three, then connect the runtime to the game-loop callback owner. The portable core must keep all external EventCheck/PopupSetIn/audio acknowledgements explicit.

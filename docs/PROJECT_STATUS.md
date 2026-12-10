@@ -681,3 +681,14 @@ Next: carry the returned phase-one token through the existing SetBaseUser phase-
 
 
 CI #1435 verified the battle capture → SetBaseUser phase-one bridge at source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`: 264 native groups (37 BattleRuntime) and 52 Python tests, both jobs successful. GitHub Actions run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48614122783
+
+
+## Battle capture → SetBaseUser phase-two/three continuation — 2026-12-10
+
+Added the phase-two wrapper, post-head completion adapter and gated attacker head-base update:
+- existing SetBaseUser phase two is entered only after EventCheck(4,5)/PopupSetIn acknowledgement;
+- existing SetNewHead writes and phase-three callback gate remain intact;
+- completion requires successful Field-HQ/ArmySpeed continuation and BGM handling when requested, then performs SortedBaseData refresh before returning battle EventCheck(2,6);
+- optional attacker STATE_DATA +0x04 assignment is applied only after EventCheck(2,6), with EventCheck(2,5) returned afterward.
+
+Three test groups added, BattleRuntime target now 40 groups. Source commit \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`; CI pending.

@@ -1340,3 +1340,15 @@ Next: connect the returned SetBaseUser phase-one token to existing phase two aft
 
 
 CI #1435 passed on source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`: 264 native test groups, including 37 BattleRuntime integration groups, and 52 Python tests; both jobs succeeded. The implementation is now verified. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48614122783
+
+
+## Implementation checkpoint — battle capture through SetBaseUser completion — 2026-12-10
+
+Added three adapters:
+- \`applyBattleCaptureSetBaseUserAfterNotifications\`: validates the marker-cleared preparation token and enters existing SetBaseUser phase two only after caller acknowledgement of EventCheck(4,5)/PopupSetIn.
+- \`completeBattleCaptureAfterSetBaseUser\`: requires successful phase two/three, BGM acknowledgement when a track was requested, applies the pending SortedBaseData refresh, then exposes EventCheck(2,6).
+- \`applyBattleCaptureAttackerHeadBaseAfterEventCheck26\`: only after EventCheck(2,6), revalidates the planned attacker main-head snapshot, writes STATE_DATA +0x04 when it was -1, and returns EventCheck(2,5).
+
+The adapters preserve the existing SetBaseUser SetNewHead/Field-HQ/ArmySpeed/BGM order; native callbacks remain caller-owned. Three new integration groups bring BattleRuntime to 40. Source commit: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. CI pending.
+
+Next: exercise Sally zero-pending through the same full phase-two/three chain, then identify the game-loop callback owner for end-to-end event dispatch.
