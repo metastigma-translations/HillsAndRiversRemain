@@ -76,6 +76,105 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 44)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 8),
+                "owned touchGauge fixture is stored")) return false;
+
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 130);
+    if (!expect(static_cast<bool>(selected)
+                    && selected.selectedAmount == 99
+                    && selected.remainingGarrison == 1,
+                "owned active base clamps selection to pool minus one")) return false;
+    if (!expect(runtime.baseSoldierSlot(4, 2) ==
+                    std::optional<std::int32_t>{1}
+                    && runtime.pendingBaseSendAmount(4, 2) ==
+                    std::optional<std::int32_t>{99}
+                    && runtime.baseDispatchPool(4, 2) ==
+                    std::optional<std::int32_t>{100}
+                    && runtime.armyRoute(0)->soldierCount == 99,
+                "partition writes garrison, pending and army amount but preserves pool")) {
+        return false;
+    }
+
+    const auto negative = runtime.applyTouchGaugeSelection(4, 2, 0, -9);
+    return expect(static_cast<bool>(negative)
+                      && negative.selectedAmount == 0
+                      && negative.remainingGarrison == 100,
+                  "negative selection clamps to zero")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.armyRoute(0)->soldierCount == 0,
+                  "zero selection restores the whole dispatch pool to garrison");
+}
+
+bool testTouchGaugeNonOwnedBaseCanSendWholePool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].ownerStateIndex = 1;
+    map.bases[6].baseTypeIndex = 1;
+    map.bases[6].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.setBaseDispatchPool(5, 2, 40)
+                    && runtime.setBaseDispatchPool(6, 2, 0),
+                "non-owned and empty-pool fixtures are stored")) return false;
+
+    const auto nonOwned = runtime.applyTouchGaugeSelection(5, 2, 0, 55);
+    if (!expect(static_cast<bool>(nonOwned)
+                    && nonOwned.selectedAmount == 40
+                    && nonOwned.remainingGarrison == 0,
+                "a base not owned by the active state can send the full pool")) {
+        return false;
+    }
+    const auto empty = runtime.applyTouchGaugeSelection(6, 2, 0, 3);
+    return expect(static_cast<bool>(empty)
+                      && empty.selectedAmount == 0
+                      && empty.remainingGarrison == 0,
+                  "an empty active-owned pool selects zero without going negative");
+}
+
+bool testTouchGaugeRejectsInvalidIndicesAndNegativePoolAtomically() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 20)
+                    && runtime.setBaseDispatchPool(4, 2, -1)
+                    && runtime.setPendingBaseSendAmount(4, 2, 6),
+                "invalid touchGauge baseline is stored")) return false;
+    const auto badBase = runtime.applyTouchGaugeSelection(100, 2, 0, 5);
+    const auto badState = runtime.applyTouchGaugeSelection(4, 4, 0, 5);
+    const auto badSlot = runtime.applyTouchGaugeSelection(4, 2, 1, 5);
+    const auto badPool = runtime.applyTouchGaugeSelection(4, 2, 0, 5);
+    return expect(badBase.status ==
+                      game::TouchGaugeSelectionStatus::invalid_base_index
+                      && badState.status ==
+                      game::TouchGaugeSelectionStatus::invalid_state_index
+                      && badSlot.status ==
+                      game::TouchGaugeSelectionStatus::invalid_army_slot
+                      && badPool.status ==
+                      game::TouchGaugeSelectionStatus::invalid_dispatch_pool,
+                  "invalid indices and negative dispatch pools have distinct statuses")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{20}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{-1}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{6}
+                      && runtime.armyRoute(0)->soldierCount == 0,
+                  "rejected touchGauge calls leave base and army state untouched");
+}
+
 bool testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), 1);
@@ -802,7 +901,10 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow()
+        testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection()
+        && testTouchGaugeNonOwnedBaseCanSendWholePool()
+        && testTouchGaugeRejectsInvalidIndicesAndNegativePoolAtomically()
+        && testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow()
         && testCancelArmyRejectsInvalidInputsAtomically()
         && testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount()
         && testArmyInitRuntimeRejectsUnconfiguredSlot()
@@ -830,6 +932,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 25 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 28 MapRouteRuntime test groups\n";
     return 0;
 }

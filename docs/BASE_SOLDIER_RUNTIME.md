@@ -50,3 +50,10 @@ The handoff clears target +0x20 to zero. That word's broader meaning remains unr
 `MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)` is an explicit rollback projection for native `cancelArmy()`. It restores the selected faction soldier slot (+0x08+4*state) from the matching dispatch pool (+0x8C+4*state), clears the matching pending-send word (+0xA0+4*state), then applies partial ArmyInit to the caller-supplied provisional army row.
 
 The selected base/state and army slot are explicit parameters because the original path obtains them from Game/UI globals not owned by MapRouteRuntime. The function does not infer a base from a possibly stale ARMY_DATA +0x0C value. Invalid inputs are rejected before writes.
+
+
+## touchGauge partition
+
+`MapRouteRuntime::applyTouchGaugeSelection(base,activeState,armySlot,requested)` models the integer partition after the UI has selected a quantity. It clamps the request to zero or above and to the dispatch pool. When the selected base owner equals the active state, the maximum is pool minus one (except an empty pool, which selects zero); otherwise the full pool is selectable.
+
+The resulting selected amount is written to ARMY_DATA +0x08 and the matching BASE_DATA +0xA0 pending amount. The soldier slot receives pool minus selection. The +0x8C dispatch pool itself is unchanged. CGPoint hit testing, slider geometry and display rendering remain outside this method.

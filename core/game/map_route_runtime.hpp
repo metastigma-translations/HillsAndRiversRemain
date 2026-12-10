@@ -33,6 +33,24 @@ enum class ArmyPendingSendCancelStatus {
     invalid_army_slot
 };
 
+enum class TouchGaugeSelectionStatus {
+    success,
+    invalid_base_index,
+    invalid_state_index,
+    invalid_army_slot,
+    invalid_dispatch_pool
+};
+
+struct TouchGaugeSelectionResult {
+    TouchGaugeSelectionStatus status{TouchGaugeSelectionStatus::invalid_base_index};
+    std::int32_t selectedAmount{0};
+    std::int32_t remainingGarrison{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == TouchGaugeSelectionStatus::success;
+    }
+};
+
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
@@ -64,6 +82,64 @@ public:
     // Applies the result of AddSoldier after the caller has computed the
     // native cap/Sally-Base-adjusted final soldier count. Owner -1 is the
     // native no-op for the neutral soldier slot.
+    // Core touchGauge partition. The caller supplies the requested integer
+    // quantity and active state; UI/CGPoint hit testing is outside this layer.
+    // The active owner's own base retains at least one soldier when its pool
+    // is nonzero. Dispatch pool itself is unchanged by the selection.
+    [[nodiscard]] TouchGaugeSelectionResult applyTouchGaugeSelection(
+        std::int32_t selectedBaseIndex,
+        std::int32_t activeStateIndex,
+        std::size_t armySlot,
+        std::int32_t requestedAmount) noexcept
+    {
+        if (selectedBaseIndex < 0 ||
+            selectedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {TouchGaugeSelectionStatus::invalid_base_index, 0, 0};
+        }
+        if (activeStateIndex < 0 ||
+            activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {TouchGaugeSelectionStatus::invalid_state_index, 0, 0};
+        }
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return {TouchGaugeSelectionStatus::invalid_army_slot, 0, 0};
+        }
+
+        const BaseRuntimeRecord* selectedBase = baseRuntime_.base(selectedBaseIndex);
+        const auto dispatchPool = baseDispatchRuntime_.dispatchPool(
+            selectedBaseIndex, activeStateIndex);
+        if (selectedBase == nullptr || !dispatchPool.has_value()) {
+            return {TouchGaugeSelectionStatus::invalid_base_index, 0, 0};
+        }
+        if (*dispatchPool < 0) {
+            return {TouchGaugeSelectionStatus::invalid_dispatch_pool, 0, 0};
+        }
+
+        std::int32_t maximumSelection = *dispatchPool;
+        if (selectedBase->ownerStateIndex == activeStateIndex &&
+            maximumSelection > 0) {
+            --maximumSelection;
+        }
+
+        std::int32_t selectedAmount = requestedAmount < 0
+            ? 0 : requestedAmount;
+        if (selectedAmount > maximumSelection) {
+            selectedAmount = maximumSelection;
+        }
+        const std::int32_t remainingGarrison =
+            *dispatchPool - selectedAmount;
+
+        const bool garrisonWritten = baseRuntime_.setSoldierSlot(
+            selectedBaseIndex, activeStateIndex, remainingGarrison);
+        const bool pendingWritten = baseDispatchRuntime_.setPendingSendAmount(
+            selectedBaseIndex, activeStateIndex, selectedAmount);
+        if (!garrisonWritten || !pendingWritten) {
+            return {TouchGaugeSelectionStatus::invalid_base_index, 0, 0};
+        }
+        armyRoutes_[armySlot]->soldierCount = selectedAmount;
+        return {TouchGaugeSelectionStatus::success,
+                selectedAmount, remainingGarrison};
+    }
+
     [[nodiscard]] BaseSoldierUpdateStatus applyAddSoldierFinalCount(
         std::int32_t baseIndex,
         std::int32_t stateIndex,

@@ -772,7 +772,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)` models the explicit cancelArmy rollback: restore soldier slot from +0x8C pool, clear +0xA0 pending amount, then apply only the three-word ArmyInit reset to the supplied row. Selection is explicit; Game +0xA620/+0xA698/+0xABB8 remain outside this runtime.
 
-**Next bounded implementation task:** expose the native `touchGauge` partition as a caller-driven projection: selected quantity is clamped from the dispatch pool (active owned base leaves at least one), pending +0xA0 is set, remaining garrison slot is written from pool-minus-selection, and selected army +0x08 is set. Keep CGPoint/UI hit-testing, active-state Game globals, and unknown gauge visuals outside this core operation.
+**Completed:** `applyTouchGaugeSelection(selectedBase,activeState,armySlot,requested)` now implements the integer partition after UI selection: clamp to zero and dispatch pool, reserve one on an active-owned base when pool is nonzero, write pending +0xA0 and army +0x08, and store pool-minus-selection in the garrison slot. Dispatch pool is unchanged; UI hit-testing and Game globals remain caller inputs.
+
+**Next bounded implementation task:** connect the confirmed manual `troop(direction)` commit path to the existing primitives: require the caller-provided positive pending amount, issue the reserve=true route segment, then apply the +0x8C debit/+0xA0 clear and clear the Sally-mode flag only through an explicit external state owner. Do not model IsTroops/union/route passability checks until their inputs are supplied, and do not clear Game +0xABB8 when native leaves it stale.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -801,3 +803,10 @@ The external Game +0xA800 match-clear is not modeled because MapRouteRuntime doe
 Added `MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)`. It restores the selected soldier slot from the corresponding dispatch-pool value, clears the matching pending-send amount, and then invokes the explicit partial ArmyInit on the supplied army row. The dispatch pool itself is preserved. Tests verify other state slots are untouched, all trailing ARMY_DATA words survive partial reset, and invalid inputs do not mutate garrison/pool/pending/army state.
 
 The base, faction state and provisional row are explicit inputs; no Game/UI globals are inferred. Game +0xA698 and +0xABB8 remain outside this component.
+
+
+## Implementation checkpoint — touchGauge integer partition — 2026-12-10
+
+Added `MapRouteRuntime::applyTouchGaugeSelection` for the post-UI integer selection. It clamps to [0,pool], or [0,pool-1] when the selected base belongs to the active state and pool is nonzero. It writes the selection to ARMY_DATA +0x08 and BASE_DATA +0xA0, writes pool-selection to the faction soldier slot, and leaves dispatch pool +0x8C unchanged.
+
+The active state, selected base, provisional army slot and requested amount are explicit inputs. UI hit-testing, gauge rendering and Game globals are not modeled. Tests cover owned-base leave-one, full-pool send from another owner's base, negative selection, empty pool and atomic invalid-input rejection.

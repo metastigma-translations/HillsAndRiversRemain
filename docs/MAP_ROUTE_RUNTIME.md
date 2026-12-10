@@ -107,3 +107,15 @@ It leaves target +0xA0 pending-send unchanged and does not run battle animation,
 ## Explicit cancelArmy rollback
 
 `cancelPendingArmySend(selectedBase,state,armySlot)` models the pending-send rollback: restore the soldier slot from the matching dispatch pool, clear the pending amount, then apply partial ArmyInit to the supplied provisional army record. Inputs are explicit; no Game/UI global or stale ARMY_DATA source field is consulted. It does not alter dispatch pool, other states, route reservations, or external Sally-mode globals.
+
+
+## touchGauge integer partition
+
+`applyTouchGaugeSelection(selectedBase,activeState,armySlot,requested)` accepts the requested integer after UI/CGPoint interpretation. It:
+- limits the selection to zero or above and at most the dispatch pool;
+- if the selected base owner equals the active state, limits it to pool-1 when pool is nonzero;
+- writes selected amount to BASE_DATA +0xA0+4*state and ARMY_DATA +0x08;
+- writes pool-selection to BASE_DATA +0x08+4*state;
+- leaves the +0x8C dispatch pool unchanged.
+
+The runtime does not compute the selection from screen coordinates, render the gauge, or infer the active state from Game globals. The caller passes the active state and requested amount. A negative dispatch pool is rejected as invalid input.

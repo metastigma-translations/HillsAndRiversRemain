@@ -1029,3 +1029,8 @@ Exposed the three-word native ArmyInit reset through MapRouteRuntime. Only ARMY_
 ## Implementation checkpoint — cancelArmy pending-send rollback — 2026-12-10
 
 Added caller-driven cancelArmy rollback: restore the active soldier slot from dispatch pool +0x8C, clear the matching pending amount +0xA0, and apply partial ArmyInit to an explicit army row. Pool values and unrelated slots remain unchanged; external Sally/Game globals are not modeled. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — touchGauge integer partition — 2026-12-10
+
+Added a caller-driven core touchGauge operation: pending amount is clamped against the source dispatch pool, active-owned bases retain one soldier when possible, the garrison slot stores the remaining pool, and the provisional ARMY_DATA record stores the selected troop amount. Dispatch pool remains unchanged until SetArmyMove commit. UI geometry and Game globals are not modeled. See `docs/MAP_ROUTE_RUNTIME.md`.

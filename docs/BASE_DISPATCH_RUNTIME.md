@@ -51,3 +51,8 @@ The battle handoff debits the destination base's +0x8C dispatch-pool word for th
 ## cancelArmy rollback
 
 The explicit `cancelPendingArmySend` operation restores the selected base's active faction soldier slot from its +0x8C dispatch pool, sets the matching +0xA0 pending selection to zero, then applies partial ArmyInit to the supplied provisional army row. The dispatch pool is not changed. Other owner slots remain untouched.
+
+
+## touchGauge pending selection
+
+The core selection partition is explicit in `applyTouchGaugeSelection`: selection is clamped into [0,pool], or [0,pool-1] when the base belongs to the active state and pool is nonzero. The pending amount at +0xA0 receives the selected count; +0x8C is left unchanged during selection. Invalid negative pool values are rejected rather than being treated as an available amount.
