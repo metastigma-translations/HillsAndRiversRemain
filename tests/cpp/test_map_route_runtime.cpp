@@ -19,6 +19,63 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testAddSoldierFinalCountAppliesExactPoolDelta() {
+    game::MapState map{};
+    map.bases[9].baseTypeIndex = 2;
+    map.bases[9].neutralSoldierCount = 17;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseSoldierSlot(9, 2, 20)
+                    && runtime.setBaseDispatchPool(9, 2, 100)
+                    && runtime.setPendingBaseSendAmount(9, 2, 8),
+                "AddSoldier projection fixture values are stored")) return false;
+
+    const auto increase = runtime.applyAddSoldierFinalCount(9, 2, 35);
+    if (!expect(increase == game::BaseSoldierUpdateStatus::success
+                    && runtime.baseSoldierSlot(9, 2) ==
+                       std::optional<std::int32_t>{35}
+                    && runtime.baseDispatchPool(9, 2) ==
+                       std::optional<std::int32_t>{115},
+                "increasing garrison by 15 increases dispatch pool by 15")) return false;
+
+    const auto decrease = runtime.applyAddSoldierFinalCount(9, 2, 22);
+    return expect(decrease == game::BaseSoldierUpdateStatus::success
+                      && runtime.baseSoldierSlot(9, 2) ==
+                         std::optional<std::int32_t>{22}
+                      && runtime.baseDispatchPool(9, 2) ==
+                         std::optional<std::int32_t>{102},
+                  "decreasing garrison applies the same negative pool delta")
+        && expect(runtime.pendingBaseSendAmount(9, 2) ==
+                      std::optional<std::int32_t>{8},
+                  "AddSoldier projection leaves pending-send amount untouched")
+        && expect(runtime.baseSoldierSlot(9, 4) ==
+                      std::optional<std::int32_t>{17},
+                  "neutral seed slot remains independent");
+}
+
+bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].neutralSoldierCount = 12;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseDispatchPool(4, 4, 50)
+                    && runtime.setBaseSoldierSlot(4, 4, 12),
+                "neutral raw slot fixture is stored")) return false;
+
+    const auto ignored = runtime.applyAddSoldierFinalCount(4, -1, 90);
+    const auto badState = runtime.applyAddSoldierFinalCount(4, 4, 90);
+    const auto badBase = runtime.applyAddSoldierFinalCount(100, 1, 90);
+    return expect(ignored == game::BaseSoldierUpdateStatus::ignored_neutral_slot,
+                  "AddSoldier owner -1 is a no-op for the neutral slot")
+        && expect(badState == game::BaseSoldierUpdateStatus::invalid_state_index
+                      && badBase == game::BaseSoldierUpdateStatus::invalid_base_index,
+                  "invalid AddSoldier indices are reported")
+        && expect(runtime.baseSoldierSlot(4, 4) ==
+                      std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(4, 4) ==
+                      std::optional<std::int32_t>{50},
+                  "ignored/invalid updates leave the neutral slot and pool unchanged");
+}
+
 bool testRuntimeDispatchCommitAccountingIsExplicit() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), 1);
@@ -422,7 +479,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testRuntimeDispatchCommitAccountingIsExplicit()
+        testAddSoldierFinalCountAppliesExactPoolDelta()
+        && testAddSoldierNeutralAndInvalidIndicesAreSeparate()
+        && testRuntimeDispatchCommitAccountingIsExplicit()
         && testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting()
         && testRuntimeStoresAndRestoresArmyThresholds()
         && testRuntimeExposesAndRestoresCompleteArmyRecord()
@@ -440,6 +499,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 15 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 17 MapRouteRuntime test groups\n";
     return 0;
 }

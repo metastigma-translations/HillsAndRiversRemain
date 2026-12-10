@@ -1004,3 +1004,8 @@ Added a separate `reserve=false` route-record setup API with the common ARMY_DAT
 ## Implementation checkpoint — BASE_DATA dispatch runtime — 2026-12-10
 
 The army send commit now has an isolated runtime projection for BASE_DATA +0x8C..+0xB0: five dispatch-pool words and five pending-send words per base, all zero-initialized. An explicit reserve=true commit subtracts the army quantity from the matching owner pool and clears the pending-send value; reserve=false route setup does not run this operation. The fifth word remains preserved. See `docs/BASE_DISPATCH_RUNTIME.md`.
+
+
+## Implementation checkpoint — BASE_DATA soldier slots / AddSoldier post-cap update — 2026-12-10
+
+The runtime now carries all five BASE_DATA soldier slots, seeded with faction slots 0..3 at zero and neutral slot 4 from the map input byte 2. A checked post-cap AddSoldier projection writes an explicit final faction count and adjusts +0x8C by the same final-minus-old delta. Neutral owner -1 remains a no-op; pending-send +0xA0 is untouched. Native 999 cap and Sally Base adjustment logic remain Open. See `docs/BASE_SOLDIER_RUNTIME.md`.

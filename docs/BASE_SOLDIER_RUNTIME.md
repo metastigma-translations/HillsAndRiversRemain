@@ -1,0 +1,31 @@
+# BASE_DATA soldier-slot runtime projection
+
+Last updated: 2026-12-10
+
+## Five native slots
+
+The contiguous five-int range at BASE_DATA +0x08..+0x18 is retained as five signed 32-bit values:
+
+| Offset | Slot | Initialization |
+|---:|---:|---|
+| +0x08 | 0 | constructor zero |
+| +0x0C | 1 | constructor zero |
+| +0x10 | 2 | constructor zero |
+| +0x14 | 3 | constructor zero |
+| +0x18 | 4 | input record byte 2 (unsigned neutral soldier seed) |
+
+`BaseRuntimeState` owns this runtime array. Its constructor initializes slots 0..3 to zero and copies `BaseDataSeed::neutralSoldierCount` into slot 4. All five slots remain readable/writable independently; slot 4 is not discarded when the base owner is -1.
+
+## AddSoldier post-cap state update
+
+The documented AddSoldier writer computes the slot at +0x08+4*state and updates the faction count, while the dispatch pool changes by the same soldier-count delta:
+
+`newDispatchPool = oldDispatchPool + finalSoldierCount - oldSoldierCount`.
+
+`MapRouteRuntime::applyAddSoldierFinalCount(base,state,final)` models exactly that post-cap state transition for faction indices 0..3. It reads the previous soldier slot and +0x8C pool value, stores the caller-supplied final soldier count, and applies the delta to the pool using explicit 32-bit word arithmetic. The pending-send +0xA0 value is unchanged.
+
+An owner/state index of -1 returns `ignored_neutral_slot` without modifying slot 4 or the dispatch pool. Slot 4 remains available through the raw soldier-slot getter/setter for the other native paths that write neutral counts directly.
+
+## Deliberate limits
+
+This is not the complete native AddSoldier algorithm. The native 999 cap and Sally Base adjustment path determine the final count and are not implemented here; callers supply the already-computed final value. This projection does not add ownership checks or an availability clamp. It also does not model cancellation, gauge selection, ArmyArrival merge, SetBattle, or battle casualty updates.

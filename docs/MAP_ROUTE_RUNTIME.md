@@ -72,3 +72,10 @@ Configured slots expose `armyRecordRawWords` and `restoreArmyRecordRawWords` for
 The runtime now owns an independent `BaseDispatchRuntime` for BASE_DATA +0x8C..+0xB0. It preserves five signed 32-bit dispatch-pool values and five pending-send values per base; every word starts at zero as in the native BASE_DATA constructor. The normal send path uses faction indices 0..3, while the fifth slot is retained as raw state.
 
 `commitArmyDispatch(slot)` is an explicit projection of the reserve=true SetArmyMove post-branch accounting: subtract the army's +0x08 quantity from the matching source-base +0x8C owner pool and clear the corresponding +0xA0 pending-send value. It is not called automatically by either route-setup method. In particular, `startUnreservedRouteSegment` does not run this reserve=true commit. Garrison soldier slots and touch-gauge repartition remain outside this runtime projection.
+
+
+## Soldier-slot and AddSoldier post-cap projection
+
+`BaseRuntimeState` now owns all five BASE_DATA soldier slots per base. Slots 0..3 start at zero; slot 4 is seeded from the map record's unsigned byte 2. `baseSoldierSlot` / `setBaseSoldierSlot` expose checked raw slot access.
+
+`applyAddSoldierFinalCount(base,state,final)` accepts the final post-cap count from the caller. For faction states 0..3 it writes the soldier slot and applies the same `final - previous` delta to the corresponding +0x8C dispatch pool. It leaves +0xA0 pending-send amount alone. State -1 returns the native neutral-slot no-op without changing slot 4. The 999 cap and Sally Base adjustment are deliberately not reproduced here.

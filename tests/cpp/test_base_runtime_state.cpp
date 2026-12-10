@@ -32,6 +32,26 @@ bool testSeedProjectionAndNeutralValue() {
         && expect(empty && !empty->occupied(), "default base remains empty");
 }
 
+bool testFiveSoldierSlotsUseNativeMapSeed() {
+    resources::FreeMapSectionData source{};
+    source.bases[5].baseTypeIndex = 3;
+    source.bases[5].ownerStateIndex = -1;
+    source.bases[5].neutralSoldierCount = 77;
+    const auto copied = game::copyMapState(9, source);
+    if (!expect(static_cast<bool>(copied), "MapState seed copy succeeds")) return false;
+    const game::BaseRuntimeState runtime(copied.state);
+    for (std::int32_t slot = 0; slot < 4; ++slot) {
+        if (!expect(runtime.soldierSlot(5, slot) ==
+                        std::optional<std::int32_t>{0},
+                    "faction soldier slots begin at zero")) return false;
+    }
+    return expect(runtime.soldierSlot(5, 4) ==
+                      std::optional<std::int32_t>{77},
+                  "input byte 2 seeds the neutral soldier slot at +0x18")
+        && expect(!runtime.soldierSlot(5, 5).has_value(),
+                  "soldier slots beyond the native five-word range are rejected");
+}
+
 bool testRuntimeWritesDoNotMutateSeed() {
     resources::FreeMapSectionData source{};
     source.bases[4].baseTypeIndex = 5;
@@ -128,12 +148,13 @@ bool testGetChainUsesRuntimeTargetAndFirstSlot() {
 int main() {
     const bool passed =
         testSeedProjectionAndNeutralValue()
+        && testFiveSoldierSlotsUseNativeMapSeed()
         && testRuntimeWritesDoNotMutateSeed()
         && testRuntimeCountsAndUnknownOwners()
         && testInvalidIndicesRejected()
         && testNeighborLookupUsesRuntimeOccupancy()
         && testGetChainUsesRuntimeTargetAndFirstSlot();
     if (!passed) return 1;
-    std::cout << "[PASS] 6 BaseRuntimeState test groups\n";
+    std::cout << "[PASS] 7 BaseRuntimeState test groups\n";
     return 0;
 }

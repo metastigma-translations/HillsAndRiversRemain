@@ -29,3 +29,10 @@ Only source indices 0..99 and faction owners 0..3 are accepted. Soldier count an
 ## Boundaries
 
 This projection does not own the ordinary BASE_DATA soldier/garrison words +0x08..+0x18. It does not implement `touchGauge`, `longTapGauge`, `cancelArmy`, `AddSoldier`, ArmyArrival merge, SetBattle, or battle-loss pool updates. Those methods have distinct lifecycle effects and must be integrated separately rather than folded into route setup.
+
+
+## Garrison slot synchronization
+
+`BaseRuntimeState` separately owns the five ordinary soldier slots at BASE_DATA +0x08..+0x18. Map load initializes slots 0..3 to zero and seeds slot 4 from input byte 2. `MapRouteRuntime::applyAddSoldierFinalCount(base,state,final)` is a post-cap projection: for state 0..3 it writes the supplied final garrison count and changes the matching dispatch pool by the same `final - previous` delta. It does not modify the pending-send array.
+
+State -1 is the native AddSoldier no-op and does not change neutral slot 4. The method intentionally accepts the already-computed final count; it does not implement AddSoldier's 999 cap or Sally Base adjustment.

@@ -9,9 +9,19 @@
 
 namespace hills_and_rivers::game {
 
+inline constexpr std::size_t kBaseSoldierSlotCount = 5;
+
+enum class BaseSoldierUpdateStatus {
+    success,
+    ignored_neutral_slot,
+    invalid_base_index,
+    invalid_state_index
+};
+
 struct BaseRuntimeRecord {
     std::int8_t baseTypeIndex{-1};
     std::int8_t ownerStateIndex{-1};
+    std::array<std::int32_t, kBaseSoldierSlotCount> soldierCounts{};
 
     [[nodiscard]] bool occupied() const noexcept {
         return baseTypeIndex != -1;
@@ -28,6 +38,8 @@ public:
         for (std::size_t i = 0; i < bases_.size(); ++i) {
             bases_[i].baseTypeIndex = map.bases[i].baseTypeIndex;
             bases_[i].ownerStateIndex = map.bases[i].ownerStateIndex;
+            bases_[i].soldierCounts[4] =
+                static_cast<std::int32_t>(map.bases[i].neutralSoldierCount);
         }
     }
 
@@ -54,6 +66,29 @@ public:
             return false;
         }
         bases_[static_cast<std::size_t>(index)].ownerStateIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> soldierSlot(
+        std::int32_t index, std::int32_t slot) const noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount) ||
+            slot < 0 || slot >= static_cast<std::int32_t>(kBaseSoldierSlotCount)) {
+            return std::nullopt;
+        }
+        return bases_[static_cast<std::size_t>(index)]
+            .soldierCounts[static_cast<std::size_t>(slot)];
+    }
+
+    [[nodiscard]] bool setSoldierSlot(
+        std::int32_t index, std::int32_t slot, std::int32_t value) noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount) ||
+            slot < 0 || slot >= static_cast<std::int32_t>(kBaseSoldierSlotCount)) {
+            return false;
+        }
+        bases_[static_cast<std::size_t>(index)]
+            .soldierCounts[static_cast<std::size_t>(slot)] = value;
         return true;
     }
 

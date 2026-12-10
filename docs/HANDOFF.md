@@ -756,3 +756,12 @@ Added `BaseDispatchRuntime` with the complete five-word +0x8C dispatch pool and 
 Added `commitArmyDispatchAccounting` and the MapRouteRuntime read/write/commit API. The explicit reserve=true commit subtracts ARMY_DATA +0x08 from the matching source/owner dispatch pool and clears that pending-send word. It is not automatic and is not invoked by reserve=false setup. The helper uses explicit 32-bit word subtraction, avoiding signed-overflow UB without adding a clamp or availability check.
 
 Tests cover zero defaults, all five words, owner/base isolation, invalid indices, 32-bit wrap and MapRouteRuntime integration. The workflow now builds a dedicated `test_base_dispatch_runtime` executable.
+
+
+## Implementation checkpoint — BASE_DATA soldier slots and AddSoldier post-cap update — 2026-12-10
+
+Added the five BASE_DATA soldier-count words to `BaseRuntimeState`: slots 0..3 initialize to zero, slot 4 initializes from the map input's unsigned neutral-soldier byte 2. Added checked raw slot access and `MapRouteRuntime::applyAddSoldierFinalCount`, which accepts an already-computed post-cap count, writes slot 0..3, and applies the same `final - previous` delta to the corresponding +0x8C dispatch pool. Owner -1 is a no-op and does not modify neutral slot 4; +0xA0 pending-send remains unchanged.
+
+The native 999 cap and Sally Base adjustment remain unimplemented; this is explicitly a post-cap state projection, not a full AddSoldier replacement. Tests cover seed values, delta increase/decrease, pending-send preservation, and neutral/invalid-owner cases.
+
+**Next bounded implementation task:** add a caller-selected ArmyArrival merge operation that adds the arriving army's +0x08 amount to the specified target base's owner soldier slot and matching +0x8C pool. Do not select merge versus battle automatically, and keep ArmyInit/reset and the separate arrival continuation branch explicit.

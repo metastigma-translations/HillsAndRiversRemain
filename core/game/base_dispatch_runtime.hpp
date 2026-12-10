@@ -107,6 +107,16 @@ namespace detail {
     return result;
 }
 
+[[nodiscard]] inline std::int32_t addNativeInt32(
+    std::int32_t value, std::int32_t amount) noexcept
+{
+    const std::uint32_t resultBits =
+        static_cast<std::uint32_t>(value) + static_cast<std::uint32_t>(amount);
+    std::int32_t result = 0;
+    std::memcpy(&result, &resultBits, sizeof(result));
+    return result;
+}
+
 } // namespace detail
 
 // SetArmyMove's post-branch dispatch commit for its reserve=true path:

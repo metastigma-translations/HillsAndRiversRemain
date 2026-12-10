@@ -29,6 +29,60 @@ public:
         return baseRuntime_;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> baseSoldierSlot(
+        std::int32_t baseIndex, std::int32_t slot) const noexcept {
+        return baseRuntime_.soldierSlot(baseIndex, slot);
+    }
+
+    [[nodiscard]] bool setBaseSoldierSlot(
+        std::int32_t baseIndex,
+        std::int32_t slot,
+        std::int32_t value) noexcept {
+        return baseRuntime_.setSoldierSlot(baseIndex, slot, value);
+    }
+
+    // Applies the result of AddSoldier after the caller has computed the
+    // native cap/Sally-Base-adjusted final soldier count. Owner -1 is the
+    // native no-op for the neutral soldier slot.
+    [[nodiscard]] BaseSoldierUpdateStatus applyAddSoldierFinalCount(
+        std::int32_t baseIndex,
+        std::int32_t stateIndex,
+        std::int32_t finalSoldierCount) noexcept
+    {
+        if (baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return BaseSoldierUpdateStatus::invalid_base_index;
+        }
+        if (stateIndex == -1) {
+            return BaseSoldierUpdateStatus::ignored_neutral_slot;
+        }
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return BaseSoldierUpdateStatus::invalid_state_index;
+        }
+
+        const auto oldSoldierCount = baseRuntime_.soldierSlot(
+            baseIndex, stateIndex);
+        const auto oldDispatchPool = baseDispatchRuntime_.dispatchPool(
+            baseIndex, stateIndex);
+        if (!oldSoldierCount.has_value() || !oldDispatchPool.has_value()) {
+            return BaseSoldierUpdateStatus::invalid_base_index;
+        }
+
+        const std::int32_t delta = detail::subtractNativeInt32(
+            finalSoldierCount, *oldSoldierCount);
+        const std::int32_t newDispatchPool =
+            detail::addNativeInt32(*oldDispatchPool, delta);
+
+        const bool soldierUpdated = baseRuntime_.setSoldierSlot(
+            baseIndex, stateIndex, finalSoldierCount);
+        const bool poolUpdated = baseDispatchRuntime_.setDispatchPool(
+            baseIndex, stateIndex, newDispatchPool);
+        return soldierUpdated && poolUpdated
+            ? BaseSoldierUpdateStatus::success
+            : BaseSoldierUpdateStatus::invalid_base_index;
+    }
+
     [[nodiscard]] const BaseDispatchRuntime& baseDispatchRuntime() const noexcept {
         return baseDispatchRuntime_;
     }
