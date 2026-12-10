@@ -1163,3 +1163,8 @@ CI #1381 passed both Python and native jobs for `f6694f35dc329cb6bf118226b0f21eb
 ## SetNewHead — candidate list construction — 2026-12-10
 
 First paired ARMv6/ARMv7 fact saved: SetNewHead calls MakeBaseList(previousOwner). MakeBaseList scans BASE_DATA rows 0..99 in flat-index order, compares only owner +0x04, appends matching indices to Game +0xA898, and writes count to Game +0xA894. It does not filter by occupied/type +0x00. The same candidate order is built in both slices. Candidate scoring and selection remain Open.
+
+
+## SetNewHead — ARMv6/ARMv7 body reconstructed — 2026-12-10
+
+The paired selection body is now fully characterized. MakeBaseList collects old-owner indices in ascending order without a type filter. Per-candidate score is old-owner garrison soldiers, plus `trunc(GetSoldier(oldOwner)/10)+4` when GetChain(candidate,changedBase) finds an occupied linked target; a candidate equal to the old owner's Field-HQ target receives score zero. Empty candidate list writes STATE_DATA +0x04=-1 and returns without EventCheck. A sole candidate matching Field-HQ is promoted directly and clears +0x10/+0x3C[8]. Otherwise strict-greater max selection keeps the earliest/lower index on ties; EventCheck(2,5,currentHead,oldOwner) follows. Both slices use the same flow and signed /10 implementation. Next: portable request/result projection with explicit GetSoldier aggregate input.

@@ -529,3 +529,8 @@ Both CI jobs passed for `f6694f3`. The two-phase runtime API validates and captu
 ## SetNewHead candidate enumeration — 2026-12-10
 
 The first ARMv6/ARMv7 SetNewHead checkpoint confirms MakeBaseList's input construction. It gathers every flat BASE_DATA index with owner +0x04 equal to previousOwner, in ascending 0..99 order, without checking base type/occupancy. Candidate indices are stored at Game +0xA898; count at +0xA894. Scoring and selection are the active investigation, not yet implemented.
+
+
+## SetNewHead selection — native behavior proven — 2026-12-10
+
+ARMv6/ARMv7 SetNewHead now has a complete paired implementation trace: MakeBaseList owner-filtered ascending candidates, base garrison score, GetChain adjacency bonus from global GetSoldier(owner)/10+4, Field-HQ candidate exclusion and sole-candidate promotion, strict maximum/tie behavior, no-candidate -1 write, Field-HQ clear fields and EventCheck(2,5,head,owner). It remains a call-request boundary in portable code until the next implementation sub-milestone.

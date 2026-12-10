@@ -252,3 +252,46 @@ The ordered phase boundary is implemented by `prepareSetBaseUserTransition` and 
 This is the input list consumed by SetNewHead's subsequent candidate scoring. It is not the separately maintained Game +0xA408 sorted-by-owner index list: MakeBaseList scans BASE_DATA directly and preserves numeric base-index order within its owner filter.
 
 **Open:** the candidate score, the GetChain-dependent bonus, special handling of a sole Field-HQ-target candidate, winner tie behavior, STATE_DATA writes and EventCheck arguments are documented only after the remaining SetNewHead instructions are fully reconciled across both slices.
+
+
+## SetNewHead — paired ARMv6/ARMv7 selection algorithm
+
+### Function anchors
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `SetNewHead(previousOwner,changedBase)` | `0x1477C` | `0x15224` |
+| `MakeBaseList(previousOwner)` | `0x123D8` | `0x12E0C` |
+| `GetChain(candidate,changedBase)` | `0x10D14` | `0x116F8` |
+| `GetSoldier(previousOwner)` | `0x130DC` | `0x13B24` |
+| `GetSoldier/10` literal `0x66666667` | `0x14A08` | `0x154B4` |
+
+Both slices have the same candidate scan, scoring branches, strict winner comparison, state writes and EventCheck arguments.
+
+### Per-candidate score
+
+After MakeBaseList constructs the ascending candidate index list at Game `+0xA898` (count at `+0xA894`), SetNewHead prepares one score word per candidate in Game `+0xAA28`.
+
+For each candidate base index:
+1. Compare candidate index with the previous owner's STATE_DATA `+0x10` Field-HQ target. If equal, store score **0** and skip the soldier and chain calculation.
+2. Otherwise read the candidate's soldier slot for the previous owner: BASE_DATA `+0x08 + 4*previousOwner`.
+3. Call `GetChain(candidate,changedBase)`. GetChain checks the candidate's four numeric neighbor words at BASE_DATA `+0x34,+0x38,+0x3C,+0x40` for the changed-base index; a matching direction is returned only when the target changed base is occupied (raw type `+0x00 != -1`). No match returns -1. SetNewHead tests only whether this return value is -1.
+4. If GetChain found a direction, add `trunc(GetSoldier(previousOwner)/10) + 4` to that candidate's soldier slot count. The division is signed truncation toward zero, implemented by the same `0x66666667` multiply/high-word/shift sequence in both slices.
+
+For a real previous owner (0..3), GetSoldier sums that owner's soldier slot across every occupied BASE_DATA row, then adds `ARMY_DATA +0x08` for each of the 30 army records whose owner word `+0x00` equals that state. It does not restrict army rows by movement/progress. This is a global faction soldier total, not just the candidate base's garrison.
+
+### Winner selection and side effects
+
+- **No candidates** (`Game +0xA894 == 0`): write -1 to previous owner's STATE_DATA `+0x04` and return. This path does not call EventCheck.
+- **Exactly one candidate equal to previous owner's Field-HQ target** (candidate index equals STATE_DATA `+0x10`): select it directly and write it to STATE_DATA `+0x04`; clear STATE_DATA `+0x10` to -1 and `+0x3C[8]` to 0; then call `EventCheck(2,5,newHeadBase,previousOwner)`.
+- **All other nonempty lists** (one non-Field-HQ candidate or multiple candidates): initialize best score to 0 and scan candidates in MakeBaseList order. Replace the selected head only when `candidateScore > bestScore`; equal scores do not replace the earlier candidate. Since MakeBaseList order is ascending flat base index, a score tie keeps the lowest base index. Scores of zero or less never trigger a STATE_DATA `+0x04` write; in that case its entry value remains unchanged.
+- After this general scan, call `EventCheck(2,5,current STATE_DATA +0x04,previousOwner)`, whether or not a positive score caused a write.
+- The general scan does not clear Field-HQ `+0x10` or duration `+0x3C[8]`. The only SetNewHead branch that clears those two fields is the exactly-one-candidate/Field-HQ-target special case above.
+
+The two EventCheck calls pass the new/current head base as the third explicit argument and previousOwner as the fourth explicit argument. The event/UI callback itself remains outside the portable core.
+
+### Callsite relationship
+
+SetBaseUser calls SetNewHead only when the previous owner's STATE_DATA `+0x04` main-head index equals the changed base. This occurs after the new owner has been written and the previous owner's base-type counter has been debited. SetNewHead therefore builds its candidate list from the post-transfer BASE_DATA ownership words; the captured base is no longer in the previous owner's MakeBaseList result.
+
+**Implementation contract:** expose the selection result as explicit STATE_DATA write requests plus an optional EventCheck request. Supply the already-native `GetSoldier(previousOwner)` aggregate explicitly until the portable runtime can prove that all 30 ARMY_DATA rows are represented. Do not silently treat an unconfigured army slot as empty.
