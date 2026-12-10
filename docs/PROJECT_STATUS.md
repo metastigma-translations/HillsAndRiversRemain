@@ -584,3 +584,8 @@ The original ARMv6/ARMv7 suspend serializer and loader agree on a 40-word (160-b
 ## Lossless STATE_DATA suspend adapter — 2026-12-10
 
 The portable core now retains each state's exact 40-word suspend record alongside the four-field StateDataRuntime projection. Export is lossless for all untouched fields and updates only teamIndex, main-head, Field-HQ target and Field-HQ duration. No record is synthesized when only MapState seeds are available. Four native test groups cover mapping, opaque preservation, unavailable snapshots and invalid input.
+
+
+## STATE_DATA suspend adapter — CI #1401 — 2026-12-10
+
+The fixed 40-word record adapter and StateDataRuntime snapshot overlay pass native and Python CI. Four new regression groups passed as part of 84 MapRouteRuntime groups; all opaque packed words remain intact when the four projected fields change. A complete record cannot be synthesized from a MapState-only runtime.

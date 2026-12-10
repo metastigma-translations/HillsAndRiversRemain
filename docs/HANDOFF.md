@@ -1128,3 +1128,10 @@ Four focused tests cover packed offset mapping, bit-for-bit preservation of all 
 
 
 **CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
+
+
+## Implementation checkpoint — lossless STATE_DATA suspend adapter CI — 2026-12-10
+
+CI #1401 passed both Python and native jobs for `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The four new StateDataSuspendRecord tests pass. CI #1400 had only a syntax failure in the following ArmyArrival fixture boundary; the opening brace was restored in 4ef752c.
+
+**Active bounded task:** verify the outer suspend payload cursor around the four STATE_DATA records in both ARMv6 and ARMv7. Confirm that the loader consumes exactly 160 words in record order before continuing to the next payload section, and determine whether an unambiguous start offset/length exists for a block-level helper. Keep the currently verified per-record adapter as the boundary; do not infer a vector offset from a C++ object address.

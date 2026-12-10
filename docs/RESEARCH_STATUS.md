@@ -1220,3 +1220,8 @@ All StateDataRuntime fields (+0x00/+0x04/+0x10/+0x3C[8]) are included; +0x24 and
 ## Lossless StateDataRuntime suspend adapter — implemented — 2026-12-10
 
 Added an exact 40-word `StateDataSuspendRecord` and per-state optional raw snapshot retention. The adapter maps only the fields and arrays present in the native packed record; +0x18..+0x23 remain unmapped. Restore seeds the four StateDataRuntime values from packed word indices 0, 1, 4 and 20. Export overlays only those four fields onto the original packed snapshot; all other words remain unchanged. Without a restored snapshot it returns unavailable instead of inventing opaque values. Four native test groups added; CI pending.
+
+
+## StateDataSuspendRecord adapter — CI verified — 2026-12-10
+
+CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups. Four new tests validate packed offset mapping, exact opaque-word preservation, no synthesized record from MapState-only input, and atomic invalid-length/state rejection. The next bounded check is the outer suspend payload cursor surrounding the 160-word four-state block.

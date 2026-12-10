@@ -121,3 +121,8 @@ A restored record must be retained in full, even though StateDataRuntime exposes
 ## Portable adapter now implemented
 
 Added `core/game/state_data_suspend_record.hpp` as a fixed 40-word record with the exact native-offset mapping. `StateDataRuntime::restoreSuspendRecordFromWords` accepts exactly 40 int32 words, retains the complete record, and seeds +0x00/+0x04/+0x10/+0x3C[8]. `exportSuspendRecord` copies the retained snapshot and overlays only those four current projected values. A MapState-only runtime reports `suspend_record_unavailable`; it does not invent the remaining 36 words. See the implementation checkpoint in `docs/HANDOFF.md` and tests in `test_map_route_runtime.cpp`.
+
+
+## Portable adapter CI verification — 2026-12-10
+
+CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531eb839090e3c00e79b19`. Native output: 84 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. This includes the four new packed-record mapping, opaque-word preservation, no-fabrication and invalid-input tests. Run #1400 was a test-source syntax failure caused by the adjacent ArmyArrival test's missing opening brace; that brace was restored in 4ef752c and no adapter/runtime code change was necessary.
