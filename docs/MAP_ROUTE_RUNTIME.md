@@ -86,3 +86,14 @@ The runtime now owns an independent `BaseDispatchRuntime` for BASE_DATA +0x8C..+
 `mergeArmyIntoTargetBase(slot)` projects the merge/stop data writes only. It validates target +0x14 and owner +0x00, then adds army +0x08 to the target's owner soldier slot (+0x08+4*owner) and dispatch pool (+0x8C+4*owner), using native 32-bit word addition. Pending-send +0xA0 is untouched.
 
 Call it after `completeRouteSegment(slot)` when the caller has selected the native merge outcome. It does not automatically select battle/relay, clear or free the army record, mutate source/route words, or perform ArmyInit. Invalid target/owner fields reject the operation atomically.
+
+
+## Explicit SetBattle handoff
+
+`handoffArmyToBattle(slot)` represents the native SetBattle record/pool writes after the caller has released the incoming army's source route. It validates the destination +0x14 and owner +0x00. Equal destination/army owners return `same_owner_no_battle` without mutation. Otherwise it:
+- stores the army owner at target BASE_DATA +0x1C as the active attacker marker;
+- replaces target soldier slot +0x08+4*owner with ARMY_DATA +0x08;
+- clears target BASE_DATA +0x20 to zero (its wider semantics remain unknown);
+- subtracts ARMY_DATA +0x08 from target BASE_DATA +0x8C+4*owner.
+
+It leaves target +0xA0 pending-send unchanged and does not run battle animation, damage calculation, or ArmyInit. It also does not release the source reservation itself: the caller invokes `completeRouteSegment(slot)` first and selects this path only when the native ArmyArrival branch chooses battle rather than merge/relay.

@@ -41,3 +41,8 @@ State -1 is the native AddSoldier no-op and does not change neutral slot 4. The 
 ## ArmyArrival merge accounting
 
 The explicit `mergeArmyIntoTargetBase(slot)` operation adds the arriving army's +0x08 amount to the specified target base's matching owner soldier slot and +0x8C dispatch-pool word. It does not alter pending-send +0xA0, and it does not select merge versus battle/relay automatically. The caller performs the preceding release-only `completeRouteSegment(slot)` and chooses this merge path only when the native ArmyArrival branch calls for it.
+
+
+## SetBattle dispatch handoff
+
+The battle handoff debits the destination base's +0x8C dispatch-pool word for the attacking state by the committed army amount. This differs from merge/stop, where the destination pool increases by the arriving force. Pending-send +0xA0 is not changed by the SetBattle projection.

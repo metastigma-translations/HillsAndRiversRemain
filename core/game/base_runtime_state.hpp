@@ -22,6 +22,10 @@ struct BaseRuntimeRecord {
     std::int8_t baseTypeIndex{-1};
     std::int8_t ownerStateIndex{-1};
     std::array<std::int32_t, kBaseSoldierSlotCount> soldierCounts{};
+    // These are populated only by the explicit SetBattle projection. An empty
+    // optional means the value has not yet been modeled for this runtime base.
+    std::optional<std::int32_t> battleAttackerStateIndex{};
+    std::optional<std::int32_t> rawBattleWord20{};
 
     [[nodiscard]] bool occupied() const noexcept {
         return baseTypeIndex != -1;
@@ -98,6 +102,20 @@ public:
             if (record.occupied()) ++count;
         }
         return count;
+    }
+
+    [[nodiscard]] bool setBattleHandoffFields(
+        std::int32_t index, std::int32_t attackerStateIndex) noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount) ||
+            attackerStateIndex < 0 ||
+            attackerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return false;
+        }
+        BaseRuntimeRecord& record = bases_[static_cast<std::size_t>(index)];
+        record.battleAttackerStateIndex = attackerStateIndex;
+        record.rawBattleWord20 = 0;
+        return true;
     }
 
     [[nodiscard]] std::optional<std::size_t> baseCountForOwner(

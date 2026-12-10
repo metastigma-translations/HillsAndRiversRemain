@@ -76,6 +76,126 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testSetBattleHandoffWritesAttackerStateAndDebitsPool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "battle army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 4)
+                    && runtime.setBaseDispatchPool(8, 2, 60)
+                    && runtime.setPendingBaseSendAmount(8, 2, 13)
+                    && runtime.setBaseSoldierSlot(8, 1, 29)
+                    && runtime.setBaseDispatchPool(8, 1, 44),
+                "SetBattle target baseline is stored")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 1);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && issued->nextBaseIndex == 8,
+                "army route targets the battle base")) return false;
+    const auto released = runtime.completeRouteSegment(0);
+    if (!expect(released ==
+                    std::optional<game::ArmyRouteOperationStatus>{
+                        game::ArmyRouteOperationStatus::success}
+                    && runtime.isDirectionReserved(5, 1, 2) ==
+                       std::optional<bool>{false},
+                "arrival releases the original source reservation before SetBattle")) {
+        return false;
+    }
+
+    const auto battle = runtime.handoffArmyToBattle(0);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    return expect(battle ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::success},
+                  "different-owner SetBattle handoff succeeds")
+        && expect(target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && target->rawBattleWord20 ==
+                         std::optional<std::int32_t>{0},
+                  "SetBattle writes target +0x1C attacker and clears +0x20")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{43},
+                  "SetBattle replaces attacker slot with army count and debits dispatch pool")
+        && expect(runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{13}
+                      && runtime.baseSoldierSlot(8, 1) ==
+                      std::optional<std::int32_t>{29}
+                      && runtime.baseDispatchPool(8, 1) ==
+                      std::optional<std::int32_t>{44},
+                  "battle handoff leaves pending amount and other owner slots untouched")
+        && expect(army != nullptr && army->ownerStateIndex == 2
+                      && army->soldierCount == 17 && army->sourceBaseIndex == 5
+                      && army->nextBaseIndex == 8,
+                  "SetBattle data handoff does not yet execute ArmyInit");
+}
+
+bool testSetBattleSameOwnerAndInvalidInputsDoNotMutate() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "same-owner battle army slot configures")) return false;
+    const game::ArmyRouteState::RawWords sameOwnerWords{{
+        2, 0, 17, 5, -1, 8, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, sameOwnerWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "same-owner target baseline is stored")) return false;
+    const auto sameOwner = runtime.handoffArmyToBattle(0);
+    const auto* unchangedTarget = runtime.baseRuntime().base(8);
+    if (!expect(sameOwner ==
+                    std::optional<game::ArmyBattleHandoffStatus>{
+                        game::ArmyBattleHandoffStatus::same_owner_no_battle}
+                    && runtime.baseSoldierSlot(8, 2) ==
+                       std::optional<std::int32_t>{31}
+                    && runtime.baseDispatchPool(8, 2) ==
+                       std::optional<std::int32_t>{70}
+                    && unchangedTarget != nullptr
+                    && !unchangedTarget->battleAttackerStateIndex.has_value()
+                    && !unchangedTarget->rawBattleWord20.has_value(),
+                "same-owner SetBattle path performs no battle writes")) return false;
+
+    const game::ArmyRouteState::RawWords invalidOwnerWords{{
+        4, 0, 17, 5, -1, 8, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidOwnerWords),
+                "invalid owner army record restores")) return false;
+    const auto badOwner = runtime.handoffArmyToBattle(0);
+    const game::ArmyRouteState::RawWords invalidTargetWords{{
+        2, 0, 17, 5, -1, 100, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidTargetWords),
+                "invalid target army record restores")) return false;
+    const auto badTarget = runtime.handoffArmyToBattle(0);
+    return expect(badOwner ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::invalid_owner_state}
+                      && badTarget ==
+                      std::optional<game::ArmyBattleHandoffStatus>{
+                          game::ArmyBattleHandoffStatus::invalid_target_base},
+                  "invalid owner and target are rejected")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{70}
+                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                  "invalid battle handoff does not mutate base state");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -579,7 +699,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+        testSetBattleHandoffWritesAttackerStateAndDebitsPool()
+        && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
+        && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
         && testAddSoldierNeutralAndInvalidIndicesAreSeparate()
@@ -601,6 +723,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 19 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 21 MapRouteRuntime test groups\n";
     return 0;
 }

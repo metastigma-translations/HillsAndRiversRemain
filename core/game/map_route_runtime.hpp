@@ -19,6 +19,13 @@ enum class ArmyArrivalMergeStatus {
     invalid_owner_state
 };
 
+enum class ArmyBattleHandoffStatus {
+    success,
+    same_owner_no_battle,
+    invalid_target_base,
+    invalid_owner_state
+};
+
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
@@ -350,6 +357,55 @@ public:
         }
         return startArmyRouteSegmentWithoutReservation(
             map_, *armyRoutes_[armySlot], direction);
+    }
+
+    // Caller-selected hostile SetBattle handoff. The caller first releases
+    // the source route with completeRouteSegment(), then chooses this path
+    // instead of merge/relay. This stores target battle fields and dispatch
+    // accounting only; animation and ArmyInit remain separate.
+    [[nodiscard]] std::optional<ArmyBattleHandoffStatus>
+    handoffArmyToBattle(std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        const ArmyRouteState& army = *armyRoutes_[armySlot];
+        if (army.nextBaseIndex < 0 ||
+            army.nextBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return ArmyBattleHandoffStatus::invalid_target_base;
+        }
+        if (army.ownerStateIndex < 0 ||
+            army.ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return ArmyBattleHandoffStatus::invalid_owner_state;
+        }
+
+        const BaseRuntimeRecord* target = baseRuntime_.base(army.nextBaseIndex);
+        if (target == nullptr) {
+            return ArmyBattleHandoffStatus::invalid_target_base;
+        }
+        if (target->ownerStateIndex == army.ownerStateIndex) {
+            return ArmyBattleHandoffStatus::same_owner_no_battle;
+        }
+
+        const auto oldDispatchPool = baseDispatchRuntime_.dispatchPool(
+            army.nextBaseIndex, army.ownerStateIndex);
+        if (!oldDispatchPool.has_value()) {
+            return ArmyBattleHandoffStatus::invalid_target_base;
+        }
+        const std::int32_t newDispatchPool = detail::subtractNativeInt32(
+            *oldDispatchPool, army.soldierCount);
+
+        // All indices have been checked. These record writes are infallible
+        // for the validated target and state.
+        const bool markerWritten = baseRuntime_.setBattleHandoffFields(
+            army.nextBaseIndex, army.ownerStateIndex);
+        const bool soldierWritten = baseRuntime_.setSoldierSlot(
+            army.nextBaseIndex, army.ownerStateIndex, army.soldierCount);
+        const bool poolWritten = baseDispatchRuntime_.setDispatchPool(
+            army.nextBaseIndex, army.ownerStateIndex, newDispatchPool);
+        return markerWritten && soldierWritten && poolWritten
+            ? ArmyBattleHandoffStatus::success
+            : ArmyBattleHandoffStatus::invalid_target_base;
     }
 
     // Releases the original source/direction owner bit. The caller advances the

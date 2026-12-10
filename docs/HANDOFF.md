@@ -766,7 +766,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `MapRouteRuntime::mergeArmyIntoTargetBase(slot)` now implements the caller-selected ArmyArrival merge/stop data writes: after the caller releases the original route, it adds army +0x08 to target +0x14's owner soldier slot and +0x8C dispatch pool. It leaves +0xA0, the route fields and the ARMY_DATA allocation untouched; battle/relay selection and ArmyInit remain separate.
 
-**Next bounded implementation task:** add the caller-selected `SetBattle` handoff projection as a separate hostile-arrival path: write the army owner to target BASE_DATA +0x1C, write the army amount into the attacker's target soldier slot, clear the documented target +0x20 word, and subtract the amount from that attacker's +0x8C dispatch pool. Keep battle animation, damage rounds, and ArmyInit/freeing as separate later steps.
+**Completed:** `MapRouteRuntime::handoffArmyToBattle(slot)` implements the selected SetBattle data handoff after caller-selected route release. It applies the target +0x1C attacker marker, writes army +0x08 into the attacker soldier slot, clears target +0x20, and debits target +0x8C. Same-owner returns without mutation. Animation, DamageCalculate and ArmyInit are separate.
+
+**Next bounded implementation task:** implement the partial `ArmyInit(index)` record reset as an explicit runtime operation: set only ARMY_DATA +0x00=-1, +0x04=-1 and +0x08=0 (and model the separate Game +0xA800 match-clear only if that scalar is owned). Do not clear trailing route fields +0x0C..+0x34, and do not call this automatically before the battle animation start has been modeled.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -774,3 +776,10 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 Added `MapRouteRuntime::mergeArmyIntoTargetBase(slot)` as an explicit merge-only operation. After caller-selected release of the completed source/direction reservation, it adds army +0x08 to the target +0x14 soldier slot selected by owner +0x00 and adds the same amount to the target's +0x8C dispatch-pool slot. It leaves pending-send +0xA0, all army route fields, and the army allocation untouched. It does not choose between merge, relay, and battle.
 
 Tests cover successful owner-scoped merge, independent other-owner/source slots, pending-send preservation, invalid target and invalid owner atomic rejection. This increment does not implement SetBattle, battle animations/damage rounds, or ArmyInit.
+
+
+## Implementation checkpoint — SetBattle handoff data writes — 2026-12-10
+
+Added `MapRouteRuntime::handoffArmyToBattle(slot)` as an explicit battle-only outcome. After caller-selected release of the incoming route, it checks the target and owner; same-owner returns without mutation. For a hostile branch, it stores the attacker at target +0x1C, replaces the attacker's target soldier slot with army +0x08, clears target +0x20, and subtracts army +0x08 from target +0x8C. Pending-send +0xA0 remains unchanged.
+
+The runtime records +0x1C/+0x20 as values populated by the explicit SetBattle call, rather than inventing constructor defaults. Tests cover success, same-owner no-op, invalid state/target, dispatch accounting, pending preservation, and separation from route release/ArmyInit. Battle animation and damage rounds remain unimplemented.

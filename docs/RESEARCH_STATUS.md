@@ -1014,3 +1014,8 @@ The runtime now carries all five BASE_DATA soldier slots, seeded with faction sl
 ## Implementation checkpoint — ArmyArrival merge/stop data writes — 2026-12-10
 
 Added a caller-selected merge projection: target owner soldier slot and dispatch pool each gain army +0x08 after the caller separately releases the old route. Pending-send state, route state, and army allocation remain unchanged. The method does not select merge versus battle/relay. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — SetBattle handoff — 2026-12-10
+
+Added an explicit caller-selected SetBattle projection: target +0x1C attacker marker, attacker soldier-slot replacement, target +0x20 clear, and target +0x8C dispatch-pool debit. Same-owner is a no-op. Route release, battle animation, DamageCalculate, and ArmyInit remain separate. See `docs/BASE_BATTLE_RUNTIME.md`.

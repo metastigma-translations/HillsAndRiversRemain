@@ -36,3 +36,10 @@ This is not the complete native AddSoldier algorithm. The native 999 cap and Sal
 `MapRouteRuntime::mergeArmyIntoTargetBase(slot)` represents only the caller-selected ArmyArrival merge outcome. The caller first invokes the release-only `completeRouteSegment(slot)`; after selecting merge rather than relay or battle, it invokes this operation. The method adds ARMY_DATA +0x08 to the target (+0x14) soldier slot selected by army owner (+0x00) and adds the same amount to that target/owner's +0x8C dispatch pool.
 
 The pending-send +0xA0 value is unchanged. The method does not choose the ArmyArrival branch, alter the source/direction/target fields, release reservations, or run the partial ArmyInit reset. Those are separate lifecycle decisions. Invalid target or faction owner rejects the merge without modifying counts.
+
+
+## SetBattle attacker-state write
+
+`MapRouteRuntime::handoffArmyToBattle(slot)` is an explicit caller-selected battle handoff. After the caller separately releases the incoming route, it validates the target and army owner. If the destination owner equals the army owner, it returns `same_owner_no_battle` without writes. Otherwise it writes the army owner into the target's battle-attacker marker (+0x1C), writes the army's +0x08 quantity into that owner's soldier slot (replacement, not addition), and subtracts the same quantity from the target's +0x8C dispatch pool.
+
+The handoff clears target +0x20 to zero. That word's broader meaning remains unresolved. It leaves pending-send +0xA0 and the ARMY_DATA record untouched. The animation setup and subsequent ArmyInit call remain separate.
