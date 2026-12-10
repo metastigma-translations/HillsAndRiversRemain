@@ -842,3 +842,15 @@ Animation::open reads the .yas through File::bundlePath/readAllFile on a cache m
 TutorialStatus passes its already-loaded shared Texture +0x48 to Animation::loadTexture: V7 0xE62F8 sets r1=this+72 and calls at 0xE6300; V6 0xE8140 sets r1=this+72 and calls at 0xE8148. Animation::loadTexture V7 0x78EB8 / V6 0x7A710 tests the supplied pointer, stores it at Animation +0x64 when nonzero, and branches around `loadTexturePtr` (V7 0x79024→0x79170; V6 0x7A87C→0x7A9C8). Animation::draw V7 0x7932C / V6 0x7AB80 binds and filters +0x64 when nonzero; only the zero-override path resolves per-ID Texture objects from map +0x68.
 
 Thus the YAS embedded checkmark.png name does not cause a second PNG load for this TutorialStatus override path; the common preloaded Texture +0x48 is bound for the frames. But +0x48 itself is loaded earlier by TutorialStatus::createTexture from `checkmark.png` using Texture::load. If the PNG is genuinely missing from the runtime bundle, that earlier fail-fast path still applies. The reduced archive omits the PNG only; original/full app presence and runtime display remain Open.
+
+## TutorialStatus borrowed checkmark Texture lifetime — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus shared checkmark Texture ownership and Animation lifetime”.
+
+Animation C2 initializes +0x64=0 (V7 0x78E80; V6 0x7A6D8). Animation::loadTexture stores TutorialStatus +0x48 directly at +0x64 (V7 0x79020; V6 0x7A878), and Animation::draw binds this raw pointer. No shared_ptr or retain/release is performed for +0x64.
+
+Animation::close (V7 0x78614; V6 0x79E78) frees frame buffers and resets playback fields, but does not clear +0x64, internal shared_ptr map +0x68, or TextureInfo map +0x84. Animation::open calls close, then TutorialStatus calls loadTexture again with +0x48. Animation::disposeTexture (V7 0x787D4; V6 0x7A02C) clears only shared_ptr map +0x68 and leaves +0x64 untouched. Its only direct callsites are Game::updateStartAnimation (Game +0x45DC; V7 0x17060/V6 0x17C00) and Game::updateStageAnimation (Game +0x4514; V7 0x17154/V6 0x17CFC), not TutorialStatus's map Animations.
+
+Animation destructor V7 0x78B30 / V6 0x7A388 destroys vector +0xA8, maps +0x84 and +0x68, string +0x60; it does not release/dereference +0x64. TutorialStatus destructor V7 0x467F0 / V6 0x47B0C destroys its +0xAC Texture array, then AnimationMap +0x90, then shared Texture +0x48, then window Texture +0x00. Thus the borrowed +0x48 object remains alive through AnimationMap destruction.
+
+**Confirmed:** normal TutorialStatus teardown order is safe for the borrowed pointer; stage-animation disposeTexture calls do not clear TutorialStatus's +0x64 override. **Open:** full app PNG presence, live memory/runtime capture and repeated createTexture frequency remain unverified.
