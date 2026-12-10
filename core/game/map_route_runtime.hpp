@@ -1222,9 +1222,8 @@ public:
             const std::int32_t newOwnerTeam =
                 teamIndexByState[static_cast<std::size_t>(newOwnerStateIndex)];
             for (std::size_t index = 0; index < kBaseCount; ++index) {
-                BaseRuntimeRecord* cannon =
-                    const_cast<BaseRuntimeRecord*>(
-                        baseRuntime_.base(static_cast<std::int32_t>(index)));
+                const BaseRuntimeRecord* cannon =
+                    baseRuntime_.base(static_cast<std::int32_t>(index));
                 if (cannon == nullptr || !cannon->occupied() ||
                     cannon->baseTypeIndex != 4 ||
                     !cannon->cannonTargetIndex28.has_value() ||
@@ -1236,7 +1235,8 @@ public:
                     teamIndexByState[static_cast<std::size_t>(
                         cannon->ownerStateIndex)];
                 if (cannonTeam == newOwnerTeam) {
-                    cannon->cannonTargetIndex28 = -1;
+                    (void)baseRuntime_.setCannonTargetIndex28(
+                        static_cast<std::int32_t>(index), -1);
                     ++result.existingCannonTargetsCleared;
                 }
             }
@@ -1253,9 +1253,8 @@ public:
                         teamIndexByState[static_cast<std::size_t>(
                             target->ownerStateIndex)];
                     if (targetTeam == newOwnerTeam) {
-                        BaseRuntimeRecord* mutableChanged =
-                            const_cast<BaseRuntimeRecord*>(changedBase);
-                        mutableChanged->cannonTargetIndex28 = -1;
+                        (void)baseRuntime_.setCannonTargetIndex28(
+                            changedBaseIndex, -1);
                         result.changedCannonTargetCleared = true;
                     }
                 }

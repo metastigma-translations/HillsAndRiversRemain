@@ -1427,7 +1427,7 @@ bool testSetBaseUserCannonCleanupIsNeutralAwareAndAtomicOnInvalidRows() {
     const auto* row3 = runtime.baseRuntime().base(3);
     const auto neutral = runtime.applySetBaseUserCannonTargetCleanup(8, -1, teams);
     const auto invalidNew = runtime.applySetBaseUserCannonTargetCleanup(8, 4, teams);
-    const std::array<std::int32_t,game::kStateCount> invalidTeams{{0,0,-1,1}};
+    const std::array<std::int32_t,game::kStateCount> invalidTeams{{-1,0,1,1}};
     const auto invalidTeam = runtime.applySetBaseUserCannonTargetCleanup(8, 0, invalidTeams);
 
     return expect(invalid.status ==
