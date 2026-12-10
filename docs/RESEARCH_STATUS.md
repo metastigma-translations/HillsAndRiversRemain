@@ -1024,3 +1024,8 @@ Added an explicit caller-selected SetBattle projection: target +0x1C attacker ma
 ## Implementation checkpoint — ArmyInit partial reset — 2026-12-10
 
 Exposed the three-word native ArmyInit reset through MapRouteRuntime. Only ARMY_DATA +0x00/+0x04/+0x08 change; trailing route/progress/event/visual words remain preserved. The external Game +0xA800 scalar is outside this runtime. See `docs/ARMY_DATA_RUNTIME.md`.
+
+
+## Implementation checkpoint — cancelArmy pending-send rollback — 2026-12-10
+
+Added caller-driven cancelArmy rollback: restore the active soldier slot from dispatch pool +0x8C, clear the matching pending amount +0xA0, and apply partial ArmyInit to an explicit army row. Pool values and unrelated slots remain unchanged; external Sally/Game globals are not modeled. See `docs/MAP_ROUTE_RUNTIME.md`.

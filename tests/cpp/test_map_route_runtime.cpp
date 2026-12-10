@@ -76,6 +76,74 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "cancelArmy provisional row configures")) return false;
+    const game::ArmyRouteState::RawWords armyBefore{{
+        2, -1, 23, 4, 1, 9, 6, 12, 700, 100, 4, -2, 99, 3
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyBefore)
+                    && runtime.setBaseSoldierSlot(4, 2, 77)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 23)
+                    && runtime.setBaseSoldierSlot(4, 1, 31)
+                    && runtime.setBaseDispatchPool(4, 1, 55)
+                    && runtime.setPendingBaseSendAmount(4, 1, 8),
+                "cancelArmy source and army values are stored")) return false;
+
+    const auto cancelled = runtime.cancelPendingArmySend(4, 2, 0);
+    const game::ArmyRouteState::RawWords armyAfter{{
+        -1, -1, 0, 4, 1, 9, 6, 12, 700, 100, 4, -2, 99, 3
+    }};
+    return expect(cancelled ==
+                      game::ArmyPendingSendCancelStatus::success,
+                  "cancelArmy rollback succeeds for explicit base/state/row")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "rollback restores garrison from dispatch pool and clears pending amount")
+        && expect(runtime.baseSoldierSlot(4, 1) ==
+                      std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(4, 1) ==
+                      std::optional<std::int32_t>{55}
+                      && runtime.pendingBaseSendAmount(4, 1) ==
+                      std::optional<std::int32_t>{8},
+                  "rollback leaves other owner slots untouched")
+        && expect(runtime.armyRecordRawWords(0) ==
+                      std::optional<game::ArmyRouteState::RawWords>{armyAfter},
+                  "rollback runs partial ArmyInit and preserves trailing row words");
+}
+
+bool testCancelArmyRejectsInvalidInputsAtomically() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseSoldierSlot(4, 2, 77)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 23),
+                "cancelArmy invalid-input baseline is stored")) return false;
+    const auto badBase = runtime.cancelPendingArmySend(100, 2, 0);
+    const auto badState = runtime.cancelPendingArmySend(4, 4, 0);
+    const auto badSlot = runtime.cancelPendingArmySend(4, 2, 1);
+    return expect(badBase == game::ArmyPendingSendCancelStatus::invalid_source_base
+                      && badState == game::ArmyPendingSendCancelStatus::invalid_state_index
+                      && badSlot == game::ArmyPendingSendCancelStatus::invalid_army_slot,
+                  "invalid selected base, state or army slot are distinguished")
+        && expect(runtime.baseSoldierSlot(4, 2) ==
+                      std::optional<std::int32_t>{77}
+                      && runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{23}
+                      && runtime.armyRoute(0)->ownerStateIndex == 2,
+                  "rejected cancelArmy input leaves garrison, pool, pending and row unchanged");
+}
+
 bool testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), 1);
@@ -734,7 +802,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount()
+        testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow()
+        && testCancelArmyRejectsInvalidInputsAtomically()
+        && testArmyInitRuntimeResetsOnlyOwnerAffiliationAndCount()
         && testArmyInitRuntimeRejectsUnconfiguredSlot()
         && testSetBattleHandoffWritesAttackerStateAndDebitsPool()
         && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
@@ -760,6 +830,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 23 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 25 MapRouteRuntime test groups\n";
     return 0;
 }

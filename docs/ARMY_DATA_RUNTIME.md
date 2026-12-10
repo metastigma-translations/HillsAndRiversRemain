@@ -79,3 +79,10 @@ This layer does not own the ordinary soldier/garrison slots +0x08..+0x18, nor do
 ## Partial ArmyInit exposure
 
 `MapRouteRuntime::applyArmyInitPartialReset(slot)` exposes the already-modeled native partial `ArmyInit` write. It changes only ARMY_DATA +0x00=-1, +0x04=-1, and +0x08=0. It does not zero the trailing route/progress/event/visual words +0x0C..+0x34, clear reservation masks, mutate target battle markers, or clear the separate Game +0xA800 scalar (that scalar is not owned by this runtime).
+
+
+## cancelArmy projection
+
+The runtime exposes the confirmed gameplay rollback as `cancelPendingArmySend(selectedBase,state,armySlot)`: restore the selected soldier slot from dispatch pool +0x8C, clear the matching pending amount +0xA0, and apply the three-word ArmyInit reset to the explicit army slot.
+
+The API requires selected base/state/army indices instead of reading Game +0xA620/+0xA698/+0xABB8. It does not clear Game +0xA698, and the original +0xABB8 scalar is not necessarily cleared by ArmyInit. Those globals remain external to the runtime projection.

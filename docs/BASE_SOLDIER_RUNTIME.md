@@ -43,3 +43,10 @@ The pending-send +0xA0 value is unchanged. The method does not choose the ArmyAr
 `MapRouteRuntime::handoffArmyToBattle(slot)` is an explicit caller-selected battle handoff. After the caller separately releases the incoming route, it validates the target and army owner. If the destination owner equals the army owner, it returns `same_owner_no_battle` without writes. Otherwise it writes the army owner into the target's battle-attacker marker (+0x1C), writes the army's +0x08 quantity into that owner's soldier slot (replacement, not addition), and subtracts the same quantity from the target's +0x8C dispatch pool.
 
 The handoff clears target +0x20 to zero. That word's broader meaning remains unresolved. It leaves pending-send +0xA0 and the ARMY_DATA record untouched. The animation setup and subsequent ArmyInit call remain separate.
+
+
+## cancelArmy pending-send rollback
+
+`MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)` is an explicit rollback projection for native `cancelArmy()`. It restores the selected faction soldier slot (+0x08+4*state) from the matching dispatch pool (+0x8C+4*state), clears the matching pending-send word (+0xA0+4*state), then applies partial ArmyInit to the caller-supplied provisional army row.
+
+The selected base/state and army slot are explicit parameters because the original path obtains them from Game/UI globals not owned by MapRouteRuntime. The function does not infer a base from a possibly stale ARMY_DATA +0x0C value. Invalid inputs are rejected before writes.

@@ -102,3 +102,8 @@ It leaves target +0xA0 pending-send unchanged and does not run battle animation,
 ## Explicit ArmyInit partial reset
 
 `applyArmyInitPartialReset(slot)` applies the native three-word ARMY_DATA reset only: +0x00=-1, +0x04=-1, +0x08=0. All trailing +0x0C..+0x34 values survive, including stale route, progress, event and visual fields. It is an explicit operation, not an automatic side effect of SetBattle or merge. The separate Game +0xA800 equality/clear is not modeled because MapRouteRuntime does not own that Game scalar.
+
+
+## Explicit cancelArmy rollback
+
+`cancelPendingArmySend(selectedBase,state,armySlot)` models the pending-send rollback: restore the soldier slot from the matching dispatch pool, clear the pending amount, then apply partial ArmyInit to the supplied provisional army record. Inputs are explicit; no Game/UI global or stale ARMY_DATA source field is consulted. It does not alter dispatch pool, other states, route reservations, or external Sally-mode globals.

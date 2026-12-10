@@ -770,7 +770,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `MapRouteRuntime::applyArmyInitPartialReset(slot)` exposes the proven partial ArmyInit write: +0x00=-1, +0x04=-1, +0x08=0. It deliberately preserves +0x0C..+0x34 and does not clear reservation masks or the external Game +0xA800 scalar. It remains caller-triggered after the required lifecycle step; SetBattle/merge do not invoke it automatically.
 
-**Next bounded implementation task:** implement an explicit `cancelArmy` pending-send rollback from the documented selected base/state inputs: restore that faction's soldier slot from +0x8C dispatch pool, clear matching +0xA0 pending amount, then apply ArmyInit to the selected army record only when the caller provides its slot. Do not model tap selection, Game globals, or UI state implicitly.
+**Completed:** `MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)` models the explicit cancelArmy rollback: restore soldier slot from +0x8C pool, clear +0xA0 pending amount, then apply only the three-word ArmyInit reset to the supplied row. Selection is explicit; Game +0xA620/+0xA698/+0xABB8 remain outside this runtime.
+
+**Next bounded implementation task:** expose the native `touchGauge` partition as a caller-driven projection: selected quantity is clamped from the dispatch pool (active owned base leaves at least one), pending +0xA0 is set, remaining garrison slot is written from pool-minus-selection, and selected army +0x08 is set. Keep CGPoint/UI hit-testing, active-state Game globals, and unknown gauge visuals outside this core operation.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -792,3 +794,10 @@ The runtime records +0x1C/+0x20 as values populated by the explicit SetBattle ca
 Added `MapRouteRuntime::applyArmyInitPartialReset(slot)` to expose the native ArmyInit write already modeled by `ArmyRouteState`. The operation changes only +0x00=-1, +0x04=-1 and +0x08=0. Tests assert all trailing words +0x0C..+0x34 survive, including progress and thresholds, and that unconfigured/out-of-range slots are rejected.
 
 The external Game +0xA800 match-clear is not modeled because MapRouteRuntime does not own that scalar. No route reservation, target battle marker, or map state is changed by this ArmyInit projection.
+
+
+## Implementation checkpoint — explicit cancelArmy pending-send rollback — 2026-12-10
+
+Added `MapRouteRuntime::cancelPendingArmySend(selectedBase,state,armySlot)`. It restores the selected soldier slot from the corresponding dispatch-pool value, clears the matching pending-send amount, and then invokes the explicit partial ArmyInit on the supplied army row. The dispatch pool itself is preserved. Tests verify other state slots are untouched, all trailing ARMY_DATA words survive partial reset, and invalid inputs do not mutate garrison/pool/pending/army state.
+
+The base, faction state and provisional row are explicit inputs; no Game/UI globals are inferred. Game +0xA698 and +0xABB8 remain outside this component.

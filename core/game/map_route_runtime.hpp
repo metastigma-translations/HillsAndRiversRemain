@@ -26,6 +26,13 @@ enum class ArmyBattleHandoffStatus {
     invalid_owner_state
 };
 
+enum class ArmyPendingSendCancelStatus {
+    success,
+    invalid_source_base,
+    invalid_state_index,
+    invalid_army_slot
+};
+
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
@@ -419,6 +426,45 @@ public:
         return markerWritten && soldierWritten && poolWritten
             ? ArmyBattleHandoffStatus::success
             : ArmyBattleHandoffStatus::invalid_target_base;
+    }
+
+    // Explicit cancelArmy rollback. The caller supplies the selected base
+    // and active faction because their Game/UI globals are not owned here.
+    // The operation restores the garrison from +0x8C, clears +0xA0, then
+    // applies partial ArmyInit to the supplied provisional army row.
+    [[nodiscard]] ArmyPendingSendCancelStatus cancelPendingArmySend(
+        std::int32_t selectedBaseIndex,
+        std::int32_t activeStateIndex,
+        std::size_t armySlot) noexcept
+    {
+        if (selectedBaseIndex < 0 ||
+            selectedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return ArmyPendingSendCancelStatus::invalid_source_base;
+        }
+        if (activeStateIndex < 0 ||
+            activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return ArmyPendingSendCancelStatus::invalid_state_index;
+        }
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return ArmyPendingSendCancelStatus::invalid_army_slot;
+        }
+
+        const auto dispatchPool = baseDispatchRuntime_.dispatchPool(
+            selectedBaseIndex, activeStateIndex);
+        if (!dispatchPool.has_value()) {
+            return ArmyPendingSendCancelStatus::invalid_source_base;
+        }
+
+        const bool soldierRestored = baseRuntime_.setSoldierSlot(
+            selectedBaseIndex, activeStateIndex, *dispatchPool);
+        const bool pendingCleared = baseDispatchRuntime_.setPendingSendAmount(
+            selectedBaseIndex, activeStateIndex, 0);
+        if (!soldierRestored || !pendingCleared) {
+            return ArmyPendingSendCancelStatus::invalid_source_base;
+        }
+
+        armyRoutes_[armySlot]->applyArmyInitPartialReset();
+        return ArmyPendingSendCancelStatus::success;
     }
 
     // Releases the original source/direction owner bit. The caller advances the

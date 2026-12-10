@@ -46,3 +46,8 @@ The explicit `mergeArmyIntoTargetBase(slot)` operation adds the arriving army's 
 ## SetBattle dispatch handoff
 
 The battle handoff debits the destination base's +0x8C dispatch-pool word for the attacking state by the committed army amount. This differs from merge/stop, where the destination pool increases by the arriving force. Pending-send +0xA0 is not changed by the SetBattle projection.
+
+
+## cancelArmy rollback
+
+The explicit `cancelPendingArmySend` operation restores the selected base's active faction soldier slot from its +0x8C dispatch pool, sets the matching +0xA0 pending selection to zero, then applies partial ArmyInit to the supplied provisional army row. The dispatch pool is not changed. Other owner slots remain untouched.
