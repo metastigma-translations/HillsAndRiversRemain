@@ -1178,3 +1178,8 @@ Added `selectPreviousOwnerSetNewHead` to MapRouteRuntime. The helper accepts exp
 ## SetNewHead / SetBaseUser phase-two integration — 2026-12-10
 
 The two-phase SetBaseUser API now receives an explicit four-state GetSoldier aggregate array and exposes `PreviousOwnerSetNewHeadSelectionResult` in its phase-two result beside the legacy call request. This preserves the complete native SetNewHead score and write requests while keeping external EventCheck/STATE_DATA application caller-owned. Neutral previous owners do not index the aggregate array.
+
+
+## SetNewHead linked candidate through phase-two composition — 2026-12-10
+
+CI #1387 verifies the positive GetChain candidate path through the full SetBaseUser phase-two result. Candidate base 0 links direction 2 to captured base 8; garrison 1 plus GetSoldier total 11 gives score 6, selection writes head base 0 and returns EventCheck(2,5,0,0). The separate SetBaseUser Field-HQ request for base 8 is preserved. Next tests cover the sole-Field-HQ-target candidate special case and neutral previous owner.

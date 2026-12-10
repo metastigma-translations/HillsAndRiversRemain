@@ -307,3 +307,8 @@ Seven native test groups cover: empty candidate list/no EventCheck; sole Field-H
 ## SetNewHead selection wired into the SetBaseUser phase-two result — 2026-12-10
 
 `applySetBaseUserTransitionAfterNotifications` now accepts an explicit `getSoldierTotalByState[4]` input and returns `setNewHeadSelection` beside the legacy SetNewHead call request. It selects the previous owner's aggregate only when that owner is real; neutral capture does not index the array. This makes the previously separate score projection available as part of the composed native-order continuation without inferring missing ARMY_DATA records or executing any callback.
+
+
+## Phase-two linked SetNewHead path — tested — 2026-12-10
+
+CI #1387 verifies the SetNewHead score and callback request through `applySetBaseUserTransitionAfterNotifications`, not only through the standalone selector. The surviving previous-owner base 0 links via direction 2 to the newly captured base 8; explicit GetSoldier total 11 and base garrison 1 produce score 6. The result selects base 0, requests STATE_DATA +0x04=0 and returns EventCheck(2,5,0,0). The separate parent SetBaseUser Field-HQ clear for changed base 8 remains present.

@@ -544,3 +544,8 @@ The runtime now has a pure SetNewHead selection result: ascending MakeBaseList c
 ## SetNewHead integrated into SetBaseUser continuation — 2026-12-10
 
 Phase-two SetBaseUser now accepts explicit per-state GetSoldier aggregates and returns the selected previous-owner head base, optional STATE_DATA +0x04 and Field-HQ write requests, and EventCheck request via `setNewHeadSelection`. The legacy SetNewHead call request remains available during the transition. Callback execution and actual STATE_DATA writes remain caller responsibilities.
+
+
+## SetNewHead linked path through phase two — CI #1387 — 2026-12-10
+
+CI #1387 passed after strengthening the phase-two fixture to exercise a positive linked candidate bonus. The selection result contains chain direction 2, score 6, selected base 0, main-head write 0 and EventCheck(2,5,0,0); the changed-base Field-HQ cleanup is a separate request. Native totals: 74 MapRouteRuntime, 7 BaseRuntimeState, 5 StateBaseTypeCounters.

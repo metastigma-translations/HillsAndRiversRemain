@@ -14,10 +14,10 @@ The runtime exposes the confirmed difference-only callbacks as `SetBaseUserNotif
 
 `prepareSetBaseUserTransition` captures the occupied base's raw type and previous owner alongside its EventCheck/PopupSetIn request. The external layer executes those requests in order. `applySetBaseUserTransitionAfterNotifications` then requires that acknowledgement, verifies the base has not changed since preparation, preflights owner counters, applies Cannon target cleanup, and performs the common Fort/Shield/counter/owner/Sally core.
 
-Its result returns the native continuation without pretending external engine calls occurred: SetNewHead request, Field HQ clear values, raw-type-2 ArmySpeed candidate list, BGM selection request, and a pending sorted-base refresh. The caller executes these in order, applying ArmySpeed with the explicit per-state +0x3C[0] timer array and updating Game +0xA408 only after the BGM request is handled.
+Its result returns the native continuation without pretending external engine calls occurred: the SetNewHead candidate-selection result (including optional STATE_DATA +0x04 write, special Field-HQ clear values and EventCheck request), the separate changed-base Field-HQ clear values, raw-type-2 ArmySpeed candidates, BGM request and pending sorted-base refresh. The caller applies and dispatches the SetNewHead continuation first, then applies the changed-base Field-HQ clear, ArmySpeed, BGM and finally updates Game +0xA408.
 
 
-The two-phase SetBaseUser composition passed CI #1381. Phase one produces the external notifications; phase two applies Cannon cleanup and the common owner/Sally core only after dispatch acknowledgement and stale-snapshot validation. Its continuation contains SetNewHead, Field HQ, ArmySpeed, BGM and sorted-data steps in native order. The SetNewHead candidate-selection algorithm remains external/unimplemented.
+The two-phase SetBaseUser composition passed CI #1381. Phase one produces the external notifications; phase two applies Cannon cleanup and the common owner/Sally core only after dispatch acknowledgement and stale-snapshot validation. Its continuation now includes the portable SetNewHead candidate-selection result, optional STATE_DATA/Field-HQ writes and EventCheck request, followed by the separate changed-base Field-HQ clear, ArmySpeed, BGM and sorted-data steps. All EventCheck execution and STATE_DATA writes remain caller-owned.
 
 
 ## SetNewHead portable selection projection
@@ -34,3 +34,10 @@ The output keeps STATE_DATA writes, Field-HQ clears and EventCheck requests sepa
 Phase two now accepts an explicit four-state `getSoldierTotalByState` array alongside the existing ArmySpeed timer inputs. For a real previous owner, it passes that owner's supplied GetSoldier total to `selectPreviousOwnerSetNewHead` and returns the complete selection result in `SetBaseUserTransitionApplyResult::setNewHeadSelection`, while retaining the legacy SetNewHead call request for integration compatibility. A neutral previous owner does not index the array and produces the existing no-previous-owner result.
 
 The external caller applies the optional main-head and special Field-HQ writes, then dispatches the returned SetNewHead EventCheck request. Only after this SetNewHead continuation does it apply the separate SetBaseUser Field-HQ cleanup for the changed base, followed by ArmySpeed, BGM and sorted-base refresh. No Game/UI callback is executed by phase two.
+
+
+## Phase-two SetNewHead linked-candidate verification — CI #1387
+
+The integrated `testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests` fixture now includes the native GetChain branch. Previous-owner base 0 links in direction 2 to the changed occupied base 8. Its own garrison is 1 and the supplied old-owner GetSoldier total is 11, so the exact native score is `1 + trunc(11/10) + 4 = 6`. The phase-two result returns direction 2, selected head 0, STATE_DATA +0x04 write 0 and EventCheck(2,5,0,0). The parent SetBaseUser Field-HQ clear for changed base 8 is retained as a distinct subsequent request.
+
+CI #1387 passed Python and native progression jobs for commit `d85a92d9d9e477f08a8e343828e03b3b21177174`; native test count remains 74 MapRouteRuntime groups, alongside 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
