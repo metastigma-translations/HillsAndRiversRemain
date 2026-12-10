@@ -796,3 +796,13 @@ V7 table Tutorial.strings is supplied (SHA-256 `c8691a3bdc1924bb5b1e48868c7fb37e
 **Evidence boundary:** no `o_.strings` exists in the supplied reduced bundle; the full/original app package may have omitted resources not represented in this archive. Runtime-generated or external localization remains Open. The mainBundle receiver call itself is confirmed and no longer an open anomaly.
 
 **Next:** continue with the native effects of the localization miss/fallback and check whether any parallel path overrides these TutorialStatus labels/resources at runtime. Keep V6 `o_` and its values numeric/raw; do not normalize to V7.
+
+## TutorialStatus V6 fallback text reaches all three section-label Textures — 2026-12-10
+
+Technical evidence: docs/YAS_FORMAT_NOTES.md, V6 getText/createTexture cross-reference.
+
+**Confirmed:** V6 `getText` passes table `o_`, keys `CommonSentence`, `MoveHead`, `40`, and fallback CFString `wholebody_damon.png` (19 bytes). In createTexture its three results are passed directly into `Texture::createText(NSString*,12,0,Rgb const&)` at ARMv6 callsites 0xE7E48, 0xE7E80 and 0xE7EB8, targeting the three Texture entries at TutorialStatus +0xAC[0..2]. They are not passed to Texture::load. The shared createText/createTextTexture path splits/measures NSString and draws it with UIFont into an RGBA GL texture.
+
+**Inferred for the supplied reduced bundle:** no `o_.strings`/ `o_.lproj` exists, so ordinary NSBundle lookup returns the nonempty value fallback for all three missing key lookups. The three V6 section labels therefore all become text `wholebody_damon.png` under the documented API contract. Apple documents this fallback behavior and the NSShowNonLocalizedStrings exception; no device setting or live rendered output is captured. Apple API reference: https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29.
+
+The fallback is an NSString raster input, not a request to load a PNG. The reduced archive also lacks the PNG file named by the fallback, but that is irrelevant to this text path. Original/full-app resource presence, runtime table registration and actual device output remain Open.
