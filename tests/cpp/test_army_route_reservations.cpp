@@ -217,7 +217,7 @@ bool testRelayReleasesThenPromotesSource() {
                   "relay clears only this army's bit on the old source");
 }
 
-bool testRelayRejectsInvalidTargetOrUnreservedSegmentAtomically() {
+bool testRelayRejectsInvalidTargetOrRouteFieldsAtomically() {
     game::BaseDirectionReservationTable reservations{};
     game::ArmyRouteState invalidTarget{};
     invalidTarget.ownerStateIndex = 1;
@@ -236,16 +236,33 @@ bool testRelayRejectsInvalidTargetOrUnreservedSegmentAtomically() {
         return false;
     }
 
-    game::ArmyRouteState missingReservation{};
-    missingReservation.ownerStateIndex = 0;
-    missingReservation.sourceBaseIndex = 7;
-    missingReservation.direction = 1;
-    missingReservation.nextBaseIndex = 18;
-    const auto missing =
-        game::relayArmyRouteSegment(reservations, missingReservation);
-    return expect(missing == game::ArmyRouteOperationStatus::invalid_direction
-                      && missingReservation.sourceBaseIndex == 7,
-                  "relay without a matching reservation must not advance source");
+    game::ArmyRouteState invalidRoute{};
+    invalidRoute.ownerStateIndex = 0;
+    invalidRoute.sourceBaseIndex = 7;
+    invalidRoute.direction = 4;
+    invalidRoute.nextBaseIndex = 18;
+    const auto badRoute =
+        game::relayArmyRouteSegment(reservations, invalidRoute);
+    return expect(badRoute == game::ArmyRouteOperationStatus::invalid_direction
+                      && invalidRoute.sourceBaseIndex == 7,
+                  "invalid route fields must not advance the source");
+}
+
+bool testRelayReleaseIsIdempotentForClearOwnerBit() {
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 7;
+    army.direction = 1;
+    army.nextBaseIndex = 18;
+
+    const auto status = game::relayArmyRouteSegment(reservations, army);
+    return expect(status == game::ArmyRouteOperationStatus::success,
+                  "valid owner/direction release succeeds even when its bit is already clear")
+        && expect(army.sourceBaseIndex == 18,
+                  "the idempotent release permits the explicit relay source promotion")
+        && expect(reservations[7].rawMasks()[1] == 0,
+                  "an already-clear reservation word remains clear");
 }
 
 bool testCarryCleanupClearsWholeDirectionWord() {
@@ -307,6 +324,6 @@ int main() {
         && testArrivalAndCarryRejectInvalidFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 11 ArmyRouteReservation test groups\n";
+    std::cout << "[PASS] 12 ArmyRouteReservation test groups\n";
     return 0;
 }
