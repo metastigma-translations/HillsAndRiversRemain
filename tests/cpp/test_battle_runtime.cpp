@@ -185,6 +185,201 @@ bool testInvalidBaseAnchorAndCasualtyCountAreRejected() {
                   "invalid indices, negative casualty counts and empty rows are rejected");
 }
 
+
+struct TwoPhaseBattleEngine {
+    std::size_t calls{0};
+
+    std::uint32_t operator()() noexcept {
+        const std::size_t current = calls++;
+        return current < 17 ? (90U << 4U) : 0U;
+    }
+};
+
+struct CountingZeroEngine {
+    std::size_t calls{0};
+
+    std::uint32_t operator()() noexcept {
+        ++calls;
+        return 0;
+    }
+};
+
+game::MapRouteRuntime makeCalculatedBattleRuntime() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 2;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 1;
+    return game::MapRouteRuntime(std::move(map), 0);
+}
+
+bool seedCalculatedBattleRuntime(game::MapRouteRuntime& runtime) {
+    constexpr std::array<std::int32_t, 4> teams{{7, 7, 9, 7}};
+    constexpr std::array<std::int32_t, 5> soldiers{{50, 20, 10, 5, 0}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
+    for (std::size_t slot = 0; slot < soldiers.size(); ++slot) {
+        if (!runtime.setBaseSoldierSlot(
+                0, static_cast<std::int32_t>(slot), soldiers[slot])) return false;
+    }
+    return true;
+}
+
+bool testTwoSidedBattleRoundUsesSharedNAndNativeSliceProfile() {
+    for (const battle::NativeBattleSlice slice : {
+             battle::NativeBattleSlice::armv7,
+             battle::NativeBattleSlice::armv6}) {
+        auto runtime = makeCalculatedBattleRuntime();
+        if (!expect(seedCalculatedBattleRuntime(runtime),
+                    "battle runtime provides all team and soldier inputs")) return false;
+
+        std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+        effects[0] = {1, 1, 0};
+        effects[2] = {0, 0, 1};
+        const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+        TwoPhaseBattleEngine engine{};
+
+        const auto result = game::calculateBattleRound(
+            runtime, 0, 0, 0x02U, ruined, effects, 0, slice, engine);
+        const std::int32_t expectedParameter =
+            slice == battle::NativeBattleSlice::armv7 ? 101 : 100;
+        const std::int32_t expectedBaseAttacker =
+            17 * expectedParameter;
+        const std::int32_t expectedBaseDefender =
+            10 * expectedParameter;
+        const std::int32_t expectedAttackerAfterBattle =
+            expectedBaseAttacker + 100;
+
+        if (!expect(result.status ==
+                        game::BattleRoundCalculationStatus::success,
+                    "two-sided DamageCalculate calculation accepts a complete explicit snapshot")) {
+            return false;
+        }
+        if (!expect(result.trialCount == 17 &&
+                        result.attackerSideTotal == 75 &&
+                        result.defenderSideTotal == 10 &&
+                        result.attackerParticipantCap == 17 &&
+                        result.defenderParticipantCap == 10,
+                    "shared N and both direct coalition totals/caps are calculated from the battle base")) {
+            return false;
+        }
+        if (!expect(result.attackerUnionParameter == expectedParameter &&
+                        result.defenderUnionParameter == expectedParameter &&
+                        result.attackerBaseRating == expectedBaseAttacker &&
+                        result.defenderBaseRating == expectedBaseDefender,
+                    "GetUpParam table difference between ARMv6 and ARMv7 is preserved")) {
+            return false;
+        }
+        if (!expect(result.attackerRatings.offense == expectedAttackerAfterBattle * 3 &&
+                        result.attackerRatings.defense == expectedAttackerAfterBattle &&
+                        result.defenderRatings.offense == expectedBaseDefender &&
+                        result.defenderRatings.defense == expectedBaseDefender * 3,
+                    "Battle, Offense and Defense counters are applied in native order")) {
+            return false;
+        }
+        if (!expect(result.attackerCasualtyChancePercent == 35 &&
+                        result.defenderCasualtyChancePercent == 64,
+                    "integer casualty chances preserve native division/truncation")) {
+            return false;
+        }
+        if (!expect(result.attackerLossPartners.coalitionMembers ==
+                        std::array<bool, 4>{{false, true, false, true}} &&
+                        result.attackerLossPartners.eligiblePartnerLosses ==
+                        std::array<bool, 4>{{false, true, false, false}},
+                    "the direct coalition denominator and entered loss-sharing subset remain distinct")) {
+            return false;
+        }
+        if (!expect(result.casualties.side0 == 0 &&
+                        result.casualties.side1 == 17 &&
+                        engine.calls == 34,
+                    "the engine consumes 17 attacker trials before 17 defender trials")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testSallyTemporaryArmyBonusChangesNButNotCoalitionTotals() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!expect(seedCalculatedBattleRuntime(runtime),
+                "Sally bonus fixture has explicit team/soldier state")) return false;
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    CountingZeroEngine engine{};
+
+    const auto result = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 20,
+        battle::NativeBattleSlice::armv7, engine);
+    return expect(result && result.trialCount == 21,
+                  "explicit Sally temporary army bonus affects the shared trial count")
+        && expect(result.attackerSideTotal == 75 &&
+                      result.defenderSideTotal == 10,
+                  "Sally temporary army does not enter coalition casualty totals")
+        && expect(engine.calls == 42,
+                  "Sally-adjusted shared N consumes N attacker plus N defender draws");
+}
+
+bool testBattleRoundRejectsUnknownTeamAndOutOfWindowBaseTypeBeforeRng() {
+    auto unknownRuntime = makeCalculatedBattleRuntime();
+    CountingZeroEngine unknownEngine{};
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    const auto unknown = game::calculateBattleRound(
+        unknownRuntime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, unknownEngine);
+    if (!expect(unknown.status ==
+                    game::BattleRoundCalculationStatus::unknown_team_index
+                    && unknownEngine.calls == 0,
+                "unknown team identities are rejected before random consumption")) {
+        return false;
+    }
+
+    game::MapState invalidTypeMap{};
+    invalidTypeMap.bases[0].baseTypeIndex = 0;
+    invalidTypeMap.bases[0].ownerStateIndex = 2;
+    invalidTypeMap.bases[1].baseTypeIndex = 8;
+    invalidTypeMap.bases[1].ownerStateIndex = 0;
+    game::MapRouteRuntime invalidTypeRuntime(std::move(invalidTypeMap), 0);
+    if (!expect(seedCalculatedBattleRuntime(invalidTypeRuntime),
+                "invalid-table fixture team and soldiers can be set")) return false;
+    CountingZeroEngine invalidTypeEngine{};
+    const auto invalidType = game::calculateBattleRound(
+        invalidTypeRuntime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, invalidTypeEngine);
+    return expect(invalidType.status ==
+                      game::BattleRoundCalculationStatus::invalid_union_parameter
+                      && invalidTypeEngine.calls == 0,
+                  "runtime base type outside extracted GetUpParam rows is safely rejected before RNG");
+}
+
+bool testBattleRoundLeavesRuntimeUnchanged() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!expect(seedCalculatedBattleRuntime(runtime),
+                "calculation-only fixture is fully seeded")) return false;
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    CountingZeroEngine engine{};
+    const auto before = std::array<std::optional<std::int32_t>, 5>{{
+        runtime.baseSoldierSlot(0, 0), runtime.baseSoldierSlot(0, 1),
+        runtime.baseSoldierSlot(0, 2), runtime.baseSoldierSlot(0, 3),
+        runtime.baseSoldierSlot(0, 4)
+    }};
+    const auto result = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, engine);
+    const auto after = std::array<std::optional<std::int32_t>, 5>{{
+        runtime.baseSoldierSlot(0, 0), runtime.baseSoldierSlot(0, 1),
+        runtime.baseSoldierSlot(0, 2), runtime.baseSoldierSlot(0, 3),
+        runtime.baseSoldierSlot(0, 4)
+    }};
+    return expect(result && before == after,
+                  "battle round calculation returns casualties without applying BASE_DATA losses");
+}
+
 } // namespace
 
 int main() {
@@ -193,9 +388,13 @@ int main() {
         && testMinimumOneFallbackUsesPendingSendPlusOne()
         && testNeutralAnchorUsesFifthSoldierSlotOnly()
         && testUnknownTeamIndexRejectsWithoutMutation()
-        && testInvalidBaseAnchorAndCasualtyCountAreRejected();
+        && testInvalidBaseAnchorAndCasualtyCountAreRejected()
+        && testTwoSidedBattleRoundUsesSharedNAndNativeSliceProfile()
+        && testSallyTemporaryArmyBonusChangesNButNotCoalitionTotals()
+        && testBattleRoundRejectsUnknownTeamAndOutOfWindowBaseTypeBeforeRng()
+        && testBattleRoundLeavesRuntimeUnchanged();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 5 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 9 BattleRuntime integration groups\n";
     return 0;
 }

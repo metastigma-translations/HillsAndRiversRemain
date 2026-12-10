@@ -190,4 +190,267 @@ applyBattleCasualtiesAtBase(
     return result;
 }
 
+
+struct BattleEffectCounters {
+    std::int32_t battle{0};
+    std::int32_t offense{0};
+    std::int32_t defense{0};
+};
+
+enum class BattleRoundCalculationStatus {
+    success,
+    invalid_base_index,
+    unoccupied_base,
+    invalid_attacker_state,
+    invalid_defender_state,
+    unknown_team_index,
+    unavailable_soldier_slot,
+    invalid_side_total,
+    invalid_trial_count,
+    invalid_union_parameter,
+    invalid_participant_cap,
+    invalid_side_rating,
+    invalid_item_modifier,
+    invalid_casualty_chance,
+    invalid_random_roll
+};
+
+struct BattleRoundCalculationResult {
+    BattleRoundCalculationStatus status{
+        BattleRoundCalculationStatus::invalid_base_index};
+    std::int32_t trialCount{0};
+    std::int32_t attackerSideTotal{0};
+    std::int32_t defenderSideTotal{0};
+    std::int32_t attackerParticipantCap{0};
+    std::int32_t defenderParticipantCap{0};
+    std::int32_t attackerUnionParameter{0};
+    std::int32_t defenderUnionParameter{0};
+    std::int32_t attackerBaseRating{0};
+    std::int32_t defenderBaseRating{0};
+    battle::CombatRatings attackerRatings{};
+    battle::CombatRatings defenderRatings{};
+    std::int32_t attackerCasualtyChancePercent{0};
+    std::int32_t defenderCasualtyChancePercent{0};
+    battle::CasualtyLossPartnerSelection attackerLossPartners{};
+    battle::CasualtyLossPartnerSelection defenderLossPartners{};
+    battle::BattleTrialCasualties casualties{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleRoundCalculationStatus::success;
+    }
+};
+
+// Calculate one DamageCalculate arithmetic/RNG pass from current BASE_DATA
+// projections and explicit Game/STATE_DATA inputs. The runtime is not mutated.
+// The engine is supplied by the caller so the caller owns seed/state chronology.
+template <typename Engine>
+[[nodiscard]] inline BattleRoundCalculationResult calculateBattleRound(
+    const MapRouteRuntime& runtime,
+    std::int32_t battleBaseIndex,
+    std::int32_t attackerStateIndex,
+    std::uint32_t enteredStateMask,
+    const std::array<bool, kStateCount>& ruinedStates,
+    const std::array<BattleEffectCounters, kStateCount>& itemCountersByState,
+    std::int32_t temporarySallyArmyBonus,
+    battle::NativeBattleSlice slice,
+    Engine& engine)
+{
+    BattleRoundCalculationResult result{};
+
+    const BaseRuntimeRecord* battleBase =
+        runtime.baseRuntime().base(battleBaseIndex);
+    if (battleBase == nullptr) {
+        result.status = BattleRoundCalculationStatus::invalid_base_index;
+        return result;
+    }
+    if (!battleBase->occupied()) {
+        result.status = BattleRoundCalculationStatus::unoccupied_base;
+        return result;
+    }
+    if (attackerStateIndex < 0 ||
+        attackerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = BattleRoundCalculationStatus::invalid_attacker_state;
+        return result;
+    }
+    const std::int32_t defenderStateIndex = battleBase->ownerStateIndex;
+    if (defenderStateIndex < -1 ||
+        defenderStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        result.status = BattleRoundCalculationStatus::invalid_defender_state;
+        return result;
+    }
+
+    StateDataRuntime::TeamIndexArray teamIndices{};
+    if (!runtime.stateDataRuntime().copyTeamIndexByState(teamIndices)) {
+        result.status = BattleRoundCalculationStatus::unknown_team_index;
+        return result;
+    }
+
+    battle::BaseTypeOwnerRecords baseRecords{};
+    for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+        const BaseRuntimeRecord* base = runtime.baseRuntime().base(
+            static_cast<std::int32_t>(baseIndex));
+        if (base == nullptr) {
+            result.status = BattleRoundCalculationStatus::invalid_base_index;
+            return result;
+        }
+        baseRecords[baseIndex] = {
+            static_cast<std::int32_t>(base->baseTypeIndex),
+            static_cast<std::int32_t>(base->ownerStateIndex)
+        };
+    }
+
+    battle::BattleLossState baseState{};
+    for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+        const auto soldiers = runtime.baseSoldierSlot(
+            battleBaseIndex, static_cast<std::int32_t>(slot));
+        if (!soldiers.has_value()) {
+            result.status = BattleRoundCalculationStatus::unavailable_soldier_slot;
+            return result;
+        }
+        baseState.soldiers[slot] = *soldiers;
+    }
+
+    const auto attackerSelection =
+        battle::resolveCasualtyLossPartnerSelection(
+            attackerStateIndex, enteredStateMask, teamIndices);
+    const auto defenderSelection =
+        battle::resolveCasualtyLossPartnerSelection(
+            defenderStateIndex, enteredStateMask, teamIndices);
+    if (!attackerSelection.has_value() || !defenderSelection.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_side_total;
+        return result;
+    }
+    result.attackerLossPartners = *attackerSelection;
+    result.defenderLossPartners = *defenderSelection;
+
+    const auto sideTotal = [&baseState](
+        std::int32_t anchorState,
+        const battle::CasualtyLossPartnerSelection& selection)
+        -> std::optional<std::int32_t>
+    {
+        const std::size_t anchorSlot = anchorState == -1
+            ? kStateCount : static_cast<std::size_t>(anchorState);
+        std::int64_t total = baseState.soldiers[anchorSlot];
+        for (std::size_t partner = 0; partner < kStateCount; ++partner) {
+            if (selection.coalitionMembers[partner]) {
+                total += baseState.soldiers[partner];
+            }
+        }
+        if (total < 0 ||
+            total > std::numeric_limits<std::int32_t>::max()) {
+            return std::nullopt;
+        }
+        return static_cast<std::int32_t>(total);
+    };
+
+    const auto attackerTotal = sideTotal(
+        attackerStateIndex, *attackerSelection);
+    const auto defenderTotal = sideTotal(
+        defenderStateIndex, *defenderSelection);
+    if (!attackerTotal.has_value() || !defenderTotal.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_side_total;
+        return result;
+    }
+    result.attackerSideTotal = *attackerTotal;
+    result.defenderSideTotal = *defenderTotal;
+
+    const auto trialCount = battle::casualtyTrialCount(
+        baseState.soldiers, temporarySallyArmyBonus);
+    if (!trialCount.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_trial_count;
+        return result;
+    }
+    result.trialCount = *trialCount;
+
+    battle::UnionParamContext unionContext{};
+    unionContext.enteredStateMask = enteredStateMask;
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        unionContext.states[state].teamIndex = teamIndices[state];
+        unionContext.states[state].ruined = ruinedStates[state];
+        unionContext.baseSoldiers[state] = baseState.soldiers[state];
+    }
+
+    const auto attackerUnion = battle::getUnionParamForState(
+        slice, battleBaseIndex, attackerStateIndex, 1,
+        baseRecords, unionContext);
+    const auto defenderUnion = battle::getUnionParamForState(
+        slice, battleBaseIndex, defenderStateIndex, 1,
+        baseRecords, unionContext);
+    if (!attackerUnion.has_value() || !defenderUnion.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_union_parameter;
+        return result;
+    }
+    result.attackerUnionParameter = *attackerUnion;
+    result.defenderUnionParameter = *defenderUnion;
+
+    const auto attackerCap = battle::participantCap(
+        result.trialCount, result.attackerSideTotal);
+    const auto defenderCap = battle::participantCap(
+        result.trialCount, result.defenderSideTotal);
+    if (!attackerCap.has_value() || !defenderCap.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_participant_cap;
+        return result;
+    }
+    result.attackerParticipantCap = *attackerCap;
+    result.defenderParticipantCap = *defenderCap;
+
+    const auto attackerBaseRating = battle::initialSideRating(
+        result.trialCount, result.attackerSideTotal,
+        result.attackerUnionParameter);
+    const auto defenderBaseRating = battle::initialSideRating(
+        result.trialCount, result.defenderSideTotal,
+        result.defenderUnionParameter);
+    if (!attackerBaseRating.has_value() || !defenderBaseRating.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_side_rating;
+        return result;
+    }
+    result.attackerBaseRating = *attackerBaseRating;
+    result.defenderBaseRating = *defenderBaseRating;
+
+    const BattleEffectCounters attackerEffects =
+        itemCountersByState[static_cast<std::size_t>(attackerStateIndex)];
+    const BattleEffectCounters defenderEffects = defenderStateIndex == -1
+        ? BattleEffectCounters{}
+        : itemCountersByState[static_cast<std::size_t>(defenderStateIndex)];
+    const auto attackerRatings = battle::applyItemRatingModifiers(
+        result.attackerBaseRating,
+        attackerEffects.battle,
+        attackerEffects.offense,
+        attackerEffects.defense);
+    const auto defenderRatings = battle::applyItemRatingModifiers(
+        result.defenderBaseRating,
+        defenderEffects.battle,
+        defenderEffects.offense,
+        defenderEffects.defense);
+    if (!attackerRatings.has_value() || !defenderRatings.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_item_modifier;
+        return result;
+    }
+    result.attackerRatings = *attackerRatings;
+    result.defenderRatings = *defenderRatings;
+
+    const auto attackerChance = battle::attackerCasualtyChancePercent(
+        result.attackerRatings, result.defenderRatings);
+    const auto defenderChance = battle::defenderCasualtyChancePercent(
+        result.attackerRatings, result.defenderRatings);
+    if (!attackerChance.has_value() || !defenderChance.has_value()) {
+        result.status = BattleRoundCalculationStatus::invalid_casualty_chance;
+        return result;
+    }
+    result.attackerCasualtyChancePercent = *attackerChance;
+    result.defenderCasualtyChancePercent = *defenderChance;
+
+    if (!battle::tryRollBattleTrials(
+            engine, result.trialCount,
+            result.attackerCasualtyChancePercent,
+            result.defenderCasualtyChancePercent,
+            result.casualties)) {
+        result.status = BattleRoundCalculationStatus::invalid_random_roll;
+        return result;
+    }
+
+    result.status = BattleRoundCalculationStatus::success;
+    return result;
+}
+
 } // namespace hills_and_rivers::game
