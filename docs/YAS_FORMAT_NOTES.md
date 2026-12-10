@@ -3023,3 +3023,20 @@ Because a real Manager scene change removes the old scene-map entry before `scen
 **Confirmed:** checkmark entries are persistent for the lifetime of a particular Game/TutorialStatus object. They survive process changes, selector2 stage-result/re-introduction cycles and in-place Retry. They reset only when the owning Game/TutorialStatus object is destroyed and a new Game is constructed (or if an explicit clear were introduced, for which no TutorialStatus map-clear callsite was found in the complete code census).
 
 **Scope boundary:** Manager::startChangeScene explicitly resets and erases its scene-map shared_ptr entry. The observed normal path uses that map as the active scene owner; a hypothetical external extra shared_ptr owner or injected code is outside the retained binary's demonstrated call graph. No runtime heap-address capture is claimed.
+
+## Complete Game-to-Manager::setNextScene caller census — 2026-12-10
+
+The supplied original universal Mach-O was re-read from the Library archive (ZIP SHA-256 recorded in SOURCE_MATERIALS.md). A fresh symbolized disassembly of both thin slices was used to enumerate every direct branch/call to the native symbol `Manager::setNextScene(int)`. The census contains **18 references in ARMv7 and 18 in ARMv6**. Only four references originate inside `Scene::Game`; the paired addresses and gates are:
+
+| Game caller / behavior | ARMv7 callsite | ARMv6 callsite | Confirmed gate / result |
+|---|---:|---:|---|
+| `Game::toEndEpilogueMode` | 0x17978 | 0x18570 | Called only by `Script::ToneFunc` after selector `Game +0xA7E4 == 3` (V7 0x709B8–0x709C4; V6 0x721D4–0x721E8). Requests scene 1. This is Epilogue, not Tutorial selector 2. |
+| `Game::updateFadeOut` | 0x34E24 | 0x35F14 | After `endEventScene`, requires `Game +0xA850 == Game +0xA7E8`; then selector is read from `Game +0xA7E4`. Selector 0/1 goes to `toResultScene`; selector 2 updates SaveData::Mode bytes and requests scene 1; selector >2 returns without this scene request. If the two compared fields differ, it goes to `toGameOverScene`. |
+| `Game::updateGameOver` | 0x38288 | 0x39418 | Only GameOver result `Game +0x37B8 == 0` requests scene 1. Results 1 and 2 call `retryGameStart` in place; they do not replace Game/TutorialStatus. |
+| `Game::updateResult` | 0x3872C | 0x398DC | Only selector 1 requests scene 2. Selector 2 follows the in-object stage-advance path; selector 0 final-stage handling enters Congraturation or advances in place. |
+
+The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title, Free, Menu, NetworkMenu, Congraturation, and Manager's start* wrappers). Therefore the earlier TutorialStatus lifetime checkpoint was incomplete: **Tutorial selector 2 has a second confirmed Game exit in `Game::updateFadeOut`, in addition to GameOver result 0.** Both lead to Manager scene 1 and therefore enter the Manager scene-replacement lifecycle already traced above. Retry and selector2 stage advancement remain same-object paths.
+
+**Confirmed:** the direct Game callsite census is complete for both retained slices; the four callsites above agree in control-flow role across ARMv6/ARMv7. The selector-2 fade-out exit is gated by equality of the two Game fields at +0xA850 and +0xA7E8; their source-level semantic names are not assigned here.
+
+**Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
