@@ -498,3 +498,8 @@ GameApplicationHost now sends each SDL frame through ManagerRuntime; Manager dis
 Added a top-level owner for GameEngineRuntime, its initial GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. Host services are injected; the constructor registers/selects an explicit scene ID and does not initialize SDL until start. The owner exposes start/iterate/run/shutdown and frame diagnostics. Three headless bootstrap tests and a dedicated CTest target have been added.
 
 **Next:** compile and verify the full bootstrap, then add a concrete service implementation only for a native process path whose rules and required data are already ported. No fake GameEngineHost or empty scene factory.
+
+
+## GameApplication freemap.dat bootstrap — implementation started — 2026-12-10
+
+Added a factory that reads the existing 40-section indexed Free Map resource, selects an actual map ID, copies the native-confirmed BASE_DATA/STATE_DATA seed projection into an owned MapState and constructs the initial Game runtime/scene/Manager/SDL owner. Opaque span/tail data is copied before the loader buffer is released. Five tests cover this path and explicit failure reporting. CI pending.

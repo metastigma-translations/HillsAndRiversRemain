@@ -1,5 +1,10 @@
 #include "../../platform/sdl3/game_application.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -69,6 +74,116 @@ bool callsAre(const std::vector<std::string>& actual,
     return true;
 }
 
+void writeBe16(std::vector<std::uint8_t>& bytes,
+               std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<std::uint8_t>(value >> 8u);
+    bytes[offset + 1] = static_cast<std::uint8_t>(value);
+}
+
+void writeBe32(std::vector<std::uint8_t>& bytes,
+               std::size_t offset, std::uint32_t value) {
+    bytes[offset] = static_cast<std::uint8_t>(value >> 24u);
+    bytes[offset + 1] = static_cast<std::uint8_t>(value >> 16u);
+    bytes[offset + 2] = static_cast<std::uint8_t>(value >> 8u);
+    bytes[offset + 3] = static_cast<std::uint8_t>(value);
+}
+
+std::vector<std::uint8_t> makeFreeMapSection(std::size_t mapId) {
+    constexpr std::uint8_t extentWidth = 2;
+    constexpr std::uint8_t extentHeight = 1;
+    constexpr std::size_t spanSize =
+        static_cast<std::size_t>(extentWidth) * extentHeight * 2u;
+    const std::size_t controlOffset =
+        resources::kFreeMapSkippedSpanStart + spanSize * 2u;
+    std::vector<std::uint8_t> bytes(controlOffset + 3u, 0);
+
+    for (std::size_t index = 0; index < resources::kFreeMapBaseDataCount; ++index) {
+        bytes[resources::kFreeMapBaseDataOffset +
+              index * resources::kFreeMapBaseDataRecordSize] = 0xFF;
+    }
+
+    bytes[0] = 0x31;
+    bytes[25] = 5;
+    bytes[26] = 7;
+    bytes[27] = 9;
+    bytes[28] = 11;
+
+    const std::size_t baseOffset =
+        resources::kFreeMapBaseDataOffset + 7u * resources::kFreeMapBaseDataRecordSize;
+    bytes[baseOffset] = 3;       // base type
+    bytes[baseOffset + 1] = 2;   // owner state
+    bytes[baseOffset + 2] = 24;  // neutral soldier count
+    bytes[baseOffset + 3] = 8;   // neighbor slot zero
+    bytes[baseOffset + 7] = 0x40; // direction zero passability = 1
+
+    bytes[resources::kFreeMapBaseDataEnd] = extentWidth;
+    bytes[resources::kFreeMapBaseDataEnd + 1] = extentHeight;
+    bytes[resources::kFreeMapSkippedSpanStart] = 0xA1;
+    bytes[resources::kFreeMapSkippedSpanStart + 1] = 0xA2;
+    bytes[resources::kFreeMapSkippedSpanStart + spanSize] = 0xB1;
+    bytes[resources::kFreeMapSkippedSpanStart + spanSize + 1] = 0xB2;
+    bytes[controlOffset] = 0x15;
+    bytes[controlOffset + 1] = static_cast<std::uint8_t>(mapId);
+    bytes[controlOffset + 2] = 0xEE;
+    return bytes;
+}
+
+std::vector<std::uint8_t> makeFreeMapDat() {
+    constexpr std::size_t fixedHeaderSize = 8;
+    constexpr std::size_t offsetSize = 4;
+    std::vector<std::vector<std::uint8_t>> sections;
+    sections.reserve(resources::kFreeMapSectionCount);
+    for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
+        sections.push_back(makeFreeMapSection(id));
+    }
+
+    const std::size_t headerSize =
+        fixedHeaderSize + sections.size() * offsetSize;
+    std::size_t totalSize = headerSize;
+    for (const auto& section : sections) totalSize += section.size();
+    std::vector<std::uint8_t> bytes(totalSize, 0);
+
+    writeBe16(bytes, 0, 1);
+    writeBe16(bytes, 2, static_cast<std::uint16_t>(sections.size()));
+    writeBe32(bytes, 4, static_cast<std::uint32_t>(headerSize));
+
+    std::size_t cursor = headerSize;
+    for (std::size_t id = 0; id < sections.size(); ++id) {
+        cursor += sections[id].size();
+        writeBe32(bytes, fixedHeaderSize + id * offsetSize,
+                  static_cast<std::uint32_t>(cursor));
+        const std::size_t start = cursor - sections[id].size();
+        std::copy(sections[id].begin(), sections[id].end(),
+                  bytes.begin() + static_cast<std::ptrdiff_t>(start));
+    }
+    return bytes;
+}
+
+struct TempFile {
+    std::filesystem::path path;
+
+    TempFile() {
+        const auto stamp = std::chrono::steady_clock::now()
+            .time_since_epoch().count();
+        path = std::filesystem::temp_directory_path()
+            / ("hrm_game_application_" + std::to_string(stamp) + ".dat");
+    }
+
+    ~TempFile() {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+    }
+
+    [[nodiscard]] bool write(const std::vector<std::uint8_t>& bytes) const {
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        if (!output) return false;
+        output.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+        output.flush();
+        return static_cast<bool>(output);
+    }
+};
+
 bool testConstructorRegistersTheInitialGameScene() {
     std::vector<std::string> calls;
     RecordingServices platformServices(calls);
@@ -137,14 +252,106 @@ bool testManagerSceneRemovalIsReportedByTheOwnedBootstrap() {
                   "no game update, FPS callback or draw is fabricated after removal");
 }
 
+bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "synthetic 40-section freemap.dat must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "factory must load the requested actual map section")) {
+        return false;
+    }
+
+    std::error_code ignored;
+    std::filesystem::remove(file.path, ignored);
+
+    const auto& map = created.application->gameRuntime().mapRuntime().map();
+    const auto soldierCount =
+        created.application->gameRuntime().mapRuntime().baseSoldierSlot(7, 4);
+    const auto* base = created.application->gameRuntime()
+        .mapRuntime().baseRuntime().base(7);
+
+    return expect(created.scenarioError == resources::FreeMapScenarioError::none
+                  && created.mapStateError == game::MapStateCopyError::none,
+                  "scenario loading and MapState copy errors are clear")
+        && expect(map.actualMapId == 23
+                  && map.bases[7].baseTypeIndex == 3
+                  && map.bases[7].ownerStateIndex == 2,
+                  "the selected actual-map record is loaded into the runtime")
+        && expect(soldierCount == std::optional<std::int32_t>{24},
+                  "native neutral soldier slot initializes from the section")
+        && expect(base != nullptr && base->occupied()
+                  && base->baseTypeIndex == 3 && base->ownerStateIndex == 2,
+                  "BaseRuntimeState is constructed from the loaded MapState")
+        && expect(map.stateDataSeeds[0].initialHeadBaseIndex == 5
+                  && map.stateDataSeeds[3].initialHeadBaseIndex == 11,
+                  "the four native state head-base seeds survive bootstrap")
+        && expect(map.skippedSpan0.size() == 4
+                  && map.skippedSpan0[0] == 0xA1
+                  && map.skippedSpan1.size() == 4
+                  && map.skippedSpan1[0] == 0xB1,
+                  "opaque section spans are copied into owned MapState vectors")
+        && expect(map.bytesAfterControl.size() == 2
+                  && map.bytesAfterControl[0] == 23
+                  && map.bytesAfterControl[1] == 0xEE,
+                  "opaque section tail survives closing the original file");
+}
+
+bool testFactoryPreservesResourceAndMapIdErrors() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "synthetic 40-section freemap.dat must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+
+    auto invalidId = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, resources::kFreeMapSectionCount, 4, 0,
+        gameHost, managerHost, platformServices);
+
+    const auto missingPath = file.path.string() + ".missing";
+    auto missingFile = platform::sdl3::GameApplication::createFromFreeMapFile(
+        missingPath, 0, 4, 0, gameHost, managerHost, platformServices);
+
+    return expect(!invalidId
+                  && invalidId.error ==
+                     platform::sdl3::GameApplicationCreateError::resource_load_failed
+                  && invalidId.scenarioError ==
+                     resources::FreeMapScenarioError::invalid_map_id
+                  && invalidId.application == nullptr,
+                  "invalid actual map ID returns its exact loader error")
+        && expect(!missingFile
+                  && missingFile.error ==
+                     platform::sdl3::GameApplicationCreateError::resource_load_failed
+                  && missingFile.scenarioError ==
+                     resources::FreeMapScenarioError::resource_load_failed
+                  && missingFile.application == nullptr,
+                  "missing freemap.dat returns an explicit resource error");
+}
+
 } // namespace
 
 int main() {
     const bool passed =
         testConstructorRegistersTheInitialGameScene()
         && testOwnedGameSceneRunsThroughManager()
-        && testManagerSceneRemovalIsReportedByTheOwnedBootstrap();
+        && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
+        && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 3 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 5 GameApplication bootstrap test groups\n";
 }

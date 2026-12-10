@@ -2,14 +2,28 @@
 
 #include "game_application_host.hpp"
 #include "../../core/engine/game_engine_scene.hpp"
+#include "../../core/game/map_state.hpp"
+#include "../../core/resources/free_map_scenario.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
 
 namespace hills_and_rivers::platform::sdl3 {
+
+class GameApplication;
+
+enum class GameApplicationCreateError {
+    none,
+    resource_load_failed,
+    map_state_copy_failed,
+    game_scene_registration_failed
+};
+
+struct GameApplicationCreateResult;
 
 // Owns the initial Game scene, outer Manager, SDL-to-engine host bridge and
 // SDL application lifecycle. All game-specific services remain injected.
@@ -18,6 +32,15 @@ public:
     GameApplication(
         std::int32_t gameSceneId,
         game::MapState initialMap,
+        std::size_t armySlotCount,
+        engine::GameEngineHost& gameHost,
+        engine::ManagerRuntimeHost& managerHost,
+        GamePlatformServices& platformServices);
+
+    [[nodiscard]] static GameApplicationCreateResult createFromFreeMapFile(
+        const std::filesystem::path& freemapPath,
+        std::size_t actualMapId,
+        std::int32_t gameSceneId,
         std::size_t armySlotCount,
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
@@ -79,6 +102,19 @@ private:
     std::int32_t gameSceneId_{-1};
     bool gameSceneRegistered_{false};
     std::string constructionError_;
+};
+
+struct GameApplicationCreateResult {
+    GameApplicationCreateError error{GameApplicationCreateError::resource_load_failed};
+    resources::FreeMapScenarioError scenarioError{
+        resources::FreeMapScenarioError::not_loaded};
+    game::MapStateCopyError mapStateError{game::MapStateCopyError::invalid_map_id};
+    std::unique_ptr<GameApplication> application{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return error == GameApplicationCreateError::none &&
+            application != nullptr;
+    }
 };
 
 } // namespace hills_and_rivers::platform::sdl3

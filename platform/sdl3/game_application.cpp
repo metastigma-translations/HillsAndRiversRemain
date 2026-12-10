@@ -24,6 +24,44 @@ GameApplication::GameApplication(
     }
 }
 
+GameApplicationCreateResult GameApplication::createFromFreeMapFile(
+    const std::filesystem::path& freemapPath,
+    std::size_t actualMapId,
+    std::int32_t gameSceneId,
+    std::size_t armySlotCount,
+    engine::GameEngineHost& gameHost,
+    engine::ManagerRuntimeHost& managerHost,
+    GamePlatformServices& platformServices) {
+    GameApplicationCreateResult result{};
+
+    resources::FreeMapScenario scenario;
+    result.scenarioError = scenario.loadFromFile(freemapPath, actualMapId);
+    if (!scenario.loaded()) {
+        result.error = GameApplicationCreateError::resource_load_failed;
+        return result;
+    }
+
+    const game::MapStateCopyResult copied = game::copyMapState(scenario);
+    result.mapStateError = copied.error;
+    if (!copied) {
+        result.error = GameApplicationCreateError::map_state_copy_failed;
+        return result;
+    }
+
+    std::unique_ptr<GameApplication> application =
+        std::make_unique<GameApplication>(
+            gameSceneId, copied.state, armySlotCount,
+            gameHost, managerHost, platformServices);
+    if (!application->gameSceneRegistered()) {
+        result.error = GameApplicationCreateError::game_scene_registration_failed;
+        return result;
+    }
+
+    result.application = std::move(application);
+    result.error = GameApplicationCreateError::none;
+    return result;
+}
+
 GameApplication::~GameApplication() {
     shutdown();
 }

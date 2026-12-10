@@ -886,3 +886,8 @@ Three headless bootstrap tests and an SDL3 CMake/CTest target are added; CI pend
 ## GameApplication CMake target correction — 2026-12-10
 
 The first GameApplication CI attempt (#1495) stopped during CMake generation because the new hnr_sdl3_platform source-list line contained literal backslash-n text, so CMake treated STATIC as a source path. The source-list declaration is now corrected to normal CMake multiline syntax; explicit standard-library includes were also added. The bootstrap C++ source had not yet been compiled in #1495; verification remains pending.
+
+
+## GameApplication actual freemap.dat loader — implementation started — 2026-12-10
+
+Added `GameApplication::createFromFreeMapFile`, which loads a 40-section indexed freemap.dat through FreeMapScenario, selects the requested actual map ID and copies the decoded section into an owned MapState before creating the runtime/scene/Manager/SDL owner. The copy preserves opaque spans and tail bytes, so it remains valid after the loader's file buffer is released. Factory errors preserve the resource-load and MapState-copy categories. Five bootstrap test groups cover section selection, BASE_DATA/base runtime projection, neutral soldier slot, STATE_DATA head-base seeds, opaque bytes and file/ID errors. CI pending.

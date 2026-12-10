@@ -145,3 +145,8 @@ The next application layer is a top-level GameApplication owner. Concrete GameEn
 ## Top-level GameApplication bootstrap
 
 `platform/sdl3/game_application.hpp/.cpp` now owns the full application composition and lifetime: GameEngineRuntime → shared GameEngineScene → ManagerRuntime → GameApplicationHost → SDL3 Application. The caller supplies the game-scene ID, initial MapState, army-slot count and explicit service implementations. Construction registers/selects that initial Game scene without initializing SDL or opening a window. The owner exposes start/iterate/run/shutdown and read-only frame diagnostics. Three headless tests verify scene ownership, dispatch through Manager and explicit removal/missing-scene behavior.
+
+
+## Initial Free Map resource bootstrap
+
+`GameApplication::createFromFreeMapFile` connects the existing indexed DAT/resource layer to the engine owner. It uses `FreeMapScenario` to validate and own the 40-section `freemap.dat`, selects the supplied actual map ID, then calls `game::copyMapState` to create an owned snapshot. Only after successful resource/section copy does it create the GameApplication and register its initial GameEngineScene. Because copyMapState materializes opaque spans/tail bytes into MapState vectors, the runtime no longer borrows memory from the temporary resource loader. This initializes only the data already represented by MapState and BaseRuntimeState; terrain interpretation, full STATE_DATA, EventData, resource catalogue and all other native loader side effects remain separate tasks.

@@ -31,6 +31,10 @@ They also verify explicit missing-scene reporting. CI #1493 passed on this exact
 
 Added platform/sdl3/game_application.hpp/.cpp. GameApplication owns GameEngineRuntime, a shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. The caller injects GameEngineHost, ManagerRuntimeHost and GamePlatformServices, and supplies the game scene ID, initial MapState and army slot count. The bootstrap registers and selects the initial scene and exposes start/iterate/run/shutdown, runtime/manager accessors and frame diagnostics. Three headless tests cover registration/ownership, Manager→GameScene execution and explicit missing-scene behavior. CI pending. Scene factories, transition animation and rendering remain host responsibilities until built.
 
+### Current bounded implementation — wire the loaded MapState into real game initialization
+
+The file-to-MapState bootstrap now exists. Continue by wiring the verified per-map STATE_DATA seeds and known MapRouteRuntime initialization into session creation only where already proven. Do not initialize unknown BASE_DATA runtime fields, terrain semantics, script/event dispatch or unsupported resources with guesses. Identify the first native process with a complete implemented handler and build only that slice.
+
 ### Implementation rules
 
 1. Keep GameEngineRuntime and ManagerRuntime platform-neutral; SDL3 belongs in adapters.
@@ -1626,3 +1630,8 @@ Added platform/sdl3/game_application.hpp/.cpp. The object owns the GameEngineRun
 ## GameApplication CMake configure correction — 2026-12-10
 
 CI #1495 passed the Python/native jobs but the SDL3 configure step failed before project source compilation. The new hnr_sdl3_platform add_library call contained literal backslash-n text separators, causing CMake to parse STATIC as a source file. The call is now a normal multi-line add_library declaration with both SDL application sources. No C++ test or validation was weakened; CI must rerun from the corrected CMake file.
+
+
+## GameApplication freemap.dat bootstrap — implementation checkpoint — 2026-12-10
+
+Added `GameApplication::createFromFreeMapFile`: it loads the original 40-section indexed DAT through `FreeMapScenario`, selects an actual map ID, creates an owned `MapState` via `copyMapState`, then constructs/registers the initial Game scene. The scenario/file buffer is temporary; the copied `MapState` retains its opaque spans in owning vectors. The returned factory result carries the top-level, resource-loader and map-copy errors separately. Five bootstrap groups now cover normal actual-ID loading, BASE_DATA/neutral soldier projection, four state head-base seeds, opaque span/tail survival after deleting the source file, invalid IDs and missing-file errors. CI pending.
