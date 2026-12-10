@@ -159,6 +159,13 @@ jobs:
           -o /tmp/test_native_event_flags
       - name: Run native event flag tests
         run: /tmp/test_native_event_flags
+      - name: Build native PVR texture parser tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_pvr_texture.cpp
+          -o /tmp/test_pvr_texture
+      - name: Run native PVR texture parser tests
+        run: /tmp/test_pvr_texture
       - name: Build native game engine runtime tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

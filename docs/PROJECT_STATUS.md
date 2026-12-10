@@ -772,3 +772,10 @@ The first SDL3 CI configure attempt stopped at SDL's required X11/Wayland detect
 CI #1478 passed on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 native test groups, 52 Python tests, and a successful SDL3 platform build. The separate SDL3 job installed the Linux window/audio development dependencies, configured SDL3 with standard window support, built `hnr_sdl3_platform` and its event-test binary, and passed CTest 1/1. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
 
 The platform adapter is compile- and event-translation-verified. Physical desktop/mobile window creation, app suspension/resume, controller hardware and GPU context loss have not been tested on devices. The game is not yet playable: rendering, live process handlers, script callback owner, audio, storage and packaging remain.
+
+
+## Native PVR texture parsing — first resource-side renderer building block — 2026-12-10
+
+Recovered the PVR v2 subset from ARMv6 and ARMv7. The native loader accepts the PVR! tag at file offset +0x2C and format bytes 24/25 at +0x10; width/height are +0x08/+0x04, data bytes +0x14, alpha-mask word +0x28, and payload begins at +0x34. The formats map to RGBA PVRTC 2bpp (GL 0x8C03) and RGBA PVRTC 4bpp (GL 0x8C02). Mip levels are calculated from payload length using the native min-2-block PVRTC formulas, with a 16-level table and compressed glCompressedTexImage2D upload. The original bundle ZIP has no PVR file payloads, although the executable names them; no production PVR fixture has been tested.
+
+Added core/resources/pvr_texture.hpp as a bounded non-owning parser and tests/cpp/test_pvr_texture.cpp with seven synthetic groups. Strict C++17 -Werror and ASan/UBSan local builds pass. The parser is not a decoder or GPU backend. See docs/PVR_TEXTURE_FORMAT_NOTES.md. CI pending.

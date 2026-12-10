@@ -440,3 +440,10 @@ CI #1478 passed for main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 nat
 ## SDL3 shell CI verification — 2026-12-10
 
 CI #1478 verified the SDL3 target on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: 279 native test groups, 52 Python tests, SDL3 adapter compile/link and CTest 1/1 passed. The SDL3 job uses normal X11/Wayland-capable configuration after installing its build dependencies; it does not switch to console-only mode. Physical-device lifecycle and graphics validation remain open.
+
+
+## Renderer prerequisite — native PVR parser slice — 2026-12-10
+
+The PVR v2 subset accepted by the original iOS binary is now parsed in core/resources/pvr_texture.hpp. ARMv6/ARMv7 agree on the 52-byte header, formats 24/25, RGBA PVRTC 2/4bpp constants, mip-level sizing and compressed GL upload. Seven synthetic parser tests are added to CI. The current trimmed ZIP has no PVR files, so production fixture validation remains open.
+
+**Next:** recover the UIImage/PNG upload and global GL render-state setup (projection, blend, scissor and draw ordering) before defining RenderDevice. The known Texture::draw textured quad is only the minimum geometry contract, not the whole renderer.

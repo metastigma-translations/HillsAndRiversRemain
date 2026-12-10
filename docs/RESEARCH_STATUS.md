@@ -1297,3 +1297,8 @@ buildBattleSettlementPlan now represents the verified ordinary-capture and Sally
 ## Engine architecture reference checked — 2026-12-10
 
 The supplied CRO-U 0.7.4 repository confirms a practical C++17 / SDL3 / platform-adapter architecture, including a renderer-device boundary, a script host interface, and isolated lifecycle/input cancellation. It is an architecture reference only: its GPL-2.0 source code was not copied and its game logic/timing are not applicable. Hills and Rivers Remain's confirmed update cadence remains one Game update per native drawView callback with no established fixed frequency. The frozen research-only estimate remains approximately 70%; this is implementation planning, not a change to the research denominator.
+
+
+## PVR v2 binary loader path closed for the retained executable — 2026-12-10
+
+ARMv6 and ARMv7 agree on the PVR v2 header offsets, accepted format bytes 24/25, RGBA PVRTC GL format mapping, mip-size arithmetic, mip-level table and compressed upload call. The executable retains map PVR filename templates, but the current Library bundle has no .pvr payloads. A bounded portable header/mip parser is implemented and seven synthetic test groups pass locally. Actual asset validation and the downstream PNG/GL state contract remain open. This is implementation progress; the frozen research-only estimate remains approximately 70%.

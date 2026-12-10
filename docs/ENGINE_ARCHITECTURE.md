@@ -78,3 +78,10 @@ Eight SDL event-mapping tests run without opening a window. CI builds the adapte
 CI #1478 passed on main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`: the SDL3 static dependency configured with normal Linux window support, the application adapter and event-test executable compiled/linked, and CTest passed 1/1. The other jobs passed 279 native test groups and 52 Python tests. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48628286230.
 
 The SDL3 Linux CI job installs the development dependencies listed in the [official SDL3 Linux build guide](https://wiki.libsdl.org/SDL3/README-linux). This is a compile/link/event-mapping check; it is not a physical window, renderer or mobile lifecycle test.
+
+
+## Native texture format and first renderer requirements
+
+The original binary has separate UIImage and PVR texture paths. The PVR path is described in PVR_TEXTURE_FORMAT_NOTES.md and parsed by core/resources/pvr_texture.hpp. The parser recognizes the exact PVR v2 subset accepted by ARMv6/ARMv7, including the 24/25 RGBA PVRTC mapping and 16-level mip layout. It does not decode or upload pixels.
+
+The original ipl::Texture::draw submits a textured four-vertex quad using client vertex/UV arrays and a four-index triangle fan. Therefore the minimum logical renderer surface is grounded enough to include texture upload/ownership, sampler filter/wrap, UV rectangle/flips and textured quads. Blend/projection/scissor/render-target behavior is not yet a closed contract, and the archive contains no PVR files with which to validate a production texture. Do not select or implement a graphics backend from the quad call alone.

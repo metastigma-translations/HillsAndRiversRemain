@@ -1448,3 +1448,12 @@ CI #1478 passed for main SHA `dcbc5da957d34493e6c05976192c7803d41bef84`. All thr
 The first SDL3 configure failure was only the Ubuntu runner's missing X11/Wayland build dependencies; the workflow now installs the official SDL3 Linux prerequisites. No headless-console workaround was used. This verifies build/link/event translation, not a live window/device session.
 
 **Next bounded implementation:** define the renderer-facing host contract and connect it only after the native logical draw/PVR path is grounded. Do not use a generic blank SDL_Renderer scene as evidence of game rendering.
+
+
+## Native PVR format recovered and parser implemented — 2026-12-10
+
+Inspected the Library app ZIP and both executable slices. The current trimmed bundle contains no .pvr files, but the Mach-O retains the PVR resource-name templates and loader. ARMv6/ARMv7 agree on the 52-byte PVR v2 header: PVR! magic at +0x2C, format byte 24/25 at +0x10, width/height +0x08/+0x04, data bytes +0x14, alpha-mask word +0x28, payload at +0x34. Format 24 maps to RGBA PVRTC 2bpp / GL 0x8C03; format 25 maps to RGBA PVRTC 4bpp / GL 0x8C02. Native derives up to 16 mip records from compressed byte count and uploads them with glCompressedTexImage2D. Texture::draw is a 4-vertex textured triangle fan. Exact addresses/formulas are documented in docs/PVR_TEXTURE_FORMAT_NOTES.md.
+
+Added core/resources/pvr_texture.hpp and seven synthetic parser test groups. The parser is bounded and non-owning; it does not decode pixels. It explicitly rejects truncated pointers/payloads, zero dimensions/payload and level counts exceeding its 16-entry table. Local strict C++17 and ASan/UBSan builds passed. CI pending.
+
+**Next:** continue reconstructing the PNG/CoreGraphics upload and texture state contract plus draw-state setup (projection/blend/scissor) before fixing RenderDevice. A real PVR fixture is still needed before claiming production-file validation.
