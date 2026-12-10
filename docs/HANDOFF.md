@@ -688,10 +688,10 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 - Minimal MapRouteRuntime: `4238218eace87c9d286031352a31314fceca7154`, CI #1327 success.
 - Mutable base type/owner runtime: `07d4f0133efeceafee70a23b78f34c3a5fb735a1`, CI #1328 success.
 
-**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability projections; runtime directional reservation masks; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable BASE_DATA type/owner projection.
+**Latest implementation increment:** `StateBaseTypeCounters` and MapRouteRuntime rule-1 wiring are in `80e07892bb1f9c7cb0c492d9bc233a9195f3428f`. CI #1329 found that the runtime-aware passability helper definitions were missing from `base_runtime_state.hpp`; this corrective commit supplies those shared helpers. The new counter and route integration tests remain part of the CI target.
 
-**Latest implementation increment:** separate 4 × 8 signed STATE_DATA base-type counters, initialized from the documented MapData load scan; MapRouteRuntime feeds counter index 3 into rule-1 passability using the native `> 0` comparison. Five direct counter tests and two runtime integration groups are included in this commit.
+**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability projections; runtime directional reservation masks; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable BASE_DATA type/owner projection; separate 4 × 8 signed STATE_DATA base-type counters feeding numeric rule index 3.
 
-**Next bounded implementation task:** keep base-type counter writes explicit until an already documented runtime writer is integrated; add a small state-transition API only for a proven path. Do not open a new ARM audit or invent player-facing meaning for counter index 3.
+**Next bounded implementation task:** use existing ARMY_DATA notes to add the minimal per-army movement-progress value projection around ARMY_DATA +0x1C, keeping Hold's documented “skip progress increment” behavior separate from animation. Do not add movement interpolation, combat, or new reverse-engineering branches.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

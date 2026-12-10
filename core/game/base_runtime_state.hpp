@@ -154,4 +154,112 @@ private:
     return {ChainDirectionStatus::not_linked, std::nullopt};
 }
 
+
+// Native IsPassable rule evaluation over mutable BASE_DATA occupancy.
+// Rule 0 also requires a currently occupied linked neighbor; rule 1 is the
+// independent owner-state counter predicate and does not add that link gate.
+[[nodiscard]] inline PassabilityRuleResult evaluateRuntimePassabilityRule(
+    const MapState& map,
+    const BaseRuntimeState& runtime,
+    std::int32_t baseIndex,
+    std::int32_t ownerState,
+    std::int32_t direction,
+    std::optional<std::int32_t> stateCounterIndex3 = std::nullopt) noexcept
+{
+    if (baseIndex < 0 || baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        return {PassabilityRuleStatus::invalid_base_index, 0,
+                {NeighborLookupStatus::invalid_base_index, std::nullopt}};
+    }
+    if (direction < 0 ||
+        direction >= static_cast<std::int32_t>(kMapDirectionSlotCount)) {
+        return {PassabilityRuleStatus::invalid_direction, 0,
+                {NeighborLookupStatus::invalid_direction, std::nullopt}};
+    }
+
+    const BaseRuntimeRecord* source = runtime.base(baseIndex);
+    if (source == nullptr || !source->occupied()) {
+        return {PassabilityRuleStatus::source_unoccupied, 0,
+                {NeighborLookupStatus::source_unoccupied, std::nullopt}};
+    }
+
+    const std::uint8_t rule =
+        map.bases[static_cast<std::size_t>(baseIndex)]
+            .passabilityRules[static_cast<std::size_t>(direction)];
+    const NeighborLookupResult neighbor = lookupRuntimeNeighborBase(
+        map, runtime, baseIndex, direction);
+
+    switch (rule) {
+    case 0:
+        return {neighbor ? PassabilityRuleStatus::passable
+                         : PassabilityRuleStatus::blocked,
+                rule, neighbor};
+    case 1:
+        if (ownerState < 0 ||
+            ownerState >= static_cast<std::int32_t>(kStateCount)) {
+            return {PassabilityRuleStatus::invalid_owner_state, rule, neighbor};
+        }
+        if (!stateCounterIndex3.has_value()) {
+            return {PassabilityRuleStatus::needs_state_counter, rule, neighbor};
+        }
+        return {*stateCounterIndex3 > 0 ? PassabilityRuleStatus::passable
+                                        : PassabilityRuleStatus::blocked,
+                rule, neighbor};
+    case 2:
+    case 3:
+    default:
+        return {PassabilityRuleStatus::blocked, rule, neighbor};
+    }
+}
+
+// One-step GetBasePath candidate selection: numeric slot order 0..3, and a
+// destination must be a valid currently occupied linked base. The rule-1
+// counter is an explicit STATE_DATA input; unresolved input is never skipped.
+[[nodiscard]] inline TraversalResult findFirstRuntimePassableNeighbor(
+    const MapState& map,
+    const BaseRuntimeState& runtime,
+    std::int32_t baseIndex,
+    std::int32_t ownerState,
+    std::optional<std::int32_t> stateCounterIndex3 = std::nullopt) noexcept
+{
+    if (baseIndex < 0 || baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        return {TraversalStatus::invalid_base_index, -1, std::nullopt};
+    }
+    const BaseRuntimeRecord* source = runtime.base(baseIndex);
+    if (source == nullptr || !source->occupied()) {
+        return {TraversalStatus::source_unoccupied, -1, std::nullopt};
+    }
+    if (ownerState < 0 ||
+        ownerState >= static_cast<std::int32_t>(kStateCount)) {
+        return {TraversalStatus::invalid_owner_state, -1, std::nullopt};
+    }
+
+    for (std::size_t direction = 0;
+         direction < kMapDirectionSlotCount; ++direction) {
+        const NeighborLookupResult neighbor = lookupRuntimeNeighborBase(
+            map, runtime, baseIndex, static_cast<std::int32_t>(direction));
+        if (!neighbor) continue;
+
+        const PassabilityRuleResult rule = evaluateRuntimePassabilityRule(
+            map, runtime, baseIndex, ownerState,
+            static_cast<std::int32_t>(direction), stateCounterIndex3);
+        if (rule.status == PassabilityRuleStatus::needs_state_counter) {
+            return {TraversalStatus::needs_state_counter,
+                    static_cast<std::int32_t>(direction),
+                    neighbor.neighborBaseIndex};
+        }
+        if (rule.status == PassabilityRuleStatus::invalid_owner_state) {
+            return {TraversalStatus::invalid_owner_state,
+                    static_cast<std::int32_t>(direction),
+                    neighbor.neighborBaseIndex};
+        }
+        if (rule.isPassable()) {
+            return {TraversalStatus::found,
+                    static_cast<std::int32_t>(direction),
+                    neighbor.neighborBaseIndex};
+        }
+    }
+
+    return {TraversalStatus::no_passable_neighbor, -1, std::nullopt};
+}
+
 } // namespace hills_and_rivers::game
