@@ -92,3 +92,20 @@ core/resources/pvr_texture.hpp implements a bounded non-owning parser for this o
 Seven synthetic native groups cover both accepted formats, GL mapping, minimum PVRTC blocks, inferred mip sequence/offsets, alpha mask, ignored mip-count field, trailing bytes and malformed/truncated headers.
 
 The parser deliberately adds memory-safety checks not shown in the original pointer-based loader: null/truncated input, zero dimensions, zero payload, physical payload truncation and a declared payload requiring more than 16 levels are rejected. These are portable safety boundaries, not claims that the original loader made the same checks. A PVR fixture from the full asset set is still needed for byte-for-byte production validation.
+
+
+## Instruction-level cross-check and adjacent Texture methods
+
+The dedicated disassembly audit is now recorded in [RENDERER_NATIVE_PATH_AUDIT.md](RENDERER_NATIVE_PATH_AUDIT.md). The key paired addresses are:
+
+| Method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| PVRLoader::LoadFromMemory | 0xDBCD0 | 0xDDA68 |
+| PVRLoader::Submit | 0xDBE34 | 0xDDBD4 |
+| Texture::loadPvr | 0x58CEC | 0x5A278 |
+| Texture::getCoord | 0x58858 | 0x59DCC |
+| Texture::filter | 0x58964 | 0x59ED8 |
+| Texture::draw(float,float,float,float) | 0x589A0 | 0x59F1C |
+| createTextureFromImage | 0x0B528 | 0x0BE38 |
+
+Both slices were disassembled, not just symbol-listed. The PVR loader's mip table has 16 entries of (level byte count, payload pointer); Submit iterates this table and uploads each entry. The same Texture wrapper also has a separately proven UIImage/CoreGraphics RGBA upload path. The exact operations and what remains unknown are in the linked audit.

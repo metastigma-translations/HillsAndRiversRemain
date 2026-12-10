@@ -43,7 +43,7 @@ Order:
 5. [~] Trace the first record of map.dat / trial_map.dat: ASCII marker, SetRegulation control bits, 33-row conditional scan, 100 × 14-byte BASE_DATA input mapping, base type, owner state, neutral soldier slot, 128×128 hit-test geometry, numeric neighbor slots, passability rules, and three ItemDrop code/threshold pairs are documented. The two skipped spans end at dataEnd; the signed control byte is at dataEnd (0x91F for 15×15) and the next payload starts at 0x920. Modes 0–2 and mode-3/control-3 are decoded and validated: 66 sections complete the prefix, all 256 chained BE16 reads, and event payload parsing. Twelve mode-3/control-7-or-11 sections enter a native non-advancing prefix loop (counter stalls at 3). The sequential Story path advances map.dat section indices 0–9 and passes LoadMapData(true); sections 6–9 (1-based) hit this loop, statically blocking progression at stage index 5 if the supplied archive is used unchanged. Fresh-story section 1 is mode 1 and has six events. This is static reachability, not a live runtime capture. A bounded ARMv7 MapData-method audit found no named consumer of the two 450-byte trailing spans; their meaning remains opaque, and the 10-column indexToMatrix mapping is separate. The 900-byte two-span region is now confirmed ignored/not retained by the native loader in ARMv6 and ARMv7; all 78 sections pass the structural span-bounds check; their corrected mode distribution is recorded in MAP_EVENT_NOTES.md.
 6. [~] Recover remaining freemap.dat sections and stage.dat: the native `StoryStageData::load()` layout for the first 180 bytes (10 × 18 signed bytes) is decoded and tested; the 240-byte trailing area remains opaque. `SaveData::NewStage` is an `NSUserDefaults` value under key `new_stage.dat`, not a missing bundle resource. The stage.dat 240-byte suffix is confirmed ignored/not retained by StoryStageData::load() in both ARM slices; purpose remains unknown.
 7. [ ] Document binary-plist string dictionaries and placeholder preservation.
-8. [ ] PVR decoding later, when the needed format evidence is available.
+8. [x] Recover the PVR v2 subset accepted by PVRLoader and add a bounded header/mip parser. [~] Production-asset/GPU validation and portable PVRTC decoding or compressed upload still require a real PVR fixture and backend.
 
 Each parser must have:
 - explicit endian and field-width definitions;
@@ -454,3 +454,12 @@ The PVR v2 subset accepted by the original iOS binary is now parsed in core/reso
 CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups, 52 Python tests and the SDL3 platform build/CTest job. Seven PVR parser tests passed. The parser matches the bounded PVR v2 subset extracted from both ARM slices; the source ZIP lacks production PVR payload files, so real-asset validation remains open.
 
 **Next:** trace UIImage/PNG upload and global GL projection/blend/scissor state; do not lock the RenderDevice contract based only on the textured quad.
+
+
+## Renderer reverse-engineering checkpoint — binary Texture paths — 2026-12-10
+
+The original archive and both Mach-O slices were rechecked. The source ZIP has 337 non-directory members and no PVR/PVRTC payload; the universal executable SHA-256 is fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de. The following methods were disassembled and compared in ARMv6 and ARMv7: PVRLoader::LoadFromMemory/Submit, Texture::loadPvr, Texture::getCoord/filter/draw, and createTextureFromImage. Exact addresses, fields, PVRTC block arithmetic, GL upload arguments and the evidence boundary are recorded in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+**Confirmed now:** PVR v2 codes 24/25 and 16-entry native mip table; compressed mip upload; separate UIImage/CoreGraphics RGBA upload; CLAMP_TO_EDGE on those two upload paths; separate min/mag filter helper; four-vertex triangle-fan Texture primitive with UV permutations. Existing IntroductionText work independently documents its line textures, gradation board and whole-Mach-O sampler writes.
+
+**Still open:** no production PVR fixture, no real GPU upload, no portable PVRTC decoder/backend, and no complete global GL state or scene-level render ordering. Next task is the global state/scene draw-order trace, not another pass over already-proven PVR headers.

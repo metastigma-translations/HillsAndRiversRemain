@@ -1471,3 +1471,23 @@ CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 nat
 The PVR test fixture is synthetic because the current trimmed app ZIP lacks PVR payload files. No claim of production asset validation or GPU upload is made. The parser is the resource-side prerequisite only.
 
 **Next:** recover the UIImage/PNG upload and global GL render-state setup (projection/blend/scissor/draw order) before defining RenderDevice. A real PVR fixture remains necessary for production-file verification.
+
+
+## Renderer reverse-engineering checkpoint — actual disassembly pass — 2026-12-10
+
+This checkpoint records the methods actually disassembled in this session, rather than a list of symbols or a visual scan of files.
+
+**Input artifact verified:** Library ZIP SHA-256 a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62, 337 non-directory members, 8,741,356 uncompressed bytes, zero .pvr/.pvrtc members. The Mach-O extracted from Payload/国破れて山河.app/国破れて山河 is 4,047,536 bytes, SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de; its FAT header lists ARMv6 and ARMv7 slices.
+
+**Methods disassembled and compared in both slices:**
+- PVRLoader::LoadFromMemory: ARMv7 0xDBCD0, ARMv6 0xDDA68.
+- PVRLoader::Submit: ARMv7 0xDBE34, ARMv6 0xDDBD4.
+- Texture::loadPvr: ARMv7 0x58CEC, ARMv6 0x5A278.
+- Texture::getCoord: ARMv7 0x58858, ARMv6 0x59DCC.
+- Texture::filter: ARMv7 0x58964, ARMv6 0x59ED8.
+- Texture::draw(float,float,float,float): ARMv7 0x589A0, ARMv6 0x59F1C.
+- createTextureFromImage: ARMv7 0x0B528, ARMv6 0x0BE38.
+
+**Concrete findings saved:** PVR v2 header offsets/signature and accepted byte codes 24/25; RGBA PVRTC GL constants; native min-2-block mip-size formulas, 16-entry table and pointer/byte-count entries; per-level glCompressedTexImage2D upload; PVR and UIImage path wrap S/T = CLAMP_TO_EDGE; separate filter helper writes MAG/MIN; CoreGraphics creates width×height×4 RGBA byte storage and uses glTexImage2D; Texture draws a four-index GL_TRIANGLE_FAN using 2D float UV/vertex arrays and two UV permutation flags. The complete evidence/address table and disassembly boundaries are now in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+**Important boundary:** no original PVR payload exists in the trimmed ZIP, so no production fixture or GPU upload was tested. The portable PVR parser is a bounded metadata/mip view, not a PVRTC decoder/backend. The bitmap-info argument in the CoreGraphics path is observed as literal 8 but is not assigned a symbolic meaning. Projection, viewport, global blending/scissor/culling, render targets, clear behavior and complete scene draw ordering remain open. Existing IntroductionText line-texture and whole-Mach-O sampler research is already documented in docs/STORY_INTRO_EVENT_ORDER_NOTES.md; this checkpoint links it and does not re-claim it as newly completed.

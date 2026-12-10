@@ -90,3 +90,10 @@ The original ipl::Texture::draw submits a textured four-vertex quad using client
 ## PVR parser verification
 
 CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups including the seven synthetic PVR parser groups, 52 Python tests and the independent SDL3 build/CTest job all succeeded. PVR test fixture provenance remains synthetic; the trimmed archive contains no real PVR payloads.
+
+
+## Renderer binary evidence checkpoint
+
+ARMv6/ARMv7 disassembly now confirms the Texture resource and geometry primitives: legacy PVR v2 compressed uploads for the two accepted RGBA PVRTC codes, UIImage/CoreGraphics RGBA upload, separate min/mag filtering, CLAMP_TO_EDGE wrap on the two image loaders, and a four-vertex textured triangle fan. See docs/RENDERER_NATIVE_PATH_AUDIT.md for exact routine addresses and instruction-derived behavior.
+
+This still does not close the renderer contract. The source ZIP has no production PVR files; the portable parser has only synthetic fixtures; the global projection/viewport/blend/scissor/render-target/clear and scene draw ordering are not yet reconstructed. Do not treat the upload and quad primitives as a completed graphics backend.

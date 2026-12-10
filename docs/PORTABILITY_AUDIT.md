@@ -66,22 +66,26 @@ The method names suggest recoverable boundaries for turn processing, movement, b
 
 ## Rendering and assets
 
-Confirmed:
+### Confirmed by ARMv6/ARMv7 disassembly
 
-- OpenGL ES is linked.
-- The native texture wrapper exposes load, loadPvr, bind, draw, UV/coordinate and filtering methods.
-- A PVRLoader class exposes LoadFromFile, LoadFromMemory, Submit and buffer management methods.
-- The game uses a custom Texture class and image/text texture creation helpers.
-- The supplied PNG assets can support early UI/resource inspection.
+- OpenGL ES is linked. The original ipl::Texture wrapper has separate UIImage/CoreGraphics and PVR v2 upload paths.
+- The PVR v2 loader checks PVR!, accepts format bytes 24 and 25 on this path, maps them to RGBA PVRTC 2bpp/4bpp, infers a mip sequence from the declared compressed byte count, and uploads each level with glCompressedTexImage2D.
+- Texture::loadPvr binds a GL texture and sets wrap S/T to GL_CLAMP_TO_EDGE; filtering is separate and writes the same supplied value to MAG_FILTER and MIN_FILTER.
+- createTextureFromImage obtains CGImage dimensions, rasterizes to a four-byte-per-pixel bitmap buffer, uploads level 0 as RGBA/UNSIGNED_BYTE with glTexImage2D, and sets wrap S/T to GL_CLAMP_TO_EDGE.
+- Texture::draw submits a two-component float UV array, a two-component float vertex array and a four-index GL_TRIANGLE_FAN. Two object bytes select UV permutation operations.
+- The separate IntroductionText audit records per-line text rasterization/upload, gradation-board image loading, texture ownership, filtering and the whole-binary sampler-parameter audit.
 
-Not yet confirmed:
+Detailed instruction addresses, header offsets and disassembly scope are in [RENDERER_NATIVE_PATH_AUDIT.md](RENDERER_NATIVE_PATH_AUDIT.md), [PVR_TEXTURE_FORMAT_NOTES.md](PVR_TEXTURE_FORMAT_NOTES.md), and [STORY_INTRO_EVENT_ORDER_NOTES.md](STORY_INTRO_EVENT_ORDER_NOTES.md).
 
-- Whether all original PVR formats can be decoded with a single implementation.
-- Whether YAS is exclusively animation data or a broader container.
-- Exact texture pixel formats, compression modes, mipmap rules and UV conventions.
-- The complete rendering order and blend/state requirements.
+### Still open
 
-A portable renderer should be chosen only after those constraints are documented. Do not choose an engine solely from the presence of OpenGL ES in the original binary.
+- The trimmed app ZIP contains no PVR/PVRTC payload, so no production PVR asset or GPU upload has been validated.
+- Only format codes 24/25 are proven for this PVRLoader routine; other possible resource paths are not ruled out.
+- The CoreGraphics bitmap-info argument is observed as literal 8, but its symbolic meaning and resulting channel/alpha ordering have not been established here.
+- Complete global renderer state and scene composition remain open: client-array enable/disable, projection/viewport, blend, scissor, culling, render targets, clear behavior and draw order.
+- The full resource lifetime/sharing contract across all scene families is not closed.
+
+A portable renderer should be chosen only after the remaining global state and scene-level draw order are documented. Do not choose an engine solely from the presence of OpenGL ES in the original binary.
 
 ## Audio
 
@@ -108,7 +112,7 @@ Do not silently emulate successful purchases or invent unavailable online servic
 ## Recommended portable boundaries
 
 - **GameCore (C++):** map/state model, deterministic update loop, army movement, battles, AI, items, events, victory/defeat, save model.
-- **Resource layer:** YAS/DAT/plist readers, PNG and later PVR decoder, asset catalog.
+- **Resource layer:** YAS/DAT/plist readers, a portable RGBA image decoder, the confirmed PVR v2 PVRTC subset/parser and an upload or decode backend, asset catalog.
 - **Renderer:** scene drawing, texture management, text/layout and animation playback.
 - **Input:** pointer/touch abstraction, drag, long-press, pinch/zoom, keyboard/gamepad mapping.
 - **Platform adapter:** window/lifecycle, filesystem, preferences, save path, clock and controller support.

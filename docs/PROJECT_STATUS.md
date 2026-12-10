@@ -786,3 +786,10 @@ Added core/resources/pvr_texture.hpp as a bounded non-owning parser and tests/cp
 CI #1481 passed on main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups (7 new PVR parser groups), 52 Python tests and the independent SDL3 platform build/CTest job all succeeded. The PVR parser compiles under `-Wall -Wextra -Werror -pedantic`; the SDL3 adapter still builds with normal desktop-window support. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48631433959.
 
 The PVR tests use synthetic data because the trimmed archive has no PVR payload. No production PVR file or GPU upload has been validated. Next renderer prerequisite: recover UIImage/PNG upload and global GL state before defining the backend interface.
+
+
+## Renderer native Texture path — disassembly checkpoint — 2026-12-10
+
+Performed a paired ARMv6/ARMv7 disassembly pass on the materialized original Mach-O, not just a symbol lookup. Verified the PVRLoader header/mip/upload path, Texture::loadPvr wrapper, Texture::getCoord/filter/draw methods and the UIImage/CoreGraphics image-upload helper. Exact addresses, raw offsets, PVRTC formulas, GL call arguments and the list of unresolved graphics behavior are preserved in docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+This establishes actual texture upload and quad primitives, but not a full renderer. The Library ZIP contains no PVR payload; the seven PVR parser tests are synthetic and CI-verified. No real PVR file was uploaded to a GPU. The global render state and scene-level draw order remain unimplemented/unrecovered.
