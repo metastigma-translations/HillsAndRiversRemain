@@ -457,7 +457,7 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `a37347cc6e7b2b22dbeaeaf525c8
 
 Portable bound rule: validate signed state index 0..3 and BASE_DATA headBase 0..99 before indexing; -1 is not a valid target. Game +0xA644's source/range and selector11's player-facing visual label remain open.
 
-**Next bounded step — reconcile TutorialStatus getText receiver prelude in ARMv6/ARMv7:** the second objc_msgSend is confirmed as `localizedStringForKey:value:table:` and its key/value/table arguments have been decoded. However, the preceding message send that supplies its receiver reads unexpected selector refs (`setFloat:forKey:` V7; `networkStatusNotificationsEnabled` V6) and zero-on-disk classref cells. It is not proven to be `[NSBundle mainBundle]`. Inspect exact classref/selector cell identities, Mach-O ObjC metadata, bind/fixup behavior, and neighboring methods/callers; determine whether this is a genuine cross-slice mismatch or a bad reference interpretation. Preserve the observed data as-is until reconciled. The strings already proven are in docs/YAS_FORMAT_NOTES.md: Texture +0x00 `window_tutorial_01.png`, +0x48 `checkmark.png`; V7 getText keys `Troop`/`MoveHead`/`Item` and table `Tutorial`; V6 keys `CommonSentence`/`MoveHead`/`40` and table `o_`; both fallback to `wholebody_damon.png`.
+**Next bounded step — reconcile Objective-C class/selector references used by TutorialStatus::getText:** the second objc_msgSend's selector is confirmed as `localizedStringForKey:value:table:` and its key/value/table arguments are decoded. The preceding objc_msgSend uses V7 SELRef 0x100628 → `setFloat:forKey:` and zero-on-disk classref cell 0x100734; V6 uses SELRef 0x102228 → `networkStatusNotificationsEnabled` and zero-on-disk classref 0x102734. Determine which Objective-C class each classref resolves to, whether the runtime patches those cells, and whether the first message can return the receiver required by the localized-string call. Inspect section relocation flags, dynamic symbol entries, classref pool ordering, equivalent message patterns elsewhere, and exact V7/V6 callsite ABI. Keep architecture-specific table/key values as recorded; do not normalize V6 `o_`/`CommonSentence`/`40` to the V7 values until pointer flow is reconciled.
 
 ## Latest confirmed checkpoint — TutorialStatus delayed checkmark Animation — 2026-12-10
 
@@ -496,3 +496,13 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `bc7346d9b7fb37798683755fcfbb
 `getText`'s second objc_msgSend is `localizedStringForKey:value:table:` (V7 call0xE5F74, SELRef0x1005E0; V6 call0xE7DB8, SELRef0x1025E0). It passes the method key in r2, fallback CFString in r3 and table CFString as stack arg0.
 
 **Open anomaly:** the preceding objc_msgSend that supplies this call's receiver references selector `setFloat:forKey:` in V7 (SELRef0x100628) and `networkStatusNotificationsEnabled` in V6 (SELRef0x102228); the associated classref cells 0x100734/0x102734 are zero on disk. Do not call it `NSBundle.mainBundle` until its runtime class/receiver mapping is proven. The table/key divergence may be real or a bad pointer interpretation; continue to investigate it directly.
+
+## Latest confirmed checkpoint — TutorialStatus Objective-C strings and localization arguments — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `bc7346d9b7fb37798683755fcfbbed136fd908ba`. Research-status commit: `e9f797ffabb5a6361a067c456050346726741074`.
+
+**Confirmed resource names:** Texture +0x00 = `window_tutorial_01.png` (V7 CFString0x1033DC / V6 0x1053DC); Texture +0x48 = `checkmark.png` (V7 0x1033EC / V6 0x1053EC). The 3 text texture keys from createTexture are V7 `Troop`, `MoveHead`, `Item`; V6 `CommonSentence`, `MoveHead`, `40`.
+
+`getText`'s second Objective-C call is `localizedStringForKey:value:table:` (V7 call0xE5F74, SELRef0x1005E0; V6 call0xE7DB8, SELRef0x1025E0). It passes the input key in r2, fallback CFString `wholebody_damon.png` in r3, and a table string as stack arg0. TableName is V7 `Tutorial` (CFString0x10262C) and V6 `o_` (CFString0x10452C). Preserve this architecture discrepancy exactly.
+
+**Open prelude:** the preceding objc_msgSend receiver setup uses selector `setFloat:forKey:` (V7 SELRef0x100628) versus `networkStatusNotificationsEnabled` (V6 SELRef0x102228); associated classref cells 0x100734/0x102734 are zero on disk. It is not yet proven that this is `[NSBundle mainBundle]`, and the first call's return is used as the receiver for localizedString. Investigate this instead of assuming standard Foundation flow.
