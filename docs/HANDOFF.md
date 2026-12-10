@@ -1379,3 +1379,16 @@ CI #1456 passed on test commit \`0d9e49542f80f1dde709afc00d97e053a198cf25\`: 269
 The new full Sally zero-pending scenario runs the first real SetBaseUser owner transition 0→1 with the Sally handoff returning same-owner/no-battle and clearing +0xA698; applies the zero pending ArmyInit cleanup; then completes ordinary capture SetBaseUser 1→2 through phase one/two/three, counter updates, sorted refresh, EventCheck(2,6), attacker main-head assignment and EventCheck(2,5).
 
 Native sound/UI/EventCheck callbacks themselves are still caller-owned. Current test booleans acknowledge those barriers as external inputs; this does not prove a live engine callback owner has been wired. Next: inspect the remaining repository for the actual game-loop/event-dispatch owner and connect only through its verified callsite. If the repository contains no engine callsite, document the boundary and continue portable contract/test work without fabricating integration.
+
+
+## Callback-owner boundary — 2026-12-10
+
+Repository inspection at complete recursive tree SHA \`2fe5718c0f7cb9f8fe822a2c1a08ea98c3eeaf3a\` found 136 entries and 20 C++ translation units, all of which are \`tests/cpp/*.cpp\`. There is no production C++/Objective-C game loop, engine source or callback-dispatch implementation in this repository. \`GAME_UPDATE_DISPATCH_NOTES.md\`, \`MAP_EVENT_NOTES.md\` and \`INPUT_DISPATCH_NOTES.md\` document the native call graph from the retained ARM binaries, but they are analysis notes, not patchable callsites.
+
+Consequently, do not claim that the portable adapters execute real Sound/ItemDrop/EventCheck/PopupSetIn/BGM callbacks. They return ordered requests and require explicit caller acknowledgements. A live integration needs the actual Scene::Game/Manager source or the external engine binding layer that owns those callbacks.
+
+## Sally nonzero-pending full handoff test — 2026-12-10
+
+Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`: real SetBaseUser phase-two Sally handoff (including same-owner/no-battle + mode clear), phase-three/sorted refresh, then the nonzero raw pending transfer and partial ArmyInit. It also checks that nonzero Sally settlement has no ordinary Sound/ItemDrop/EventCheck or second capture action. BattleRuntime now reports 43 groups. Test commit \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`; CI pending.
+
+The previous full Sally zero-pending chain remains verified by CI #1456 (269 native groups, 42 BattleRuntime groups, 52 Python tests): https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48619603204

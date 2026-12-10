@@ -256,7 +256,7 @@ The plan-aware mode-clear gate and both zero-pending subcases are covered, but t
 
 ## Sally zero-pending end-to-end owner/capture test — 2026-12-10
 
-Added \`testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture\`. It initializes a valid Sally army for active state 1, an attacker in state 2 and a base initially owned by state 0. The test drives the real first SetBaseUser phase-two owner/Sally path (0→1, including the same-owner/no-battle Sally handoff and mode clear), its SetNewHead/phase-three/sorted refresh, then zero-pending ArmyInit cleanup, the ordinary capture bridge and second SetBaseUser (1→2). It checks both type-counter debits/credits, both notification barriers, the phase-three/BGM gate, sorted refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5). Test target count is now 42 BattleRuntime groups. Source test commit: \`0d9e49542f80f1dde709afc00d97e053a198cf25\`. CI pending.
+Added \`testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture\`. It initializes a valid Sally army for active state 1, an attacker in state 2 and a base initially owned by state 0. The test drives the real first SetBaseUser phase-two owner/Sally path (0→1, including the same-owner/no-battle Sally handoff and mode clear), its SetNewHead/phase-three/sorted refresh, then zero-pending ArmyInit cleanup, the ordinary capture bridge and second SetBaseUser (1→2). It checks both type-counter debits/credits, both notification barriers, the phase-three/BGM gate, sorted refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5). Test target count is now 42 BattleRuntime groups. Source test commit: \`0d9e49542f80f1dde709afc00d97e053a198cf25\`. CI #1456 passed: 269 native test groups (42 BattleRuntime) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48619603204.
 
 
 ## Current verified boundary after CI #1456
@@ -264,3 +264,19 @@ Added \`testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture\`. It 
 The Sally zero-pending branch now has one end-to-end portable integration test through both SetBaseUser ownership transitions and the battle capture continuation. It proves state0→state1→state2 owner/counter changes, Sally SetBattle same-owner/no-battle handling and mode clear, zero-pending ArmyInit cleanup, the external pre-capture callback barrier, second SetBaseUser notifications and phase-two/three, BGM skip path, SortedBaseData refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5).
 
 The test treats callback acknowledgement booleans as caller-provided inputs; it does not dispatch real native sound/UI/event callbacks. Next implementation must locate an actual game-loop callback owner before connecting the portable request objects to live engine calls. Do not invent a callback dispatcher in the portable core.
+
+
+## Sally nonzero-pending full handoff test — 2026-12-10
+
+Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`. It drives the plan's SetBaseUser(active) through the existing notification/phase-two/phase-three path, verifies the Sally SetBattle same-owner/no-battle outcome and owner type-counter transfer, then applies the raw nonzero pending transfer. It checks pending=-1, soldier/dispatch overwrite (including a negative raw word), partial ArmyInit, +0x20 clear, preserved +0xABB8 and attacker marker, and verifies that the plan contains no Sound/ItemDrop/EventCheck or second capture transition. The BattleRuntime test target now reports 43 integration groups. Test commit: \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`. CI pending.
+
+## Game-loop callback owner investigation — 2026-12-10
+
+The current repository tree at \`2fe5718c0f7cb9f8fe822a2c1a08ea98c3eeaf3a\` is complete (136 entries; recursive tree not truncated). All 20 \`.cpp\` files are under \`tests/cpp/\`; there are no production C++ translation units, no \`src/\`, \`engine/\`, \`runtime/\` or \`game/\` implementation directories, and no Objective-C/Objective-C++ game-source file to modify. The portable core is implemented in headers and tested by those native test binaries.
+
+There are useful native call-graph notes, but they are not source integration points:
+- \`GAME_UPDATE_DISPATCH_NOTES.md\` traces \`-[EAGLView drawView]\` → \`Manager::update()\` → current scene virtual update → \`Scene::Game::update()\` → \`GameScene()\`; it also documents EventCtrl/isRun/process gating. It explicitly does not establish a fixed callback frequency.
+- \`MAP_EVENT_NOTES.md\` documents \`Scene::Game::EventCheck(int,int,int,int)\` as an adapter to the embedded Script object (+0x04), forwarding all four arguments to Script::EventCheck; it describes search and deferred reservation, not an available C++ implementation to patch.
+- \`INPUT_DISPATCH_NOTES.md\` traces Objective-C touch callbacks through EAGLView and Manager into the current scene, again as disassembly documentation.
+
+Therefore live Sound, ItemDrop, EventCheck, PopupSetIn and BGM dispatch cannot be wired from this repository alone. Do not fabricate a portable callback owner. The next required integration input is the actual game/engine source or a binding layer that owns \`Scene::Game\`, Manager/current-scene dispatch and those native callback functions. Until then continue only verifiable portable contracts and native tests; the existing boolean callback acknowledgements must remain documented as caller-provided, not as live engine execution.

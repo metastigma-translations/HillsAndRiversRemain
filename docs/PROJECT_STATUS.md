@@ -719,3 +719,12 @@ CI #1456 passed: 269 native test groups, including 42 BattleRuntime integration 
 The new end-to-end Sally zero-pending test now covers owner/counter transitions 0→1→2, actual Sally SetBaseUser same-owner/no-battle handoff and mode clear, zero cleanup, the ordinary capture path through SetBaseUser phase two/three, sorted refresh, EventCheck(2,6), attacker main-head assignment and EventCheck(2,5).
 
 Remaining boundary: callback acknowledgement is still provided by the caller; the portable runtime does not execute Sound, ItemDrop, EventCheck, PopupSetIn or BGM. Next step is to identify the actual live game-loop/event dispatcher callsite before attempting engine integration.
+
+
+## Live callback integration boundary — 2026-12-10
+
+The complete GitHub tree (136 entries, not truncated) contains 20 C++ translation units and every one is under \`tests/cpp/\`. There is no production engine/game-loop or Objective-C implementation in this repository. The native call chain is documented in \`GAME_UPDATE_DISPATCH_NOTES.md\`, \`MAP_EVENT_NOTES.md\` and \`INPUT_DISPATCH_NOTES.md\`, but these are disassembly findings, not source callsites. Live Sound, ItemDrop, EventCheck, PopupSetIn and BGM integration needs the external Scene::Game/Manager implementation or binding layer. The portable API must keep caller acknowledgements explicit.
+
+## Sally nonzero-pending complete handoff test — 2026-12-10
+
+Added a full native integration test through SetBaseUser(active), Sally same-owner/no-battle handoff, phase-three/sorted refresh and nonzero pending/ArmyInit. It checks that this branch bypasses ordinary capture callbacks and the second SetBaseUser. BattleRuntime now reports 43 groups. Test commit \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`; CI pending. The prior Sally zero-pending chain passed CI #1456: 269 native groups, 42 BattleRuntime groups and 52 Python tests.
