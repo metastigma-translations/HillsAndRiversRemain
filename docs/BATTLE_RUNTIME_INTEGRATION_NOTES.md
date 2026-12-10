@@ -218,3 +218,8 @@ Extended \`core/game/battle_runtime.hpp\` from phase-one preparation through Set
 The helper does not dispatch UI/game callbacks. The current native integration tests cover the ordinary capture path through SetBaseUser phase two, phase three, BGM skip/acknowledgement, sorted refresh, EventCheck(2,6), optional attacker head write and EventCheck(2,5). Three groups were added; BattleRuntime now reports 40 groups. Implementation checkpoint: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. CI validation has been requested for the current main tree; no passing result is attributed yet.
 
 ## Next implementation contract — verify the Sally zero-pending capture path through SetBaseUser phase two/three, then connect the runtime to the game-loop callback owner. The portable core must keep all external EventCheck/PopupSetIn/audio acknowledgements explicit.
+
+
+## Test-fixture correction before CI rerun — 2026-12-10
+
+CI #1440 compiled the new adapters and failed one integration assertion in the positive phase-two test. The cause was the test's default-unknown Sally mode byte: the existing SetBaseUser owner transition correctly refuses to treat an unknown \`Game +0xA698\` as inactive. The new ordinary-capture fixtures now explicitly seed the known inactive Sally state (\`modeFlag=0\`, active state 2, provisional/teleporter -1), matching existing MapRouteRuntime integration-test conventions. No production validation was relaxed. Corrected test commit: \`52056afd06d79953f8890e1d20a46d4b53d865aa\`. CI rerun is pending.
