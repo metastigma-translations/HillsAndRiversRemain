@@ -1102,3 +1102,14 @@ MapRouteRuntime now owns this projection. One integration test group verifies si
 Completed the narrow four-field projection integration. Phase two no longer accepts external copies of team/head/Field-HQ values: it reads StateDataRuntime directly and returns explicit unknown-field statuses before side effects. Added `applySetNewHeadStateWrites` to apply the optional main-head write and special Field-HQ pair to the projection. Phase three now validates those stored values and applies the parent changed-base Field-HQ clear through StateDataRuntime. Removed the ad-hoc Field-HQ integer references and the boolean claiming the caller had applied STATE_DATA writes; only external EventCheck dispatch remains.
 
 The phase fixtures now restore only known runtime values explicitly. A dedicated test proves unknown +0x00 and +0x10 inputs fail before Cannon target, owner and counter mutation. CI #1397 passed both Python and native jobs for main SHA `811d8ad17221400c618ff7afd619bd72def37471`; native output: 80 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## Implementation checkpoint — exact STATE_DATA suspend packed layout — 2026-12-10
+
+Rechecked the source archive directly (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`) and compared both ARMv6 and ARMv7 `suspendSave` and `suspendLoad`.
+
+The packed STATE_DATA contribution is exactly 40 32-bit words (160 bytes) per faction, not a full 0xAC-byte memory record. Order: +0x00, +0x04, +0x08, +0x0C, +0x10, +0x14, +0x24, +0x28[5], +0x3C[10], +0x64[8], +0x84[10]. The +0x18..+0x23 gap is omitted. All four records are visited at a 0xAC source/destination stride. Both ARM architectures restore the same order to the same offsets.
+
+This corrects the earlier incomplete note which listed only five scalar words and omitted +0x00 and +0x24. The exact address map, packed indices and load/store ranges are recorded in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. All four StateDataRuntime fields are present; +0x24 and the other 35 words outside the projection must be preserved opaquely.
+
+**Next bounded implementation task:** add a fixed 40-word `StateDataSuspendRecord` and attach the complete raw packed snapshot to StateDataRuntime. Restoring a record must seed the four projected fields from packed words 0, 1, 4 and 20 while retaining all 40 words. Export must copy the retained record and overlay only those four live values. If a runtime has no restored packed record, export must return “unavailable” instead of fabricating the other words from defaults. Add golden round-trip tests which mutate the projected fields and prove every other word (including +0x24 and the full arrays) stays unchanged.

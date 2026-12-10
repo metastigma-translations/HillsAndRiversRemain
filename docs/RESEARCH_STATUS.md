@@ -1208,3 +1208,10 @@ Added the narrow StateDataRuntime class. It seeds +0x04 from signed map bytes, c
 ## StateDataRuntime wired into SetBaseUser phase continuation — 2026-12-10
 
 Phase two now resolves teamIndex (+0x00), previous main-head (+0x04) and Field-HQ target (+0x10) through the owned StateDataRuntime. Missing values are rejected before mutations. `applySetNewHeadStateWrites` commits the optional +0x04 update and special +0x10/+0x3C[8] clear to the projection; phase three validates the stored state and applies the separate changed-base Field-HQ clear through it. The raw integer-reference parameters and state-write boolean acknowledgement are removed. A new test covers unknown-state-data atomic rejection. CI #1397 passed with 80 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## STATE_DATA suspend packed layout — ARMv6/ARMv7 verified — 2026-12-10
+
+Directly compared the original archive's ARMv6 and ARMv7 suspendSave/suspendLoad loops. Each STATE_DATA contributes 40 signed 32-bit words (160 bytes): +0x00, +0x04, +0x08, +0x0C, +0x10, +0x14, +0x24, +0x28[5], +0x3C[10], +0x64[8], +0x84[10]. The in-memory record stride remains 0xAC; +0x18..+0x23 are omitted from the packed payload. All four records are saved/restored with the same order on both architectures. This corrects the earlier incomplete scalar list which omitted +0x00 and +0x24. Exact addresses and packed word indices are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+All StateDataRuntime fields (+0x00/+0x04/+0x10/+0x3C[8]) are included; +0x24 and all other non-projected words must be kept opaque. Next: implement a lossless 40-word record snapshot/overlay adapter, with no fabricated full record when no suspend snapshot was restored.

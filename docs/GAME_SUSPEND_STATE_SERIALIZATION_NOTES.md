@@ -12,21 +12,65 @@ The Hold value is `STATE_DATA +0x3C[4]`. The entire ten-element integer array be
 
 `Scene::Game::suspendSave(bool)` walks the four `STATE_DATA` records beginning at `Game +0x5450`. The current-record pointer advances by 172 bytes (`0xAC`) per iteration, covering all four records.
 
-For each record, the serializer appends:
-- five leading scalar fields (at record offsets +4, +8, +12, +16, +20);
-- the five-int array at +0x28;
-- the ten-int array at +0x3C;
-- the eight-int array at +0x64;
-- the ten-int array at +0x84.
+### Exact packed record layout — corrected after paired ARMv6/ARMv7 recheck
 
-The Hold counter is element 4 of the ten-int array at +0x3C, so it is included in the serialized sequence. This is a whole-array copy, not a reconstruction from item inventory or a derived duration.
+**Correction to the earlier description:** the five-scalar-field summary was incomplete. It omitted the leading `STATE_DATA +0x00` word and the additional scalar at `+0x24`. The current ARMv6 and ARMv7 disassemblies both confirm the same 40-word record below.
 
-| ARM slice | Function / key instruction |
-|---|---:|
-| ARMv7 | `suspendSave()` entry `0x2BBAC`; source pointer for `STATE_DATA +0x3C` at `0x2C154–0x2C160`; next-record stride `0xAC` at `0x2C190` |
-| ARMv6 | `suspendSave()` entry `0x2CAEC`; source pointer for `STATE_DATA +0x3C` at `0x2D094–0x2D0A0`; next-record stride `0xAC` at `0x2D0CC` |
+The in-memory `STATE_DATA` record has a stride of `0xAC` (172 bytes), but the suspend payload does **not** copy that whole object. For each state, it appends exactly 40 signed 32-bit words (160 bytes) in this order:
 
-The iteration begins from `Game +0x5450` and uses an end pointer four records later, so the four faction states are included.
+| Packed word indices | Source in STATE_DATA | Count | Packed byte range |
+|---:|---|---:|---:|
+| 0 | `+0x00` | 1 | `0x000–0x003` |
+| 1 | `+0x04` | 1 | `0x004–0x007` |
+| 2 | `+0x08` | 1 | `0x008–0x00B` |
+| 3 | `+0x0C` | 1 | `0x00C–0x00F` |
+| 4 | `+0x10` | 1 | `0x010–0x013` |
+| 5 | `+0x14` | 1 | `0x014–0x017` |
+| 6 | `+0x24` | 1 | `0x018–0x01B` |
+| 7–11 | `+0x28[0..4]` | 5 | `0x01C–0x02F` |
+| 12–21 | `+0x3C[0..9]` | 10 | `0x030–0x057` |
+| 22–29 | `+0x64[0..7]` | 8 | `0x058–0x077` |
+| 30–39 | `+0x84[0..9]` | 10 | `0x078–0x09F` |
+
+Thus `STATE_DATA +0x00` (teamIndex) is the first serialized word, `+0x24` is the seventh, and Field-HQ duration `+0x3C[8]` is packed word 20. The full `+0x3C[0..9]` array is copied, not just Hold or Field-HQ elements.
+
+The memory bytes `+0x18..+0x23` (three words) are **not** serialized in this record. They are skipped between the saved `+0x14` and `+0x24` fields. Do not model the 40-word payload as a byte-for-byte `0xAC)-byte STATE_DATA copy, and do not insert placeholder words for this gap.
+
+The four source records start at Game `+0x5450`, then advance by `0xAC`: `+0x5450`, `+0x54FC`, `+0x55A8`, `+0x5654`; the end pointer is `+0x5700`. The packed STATE_DATA contribution is therefore 4 × 40 = 160 words (640 bytes), interleaved in the larger suspend vector with other Game data.
+
+#### Save-path instruction evidence
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendSave()` entry | `0x2BBAC` | `0x2CAEC` |
+| First `+0x00` `push_back` | `0x2C1C4–0x2C1CC` | `0x2D104–0x2D10C` |
+| Scalar `+0x04,+0x08,+0x0C,+0x10,+0x14,+0x24` pushes | `0x2C0D0–0x2C138` | `0x2D014–0x2D078` |
+| Copy `+0x28[5]` | `0x2C148` | `0x2D08C` |
+| Copy `+0x3C[10]` | `0x2C160` | `0x2D0A0` |
+| Copy `+0x64[8]` | `0x2C174` | `0x2D0B4` |
+| Copy `+0x84[10]` | `0x2C188` | `0x2D0C8` |
+| Advance source record by `0xAC` | `0x2C190` | `0x2D0D0` |
+
+#### Load-path instruction evidence
+
+The loader consumes the same packed order and restores each word/array to its original native field offset. This confirms that the words are not merely present in the save vector; all listed words are restored to the matching STATE_DATA fields.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendLoad()` entry | `0x389E8` | `0x39BB8` |
+| Load packed word 0 into `+0x00` | `0x38D78–0x38D80` | `0x39F4C–0x39F50` |
+| Restore scalar words to `+0x04..+0x24` | `0x38D84–0x38DB8` | `0x39F54–0x39F88` |
+| Restore `+0x28[5]` | `0x38DD0–0x38DE0` | `0x39F9C–0x39FC0` |
+| Restore `+0x3C[10]` | `0x38E08–0x38E1C` | `0x39FD0–0x39FEC` |
+| Restore `+0x64[8]` | `0x38E4C–0x38E60` | `0x3A00C–0x3A030` |
+| Restore `+0x84[10]` | `0x38E90–0x38EA4` | `0x3A060–0x3A074` |
+| Advance destination record by `0xAC` | `0x38EB8` | `0x3A088` |
+
+The loop compares the current record pointer with the end of four records in both slices. ARMv6 and ARMv7 therefore agree on field order, array lengths, packed size and destination stride.
+
+The Hold counter is element 4 of the ten-int array at +0x3C, so it is included in the serialized sequence. This is a whole-array copy, not a reconstruction from item inventory or a derived duration. The same applies to the Field-HQ duration at +0x3C[8] and every other array element.
+
+**StateDataRuntime relevance:** all four currently projected fields (+0x00, +0x04, +0x10 and +0x3C[8]) are present in the packed record. The additional scalar +0x24 and all non-projected words/arrays must also be retained verbatim by a lossless adapter. The three unsaved words at +0x18..+0x20 must remain outside that packed adapter rather than being fabricated.
 
 ## Load path
 
@@ -60,3 +104,16 @@ The same `suspendSave()` function also handles an uncommitted manual Sally prepa
 ARMv7 sequence: `0x2BC94–0x2BD64`. ARMv6 matching sequence: `0x2CBD4–0x2CCA4`. These stores target the stack-backed snapshot copies, not the live Game/BASE_DATA/ARMY_DATA objects. This makes an uncommitted send resume as cancelled/rolled back in the loaded snapshot: it does not resume as an active Sally selection. A committed send is different: after `troop()` calls `SetArmyMove()`, the army row is an ordinary moving army and goes through the normal array serialization.
 
 The preceding Teleporter handling is also distinct: if `Game +0xABBC != -1`, `suspendSave()` marks the saved handoff field -1 and calls `teleportArmyArrival()` on the live game before copying the arrays. That resolves the temporary Teleporter army before the snapshot is formed; it is not the Sally normalization path.
+
+
+## Adapter contract — lossless raw packed record
+
+The appropriate portable representation is a fixed `std::array<int32_t,40>` for each state record. Expose field-offset-to-packed-word mapping for the serialized ranges only. In particular:
+- teamIndex `+0x00` → packed word 0;
+- main-head `+0x04` → word 1;
+- Field-HQ target `+0x10` → word 4;
+- `+0x24` (currently outside StateDataRuntime) → word 6;
+- Hold `+0x3C[4]` → word 16;
+- Field-HQ timer `+0x3C[8]` → word 20.
+
+A restored record must be retained in full, even though StateDataRuntime exposes only four fields. On export, overlay those four live projected values onto the retained 40-word copy; all other 36 words remain bit-for-bit unchanged. A runtime created from MapState without a restored suspend record cannot synthesize a complete 40-word record and must report that no lossless packed snapshot is available.

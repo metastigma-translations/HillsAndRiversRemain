@@ -574,3 +574,8 @@ The portable runtime now owns an explicit projection of STATE_DATA +0x00/+0x04/+
 ## StateDataRuntime / SetBaseUser integration — 2026-12-10
 
 The four-field StateDataRuntime now participates in the complete SetBaseUser continuation. The runtime reads team/head/Field-HQ values from the projection, applies SetNewHead state writes there and performs the parent Field-HQ clear without caller-owned integer references. Only external EventCheck dispatch remains caller-acknowledged. Unknown state fields fail before side effects. CI #1397 passed.
+
+
+## STATE_DATA suspend serialization layout — 2026-12-10
+
+The original ARMv6/ARMv7 suspend serializer and loader agree on a 40-word (160-byte) packed record per STATE_DATA. It contains +0x00/+0x04/+0x08/+0x0C/+0x10/+0x14/+0x24 followed by arrays +0x28[5], +0x3C[10], +0x64[8] and +0x84[10]. The in-memory record stride is 0xAC; +0x18..+0x23 are skipped. The prior five-scalar-field description was incomplete; +0x00 and +0x24 are now documented. The lossless StateDataRuntime adapter is the next implementation checkpoint.
