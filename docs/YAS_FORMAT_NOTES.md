@@ -2338,3 +2338,48 @@ Resource plist hashes and values:
 **Confirmed for the extracted bundle:** no table named `o_` is supplied; the V6 call uses that exact table-name NSString. The bundle metadata defaults to English and does not enumerate alternative app localizations.
 
 **Open boundary:** the source archive is a reduced app-bundle subset. This inventory proves absence from the supplied extracted bundle, not from an unprovided original/full app package or a runtime-generated resource. Do not silently route V6 to CommonSentence or Tutorial.
+
+## TutorialStatus V6 missing-table fallback is passed through the text rasterizer — 2026-12-10
+
+This checkpoint follows the V6 `NSBundle.localizedStringForKey:value:table:` result to the three section-label Texture objects. It keeps the distinction between an NSString fallback value and an image-resource path.
+
+### Confirmed Objective-C arguments and three call sites
+
+The V6 `TutorialStatus::getText(NSString*) const` call passes:
+- receiver: `[NSBundle mainBundle]`, with the classref externally relocated to `_OBJC_CLASS_$_NSBundle`;
+- selector: `localizedStringForKey:value:table:` (call at ARMv6 0xE7DB8);
+- key: respectively `CommonSentence`, `MoveHead`, and `40`;
+- fallback `value:`: CFString at VA 0x104EFC, cstring `wholebody_damon.png` (19 bytes);
+- `table:`: CFString at VA 0x10452C, cstring `o_` (2 bytes).
+
+The three call/consumer pairs in `TutorialStatus::createTexture` are:
+- getText at ARMv6 0xE7E28, then `Texture::createText` at 0xE7E48;
+- getText at 0xE7E68, then `Texture::createText` at 0xE7E80;
+- getText at 0xE7EA0, then `Texture::createText` at 0xE7EB8.
+
+Each `createText` call receives font-size 12, style/mode integer 0, and the same `Rgb const&`. The destination is the next element of the three-Texture array at TutorialStatus +0xAC. The method does not pass the returned NSString to `Texture::load`.
+
+### Confirmed downstream path: the fallback is text, not a PNG load
+
+ARMv6 `Texture::createText` is at 0x5A1BC; ARMv7 is at 0x58C30. Both wrappers call `ipl::createTextTexture` (ARMv6 0x5A214; ARMv7 0x58C88), then store the generated GL texture name and logical/backing dimensions in the Texture object. The rasterizer uses NSString line splitting and `UIFont.systemFontOfSize:` / `sizeWithFont:`, then `drawAtPoint:withFont:` into an RGBA bitmap before `glTexImage2D`. The complete shared text-raster path is documented above under “Confirmed two-pass NSString processing, dimensions, and text GL upload state” and “Confirmed CGSize truncation and the four distinct Texture dimensions”; the same function is used by this TutorialStatus caller.
+
+Therefore `wholebody_damon.png` is consumed as the localized NSString value returned by `getText`, and then drawn as glyphs into a text Texture. It is **not** interpreted as a file name by this path. This is distinct from TutorialStatus member Texture +0x00 and +0x48, whose separate `Texture::load` arguments are `window_tutorial_01.png` and `checkmark.png`.
+
+### Evidence classification
+
+**Confirmed:**
+- V6 supplies table `o_`, keys `CommonSentence`, `MoveHead`, `40`, and nonempty fallback `wholebody_damon.png`.
+- The supplied reduced .app inventory contains no `o_.strings` or `o_.lproj`; the file `English.lproj/CommonSentence.strings` is not the table passed by this method.
+- All three returned NSString values are passed directly into `Texture::createText(NSString*,12,0,Rgb const&)` and the shared NSString rasterizer, not `Texture::load`.
+- All three destination Textures belong to TutorialStatus +0xAC[0..2] and are drawn in fixed slot order by `drawSections()`.
+
+**Inferred for the supplied reduced bundle under ordinary NSBundle lookup behavior:** since the requested table/key pairs are not present in the extracted bundle, each lookup returns the supplied nonempty `value:` fallback. Consequently all three V6 section-label Textures contain the same rendered text `wholebody_damon.png`. This is a deterministic consequence of the documented API contract and the extracted resource inventory, but not a live-device capture.
+
+Apple documents that `localizedString(forKey:value:table:)` returns `value` when the key is not found and the fallback value is nonnil/nonempty: https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29 (checked 2026-12-10). Apple also documents the `NSShowNonLocalizedStrings` user-default exception: when enabled, the lookup logs and capitalizes the key instead. The executable/archive inspection has not established that this user default is enabled or disabled on any device; preserve that as a runtime condition, not as a reason to silently replace the key/table data.
+
+**Open:**
+- whether the original full V6 distribution contains an `o_.strings` resource omitted by this reduced archive;
+- whether an app/runtime resource registration supplies an `o_` table outside the extracted bundle;
+- actual rendered output and the device's `NSShowNonLocalizedStrings` setting.
+
+The absence of `wholebody_damon.png` as a file in the reduced archive does not prevent this fallback-text path: the string is rasterized as text and is never opened as a PNG in these three calls.
