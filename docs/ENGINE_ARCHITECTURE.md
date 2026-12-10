@@ -163,3 +163,22 @@ The current tested frame chain is:
 CI #1497 passed on main SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3. The CI build creates a static platform library plus three test executables.
 
 This is not yet a production application binary. There is no `game_app` CMake executable target or application main; all three service interfaces remain injected/abstract; no production process handlers or renderer are registered. The five GameApplication factory tests use synthetic DAT fixture data. The implementation is a verified composition/bootstrap layer, not a playable game.
+
+
+## Current session bootstrap — Free Map to initialized runtime projections
+
+The optional SDL3 static target includes GameApplication. Its factory loads a selected actual section from the 40-section Free Map DAT, copies the native-decoded fields and opaque spans/tail into an owned MapState, then owns the composition:
+
+FreeMapScenario → MapState → GameEngineRuntime → MapRouteRuntime → GameEngineScene → ManagerRuntime → GameApplicationHost → SDL3 Application.
+
+The MapRouteRuntime constructor performs the map initialization already implemented in the core:
+- StateDataRuntime receives the four signed head-base seeds at STATE_DATA +0x04. Team indices at +0x00 are copied from unsigned prefix bytes 7..10 only when Free Map control-flags byte 11 has bit 0x04 set. Field HQ +0x10 and +0x3C[8] remain unknown until a valid suspend record or runtime writer supplies them.
+- BaseRuntimeState receives only each BASE_DATA row's decoded type, owner and neutral soldier slot. Shield, Cannon target, turn counter and battle fields are not synthesized.
+- StateBaseTypeCounters scans occupied rows and counts only valid state/type pairs.
+- SortedBaseData performs its initial update during MapRouteRuntime construction.
+
+These are source-confirmed constructor effects. GameApplication factory tests now assert the projections via the application-owned runtime and verify that the team indices remain unknown when bit 0x04 is absent. The expanded code/test checkpoint is commit `a2b2e1c2654513d032b955d5363c3514edae3748`; its CI must be checked separately. Synthetic fixtures do not replace a production device-session validation.
+
+## Production executable gate
+
+The repository still has no CMake game_app target or production main.cpp. This remains intentional until concrete GameEngineHost, ManagerRuntimeHost and GamePlatformServices behavior and a renderer can be supplied from implemented game operations. The runtime must continue reporting missing process handlers rather than registering empty-success placeholders. The next implementation slice is the first native process whose body and dependencies are already ported; renderer/device work remains a separate unresolved requirement for a visible game.
