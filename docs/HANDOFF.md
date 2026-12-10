@@ -12,14 +12,15 @@ Last updated: 2026-12-10
 - `core/engine/manager_runtime.hpp`: outer scene registry/ownership, active and pending scene IDs, Manager pause and transition draw gates, scene update/draw dispatch, and updateFps order.
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
-- `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and currently invokes GameEngineRuntime::runFrame() once per ApplicationHost frame callback. The next task is to route that callback through ManagerRuntime instead.
+- `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
 - Native tests: 9 GameEngineRuntime groups and 7 ManagerRuntime groups. SDL3 CTest: event-routing plus game-application-host.
 
 ### Latest verified checkpoint
 
-- main: `9fb670c50881a50a385397729ba496c3036e4e9e`.
-- GitHub Actions CI #1491 passed on that exact SHA: 286 native test groups (including 7 ManagerRuntime and 9 GameEngineRuntime), 52 Python tests, and SDL3 CTest 2/2. All three jobs succeeded.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576
+- Latest code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`.
+- Previous full CI #1497 passed on code SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3.
+- Documentation CI for `fa54a3f248d4d6aa73c5dfa8860429ee7b8373ed` passed: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48648700095.
+- The current test-expanded SHA is running CI #1500; do not mark it green until its exact head SHA succeeds: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
 
@@ -27,13 +28,17 @@ GameApplicationHost now receives ManagerRuntime and ManagerRuntimeHost; onFrame(
 SDL ApplicationHost::onFrame → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager updateFps → Manager draw → GameEngineRuntime draw.
 They also verify explicit missing-scene reporting. CI #1493 passed on this exact code SHA: 286 native groups, 52 Python tests and SDL3 CTest 2/2. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411. Do not invent a process handler or renderer.
 
-### Top-level GameApplication owner — implemented, CI pending
+### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
-Added platform/sdl3/game_application.hpp/.cpp. GameApplication owns GameEngineRuntime, a shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. The caller injects GameEngineHost, ManagerRuntimeHost and GamePlatformServices, and supplies the game scene ID, initial MapState and army slot count. The bootstrap registers and selects the initial scene and exposes start/iterate/run/shutdown, runtime/manager accessors and frame diagnostics. Three headless tests cover registration/ownership, Manager→GameScene execution and explicit missing-scene behavior. CI pending. Scene factories, transition animation and rendering remain host responsibilities until built.
+Added platform/sdl3/game_application.hpp/.cpp. GameApplication owns GameEngineRuntime, a shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. The caller injects GameEngineHost, ManagerRuntimeHost and GamePlatformServices, and supplies the game scene ID, initial MapState and army slot count. The bootstrap registers/selects the initial scene and exposes start/iterate/run/shutdown, runtime/manager accessors and frame diagnostics. Five headless bootstrap groups cover ownership, Manager→GameScene execution, missing-scene reporting, Free Map factory loading and resource/map-ID errors. CI #1497 verifies the SDL3 library and all three CTest cases. Rendering and production host implementations remain unbuilt.
 
-### Current bounded implementation — wire the loaded MapState into real game initialization
+### Free Map session initialization — traced through the existing constructors
 
-The file-to-MapState bootstrap now exists. Continue by wiring the verified per-map STATE_DATA seeds and known MapRouteRuntime initialization into session creation only where already proven. Do not initialize unknown BASE_DATA runtime fields, terrain semantics, script/event dispatch or unsupported resources with guesses. Identify the first native process with a complete implemented handler and build only that slice.
+The loaded MapState is already passed by value through GameApplication → GameEngineRuntime → MapRouteRuntime. MapRouteRuntime constructs StateDataRuntime, BaseRuntimeState and StateBaseTypeCounters directly from that owned map, then performs the initial SortedBaseData refresh. StateDataRuntime always seeds the four STATE_DATA +0x04 head-base values; it seeds +0x00 only when rawControlFlagsByte11 & 0x04 is set, using unsigned prefix bytes 7..10. +0x10 and +0x3C[8] remain unknown. BaseRuntimeState seeds only decoded type/owner and the neutral soldier slot; other runtime fields remain optional/unknown. No duplicate initializer is needed.
+
+The GameApplication factory CTest is now extended to inspect these fields through the owned application runtime. It checks all four +0x04 values, the conditional team-index path, untouched Field HQ fields, owner/type counters and the initial sorted-base cache. A second synthetic DAT clears SetRegulation bit 0x04 and verifies all four team indices remain unknown. Commit `a2b2e1c2654513d032b955d5363c3514edae3748` contains this test expansion; CI #1500 is pending.
+
+**Next production boundary:** identify the first native process whose body and required host operations are fully implemented. Only then add its real handler and the concrete services it actually needs. A game_app executable remains gated on a truthful GameEngineHost, ManagerRuntimeHost, GamePlatformServices and renderer; empty-success stubs are prohibited.
 
 ### Implementation rules
 
@@ -1682,3 +1687,12 @@ Added `GameApplication::createFromFreeMapFile`: it loads the original 40-section
 5. Record the first concrete game frame and renderer work in this handoff immediately after each successful checkpoint.
 
 This checkpoint supersedes older handoff paragraphs that say GameApplication bootstrap or SDL-to-Manager composition is still pending.
+
+
+## GameApplication → MapRouteRuntime initialization audit — 2026-12-11
+
+Confirmed from source: createFromFreeMapFile() copies the selected actual Free Map section into an owned MapState. GameEngineRuntime moves that state into MapRouteRuntime, whose constructor initializes StateDataRuntime, BaseRuntimeState, StateBaseTypeCounters and the initial SortedBaseData cache.
+
+The expanded GameApplication test reads those values from the actual application-owned runtime. It asserts the four unconditional STATE_DATA +0x04 head-base seeds; +0x00 team seeds from unsigned prefix bytes 7..10 only when control-flags bit 0x04 is set; unknown Field HQ +0x10/+0x3C[8]; decoded BASE_DATA owner/type/neutral slot; valid owner/type counters; and initialized sorted-base indices. A second factory fixture removes bit 0x04 and checks that all team indices remain unknown. These assertions test wiring already present in the constructors; no second initialization code was added.
+
+Current exact main code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`. CI #1500 status must be checked before declaring this checkpoint verified.
