@@ -2591,3 +2591,74 @@ With a non-null +0x64 pointer, draw binds and filters that exact supplied Textur
 **Inferred conditionally:** the YAS records themselves do not trigger a second independent read of `checkmark.png` when used by TutorialStatus. The image is still required earlier when TutorialStatus::createTexture loads its shared member Texture +0x48 from `checkmark.png` via the ordinary Texture::load path. If that PNG is genuinely absent from the runtime bundle, the earlier Texture::load failure path remains decisive; the presence of checkmark.yas cannot replace the missing bitmap.
 
 **Open:** the reduced archive omits `checkmark.png`, but the original/full app may include it. No device runtime has been used to observe the real bundle contents or animation rendering.
+
+## TutorialStatus shared checkmark Texture ownership and Animation lifetime — 2026-12-10
+
+This checkpoint follows the non-null Texture pointer passed to each TutorialStatus checkmark Animation through constructor, close/reopen, explicit texture disposal, per-Animation destruction and TutorialStatus member destruction. Both ARM slices agree.
+
+### Animation +0x64 is a raw borrowed pointer, initialized null then assigned by loadTexture
+
+`yas::Animation::Animation()` initializes the override pointer to null on its normal constructor path:
+- ARMv7 Animation C2 entry 0x78CAC; normal epilogue stores zero at Animation +0x64 at 0x78E80.
+- ARMv6 Animation C2 entry 0x7A504; normal epilogue stores zero at +0x64 at 0x7A6D8.
+
+`Animation::loadTexture(ipl::Texture*)` stores a non-null second argument directly into Animation +0x64 (ARMv7 0x79020; ARMv6 0x7A878). This is a raw 32-bit pointer store; the handler does not construct/copy a `shared_ptr` for this member and does not increment a reference count. `Animation::draw()` uses the same pointer directly for bind/filter when nonzero (V7 0x79374/0x7937C; V6 0x7ABC8/0x7ABD0). The member is therefore a borrowed override pointer, not an owning Texture handle.
+
+### close/open do not dispose or clear the borrowed Texture pointer
+
+`Animation::close()` has matching instruction effects in both slices:
+- ARMv7 entry 0x78614; ARMv6 entry 0x79E78.
+- It resets playback/frame state and frees frame/index buffers +0x58/+0x5C; it zeroes ordinary playback/dimension fields including +0x48.
+- It does **not** write Animation +0x64, clear the internal shared_ptr Texture map +0x68, or destroy the TextureInfo map +0x84.
+
+`Animation::open()` calls close first (ARMv7 call 0x78860; ARMv6 call 0x7A0B8), then parses/rebuilds the selected YAS frame data. It does not dispose the borrowed Texture override. In the TutorialStatus path, the following `loadTexture(TutorialStatus +0x48)` call rewrites +0x64 with the current shared Texture address before the animation is shown/played.
+
+### disposeTexture only clears Animation's internally owned per-ID Texture map
+
+`Animation::disposeTexture()` is a very small method:
+- ARMv7 entry 0x787D4; ARMv6 entry 0x7A02C.
+- It adds 0x68 to `this` and invokes `boost::unordered_map<int,shared_ptr<ipl::Texture>>::clear()`.
+- It does not write +0x64 and does not clear TextureInfo map +0x84.
+
+The complete retained __TEXT,__text direct-call census finds exactly two direct callers in each slice, both on separate Game-owned stage/start Animation objects:
+
+| Caller | Animation receiver offset from Game | ARMv7 disposeTexture call | ARMv6 call |
+|---|---:|---:|---:|
+| Game::updateStartAnimation | +0x45DC | 0x17060 | 0x17C00 |
+| Game::updateStageAnimation | +0x4514 | 0x17154 | 0x17CFC |
+
+No TutorialStatus method calls disposeTexture on its AnimationMap values. The map-owned checkmark Animation therefore keeps its borrowed +0x64 pointer until its own destruction; it does not lose that pointer during the stage-animation cleanup path.
+
+### Animation destructor does not release the borrowed +0x64 pointer
+
+`Animation::~Animation()` is ARMv7 0x78B30 / ARMv6 0x7A388. When the constructed flag at +0x04 is nonzero it calls close (V7 0x78B98; V6 0x7A3F0), then destroys its owned members:
+- vector of marker/position records at +0xA8;
+- TextureInfo map at +0x84;
+- shared_ptr<Texture> map at +0x68;
+- filename std::string at +0x60.
+
+The destructor contains no delete, Texture destructor call, shared_ptr release, or zero-store for the raw override at +0x64. That is consistent with the raw borrowed-pointer behavior; it does not own the separately supplied TutorialStatus Texture.
+
+### TutorialStatus member destruction order keeps the borrowed Texture alive through Animation teardown
+
+`Scene::TutorialStatus::~TutorialStatus()` is ARMv7 0x467F0 / ARMv6 0x47B0C. The native member teardown order is:
+
+| Member | ARMv7 destructor call | ARMv6 destructor call |
+|---|---:|---:|
+| three section Texture objects at TutorialStatus +0xAC | 0x46848 | 0x47B64 |
+| AnimationMap<int,Animation> at +0x90 | 0x46880 / 0x46898 | 0x47B98 / 0x47BB0 |
+| shared checkmark Texture at +0x48 | 0x468B0 / 0x468C8 | 0x47BCC / 0x47BE4 |
+| window Texture at +0x00 | 0x468DC / 0x468FC | 0x47BF8 / 0x47C18 |
+
+The AnimationMap destructor destroys its inline Animation values before the separately owned Texture at +0x48 is destroyed. Each Animation destructor may call close and releases its own +0x68 shared_ptr map, but it does not dereference or release +0x64. The borrowed checkmark Texture object therefore remains alive for the entire AnimationMap destruction sequence, and its own Texture destructor runs only afterward.
+
+### Lifetime conclusion
+
+**Confirmed:**
+- Animation +0x64 is initialized null by Animation C2 and later receives a raw borrowed pointer from TutorialStatus +0x48.
+- Animation close/open preserve +0x64; Animation disposeTexture clears only the independent +0x68 shared_ptr map.
+- The only two disposeTexture callsites are Game::updateStartAnimation and Game::updateStageAnimation, using Game offsets +0x45DC and +0x4514. TutorialStatus's map values are not passed to those calls by any direct internal caller.
+- Animation destructor destroys its owned +0x68/+0x84 containers but does not release +0x64.
+- TutorialStatus destructor destroys the AnimationMap before the shared +0x48 Texture, so its normal teardown order does not leave a live Animation pointing to an already-destroyed Texture.
+
+**Open boundary:** this proves the native object lifetime/order on the inspected direct path. It does not prove that the absent PNG exists in the full app bundle, and it does not provide a runtime screenshot or memory-sanitizer capture. A repeated TutorialStatus::createTexture call on the same live object would reload the Texture at a stable member address, but the normal caller/recreation frequency remains a separate Game lifecycle question.
