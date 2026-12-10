@@ -1311,6 +1311,7 @@ bool testBattleCaptureSetBaseUserPhaseTwoUsesExistingNotificationBarrier() {
     const std::array<std::int32_t, game::kStateCount> soldiers{{20, 10, 30, 40}};
     const std::array<std::int32_t, game::kStateCount> timers{{0, 0, 0, 0}};
     game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(0), 2, -1, -1});
     const auto blocked = game::applyBattleCaptureSetBaseUserAfterNotifications(
         runtime, prepared, false, 2, 2, 0x0f, soldiers, timers, sally);
     const auto* afterBlocked = runtime.baseRuntime().base(8);
@@ -1354,6 +1355,7 @@ bool testBattleCaptureSetBaseUserCompletionPreservesPostOwnerOrder() {
     const std::array<std::int32_t, game::kStateCount> soldiers{{20, 10, 30, 40}};
     const std::array<std::int32_t, game::kStateCount> timers{{0, 0, 0, 0}};
     game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(0), 2, -1, -1});
     const auto phaseTwo = game::applyBattleCaptureSetBaseUserAfterNotifications(
         runtime, prepared, true, 2, 2, 0x0f, soldiers, timers, sally);
     if (!phaseTwo) return false;
