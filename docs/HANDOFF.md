@@ -684,16 +684,17 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 
 **Latest verified checkpoints:**
 - MapState navigation/GetChain layer: `510a2d6e3ac8a8e008f77916624fd055f83d7603`, CI #1322 success.
-- Directional reservation masks: initial commit exposed C++17 constexpr/ignored-result test errors; corrected in `889d1c311231a67315eb4670478536de727c992d`, where `main` was verified and CI #1324 passed all jobs.
+- Directional reservation masks with C++17 fixes: `e5e8141bcc2ecc384ce4cbb0a3a8a29d5ee465fe`, `main` verified; CI #1326 success. Earlier stale-tree commits #1323/#1325 failed and are superseded.
 
 **Delivered integration units:**
-- `core/resources/free_map_scenario.hpp` owns the Free Map source bytes while composing the indexed resource loader and section decoder.
+- `core/resources/free_map_scenario.hpp` owns Free Map source bytes while composing the indexed resource loader and section decoder.
 - `core/game/map_state.hpp` creates an owned platform-neutral snapshot while preserving raw BASE_DATA and opaque section bytes.
 - `core/game/map_navigation.hpp` implements checked numeric neighbor lookup, ordered GetChain direction lookup, passability rules 0–3, and one-edge traversal with explicit runtime-counter handling.
-- `core/game/directional_reservations.hpp` models the four per-direction 32-bit outgoing-army reservation words as runtime-only state, including per-owner set/clear, whole-word direction clear, map reset, and raw snapshot restore.
+- `core/game/directional_reservations.hpp` models the four per-direction 32-bit outgoing-army reservation words as runtime-only state.
+- `core/game/army_route_reservations.hpp` projects ARMY_DATA owner/source/direction/next-base fields and connects reserve, arrival release and carry cleanup.
 
-**Latest implementation increment:** `core/game/army_route_reservations.hpp` projects the relevant ARMY_DATA owner/source/direction/next-base fields and connects the documented SetArmyMove reserve, ArmyArrival release, and ArmyCarry whole-word cleanup. Six focused C++ tests are in CI; this commit's CI result is pending verification.
+**Latest implementation increment:** `core/game/map_route_runtime.hpp` owns a MapState snapshot, caller-sized army route slots and the per-base reservation table, and exposes issue/arrival/carry operations through one object. Six C++ test groups are in CI; this commit's CI result is pending verification.
 
-**Next bounded implementation task:** connect the army route reservation operations to a minimal owned runtime-base/army container, preserving the distinction between static MapState seed data and mutable runtime values. Do not expand into march interpolation, combat, or full GetBasePath until their state contracts are the next concrete integration boundary.
+**Next bounded implementation task:** add a minimal mutable base-runtime projection for the base type/owner fields needed to make route occupancy and ownership queries independent of immutable MapState seeds. Preserve the seed snapshot; do not expand into combat, turn scheduling or full pathfinding.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

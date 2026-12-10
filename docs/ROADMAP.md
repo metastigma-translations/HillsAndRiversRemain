@@ -361,3 +361,8 @@ Added `DirectionReservationMasks` in `core/game/directional_reservations.hpp` as
 ## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
 
 The directional reservation value type is now connected to a narrow `ArmyRouteState`: reserve/write the selected numeric direction and next BASE_DATA index, release the owner bit on arrival, and clear the whole direction word for the documented carry cleanup. Six C++ test groups run in CI. Full army movement interpolation and the complete ARMY_DATA runtime remain separate work. See `docs/ARMY_ROUTE_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — minimal map route runtime — 2026-12-10
+
+Added a small owning `MapRouteRuntime` container over MapState, partial army route slots and per-base directional reservation words. Six C++ test groups run in CI and cover route issue/arrival/carry integration. The next step is a separate mutable base-runtime projection; this container is not a full simulation or pathfinding implementation. See `docs/MAP_ROUTE_RUNTIME.md`.

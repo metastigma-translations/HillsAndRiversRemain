@@ -949,3 +949,8 @@ Added `core/game/directional_reservations.hpp`, a runtime-only value type for th
 ## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
 
 Added `core/game/army_route_reservations.hpp`, a narrow projection of ARMY_DATA owner/source/direction/next-base fields with operations for the documented SetArmyMove reserve=true path, ArmyArrival per-owner bit release and ArmyCarry whole-direction cleanup. Invalid requests do not partially mutate route fields or reservation masks. Six test groups were added to CI. See `docs/ARMY_ROUTE_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — minimal MapRouteRuntime container — 2026-12-10
+
+Added `core/game/map_route_runtime.hpp`, an owning runtime container connecting one decoded `MapState`, caller-sized army route slots, and a per-base direction-reservation table. It exposes route issue, arrival release, carry-direction cleanup and checked reservation queries through one object. Six focused C++ test groups are in CI. The type remains a route-reservation slice, not a complete simulation. See `docs/MAP_ROUTE_RUNTIME.md`.

@@ -444,3 +444,8 @@ The masks are intentionally not part of the 14-byte Free Map input record or sta
 ## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
 
 Added `core/game/army_route_reservations.hpp` to connect route state to the per-base reservation table. The projection covers ARMY_DATA owner/source/direction/next-base fields and the documented reserve, per-owner arrival release and whole-direction carry cleanup paths. Six native C++ test groups exercise route field updates, atomic rejection, owner-bit isolation and whole-word cleanup. This does not yet model army march/interpolation or full ARMY_DATA. See `docs/ARMY_ROUTE_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — minimal MapRouteRuntime container — 2026-12-10
+
+Added `core/game/map_route_runtime.hpp` as an owning integration boundary for MapState, partial ArmyRouteState slots and per-base reservation words. The army-slot count is supplied by the caller; no undocumented global ARMY_DATA capacity is assumed. The container connects reserve, arrival release and carry cleanup operations and has six native C++ test groups in CI. It does not yet model mutable base ownership/type, army movement interpolation, battle, turn logic or full pathfinding. See `docs/MAP_ROUTE_RUNTIME.md`.

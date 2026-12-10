@@ -1,0 +1,177 @@
+#include "../../core/game/map_route_runtime.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <utility>
+
+using namespace hills_and_rivers;
+
+namespace {
+
+bool expect(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool testRuntimeOwnsMapAndStartsWithEmptyReservations() {
+    game::MapState map{};
+    map.actualMapId = 12;
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 3);
+
+    return expect(runtime.map().actualMapId == 12
+                      && runtime.map().bases[4].neighborBaseIndices[0] == 9,
+                  "runtime must own the MapState snapshot")
+        && expect(runtime.armySlotCount() == 3,
+                  "army slot count is caller-supplied, not hardcoded")
+        && expect(runtime.isDirectionReserved(4, 0, 0) ==
+                      std::optional<bool>{false},
+                  "all direction masks start clear for a newly loaded runtime")
+        && expect(runtime.armyRoute(0) == nullptr,
+                  "army slots start unconfigured");
+}
+
+bool testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[2] = 22;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+
+    if (!expect(runtime.configureArmySlot(0, 2, 7),
+                "valid army owner/source must configure")) {
+        return false;
+    }
+    const auto result = runtime.issueRouteSegment(0, 2);
+    const auto* route = runtime.armyRoute(0);
+
+    return expect(result.has_value() && static_cast<bool>(*result)
+                      && result->nextBaseIndex == 22,
+                  "runtime route issue must report the linked next base")
+        && expect(route != nullptr && route->direction == 2
+                      && route->nextBaseIndex == 22,
+                  "runtime stores the route fields on the configured army slot")
+        && expect(runtime.isDirectionReserved(7, 2, 2) ==
+                      std::optional<bool>{true},
+                  "runtime route issue reserves the owner bit on the source base");
+}
+
+bool testRuntimeArrivalReleasesOnlyTheArrivingArmyBit() {
+    game::MapState map{};
+    map.bases[9].neighborBaseIndices[3] = 44;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+
+    if (!expect(runtime.configureArmySlot(0, 1, 9)
+                    && runtime.configureArmySlot(1, 0, 9),
+                "both army slots must configure")) {
+        return false;
+    }
+    if (!expect(runtime.issueRouteSegment(0, 3).has_value()
+                    && runtime.issueRouteSegment(1, 3).has_value(),
+                "both same-slot routes must reserve successfully")) {
+        return false;
+    }
+
+    const auto result = runtime.completeRouteSegment(0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result ==
+                      std::optional<game::ArmyRouteOperationStatus>{
+                          game::ArmyRouteOperationStatus::success},
+                  "arrival must release the selected army route")
+        && expect(runtime.isDirectionReserved(9, 3, 1) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(9, 3, 0) ==
+                      std::optional<bool>{true},
+                  "arrival release preserves another owner's reservation")
+        && expect(route != nullptr && route->sourceBaseIndex == 9
+                      && route->direction == 3,
+                  "container does not advance source/direction fields implicitly");
+}
+
+bool testRuntimeRejectsUnconfiguredOrMissingArmySlots() {
+    game::MapRouteRuntime runtime(game::MapState{}, 1);
+    const auto unconfigured = runtime.issueRouteSegment(0, 0);
+    const auto unconfiguredArrival = runtime.completeRouteSegment(0);
+    const auto outOfRange = runtime.issueRouteSegment(1, 0);
+    const auto outOfRangeArrival = runtime.completeRouteSegment(1);
+
+    return expect(!unconfigured.has_value()
+                      && !unconfiguredArrival.has_value(),
+                  "unconfigured army slot must not be used")
+        && expect(!outOfRange.has_value()
+                      && !outOfRangeArrival.has_value(),
+                  "out-of-range army slots must be rejected");
+}
+
+bool testRuntimeRouteFailureLeavesArmyAndMasksUntouched() {
+    game::MapState map{};
+    map.bases[5].neighborBaseIndices[0] = -1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 3, 5),
+                "valid army slot setup must succeed")) {
+        return false;
+    }
+
+    const auto result = runtime.issueRouteSegment(0, 0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(result.has_value()
+                      && result->status ==
+                          game::ArmyRouteOperationStatus::no_neighbor_link,
+                  "missing native link must be returned as a route error")
+        && expect(route != nullptr && route->direction == -1
+                      && route->nextBaseIndex == -1,
+                  "failed route issue must not partially mutate army route state")
+        && expect(runtime.isDirectionReserved(5, 0, 3) ==
+                      std::optional<bool>{false},
+                  "failed route issue must not reserve a direction mask");
+}
+
+bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
+    game::MapState map{};
+    map.bases[2].neighborBaseIndices[0] = 3;
+    map.bases[2].neighborBaseIndices[1] = 4;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 0, 2)
+                    && runtime.configureArmySlot(1, 2, 2),
+                "carry fixture armies must configure")) {
+        return false;
+    }
+    if (!expect(runtime.issueRouteSegment(0, 0).has_value()
+                    && runtime.issueRouteSegment(1, 0).has_value()
+                    && runtime.issueRouteSegment(1, 1).has_value(),
+                "carry fixture routes must reserve")) {
+        return false;
+    }
+
+    const auto clear = runtime.clearCarryDirection(2, 0);
+    return expect(clear == game::ArmyRouteOperationStatus::success,
+                  "carry clear must succeed for valid source/direction")
+        && expect(runtime.isDirectionReserved(2, 0, 0) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(2, 0, 2) ==
+                      std::optional<bool>{false},
+                  "carry cleanup clears the entire direction word")
+        && expect(runtime.isDirectionReserved(2, 1, 2) ==
+                      std::optional<bool>{true},
+                  "carry cleanup leaves other direction words unchanged");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testRuntimeOwnsMapAndStartsWithEmptyReservations()
+        && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
+        && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
+        && testRuntimeRejectsUnconfiguredOrMissingArmySlots()
+        && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
+        && testRuntimeCarryCleanupClearsWholeDirectionWord();
+
+    if (!passed) return 1;
+    std::cout << "[PASS] 6 MapRouteRuntime test groups\n";
+    return 0;
+}

@@ -1,0 +1,111 @@
+#pragma once
+
+#include "army_route_reservations.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace hills_and_rivers::game {
+
+// Small owning integration boundary for map links, army route projections,
+// and per-base outgoing-direction reservations. This is not a full Game model.
+class MapRouteRuntime {
+public:
+    explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
+        : map_(std::move(map)), armyRoutes_(armySlotCount) {}
+
+    [[nodiscard]] const MapState& map() const noexcept {
+        return map_;
+    }
+
+    [[nodiscard]] std::size_t armySlotCount() const noexcept {
+        return armyRoutes_.size();
+    }
+
+    // Imports only the ARMY_DATA owner/source fields used by route reservation.
+    // A slot can be configured once; callers must not overwrite an active route.
+    [[nodiscard]] bool configureArmySlot(
+        std::size_t armySlot,
+        std::int32_t ownerStateIndex,
+        std::int32_t sourceBaseIndex) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() ||
+            ownerStateIndex < 0 ||
+            ownerStateIndex >= static_cast<std::int32_t>(kReservationOwnerCount) ||
+            sourceBaseIndex < 0 ||
+            sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+            armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+
+        ArmyRouteState route{};
+        route.ownerStateIndex = ownerStateIndex;
+        route.sourceBaseIndex = sourceBaseIndex;
+        armyRoutes_[armySlot] = route;
+        return true;
+    }
+
+    [[nodiscard]] const ArmyRouteState* armyRoute(
+        std::size_t armySlot) const noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return nullptr;
+        }
+        return &*armyRoutes_[armySlot];
+    }
+
+    // Returns nullopt only when the army slot is out of range or unconfigured.
+    // A present result carries the detailed route-validation status.
+    [[nodiscard]] std::optional<ArmyRouteReservationResult> issueRouteSegment(
+        std::size_t armySlot,
+        std::int32_t direction) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return reserveArmyRouteSegment(
+            map_, reservations_, *armyRoutes_[armySlot], direction);
+    }
+
+    // Releases the original source/direction owner bit. The caller advances the
+    // army's source base only after this call succeeds.
+    [[nodiscard]] std::optional<ArmyRouteOperationStatus> completeRouteSegment(
+        std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return releaseArmyRouteSegment(reservations_, *armyRoutes_[armySlot]);
+    }
+
+    [[nodiscard]] ArmyRouteOperationStatus clearCarryDirection(
+        std::int32_t sourceBaseIndex,
+        std::int32_t direction) noexcept
+    {
+        return game::clearArmyCarryDirection(
+            reservations_, sourceBaseIndex, direction);
+    }
+
+    [[nodiscard]] std::optional<bool> isDirectionReserved(
+        std::int32_t sourceBaseIndex,
+        std::int32_t direction,
+        std::int32_t ownerStateIndex) const noexcept
+    {
+        if (sourceBaseIndex < 0 ||
+            sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return std::nullopt;
+        }
+        return reservations_[static_cast<std::size_t>(sourceBaseIndex)]
+            .isReserved(direction, ownerStateIndex);
+    }
+
+private:
+    MapState map_{};
+    BaseDirectionReservationTable reservations_{};
+    std::vector<std::optional<ArmyRouteState>> armyRoutes_{};
+};
+
+} // namespace hills_and_rivers::game
