@@ -646,3 +646,16 @@ Detailed ARM/data trace is in docs/YAS_FORMAT_NOTES.md.
 - checkmark.yas actual metadata: 15 frames, tick1 each; six refs/frame; 11 records all using name slot1 checkmark.png. The records draw 8×8 patches at local cells (0,0),(0,8),(8,0),(8,8),(16,0) from source cells (8,8),(8,16),(16,8),(16,16),(24,8). Source PNG pixel semantics stay Open.
 
 **Next bounded task:** trace the three gameplay trigger branches beyond the check calls into any event-message/script or other TutorialStatus side effect, and determine whether `check()` is purely a delayed visual acknowledgement or gates gameplay progression. Search callers/consumers of TutorialStatus::check, its counters and AnimationMap completion state in both slices; preserve a negative result if no gate exists.
+
+## Latest confirmed checkpoint — TutorialStatus is visual-only; checkmarks persist — 2026-12-10
+
+Detailed ARMv6/ARMv7 evidence is in docs/YAS_FORMAT_NOTES.md.
+
+- TutorialStatus::check is void; it only finds a key in map +0x90 or resets the matching counter at +0x184. It does not write Game/Script state or return a condition. Three action callers do not branch on a result.
+- updateWait only counts, plays SE20, creates the keyed checkmark Animation and starts it. TutorialStatus::update advances AnimationMap entries; draw() draws them. No isPlayEnd check, erase, clear or progression callback is present in those methods.
+- play(0) starts animation with active +0x0C=1 and visible +0x14=1. At terminal playback mode0 stores final frame index and state +0x08=5, but leaves active/visible flags set. Animation::draw checks +0x0C/+0x14, not +0x08, so the final frame keeps drawing.
+- AnimationMap keys remain until TutorialStatus destruction; subsequent check(slot) does not reset/replay an existing key. The 15-frame sequence is a one-shot visual acknowledgement, then a persistent final-frame marker.
+
+**Confirmed conclusion:** TutorialStatus::check and the three checkmark slots do not gate gameplay progression or process transitions. They only provide delayed visual feedback and SE20. This is binary/control-flow evidence; live PNG artwork and device screenshot remain Open.
+
+**Next bounded task:** trace the selector-2 TutorialStatus panel's lifetime across Game process 9 and all mode exit/re-entry paths; establish exactly when the persistent AnimationMap is destroyed and whether returning to Tutorial after leaving creates a new Game/TutorialStatus or can reuse the same marker map. Preserve object ownership evidence and do not infer reset behaviour from process changes alone.
