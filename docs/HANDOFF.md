@@ -1639,12 +1639,12 @@ Added `GameApplication::createFromFreeMapFile`: it loads the original 40-section
 
 ## Session recovery checkpoint — 2026-12-11 00:08 Europe/Stockholm
 
-**Authoritative repository state**
+**Authoritative implementation baseline**
 - Repository: metastigma-translations/HillsAndRiversRemain
-- main: `4caa050474179c0b2d5e65555a3b79a20361e443`
-- Latest commit: `Load actual Free Map scenario into GameApplication bootstrap`
-- Parent: `d17c949a3d145aeebc11554dd0b2e4e7a9c81215`
-- Latest CI: #1497, run `48645579097`, successful on exactly that SHA: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097
+- Latest code-bearing commit: `4caa050474179c0b2d5e65555a3b79a20361e443` — `Load actual Free Map scenario into GameApplication bootstrap`.
+- Parent of that implementation commit: `d17c949a3d145aeebc11554dd0b2e4e7a9c81215`.
+- Successful CI for that exact code state: #1497, run `48645579097`: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48645579097.
+- This recovery checkpoint is documentation-only and descends from that implementation baseline; no source files were changed after `4caa050` in the recovery step. On resumption, read the live `main` ref first rather than assuming this code-bearing SHA is still the branch HEAD.
 
 **Recent implementation preserved**
 1. `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update/draw gates and explicit process-handler registry.
