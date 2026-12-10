@@ -682,8 +682,11 @@ Fresh disassembly of the original archive confirms 18 direct `Manager::setNextSc
 
 The active workstream is now implementation. Do not continue broad ARM/YAS audits or add new research branches.
 
-**Delivered first integration unit:** `core/resources/free_map_scenario.hpp` owns the `FreeMapResource` buffer and composes it with `parseFreeMapSection`. It selects the section by actual map ID and keeps opaque span/tail ByteViews alive for the lifetime of the wrapper. Copy/move are disabled to prevent accidental invalidation of those views. Its integration tests cover success, actual-ID selection, invalid IDs, parser failure, failed reload/stale-view clearing, and explicit close.
+**Delivered integration units:**
+- `core/resources/free_map_scenario.hpp` composes the owning `FreeMapResource` loader with `parseFreeMapSection`, selecting by actual map ID and retaining the backing bytes for all non-owning views. It is non-copyable/non-movable; failed reload, parser failure and close cannot expose stale views.
+- `core/game/map_state.hpp` creates an owned platform-neutral `MapState` snapshot from that section projection. It copies all decoded fields and the opaque skipped-span/tail bytes, preserves raw BASE_DATA bytes and does not normalize unknown owner values. It includes the proven occupied/owner/neutral-count projections.
+- `tests/cpp/test_free_map_scenario.cpp` and `tests/cpp/test_map_state.cpp` add five resource integration groups and four MapState projection groups.
 
-**Next bounded implementation task:** use this loaded scenario projection as the input boundary for the first platform-neutral map/game state object. Start only with fields already present in `FreeMapSectionData` and already proven consumers (occupied/type/owner, soldier slots where initialization is proven, neighbor slots, passability). Do not invent turn, combat, AI, rendering, or save behavior. Add a small test for each state projection and wire it into CI. If a field's initialization cannot be justified from existing notes, leave it raw/Open and proceed without it.
+**Next bounded implementation task:** implement the native-confirmed neighbor/passability query layer over `MapState`, using the existing MAP_RECORD/GAMEPLAY notes as the specification. Cover the four numeric direction slots and native passability rule values 0–3 with focused tests. Do not start new ARM audits; if an existing note is insufficient, keep the affected rule raw/Open and continue with the already proven cases.
 
 The approximately 70% research baseline is frozen; implementation progress is measured by code, tests, and integrated behavior, not by adding reverse-engineering topics.

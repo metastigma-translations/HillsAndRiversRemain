@@ -420,3 +420,8 @@ The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title
 Added `core/resources/free_map_scenario.hpp` as the first owning integration boundary between the existing Free Map resource loader and section decoder. It loads the 40-section `freemap.dat` container, selects an actual map ID, decodes the native-confirmed section fields, and retains ownership of the source bytes for every non-owning skipped-span/trailing-data view. It is non-copyable and non-movable to prevent pointer-lifetime mistakes. Failed file loads, invalid IDs, parser failures, reloads, and close all fail closed without exposing stale views.
 
 The new `tests/cpp/test_free_map_scenario.cpp` adds five integration test groups, and `.github/workflows/validate.yml` builds/runs them. This is an integration increment for the resource layer; it is not yet a simulation loop or playable build.
+
+
+## Implementation checkpoint — owned platform-neutral MapState — 2026-12-10
+
+Added `core/game/map_state.hpp` to copy a parsed Free Map section into an owned value type. The snapshot retains the 31-byte raw prefix, all 100 raw BASE_DATA records, decoded state seeds, raw geometry/control metadata and owned copies of both skipped spans and the trailing bytes. It provides occupied-base, per-state owner, and neutral-base count projections using the documented native count arithmetic. It does not retain pointers into the source file. Four focused C++ test groups cover copying, opaque-byte preservation, valid/invalid counts, invalid map IDs and malformed views. CI now compiles and runs the target.

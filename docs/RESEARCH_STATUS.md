@@ -925,3 +925,10 @@ Manager::sceneFactory case4 allocates 0xAC44 and calls Game constructor (V7 0xDF
 ## TutorialStatus scene-exit caller census — 2026-12-10
 
 Fresh symbolized disassembly of the supplied ARMv6 and ARMv7 Mach-O slices found 18 direct references to `Manager::setNextScene(int)` in each slice, with four callers inside `Scene::Game`. The newly confirmed selector-2 exit is `Game::updateFadeOut` (V7 0x34E24; V6 0x35F14): after `endEventScene`, equality of Game +0xA850 and +0xA7E8 is required; selector +0xA7E4==2 then updates SaveData::Mode bytes and requests Manager scene 1. The other Game callers are `toEndEpilogueMode` (selector3), `updateGameOver` (result0), and `updateResult` (selector1). Exact paired addresses and all branch gates are in `docs/YAS_FORMAT_NOTES.md`. This corrects the previous narrower handoff, which listed GameOver result0 as the only Tutorial exit. Menu/return destination paths remain Open. The documented reverse-engineering estimate remains approximately 70%; this is not a playable-port percentage.
+
+
+## Implementation checkpoint — owned MapState projection — 2026-12-10
+
+Added `core/game/map_state.hpp`, an owned platform-neutral snapshot copied from `FreeMapSectionData`. It retains the full 31-byte prefix, all 100 raw 14-byte BASE_DATA input records, decoded state seeds, extents/control metadata, and copies both opaque skipped spans plus bytes after the control byte. It does not keep ByteViews into the source file. It provides occupied-base count, per-state occupied-base count, and the native neutral-count arithmetic (occupied total minus counts for states 0..3). Invalid map IDs and malformed non-empty opaque views are rejected. Four C++ projection test groups were added to CI.
+
+The next implementation step is the neighbor/passability query layer using the already documented four numeric neighbor slots and rule values 0–3. Reverse engineering remains paused unless a specific behavior blocks that code.

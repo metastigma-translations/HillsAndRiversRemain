@@ -61,6 +61,13 @@ jobs:
           -o /tmp/test_free_map_scenario
       - name: Run Free Map scenario integration tests
         run: /tmp/test_free_map_scenario
+      - name: Build platform-neutral MapState tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_map_state.cpp
+          -o /tmp/test_map_state
+      - name: Run platform-neutral MapState tests
+        run: /tmp/test_map_state
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

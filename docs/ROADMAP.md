@@ -341,3 +341,8 @@ The first integrated resource unit is `core/resources/free_map_scenario.hpp`: it
 **Next Stage 4 implementation milestone:** add the first platform-neutral map/game state projection from the existing `FreeMapSectionData`. Use only fields whose meanings and initialization are already confirmed. Keep unknown data opaque. This milestone produces code and tests; it does not require more ARM analysis unless a specific required field is unresolved.
 
 The older “Immediate next checkpoint” paragraph above is retained as historical technical context; it is not the active task while this implementation milestone is underway.
+
+
+### Stage 4 implementation sub-milestone — MapState snapshot
+
+The first platform-neutral `MapState` value type is now implemented in `core/game/map_state.hpp`. It copies the confirmed section fields and opaque byte spans out of the resource owner, so simulation data no longer depends on a file buffer's lifetime. Occupied, per-owner, and neutral counts have dedicated synthetic tests. Next: implement neighbor/passability queries from the existing documented native rules, without reopening broad disassembly.
