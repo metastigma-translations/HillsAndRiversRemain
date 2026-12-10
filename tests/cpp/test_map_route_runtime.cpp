@@ -1985,7 +1985,7 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
         && expect(result.pendingBgmRequest.status ==
                       game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
                   "neutral capture carries the pending native BGM skip decision")
-        && [&]() {
+        && expect([&]() {
             std::int32_t fieldTarget = -1;
             std::int32_t fieldTimer = 0;
             const auto continuation =
@@ -2091,7 +2091,7 @@ bool testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation() {
                   "failed ArmySpeed preflight leaves every candidate ARMY_DATA row unchanged");
 }
 
-bool testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck()
+bool testSetNewHeadSelectionNoCandidatesWritesMinusOneWithoutEventCheck() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex = 1;
