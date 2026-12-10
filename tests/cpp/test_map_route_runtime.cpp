@@ -1723,6 +1723,7 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 0;
     map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neighborBaseIndices[2] = 8;
     map.bases[1].baseTypeIndex = 0;
     map.bases[1].ownerStateIndex = 2;
     map.bases[8].baseTypeIndex = 2;
@@ -1738,8 +1739,9 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
     if (!expect(runtime.configureArmySlot(0,0,10)
                     && runtime.configureArmySlot(1,2,10)
                     && runtime.restoreArmyRecordRawWords(0,army0)
-                    && runtime.restoreArmyRecordRawWords(1,army1),
-                "phase-two fixture configures one moving army for each owner")) {
+                    && runtime.restoreArmyRecordRawWords(1,army1)
+                    && runtime.setBaseSoldierSlot(0,0,1),
+                "phase-two fixture configures moving armies and the linked candidate garrison")) {
         return false;
     }
 
@@ -1748,7 +1750,8 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
                 "phase one prepares the raw-type-2 ownership transition")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
-    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
+    // GetSoldier(owner 0) = base 0's one soldier + army 0's ten soldiers.
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{11,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
@@ -1776,9 +1779,17 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
                        game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
                     && result.setNewHeadSelection.candidateCount == 1
                     && result.setNewHeadSelection.candidates[0].baseIndex == 0
-                    && result.setNewHeadSelection.candidates[0].score == 0
+                    && result.setNewHeadSelection.candidates[0].chainDirection ==
+                       std::optional<std::int32_t>{2}
+                    && result.setNewHeadSelection.candidates[0].score == 6
+                    && result.setNewHeadSelection.bestScore == 6
+                    && result.setNewHeadSelection.selectedBaseIndex ==
+                       std::optional<std::int32_t>{0}
+                    && result.setNewHeadSelection.stateDataMainHeadBaseWrite ==
+                       std::optional<std::int32_t>{0}
+                    && !result.setNewHeadSelection.fieldHqClear.has_value()
                     && result.setNewHeadSelection.eventCheck.has_value()
-                    && result.setNewHeadSelection.eventCheck->headBaseIndex == 8
+                    && result.setNewHeadSelection.eventCheck->headBaseIndex == 0
                     && result.setNewHeadSelection.eventCheck->previousOwnerStateIndex == 0
                     && result.fieldHq.request.has_value()
                     && result.fieldHq.request->targetValue == -1
