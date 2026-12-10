@@ -1,38 +1,33 @@
 #pragma once
 
-// SDL3-to-game-runtime bridge. This adapter composes the platform event loop
-// with the platform-neutral GameEngineRuntime without adding SDL types to core.
+// SDL3-to-game-runtime bridge. SDL types remain outside the platform-neutral core.
 
 #include "sdl3_application.hpp"
-#include "../../core/engine/game_engine_runtime.hpp"
+#include "../../core/engine/manager_runtime.hpp"
 
 #include <cstdint>
 #include <optional>
 
 namespace hills_and_rivers::platform::sdl3 {
 
-// Application-specific input and graphics-lifecycle behavior remains owned by
-// the game/platform implementation. No game action is inferred from raw input.
 class GamePlatformServices {
 public:
     virtual ~GamePlatformServices() = default;
-
     virtual void onPlatformEvent(const PlatformEvent& event) = 0;
     virtual void cancelTransientInput() = 0;
     virtual void onSurfaceRestored(SDL_Window* window) = 0;
 };
 
-// This is the concrete composition point expected by Application::start().
-// Each SDL iteration reaches GameEngineRuntime::runFrame exactly once through
-// onFrame(); update/draw ordering remains owned by the native-derived runtime.
+// The SDL host dispatches through the outer Manager. The active ManagedScene
+// (normally GameEngineScene) then performs its own GameEngineRuntime update/draw.
 class GameApplicationHost final : public ApplicationHost {
 public:
     GameApplicationHost(
-        engine::GameEngineRuntime& runtime,
-        engine::GameEngineHost& gameHost,
+        engine::ManagerRuntime& manager,
+        engine::ManagerRuntimeHost& managerHost,
         GamePlatformServices& platformServices) noexcept
-        : runtime_(runtime),
-          gameHost_(gameHost),
+        : manager_(manager),
+          managerHost_(managerHost),
           platformServices_(platformServices) {}
 
     void onPlatformEvent(const PlatformEvent& event) override {
@@ -48,7 +43,7 @@ public:
     }
 
     void onFrame() override {
-        lastFrame_ = runtime_.runFrame(gameHost_);
+        lastFrame_ = manager_.runFrame(managerHost_);
         ++frameCount_;
     }
 
@@ -56,16 +51,16 @@ public:
         return frameCount_;
     }
 
-    [[nodiscard]] const std::optional<engine::GameEngineFrameResult>&
+    [[nodiscard]] const std::optional<engine::ManagerFrameResult>&
     lastFrame() const noexcept {
         return lastFrame_;
     }
 
 private:
-    engine::GameEngineRuntime& runtime_;
-    engine::GameEngineHost& gameHost_;
+    engine::ManagerRuntime& manager_;
+    engine::ManagerRuntimeHost& managerHost_;
     GamePlatformServices& platformServices_;
-    std::optional<engine::GameEngineFrameResult> lastFrame_{};
+    std::optional<engine::ManagerFrameResult> lastFrame_{};
     std::uint64_t frameCount_{0};
 };
 

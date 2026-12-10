@@ -860,3 +860,8 @@ Added core/engine/manager_runtime.hpp and core/engine/game_engine_scene.hpp. Man
 CI #1491 passed on main SHA 9fb670c50881a50a385397729ba496c3036e4e9e: 286 native test groups (including 9 GameEngineRuntime and 7 ManagerRuntime groups), 52 Python tests, and SDL3 CTest 2/2. All three jobs succeeded: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576.
 
 Next composition step: change GameApplicationHost to call ManagerRuntime::runFrame, then cover the full SDL → Manager → GameEngineScene → GameEngineRuntime frame chain with an integration test.
+
+
+## SDL → Manager → GameEngineScene → GameEngineRuntime frame composition — implementation started — 2026-12-10
+
+Refactored GameApplicationHost to receive ManagerRuntime and ManagerRuntimeHost and call ManagerRuntime::runFrame once per SDL host frame. The active registered GameEngineScene then calls GameEngineRuntime update and draw. Four headless bridge tests verify complete outer/inner update order, FPS placement, draw, unchanged input forwarding, lifecycle forwarding and explicit missing-scene reporting. CI pending.

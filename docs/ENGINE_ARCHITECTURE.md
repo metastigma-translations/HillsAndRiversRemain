@@ -128,3 +128,8 @@ GameApplicationHost now connects SDL3 ApplicationHost to the platform-neutral Ga
 CI #1491 passed on main SHA `9fb670c50881a50a385397729ba496c3036e4e9e`: 286 native test groups, 52 Python tests and SDL3 CTest 2/2. The 7 ManagerRuntime tests verify scene ownership, transition callback/update order, draw suppression while pending, pause behavior, missing-scene reporting and GameEngineScene update/draw integration. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643101576.
 
 The next adapter task is to make GameApplicationHost dispatch through ManagerRuntime rather than directly through GameEngineRuntime, thereby composing the entire outer scene and inner GameScene loops.
+
+
+## Full frame composition
+
+GameApplicationHost now targets the outer ManagerRuntime. Its frame callback dispatches Manager::update, including transition handling, the active ManagedScene update and FPS update, followed by Manager::draw. A registered GameEngineScene routes those virtual scene operations into GameEngineRuntime::update and draw. This gives the intended ownership chain SDL3 → ManagerRuntime → GameEngineScene → GameEngineRuntime without adding SDL or rendering types to core.

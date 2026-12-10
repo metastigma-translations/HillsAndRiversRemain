@@ -23,11 +23,9 @@ Last updated: 2026-12-10
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
 
-Refactor GameApplicationHost to receive a ManagerRuntime and ManagerRuntimeHost, not a GameEngineRuntime directly. Its onFrame() must call ManagerRuntime::runFrame(); the Manager's registered GameEngineScene then calls GameEngineRuntime::update() and draw(). Keep neutral input/lifecycle forwarding unchanged.
-
-Add an end-to-end headless integration test proving this sequence:
+GameApplicationHost now receives ManagerRuntime and ManagerRuntimeHost; onFrame() calls ManagerRuntime::runFrame(). Its registered GameEngineScene calls GameEngineRuntime::update() and draw(). Input/lifecycle forwarding is unchanged. The four headless bridge tests now verify the complete path:
 SDL ApplicationHost::onFrame → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager updateFps → Manager draw → GameEngineRuntime draw.
-Also verify that an absent active scene remains an explicit missing-scene result. Do not invent a process handler or a renderer.
+They also verify explicit missing-scene reporting. CI pending for this composition change; do not invent a process handler or renderer.
 
 ### Next after the full composition is verified
 
@@ -1606,3 +1604,8 @@ The actual caller CGRects are now decoded:
 Since the generic pushClip ignores x/width, these become y-bands 77..167 and dynamic y..y+90 respectively. ARMv6 and ARMv7 values/dataflow match; ARMv6 VFP instructions are retained as raw words where the disassembler does not decode them.
 
 Exact function/call/cleanup addresses and literal-pool derivation are in docs/RENDERER_NATIVE_PATH_AUDIT.md section 22. Next: trace the other direct glClipPlanef callers' exact equations and their cleanup branches; do not assume they use the generic CGRect semantics.
+
+
+## Full SDL-to-Manager-to-GameEngine composition — implementation checkpoint — 2026-12-10
+
+Refactored `platform/sdl3/game_application_host.hpp`: it now dispatches through `ManagerRuntime::runFrame()`, not directly to `GameEngineRuntime`. The registered `GameEngineScene` owns the inner boundary and keeps GameEngineRuntime update and draw separate under Manager control. Four headless tests now cover platform forwarding/lifecycle plus the end-to-end Manager → GameEngineScene → GameEngineRuntime frame route and explicit missing scene. Verification pending on the current commit.
