@@ -328,3 +328,10 @@ The four state records live at Game +0x5450 with a native stride of 0xAC. The cu
 The portable projection must preserve absence as `nullopt` for teamIndex when bit 0x04 did not seed it, and for +0x10/+0x3C[8] until a runtime writer or explicit restore supplies values. The signed +0x04 seed is a known field even when its value is -1. Other STATE_DATA words and the remaining +0x3C array elements stay opaque.
 
 Paired native offsets and seed behavior are recorded in `MAP_RECORD_NOTES.md`; full +0x3C block persistence and 0xAC record stride are recorded in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+
+## StateDataRuntime-backed SetBaseUser phase integration
+
+The two-phase SetBaseUser apply now reads `STATE_DATA +0x00` team indices and previous-owner `+0x04` / `+0x10` values directly from the owned four-field StateDataRuntime. Any unknown field is reported before Cannon cleanup, counter updates or BASE_DATA owner mutation.
+
+The SetNewHead result is applied by `MapRouteRuntime::applySetNewHeadStateWrites`: it validates the previously observed main-head/Field-HQ values, writes the optional +0x04 value, and on the sole-Field-HQ-candidate branch writes +0x10=-1 and +0x3C[8]=0 together. Phase three then validates the actual projection and applies the separate changed-base Field-HQ clear through `StateDataRuntime::clearFieldHqIfTargeted`. The external engine still owns EventCheck dispatch; it is the only remaining boolean acknowledgement in this continuation.

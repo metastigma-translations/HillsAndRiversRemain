@@ -1203,3 +1203,8 @@ The next implementation is deliberately limited to STATE_DATA +0x00 teamIndex, +
 ## StateDataRuntime four-field seed projection — 2026-12-10
 
 Added the narrow StateDataRuntime class. It seeds +0x04 from signed map bytes, conditionally seeds +0x00 from unsigned SetRegulation bytes only under bit 0x04, and preserves absent +0x10/+0x3C[8] as optional. Other STATE_DATA words/arrays remain opaque. One native test group verifies seeding, unsigned sentinel preservation, unknown fields and targeted Field-HQ clearing.
+
+
+## StateDataRuntime wired into SetBaseUser phase continuation — 2026-12-10
+
+Phase two now resolves teamIndex (+0x00), previous main-head (+0x04) and Field-HQ target (+0x10) through the owned StateDataRuntime. Missing values are rejected before mutations. `applySetNewHeadStateWrites` commits the optional +0x04 update and special +0x10/+0x3C[8] clear to the projection; phase three validates the stored state and applies the separate changed-base Field-HQ clear through it. The raw integer-reference parameters and state-write boolean acknowledgement are removed. A new test covers unknown-state-data atomic rejection. CI #1397 passed with 80 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.

@@ -569,3 +569,8 @@ The SetBaseUser continuation will receive a four-field STATE_DATA projection onl
 ## StateDataRuntime projection — 2026-12-10
 
 The portable runtime now owns an explicit projection of STATE_DATA +0x00/+0x04/+0x10/+0x3C[8]. Only the known map-seeded fields are initialized; unseeded team and Field-HQ values remain optional. It can copy all team indices atomically and clear a matching Field-HQ target/duration pair.
+
+
+## StateDataRuntime / SetBaseUser integration — 2026-12-10
+
+The four-field StateDataRuntime now participates in the complete SetBaseUser continuation. The runtime reads team/head/Field-HQ values from the projection, applies SetNewHead state writes there and performs the parent Field-HQ clear without caller-owned integer references. Only external EventCheck dispatch remains caller-acknowledged. Unknown state fields fail before side effects. CI #1397 passed.

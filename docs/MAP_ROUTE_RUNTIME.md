@@ -135,3 +135,10 @@ The Game scalar projection remains a separate value object. The two manual lifec
 - `cancelPendingSallyArmySend` requires a known active +0xA698 byte; after garrison/pending rollback and partial ArmyInit succeeds it sets only +0xA698=0.
 
 If mode flag is unknown or zero, the wrapper rejects before changing map/army state. If the underlying operation fails, the mode flag remains active. Both wrappers preserve +0xABB8, which can remain stale. Teleporter transitions stay explicit methods on SallyModeRuntimeState.
+
+
+## StateDataRuntime-backed SetBaseUser phase continuation
+
+Phase two resolves the four teamIndex values, the previous owner's +0x04 main-head base index and +0x10 Field-HQ target from the runtime-owned `StateDataRuntime`. Missing values produce a specific error before Cannon cleanup or owner/count mutation.
+
+The caller then applies SetNewHead's optional +0x04 write and special +0x10/+0x3C[8] clear through `applySetNewHeadStateWrites(phaseTwo)`. This operation validates the phase-two snapshot and commits the projected fields itself; a boolean claiming external state writes is no longer accepted. The caller dispatches the returned EventCheck externally, then releases phase three with `continueSetBaseUserTransitionAfterSetNewHead(phaseTwo,eventCheckDispatched)`. Phase three validates the actual StateDataRuntime values and applies the parent changed-base Field-HQ clear through the same projection. It retains no caller-owned Field-HQ integer references.
