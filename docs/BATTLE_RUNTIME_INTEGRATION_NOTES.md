@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local adapter implemented and CI verified; two-sided round calculation remains next.
+Status: base-local casualty application and calculation-only two-sided round pass implemented; atomic dual-side application remains next.
 
 ## Confirmed existing components
 
@@ -44,3 +44,25 @@ Confirmed behavior of the adapter:
 - The new adapter does not calculate trial count, coefficients, modifiers, percentages or RNG, and does not perform native battle lifecycle/capture side effects.
 
 Five integration groups are in `tests/cpp/test_battle_runtime.cpp`. CI #1415 passed with 232 native test groups and 52 Python tests. The immediately following bounded task is the calculation-only two-sided DamageCalculate pass; the exact boundaries are recorded in `docs/HANDOFF.md`.
+
+## Implemented calculation-only round — 2026-12-10
+
+Added calculateBattleRound to core/game/battle_runtime.hpp.
+
+The caller supplies:
+- battle base index and attacker state index;
+- entered-state mask and four ruined-state flags;
+- each state's Battle/Offense/Defense counters;
+- optional Sally temporary army bonus, already gated by the caller;
+- explicit ARMv6 or ARMv7 profile;
+- the exact caller-owned deterministic engine.
+
+The function reads current MapRouteRuntime base type/owner and five battle-base soldier slots; calculates the shared N, direct coalition totals, participant caps, both GetUnionParam values, side base ratings, native-order item modifiers, integer casualty chances and attacker-then-defender trial loops. It returns all intermediate values and two casualty counts without mutating MapRouteRuntime. It rejects missing team indices and base types outside the extracted GetUpParam table window before consuming RNG.
+
+Four additional test groups exercise both slice profiles, shared N/coalition denominators, the Sally bonus's N-only contribution, the exact 2N engine draw order, invalid-input preflight, and non-mutation. CI #1418 passed 236 native groups and 52 Python tests; test_battle_runtime reports 9 integration groups.
+
+It is not full DamageCalculate/Game integration: it does not own native game flags, derive the Sally predicate, capture the time-based Game MT state/call chronology, apply casualties, update Game +0xA808, schedule animations or perform Sally/capture/ItemDrop/EventCheck/ArmyInit side effects.
+
+## Next implementation contract — atomic application of both sides
+
+Use the calculation result's pre-round inputs to stage both loss kernels independently from the same initial battle-base state, then commit the combined result only when both sides validate. Require non-overlapping faction slot sets in this first implementation; same-team attacker/defender overlap stays explicitly unsupported. Verify the base, map-wide base type/owner inputs, team indices, battle-base soldiers, dispatch pools and pending-send values have not changed since calculation. Preserve pending-send values and the neutral fifth slot. Do not claim or infer a native write order; the transaction is a portable atomic application boundary for disjoint sides.

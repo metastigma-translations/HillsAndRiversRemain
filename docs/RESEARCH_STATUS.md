@@ -1272,3 +1272,7 @@ The existing `battle::tryApplyCoalitionLosses` kernel and the `MapRouteRuntime` 
 ## Implementation checkpoint — BattleRuntime base-local casualty application — 2026-12-10
 
 The tested `battle::tryApplyCoalitionLosses` kernel is now connected to `MapRouteRuntime` by `applyBattleCasualtiesAtBase`. The adapter uses live soldier/dispatch/team projections, keeps pending-send unchanged, preserves neutral slot behavior and stages updates before commit. CI #1415 passed 232 native test groups and 52 Python tests for main SHA `199211f352d43c5d0ab6219de75cbc1ee664db6a`. This is a bounded implementation increment; the frozen research estimate remains approximately 70%, and no full combat loop or playable port is claimed.
+
+## Implementation checkpoint — two-sided battle-round calculation — 2026-12-10
+
+calculateBattleRound now composes the documented arithmetic and random-trial kernels into a caller-driven, read-only two-sided pass. Both original GetUpParam slice profiles are kept distinct. The function accepts Game/STATE_DATA external state and a caller-owned engine rather than inventing missing state or a seed. CI #1418 passed 236 native test groups and 52 Python tests for main SHA 92951d59b1f2cfa8c10af59a79c97fbd14e10716. Research remains frozen at approximately 70%; this is implementation progress, not a full combat loop or playable port.

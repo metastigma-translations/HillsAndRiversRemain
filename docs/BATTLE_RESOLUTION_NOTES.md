@@ -444,3 +444,13 @@ The caller supplies the already-resolved battle base, side anchor, entered-state
 The adapter keeps neutral slot four separate and preserves the native minimum-one fallback. It rejects missing team indices instead of assuming faction index equals team index. It does not choose attacker/defender, compute N/ratings/chances, consume Game RNG, update the unknown active-state +0xA808 aggregate, or perform Sally settlement/capture side effects.
 
 Five integration groups are in `tests/cpp/test_battle_runtime.cpp`. CI #1415 passed 232 native test groups and 52 Python tests. The two-sided DamageCalculate calculation remains the next bounded implementation step.
+
+## 13. Calculation-only two-sided DamageCalculate pass
+
+core/game/battle_runtime.hpp now provides calculateBattleRound, which composes the already-tested arithmetic helpers for one battle base. It reads the live base type/owner pairs and the five battle-base soldier slots from MapRouteRuntime, but accepts all Game/STATE_DATA-only inputs explicitly: attacker state, entered mask, ruined flags, per-state Battle/Offense/Defense counters, Sally temporary army bonus, executable slice and caller-owned engine.
+
+The calculation returns shared N, both side totals/caps, both GetUnionParam values, both starting ratings, both post-modifier rating pairs, integer casualty chances, partner-selection masks and the two casualty counts. It preserves native draw order: N attacker trials followed by N defender trials. It does not mutate MapRouteRuntime or choose/seed the Game RNG.
+
+Nine BattleRuntime integration groups cover the base-local application adapter and calculation pass. Both ARMv6 and ARMv7 table differences are exercised. CI #1418 passed 236 native groups and 52 Python tests for main SHA 92951d59b1f2cfa8c10af59a79c97fbd14e10716.
+
+The next bounded implementation is atomic application of both side casualty results from the same pre-round snapshot, with overlap rejection and stale-snapshot checks. Native capture/settlement/loop effects remain outside.

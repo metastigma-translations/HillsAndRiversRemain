@@ -636,3 +636,7 @@ The existing battle arithmetic layer already includes native-derived coalition c
 ## BattleRuntime — base-local casualty application — 2026-12-10
 
 Implemented `core/game/battle_runtime.hpp` to connect the existing native-derived coalition loss kernel to live `MapRouteRuntime` base state. `applyBattleCasualtiesAtBase` applies a caller-supplied side casualty count to one occupied BASE_DATA row, using StateDataRuntime team identity, BaseRuntimeState soldier slots and BaseDispatchRuntime pools. Five dedicated integration test groups verify direct same-team denominator vs entered partner eligibility, matching soldier/dispatch debits, pending-send preservation, the minimum-one fallback and neutral-slot behavior. It remains a narrow casualty-application boundary, not a full DamageCalculate or battle loop. CI #1415 passed 232 native groups and 52 Python tests.
+
+## Two-sided BattleRuntime calculation — 2026-12-10
+
+Added calculateBattleRound to core/game/battle_runtime.hpp. It composes the existing native-derived kernels for shared N, both coalitions, ARMv6/ARMv7 GetUnionParam, item modifiers, integer chances and ordered attacker-then-defender RNG consumption. All non-MapRouteRuntime inputs remain caller supplied; the function is read-only. Four additional BattleRuntime tests bring the integration target to 9 groups. CI #1418 passed 236 native test groups and 52 Python tests. The complete DamageCalculate state machine and battle settlement remain incomplete.

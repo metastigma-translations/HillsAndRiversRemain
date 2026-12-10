@@ -8,22 +8,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `199211f352d43c5d0ab6219de75cbc1ee664db6a` on `main`; GitHub Actions run #1415 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 232 native test groups).
+- Verified repository HEAD at this checkpoint: `92951d59b1f2cfa8c10af59a79c97fbd14e10716` on `main`; GitHub Actions run #1418 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 236 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
 
 
-## Current next bounded task — calculate a complete two-sided DamageCalculate pass
+## Current next bounded task — apply both round casualty results atomically
 
-Build a calculation-only orchestrator on top of the existing arithmetic helpers and the new base-local casualty adapter. It must take the caller's exact state snapshot and a caller-supplied deterministic engine; use the shared native trial count N, side coalition totals/caps, both GetUnionParam coefficients, side-local Battle/Offense/Defense counters, integer casualty chances, then consume attacker trials before defender trials. Return all intermediate values and both casualty counts.
+Connect the calculation-only BattleRoundCalculationResult to the live BASE_DATA runtime without guessing the order of native side writes. The native note confirms both casualty counts are calculated before the routine proceeds to loss distribution, but the current portable adapter applies one side at a time.
 
-- Reuse only extracted kernels in `core/battle/battle_math.hpp`; do not duplicate formulas.
-- Keep the executable slice explicit (ARMv6/ARMv7 GetUpParam table difference).
-- Keep STATE_DATA effect counters, ruined flags, entered-state mask, and the optional Sally temporary army bonus as explicit caller inputs because their complete storage/lifecycle is not owned by current portable runtime.
-- The round calculator must not mutate MapRouteRuntime. Loss application stays a separate explicit call to `applyBattleCasualtiesAtBase`, so native application ordering is not guessed.
-- Do not claim full DamageCalculate/Game integration: the unresolved Game +0xA808 bookkeeping, animation cadence, battle termination, Sally settlement, capture, ItemDrop/EventCheck and ArmyInit remain outside this task.
+- Extend the round result with an exact pre-round snapshot of the battle base's five soldier slots, four dispatch/pending-send slots, the four STATE_DATA team indices, and all 100 base type/owner pairs used by GetUpParam.
+- Add a transaction API that validates the result is still based on the unchanged MapRouteRuntime snapshot, computes attacker-side and defender-side loss kernels from the same pre-round snapshot, and commits both results together.
+- Require the two sides' faction slot sets to be disjoint for this first portable transaction; reject overlapping coalitions explicitly rather than inventing semantics for same-team attacker/defender cases.
+- Preserve neutral defender slot 4, minimum-one fallback, and unchanged pending-send values.
+- Keep capture/Sally settlement, animation, ItemDrop/EventCheck, ArmyInit, Game +0xA808 bookkeeping and full Game-loop orchestration outside this adapter.
 
+The transaction must not seed RNG, recalculate probabilities or mutate any state if validation/staleness/overlap checks fail.
 The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
 ## Completed YAS draw findings
 
@@ -1256,3 +1257,11 @@ This checkpoint did not change runtime source. The approximately 70% research ba
 Confirmed existing boundary: `battle_math.hpp` already implements casualty coalition selection and stateful soldier/dispatch loss application, including the minimum-one fallback. `MapRouteRuntime` owns the corresponding BaseRuntimeState, BaseDispatchRuntime and StateDataRuntime projections and exposes soldier, dispatch, pending-send and team-index accessors. Its current `handoffArmyToBattle` is only the SetBattle handoff; it does not apply DamageCalculate casualties to the base. The dedicated implementation note is `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`.
 
 Next action: implement and test the caller-driven base-local adapter described above. Keep the suspend integration boundary deferred until a real owner appears.
+
+## Implementation checkpoint — two-sided DamageCalculate arithmetic and RNG composition — 2026-12-10
+
+Added calculateBattleRound to core/game/battle_runtime.hpp. It composes the existing battle math kernels for one battle base: five-slot shared N (with caller-supplied optional Sally temporary bonus), attacker/defender coalition totals and caps, slice-specific GetUnionParam coefficients, side-local Battle/Offense/Defense counters, integer casualty chances, and the native attacker-trials-before-defender-trials RNG order. The caller supplies ruined flags, entered mask, item counters, executable slice and engine. The function returns all intermediate values and both casualty counts without mutating MapRouteRuntime.
+
+Four more BattleRuntime integration groups cover ARMv6/ARMv7 coefficient differences, shared N and both side totals, Sally bonus boundaries, RNG call ordering, invalid type/team rejection before RNG, and read-only calculation behavior. CI #1418 passed for 92951d59b1f2cfa8c10af59a79c97fbd14e10716: 52 Python tests and 236 native test groups, including 9 BattleRuntime integration groups. CI #1417 caught ignored nodiscard results in the test fixture; the setup was corrected in 92951d59b1f2cfa8c10af59a79c97fbd14e10716 before #1418 passed.
+
+The next bounded increment is an atomic two-side casualty transaction from a verified pre-round snapshot; the explicit design and non-goals are at the active task above.
