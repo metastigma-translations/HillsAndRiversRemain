@@ -742,3 +742,19 @@ All three direct Game::TutorialStatus::check callers are now mapped to exact wai
 Thus the three delayed checkmark slots correspond to three concrete selector-2 TutorialStatus trigger paths (troop, long-tap/head-base, shield effect). UI-facing names and localized text remain unassigned.
 
 **Next:** resolve the two NSString resource inputs to TutorialStatus::createTexture (+0x00/+0x48 Texture::load) and its three `getText` constants, including constant-string data layout and the actual localization table/key. Then continue the producer/resource audit; do not infer text labels from the numeric slots.
+
+## TutorialStatus Objective-C resource and localization inputs — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit bc7346d9b7fb37798683755fcfbbed136fd908ba.
+
+**Confirmed ARMv7/ARMv6:** TutorialStatus::createTexture loads Texture +0x00 from `window_tutorial_01.png` (V7 CFString 0x1033DC; V6 0x1053DC) and Texture +0x48 from `checkmark.png` (V7 0x1033EC; V6 0x1053EC). Both constant strings are 32-bit CFStrings with flags0x7C8; their lengths and referenced cstring bytes match exactly across slices.
+
+The three `getText` inputs differ by architecture:
+- V7 Texture[0..2]: `Troop` (CFString 0x1033FC), `MoveHead` (0x10340C), `Item` (0x102B9C).
+- V6 Texture[0..2]: `CommonSentence` (0x1045FC), `MoveHead` (0x10540C), `40` (0x104A9C). The V6 code references these different objects even though its separate CFString pool also contains `Troop` at 0x1053FC and `Item` at 0x104B9C; those are not the constants selected by the createTexture pointer calculations.
+
+`getText` V7 0xE5F30 / V6 0xE7D74 makes a second objc_msgSend using selector `localizedStringForKey:value:table:` (V7 selector cstring 0xF7D80, SELRef 0x1005E0, call 0xE5F74; V6 cstring 0xF9D80, SELRef 0x1025E0, call 0xE7DB8). At this call, r2 is the input key, r3 is fallback CFString `wholebody_damon.png` (V7 object 0x102EFC; V6 object 0x104EFC), and stack argument0 is the table-name CFString. The table object is V7 0x10262C = `Tutorial`; the computed V6 table object is 0x10452C = `o_`. `Texture::createText` receives the returned NSString with size12 and style integer0 plus shared Rgb const&.
+
+**Open anomaly:** the first objc_msgSend that supplies the receiver has unexpected selector references: V7 call0xE5F50 uses `setFloat:forKey:` (SELRef0x100628, cstring0xF99E0); V6 call0xE7D94 uses `networkStatusNotificationsEnabled` (SELRef0x102228, cstring0xFCE48). Their associated on-disk classref cells (V7 0x100734, V6 0x102734) are zero. Do not describe this as a proven standard `[NSBundle mainBundle]` call. Runtime class-reference resolution and why these selector refs lead into the localized-string call remain under investigation.
+
+**Next:** reconcile the first Objective-C message and classref/selector mapping in each slice; inspect the surrounding selector/classref pools, relocations, method metadata and other `getText` implementations/callers. Determine whether the differing table/keys are genuine ARM-slice data divergence or a reference/ABI misinterpretation. Do not normalize the two slices until explained.
