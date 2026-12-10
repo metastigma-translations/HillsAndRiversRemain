@@ -854,3 +854,15 @@ Animation::close (V7 0x78614; V6 0x79E78) frees frame buffers and resets playbac
 Animation destructor V7 0x78B30 / V6 0x7A388 destroys vector +0xA8, maps +0x84 and +0x68, string +0x60; it does not release/dereference +0x64. TutorialStatus destructor V7 0x467F0 / V6 0x47B0C destroys its +0xAC Texture array, then AnimationMap +0x90, then shared Texture +0x48, then window Texture +0x00. Thus the borrowed +0x48 object remains alive through AnimationMap destruction.
 
 **Confirmed:** normal TutorialStatus teardown order is safe for the borrowed pointer; stage-animation disposeTexture calls do not clear TutorialStatus's +0x64 override. **Open:** full app PNG presence, live memory/runtime capture and repeated createTexture frequency remain unverified.
+
+## Game/TutorialStatus owner lifetime and selector-2 setup order — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “Game/TutorialStatus owner lifetime and the selector-2 creation sequence”.
+
+TutorialStatus is one embedded Game subobject at Game +0x41E0. Game::GameC2 calls TutorialStatus::TutorialStatus at ARMv7 0x326DC / ARMv6 0x337AC; Game::GameD2 destroys that same member in alternate SjLj cleanup paths (V7 0x31FA0/0x31FBC; V6 0x33070/0x3308C).
+
+Normal selector2 Tutorial startup: startTutorial writes Game +0xA7E4=2 (V7 0x39C38; V6 0x3AE40), calls GameStart(false), then GameSceneInit (V7 0x39C60; V6 0x3AE68). GameSceneInit sets process2 (V7 0x38134; V6 0x392A0) and does not reconstruct TutorialStatus or clear its AnimationMap. startTutorial then calls Game::createTexture (V7 0x39C68; V6 0x3AE70) before loadStageTexture.
+
+Game::updateIntroduction's separate call to Game::createTexture (V7 0x17614; V6 0x181E0) occurs in process0 after IntroductionText::isEnd. It is not the second invocation in normal startTutorial: that path's GameSceneInit has already set process2. Other known Game::createTexture callers are on selectors3,5,1 or Resume argument0/1 and fail its selector2 guard.
+
+Game::createTexture's selector2 block loads member Texture +0x00/+0x48 and writes text Textures +0xAC[0..2]; it does not clear AnimationMap +0x90 or reset wait counters. If a later hypothetical re-entry on the same object occurred, +0x64 borrowed Animation pointers would still target the stable +0x48 object address as Texture::load disposes/reloads the GL name synchronously. No such later same-object re-entry is evidenced by the normal Tutorial startup path; no live capture was taken.
