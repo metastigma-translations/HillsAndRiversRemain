@@ -242,3 +242,8 @@ A source-level trace of \`MapRouteRuntime::setBaseUserOwnerTransitionWithSally\`
 - if the base was already owned by activeState and no SetBaseUser action was planned, modeFlag must remain active until the battle helper performs its own cleanup.
 
 The new test utility runs the real \`setBaseUserOwnerTransitionWithSally\` contract and verifies the expected same-owner SetBattle result plus modeFlag clear, instead of faking the transition with \`setBaseOwnerStateIndex\`. A separate zero-pending test covers the already-active/no-SetBaseUser case and confirms that the internal cleanup itself clears the still-active mode. Source fix: \`bcfa5146c2c627b4e2ae518db2a181505bb0c0c3\`; zero-branch test addition: \`090f86ac10c24919e256c169a672269911144359\`. CI is pending for this combined state.
+
+
+## Sally stale-pending test expectation correction — 2026-12-10
+
+CI #1452 exposed two assertions that expected \`modeFlag=1\` after a planned \`SetBaseUser(active)\` had already run. The actual owner transition correctly cleared the flag to 0; the stale-pending rejection must preserve that post-transition value, whereas a separate test that deliberately omits the owner transition must preserve the still-active value 1. The four expectations are now aligned with those two different points in the native sequence. No runtime code changed in this test-only correction: \`d34977981c2a77bece15fdc61791304b213d3908\`. CI rerun pending.
