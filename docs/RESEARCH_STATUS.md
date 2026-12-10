@@ -1288,3 +1288,7 @@ evaluateBattleRoundOutcome now provides the native GetTotalSoldier branch classi
 ## Implementation checkpoint — non-settlement battle outcome field transitions — 2026-12-10
 
 applyBattleRoundOutcomeBaseFlags revalidates the read-only GetTotalSoldier outcome before writing the confirmed base-local +0x1C/-1 or +0x20/0 transition. It does not perform defender settlement. CI #1425 passed 246 native test groups and 52 Python tests for main SHA c83ac25cf36f48828d255d5e86fc2d999b356e5e. The research estimate remains frozen at approximately 70%.
+
+## Implementation checkpoint — ordered defender settlement planning — 2026-12-10
+
+buildBattleSettlementPlan now represents the verified ordinary-capture and Sally settlement request order without invoking engine callbacks or mutating runtime state. The planner preserves pending-send nonzero semantics and the two Sally branch gates as explicit inputs. CI #1427 passed 251 native test groups and 52 Python tests for main SHA 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b. Research baseline remains frozen at approximately 70%.

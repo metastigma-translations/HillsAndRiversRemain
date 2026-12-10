@@ -652,3 +652,7 @@ Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp. It reads the a
 ## Battle outcome base-field transitions — 2026-12-10
 
 Added applyBattleRoundOutcomeBaseFlags with a stale-result check. It applies the confirmed +0x1C=-1 write for attacker elimination, or +0x20=0 for battle continuation, and leaves defender-eliminated settlement untouched. Four integration groups cover both writes, the no-write settlement boundary and stale-result rejection. CI #1425 passed 246 native test groups and 52 Python tests.
+
+## Battle settlement request planner — 2026-12-10
+
+Added buildBattleSettlementPlan as a read-only ordered action planner for ordinary capture and the two Sally pending-send branches. It preserves the native pending != 0 test (negative included), direct dispatch overwrite, conditional owner writes, Game transient offsets and ordinary event order. Five integration groups cover the action sequence and invalid/stale inputs. CI #1427 passed 251 native test groups and 52 Python tests. No callbacks or state mutations are executed by the planner.

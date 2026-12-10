@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local application, calculation-only round pass, atomic dual-side application, read-only outcome classification and non-settlement base-flag transition implemented; ordered defender-settlement planning remains next.
+Status: base-local application, calculation/application of dual-side rounds, outcome classification, non-settlement flag transitions and ordered settlement planning implemented; Sally nonzero-pending internal application remains next.
 
 ## Confirmed existing components
 
@@ -137,3 +137,30 @@ The planner must return the correct order for:
 - zero pending where the second IsSallyBase recheck is false, which goes directly to ordinary capture.
 
 No callback or Game/BASE_DATA write is executed by the planner. Keep raw unknown Game fields identified only by their offsets and values.
+
+## Implemented ordered settlement request planner — 2026-12-10
+
+Added buildBattleSettlementPlan(runtime, outcome, firstIsSallyBaseResult, zeroPendingIsSallyBaseRecheckResult, activeStateIndex, rawPendingSendWord, currentArmyIndex, attackerHeadBaseIndex).
+
+The planner:
+- accepts only a current defender-eliminated outcome and re-evaluates it against MapRouteRuntime to reject stale totals/owner/marker;
+- accepts the two IsSallyBase branch results explicitly rather than inferring them from a partial Game model;
+- preserves raw pending-send != 0 semantics, including negative values;
+- emits an ordered action array for ordinary capture, Sally nonzero transfer, Sally zero-pending cleanup then ordinary capture, or failed zero-path recheck then ordinary capture;
+- preserves optional SetBaseUser(active) only when owner differs, direct pending→soldier and soldier→dispatch overwrites, pending=-1, ArmyInit, raw Game transient resets and +0x20=0;
+- emits ordinary sound/ItemDrop/EventCheck/marker clear/SetBaseUser/head-base/EventCheck ordering only on branches that reach ordinary capture;
+- invokes no callbacks and mutates no state.
+
+Five new integration groups cover ordinary order, negative nonzero pending transfer and ordinary-event bypass, zero-pending successful/failed recheck branches, head-base conditional, and stale/invalid Game inputs. CI #1427 passed 251 native groups and 52 Python tests; test_battle_runtime reports 24 integration groups.
+
+## Next implementation contract — apply Sally nonzero-pending internal writes
+
+Implement the internal runtime projection for the nonzero transfer branch after the optional SetBaseUser(active) has been completed by its caller. Require current base owner == active state. Validate the plan/current pending and all affected runtime values first; then stage and atomically apply:
+- active soldier slot = exact raw pending-send value;
+- active dispatch-pool slot = that soldier value (overwrite, not addition);
+- pending-send slot = -1;
+- ArmyInit partial reset on the supplied 30-row army slot;
+- Sally mode byte +0xA698 = 0;
+- BASE_DATA +0x20 = 0.
+
+Do not clear stale +0xABB8. Return raw Game +0xA61C=0, +0xA6C8=0 and +0xA6AC=-1 as caller-owned actions; their semantics remain unknown. Do not execute sound, ItemDrop, EventCheck, ordinary capture or further SetBaseUser from this transfer transaction.

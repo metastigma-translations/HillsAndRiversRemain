@@ -8,28 +8,24 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `c83ac25cf36f48828d255d5e86fc2d999b356e5e` on `main`; GitHub Actions run #1425 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 246 native test groups).
+- Verified repository HEAD at this checkpoint: `2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b` on `main`; GitHub Actions run #1427 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 251 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
 
 
-## Current next bounded task — build an ordered defender-settlement request plan
+## Current next bounded task — apply Sally nonzero-pending internal runtime writes
 
-Add a read-only planner for the three confirmed defender-eliminated settlement paths. Inputs that belong to Game/engine remain explicit:
-- validated defender-eliminated BattleRoundOutcomeResult;
-- caller-supplied result of the first IsSallyBase(baseIndex) gate;
-- for the Sally zero-pending path, caller-supplied result of the second IsSallyBase check;
-- active state index, raw pending-send word, current base owner, current army index, and attacker's current head-base index.
+Implement a transaction for the Sally nonzero-pending transfer branch, using the settlement plan as its validation contract. Keep the optional SetBaseUser(active) step caller-owned: execute the transfer only when the current target owner already equals the active state (either it matched initially or the caller completed SetBaseUser first).
 
-Preserve exact native gates/order:
-- non-Sally → ordinary capture sequence;
-- Sally with pending word != 0 (including negative nonzero) → optional SetBaseUser(active) when owner differs, direct pending→soldier and soldier→dispatch overwrites, pending=-1, ArmyInit, raw Game transient resets (+0xA698/+0xA61C/+0xA6C8=0, +0xA6AC=-1), +0x20=0, and bypass ordinary capture events;
-- Sally with pending == 0 and second Sally check true → optional SetBaseUser(active), ArmyInit, the same Game transient resets and +0x20=0, then ordinary capture sequence;
-- if the zero-branch recheck is false, proceed to ordinary capture without the Sally cleanup block;
-- ordinary capture order: sound 4, ItemDrop, EventCheck(2,4), +0x1C=-1, SetBaseUser(attacker), EventCheck(2,6), and if head base is -1 assign this base and EventCheck(2,5).
+- Validate the plan branch, target base, active state, army index, mode flag, raw pending word, and all current soldier/dispatch/army values before mutation.
+- Apply exact internal writes in native order: soldier slot = raw pending word; dispatch slot = resulting soldier value (direct overwrite); pending word = -1; ArmyInit partial reset for the provisional army; Game +0xA698 mode flag = 0; BASE_DATA +0x20 = 0.
+- Preserve the stale Game +0xABB8 scalar after ArmyInit; do not clear it.
+- Return the remaining opaque Game writes (+0xA61C=0, +0xA6C8=0, +0xA6AC=-1) as explicit caller actions; do not invent names or store them in unrelated runtime fields.
+- Make the internal mutation failure-atomic; on invalid/stale input, change nothing.
+- Do not execute ordinary capture, sound, ItemDrop, EventCheck or additional SetBaseUser calls in this branch.
 
-Return ordered actions only; do not invoke engine callbacks or mutate Game/BASE_DATA yet. Do not normalize pending values, infer Sally predicates, or claim a completed capture lifecycle.
+This transaction covers only the nonzero pending-send branch; pending == 0 and ordinary capture remain separate.
 The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
 ## Completed YAS draw findings
 
@@ -1300,3 +1296,17 @@ Added explicit BaseRuntimeState/MapRouteRuntime setters for the projected battle
 Four additional integration groups verify both writes, settlement non-mutation and stale outcome rejection. CI #1425 passed for c83ac25cf36f48828d255d5e86fc2d999b356e5e: 52 Python tests and 246 native test groups, including 19 BattleRuntime integration groups. This does not implement the rest of DamageCalculate cleanup or any Sally/capture sequence.
 
 Next: create an ordered read-only plan for the exact non-Sally and Sally defender-settlement branches; preserve raw pending-send != 0 semantics and all native callback order.
+
+## Implementation checkpoint — ordered Sally / ordinary settlement request planner — 2026-12-10
+
+Added buildBattleSettlementPlan to core/game/battle_runtime.hpp. The planner accepts a validated defender-eliminated outcome plus explicit first/second IsSallyBase results, active state, raw pending-send word, current provisional army index and attacker head-base value. It revalidates the outcome against current MapRouteRuntime before producing actions.
+
+It returns the exact ordered request sequence without executing callbacks or mutating state:
+- non-Sally ordinary capture (sound 4, ItemDrop, EventCheck(2,4), clear +0x1C, SetBaseUser(attacker), EventCheck(2,6), optional head assignment/EventCheck(2,5));
+- Sally nonzero pending (including negative nonzero): optional SetBaseUser(active), raw pending→soldier, direct soldier→dispatch overwrite, pending=-1, ArmyInit, raw Game resets +0xA698/+0xA61C/+0xA6C8=0 and +0xA6AC=-1, +0x20=0; ordinary capture events are bypassed;
+- Sally zero pending with successful second Sally recheck: optional SetBaseUser(active), ArmyInit, same transient resets and +0x20=0, then ordinary capture;
+- Sally zero pending with failed second recheck: direct ordinary capture.
+
+Five integration groups cover branch ordering, negative nonzero pending, zero recheck behavior, head-base conditional and stale/invalid input rejection. CI #1427 passed for 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b: 52 Python tests and 251 native test groups; test_battle_runtime reports 24 groups.
+
+Next: apply only the Sally nonzero-pending internal soldier/dispatch/pending/ArmyInit/mode fields after caller-owned SetBaseUser, preserving +0xABB8 and returning unknown Game raw writes to the caller.

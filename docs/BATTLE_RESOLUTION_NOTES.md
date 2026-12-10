@@ -486,3 +486,17 @@ The runtime now exposes applyBattleRoundOutcomeBaseFlags. It revalidates the pri
 The setters are explicit projections in BaseRuntimeState/MapRouteRuntime; no unmodeled Game cleanup is inferred. Four integration tests cover the two writes, settlement deferral and stale-result rejection. CI #1425 passed 246 native groups and 52 Python tests for main SHA c83ac25cf36f48828d255d5e86fc2d999b356e5e.
 
 Next: a read-only ordered settlement planner with explicit Sally gate results and raw pending-send value. See docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md.
+
+## 17. Ordered defender settlement request planner
+
+core/game/battle_runtime.hpp now provides buildBattleSettlementPlan. It is a read-only request planner: it validates a current defender-eliminated outcome and emits an ordered fixed-capacity action array. It does not execute Sound, ItemDrop, EventCheck, SetBaseUser, ArmyInit or Game writes.
+
+The plan keeps the first and zero-path second IsSallyBase predicates explicit caller inputs and preserves raw pending semantics:
+- non-Sally uses the ordinary capture sequence;
+- Sally pending != 0 (negative included) optionally changes owner, copies pending directly into the active soldier slot and then overwrites dispatch from that soldier value, clears pending to -1, ArmyInit, resets the observed raw Game fields, clears +0x20, and bypasses ordinary capture events;
+- Sally pending == 0 plus true second predicate does ArmyInit/Game cleanup/+0x20 clear before ordinary capture;
+- false second predicate falls through to ordinary capture.
+
+Five integration groups verify exact ordering and argument payloads, including negative nonzero pending. CI #1427 passed 251 native groups and 52 Python tests for main SHA 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b.
+
+Next: apply the internal runtime writes for the Sally nonzero-pending branch after the caller has completed optional SetBaseUser(active); do not clear Game +0xABB8 and do not invent semantics for +0xA61C/+0xA6C8/+0xA6AC.
