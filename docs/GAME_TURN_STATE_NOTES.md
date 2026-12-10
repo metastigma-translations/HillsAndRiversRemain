@@ -231,3 +231,8 @@ Explicit non-goals: the helper does not execute turnEnd(), increment displayed G
 ## 11. CI verification of the portable countdown contract
 
 CI #1512 passed on code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The six GameTurnCountdownRuntime groups passed in the native job. This verifies the isolated +0xA744 contract only; it does not register or complete process 9.
+
+
+## 12. Generic effect timer and Script timer verification
+
+The effect timer projection and Script timer tail projection are independently covered by native CI. CI #1514 passed on `6ac88463e7b89185d5b3cf7acb683a34a81b3e06` with 305 native groups; CI #1515 passed on `033d8a11ded6f737b54deb851e4937d2b71f6e26` with 311 native groups, 52 Python tests and SDL3 CTest 3/3. These results validate their respective portable input/output contracts; they do not prove the missing integration callbacks execute.

@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `0805826c0519ddb0465b56f3a903ec600d7d4ccf`.
-- GitHub Actions CI #1512 passed on that exact SHA: 299 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The native job includes six new GameTurnCountdownRuntime groups; the SDL3 job rebuilt the application library and all three existing CTest executables.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.
+- Latest verified implementation commit: `033d8a11ded6f737b54deb851e4937d2b71f6e26`.
+- GitHub Actions CI #1515 passed on that exact SHA: 311 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. Three TurnEndFunc sub-operation targets each add six strict test groups.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1738,11 +1738,23 @@ Code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf` passed all required job
 
 Added core/game/game_turn_effect_timers.hpp as a pure value transition over explicit caller-supplied raw timer snapshots. It decrements positive STATE_DATA +0x3C slots 0..4 for all four states and positive BASE_DATA +0x30 Shield values across all 100 rows. It preserves Bomb [7], Field HQ [8] and unused slots [5]/[6]/[9]. It returns the exact states whose Speed-up counter reaches zero so a future caller can perform SetArmySpeed(false) for their moving armies; it does not perform that callback or touch ARMY_DATA.
 
-Six strict C++ test groups and a required native CI workflow step were added. CI pending. This is a second isolated TurnEndFunc sub-operation, not a complete process-9 handler. It must be composed after the network-client gate and any zero-boundary turnEnd request.
+Six strict C++ test groups and a required native CI workflow step were added. CI #1514 passed on exact code/test SHA `6ac88463e7b89185d5b3cf7acb683a34a81b3e06`: 305 native groups, 52 Python tests and SDL3 CTest 3/3. This is a second isolated TurnEndFunc sub-operation, not a complete process-9 handler. It must be composed after the network-client gate and any zero-boundary turnEnd request.
 
 
 ## Process-9 substep — Script timer pass — implemented, CI pending — 2026-12-11
 
 Added core/game/game_script_timer_pass.hpp for the tail Script timer operation in TurnEndFunc(). The caller supplies raw Script +0x0C flags, the aliased Game +0x14 value and the getTimerMax result. The helper applies count-up/count-down signed integer arithmetic and clamps, then returns whether EventCheck(5,0,0,0) must be dispatched. Timer-off leaves the value untouched and skips the event request. It does not own Script, mutate an event descriptor, reserve an event or run EventCtrl.
 
-Six native test groups and a required CI step were added. CI pending. This is a third isolated TurnEndFunc sub-operation; process 9 and the live Script callback owner remain unimplemented.
+Six native test groups and a required CI step were added. CI #1515 passed on exact code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native groups, 52 Python tests and SDL3 CTest 3/3. This is a third isolated TurnEndFunc sub-operation; process 9 and the live Script callback owner remain unimplemented.
+
+
+## TurnEndFunc isolated sub-operations — CI #1512–#1515 verified — 2026-12-11
+
+Three independent TurnEndFunc primitives are now represented by strict portable helpers:
+1. `GameTurnCountdownRuntime`: +0xA744 client/server gate, exact-zero turnEnd request, <= -7 to 400 rollover, GameStart seed and suspend override. Six tests; CI #1512 passed (299 native groups).
+2. `GameTurnEffectTimerPass`: positive STATE_DATA +0x3C[0..4] and BASE_DATA +0x30 decrement, preserving logical-turn/unused slots and returning Speed-up expiry. Six tests; CI #1514 passed (305 native groups).
+3. `GameScriptTimerPass`: Script +0x0C flags, aliased Game +0x14 update, count-up/count-down clamp and type-5 EventCheck request. Six tests; CI #1515 passed (311 native groups).
+
+CI #1515 passed for the exact combined code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native C++ groups, 52 Python tests, SDL3 application library build and CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
+
+These are three sub-operations of TurnEndFunc(), not a full TurnEndFunc implementation, not a process-9 handler and not a playable application. Remaining composition work includes applying snapshots to actual STATE_DATA/BASE_DATA storage, invoking SetArmySpeed(false) for eligible moving armies after Speed-up expiry, executing logical `turnEnd()` actions, dispatching EventCheck/Script and preserving the full TurnEndFunc order.

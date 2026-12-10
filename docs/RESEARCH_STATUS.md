@@ -1347,3 +1347,8 @@ Added GameTurnEffectTimerPass as an isolated implementation of previously resear
 ## Portable process-9 sub-operation — Script timer update — 2026-12-11
 
 Added GameScriptTimerPass from the ARMv6/ARMv7-confirmed TurnEndFunc tail. Timer-on gating, count direction, caller-supplied maximum, zero clamp and type-5 EventCheck request are implemented as a standalone projection. This is implementation of researched behavior, not new binary coverage; research estimate remains frozen at approximately 70%. Six strict test groups and CI integration are added; validation pending.
+
+
+## Portable TurnEndFunc sub-operations — CI verified — 2026-12-11
+
+The +0xA744 countdown, generic STATE_DATA/Shield timer decrement and Script timer tail now have separate portable helpers with six native test groups each. CI #1515 passed on exact SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of previously researched behavior, not new reverse-engineering coverage; the frozen research-only estimate remains approximately 70%. Process 9 and the live engine callback owner remain unimplemented.

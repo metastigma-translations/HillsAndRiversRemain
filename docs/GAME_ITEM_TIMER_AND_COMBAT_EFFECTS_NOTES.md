@@ -104,3 +104,8 @@ The new core helper in core/game/game_turn_effect_timers.hpp operates on an expl
 The result returns a per-state Speed-up-expired flag only for a [0] transition from 1 to 0; the caller must perform the native SetArmySpeed(army,false) recalculation for moving armies. Shield rows that transition to zero are listed by base index. The helper is an atomic value projection: it never mutates the input snapshot and does not invent unknown timer values.
 
 The caller must skip this kernel when TurnEndFunc took the network-client early return. The helper does not read or update GameTurnCountdownRuntime, StateDataRuntime, BaseRuntimeState or ARMY_DATA itself, and does not execute SetArmySpeed. Those ownership/dispatch operations remain explicit integration work. Six native test groups cover positive decrement, logical/unused slot preservation, Speed-up expiry signalling, all 100 Shield rows, nonpositive raw values and input immutability.
+
+
+## 9. Generic timer and Script timer portable implementation verification
+
+`GameTurnEffectTimerPass` was CI-verified in #1514 (305 native C++ groups, 52 Python tests, SDL3 CTest 3/3). `GameScriptTimerPass` was CI-verified in #1515 on code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26` (311 native C++ groups, 52 Python tests, SDL3 CTest 3/3). The Speed-up expiry callback and native EventCheck dispatch remain returned caller requests, not executed host operations.

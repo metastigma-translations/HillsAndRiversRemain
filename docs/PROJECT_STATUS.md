@@ -929,3 +929,8 @@ Added a pure GameTurnEffectTimerPass kernel over four explicit STATE_DATA timer 
 ## Engine implementation checkpoint — Script timer pass — 2026-12-11
 
 Added a pure Script timer transition for TurnEndFunc's tail path. It reads the raw timer-on/count-up bits, accepts the caller's getTimerMax value, applies signed 32-bit increment/decrement and the native clamps, and returns a request to dispatch EventCheck(5,0,0,0). The timer-off branch leaves the timer unchanged and does not request the event. Six native test groups and CI integration are added; validation pending. This is not a Script interpreter or live event queue implementation.
+
+
+## Engine implementation checkpoint — TurnEndFunc timer sub-operations — CI #1515 passed — 2026-12-11
+
+Three isolated portable TurnEndFunc operations now have strict tests: +0xA744 countdown, process-pass effect/Shield timers, and Script timer +0x14 update with type-5 EventCheck request. CI #1515 passed on code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native C++ groups, 52 Python tests, SDL3 static application build and CTest 3/3. The helpers return boundary requests; they do not compose full TurnEndFunc or implement process 9. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.

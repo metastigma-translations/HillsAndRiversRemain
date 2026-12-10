@@ -2437,3 +2437,8 @@ The first four of these are exactly the mode-3/control-7-or-11 records whose nat
 The Script timer at Script +0x10 (the same word as Game +0x14) is updated at the tail of TurnEndFunc only while Script +0x0C bit 0 is set. Bit 1 chooses the direction: set means increment and clamp only when the incremented signed value exceeds the caller-provided getTimerMax result; clear means decrement and clamp negative results to zero. After storing the updated value, TurnEndFunc requests EventCheck(5,0,0,0). With bit 0 clear, neither the value nor the type-5 event path is touched.
 
 The new core/game/game_script_timer_pass.hpp helper exposes that transition using the raw flag byte, current timer word and explicit maximum value. It returns an EventCheck request flag, not a live Script callback. The helper does not implement timerScript command parsing, type-5 CheckTimerEvent descriptor mutation, queue reservation or EventCtrl execution. Six strict tests cover timer-off, count-up, max boundary, count-down/zero, flag-bit isolation and signed 32-bit wrap.
+
+
+## TurnEndFunc Script timer helper — CI verified
+
+`core/game/game_script_timer_pass.hpp` and six test groups passed CI #1515 on exact code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`. The helper represents Script timer flags, count direction, caller-supplied maximum and type-5 EventCheck request. It does not execute EventCheck, mutate the type-5 descriptor, reserve an event or run EventCtrl. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.

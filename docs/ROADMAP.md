@@ -553,3 +553,8 @@ The process-pass timer decrement now has a pure snapshot transition for STATE_DA
 ## Process-9 Script timer substep — 2026-12-11
 
 A third TurnEndFunc primitive is represented: the Script timer-on/count-up flags, update direction, maximum/zero clamp, and type-5 EventCheck request. The helper receives the native maximum as an explicit input and does not fake the callback. Six strict tests cover the transition; CI pending. Full Script/EventCtrl/Scene::Game ownership remains a separate integration requirement.
+
+
+## TurnEndFunc timer sub-operations — verified — 2026-12-11
+
+The three isolated timer operations (+0xA744 countdown, process-pass STATE_DATA/Shield decrement, and Script timer +0x14/type-5 request) all pass CI. Latest #1515: 311 native groups, 52 Python tests, SDL3 CTest 3/3 for exact SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`. This still does not complete the surrounding updateGamePlay pipeline or register process 9.
