@@ -820,3 +820,10 @@ Completed the call-site argument trace for all 18 glEnable and 18 glDisable impo
 Special control-flow caveats are recorded: NumberPicker has two plane enables and one disable site; ChangeBaseUser has two separate clip cleanup sites; ReplaceItem::draw's color-array disable is conditional. Product::drawProductIcon uses a two-vertex GL_LINES path with float colors and line width 1.0, unlike Graphic::drawLine's unsigned-byte color path.
 
 This closes the direct enum arguments, not complete lifetime/restoration proof. Remaining renderer work includes each caller's early-return/exception behavior, full clip-plane geometry, fade/scene composition and device-side visual comparison.
+
+
+## Generic ipl clip geometry — verified — 2026-12-10
+
+Paired ARMv6/ARMv7 disassembly of ipl::pushClip/popClip proves that the helper consumes only CGRect.origin.y (+0x04) and CGRect.size.height (+0x0C), constructs clip planes (0,+1,0,-y) and (0,-1,0,y+height), then enables planes 0 and 1. It does not use x or width, so it clips a vertical y-band in the coordinate space at the call. OpenGL's current model-view transform still affects the resulting eye-space planes.
+
+popClip only disables the two planes; there is no saved prior state or nested clip stack. Only direct callers found in either slice are EventText::drawRight and EventText::drawLeft. Section 21 of docs/RENDERER_NATIVE_PATH_AUDIT.md has exact addresses and operand derivation. Caller normal/unwind pairing remains the next task.

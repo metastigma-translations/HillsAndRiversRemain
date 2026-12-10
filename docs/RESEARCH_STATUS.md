@@ -1302,3 +1302,8 @@ The supplied CRO-U 0.7.4 repository confirms a practical C++17 / SDL3 / platform
 ## PVR v2 binary loader path closed for the retained executable — 2026-12-10
 
 ARMv6 and ARMv7 agree on the PVR v2 header offsets, accepted format bytes 24/25, RGBA PVRTC GL format mapping, mip-size arithmetic, mip-level table and compressed upload call. The executable retains map PVR filename templates, but the current Library bundle has no .pvr payloads. A bounded portable header/mip parser is implemented and seven synthetic test groups pass locally. Actual asset validation and the downstream PNG/GL state contract remain open. This is implementation progress; the frozen research-only estimate remains approximately 70%.
+
+
+## Generic clip helper geometry — paired disassembly confirmation — 2026-12-10
+
+The ARMv6 and ARMv7 implementations of ipl::pushClip/popClip were compared instruction-by-instruction. pushClip consumes only CGRect y and height, submits the two equations (0,+1,0,-y) and (0,-1,0,y+height), then enables CLIP_PLANE0/1. This is a y-band clip, not a full rectangle. popClip disables the two planes and stores/restores no prior clip state. Direct callers are EventText::drawRight and EventText::drawLeft. Caller cleanup pairing remains open. Research-only coverage baseline stays frozen at approximately 70%; this is a finite renderer subtask, not a new denominator.

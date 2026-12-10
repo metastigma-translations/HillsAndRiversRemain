@@ -1557,3 +1557,18 @@ Important path details retained:
 - Product::drawProductIcon uses GL_LINES with glLineWidth(1.0), float vertex and float color arrays; this differs from Graphic::drawLine's unsigned-byte color array path.
 
 This closes direct enum arguments, not all state lifetime/early-return behavior or visual parity. The next step is to audit restore paths and condition boundaries in the remaining color-array callers, then finish the clip-plane geometry. Findings are saved in audit section 20.
+
+
+## Generic clip geometry — verified instruction-level fact — 2026-12-10
+
+Inspected the full ARMv7 ipl::pushClip body at 0xAE048 and ARMv6 body at 0xAFA7C, plus both popClip bodies (0xAE02C / 0xAFA5C). Both agree on the consumed CGRect fields and equations.
+
+pushClip reads CGRect +0x04 (origin.y) and +0x0C (height), computes y+height, and submits:
+- GL_CLIP_PLANE0: (0,+1,0,-y)
+- GL_CLIP_PLANE1: (0,-1,0,y+height)
+
+It then enables both planes. CGRect +0x00 (x) and +0x08 (width) are not read. Therefore this helper is a vertical y-band clip in its input coordinate space, not a complete rectangle clip. The model-view transform active at each call still affects the resulting eye-space planes.
+
+popClip only disables planes 0 and 1; it does not restore prior plane equations/enable bits and does not maintain a nested stack.
+
+Direct callers in both slices: EventText::drawRight and EventText::drawLeft. Exact addresses and instruction-derived equations are saved in docs/RENDERER_NATIVE_PATH_AUDIT.md section 21. Next: trace normal and unwind pop pairing in those two caller methods, then continue with caller-specific planes. No broader clip rectangle claim is made.

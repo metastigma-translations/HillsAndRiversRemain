@@ -556,3 +556,52 @@ These are direct argument classifications, not proof that every individual draw 
 Scene::Product::drawProductIcon has a non-textured line primitive: it disables GL_TEXTURE_2D, enables GL_COLOR_ARRAY, sets glLineWidth(1.0), supplies two-component GL_FLOAT vertices and four-component GL_FLOAT colors, submits glDrawArrays(GL_LINES, 0, 2), then disables GL_COLOR_ARRAY and re-enables GL_TEXTURE_2D. This is separate from Graphic::drawLine, which uses indexed GL_LINES and an unsigned-byte color array.
 
 The combined census and argument classification closes the enum values for the direct glEnable/glDisable and glEnableClientState/glDisableClientState calls. It does not close every state lifetime or early-return path, and it does not prove that the graphics contract is ready for visual parity.
+
+
+## 21. Generic ipl vertical-band clip equations — instruction-level derivation
+
+The complete functions were re-read from the ARMv7 and ARMv6 text dumps, including the stack writes immediately before each glClipPlanef call.
+
+| Native method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ipl::pushClip(CGRect const&) | 0xAE048 | 0xAFA7C |
+| ipl::popClip() | 0xAE02C | 0xAFA5C |
+
+### Input fields actually consumed
+
+The pushClip argument is a pointer to a 16-byte CGRect-compatible record. The implementation reads:
+- float at +0x04 (origin.y);
+- float at +0x0C (size.height).
+
+It does not load the float at +0x00 (origin.x) or +0x08 (size.width). The VFP add computes origin.y + size.height.
+
+### Exact plane vectors written on the stack
+
+Immediately before the GL calls, both architecture slices construct these four-float vectors:
+
+| GL plane | Equation vector | Scalar half-space before current model-view transform |
+|---|---|---|
+| GL_CLIP_PLANE0 (0x3000) | (0, +1, 0, -origin.y) | y >= origin.y |
+| GL_CLIP_PLANE1 (0x3001) | (0, -1, 0, origin.y + size.height) | y <= origin.y + size.height |
+
+The first vector is passed from stack address sp+16; the second from sp. The helper calls glClipPlanef for plane 0 and plane 1, then enables both planes. The values above are the object/user-coordinate equations supplied by the caller; OpenGL transforms clip-plane equations using the current model-view matrix when glClipPlanef executes. Therefore the equations alone do not establish final screen-space edges when a caller has a non-identity model-view transform.
+
+**Confirmed conclusion:** the generic helper clips a vertical y-band from origin.y through origin.y+height in its input coordinate space. It is not a full CGRect clip: origin.x and size.width are ignored.
+
+### popClip is disable-only, not a saved-state stack
+
+ipl::popClip performs exactly two GL state operations:
+- glDisable(GL_CLIP_PLANE0);
+- glDisable(GL_CLIP_PLANE1).
+
+It does not save/restore previous plane equations, enable bits or a nested clip stack. Any nesting semantics must be provided by the caller; no such stack is implemented by this helper.
+
+### Concrete native callers
+
+The full direct-call search in both slices found the generic helper used only by:
+- Scene::EventText::drawRight() — push at ARMv7 0x838E4 / ARMv6 0x851D0;
+- Scene::EventText::drawLeft() — push at ARMv7 0x83C14 / ARMv6 0x8550C.
+
+The normal and exception/unwind pop sites are being traced separately in those two callers. The geometric conclusion above is independent of that pending caller-lifetime audit.
+
+This section is deliberately limited to the generic helper. Other callers of glClipPlanef construct their own equations; their boundaries must not be inferred from this CGRect helper.
