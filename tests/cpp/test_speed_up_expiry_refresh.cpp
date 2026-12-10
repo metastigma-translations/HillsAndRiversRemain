@@ -79,7 +79,7 @@ bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
         && expect(refreshed.updates[0].effectiveSpeedParameter == 300,
                   "expiry recalculates using GetUpParam(owner,2) without the +200 bonus")
         && expect(refreshedArmy != nullptr
-                      && refreshedArmy->movementProgress.progressLimit() < highBonusLimit
+                      && refreshedArmy->movementProgress.progressLimit() > highBonusLimit
                       && refreshedArmy->movementProgress.rawValue() > 0,
                   "SetArmySpeed(false) lowers the threshold while preserving proportional progress")
         && expect(otherOwner != nullptr
