@@ -1112,4 +1112,16 @@ The packed STATE_DATA contribution is exactly 40 32-bit words (160 bytes) per fa
 
 This corrects the earlier incomplete note which listed only five scalar words and omitted +0x00 and +0x24. The exact address map, packed indices and load/store ranges are recorded in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. All four StateDataRuntime fields are present; +0x24 and the other 35 words outside the projection must be preserved opaquely.
 
-**Next bounded implementation task:** add a fixed 40-word `StateDataSuspendRecord` and attach the complete raw packed snapshot to StateDataRuntime. Restoring a record must seed the four projected fields from packed words 0, 1, 4 and 20 while retaining all 40 words. Export must copy the retained record and overlay only those four live values. If a runtime has no restored packed record, export must return “unavailable” instead of fabricating the other words from defaults. Add golden round-trip tests which mutate the projected fields and prove every other word (including +0x24 and the full arrays) stays unchanged.
+**Completed:** added `core/game/state_data_suspend_record.hpp` and attached one full optional packed snapshot to each StateDataRuntime state. Restore accepts exactly 40 int32 words, seeds the four projected fields from packed words 0, 1, 4 and 20, and retains all 40 words. Export copies the retained snapshot and overlays only those four values. A MapState-only runtime returns `suspend_record_unavailable`; no unknown word is synthesized.
+
+Four native test groups cover offset mapping and the omitted gap, bit-exact round-trip/overlay behavior (including +0x24 and Hold +0x3C[4]), refusal to fabricate records without a restored snapshot, and invalid/truncated input atomicity.
+
+**Next bounded implementation task:** compare the packed adapter against the suspend payload cursor setup/length accounting on both ARMv6 and ARMv7, including the surrounding Game scalar/vector sections and the four-record block boundary. Add a block-level helper only if the caller can establish the exact starting word and 160-word extent without guessing; otherwise keep the current per-record adapter as the precise integration boundary and document the caller-owned cursor contract.
+
+## Implementation checkpoint — lossless STATE_DATA suspend adapter — 2026-12-10
+
+Added `StateDataSuspendRecord`, an exact 40-word packed-record type with native offset lookup. The mapper deliberately rejects the omitted +0x18..+0x23 words. StateDataRuntime now stores a complete optional raw snapshot for each of the four states. Restore from exactly 40 int32 words seeds +0x00/+0x04/+0x10/+0x3C[8]; export copies all 40 saved words and overlays only those four live projection values.
+
+Four focused tests cover packed offset mapping, bit-for-bit preservation of all non-projected words (+0x24 and Hold included), no fabricated output from MapState-only state, and invalid/truncated input atomicity. CI verification is pending.
+
+**Next:** verify the outer suspend payload cursor and the total four-state block extent in both ARM slices; do not extend the adapter into an outer suspend parser unless the exact cursor boundary and total length are directly proven.

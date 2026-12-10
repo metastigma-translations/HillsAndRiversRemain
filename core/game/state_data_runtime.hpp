@@ -1,6 +1,7 @@
 #pragma once
 
 #include "map_state.hpp"
+#include "state_data_suspend_record.hpp"
 
 #include <array>
 #include <cstddef>
@@ -26,7 +27,9 @@ enum class StateDataRuntimeStatus {
     invalid_state_index,
     unknown_field,
     main_head_value_mismatch,
-    field_hq_target_mismatch
+    field_hq_target_mismatch,
+    suspend_record_unavailable,
+    invalid_suspend_record
 };
 
 // Narrow four-state view of fields touched by the SetBaseUser / SetNewHead
@@ -80,6 +83,92 @@ public:
         std::int32_t stateIndex) const noexcept {
         const auto* record = state(stateIndex);
         return record == nullptr ? std::nullopt : record->fieldHqDurationSlot8;
+    }
+
+    // Restore one exact 40-word record from suspendLoad. The four projected
+    // fields are seeded from their native offsets; the complete packed record
+    // is retained so every other word can be copied back unchanged.
+    [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecord(
+        std::int32_t stateIndex,
+        const StateDataSuspendRecord& packedRecord) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return StateDataRuntimeStatus::invalid_state_index;
+
+        record->teamIndex = packedRecord.teamIndex();
+        record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
+        record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
+        record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
+        suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
+        return StateDataRuntimeStatus::success;
+    }
+
+    [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecordFromWords(
+        std::int32_t stateIndex,
+        const std::int32_t* words,
+        std::size_t wordCount) noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return StateDataRuntimeStatus::invalid_state_index;
+        }
+        const auto packedRecord =
+            StateDataSuspendRecord::fromWords(words, wordCount);
+        if (!packedRecord.has_value()) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+        return restoreSuspendRecord(stateIndex, *packedRecord);
+    }
+
+    // Export is deliberately unavailable for MapState-only records: the
+    // runtime does not know the other 36 packed words and must not invent them.
+    // For restored records, only the four projected values are overlaid.
+    [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
+        std::int32_t stateIndex,
+        StateDataSuspendRecord& output) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr) return StateDataRuntimeStatus::invalid_state_index;
+        const auto& saved = suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (!saved.has_value()) {
+            return StateDataRuntimeStatus::suspend_record_unavailable;
+        }
+        if (!record->teamIndex.has_value() ||
+            !record->mainHeadBaseIndex.has_value() ||
+            !record->fieldHqBaseIndex.has_value() ||
+            !record->fieldHqDurationSlot8.has_value()) {
+            return StateDataRuntimeStatus::unknown_field;
+        }
+
+        StateDataSuspendRecord next = *saved;
+        (void)next.setValueAtNativeOffset(0x00, *record->teamIndex);
+        (void)next.setValueAtNativeOffset(0x04, *record->mainHeadBaseIndex);
+        (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
+        (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
+                                          *record->fieldHqDurationSlot8);
+        output = next;
+        return StateDataRuntimeStatus::success;
+    }
+
+    [[nodiscard]] StateDataRuntimeStatus exportSuspendRecordToWords(
+        std::int32_t stateIndex,
+        std::int32_t* destination,
+        std::size_t wordCount) const noexcept {
+        if (destination == nullptr ||
+            wordCount != StateDataSuspendRecord::kWordCount) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+        StateDataSuspendRecord packedRecord{};
+        const auto status = exportSuspendRecord(stateIndex, packedRecord);
+        if (status != StateDataRuntimeStatus::success) return status;
+        if (!packedRecord.copyWordsTo(destination, wordCount)) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+        return StateDataRuntimeStatus::success;
+    }
+
+    [[nodiscard]] bool hasSuspendRecord(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record != nullptr &&
+            suspendRecords_[static_cast<std::size_t>(stateIndex)].has_value();
     }
 
     [[nodiscard]] bool setTeamIndex(
@@ -218,6 +307,7 @@ private:
     }
 
     Storage records_{};
+    std::array<std::optional<StateDataSuspendRecord>,kStateCount> suspendRecords_{};
 };
 
 } // namespace hills_and_rivers::game

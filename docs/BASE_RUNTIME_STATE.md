@@ -55,3 +55,10 @@ Phase two now returns a generation-tagged snapshot of the changed base, old/new 
 Added `core/game/state_data_runtime.hpp` as a deliberately narrow four-state projection. Its constructor restores STATE_DATA +0x04 from the signed MapState `StateDataSeed` values and restores +0x00 only when raw SetRegulation control bit 0x04 is present, reading bytes 7..10 as unsigned values. It leaves +0x10 and +0x3C[8] absent until explicitly restored or written. Team values are not defaulted to the state index, and unknown Field-HQ values are not defaulted to zero.
 
 The projection exposes optional getters and explicit setters, an all-or-nothing teamIndex array copy, and a targeted Field-HQ clear that writes +0x10=-1/+0x3C[8]=0 only when the old target matches the changed base. The other STATE_DATA words and remaining +0x3C elements remain opaque. MapRouteRuntime owns the projection and exposes it through `stateDataRuntime()`.
+
+
+## Lossless STATE_DATA suspend adapter
+
+`StateDataSuspendRecord` stores the native 40-word/160-byte packed record separately from the 0xAC in-memory stride. Its mapping includes +0x00, +0x04, +0x08, +0x0C, +0x10, +0x14, +0x24 and the four arrays +0x28[5], +0x3C[10], +0x64[8], +0x84[10]. The omitted +0x18..+0x23 gap has no packed index.
+
+StateDataRuntime retains the full restored record for each state. Restoring seeds its four projected fields from packed words 0, 1, 4 and 20. Export copies the retained 40 words and overlays only those four current field values. It returns `suspend_record_unavailable` for a MapState-only state without a saved packed snapshot rather than fabricating the other words.

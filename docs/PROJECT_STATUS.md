@@ -579,3 +579,8 @@ The four-field StateDataRuntime now participates in the complete SetBaseUser con
 ## STATE_DATA suspend serialization layout — 2026-12-10
 
 The original ARMv6/ARMv7 suspend serializer and loader agree on a 40-word (160-byte) packed record per STATE_DATA. It contains +0x00/+0x04/+0x08/+0x0C/+0x10/+0x14/+0x24 followed by arrays +0x28[5], +0x3C[10], +0x64[8] and +0x84[10]. The in-memory record stride is 0xAC; +0x18..+0x23 are skipped. The prior five-scalar-field description was incomplete; +0x00 and +0x24 are now documented. The lossless StateDataRuntime adapter is the next implementation checkpoint.
+
+
+## Lossless STATE_DATA suspend adapter — 2026-12-10
+
+The portable core now retains each state's exact 40-word suspend record alongside the four-field StateDataRuntime projection. Export is lossless for all untouched fields and updates only teamIndex, main-head, Field-HQ target and Field-HQ duration. No record is synthesized when only MapState seeds are available. Four native test groups cover mapping, opaque preservation, unavailable snapshots and invalid input.

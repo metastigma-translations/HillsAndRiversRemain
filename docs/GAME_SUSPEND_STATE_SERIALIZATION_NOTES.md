@@ -117,3 +117,7 @@ The appropriate portable representation is a fixed `std::array<int32_t,40>` for 
 - Field-HQ timer `+0x3C[8]` → word 20.
 
 A restored record must be retained in full, even though StateDataRuntime exposes only four fields. On export, overlay those four live projected values onto the retained 40-word copy; all other 36 words remain bit-for-bit unchanged. A runtime created from MapState without a restored suspend record cannot synthesize a complete 40-word record and must report that no lossless packed snapshot is available.
+
+## Portable adapter now implemented
+
+Added `core/game/state_data_suspend_record.hpp` as a fixed 40-word record with the exact native-offset mapping. `StateDataRuntime::restoreSuspendRecordFromWords` accepts exactly 40 int32 words, retains the complete record, and seeds +0x00/+0x04/+0x10/+0x3C[8]. `exportSuspendRecord` copies the retained snapshot and overlays only those four current projected values. A MapState-only runtime reports `suspend_record_unavailable`; it does not invent the remaining 36 words. See the implementation checkpoint in `docs/HANDOFF.md` and tests in `test_map_route_runtime.cpp`.

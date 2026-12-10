@@ -2410,7 +2410,173 @@ bool testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation() {
                   "unknown StateData fields leave Cannon, owner and count untouched");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
+bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(1000 + index);
+    }
+    const game::StateDataSuspendRecord record{words};
+
+    return expect(game::StateDataSuspendRecord::kWordCount == 40
+                      && game::StateDataSuspendRecord::kByteCount == 160,
+                  "packed STATE_DATA record is exactly 40 32-bit words / 160 bytes")
+        && expect(record.valueAtNativeOffset(0x00) ==
+                      std::optional<std::int32_t>{1000}
+                      && record.valueAtNativeOffset(0x04) ==
+                      std::optional<std::int32_t>{1001}
+                      && record.valueAtNativeOffset(0x10) ==
+                      std::optional<std::int32_t>{1004}
+                      && record.valueAtNativeOffset(0x24) ==
+                      std::optional<std::int32_t>{1006}
+                      && record.valueAtNativeOffset(0x3C + 8 * 4) ==
+                      std::optional<std::int32_t>{1020}
+                      && record.valueAtNativeOffset(0x84 + 9 * 4) ==
+                      std::optional<std::int32_t>{1039},
+                  "native scalar, +0x24, Field-HQ timer and final array word map exactly")
+        && expect(!record.valueAtNativeOffset(0x18).has_value()
+                      && !record.valueAtNativeOffset(0x1C).has_value()
+                      && !record.valueAtNativeOffset(0x20).has_value()
+                      && !record.valueAtNativeOffset(0x22).has_value(),
+                  "omitted +0x18..+0x23 gap has no packed word mapping")
+        && expect(game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x24) ==
+                      std::optional<std::size_t>{6}
+                      && game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x3C + 8 * 4) ==
+                      std::optional<std::size_t>{20},
+                  "packed word indices for +0x24 and +0x3C[8] are 6 and 20");
+}
+
+bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(
+            0x51000000u + static_cast<std::uint32_t>(index * 0x101u));
+    }
+    words[0] = 3;
+    words[1] = -1;
+    words[4] = 27;
+    words[6] = 0x24682468;
+    words[16] = 777; // STATE_DATA +0x3C[4], Hold timer
+    words[20] = 88;  // STATE_DATA +0x3C[8], Field-HQ duration
+
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.restoreSuspendRecordFromWords(
+                    2, words.data(), words.size()) ==
+                    game::StateDataRuntimeStatus::success
+                    && runtime.hasSuspendRecord(2),
+                "suspend restore retains a complete raw record for the selected state")) {
+        return false;
+    }
+    if (!expect(runtime.teamIndex(2) == std::optional<std::int32_t>{3}
+                    && runtime.mainHeadBaseIndex(2) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.fieldHqBaseIndex(2) ==
+                       std::optional<std::int32_t>{27}
+                    && runtime.fieldHqDurationSlot8(2) ==
+                       std::optional<std::int32_t>{88},
+                "the four StateDataRuntime fields load from packed words 0,1,4,20")) {
+        return false;
+    }
+
+    game::StateDataSuspendRecord unchanged{};
+    if (!expect(runtime.exportSuspendRecord(2, unchanged) ==
+                    game::StateDataRuntimeStatus::success
+                    && unchanged.words() == words,
+                "restored record exports bit-for-bit unchanged before runtime writes")) {
+        return false;
+    }
+
+    if (!expect(runtime.setTeamIndex(2, 0x7f)
+                    && runtime.setMainHeadBaseIndex(2, 54)
+                    && runtime.setFieldHqTargetAndDuration(2, 61, 93),
+                "four projected values accept runtime updates")) return false;
+
+    game::StateDataSuspendRecord exported{};
+    if (!expect(runtime.exportSuspendRecord(2, exported) ==
+                    game::StateDataRuntimeStatus::success,
+                "restored record can be exported after projected changes")) return false;
+
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        std::int32_t expected = words[index];
+        if (index == 0) expected = 0x7f;
+        if (index == 1) expected = 54;
+        if (index == 4) expected = 61;
+        if (index == 20) expected = 93;
+        if (exported.words()[index] != expected) {
+            return expect(false,
+                "only packed words 0,1,4,20 may change; all other opaque words remain exact");
+        }
+    }
+    return expect(exported.words()[6] == 0x24682468
+                      && exported.words()[16] == 777,
+                  "+0x24 and the independent Hold slot survive projected Field-HQ updates");
+}
+
+bool testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds() {
+    game::MapState map{};
+    map.stateDataSeeds[0].initialHeadBaseIndex = 8;
+    map.rawControlFlagsByte11 = 0x04;
+    map.rawPrefix[7] = 2;
+    game::StateDataRuntime runtime{map};
+
+    game::StateDataSuspendRecord::Words outputWords{};
+    for (std::size_t index = 0; index < outputWords.size(); ++index) {
+        outputWords[index] = static_cast<std::int32_t>(-100 - index);
+    }
+    const auto original = outputWords;
+    game::StateDataSuspendRecord output{};
+    return expect(runtime.teamIndex(0) == std::optional<std::int32_t>{2}
+                      && runtime.mainHeadBaseIndex(0) ==
+                         std::optional<std::int32_t>{8},
+                  "MapState still supplies the two independently proven seed fields")
+        && expect(runtime.exportSuspendRecord(0, output) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && !runtime.hasSuspendRecord(0),
+                  "MapState-only runtime has no complete packed suspend snapshot")
+        && expect(runtime.exportSuspendRecordToWords(
+                      0, outputWords.data(), outputWords.size()) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && outputWords == original,
+                  "unavailable export leaves output words untouched instead of fabricating data");
+}
+
+bool testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(index + 200);
+    }
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.setTeamIndex(0, 99),
+                "invalid suspend adapter fixture sets an existing runtime value")) return false;
+
+    const auto invalidState = runtime.restoreSuspendRecordFromWords(
+        -1, words.data(), words.size());
+    const auto shortRecord = runtime.restoreSuspendRecordFromWords(
+        0, words.data(), words.size() - 1);
+    const auto nullRecord = runtime.restoreSuspendRecordFromWords(
+        0, nullptr, words.size());
+    game::StateDataSuspendRecord output{};
+    const auto unavailable = runtime.exportSuspendRecord(0, output);
+    std::array<std::int32_t,39> shortOutput{};
+    const auto shortExport = runtime.exportSuspendRecordToWords(
+        0, shortOutput.data(), shortOutput.size());
+
+    return expect(invalidState ==
+                      game::StateDataRuntimeStatus::invalid_state_index
+                      && shortRecord ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && nullRecord ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && unavailable ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && shortExport ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record,
+                  "invalid state, null/truncated record and invalid export size have distinct failures")
+        && expect(runtime.teamIndex(0) == std::optional<std::int32_t>{99}
+                      && !runtime.hasSuspendRecord(0),
+                  "failed suspend restores do not partially mutate runtime fields or retain a partial record");
+}
+
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;
@@ -2956,6 +3122,10 @@ int main() {
         && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
         && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
         && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
+        && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
+        && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
+        && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
+        && testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically()
         && testSortedBaseDataMatchesNativeAllEqualOwnerPermutation()
         && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
         && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
@@ -3000,6 +3170,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 80 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 84 MapRouteRuntime test groups\n";
     return 0;
 }

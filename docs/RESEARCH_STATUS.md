@@ -1215,3 +1215,8 @@ Phase two now resolves teamIndex (+0x00), previous main-head (+0x04) and Field-H
 Directly compared the original archive's ARMv6 and ARMv7 suspendSave/suspendLoad loops. Each STATE_DATA contributes 40 signed 32-bit words (160 bytes): +0x00, +0x04, +0x08, +0x0C, +0x10, +0x14, +0x24, +0x28[5], +0x3C[10], +0x64[8], +0x84[10]. The in-memory record stride remains 0xAC; +0x18..+0x23 are omitted from the packed payload. All four records are saved/restored with the same order on both architectures. This corrects the earlier incomplete scalar list which omitted +0x00 and +0x24. Exact addresses and packed word indices are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
 
 All StateDataRuntime fields (+0x00/+0x04/+0x10/+0x3C[8]) are included; +0x24 and all other non-projected words must be kept opaque. Next: implement a lossless 40-word record snapshot/overlay adapter, with no fabricated full record when no suspend snapshot was restored.
+
+
+## Lossless StateDataRuntime suspend adapter — implemented — 2026-12-10
+
+Added an exact 40-word `StateDataSuspendRecord` and per-state optional raw snapshot retention. The adapter maps only the fields and arrays present in the native packed record; +0x18..+0x23 remain unmapped. Restore seeds the four StateDataRuntime values from packed word indices 0, 1, 4 and 20. Export overlays only those four fields onto the original packed snapshot; all other words remain unchanged. Without a restored snapshot it returns unavailable instead of inventing opaque values. Four native test groups added; CI pending.
