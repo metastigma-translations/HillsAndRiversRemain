@@ -594,6 +594,88 @@ bool testBattleOutcomeSupportsNeutralDefenderAndRejectsBadRuntimeData() {
                   "negative soldier slots are rejected rather than classified as zero");
 }
 
+
+bool testBattleOutcomeTransitionClearsOnlyAttackerMarkerOnFailure() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setBaseSoldierSlot(8, 2, 0) ||
+        !runtime.setBaseSoldierSlot(8, 3, 0) ||
+        !runtime.setRawBattleWord20(8, 77)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::attacker_eliminated,
+                "attacker loss creates the failure transition")) return false;
+
+    const auto applied = game::applyBattleRoundOutcomeBaseFlags(runtime, outcome);
+    const auto* base = runtime.baseRuntime().base(8);
+    return expect(static_cast<bool>(applied) && base != nullptr,
+                  "attacker-eliminated transition applies")
+        && expect(base->battleAttackerStateIndex == std::optional<std::int32_t>{-1},
+                  "failed attack clears only the active +0x1C marker")
+        && expect(base->rawBattleWord20 == std::optional<std::int32_t>{77},
+                  "attacker-eliminated transition leaves +0x20 untouched")
+        && expect(runtime.baseSoldierSlot(8, 0) == 10 &&
+                      runtime.baseSoldierSlot(8, 1) == 4 &&
+                      runtime.baseSoldierSlot(8, 2) == 0 &&
+                      runtime.baseSoldierSlot(8, 3) == 0,
+                  "base soldier fields are not rewritten by the outcome flag transition");
+}
+
+bool testBattleOutcomeTransitionClearsWord20AndKeepsActiveMarkerWhenContinuing() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setRawBattleWord20(8, 77)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::battle_continues,
+                "positive defender total creates a continue transition")) return false;
+
+    const auto applied = game::applyBattleRoundOutcomeBaseFlags(runtime, outcome);
+    const auto* base = runtime.baseRuntime().base(8);
+    return expect(static_cast<bool>(applied) && base != nullptr,
+                  "battle-continues transition applies")
+        && expect(base->battleAttackerStateIndex == std::optional<std::int32_t>{2},
+                  "continuing battle retains attacker +0x1C marker")
+        && expect(base->rawBattleWord20 == std::optional<std::int32_t>{0},
+                  "continuing battle clears raw +0x20 to zero");
+}
+
+bool testBattleOutcomeTransitionLeavesDefenderSettlementFieldsUntouched() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0) ||
+        !runtime.setRawBattleWord20(8, 77)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!expect(static_cast<bool>(outcome) &&
+                    outcome.outcome == game::BattleRoundOutcomeKind::
+                        defender_eliminated_requires_settlement,
+                "defender elimination yields settlement-required")) return false;
+
+    const auto applied = game::applyBattleRoundOutcomeBaseFlags(runtime, outcome);
+    const auto* base = runtime.baseRuntime().base(8);
+    return expect(applied.status ==
+                      game::BattleRoundOutcomeTransitionStatus::settlement_required
+                      && base != nullptr,
+                  "settlement-required outcome is returned without applying either flag write")
+        && expect(base->battleAttackerStateIndex == std::optional<std::int32_t>{2} &&
+                      base->rawBattleWord20 == std::optional<std::int32_t>{77},
+                  "Sally/ordinary settlement receives original +0x1C/+0x20 state");
+}
+
+bool testBattleOutcomeTransitionRejectsStaleTotalsBeforeWriting() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    if (!runtime.setRawBattleWord20(8, 77)) return false;
+    const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    if (!outcome || !runtime.setBaseSoldierSlot(8, 2, 9)) return false;
+    const auto applied = game::applyBattleRoundOutcomeBaseFlags(runtime, outcome);
+    const auto* base = runtime.baseRuntime().base(8);
+    return expect(applied.status ==
+                      game::BattleRoundOutcomeTransitionStatus::stale_outcome
+                      && base != nullptr,
+                  "changed coalition total invalidates the previously classified outcome")
+        && expect(base->battleAttackerStateIndex == std::optional<std::int32_t>{2} &&
+                      base->rawBattleWord20 == std::optional<std::int32_t>{77},
+                  "stale outcome does not clear either base battle field");
+}
+
 } // namespace
 
 int main() {
@@ -612,9 +694,13 @@ int main() {
         && testRoundApplicationRejectsOverlappingAlliedSides()
         && testBattleOutcomeClassifiesAttackerEliminationBeforeDefenderSettlement()
         && testBattleOutcomeClassifiesDefenderEliminationAsPendingSettlement()
-        && testBattleOutcomeSupportsNeutralDefenderAndRejectsBadRuntimeData();
+        && testBattleOutcomeSupportsNeutralDefenderAndRejectsBadRuntimeData()
+        && testBattleOutcomeTransitionClearsOnlyAttackerMarkerOnFailure()
+        && testBattleOutcomeTransitionClearsWord20AndKeepsActiveMarkerWhenContinuing()
+        && testBattleOutcomeTransitionLeavesDefenderSettlementFieldsUntouched()
+        && testBattleOutcomeTransitionRejectsStaleTotalsBeforeWriting();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 15 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 19 BattleRuntime integration groups\n";
     return 0;
 }

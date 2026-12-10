@@ -139,6 +139,32 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool setBattleAttackerStateIndex(
+        std::int32_t index, std::int32_t attackerStateIndex) noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount) ||
+            attackerStateIndex < -1 ||
+            attackerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return false;
+        }
+        BaseRuntimeRecord& record = bases_[static_cast<std::size_t>(index)];
+        if (!record.occupied()) return false;
+        record.battleAttackerStateIndex = attackerStateIndex;
+        return true;
+    }
+
+    [[nodiscard]] bool setRawBattleWord20(
+        std::int32_t index, std::int32_t value) noexcept
+    {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        BaseRuntimeRecord& record = bases_[static_cast<std::size_t>(index)];
+        if (!record.occupied()) return false;
+        record.rawBattleWord20 = value;
+        return true;
+    }
+
     [[nodiscard]] bool setBattleHandoffFields(
         std::int32_t index, std::int32_t attackerStateIndex) noexcept
     {

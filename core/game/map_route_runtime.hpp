@@ -739,6 +739,17 @@ public:
         return baseRuntime_.setCannonTargetIndex28(baseIndex, targetBaseIndex);
     }
 
+    [[nodiscard]] bool setBattleAttackerStateIndex(
+        std::int32_t baseIndex, std::int32_t attackerStateIndex) noexcept {
+        return baseRuntime_.setBattleAttackerStateIndex(
+            baseIndex, attackerStateIndex);
+    }
+
+    [[nodiscard]] bool setRawBattleWord20(
+        std::int32_t baseIndex, std::int32_t value) noexcept {
+        return baseRuntime_.setRawBattleWord20(baseIndex, value);
+    }
+
     // The full ordered path, including any Sally branch, is exposed below.
     // This two-argument form is the common no-Sally ownership transfer.
     [[nodiscard]] BaseOwnershipTransitionStatus setBaseUserOwnerTransition(

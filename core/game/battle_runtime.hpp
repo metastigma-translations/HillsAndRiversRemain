@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace hills_and_rivers::game {
 
@@ -754,6 +755,7 @@ enum class BattleRoundOutcomeStatus {
 struct BattleRoundOutcomeResult {
     BattleRoundOutcomeStatus status{
         BattleRoundOutcomeStatus::invalid_base_index};
+    std::int32_t baseIndex{-1};
     BattleRoundOutcomeKind outcome{
         BattleRoundOutcomeKind::attacker_eliminated};
     std::int32_t attackerStateIndex{-1};
@@ -865,6 +867,7 @@ struct BattleRoundOutcomeResult {
         return result;
     }
 
+    result.baseIndex = baseIndex;
     result.attackerStateIndex = attackerStateIndex;
     result.defenderStateIndex = defenderStateIndex;
     result.attackerSideTotal = *attackerTotal;
@@ -881,6 +884,79 @@ struct BattleRoundOutcomeResult {
             BattleRoundOutcomeKind::defender_eliminated_requires_settlement;
     }
     result.status = BattleRoundOutcomeStatus::success;
+    return result;
+}
+
+
+
+enum class BattleRoundOutcomeTransitionStatus {
+    success,
+    invalid_outcome,
+    stale_outcome,
+    settlement_required,
+    write_failed
+};
+
+struct BattleRoundOutcomeTransitionResult {
+    BattleRoundOutcomeTransitionStatus status{
+        BattleRoundOutcomeTransitionStatus::invalid_outcome};
+    BattleRoundOutcomeKind outcome{
+        BattleRoundOutcomeKind::attacker_eliminated};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleRoundOutcomeTransitionStatus::success;
+    }
+};
+
+// Apply only the two base-local non-settlement writes confirmed in
+// DamageCalculate. Re-evaluate the outcome first so a stale read-only result
+// cannot clear the wrong marker or raw word.
+[[nodiscard]] inline BattleRoundOutcomeTransitionResult
+applyBattleRoundOutcomeBaseFlags(
+    MapRouteRuntime& runtime,
+    const BattleRoundOutcomeResult& outcome) noexcept
+{
+    BattleRoundOutcomeTransitionResult result{};
+    result.outcome = outcome.outcome;
+    if (!outcome ||
+        outcome.baseIndex < 0 ||
+        outcome.baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        result.status = BattleRoundOutcomeTransitionStatus::invalid_outcome;
+        return result;
+    }
+
+    const BattleRoundOutcomeResult current =
+        evaluateBattleRoundOutcome(runtime, outcome.baseIndex);
+    if (!current ||
+        current.outcome != outcome.outcome ||
+        current.attackerStateIndex != outcome.attackerStateIndex ||
+        current.defenderStateIndex != outcome.defenderStateIndex ||
+        current.attackerSideTotal != outcome.attackerSideTotal ||
+        current.defenderSideTotal != outcome.defenderSideTotal) {
+        result.status = BattleRoundOutcomeTransitionStatus::stale_outcome;
+        return result;
+    }
+
+    switch (outcome.outcome) {
+    case BattleRoundOutcomeKind::attacker_eliminated:
+        if (!runtime.setBattleAttackerStateIndex(outcome.baseIndex, -1)) {
+            result.status = BattleRoundOutcomeTransitionStatus::write_failed;
+            return result;
+        }
+        result.status = BattleRoundOutcomeTransitionStatus::success;
+        return result;
+    case BattleRoundOutcomeKind::battle_continues:
+        if (!runtime.setRawBattleWord20(outcome.baseIndex, 0)) {
+            result.status = BattleRoundOutcomeTransitionStatus::write_failed;
+            return result;
+        }
+        result.status = BattleRoundOutcomeTransitionStatus::success;
+        return result;
+    case BattleRoundOutcomeKind::defender_eliminated_requires_settlement:
+        result.status = BattleRoundOutcomeTransitionStatus::settlement_required;
+        return result;
+    }
+    result.status = BattleRoundOutcomeTransitionStatus::invalid_outcome;
     return result;
 }
 
