@@ -2950,3 +2950,76 @@ The class methods contain no `erase`, `clear`, conditional `isPlayEnd` removal, 
 **Confirmed conclusion:** TutorialStatus check(slot) is a delayed, one-shot visual acknowledgement with SE20. It does not gate gameplay progression or delay a process transition. After a 15-frame playback the final checkmark frame remains visible in AnimationMap until TutorialStatus is destroyed; a duplicate check(slot) sees the existing key and does not reset/replay it.
 
 **Scope:** this is the native class/control-flow behavior in the retained ARMv6/ARMv7 executable. It establishes persistent final-frame behavior in the draw path, but no live screenshot or original PNG pixels are available to identify the icon's semantic artwork.
+
+## TutorialStatus AnimationMap lifetime across Game process and scene transitions — 2026-12-10
+
+This closes the distinction between an internal Game process/stage reset and an actual Manager scene replacement. It explains when the three persistent tutorial checkmark entries survive and when they are destroyed. ARMv6 and ARMv7 agree.
+
+### Internal Result/Introduction/stage reloads retain the same Game and TutorialStatus
+
+Game::updateResult runs on the existing Game object. For selector 1 it requests Manager scene 2; for selector 0 at the final Story stage index 9 it sets process21/Congraturation; for other selector/stage combinations it follows the in-object stage-advance path:
+
+- ARMv7 updateResult entry 0x386A4; selector read/compare 0x386D8–0x386E4; selector1 Manager::setNextScene(2) at 0x3872C; generic stage increment +0xA7E0 at 0x38744–0x38748; GameStart(false) at 0x38758; GameSceneInit at 0x387A0; loadStageTexture at 0x387A8; process0 at 0x387B4; IntroductionText::show at 0x387C0.
+- ARMv6 updateResult entry 0x39854; selector compare at 0x39888–0x39894; selector1 Manager::setNextScene(2) at 0x398DC; generic stage increment at 0x398F0–0x398FC; GameStart(false) at 0x39908; GameSceneInit at 0x39950; loadStageTexture at 0x39958; process0 at 0x39964; IntroductionText::show at 0x39970.
+
+The selector2 Tutorial branch does not take the selector1 Manager scene-exit branch. It increments the stage index and calls GameStart(false)/GameSceneInit on the same Game instance; it does not call Manager::setNextScene or Game's constructor/destructor. `GameSceneInit` does not reconstruct TutorialStatus or clear AnimationMap +0x90. Therefore any checkmark AnimationMap keys already created remain present across this internal Result→Introduction→next-stage sequence.
+
+When the next Introduction completes, `updateIntroduction` may call Game::createTexture again. For selector2 that reloads the same member Texture objects at TutorialStatus +0x00/+0x48 and writes the three section Textures, but Game::createTexture does not clear AnimationMap +0x90 or reset its keys/counters. The TutorialStatus object's address remains Game +0x41E0, and a borrowed Animation +0x64 continues pointing at the same member Texture +0x48 address while its GL name is reloaded.
+
+### GameOver exit versus Retry are different lifetime paths
+
+`Game::updateGameOver()` (ARMv7 0x3822C; ARMv6 0x393BC) calls GameOver::update, waits for Game byte +0x37B4 to become nonzero, disposes the GameOver view, then branches on Game +0x37B8:
+
+| GameOver result | ARMv7 | ARMv6 | Native action |
+|---:|---:|---:|---|
+| 0 | Manager::setNextScene(1) call 0x38288 | Manager::setNextScene(1) call 0x39418 | Requests a Manager scene replacement (Title scene id 1) |
+| 1 | retryGameStart tail branch 0x382B0 | retryGameStart tail branch 0x39440 | Restarts the current Game object in place |
+| 2 | retryGameStart tail branch 0x382B0 | retryGameStart tail branch 0x39440 | Restarts the current Game object in place after restoring the selected scalar at Game +0xA84C |
+
+`retryGameStart()` calls GameStart(false) and GameSceneInit on the same `this` pointer; it does not call Manager::setNextScene, Game constructor/destructor or TutorialStatus constructor/destructor. GameSceneInit does not clear TutorialStatus AnimationMap +0x90. Thus a GameOver Retry does **not** reset the already-created tutorial checkmarks. It preserves those map entries on the same TutorialStatus object.
+
+### A real Manager scene change removes the old Game object from the scene map
+
+`Manager::setNextScene(int)` and the scene-transition dispatcher are paired in both slices:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Manager::setNextScene entry | 0xDFFC0 | 0xE1DC0 |
+| Manager::startChangeScene entry | 0xE0218 | 0xE2018 |
+| Manager::update entry / invokes startChangeScene | 0xE03A8 / 0xE03CC | 0xE21A8 / 0xE21CC |
+
+setNextScene ignores a new request while Manager +0x11C already contains a pending scene ID; otherwise it stores old current scene ID in +0x3C and requested ID in +0x11C. The next Manager::update calls startChangeScene for the pending ID and resets +0x11C to -1.
+
+startChangeScene looks up the old current scene ID in the scene map at Manager +0x0C. If the entry exists and its shared_ptr is non-null, it calls shared_ptr::reset() and erases that old key from the map:
+- ARMv7: find at 0xE0290; shared_ptr::reset at 0xE02D0; erase_key at 0xE02DC.
+- ARMv6: find at 0xE2090; shared_ptr::reset at 0xE20D0; erase_key at 0xE20DC.
+
+It then stores the old current scene ID in Manager +0x120, stores the requested new ID in Manager +0x04, obtains the new scene-map entry, calls sceneFactory(newID), and assigns the returned shared_ptr to the new entry (V7 factory call 0xE0318 / assignment 0xE032C; V6 factory call 0xE2118 / assignment 0xE212C). Manager::update later obtains the current entry and invokes its virtual update; no retained second Game object is selected by the normal scene-change path. This proves removal of Manager's previous scene-map ownership. Destruction follows when that shared_ptr is the last owner; no evidence of a separate long-lived Game owner appears in this path.
+
+### Re-entering Tutorial scene id 4 constructs a new Game and a new TutorialStatus
+
+`Manager::sceneFactory(int)` uses a switch on the requested scene ID. The case for ID 4 allocates exactly 0xAC44 bytes and invokes `Scene::Game::GameC1()`:
+
+- ARMv7 sceneFactory entry 0xDF1A8; compare `sceneID <= 4` at 0xDF200; case4 branch at 0xDF218; allocation size 0xAC44 at 0xDF2EC; `operator new` call 0xDF2F8; Game constructor call 0xDF308.
+- ARMv6 sceneFactory entry 0xE0F74; compare at 0xE0FCC; case4 branch 0xE0FE8; allocation size 0xAC44 at 0xE10B8; `operator new` call 0xE10C4; Game constructor call 0xE10D4.
+
+`Manager::startTutorial()` requests scene ID 4 and records selector2:
+- ARMv7 selector2/scene4 setup 0xE0038–0xE004C.
+- ARMv6 selector2/scene4 setup 0xE1E38–0xE1E4C.
+
+Because a real Manager scene change removes the old scene-map entry before `sceneFactory(4)` creates and assigns the new Game shared_ptr, a later Tutorial re-entry creates a new Game instance. The Game constructor then invokes TutorialStatus construction at Game +0x41E0 (V7 0x326DC; V6 0x337AC), initializing a new empty AnimationMap and zero counters. The prior Game's TutorialStatus destructor is part of Game destruction (V7 cleanup calls 0x31FA0/0x31FBC; V6 0x33070/0x3308C), and it destroys AnimationMap before Texture +0x48 as documented above.
+
+### Lifecycle matrix
+
+| Transition | Same Game object? | TutorialStatus AnimationMap |
+|---|---|---|
+| Process 9 gameplay ↔ process14 shield ↔ process18 Result | Yes | Retained; slots/animations persist |
+| Selector2 Result → next stage GameStart(false)/GameSceneInit/process0 Introduction | Yes | Retained; Game::createTexture does not clear +0x90 |
+| GameOver result1/2 → retryGameStart | Yes | Retained; retry is in-place |
+| GameOver result0 → Manager scene1 | No after scene replacement | Old TutorialStatus destroyed with old Game |
+| Later Manager::startTutorial → scene4 factory | New Game | New TutorialStatus; map/counters initialized fresh |
+| Any other Manager::setNextScene replacement of Game scene4 | No after scene replacement | Old map destroyed with old Game; new scene gets its own object |
+
+**Confirmed:** checkmark entries are persistent for the lifetime of a particular Game/TutorialStatus object. They survive process changes, selector2 stage-result/re-introduction cycles and in-place Retry. They reset only when the owning Game/TutorialStatus object is destroyed and a new Game is constructed (or if an explicit clear were introduced, for which no TutorialStatus map-clear callsite was found in the complete code census).
+
+**Scope boundary:** Manager::startChangeScene explicitly resets and erases its scene-map shared_ptr entry. The observed normal path uses that map as the active scene owner; a hypothetical external extra shared_ptr owner or injected code is outside the retained binary's demonstrated call graph. No runtime heap-address capture is claimed.
