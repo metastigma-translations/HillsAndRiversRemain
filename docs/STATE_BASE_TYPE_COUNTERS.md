@@ -25,3 +25,10 @@ The counters are separate from STATE_DATA +0x3C..+0x63, which the project docume
 ## Tests
 
 `tests/cpp/test_state_base_type_counters.cpp` adds five test groups for load-time owner/type projection, neutral/empty exclusion, signed raw values, invalid indices and numeric index-3 identity. Two MapRouteRuntime integration groups verify rule-1 blocked/open behavior, linked one-edge traversal, and the raw greater-than-zero comparison.
+
+
+## Common owner-change maintenance
+
+The explicit `MapRouteRuntime::setBaseUserOwnerTransition` operation now applies the confirmed native SetBaseUser counter sequence for one occupied base: increment the new owner's counter at the raw base-type index, write BASE_DATA +0x04, then decrement the previous owner's counter unless it is -1. It preserves 32-bit wrap and the native same-owner increment/decrement net result.
+
+This is a scoped owner transition, not a complete SetBaseUser replacement. Direct `setBaseOwnerStateIndex` and `setBaseTypeIndex` remain raw projection setters and do not silently adjust counters. Type changes, event/popup callbacks, and ownership-sensitive side effects remain separate.
