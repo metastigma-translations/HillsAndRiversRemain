@@ -1268,3 +1268,7 @@ GitHub Actions #1411 passed for main SHA `cc982cc5b4f36d660f80fb198e041d93544356
 ## Confirmed implementation boundary — battle casualty state application — 2026-12-10
 
 The existing `battle::tryApplyCoalitionLosses` kernel and the `MapRouteRuntime` base/dispatch/state projections are separate components: the runtime currently projects SetBattle handoff but does not yet invoke the casualty kernel or commit its losses to BASE_DATA. The next implementation increment is the narrow caller-driven adapter in `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md`; no new reverse-engineering task is being opened. The frozen research-only estimate remains approximately 70%.
+
+## Implementation checkpoint — BattleRuntime base-local casualty application — 2026-12-10
+
+The tested `battle::tryApplyCoalitionLosses` kernel is now connected to `MapRouteRuntime` by `applyBattleCasualtiesAtBase`. The adapter uses live soldier/dispatch/team projections, keeps pending-send unchanged, preserves neutral slot behavior and stages updates before commit. CI #1415 passed 232 native test groups and 52 Python tests for main SHA `199211f352d43c5d0ab6219de75cbc1ee664db6a`. This is a bounded implementation increment; the frozen research estimate remains approximately 70%, and no full combat loop or playable port is claimed.

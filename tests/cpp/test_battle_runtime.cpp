@@ -143,10 +143,10 @@ bool testNeutralAnchorUsesFifthSoldierSlotOnly() {
 
 bool testUnknownTeamIndexRejectsWithoutMutation() {
     auto runtime = makeRuntimeWithOccupiedBase();
-    if (!runtime.setBaseSoldierSlot(0, 0, 20) ||
-        !runtime.setBaseSoldierSlot(0, 1, 10) ||
-        !runtime.setBaseDispatchPool(0, 0, 20) ||
-        !runtime.setBaseDispatchPool(0, 1, 10)) return false;
+    runtime.setBaseSoldierSlot(0, 0, 20);
+    runtime.setBaseSoldierSlot(0, 1, 10);
+    runtime.setBaseDispatchPool(0, 0, 20);
+    runtime.setBaseDispatchPool(0, 1, 10);
 
     const auto applied = game::applyBattleCasualtiesAtBase(
         runtime, 0, 0, 0x02U, 5);

@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: implementation contract established; adapter not yet implemented.
+Status: base-local adapter implemented and CI verified; two-sided round calculation remains next.
 
 ## Confirmed existing components
 
@@ -29,3 +29,18 @@ Add a caller-driven, one-base adapter that:
 This adapter must not claim to implement full DamageCalculate. It does not choose attacker/defender anchors, compute N or ratings, consume MT draws, schedule the native RNG stream, update the unresolved Game +0xA808 active-state accumulator, decide battle termination, invoke ArmyInit, or perform capture/Script/EventCheck side effects. These remain separate integration work.
 
 The separate 160-word STATE_DATA suspend adapter remains caller-cursor-only until an actual outer suspend-vector owner is introduced.
+
+## Implemented adapter — 2026-12-10
+
+`core/game/battle_runtime.hpp` now implements `applyBattleCasualtiesAtBase` as specified above.
+
+Confirmed behavior of the adapter:
+- The side anchor is explicit; attacker/defender selection is not inferred.
+- Faction-side coalition membership uses the existing team-index equality resolver; the caller-provided entered mask only selects which same-team partners receive loss shares.
+- All five soldier slots and four faction dispatch/pending-send slots are read before mutation. The loss kernel runs against a staged value snapshot.
+- Only changed soldier and dispatch slots are committed. Pending-send slots are never written by this adapter.
+- Missing team identity, invalid/empty base, invalid anchor/casualty count, unavailable inputs and invalid loss snapshots return a status without partially changing the base.
+- Neutral anchor uses soldier slot 4 and does not use or debit a faction dispatch pool.
+- The new adapter does not calculate trial count, coefficients, modifiers, percentages or RNG, and does not perform native battle lifecycle/capture side effects.
+
+Five integration groups are in `tests/cpp/test_battle_runtime.cpp`. CI #1415 passed with 232 native test groups and 52 Python tests. The immediately following bounded task is the calculation-only two-sided DamageCalculate pass; the exact boundaries are recorded in `docs/HANDOFF.md`.

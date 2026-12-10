@@ -429,3 +429,18 @@ BattleFunc's four DamageCalculate call sites after animation completion:
 | 0x304D0 | 0x2F514 |
 
 The battle sample divisor, integer buff operations, random operator, proportional-loss arithmetic, marker cleanup, standard capture call order, and ItemDrop-before-ownership-change sequence match in the two architecture slices.
+
+## 12. MapRouteRuntime casualty application boundary
+
+`core/game/battle_runtime.hpp` adds `applyBattleCasualtiesAtBase`, a narrow runtime adapter over the stateful loss kernel described in section 10.
+
+The caller supplies the already-resolved battle base, side anchor, entered-state mask and casualty count. The adapter:
+- reads the current BASE_DATA five-slot soldier state and the four faction dispatch/pending-send values;
+- uses the existing team-index / entered-mask resolver to form direct coalition membership and the eligible partner-loss subset;
+- computes the direct coalition side total from the anchor and every same-team member;
+- applies the tested loss kernel to a staged state copy;
+- commits only changed soldier and dispatch values, preserving all pending-send values.
+
+The adapter keeps neutral slot four separate and preserves the native minimum-one fallback. It rejects missing team indices instead of assuming faction index equals team index. It does not choose attacker/defender, compute N/ratings/chances, consume Game RNG, update the unknown active-state +0xA808 aggregate, or perform Sally settlement/capture side effects.
+
+Five integration groups are in `tests/cpp/test_battle_runtime.cpp`. CI #1415 passed 232 native test groups and 52 Python tests. The two-sided DamageCalculate calculation remains the next bounded implementation step.

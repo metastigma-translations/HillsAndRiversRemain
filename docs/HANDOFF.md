@@ -8,24 +8,23 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `69c0eebf68cd5141f29c17243e76236108e3f707` on `main`; GitHub Actions run #1412 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
+- Verified repository HEAD at this checkpoint: `199211f352d43c5d0ab6219de75cbc1ee664db6a` on `main`; GitHub Actions run #1415 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 232 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
 
 
-## Current next bounded task — integrate base-local battle casualty application
+## Current next bounded task — calculate a complete two-sided DamageCalculate pass
 
-The active workstream remains implementation-first. The next increment is a narrow adapter that applies the existing, tested `battle::tryApplyCoalitionLosses` kernel to one occupied BASE_DATA row through `MapRouteRuntime`.
+Build a calculation-only orchestrator on top of the existing arithmetic helpers and the new base-local casualty adapter. It must take the caller's exact state snapshot and a caller-supplied deterministic engine; use the shared native trial count N, side coalition totals/caps, both GetUnionParam coefficients, side-local Battle/Offense/Defense counters, integer casualty chances, then consume attacker trials before defender trials. Return all intermediate values and both casualty counts.
 
-- Inputs remain explicit: battle base index, side anchor state (-1 for neutral or 0..3), entered-state mask, and already-computed side casualty count.
-- Resolve the coalition set from the existing STATE_DATA teamIndex values and entered mask. Require known values; do not synthesize missing team indices.
-- Stage all five soldier slots, four dispatch-pool values and four pending-send values; apply losses to a copy; commit only changed soldier/dispatch values after full validation.
-- Preserve the native distinction: all direct same-team partners contribute to side total, only entered partners receive proportional losses; the ruined-state mask is not a casualty-share gate. Pending-send values remain unchanged; neutral anchor uses soldier slot 4 and has no faction dispatch-pool debit.
-- This is only the BASE_DATA casualty-application boundary. Do not call it full DamageCalculate: trial count, ratings, RNG scheduling, the active-state +0xA808 accumulator and capture/army cleanup are not part of this increment.
+- Reuse only extracted kernels in `core/battle/battle_math.hpp`; do not duplicate formulas.
+- Keep the executable slice explicit (ARMv6/ARMv7 GetUpParam table difference).
+- Keep STATE_DATA effect counters, ruined flags, entered-state mask, and the optional Sally temporary army bonus as explicit caller inputs because their complete storage/lifecycle is not owned by current portable runtime.
+- The round calculator must not mutate MapRouteRuntime. Loss application stays a separate explicit call to `applyBattleCasualtiesAtBase`, so native application ordering is not guessed.
+- Do not claim full DamageCalculate/Game integration: the unresolved Game +0xA808 bookkeeping, animation cadence, battle termination, Sally settlement, capture, ItemDrop/EventCheck and ArmyInit remain outside this task.
 
-The cursor-relative STATE_DATA suspend adapter remains complete but disconnected. It is not the active next task while its real outer owner is absent.
-
+The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
 ## Completed YAS draw findings
 
 - Animation::draw V7 0x7932C / V6 0x7AB80 selects each frame's ordered u32 reference, multiplies by 32, and indexes the texture-record table at Animation +0x58.
