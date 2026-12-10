@@ -806,3 +806,17 @@ Technical evidence: docs/YAS_FORMAT_NOTES.md, V6 getText/createTexture cross-ref
 **Inferred for the supplied reduced bundle:** no `o_.strings`/ `o_.lproj` exists, so ordinary NSBundle lookup returns the nonempty value fallback for all three missing key lookups. The three V6 section labels therefore all become text `wholebody_damon.png` under the documented API contract. Apple documents this fallback behavior and the NSShowNonLocalizedStrings exception; no device setting or live rendered output is captured. Apple API reference: https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29.
 
 The fallback is an NSString raster input, not a request to load a PNG. The reduced archive also lacks the PNG file named by the fallback, but that is irrelevant to this text path. Original/full-app resource presence, runtime table registration and actual device output remain Open.
+
+
+## TutorialStatus selector-2 gates and complete direct-call census — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus initialization/update/draw are selector-2-only — complete direct-call census”.
+
+**Confirmed ARMv7/ARMv6:**
+- Game::createTexture contains the only direct TutorialStatus::createTexture call. It compares Game +0xA7E4 with 2 (V7 0x1667C, branch 0x16680; V6 0x171B8, branch 0x171BC); unequal selectors skip the call (V7 0x16750, V6 0x1728C).
+- All six direct Game::createTexture callers in each slice converge through that gate: updateIntroduction, startEpilogue, startTutorial, startNetworkGame, startFreeGame, startResumeGame.
+- TutorialStatus::update has one direct call from updateGamePlay, guarded by selector2 (V7 compare/branch/call 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0).
+- TutorialStatus::draw has one direct call from DrawGamePlay, guarded by selector2 (V7 0x3DFE8/0x3DFEC/0x3DFF8; V6 0x3F2D4/0x3F2D8/0x3F2E4).
+- The whole executable code-section direct-reference scan finds exactly three getText calls per slice, all inside TutorialStatus::createTexture. No other internal label producer/override callsite exists in the retained __TEXT,__text.
+
+The shared Game::createTexture call from updateIntroduction does not bypass this selector gate; Story selector0 skips TutorialStatus setup. The V6 o_/CommonSentence/MoveHead/40 lookup and fallback behavior are therefore scoped to Tutorial selector2. External code/resource injection or resources absent from the reduced archive remain outside this static negative-callsite result.
