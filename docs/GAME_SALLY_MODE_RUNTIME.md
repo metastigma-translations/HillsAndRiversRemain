@@ -33,3 +33,14 @@ The component does not perform UI hit testing, selected-base lookup, active-stat
 MapRouteRuntime's explicit `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` wrappers accept a `SallyModeRuntimeState&`. Both require a known nonzero +0xA698 byte and clear it only after the underlying send/rollback succeeds. Failure preserves the flag. Neither wrapper resets +0xABB8; it remains a separate scalar that may be stale after manual send or cancel.
 
 Teleporter transfer/arrival methods remain independent on `SallyModeRuntimeState`; they are not called by either manual wrapper.
+
+
+## IsSallyBase predicate
+
+`SallyModeRuntimeState::isSallyBase(candidateBase,baseOwnerState,baseOwnerTeam,activeStateTeam)` models the confirmed four-condition predicate:
+1. Game +0xA698 is known and nonzero;
+2. candidate BASE_DATA +0x04 owner is not -1;
+3. the supplied base-owner teamIndex equals the supplied active-state teamIndex;
+4. candidate base index equals Game +0xA620.
+
+The saved active-state index +0xA7E8 must also be known/nonnegative so the caller can resolve the active state's team. The function deliberately compares team indices, not raw owner state indices. The caller resolves BASE_DATA and STATE_DATA values; this object does not access global arrays.

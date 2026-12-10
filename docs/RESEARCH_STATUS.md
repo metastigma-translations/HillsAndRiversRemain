@@ -1049,3 +1049,8 @@ Added a separate optional-value projection for the five documented Game Sally/Te
 ## Implementation checkpoint — Sally-mode send/cancel integration — 2026-12-10
 
 The separate SallyModeRuntimeState is now connected explicitly to manual send and cancel wrappers. Both require a known active +0xA698 byte and clear it only after successful operation, while preserving +0xABB8. Failed operations leave the flag unchanged; Teleporter transitions remain separate. See `docs/GAME_SALLY_MODE_RUNTIME.md`.
+
+
+## Implementation checkpoint — IsSallyBase team predicate — 2026-12-10
+
+Added the explicit IsSallyBase predicate: active Sally flag, non-neutral base owner, base-owner and active-state teamIndex equality, and selected-base index match. It consumes caller-supplied team indices rather than reading global STATE_DATA, and does not compare raw owner indices. See `docs/GAME_SALLY_MODE_RUNTIME.md`.

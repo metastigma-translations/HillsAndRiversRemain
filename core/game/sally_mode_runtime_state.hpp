@@ -45,6 +45,28 @@ public:
         fields_.teleporterArmyIndex = value;
     }
 
+    // Native IsSallyBase(baseIndex). The caller resolves the BASE_DATA
+    // owner and both STATE_DATA teamIndex values explicitly. Team equality,
+    // not raw owner equality, determines whether the owners share a team.
+    [[nodiscard]] bool isSallyBase(
+        std::int32_t candidateBaseIndex,
+        std::int32_t baseOwnerStateIndex,
+        std::int32_t baseOwnerTeamIndex,
+        std::int32_t activeStateTeamIndex) const noexcept
+    {
+        if (candidateBaseIndex < 0 ||
+            baseOwnerStateIndex == -1 ||
+            !fields_.modeFlag.has_value() ||
+            *fields_.modeFlag == 0 ||
+            !fields_.selectedBaseIndex.has_value() ||
+            !fields_.activeStateIndex.has_value() ||
+            *fields_.activeStateIndex < 0) {
+            return false;
+        }
+        return *fields_.selectedBaseIndex == candidateBaseIndex &&
+            baseOwnerTeamIndex == activeStateTeamIndex;
+    }
+
     [[nodiscard]] bool clearModeFlagAfterManualSend() noexcept {
         return clearModeFlag();
     }

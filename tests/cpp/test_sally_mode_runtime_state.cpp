@@ -16,6 +16,39 @@ SallyModeRawFields configuredFields() {
     return {11, static_cast<std::uint8_t>(1), 2, 5, -1};
 }
 
+bool testIsSallyBaseUsesTeamEqualityRatherThanOwnerEquality() {
+    SallyModeRuntimeState state{};
+    state.restoreRawFields(configuredFields());
+    return expect(state.isSallyBase(11, 1, 4, 4),
+                  "selected base owned by a different state on the same team is Sally base")
+        && expect(!state.isSallyBase(11, 2, 4, 3),
+                  "different team indices are not Sally base")
+        && expect(!state.isSallyBase(10, 1, 4, 4),
+                  "candidate must match saved selected base")
+        && expect(!state.isSallyBase(11, -1, 4, 4),
+                  "neutral base owner -1 is not Sally base");
+}
+
+bool testIsSallyBaseRequiresActiveModeAndKnownSelection() {
+    SallyModeRuntimeState inactive{};
+    inactive.restoreRawFields({11, static_cast<std::uint8_t>(0), 2, 5, -1});
+    if (!expect(!inactive.isSallyBase(11, 1, 4, 4),
+                "zero Sally mode flag disables the predicate")) return false;
+
+    SallyModeRuntimeState unknown{};
+    unknown.restoreRawFields({std::nullopt, static_cast<std::uint8_t>(1), 2, 5, -1});
+    if (!expect(!unknown.isSallyBase(11, 1, 4, 4),
+                "unknown selected base cannot satisfy the predicate")) return false;
+
+    SallyModeRuntimeState noActiveState{};
+    noActiveState.restoreRawFields({11, static_cast<std::uint8_t>(1),
+                                    std::nullopt, 5, -1});
+    return expect(!noActiveState.isSallyBase(11, 1, 4, 4),
+                  "unknown active state cannot resolve active team")
+        && expect(!noActiveState.isSallyBase(-1, 1, 4, 4),
+                  "negative candidate base is rejected");
+}
+
 bool testManualSendAndCancelClearOnlyModeFlag() {
     SallyModeRuntimeState sent{};
     sent.restoreRawFields(configuredFields());
@@ -119,12 +152,14 @@ bool testRawOptionalFieldsRoundTrip() {
 
 int main() {
     const bool passed =
-        testManualSendAndCancelClearOnlyModeFlag()
+        testIsSallyBaseUsesTeamEqualityRatherThanOwnerEquality()
+        && testIsSallyBaseRequiresActiveModeAndKnownSelection()
+        && testManualSendAndCancelClearOnlyModeFlag()
         && testTeleporterTransferMovesProvisionalIndexAndClearsMode()
         && testUnknownAndInvalidTransferInputsAreAtomic()
         && testRawOptionalFieldsRoundTrip();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 4 SallyModeRuntimeState test groups\n";
+    std::cout << "[PASS] 6 SallyModeRuntimeState test groups\n";
     return 0;
 }

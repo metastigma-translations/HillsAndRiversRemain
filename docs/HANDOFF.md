@@ -780,7 +780,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` now accept `SallyModeRuntimeState&`. Both require a known active +0xA698 flag and clear it only after the underlying send or rollback succeeds. Failure leaves mode active. Neither resets +0xABB8; Teleporter transfer/arrival remains separate.
 
-**Next bounded implementation task:** add `SallyModeRuntimeState` support for the documented `IsSallyBase(baseIndex)` predicate using explicit base owner/teamIndex and active-state teamIndex inputs plus +0xA620/+0xA698. Do not fetch Game/STATE_DATA globals implicitly, and do not conflate team equality with raw owner equality.
+**Completed:** `SallyModeRuntimeState::isSallyBase(candidateBase,baseOwnerState,baseOwnerTeam,activeStateTeam)` implements the four confirmed conditions using explicit owner/team inputs: active +0xA698, owner != -1, teamIndex equality, and candidate == +0xA620. It requires known active state +0xA7E8 but does not read STATE_DATA or compare owner IDs.
+
+**Next bounded implementation task:** use this predicate in the Sally-selected base guard for the native `SetBaseUser` / battle handoff path, with the caller supplying target base owner/team and active-state team. Keep general ownership changes and non-Sally `SetBattle` callers on their existing paths; do not make IsSallyBase an unconditional battle trigger.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -837,3 +839,10 @@ Manual send and cancel clear only +0xA698, retaining stale +0xABB8. Teleporter h
 Added explicit wrappers `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` accepting `SallyModeRuntimeState&`. They require a known active mode byte. Each delegates to the existing tested operation and clears +0xA698 only after success. Denied/failed/no-pending paths do not clear mode. The provisional +0xABB8 value is deliberately preserved, including as stale after send or cancel.
 
 The Teleporter handoff/arrival methods are not implicitly invoked by these wrappers. MapRouteRuntime does not own or infer selected base, active state or other Game globals.
+
+
+## Implementation checkpoint — explicit IsSallyBase predicate — 2026-12-10
+
+Added `SallyModeRuntimeState::isSallyBase` with explicit arguments for candidate base, its owner state index, base-owner teamIndex and active-state teamIndex. It checks active +0xA698, non-neutral owner, teamIndex equality, and selected-base match +0xA620. The active state index +0xA7E8 must be known, but no Game or STATE_DATA global is read implicitly.
+
+Tests prove that two different owners on the same team satisfy the predicate, different teams do not, and inactive/unknown/neutral/selection-mismatch inputs fail.
