@@ -1,0 +1,31 @@
+# BASE_DATA dispatch pool and pending-send runtime
+
+Last updated: 2026-12-10
+
+## Native record fields
+
+The BASE_DATA record has two five-element signed 32-bit arrays:
+
+| Word range | Runtime field | Native role |
+|---|---|---|
+| +0x8C..+0x9C | `dispatchPool[5]` | Per-state amount available to the troop-send flow |
+| +0xA0..+0xB0 | `pendingSendAmount[5]` | Per-state amount selected for the pending army send/gauge |
+
+The BASE_DATA constructor zeroes both complete arrays. The 14-byte map input record does not populate them. The normal send/army path uses faction/state indices 0..3. The fifth word exists and is retained, but this implementation does not invent a neutral send UI or commit behavior for it.
+
+## Implemented value projection
+
+`BaseDispatchRuntime` owns one `BaseDispatchAmounts` record for each of the 100 base indices. Each record retains all five values in each array. Values can be read and updated by checked base/state index; a newly constructed runtime starts all ten words at zero.
+
+`commitArmyDispatchAccounting(dispatch, army)` implements the documented post-branch writes for `SetArmyMove(..., reserve=true)`:
+1. Read source base +0x0C and army owner +0x00.
+2. Subtract army soldier amount +0x08 from dispatch pool +0x8C+4*owner using 32-bit word subtraction.
+3. Set pending-send word +0xA0+4*owner to zero.
+
+Only source indices 0..99 and faction owners 0..3 are accepted. Soldier count and pool values are used as supplied; there is no invented lower-bound clamp or availability check. The word subtraction is explicitly performed with 32-bit unsigned arithmetic and bit-preserving copy so C++ signed overflow is not invoked.
+
+`MapRouteRuntime` owns this projection and exposes checked pool/pending read-write methods plus the explicit `commitArmyDispatch(slot)` operation. It is not automatically executed by `issueRouteSegment` or `startUnreservedRouteSegment`; the caller selects the reserve=true commit path.
+
+## Boundaries
+
+This projection does not own the ordinary BASE_DATA soldier/garrison words +0x08..+0x18. It does not implement `touchGauge`, `longTapGauge`, `cancelArmy`, `AddSoldier`, ArmyArrival merge, SetBattle, or battle-loss pool updates. Those methods have distinct lifecycle effects and must be integrated separately rather than folded into route setup.

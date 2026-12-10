@@ -1,6 +1,7 @@
 #pragma once
 
 #include "army_route_reservations.hpp"
+#include "base_dispatch_runtime.hpp"
 #include "base_runtime_state.hpp"
 #include "state_base_type_counters.hpp"
 
@@ -26,6 +27,43 @@ public:
 
     [[nodiscard]] const BaseRuntimeState& baseRuntime() const noexcept {
         return baseRuntime_;
+    }
+
+    [[nodiscard]] const BaseDispatchRuntime& baseDispatchRuntime() const noexcept {
+        return baseDispatchRuntime_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> baseDispatchPool(
+        std::int32_t baseIndex, std::int32_t stateIndex) const noexcept {
+        return baseDispatchRuntime_.dispatchPool(baseIndex, stateIndex);
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> pendingBaseSendAmount(
+        std::int32_t baseIndex, std::int32_t stateIndex) const noexcept {
+        return baseDispatchRuntime_.pendingSendAmount(baseIndex, stateIndex);
+    }
+
+    [[nodiscard]] bool setBaseDispatchPool(
+        std::int32_t baseIndex, std::int32_t stateIndex,
+        std::int32_t value) noexcept {
+        return baseDispatchRuntime_.setDispatchPool(baseIndex, stateIndex, value);
+    }
+
+    [[nodiscard]] bool setPendingBaseSendAmount(
+        std::int32_t baseIndex, std::int32_t stateIndex,
+        std::int32_t value) noexcept {
+        return baseDispatchRuntime_.setPendingSendAmount(
+            baseIndex, stateIndex, value);
+    }
+
+    [[nodiscard]] std::optional<ArmyDispatchAccountingStatus> commitArmyDispatch(
+        std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return commitArmyDispatchAccounting(
+            baseDispatchRuntime_, *armyRoutes_[armySlot]);
     }
 
     [[nodiscard]] bool setBaseTypeIndex(
@@ -301,6 +339,7 @@ public:
 private:
     MapState map_{};
     BaseRuntimeState baseRuntime_{};
+    BaseDispatchRuntime baseDispatchRuntime_{};
     StateBaseTypeCounters stateBaseTypeCounters_{};
     BaseDirectionReservationTable reservations_{};
     std::vector<std::optional<ArmyRouteState>> armyRoutes_{};

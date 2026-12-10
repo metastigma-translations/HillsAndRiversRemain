@@ -65,3 +65,10 @@ Configured slots expose `armyRecordRawWords` and `restoreArmyRecordRawWords` for
 ## Non-reserving route setup
 
 `startUnreservedRouteSegment(slot,direction)` exposes the `SetArmyMove(..., reserve=false)` common route setup. It resolves the link and writes the army route fields/progress start while leaving the entire reservation table unchanged. It does not execute the reserve-only EventCheck branch. The separate post-branch dispatch-pool debit/pending-amount clear remains outside MapRouteRuntime.
+
+
+## BASE_DATA dispatch arrays
+
+The runtime now owns an independent `BaseDispatchRuntime` for BASE_DATA +0x8C..+0xB0. It preserves five signed 32-bit dispatch-pool values and five pending-send values per base; every word starts at zero as in the native BASE_DATA constructor. The normal send path uses faction indices 0..3, while the fifth slot is retained as raw state.
+
+`commitArmyDispatch(slot)` is an explicit projection of the reserve=true SetArmyMove post-branch accounting: subtract the army's +0x08 quantity from the matching source-base +0x8C owner pool and clear the corresponding +0xA0 pending-send value. It is not called automatically by either route-setup method. In particular, `startUnreservedRouteSegment` does not run this reserve=true commit. Garrison soldier slots and touch-gauge repartition remain outside this runtime projection.

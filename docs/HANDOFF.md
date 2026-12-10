@@ -709,7 +709,9 @@ Successful reserve=true route setup applies documented SetArmyMove writes (+0x10
 
 **Completed:** `startArmyRouteSegmentWithoutReservation` and `MapRouteRuntime::startUnreservedRouteSegment` now implement the common route-record setup for `SetArmyMove(..., reserve=false)`. It validates source/direction/neighbor/owner; updates +0x10/+0x14, +0x28/+0x2C/+0x30, +0x1C and initial +0x34; preserves caller-supplied +0x18/+0x20/+0x24; and leaves all reservation words unchanged. The reserve-only `EventCheck` branch is omitted.
 
-**Next bounded implementation task:** model the documented post-branch dispatch accounting as a separate BASE_DATA runtime projection: subtract army +0x08 from the source base's +0x8C owner pool and clear the matching +0xA0 pending amount. Keep its input fields explicit; do not infer missing initial values or add implicit checks absent from native behavior.
+**Completed:** `BaseDispatchRuntime` now owns all five words of BASE_DATA +0x8C..+0xB0 per base. `commitArmyDispatchAccounting` applies the explicit reserve=true SetArmyMove post-branch writes (subtract army +0x08 from +0x8C+4*owner and zero +0xA0+4*owner); reserve=false never invokes it. The fifth slot is preserved without inventing neutral-send behavior.
+
+**Next bounded implementation task:** model the five ordinary BASE_DATA soldier-count words (+0x08..+0x18) and the documented `AddSoldier` update that applies the same old/new soldier delta to +0x8C. Keep initial soldier values explicit unless their seed source is already modeled; preserve slot five as raw state.
 
 
 ## Verified checkpoint — complete ARMY_DATA runtime record — 2026-12-10
@@ -745,3 +747,12 @@ The relay-only API validates target/route fields, applies the idempotent release
 Added `startArmyRouteSegmentWithoutReservation` and `MapRouteRuntime::startUnreservedRouteSegment`. This implements the common ARMY_DATA route record setup for `SetArmyMove(..., reserve=false)`: validated link and owner, direction/target, +0x28/+0x2C/+0x30 reset, progress +0x1C=0 and initial visual selector +0x34=owner. Caller inputs +0x18/+0x20/+0x24 remain preserved. The reservation-mask and EventCheck branch is absent; the complete reservation table is tested unchanged.
 
 The code uses shared validation/common-write helpers with the reserve=true path. Tests cover unchanged unrelated reservation bits and atomic no-link rejection. Dispatch pool writes at BASE_DATA +0x8C/+0xA0 remain a separate projection.
+
+
+## Implementation checkpoint — BASE_DATA dispatch runtime — 2026-12-10
+
+Added `BaseDispatchRuntime` with the complete five-word +0x8C dispatch pool and five-word +0xA0 pending-send arrays for all 100 bases. Both arrays default to zero. The fifth word remains preserved; army commit accepts faction owners 0..3.
+
+Added `commitArmyDispatchAccounting` and the MapRouteRuntime read/write/commit API. The explicit reserve=true commit subtracts ARMY_DATA +0x08 from the matching source/owner dispatch pool and clears that pending-send word. It is not automatic and is not invoked by reserve=false setup. The helper uses explicit 32-bit word subtraction, avoiding signed-overflow UB without adding a clamp or availability check.
+
+Tests cover zero defaults, all five words, owner/base isolation, invalid indices, 32-bit wrap and MapRouteRuntime integration. The workflow now builds a dedicated `test_base_dispatch_runtime` executable.

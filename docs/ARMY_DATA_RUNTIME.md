@@ -65,3 +65,12 @@ The route layer exposes a relay-only transition that releases the current source
 `startArmyRouteSegmentWithoutReservation` performs the common ARMY_DATA route initialization but omits only the reserve=true mask/EventCheck branch. It still stores direction/target, applies the common auxiliary resets, resets progress +0x1C, and initializes +0x34. It preserves the caller-provided +0x18 and +0x20/+0x24 values.
 
 The later BASE_DATA dispatch accounting (+0x8C owner pool subtraction and +0xA0 pending amount clear) remains a separate unimplemented runtime layer. This helper does not claim to model all SetArmyMove side effects.
+
+
+## BASE_DATA dispatch accounting projection
+
+New `core/game/base_dispatch_runtime.hpp` models the fixed five-word arrays at BASE_DATA +0x8C..+0x9C and +0xA0..+0xB0. All ten values begin at zero and remain independently readable/writable; normal army commits use only faction indices 0..3 while the fifth word is kept intact.
+
+`commitArmyDispatchAccounting` implements the documented SetArmyMove(true) post-branch writes: subtract ARMY_DATA +0x08 from the source base's +0x8C owner word and zero the same owner's +0xA0 pending amount. The subtraction is performed as explicit 32-bit word arithmetic to avoid C++ signed-overflow undefined behavior. It is an explicit operation, not an automatic side effect of route setup; the reserve=false path does not invoke it.
+
+This layer does not own the ordinary soldier/garrison slots +0x08..+0x18, nor does it implement the touch-gauge partition, cancellation, AddSoldier, arrival merge, or battle accounting. Those remain separate operations.

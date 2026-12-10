@@ -19,6 +19,53 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testRuntimeDispatchCommitAccountingIsExplicit() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 9),
+                "dispatch army slot configures")) return false;
+    if (!expect(runtime.setBaseDispatchPool(9, 2, 100)
+                    && runtime.setPendingBaseSendAmount(9, 2, 40),
+                "dispatch pool and pending send are set")) return false;
+    const auto imported = game::ArmyRouteState::RawWords{{
+        2, -1, 35, 9, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, imported),
+                "army amount can be imported from the native record")) return false;
+
+    const auto committed = runtime.commitArmyDispatch(0);
+    return expect(committed ==
+                      std::optional<game::ArmyDispatchAccountingStatus>{
+                          game::ArmyDispatchAccountingStatus::success},
+                  "runtime exposes the explicit dispatch commit")
+        && expect(runtime.baseDispatchPool(9, 2) ==
+                      std::optional<std::int32_t>{65}
+                      && runtime.pendingBaseSendAmount(9, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "runtime subtracts army amount and clears pending selection")
+        && expect(runtime.baseDispatchPool(9, 1) ==
+                      std::optional<std::int32_t>{0},
+                  "runtime leaves other faction pools unchanged");
+}
+
+bool testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 7)
+                    && runtime.setBaseDispatchPool(7, 2, 100)
+                    && runtime.setPendingBaseSendAmount(7, 2, 30),
+                "unreserved dispatch fixture configures")) return false;
+    const auto result = runtime.startUnreservedRouteSegment(0, 0);
+    return expect(result.has_value() && static_cast<bool>(*result),
+                  "reserve=false route setup succeeds")
+        && expect(runtime.baseDispatchPool(7, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(7, 2) ==
+                      std::optional<std::int32_t>{30},
+                  "reserve=false path does not run the reserve=true dispatch commit");
+}
+
 bool testRuntimeStoresAndRestoresArmyThresholds() {
     game::MapState map{};
     map.bases[4].neighborBaseIndices[0] = 9;
@@ -375,7 +422,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testRuntimeStoresAndRestoresArmyThresholds()
+        testRuntimeDispatchCommitAccountingIsExplicit()
+        && testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting()
+        && testRuntimeStoresAndRestoresArmyThresholds()
         && testRuntimeExposesAndRestoresCompleteArmyRecord()
         && testArmyProgressHoldGateIsSeparateFromAnimation()
         && testRule1ReadsExplicitStateCounterIndexThree()
@@ -391,6 +440,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 13 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 15 MapRouteRuntime test groups\n";
     return 0;
 }

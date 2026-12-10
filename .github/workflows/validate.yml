@@ -103,6 +103,13 @@ jobs:
           -o /tmp/test_map_route_runtime
       - name: Run native map route runtime tests
         run: /tmp/test_map_route_runtime
+      - name: Build native base dispatch runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_base_dispatch_runtime.cpp
+          -o /tmp/test_base_dispatch_runtime
+      - name: Run native base dispatch runtime tests
+        run: /tmp/test_base_dispatch_runtime
       - name: Build native base runtime state tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

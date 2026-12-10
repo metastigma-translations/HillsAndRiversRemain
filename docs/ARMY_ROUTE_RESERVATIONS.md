@@ -62,3 +62,10 @@ This is deliberately separate from `releaseArmyRouteSegment`: merge/stop/battle 
 `startArmyRouteSegmentWithoutReservation` implements the documented common ARMY_DATA setup for `SetArmyMove(..., reserve=false)`. It validates the same source/direction/neighbor/owner inputs, stores +0x10/+0x14, resets +0x28/+0x2C/+0x30, starts progress at +0x1C=0 and initializes +0x34 from the owner. It preserves caller-supplied +0x18 and the +0x20/+0x24 geometry results.
 
 Unlike `reserveArmyRouteSegment`, this operation does not mutate any directional reservation word and does not run the reserve-only `EventCheck(source,2,direction,0)` branch. Both operations share the same validation and common record writes. The later dispatch accounting at BASE_DATA +0x8C/+0xA0 is not part of this route-record helper.
+
+
+## Dispatch pool commit
+
+`BaseDispatchRuntime` retains all five words of BASE_DATA's +0x8C dispatch pool and +0xA0 pending-send arrays. `commitArmyDispatchAccounting` applies the documented reserve=true SetArmyMove writes for the army's source and owner: the 32-bit dispatch pool word is decremented by ARMY_DATA +0x08, and its matching pending-send word is set to zero. The five-word arrays default to zero and the fifth slot remains preserved, but army commit accepts only the native faction/state indices 0..3.
+
+The operation is explicit and separate from route setup. Do not call it for the documented reserve=false path. It does not update the ordinary BASE_DATA garrison slots or reproduce touchGauge/longTapGauge.

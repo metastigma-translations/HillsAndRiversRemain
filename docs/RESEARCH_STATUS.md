@@ -999,3 +999,8 @@ Current main `19d58a472a53e59306190ee54662534a50627ab0`, CI #1339 success in bot
 ## Implementation checkpoint — non-reserving SetArmyMove route setup — 2026-12-10
 
 Added a separate `reserve=false` route-record setup API with the common ARMY_DATA route writes and no reservation-mask/EventCheck branch. The operation retains caller-provided geometry/chain words and validates route links atomically. Dispatch pool accounting (+0x8C/+0xA0) remains the next unimplemented bounded behavior. See `docs/ARMY_ROUTE_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — BASE_DATA dispatch runtime — 2026-12-10
+
+The army send commit now has an isolated runtime projection for BASE_DATA +0x8C..+0xB0: five dispatch-pool words and five pending-send words per base, all zero-initialized. An explicit reserve=true commit subtracts the army quantity from the matching owner pool and clears the pending-send value; reserve=false route setup does not run this operation. The fifth word remains preserved. See `docs/BASE_DISPATCH_RUNTIME.md`.
