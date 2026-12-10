@@ -454,3 +454,13 @@ The calculation returns shared N, both side totals/caps, both GetUnionParam valu
 Nine BattleRuntime integration groups cover the base-local application adapter and calculation pass. Both ARMv6 and ARMv7 table differences are exercised. CI #1418 passed 236 native groups and 52 Python tests for main SHA 92951d59b1f2cfa8c10af59a79c97fbd14e10716.
 
 The next bounded implementation is atomic application of both side casualty results from the same pre-round snapshot, with overlap rejection and stale-snapshot checks. Native capture/settlement/loop effects remain outside.
+
+## 14. Atomic application of both casualty sides
+
+The portable battle runtime now has applyBattleRoundCasualties. The calculation result carries the exact pre-round snapshot of the 100 base type/owner inputs, four team indices, and the target base's soldier, dispatch and pending-send slots. Application validates that these inputs remain unchanged.
+
+Both attacker and defender loss kernels are applied independently to copies of the same pre-round BattleLossState. The result is merged only if the sides' faction slot sets do not overlap; same-team attacker/defender overlap is explicitly rejected instead of inventing an update order. The combined soldier/dispatch writes commit only after both kernels and all checks succeed. Pending-send values remain unchanged; neutral slot 4 and the minimum-one dispatch fallback are retained.
+
+Three new integration groups test the dual-side transaction, stale-input rejection and overlapping-coalition rejection. CI #1421 passed 239 native groups and 52 Python tests for main SHA eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a. The portable transaction is atomic, but it does not claim a native order for the unsupported overlap case and does not perform round-end lifecycle side effects.
+
+The next bounded implementation is a read-only post-loss outcome classification using the native GetTotalSoldier coalition totals and the already documented branch order.

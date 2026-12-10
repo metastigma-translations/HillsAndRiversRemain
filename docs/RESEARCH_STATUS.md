@@ -15,7 +15,7 @@ Last updated: 2026-12-10
 - Native event handlers, condition categories, event scheduling, timer events, EventFlag storage/operations, and Script suspend serialization/replay behavior have dedicated technical notes.
 - Story Result → next-map → type-0 initialization → Introduction → stage animation → deferred type-1 release ordering is documented in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. This was previously written into the repository by the assistant in commit `6569d48`; it is assistant-authored research, not a user-provided finding.
 - ARMv6/ARMv7 process-18 Result restore and Script scheduling are documented. The earlier claims that process18 suppresses EventCtrl and that Script overlays draw over Result were corrected: GameScene calls EventCtrl in process18, while Game::draw's process18 branch bypasses Script::DrawEventCtrl.
-- The C++ reference/test set has 71 native test groups: 41 progression/resource, 19 battle, 6 MT19937, and 5 EventFlag. These isolated references are not an integrated simulation.
+- Latest CI #1421 passed 239 native test groups: progression/resource readers and codecs, MapState/MapRouteRuntime and army/base projections, 12 BattleRuntime integration groups, 19 battle math tests, native MT19937 and EventFlag. These isolated/runtime components are not a complete game simulation.
 
 ## Completed: Story IntroductionText and Story transition research
 
@@ -1276,3 +1276,7 @@ The tested `battle::tryApplyCoalitionLosses` kernel is now connected to `MapRout
 ## Implementation checkpoint — two-sided battle-round calculation — 2026-12-10
 
 calculateBattleRound now composes the documented arithmetic and random-trial kernels into a caller-driven, read-only two-sided pass. Both original GetUpParam slice profiles are kept distinct. The function accepts Game/STATE_DATA external state and a caller-owned engine rather than inventing missing state or a seed. CI #1418 passed 236 native test groups and 52 Python tests for main SHA 92951d59b1f2cfa8c10af59a79c97fbd14e10716. Research remains frozen at approximately 70%; this is implementation progress, not a full combat loop or playable port.
+
+## Implementation checkpoint — atomic two-sided casualty application — 2026-12-10
+
+applyBattleRoundCasualties connects the two-sided calculated round to live MapRouteRuntime state through a stale-snapshot-checked transaction. It computes both sides against the same pre-round values, rejects overlapping faction slot sets, and commits only after both loss kernels succeed. CI #1421 passed 239 native test groups and 52 Python tests for main SHA eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a. This remains a partial battle runtime, not a complete battle lifecycle or playable port; the research estimate remains frozen at approximately 70%.

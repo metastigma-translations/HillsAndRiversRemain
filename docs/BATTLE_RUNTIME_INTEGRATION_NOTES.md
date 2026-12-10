@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local casualty application and calculation-only two-sided round pass implemented; atomic dual-side application remains next.
+Status: base-local application, calculation-only round pass and atomic dual-side application implemented; post-loss outcome classification remains next.
 
 ## Confirmed existing components
 
@@ -66,3 +66,23 @@ It is not full DamageCalculate/Game integration: it does not own native game fla
 ## Next implementation contract — atomic application of both sides
 
 Use the calculation result's pre-round inputs to stage both loss kernels independently from the same initial battle-base state, then commit the combined result only when both sides validate. Require non-overlapping faction slot sets in this first implementation; same-team attacker/defender overlap stays explicitly unsupported. Verify the base, map-wide base type/owner inputs, team indices, battle-base soldiers, dispatch pools and pending-send values have not changed since calculation. Preserve pending-send values and the neutral fifth slot. Do not claim or infer a native write order; the transaction is a portable atomic application boundary for disjoint sides.
+
+## Implemented atomic two-sided casualty transaction — 2026-12-10
+
+Added applyBattleRoundCasualties to core/game/battle_runtime.hpp.
+
+BattleRoundCalculationResult retains:
+- target base's five soldier slots;
+- target base's four dispatch-pool and four pending-send values;
+- all four teamIndex values;
+- all 100 base type/owner pairs used to derive GetUpParam.
+
+The application transaction verifies the complete snapshot is still current, including all map-wide type/owner inputs. It also checks the active battle base owner, rejects overlapping attacker/defender faction slot sets, then runs each side's tryApplyCoalitionLosses from a separate copy of the same pre-round state. Only after both results and the disjoint merge validate does it commit changed soldier and dispatch slots. Pending-send values are verified unchanged. Neutral defender slot 4 and the minimum-one fallback are preserved. A stale snapshot, invalid calculation, loss-kernel failure or overlap causes no writes.
+
+The transaction intentionally does not claim native sequential write behavior for overlapping same-team attackers/defenders; those are explicitly unsupported and rejected. It does not update the battle marker, +0x20, or any capture/Sally/animation/script side effects.
+
+Three additional tests cover disjoint dual-side losses, stale-snapshot rejection and overlap rejection. CI #1421 passed 239 native test groups and 52 Python tests; test_battle_runtime reports 12 integration groups.
+
+## Next implementation contract — read-only post-loss outcome classification
+
+Use the active SetBattle attacker marker and current BASE_DATA owner. Recompute the native GetTotalSoldier values from the current five soldier slots: anchor plus all direct same-team partners. Do not use entered-state or ruined-state filters for this total. Return the native branch classification in order: attacker == 0 → attacker eliminated; otherwise defender > 0 → battle continues; otherwise defender eliminated / settlement required. Do not mutate +0x1C/+0x20 or perform Sally/capture/Script/EventCheck side effects. Keep unknown data explicit.
