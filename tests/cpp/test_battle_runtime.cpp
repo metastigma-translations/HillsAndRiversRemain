@@ -417,7 +417,7 @@ bool testAtomicRoundApplicationUsesSamePreRoundSnapshot() {
                   "fixed zero engine produces both side casualty counts")) return false;
 
     const auto applied = game::applyBattleRoundCasualties(runtime, round);
-    return expect(applied, "complete disjoint battle round applies atomically")
+    return expect(static_cast<bool>(applied), "complete disjoint battle round applies atomically")
         && expect(runtime.baseSoldierSlot(0, 0) == 37 &&
                       runtime.baseSoldierSlot(0, 1) == 16 &&
                       runtime.baseSoldierSlot(0, 2) == 0 &&
@@ -470,7 +470,7 @@ bool testRoundApplicationRejectsOverlappingAlliedSides() {
     const auto round = game::calculateBattleRound(
         runtime, 0, 0, 0x07U, ruined, effects, 0,
         battle::NativeBattleSlice::armv7, engine);
-    if (!expect(round, "allied attacker and defender round can be calculated")) return false;
+    if (!expect(static_cast<bool>(round), "allied attacker and defender round can be calculated")) return false;
     const auto before = std::array<std::int32_t, 5>{{
         *runtime.baseSoldierSlot(0, 0), *runtime.baseSoldierSlot(0, 1),
         *runtime.baseSoldierSlot(0, 2), *runtime.baseSoldierSlot(0, 3),
