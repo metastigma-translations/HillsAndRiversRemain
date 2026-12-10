@@ -934,3 +934,8 @@ Added a pure Script timer transition for TurnEndFunc's tail path. It reads the r
 ## Engine implementation checkpoint — TurnEndFunc timer sub-operations — CI #1515 passed — 2026-12-11
 
 Three isolated portable TurnEndFunc operations now have strict tests: +0xA744 countdown, process-pass effect/Shield timers, and Script timer +0x14 update with type-5 EventCheck request. CI #1515 passed on code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native C++ groups, 52 Python tests, SDL3 static application build and CTest 3/3. The helpers return boundary requests; they do not compose full TurnEndFunc or implement process 9. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
+
+
+## Engine implementation checkpoint — Speed-up expiry army refresh — CI #1520 passed — 2026-12-11
+
+Connected the documented TurnEndFunc Speed-up expiry scan to the existing native-derived SetArmySpeed(false) calculation. MapRouteRuntime scans the first 30 ARMY_DATA slots in order and recalculates only configured rows with matching owner and nonnegative +0x1C progress, using timer zero to remove the +200 bonus. It preserves route progress proportionally and reports partial sequential completion if a later candidate is invalid. Four new tests passed CI #1520 on code/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests, SDL3 CTest 3/3. The caller composition from SpeedUp expiry flag is still not wired into a full TurnEndFunc/process-9 implementation.

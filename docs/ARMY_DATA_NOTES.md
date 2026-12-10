@@ -277,3 +277,10 @@ ARMY_DATA +0x10 selects the source vector and +0x18 selects the target vector. T
 ARM MUL keeps only the low 32 product bits; signed `__divsi3` truncates toward zero. Geometry ensures D+78 is positive. Native does not guard V==0 or old +0x20==0 for false; the portable implementation reports errors instead of invoking undefined division.
 
 Implementation: `core/game/army_movement_speed.hpp`; the runtime wrapper `MapRouteRuntime::updateArmySpeed` calculates GetUpParam(owner,2) from current BaseRuntimeState and takes the STATE_DATA +0x3C[0] timer explicitly. The raw-type-2 SetBaseUser loop is applied by `applySetBaseUserArmySpeedRefreshes` after the owner/Sally/SetNewHead/Field-HQ stages, with each state's timer supplied explicitly.
+
+
+## SetArmySpeed(false) on Speed-up expiry — portable runtime connection
+
+`MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(stateIndex)` now implements the documented TurnEndFunc scan for the faction whose STATE_DATA +0x3C[0] counter has just changed from positive to zero. It scans native ARMY_DATA rows 0..29 in row order, requires owner +0x00 == stateIndex and nonnegative progress +0x1C, then invokes `updateArmySpeed(slot, 0, false)` for each candidate. The existing update path derives `GetUpParam(owner,2)` from current BaseRuntimeState and removes the +200 Speed-up contribution while preserving proportional progress.
+
+The method is caller-triggered by the matching GameTurnEffectTimerPass.speedUpExpired[stateIndex] result; it does not own the timer. It reports candidate/applied counts and the failed row. As native SetArmySpeed is a sequence of individual calls, successful earlier rows remain updated if a later record fails validation. Four strict tests cover candidate filters, scan limit, invalid/no-candidate cases and partial sequence behavior. CI #1520 passed: 315 native groups, 52 Python tests and SDL3 CTest 3/3 for code/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`.

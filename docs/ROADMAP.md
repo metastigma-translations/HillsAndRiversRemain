@@ -558,3 +558,8 @@ A third TurnEndFunc primitive is represented: the Script timer-on/count-up flags
 ## TurnEndFunc timer sub-operations — verified — 2026-12-11
 
 The three isolated timer operations (+0xA744 countdown, process-pass STATE_DATA/Shield decrement, and Script timer +0x14/type-5 request) all pass CI. Latest #1515: 311 native groups, 52 Python tests, SDL3 CTest 3/3 for exact SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`. This still does not complete the surrounding updateGamePlay pipeline or register process 9.
+
+
+## Speed-up expiry army refresh — verified — 2026-12-11
+
+MapRouteRuntime now exposes the native 30-row Speed-up expiry scan and calls the already implemented SetArmySpeed(false) calculation for moving armies of the expired owner. The caller must trigger this from the `1→0` timer transition. Four strict test groups passed CI #1520 on SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests and SDL3 CTest 3/3. Full process-9 timer/state ownership and TurnEndFunc composition remain incomplete.

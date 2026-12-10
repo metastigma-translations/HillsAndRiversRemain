@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `033d8a11ded6f737b54deb851e4937d2b71f6e26`.
-- GitHub Actions CI #1515 passed on that exact SHA: 311 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. Three TurnEndFunc sub-operation targets each add six strict test groups.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
+- Latest verified implementation commit: `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`.
+- GitHub Actions CI #1520 passed on that exact SHA: 315 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The four new SpeedUpExpiryArmyRefresh tests passed in the native job.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48661141426.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1757,4 +1757,15 @@ Three independent TurnEndFunc primitives are now represented by strict portable 
 
 CI #1515 passed for the exact combined code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`: 311 native C++ groups, 52 Python tests, SDL3 application library build and CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
 
-These are three sub-operations of TurnEndFunc(), not a full TurnEndFunc implementation, not a process-9 handler and not a playable application. Remaining composition work includes applying snapshots to actual STATE_DATA/BASE_DATA storage, invoking SetArmySpeed(false) for eligible moving armies after Speed-up expiry, executing logical `turnEnd()` actions, dispatching EventCheck/Script and preserving the full TurnEndFunc order.
+These are three sub-operations of TurnEndFunc(), not a full TurnEndFunc implementation, not a process-9 handler and not a playable application. Speed-up expiry now has a separate MapRouteRuntime method that applies the native 30-row owner/progress scan and calls the existing SetArmySpeed(false) calculation in row order; the caller must invoke it from the per-state expiry flags. Remaining composition work includes sourcing/committing the actual STATE_DATA/BASE_DATA timer snapshots, executing logical `turnEnd()` actions, dispatching EventCheck/Script and preserving the full TurnEndFunc order.
+
+
+## Speed-up expiry → moving army recalculation — implemented and CI #1520 verified — 2026-12-11
+
+`MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(stateIndex)` connects the already implemented native `SetArmySpeed(index,false)` formula to the confirmed TurnEndFunc Speed-up expiry scan. The caller invokes it only when `GameTurnEffectTimerPass.speedUpExpired[stateIndex]` is true (the STATE_DATA +0x3C[0] transition 1→0).
+
+The runtime scans at most native ARMY_DATA rows 0..29 in ascending slot order, selecting only configured rows with owner +0x00 equal to the expired state and signed progress +0x1C >= 0. For each candidate it calls `updateArmySpeed(slot, 0, false)`, which uses current owned raw-type-2 base counts for `GetUpParam(owner,2)`, removes the +200 Speed-up contribution, scales progress proportionally and recalculates +0x20/+0x24. It does not restart the route. The result reports candidate/applied counts and the first failed slot; earlier successful per-army updates remain applied, matching the native sequence of individual calls.
+
+Four native tests cover: exact owner/moving filters and the changed speed threshold; the 30-record scan bound; invalid owner/no-candidate behavior; and sequential partial completion when a later army row has an invalid chain selector. CI #1520 passed on exact source/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`: 315 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48661141426.
+
+This method is not automatically called by GameTurnEffectTimerPass or process 9. The actual STATE_DATA/BASE_DATA timer snapshot owner and TurnEndFunc caller still need to supply the per-state expiry flags and invoke the method at the native point.

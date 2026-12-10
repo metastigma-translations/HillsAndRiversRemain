@@ -67,3 +67,8 @@ With `V=100+100*(owned raw-type-2 base count)+(timer0>0?200:0)`:
 - both: +0x24=max(1,trunc(39L/(D+78))).
 
 All signed divisions truncate toward zero; the false-branch product wraps to the low 32 bits before division. Invalid selectors, zero V, zero old limit and signed INT_MIN/-1 division report statuses with no partial per-army write.
+
+
+## Speed-up expiry army refresh integration
+
+The existing `MapRouteRuntime::updateArmySpeed(slot, timer0, false)` implements GetUpParam(owner,2), the +200 positive Speed-up adjustment and proportional-progress recalculation. A new `refreshArmiesAfterSpeedUpExpires(stateIndex)` performs the TurnEndFunc expiry scan across slots 0..29 and calls that operation with timer0=0 for configured rows matching owner state and progress >=0. The caller must trigger it only on the timer's positive→zero transition. It does not restart routes or update other owners' armies. CI #1520 verifies four new integration groups.

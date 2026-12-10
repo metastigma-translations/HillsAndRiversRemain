@@ -109,3 +109,10 @@ The caller must skip this kernel when TurnEndFunc took the network-client early 
 ## 9. Generic timer and Script timer portable implementation verification
 
 `GameTurnEffectTimerPass` was CI-verified in #1514 (305 native C++ groups, 52 Python tests, SDL3 CTest 3/3). `GameScriptTimerPass` was CI-verified in #1515 on code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26` (311 native C++ groups, 52 Python tests, SDL3 CTest 3/3). The Speed-up expiry callback and native EventCheck dispatch remain returned caller requests, not executed host operations.
+
+
+## 10. Speed-up expiry army refresh
+
+The pure `GameTurnEffectTimerPass` returns `speedUpExpired[state]` when a positive STATE_DATA +0x3C[0] value reaches zero. The separate `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(state)` method performs the native follow-up scan: ARMY_DATA rows 0..29, same owner state, progress +0x1C >=0, then `SetArmySpeed(row,false)` in native row order with timer value zero. That reuses the already implemented GetUpParam/route geometry/proportional-progress code.
+
+The caller still owns the composition point between the timer pass and this refresh. The two helpers do not silently read/commit raw timer snapshots or update each other. Four new tests cover the scan and application path; CI #1520 passed on SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4` with 315 native groups, 52 Python tests and SDL3 CTest 3/3.
