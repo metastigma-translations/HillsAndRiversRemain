@@ -956,3 +956,6 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
+
+
+**CI correction note — run #1371:** one Cannon fixture explicitly called the setter with target `-1`, then incorrectly asserted that the optional remained unknown. The expected value is now `optional<int32_t>{-1}`; `nullopt` remains reserved for an unmodeled initial target.

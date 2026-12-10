@@ -1404,7 +1404,8 @@ bool testSetBaseUserCannonCleanupClearsOnlyFriendlyTargetOfChangedCannon() {
                       && foreign != nullptr
                       && foreign->cannonTargetIndex28 ==
                          std::optional<std::int32_t>{11}
-                      && !runtime.baseRuntime().base(12)->cannonTargetIndex28.has_value(),
+                      && runtime.baseRuntime().base(12)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{-1},
                   "foreign and unknown/non-target Cannon fields are not changed");
 }
 
