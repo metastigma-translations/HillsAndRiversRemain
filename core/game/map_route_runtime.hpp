@@ -235,6 +235,25 @@ struct ArmySpeedRefreshApplyResult {
     }
 };
 
+enum class SpeedUpExpiryArmyRefreshStatus {
+    success,
+    invalid_state_index,
+    army_speed_update_failed
+};
+
+struct SpeedUpExpiryArmyRefreshResult {
+    SpeedUpExpiryArmyRefreshStatus status{
+        SpeedUpExpiryArmyRefreshStatus::invalid_state_index};
+    std::array<ArmySpeedCalculationResult,kNativeArmyDataRecordCount> updates{};
+    std::size_t candidateCount{0};
+    std::size_t appliedCount{0};
+    std::optional<std::size_t> failedArmySlot{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SpeedUpExpiryArmyRefreshStatus::success;
+    }
+};
+
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -954,6 +973,51 @@ public:
         }
 
         result.status = ArmySpeedRefreshApplyStatus::success;
+        return result;
+    }
+
+    // Called only when STATE_DATA +0x3C[0] changes from 1 to 0 in
+    // TurnEndFunc. Native code scans ARMY_DATA rows 0..29 in order and calls
+    // SetArmySpeed(row,false) only for the expired state's active/moving rows:
+    // owner +0x00 matches and signed progress +0x1C is nonnegative. This uses
+    // the same owned-base GetUpParam(owner,2) and speed calculation as the
+    // ordinary runtime update, but supplies timer zero after expiry. Each
+    // native SetArmySpeed call is sequential; if a later record is invalid,
+    // earlier successful updates remain applied and are reported.
+    [[nodiscard]] SpeedUpExpiryArmyRefreshResult
+    refreshArmiesAfterSpeedUpExpires(std::int32_t ownerStateIndex) noexcept {
+        SpeedUpExpiryArmyRefreshResult result{};
+        if (ownerStateIndex < 0 ||
+            ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = SpeedUpExpiryArmyRefreshStatus::invalid_state_index;
+            return result;
+        }
+
+        const std::size_t scanCount =
+            armyRoutes_.size() < kNativeArmyDataRecordCount
+                ? armyRoutes_.size()
+                : kNativeArmyDataRecordCount;
+        for (std::size_t armySlot = 0; armySlot < scanCount; ++armySlot) {
+            if (!armyRoutes_[armySlot].has_value()) continue;
+            const ArmyRouteState& army = *armyRoutes_[armySlot];
+            if (army.ownerStateIndex != ownerStateIndex ||
+                army.movementProgress.rawValue() < 0) {
+                continue;
+            }
+
+            ++result.candidateCount;
+            result.updates[armySlot] = updateArmySpeed(
+                armySlot, 0, false);
+            if (!result.updates[armySlot]) {
+                result.status =
+                    SpeedUpExpiryArmyRefreshStatus::army_speed_update_failed;
+                result.failedArmySlot = armySlot;
+                return result;
+            }
+            ++result.appliedCount;
+        }
+
+        result.status = SpeedUpExpiryArmyRefreshStatus::success;
         return result;
     }
 

@@ -201,6 +201,13 @@ jobs:
           -o /tmp/test_game_script_timer_pass
       - name: Run native Game Script timer tests
         run: /tmp/test_game_script_timer_pass
+      - name: Build native Speed-up expiry army refresh tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_speed_up_expiry_refresh.cpp
+          -o /tmp/test_speed_up_expiry_refresh
+      - name: Run native Speed-up expiry army refresh tests
+        run: /tmp/test_speed_up_expiry_refresh
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
