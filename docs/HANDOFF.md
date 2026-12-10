@@ -725,3 +725,14 @@ The next route-lifecycle increment is a separate source-base transition after re
 Added `relayArmyRouteSegment` and `MapRouteRuntime::continueArmyRouteSegment`. This is a distinct continue/relay outcome: validate +0x14, release the current owner bit from the original +0x0C/+0x10 reservation, then promote +0x14 to +0x0C. The generic `completeRouteSegment` remains release-only for non-relay outcomes. Invalid targets and missing reservations leave the current source unchanged. The next direction and chain remain caller inputs.
 
 Direct tests cover successful promotion, owner-bit isolation, invalid target, missing reservation, and MapRouteRuntime integration. The next narrow implementation item is the documented non-reserving SetArmyMove path.
+
+
+## Verified checkpoint — explicit relay transition and idempotent release — 2026-12-10
+
+- Relay implementation: `2fc993086125957302cedb8a21674425cd0b3333`.
+- Semantic/test correction: `50d378c83b77924595993f0ce618a5056d238737`; wired idempotent-release test: `19d58a472a53e59306190ee54662534a50627ab0`.
+- Current verified `main`: `19d58a472a53e59306190ee54662534a50627ab0`.
+- CI #1339: both `native-progression-tests` and `python-tests` SUCCESS.
+- CI #1337 initially failed because the new test incorrectly expected an already-clear owner bit to make release fail. `DirectionReservationMasks::release` validates indices and performs an unconditional bit clear; absence of the bit is not an error. The test and docs now encode this idempotent behavior.
+
+The relay-only API validates target/route fields, applies the idempotent release, and promotes the saved target to source after a valid release call. Generic completion remains release-only. Next: implement the common SetArmyMove route initialization when `reserve=false`, without setting reservation bits or running the reserve-only EventCheck branch.

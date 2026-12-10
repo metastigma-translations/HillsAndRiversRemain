@@ -989,3 +989,8 @@ Implementation commit `8c49beb9044b72f43d3f6c2bbdac68a95e0bd80e`, test-only corr
 ## Implementation checkpoint — explicit army relay transition — 2026-12-10
 
 The army route layer now separates generic segment release from the native continue/relay transition. Relay advances source to the stored target only after successful release of the original source/direction owner bit. Stop/merge/battle callers must not use this transition. The next bounded implementation task is the non-reserving SetArmyMove initialization path.
+
+
+## Verified implementation checkpoint — explicit relay / idempotent release — 2026-12-10
+
+Current main `19d58a472a53e59306190ee54662534a50627ab0`, CI #1339 success in both jobs. The relay transition remains distinct from generic release. Release is an idempotent owner-bit clear for valid indices; it does not require the bit to be set. Tests cover invalid-route rejection, target validation, valid relay, and the already-clear case.
