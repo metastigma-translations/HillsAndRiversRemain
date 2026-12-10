@@ -1126,7 +1126,11 @@ Four focused tests cover packed offset mapping, bit-for-bit preservation of all 
 
 **Confirmed:** the four-record STATE_DATA segment is appended inline to the existing suspend vector, with no count/length marker. The loader enters it using the current cursor and proceeds to the next payload section immediately after four records. The exact segment is 160 contiguous int32 words, but there is no absolute word index in the STATE_DATA loop. Paired ARM addresses and fall-through boundaries are recorded in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
 
-**Next bounded implementation task:** add atomic four-state block helpers to StateDataRuntime. Restore should accept only a non-null current-cursor pointer with exactly 160 words and stage all four 40-word records before committing. Export should require all four retained snapshots, build a temporary 160-word array, overlay each state's four projected values, then copy to the caller's current cursor only after every state succeeds. Keep the helper cursor-relative; do not add a global suspend-vector parser or fixed absolute offset.
+**Completed:** added cursor-relative four-state block helpers. Restore accepts only a non-null pointer and exactly 160 int32 words; it stages all four 40-word rows in a copied runtime and commits atomically. Export requires all four retained snapshots, stages a complete 160-word output, overlays only the four projected fields for each row and copies to the caller only after all four succeed. The helper does not assume any global offset in the outer suspend vector.
+
+Two native tests cover row order and per-state field mapping, exact opaque-word preservation across the 160-word block, and atomic rejection of incomplete snapshots or invalid cursor lengths.
+
+**Next bounded implementation task:** verify the caller's pre/post suspend vector cursor around the StateData block on ARMv6/v7 once more against the final implementation contract, then mark the suspend adapter workstream complete. Do not start a separate outer suspend serializer/parser or another subsystem; the portable repository has no full engine suspend vector owner.
 
 
 **CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
@@ -1144,3 +1148,10 @@ CI #1401 passed both Python and native jobs for `4ef752c521df7d8a34531eb839090e3
 Compared the enclosing save/load loop boundaries in both architectures. Save appends 40 words per state to the current vector back-insert iterator; load begins with the current vector cursor and consumes the same packed order. The source/destination state pointer advances by 0xAC and the loop covers Game +0x5450 through +0x5700 (four records). After the fourth row both slices fall through directly to the next payload section; there is no length marker or fixed absolute vector offset for this segment.
 
 Exact boundaries: ARMv7 save 0x2C094 setup / 0x2C190 stride / 0x2C1D4 exit; load 0x38D64 loop / 0x38EB8 stride / 0x38ECC exit. ARMv6 save 0x2CFD4 setup / 0x2D0D0 stride / 0x2D114 exit; load 0x39F34 loop / 0x3A088 stride / 0x3A09C exit. CI #1401 remains green for the per-record adapter.
+
+
+## Implementation checkpoint — cursor-relative four-state suspend block — 2026-12-10
+
+Added `restoreSuspendBlockFromWords` / `exportSuspendBlockToWords` for exactly 160 contiguous int32 words at the caller's current suspend cursor. Restore uses a staged StateDataRuntime copy and is atomic across four state records. Export preflights all four retained raw snapshots, stages the full 160 words, overlays each row's words 0/1/4/20 only, then writes to the caller. No fixed absolute offset or payload parser was introduced.
+
+Two new test groups cover four-row cursor ordering, per-state projection, opaque words across state boundaries, and atomic failure for null/truncated or incomplete blocks. CI verification is pending.

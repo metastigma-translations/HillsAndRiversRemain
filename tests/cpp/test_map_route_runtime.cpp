@@ -20,6 +20,121 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder() {
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(
+            0x42000000u + static_cast<std::uint32_t>(index * 0x31u));
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        const std::size_t base = stateIndex * game::kStateDataSuspendWordCount;
+        words[base + 0] = static_cast<std::int32_t>(10 + stateIndex);
+        words[base + 1] = static_cast<std::int32_t>(20 + stateIndex);
+        words[base + 4] = static_cast<std::int32_t>(30 + stateIndex);
+        words[base + 20] = static_cast<std::int32_t>(40 + stateIndex);
+    }
+
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.restoreSuspendBlockFromWords(words.data(), words.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "four consecutive packed StateData records restore from the caller cursor")) {
+        return false;
+    }
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!expect(runtime.teamIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(10 + stateIndex)}
+                        && runtime.mainHeadBaseIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(20 + stateIndex)}
+                        && runtime.fieldHqBaseIndex(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(30 + stateIndex)}
+                        && runtime.fieldHqDurationSlot8(static_cast<std::int32_t>(stateIndex)) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(40 + stateIndex)},
+                    "each state receives its own words 0,1,4,20 without cursor index drift")) {
+            return false;
+        }
+    }
+
+    if (!expect(runtime.setTeamIndex(1, 101)
+                    && runtime.setMainHeadBaseIndex(2, 202)
+                    && runtime.setFieldHqBaseIndex(3, 303)
+                    && runtime.setFieldHqDurationSlot8(0, 404),
+                "four different state rows accept projected field updates")) return false;
+
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> output{};
+    if (!expect(runtime.exportSuspendBlockToWords(output.data(), output.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "four-state packed block exports after all four snapshots are available")) {
+        return false;
+    }
+
+    constexpr std::array<std::size_t,4> changedIndices{{20,40,81,124}};
+    constexpr std::array<std::int32_t,4> changedValues{{404,101,202,303}};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        std::int32_t expected = words[index];
+        for (std::size_t change = 0; change < changedIndices.size(); ++change) {
+            if (index == changedIndices[change]) expected = changedValues[change];
+        }
+        if (output[index] != expected) {
+            return expect(false,
+                "block export overlays only words 0,1,4,20 in their corresponding state rows");
+        }
+    }
+    return expect(output[6] == words[6]
+                      && output[16] == words[16]
+                      && output[46] == words[46]
+                      && output[156] == words[156],
+                  "+0x24, Hold and other-state opaque words remain unchanged across block export");
+}
+
+bool testStateDataRuntimeSuspendBlockRejectsIncompleteSnapshotsAtomically() {
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        words[index] = static_cast<std::int32_t>(index + 700);
+    }
+    game::StateDataRuntime runtime{};
+    const auto partial = runtime.restoreSuspendRecordFromWords(
+        0, words.data(), game::kStateDataSuspendWordCount);
+    if (!expect(partial == game::StateDataRuntimeStatus::success
+                    && runtime.hasSuspendRecord(0)
+                    && !runtime.hasSuspendRecord(1),
+                "one record can be restored while the other state snapshots remain unavailable")) {
+        return false;
+    }
+
+    const auto shortRestore = runtime.restoreSuspendBlockFromWords(
+        words.data(), words.size() - 1);
+    const auto nullRestore = runtime.restoreSuspendBlockFromWords(
+        nullptr, words.size());
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> output{};
+    output.fill(-55);
+    const auto original = output;
+    const auto incompleteExport = runtime.exportSuspendBlockToWords(
+        output.data(), output.size());
+    std::array<std::int32_t,game::kStateDataSuspendBlockWordCount - 1> shortOutput{};
+    const auto shortExport = runtime.exportSuspendBlockToWords(
+        shortOutput.data(), shortOutput.size());
+
+    return expect(shortRestore ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && nullRestore ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record
+                      && incompleteExport ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable
+                      && shortExport ==
+                      game::StateDataRuntimeStatus::invalid_suspend_record,
+                  "block adapter rejects null/truncated restores and incomplete/short exports")
+        && expect(runtime.hasSuspendRecord(0)
+                      && !runtime.hasSuspendRecord(1)
+                      && runtime.teamIndex(0) ==
+                         std::optional<std::int32_t>{700}
+                      && output == original,
+                  "failed block operations neither partially restore states nor alter output cursor");
+}
+
 bool seedSetBaseUserStateData(
     game::MapRouteRuntime& runtime,
     std::int32_t previousOwnerStateIndex,
@@ -3126,6 +3241,8 @@ int main() {
         && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
         && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
         && testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically()
+        && testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder()
+        && testStateDataRuntimeSuspendBlockRejectsIncompleteSnapshotsAtomically()
         && testSortedBaseDataMatchesNativeAllEqualOwnerPermutation()
         && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
         && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
@@ -3170,6 +3287,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 84 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 86 MapRouteRuntime test groups\n";
     return 0;
 }

@@ -10,6 +10,11 @@
 
 namespace hills_and_rivers::game {
 
+inline constexpr std::size_t kStateDataSuspendBlockWordCount =
+    kStateCount * kStateDataSuspendWordCount;
+inline constexpr std::size_t kStateDataSuspendBlockBytes =
+    kStateDataSuspendBlockWordCount * sizeof(std::int32_t);
+
 struct StateDataRuntimeRecord {
     // STATE_DATA +0x00. Seeded only by the SetRegulation override bit.
     std::optional<std::int32_t> teamIndex{};
@@ -169,6 +174,58 @@ public:
         const auto* record = state(stateIndex);
         return record != nullptr &&
             suspendRecords_[static_cast<std::size_t>(stateIndex)].has_value();
+    }
+
+    // Block-level cursor adapter for the four consecutive STATE_DATA rows.
+    // The caller supplies the current vector cursor; no global payload offset
+    // or per-block length prefix exists in the native suspend stream.
+    [[nodiscard]] StateDataRuntimeStatus restoreSuspendBlockFromWords(
+        const std::int32_t* words,
+        std::size_t wordCount) noexcept {
+        if (words == nullptr ||
+            wordCount != kStateDataSuspendBlockWordCount) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+
+        StateDataRuntime staged = *this;
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            const auto status = staged.restoreSuspendRecordFromWords(
+                static_cast<std::int32_t>(stateIndex),
+                words + stateIndex * kStateDataSuspendWordCount,
+                kStateDataSuspendWordCount);
+            if (status != StateDataRuntimeStatus::success) return status;
+        }
+        *this = staged;
+        return StateDataRuntimeStatus::success;
+    }
+
+    // The output cursor is written only after every state has a retained raw
+    // record and every four-field overlay can be produced successfully.
+    [[nodiscard]] StateDataRuntimeStatus exportSuspendBlockToWords(
+        std::int32_t* destination,
+        std::size_t wordCount) const noexcept {
+        if (destination == nullptr ||
+            wordCount != kStateDataSuspendBlockWordCount) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+
+        std::array<std::int32_t,kStateDataSuspendBlockWordCount> stagedWords{};
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            StateDataSuspendRecord packedRecord{};
+            const auto status = exportSuspendRecord(
+                static_cast<std::int32_t>(stateIndex), packedRecord);
+            if (status != StateDataRuntimeStatus::success) return status;
+            if (!packedRecord.copyWordsTo(
+                    stagedWords.data() + stateIndex * kStateDataSuspendWordCount,
+                    kStateDataSuspendWordCount)) {
+                return StateDataRuntimeStatus::invalid_suspend_record;
+            }
+        }
+
+        for (std::size_t index = 0; index < kStateDataSuspendBlockWordCount; ++index) {
+            destination[index] = stagedWords[index];
+        }
+        return StateDataRuntimeStatus::success;
     }
 
     [[nodiscard]] bool setTeamIndex(

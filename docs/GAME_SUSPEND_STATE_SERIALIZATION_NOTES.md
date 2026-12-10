@@ -141,3 +141,8 @@ The 40-word-per-state rows are not preceded by a count or per-state length marke
 - ARMv6: loop entry/compare `0x39F34–0x39F40`, next-record stride `0x3A088`, four-record exit `0x3A09C`.
 
 No absolute word index for this segment is encoded at the STATE_DATA loop itself; its start is the caller's current vector cursor after earlier suspend fields. Its exact relative extent is 4 × 40 = 160 contiguous int32 words. Therefore a safe block API accepts the caller's current cursor pointer and requires a word count of exactly 160. It must not expose or assume a fixed offset into the entire suspend vector.
+
+
+## Four-state cursor-relative block adapter
+
+The portable `StateDataRuntime` now also exposes `restoreSuspendBlockFromWords` and `exportSuspendBlockToWords`. Both accept the caller's current suspend-vector cursor and require exactly 160 consecutive int32 words. Restore stages a copy of the complete runtime and commits only after all four 40-word records decode. Export stages the complete 160-word result and writes to the caller only when all four retained snapshots exist and every projected overlay succeeds. These methods do not know or invent an absolute offset in the outer suspend vector.

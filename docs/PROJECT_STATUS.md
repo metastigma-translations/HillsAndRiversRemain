@@ -594,3 +594,8 @@ The fixed 40-word record adapter and StateDataRuntime snapshot overlay pass nati
 ## Suspend STATE_DATA block cursor — 2026-12-10
 
 The surrounding suspend serializer/loader confirms that the four packed records are an inline 160-word segment at the current vector cursor. There is no count prefix or fixed global offset. The correct block API boundary is caller-supplied cursor + exact word count; global suspend parsing remains outside the StateDataRuntime adapter.
+
+
+## Four-state suspend block helpers — 2026-12-10
+
+StateDataRuntime now restores/exports the exact 160-word four-state suspend segment from a caller-owned current cursor. Both directions are atomic, and export retains every non-projected word. No outer suspend parser or global offset is assumed. Two native test groups added.

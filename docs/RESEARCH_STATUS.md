@@ -1230,3 +1230,8 @@ CI #1401 passed both Python and native jobs for main SHA `4ef752c521df7d8a34531e
 ## Outer STATE_DATA suspend cursor — ARMv6/ARMv7 — 2026-12-10
 
 Confirmed the per-state records form an inline 160-word segment in the larger suspend vector. Save appends through the current vector back-insert iterator; load consumes from its current input cursor. There is no state-block length marker and no fixed absolute vector offset at the loop. Both architectures process four state records from Game +0x5450 to +0x5700 with +0xAC source/destination stride, then fall through to the next payload section. This supports a cursor-relative 160-word block adapter, not an outer absolute-offset parser.
+
+
+## Four-state cursor-relative suspend block adapter — implemented — 2026-12-10
+
+Added atomic StateDataRuntime block restore/export methods for the native inline 160-word segment. Restore stages all four records before mutation. Export requires four original snapshots and stages all output before writing. The API accepts the caller's current cursor, with no global payload offset assumption. Two integration tests cover row ordering, lossless field overlays and atomic invalid/incomplete cases; CI pending.
