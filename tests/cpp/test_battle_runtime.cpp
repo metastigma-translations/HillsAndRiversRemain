@@ -1641,9 +1641,9 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
                       std::optional<std::int32_t>{0},
                   "Sally transient state clears while +0xABB8 and attacker marker remain")
         && expect(finalBase->ownerStateIndex == 2 &&
-                      runtime.stateBaseTypeCounter(0, 2) ==
+                      runtime.stateBaseTypeCounter(0, 1) ==
                       std::optional<std::int32_t>{0} &&
-                      runtime.stateBaseTypeCounter(2, 2) ==
+                      runtime.stateBaseTypeCounter(2, 1) ==
                       std::optional<std::int32_t>{1},
                   "nonzero Sally transfer leaves active owner in place and never enters ordinary capture");
 }
