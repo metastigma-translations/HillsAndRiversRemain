@@ -939,3 +939,8 @@ The next implementation step is the neighbor/passability query layer using the a
 Added `core/game/map_navigation.hpp` over the owned `MapState`: checked resolution of the four numeric neighbor slots; GetChain's ordered first-match direction; rule values 0–3; and a one-edge traversal selector that preserves slot order and returns an explicit unresolved state when rule 1 needs its runtime STATE_DATA counter. The runtime counter is passed by the caller and is not fabricated from map-file seeds.
 
 Six focused C++ test groups and a C++17 CI target cover link bounds/occupancy, all direction slots, passability rules, GetChain first-match behavior and slot-order traversal. Full GetBasePath local worklist/tie behavior remains Open and no BFS assumption has been added. See `docs/MAP_NAVIGATION.md`.
+
+
+## Implementation checkpoint — directional reservation masks — 2026-12-10
+
+Added `core/game/directional_reservations.hpp`, a runtime-only value type for the four 32-bit BASE_DATA outgoing-direction reservation words. It supports owner-bit reservation, per-owner arrival release, whole-word direction clear for carry cleanup, all-word map reset, and exact raw snapshot restore. The type preserves unknown bits and rejects invalid direction/owner indices. Six C++ test groups are part of CI. See `docs/DIRECTION_RESERVATIONS.md`.

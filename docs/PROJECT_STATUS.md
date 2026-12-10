@@ -432,3 +432,10 @@ Added `core/game/map_state.hpp` to copy a parsed Free Map section into an owned 
 The resource and map-state work now includes a first navigation query layer. `core/game/map_navigation.hpp` implements validated neighbor lookup, GetChain's first matching numeric direction slot, passability-rule evaluation for 0–3, and ordered one-edge traversal. Rule 1's state counter remains an explicit runtime input; it is not guessed from the Free Map section. Six focused C++ test groups are included in CI.
 
 This is still a platform-neutral reference layer, not a completed simulation loop. Full GetBasePath search-distance parity, battle/turn integration, renderer/UI and desktop/Android shells remain unimplemented. See `docs/MAP_NAVIGATION.md` for the precise implemented contract and Open boundaries.
+
+
+## Implementation checkpoint — directional reservation masks — 2026-12-10
+
+Added `core/game/directional_reservations.hpp` as a separate runtime-state value type for one BASE_DATA record's four 32-bit outgoing-direction reservation masks. It implements the documented SetArmyMove owner-bit set, ArmyArrival owner-bit clear, ArmyCarry whole-word direction clear, map-load zero reset, and exact four-word raw snapshot restore. Six focused native C++ test groups validate owner/direction isolation, clear semantics, invalid inputs and preservation of unknown bits. See `docs/DIRECTION_RESERVATIONS.md`.
+
+The masks are intentionally not part of the 14-byte Free Map input record or static `MapState` seed; runtime army integration is the next bounded implementation step.

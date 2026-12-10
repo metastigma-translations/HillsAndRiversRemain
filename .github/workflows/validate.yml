@@ -75,6 +75,13 @@ jobs:
           -o /tmp/test_map_navigation
       - name: Run native MapState navigation tests
         run: /tmp/test_map_navigation
+      - name: Build directional reservation mask tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_directional_reservations.cpp
+          -o /tmp/test_directional_reservations
+      - name: Run directional reservation mask tests
+        run: /tmp/test_directional_reservations
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

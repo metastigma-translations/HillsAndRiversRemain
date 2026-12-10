@@ -683,12 +683,13 @@ Fresh disassembly of the original archive confirms 18 direct `Manager::setNextSc
 The active workstream is implementation. Do not continue broad ARM/YAS audits or add research branches.
 
 **Delivered integration units:**
-- `core/resources/free_map_scenario.hpp` composes the owning `FreeMapResource` loader with `parseFreeMapSection`, selecting by actual map ID and retaining backing-byte ownership for non-owning views.
-- `core/game/map_state.hpp` creates an owned platform-neutral snapshot, retaining raw BASE_DATA bytes and opaque section bytes while exposing proven base-count projections.
-- `core/game/map_navigation.hpp` now exposes checked numeric neighbor lookup, ordered GetChain direction lookup, passability-rule evaluation (0–3), and a one-edge traversal query that preserves native slot order and reports a missing runtime counter explicitly.
+- `core/resources/free_map_scenario.hpp` owns the Free Map source bytes while composing the indexed resource loader and section decoder.
+- `core/game/map_state.hpp` creates an owned platform-neutral snapshot while preserving raw BASE_DATA and opaque section bytes.
+- `core/game/map_navigation.hpp` implements checked numeric neighbor lookup, ordered GetChain direction lookup, passability rules 0–3, and one-edge traversal with explicit runtime-counter handling.
+- `core/game/directional_reservations.hpp` models the four per-direction 32-bit outgoing-army reservation words as runtime-only state, including per-owner set/clear, whole-word direction clear, map reset, and raw snapshot restore.
 
-**Latest implementation checkpoint:** map navigation/GetChain query layer, six focused C++ test groups, and a dedicated CI target. The detailed boundary and Open items are in `docs/MAP_NAVIGATION.md`.
+**Latest implementation checkpoint:** directional reservation-mask value type and six focused native C++ test groups. See `docs/DIRECTION_RESERVATIONS.md`.
 
-**Next bounded implementation task:** add the documented BASE_DATA directional outgoing-army reservation-mask value operations (four 32-bit words at +0x54..+0x60) as a separate runtime-state type, using the existing MAP_RECORD notes only. Keep the 100-base GetBasePath search-distance algorithm Open until its worklist/visited/tie behavior is pinned; do not replace it with assumed BFS.
+**Next bounded implementation task:** connect `DirectionReservationMasks` to an army route-state operation with the documented SetArmyMove reserve / ArmyArrival release / ArmyCarry whole-word cleanup behavior. Keep the helper independent of map-file seeds; do not broaden into full GetBasePath search or new reverse engineering.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

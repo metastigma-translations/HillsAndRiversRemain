@@ -351,3 +351,8 @@ The first platform-neutral `MapState` value type is now implemented in `core/gam
 ## Implementation checkpoint — native map navigation primitives — 2026-12-10
 
 The portable core now has an owned `MapState` plus `core/game/map_navigation.hpp`: numeric neighbor lookup, ordered GetChain direction resolution, passability rule evaluation, and a one-edge traversal query. Six C++ test groups run in the native progression CI job. The full GetBasePath search algorithm remains Open until its local worklist/visited/tie-breaking behavior is established; do not substitute generic BFS. See `docs/MAP_NAVIGATION.md`.
+
+
+## Implementation checkpoint — directional outgoing-army reservations — 2026-12-10
+
+Added `DirectionReservationMasks` in `core/game/directional_reservations.hpp` as one BASE_DATA record's four runtime 32-bit route-reservation words. The type supports native owner-bit set/release, whole-direction cleanup, map-load reset, and raw snapshot restore without discarding unknown bits. Six native test groups run in CI. The next step is to connect these primitives to the army route lifecycle; the masks are not fields in the 14-byte map input record. See `docs/DIRECTION_RESERVATIONS.md`.
