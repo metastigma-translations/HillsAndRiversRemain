@@ -2457,3 +2457,59 @@ The only getText callers are the three slots in TutorialStatus::createTexture; n
 **Confirmed:** TutorialStatus texture creation, update and draw are all guarded by Game +0xA7E4 == 2 in both architectures. The V6 table/key mismatch is therefore confined to the selector-2 TutorialStatus implementation; no alternate internal callsite substitutes V7 keys or a different localization table.
 
 **Scope limit:** this negative callsite census covers the retained executable's complete __TEXT,__text direct references. It does not exclude external code injection, runtime modification, or resources omitted from the reduced app archive. No such override is evidenced by the supplied binary.
+
+## TutorialStatus image Texture::load failure path — no graceful missing-resource fallback — 2026-12-10
+
+This traces the two filenames used by TutorialStatus: Texture +0x00 loads window_tutorial_01.png and Texture +0x48 loads checkmark.png. Both are absent from the supplied reduced archive, but that absence alone does not establish that the full/original app bundle lacks them. The native loader behavior is nevertheless recoverable from the executable.
+
+### Texture::load always disposes the prior GL texture first
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Texture::load entry | 0x58BD8 | 0x5A160 |
+| Calls Texture::dispose | 0x58BEC | 0x5A174 |
+| Calls ipl::createTexture | 0x58C00 | 0x5A188 |
+| Stores successful returned GL name at Texture +0 | 0x58C14 | 0x5A19C |
+| Texture::dispose entry | 0x58B84 | 0x5A10C |
+
+Texture::dispose checks the current GL name: if nonzero, calls glDeleteTextures(1,&name); it then writes zero to Texture +0. The routine does not clear backing dimensions +0x2C/+0x30. Texture::load calls dispose before attempting the replacement load, then stores the new GL name and width/height only after ipl::createTexture returns successfully. It does not retain the old GL texture as a fallback.
+
+### Bundle-resource read chain
+
+Both slices use the same call chain:
+
+Texture::load → ipl::createTexture → File::readAllFileBundle → File::bundlePath → File::readAllFile → UIImage imageWithData → createTextureFromImage.
+
+| Routine / operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| ipl::createTexture entry | 0xB77C | 0xC0A4 |
+| File::readAllFileBundle call | 0xB7E4 | 0xC10C |
+| File::bundlePath entry | 0x576E0 | 0x58BFC |
+| File::readAllFile call inside readAllFileBundle | 0xC218 | 0xCB50 |
+| File::readAllFile entry | 0x577DC | 0x58CF8 |
+| createTextureFromImage call | 0xB844 | 0xC16C |
+
+bundlePath uses NSBundle mainBundle and pathForResource:ofType:, obtains UTF8String from the returned NSString, and constructs a std::string. There is no explicit nil/empty guard between the Objective-C path lookup, UTF8String and std::string construction. Therefore a missing NSBundle path is not routed to a named fallback resource by this helper.
+
+### File-open failure is logged and asserted
+
+File::readAllFile constructs an ifstream, opens the computed path, then tests the stream-state word after open:
+
+- ARMv7: state load/check at 0x57858–0x57860. A nonzero state takes the error path, calls NSLog and then __assert_rtn at 0x57898; the assert line argument is 27.
+- ARMv6: state load/check at 0x58D74–0x58D7C. A nonzero state takes the matching NSLog/assert path and calls __assert_rtn at 0x58ED4; the assert line argument is 43.
+
+The format string in the executable is exactly “File::readAllFile : invalid file(%s)”. No branch returns an empty byte vector or a placeholder image from this invalid-file path. The relevant strings and call sequence are present in both slices.
+
+If an image byte stream is obtained, createTexture then calls UIImage imageWithData: and passes the result to createTextureFromImage. That function immediately sends CGImage to the UIImage and calls CGImageGetWidth/CGImageGetHeight, with no preceding nil check: ARMv7 objc_msgSend 0xB590, CGImageGetWidth 0xB598, CGImageGetHeight 0xB5A4; ARMv6 0xBE9C, 0xBEA8, 0xBEB4. No substitute UIImage or fallback Texture is selected in this path for an undecodable image.
+
+### Evidence classification and limits
+
+**Confirmed:**
+- Texture::load first disposes any prior GL texture and zeros Texture +0.
+- The bundle read chain has no explicit nil-path fallback.
+- A nonzero ifstream state after open reaches NSLog and __assert_rtn in both slices; no empty Texture or prior-texture recovery branch exists.
+- Image decode output is dereferenced through CGImage without an explicit nil guard.
+
+**Inferred conditionally:** if window_tutorial_01.png or checkmark.png is truly absent from the runtime bundle used by this code, Texture::load does not silently leave a usable prior texture or draw a built-in placeholder. Depending on the NSBundle path lookup result, failure reaches an unchecked null-string construction or the logged invalid-file assertion; a failed/empty UIImage has no checked fallback either.
+
+**Open:** these PNG files are absent from the supplied reduced archive only. The full/original app may contain them; no runtime installation was available to observe the actual NSBundle result, the exact failure point on device, or the resulting screen.
