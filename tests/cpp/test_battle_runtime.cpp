@@ -1402,6 +1402,7 @@ bool testBattleCaptureCompletionRequiresRequestedBgmDispatch() {
     auto runtime = makeBattleCaptureSetBaseUserRuntime();
     const auto outcome = game::evaluateBattleRoundOutcome(runtime, 8);
     if (!outcome) return false;
+    if (!runtime.stateDataRuntime().setMainHeadBaseIndex(2, 0)) return false;
     const auto plan = game::buildBattleSettlementPlan(
         runtime, outcome, false, false, 2, 0, -1, 0);
     if (!plan) return false;

@@ -1505,6 +1505,10 @@ struct BattleCaptureSetBaseUserPreparationResult {
     SetBaseUserNotificationStatus setBaseUserStatus{
         SetBaseUserNotificationStatus::invalid_base_index};
     PreparedSetBaseUserTransition setBaseUser{};
+    std::int32_t baseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    BattleSettlementBranch branch{BattleSettlementBranch::ordinary_capture};
+    std::int32_t attackerHeadBaseBefore{-1};
     bool battleAttackerMarkerCleared{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -1525,6 +1529,10 @@ prepareBattleCaptureSetBaseUserTransition(
     const SallyModeRuntimeState* sallyMode = nullptr) noexcept
 {
     BattleCaptureSetBaseUserPreparationResult result{};
+    result.baseIndex = plan.baseIndex;
+    result.attackerStateIndex = plan.attackerStateIndex;
+    result.branch = plan.branch;
+    result.attackerHeadBaseBefore = plan.attackerHeadBaseBefore;
 
     if (!plan ||
         plan.baseIndex < 0 ||
@@ -1784,7 +1792,9 @@ applyBattleCaptureSetBaseUserAfterNotifications(
 {
     BattleCaptureSetBaseUserPhaseTwoResult result{};
     if (!preparation || !preparation.battleAttackerMarkerCleared ||
-        !preparation.setBaseUser) {
+        !preparation.setBaseUser ||
+        preparation.baseIndex != preparation.setBaseUser.baseIndex ||
+        preparation.attackerStateIndex != preparation.setBaseUser.newOwnerStateIndex) {
         result.status =
             BattleCaptureSetBaseUserPhaseTwoStatus::invalid_preparation;
         return result;
@@ -1837,8 +1847,10 @@ struct BattleCapturePostSetBaseUserResult {
     BattleCapturePostSetBaseUserStatus status{
         BattleCapturePostSetBaseUserStatus::invalid_plan};
     SortedBaseDataUpdateStatus sortedBaseRefreshStatus{
-        SortedBaseDataUpdateStatus::not_initialized};
+        SortedBaseDataUpdateStatus::invalid_base_record};
     BattleSettlementAction eventCheck26{};
+    std::int32_t baseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
     bool hasEventCheck26{false};
     bool attackerHeadBaseAssignmentPending{false};
 
@@ -1873,7 +1885,11 @@ completeBattleCaptureAfterSetBaseUser(
         return result;
     }
     if (!preparation || !preparation.battleAttackerMarkerCleared ||
-        !preparation.setBaseUser) {
+        !preparation.setBaseUser ||
+        preparation.baseIndex != plan.baseIndex ||
+        preparation.attackerStateIndex != plan.attackerStateIndex ||
+        preparation.branch != plan.branch ||
+        preparation.attackerHeadBaseBefore != plan.attackerHeadBaseBefore) {
         result.status = BattleCapturePostSetBaseUserStatus::invalid_phase_two;
         return result;
     }
@@ -1897,6 +1913,34 @@ completeBattleCaptureAfterSetBaseUser(
     if (phaseThree.bgm.status == SetBaseUserBgmRequestStatus::request_bgm &&
         !pendingBgmRequestDispatched) {
         result.status = BattleCapturePostSetBaseUserStatus::bgm_not_dispatched;
+        return result;
+    }
+
+    bool hasBattleEventCheck26 = false;
+    bool hasAttackerHeadAssignment = false;
+    bool hasBattleEventCheck25 = false;
+    for (std::size_t index = 0; index < plan.actionCount; ++index) {
+        const auto& action = plan.actions[index];
+        if (action.kind == BattleSettlementActionKind::event_check &&
+            action.arg0 == plan.baseIndex && action.arg1 == 2 &&
+            action.arg2 == 6 && action.arg3 == plan.attackerStateIndex) {
+            hasBattleEventCheck26 = true;
+        }
+        if (action.kind == BattleSettlementActionKind::assign_attacker_head_base &&
+            action.arg0 == plan.attackerStateIndex && action.arg1 == plan.baseIndex) {
+            hasAttackerHeadAssignment = true;
+        }
+        if (action.kind == BattleSettlementActionKind::event_check &&
+            action.arg0 == plan.baseIndex && action.arg1 == 2 &&
+            action.arg2 == 5 && action.arg3 == plan.attackerStateIndex) {
+            hasBattleEventCheck25 = true;
+        }
+    }
+    const bool expectedHeadAssignment = plan.attackerHeadBaseBefore == -1;
+    if (!hasBattleEventCheck26 ||
+        hasAttackerHeadAssignment != expectedHeadAssignment ||
+        hasBattleEventCheck25 != expectedHeadAssignment) {
+        result.status = BattleCapturePostSetBaseUserStatus::invalid_plan;
         return result;
     }
 
@@ -1924,6 +1968,8 @@ completeBattleCaptureAfterSetBaseUser(
     result.eventCheck26 = {
         BattleSettlementActionKind::event_check,
         plan.baseIndex, 2, 6, plan.attackerStateIndex};
+    result.baseIndex = plan.baseIndex;
+    result.attackerStateIndex = plan.attackerStateIndex;
     result.hasEventCheck26 = true;
     result.attackerHeadBaseAssignmentPending =
         plan.attackerHeadBaseBefore == -1;
@@ -1963,6 +2009,8 @@ applyBattleCaptureAttackerHeadBaseAfterEventCheck26(
 {
     BattleCaptureAttackerHeadBaseApplyResult result{};
     if (!completion || !completion.hasEventCheck26 ||
+        completion.baseIndex != plan.baseIndex ||
+        completion.attackerStateIndex != plan.attackerStateIndex ||
         completion.eventCheck26.kind != BattleSettlementActionKind::event_check ||
         completion.eventCheck26.arg0 != plan.baseIndex ||
         completion.eventCheck26.arg1 != 2 ||
