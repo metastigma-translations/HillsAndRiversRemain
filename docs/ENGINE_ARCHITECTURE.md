@@ -177,7 +177,7 @@ The MapRouteRuntime constructor performs the map initialization already implemen
 - StateBaseTypeCounters scans occupied rows and counts only valid state/type pairs.
 - SortedBaseData performs its initial update during MapRouteRuntime construction.
 
-These are source-confirmed constructor effects. GameApplication factory tests now assert the projections via the application-owned runtime and verify that the team indices remain unknown when bit 0x04 is absent. The expanded code/test checkpoint is commit `a2b2e1c2654513d032b955d5363c3514edae3748`; its CI must be checked separately. Synthetic fixtures do not replace a production device-session validation.
+These are source-confirmed constructor effects. GameApplication factory tests assert the projections via the application-owned runtime and verify that the team indices remain unknown when bit 0x04 is absent. CI #1500 passed on code/test commit `a2b2e1c2654513d032b955d5363c3514edae3748`: 293 native groups, 52 Python tests and SDL3 CTest 3/3. Synthetic fixtures do not replace a production device-session validation.
 
 ## Production executable gate
 
