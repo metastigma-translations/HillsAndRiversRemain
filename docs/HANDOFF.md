@@ -705,7 +705,9 @@ Added a full fourteen-word signed value projection to `ArmyRouteState`. Native c
 
 Successful reserve=true route setup applies documented SetArmyMove writes (+0x10/+0x14, +0x28=-1, +0x2C=-1, +0x30=0, +0x1C=0 and initial +0x34=owner). +0x18 remains caller-supplied GetChain output; +0x20/+0x24 remain supplied native geometry results. Tests cover record defaults, round-trip, partial ArmyInit, route resets and MapRouteRuntime integration.
 
-**Completed in this checkpoint:** MapRouteRuntime now exposes explicit caller inputs for +0x18 GetChain, +0x28 army-event value and +0x34 movement-visual state. Exact GetArmyPath equality/boundary semantics and geometry-derived +0x34 transitions remain Open; do not infer them.\n\n**Next bounded implementation task:** add a separate, checked army source-base advance operation for the relay/continue branch, callable only after the current segment reservation has been released successfully. Keep merge/stop/battle outcomes separate; do not make completion auto-relay.
+**Completed in this checkpoint:** MapRouteRuntime now exposes explicit caller inputs for +0x18 GetChain, +0x28 army-event value and +0x34 movement-visual state. Exact GetArmyPath equality/boundary semantics and geometry-derived +0x34 transitions remain Open; do not infer them.\n\n**Completed in this checkpoint:** `relayArmyRouteSegment` / `MapRouteRuntime::continueArmyRouteSegment` now validate the saved target, release only this army's current reservation, then promote +0x14 to +0x0C. General `completeRouteSegment` remains release-only. Failed release or invalid target does not advance source. The next direction/chain is still caller-supplied.
+
+**Next bounded implementation task:** implement the documented `SetArmyMove(..., reserve=false)` route-initialization path as a separate non-reserving operation. Preserve the common route-field resets and progress start, but do not mutate reservation masks or run the reserve-only branch. Keep subsequent arrival/release behavior separate unless its callers establish it.
 
 
 ## Verified checkpoint — complete ARMY_DATA runtime record — 2026-12-10
@@ -716,3 +718,10 @@ Successful reserve=true route setup applies documented SetArmyMove writes (+0x10
 - CI run #1335: `native-progression-tests` SUCCESS; `python-tests` SUCCESS.
 
 The next route-lifecycle increment is a separate source-base transition after reservation release for the native continue/relay branch. Merge/stop/battle branches must remain caller-selected and must not advance automatically.
+
+
+## Implementation checkpoint — explicit army relay transition — 2026-12-10
+
+Added `relayArmyRouteSegment` and `MapRouteRuntime::continueArmyRouteSegment`. This is a distinct continue/relay outcome: validate +0x14, release the current owner bit from the original +0x0C/+0x10 reservation, then promote +0x14 to +0x0C. The generic `completeRouteSegment` remains release-only for non-relay outcomes. Invalid targets and missing reservations leave the current source unchanged. The next direction and chain remain caller inputs.
+
+Direct tests cover successful promotion, owner-bit isolation, invalid target, missing reservation, and MapRouteRuntime integration. The next narrow implementation item is the documented non-reserving SetArmyMove path.

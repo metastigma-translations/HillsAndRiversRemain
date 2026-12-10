@@ -251,6 +251,18 @@ public:
         return releaseArmyRouteSegment(reservations_, *armyRoutes_[armySlot]);
     }
 
+    // Explicit continue/relay outcome: release old reservation, then promote
+    // the just-reached target to source. Other arrival outcomes use completion
+    // without advancing the source.
+    [[nodiscard]] std::optional<ArmyRouteOperationStatus>
+    continueArmyRouteSegment(std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return relayArmyRouteSegment(reservations_, *armyRoutes_[armySlot]);
+    }
+
     [[nodiscard]] ArmyRouteOperationStatus clearCarryDirection(
         std::int32_t sourceBaseIndex,
         std::int32_t direction) noexcept

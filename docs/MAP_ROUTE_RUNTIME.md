@@ -55,3 +55,8 @@ The route progress projection also preserves raw ARMY_DATA +0x20/+0x24 threshold
 ## Complete army record access
 
 Configured slots expose `armyRecordRawWords` and `restoreArmyRecordRawWords` for all fourteen signed ARMY_DATA words. The runtime exposes caller-supplied +0x18 chain index, +0x28 army-event value, and checked +0x34 movement-visual selector setters. Successful route issue applies documented SetArmyMove resets while retaining the supplied chain result. See `docs/ARMY_DATA_RUNTIME.md`.
+
+
+## Explicit relay transition
+
+`completeRouteSegment(slot)` remains a release-only operation and does not change the army's source/target fields. The separate `continueArmyRouteSegment(slot)` models the native continue/relay outcome: it releases the current source/direction owner bit and, only on success, changes source to the previously stored target. Invalid targets and missing reservations do not advance the source. The next direction/chain/route setup remains a separate caller action; no automatic relay or merge/battle choice is made.

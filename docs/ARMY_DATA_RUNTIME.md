@@ -53,3 +53,8 @@ The +0x28 `setArmyEvent/getArmyEvent` pair is represented as a signed accessor; 
 ## Tests
 
 `tests/cpp/test_army_route_reservations.cpp` verifies constructor defaults, all-word round-trip, partial ArmyInit, +0x28 accessors, +0x34 validation, and route-start resets. `tests/cpp/test_map_route_runtime.cpp` verifies runtime raw restore/query and route-start changes.
+
+
+## Explicit relay lifecycle
+
+The route layer exposes a relay-only transition that releases the current source/direction reservation and promotes +0x14 to +0x0C only after successful release. It is not part of generic segment completion and must only be called for the native continue/relay outcome. It does not choose the next direction or calculate a new chain value.

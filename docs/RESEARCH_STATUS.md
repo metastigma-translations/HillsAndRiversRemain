@@ -984,3 +984,8 @@ The army runtime slot now preserves the full fourteen-word signed ARMY_DATA reco
 ## Verified CI — complete ARMY_DATA runtime record — 2026-12-10
 
 Implementation commit `8c49beb9044b72f43d3f6c2bbdac68a95e0bd80e`, test-only correction `42fc11185962bda79c35f61c1a3a92cfa0ba758d). CI run #1335 completed successfully in both `native-progression-tests` and `python-tests`. The current main checkpoint is the correction commit above. The next implementation step is a separate source-base advance after successful reservation release, only for the explicit continue/relay path.
+
+
+## Implementation checkpoint — explicit army relay transition — 2026-12-10
+
+The army route layer now separates generic segment release from the native continue/relay transition. Relay advances source to the stored target only after successful release of the original source/direction owner bit. Stop/merge/battle callers must not use this transition. The next bounded implementation task is the non-reserving SetArmyMove initialization path.

@@ -183,6 +183,28 @@ struct ArmyRouteReservationResult {
         : ArmyRouteOperationStatus::invalid_direction;
 }
 
+// Native ArmyArrival's continue/relay branch first releases this segment's
+// reservation, then promotes its target (+0x14) to the next source (+0x0C).
+// Merge/stop/battle callers must use releaseArmyRouteSegment instead.
+[[nodiscard]] inline ArmyRouteOperationStatus relayArmyRouteSegment(
+    BaseDirectionReservationTable& reservations,
+    ArmyRouteState& army) noexcept
+{
+    if (army.nextBaseIndex < 0 ||
+        army.nextBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        return ArmyRouteOperationStatus::invalid_neighbor_index;
+    }
+
+    const ArmyRouteOperationStatus released =
+        releaseArmyRouteSegment(reservations, army);
+    if (released != ArmyRouteOperationStatus::success) {
+        return released;
+    }
+
+    army.sourceBaseIndex = army.nextBaseIndex;
+    return ArmyRouteOperationStatus::success;
+}
+
 [[nodiscard]] inline ArmyRouteOperationStatus clearArmyCarryDirection(
     BaseDirectionReservationTable& reservations,
     std::int32_t sourceBaseIndex,

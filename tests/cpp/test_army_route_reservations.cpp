@@ -193,6 +193,61 @@ bool testArrivalClearsOnlyThisArmyOwnerBit() {
                   "release does not advance the army's source route fields");
 }
 
+bool testRelayReleasesThenPromotesSource() {
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 1;
+    army.sourceBaseIndex = 9;
+    army.direction = 3;
+    army.nextBaseIndex = 44;
+    if (!expect(reservations[9].reserve(3, 0)
+                    && reservations[9].reserve(3, 1)
+                    && reservations[9].reserve(3, 3),
+                "relay fixture reservations must be accepted")) return false;
+
+    const auto status = game::relayArmyRouteSegment(reservations, army);
+    return expect(status == game::ArmyRouteOperationStatus::success,
+                  "explicit relay must release the completed segment")
+        && expect(army.sourceBaseIndex == 44,
+                  "relay promotes the reached target to the next source base")
+        && expect(army.direction == 3 && army.nextBaseIndex == 44,
+                  "relay does not invent the next direction or target")
+        && expect(reservations[9].rawMasks()[3] ==
+                      ((std::uint32_t{1} << 0) | (std::uint32_t{1} << 3)),
+                  "relay clears only this army's bit on the old source");
+}
+
+bool testRelayRejectsInvalidTargetOrUnreservedSegmentAtomically() {
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState invalidTarget{};
+    invalidTarget.ownerStateIndex = 1;
+    invalidTarget.sourceBaseIndex = 9;
+    invalidTarget.direction = 2;
+    invalidTarget.nextBaseIndex = 100;
+    if (!expect(reservations[9].reserve(2, 1),
+                "invalid-target fixture reservation must be accepted")) return false;
+
+    const auto badTarget =
+        game::relayArmyRouteSegment(reservations, invalidTarget);
+    if (!expect(badTarget == game::ArmyRouteOperationStatus::invalid_neighbor_index
+                    && invalidTarget.sourceBaseIndex == 9
+                    && reservations[9].isReserved(2, 1) == std::optional<bool>{true},
+                "invalid relay target must leave source and reservation untouched")) {
+        return false;
+    }
+
+    game::ArmyRouteState missingReservation{};
+    missingReservation.ownerStateIndex = 0;
+    missingReservation.sourceBaseIndex = 7;
+    missingReservation.direction = 1;
+    missingReservation.nextBaseIndex = 18;
+    const auto missing =
+        game::relayArmyRouteSegment(reservations, missingReservation);
+    return expect(missing == game::ArmyRouteOperationStatus::invalid_direction
+                      && missingReservation.sourceBaseIndex == 7,
+                  "relay without a matching reservation must not advance source");
+}
+
 bool testCarryCleanupClearsWholeDirectionWord() {
     game::BaseDirectionReservationTable reservations{};
     if (!expect(reservations[12].reserve(1, 0)
@@ -246,10 +301,12 @@ int main() {
         && testNoLinkDoesNotMutateArmyOrMasks()
         && testReservationValidatesIndicesAndLinkRange()
         && testArrivalClearsOnlyThisArmyOwnerBit()
+        && testRelayReleasesThenPromotesSource()
+        && testRelayRejectsInvalidTargetOrUnreservedSegmentAtomically()
         && testCarryCleanupClearsWholeDirectionWord()
         && testArrivalAndCarryRejectInvalidFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 9 ArmyRouteReservation test groups\n";
+    std::cout << "[PASS] 11 ArmyRouteReservation test groups\n";
     return 0;
 }

@@ -48,3 +48,10 @@ The route state now also carries the signed ARMY_DATA +0x1C movement-progress pr
 ## Complete ARMY_DATA record snapshot
 
 `ArmyRouteState` preserves the full fourteen-word ARMY_DATA value record, not only reservation fields. Use `rawWords()` / `restoreRawWords()` for exact word-order import/export; +0x2C/+0x30 remain opaque. Partial ArmyInit resets only +0x00/+0x04/+0x08. Route setup applies the documented +0x28/+0x2C/+0x30 and initial +0x34 writes, while +0x18 remains caller-supplied GetChain output. See `docs/ARMY_DATA_RUNTIME.md`.
+
+
+## Continue/relay outcome
+
+`relayArmyRouteSegment` models only the native ArmyArrival continue/relay branch. It validates the saved target base, releases the current army owner's reservation bit from the original source/direction word, and promotes the saved target (+0x14) to the current source (+0x0C) only after release succeeds.
+
+This is deliberately separate from `releaseArmyRouteSegment`: merge/stop/battle outcomes can release the completed segment without advancing the source. A failed/missing reservation or invalid target leaves the current source unchanged. The relay helper does not choose the next direction, compute a new chain slot, or create the next segment; the caller must select and set up that next route explicitly.

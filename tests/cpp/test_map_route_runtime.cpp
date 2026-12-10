@@ -254,6 +254,33 @@ bool testRuntimeArrivalReleasesOnlyTheArrivingArmyBit() {
                   "container does not advance source/direction fields implicitly");
 }
 
+bool testRuntimeContinueRelayIsExplicitAndOwnerScoped() {
+    game::MapState map{};
+    map.bases[9].neighborBaseIndices[3] = 44;
+    game::MapRouteRuntime runtime(std::move(map), 2);
+    if (!expect(runtime.configureArmySlot(0, 1, 9)
+                    && runtime.configureArmySlot(1, 0, 9),
+                "relay fixture armies must configure")) return false;
+    if (!expect(runtime.issueRouteSegment(0, 3).has_value()
+                    && runtime.issueRouteSegment(1, 3).has_value(),
+                "both armies must reserve the same outgoing direction")) return false;
+
+    const auto relayed = runtime.continueArmyRouteSegment(0);
+    const auto* route = runtime.armyRoute(0);
+    return expect(relayed ==
+                      std::optional<game::ArmyRouteOperationStatus>{
+                          game::ArmyRouteOperationStatus::success},
+                  "explicit continue outcome releases and advances the selected army")
+        && expect(route != nullptr && route->sourceBaseIndex == 44
+                      && route->direction == 3 && route->nextBaseIndex == 44,
+                  "relay promotes target while leaving next direction to caller")
+        && expect(runtime.isDirectionReserved(9, 3, 1) ==
+                      std::optional<bool>{false}
+                      && runtime.isDirectionReserved(9, 3, 0) ==
+                      std::optional<bool>{true},
+                  "relay releases only its own bit from the original source");
+}
+
 bool testRuntimeRejectsUnconfiguredOrMissingArmySlots() {
     game::MapRouteRuntime runtime(game::MapState{}, 1);
     const auto unconfigured = runtime.issueRouteSegment(0, 0);
@@ -335,11 +362,12 @@ int main() {
         && testRuntimeOwnsMapAndStartsWithEmptyReservations()
         && testRuntimeIssueRouteSegmentConnectsArmyAndBaseMask()
         && testRuntimeArrivalReleasesOnlyTheArrivingArmyBit()
+        && testRuntimeContinueRelayIsExplicitAndOwnerScoped()
         && testRuntimeRejectsUnconfiguredOrMissingArmySlots()
         && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 11 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 12 MapRouteRuntime test groups\n";
     return 0;
 }
