@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`.
-- GitHub Actions CI #1520 passed on that exact SHA: 315 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The four new SpeedUpExpiryArmyRefresh tests passed in the native job.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48661141426.
+- Latest verified implementation commit: `5521894f7c4141826c3d345950d60c7ba7c2c3c4`.
+- GitHub Actions CI #1522 passed on that exact SHA: 321 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The six new LogicalTurnTimedBaseEffects tests passed in the native job.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48662007797.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1775,4 +1775,9 @@ This method is not automatically called by GameTurnEffectTimerPass or process 9.
 
 Added core/game/game_logical_turn_timed_effects.hpp as a pure caller-driven transition for the Bomb slot 7 and Field-HQ slot 8 block inside `turnEnd()`. It preserves the `Game +0xA850 == -1` gate and entered-state mask, processes states in native 0..3 order, returns BombAnimation target IDs when the Bomb timer expires with a non-minus-one target, and returns AddSoldier requests for each positive Field-HQ duration before decrement/target-clear. The primary-HQ reinforcement amount is supplied by the caller; no formula, target index or callback is guessed.
 
-Six strict tests and a required native CI workflow step were added. This helper is a logical-turn operation; it is deliberately not folded into the per-TurnEndFunc-pass countdown/timer helpers. It does not execute EventCheck, sound, AddSoldier, BombAnimation, Bomb resolution or the later Bombard/Fort/Gold-Mine calls. CI pending.
+Six strict tests and a required native CI workflow step were added. CI #1522 passed on exact code/test SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. This helper is a logical-turn operation; it is deliberately not folded into the per-TurnEndFunc-pass countdown/timer helpers. It does not execute EventCheck, sound, AddSoldier, BombAnimation, Bomb resolution or the later Bombard/Fort/Gold-Mine calls.
+
+
+## Logical turn-end Bomb / Field-HQ timer substep — CI #1522 verified — 2026-12-11
+
+`LogicalTurnTimedBaseEffects` passed six strict native test groups in CI #1522 on exact code/test SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native C++ groups, 52 Python tests and SDL3 CTest 3/3. It represents the `Game +0xA850 == -1` and entered-state gates, Bomb slot-7 decrement/expiry sentinel/target collection, and Field-HQ slot-8 AddSoldier request/decrement/target clear. It does not execute the logical turn-end callback sequence or the Bombard/Fort/Gold-Mine processors. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48662007797.

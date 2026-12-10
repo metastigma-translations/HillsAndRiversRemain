@@ -944,3 +944,8 @@ Connected the documented TurnEndFunc Speed-up expiry scan to the existing native
 ## Engine implementation checkpoint — logical turn Bomb / Field-HQ timers — 2026-12-11
 
 Added a pure snapshot transition for the gated Bomb and temporary Field-HQ timer work in `turnEnd()`. It preserves +0xA850 and entered-state gates, Bomb expiry `-1` marker/target request, Field-HQ AddSoldier request/duration decrement/target clear, and native state order. Reinforcement amounts and side effects remain caller inputs/requests. Six strict tests were added and CI integration is pending. This does not complete logical turnEnd or process 9.
+
+
+## Engine implementation checkpoint — logical turn Bomb / Field-HQ timers — CI #1522 passed — 2026-12-11
+
+Added a pure snapshot transition for the Bomb and Field-HQ timer block inside `turnEnd()`. It applies the +0xA850 gate and entered-state mask, changes Bomb slot 7 to -1 on expiry and returns valid Bomb target indices, and returns Field-HQ AddSoldier requests before decrementing slot 8 and clearing the target at expiry. Six strict tests passed CI #1522 on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests, SDL3 CTest 3/3. This is a logical-turn sub-operation, not a complete `turnEnd()` implementation or process-9 handler.

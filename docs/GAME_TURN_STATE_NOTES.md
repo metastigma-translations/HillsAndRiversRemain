@@ -236,3 +236,8 @@ CI #1512 passed on code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299
 ## 12. Generic effect timer and Script timer verification
 
 The effect timer projection and Script timer tail projection are independently covered by native CI. CI #1514 passed on `6ac88463e7b89185d5b3cf7acb683a34a81b3e06` with 305 native groups; CI #1515 passed on `033d8a11ded6f737b54deb851e4937d2b71f6e26` with 311 native groups, 52 Python tests and SDL3 CTest 3/3. These results validate their respective portable input/output contracts; they do not prove the missing integration callbacks execute.
+
+
+## 13. Logical turn Bomb / Field-HQ timer helper — CI verified
+
+The new `LogicalTurnTimedBaseEffects` helper represents the state loop inside `turnEnd()` under the exact `Game +0xA850 == -1` gate and the `Game +0xA7EC` entered-state mask. It is intentionally separate from the per-update +0xA744 countdown and timer pass. CI #1522 passed on code/test SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. It only returns BombAnimation target IDs and Field-HQ AddSoldier requests; it does not execute the callbacks or the final special-base processors.

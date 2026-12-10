@@ -568,3 +568,8 @@ MapRouteRuntime now exposes the native 30-row Speed-up expiry scan and calls the
 ## Logical turn Bomb / Field-HQ timer substep — 2026-12-11
 
 The gated four-state timer block in `turnEnd()` now has a pure portable projection. It emits BombAnimation target requests and Field-HQ AddSoldier requests while updating only the two documented duration slots and Field-HQ target clear. Six tests cover the gates/order/expiry behavior. It remains separate from the +0xA744 per-pass countdown and does not execute the callbacks or the three unconditional special-base processors.
+
+
+## Logical turn Bomb / Field-HQ timer substep — verified — 2026-12-11
+
+The gated Bomb slot-7 and Field-HQ slot-8 timer transition in `turnEnd()` now has a pure portable contract with six strict test groups. CI #1522 passed: 321 native groups, 52 Python tests and SDL3 CTest 3/3 on SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`. The helper emits requests only; actual AddSoldier, BombAnimation, reinforcement calculation and the unconditional Bombard/Fort/Gold-Mine processors remain separate integration tasks.

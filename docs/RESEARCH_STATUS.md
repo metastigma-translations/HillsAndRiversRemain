@@ -1362,3 +1362,8 @@ The already-researched TurnEndFunc follow-up is now implemented as `MapRouteRunt
 ## Portable logical turn Bomb / Field-HQ timer transition — 2026-12-11
 
 Added `LogicalTurnTimedBaseEffects` from previously documented ARMv6/ARMv7 `turnEnd()` behavior: +0xA850 gate, entered-state mask, Bomb slot-7 expiry and Field-HQ slot-8 AddSoldier request/decrement/clear. This is implementation of researched behavior, not new binary coverage; research baseline remains approximately 70%. Six strict test groups and CI integration are pending.
+
+
+## Portable logical turn Bomb / Field-HQ timer transition — CI verified — 2026-12-11
+
+Added a separate implementation of the ARMv6/ARMv7 `turnEnd()` Bomb/Field-HQ duration block. CI #1522 passed on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of previously researched behavior, not new reverse-engineering coverage; the frozen research estimate remains approximately 70%. Actual event/audio/army/special-base callbacks and complete process 9 remain unimplemented.

@@ -172,3 +172,8 @@ The relevant ARMv7 routines are Script::ReserveScript 0x709CC, Script::isRun 0x6
 For each entered state, positive Bomb slot 7 is decremented first. If it reaches zero, the slot becomes -1 and the Bomb target is collected only if the raw target index is not -1. The caller must later resolve the base position and start the shared BombAnimation if the collected vector is nonempty. Next, positive Field-HQ slot 8 produces one AddSoldier request using the caller-supplied primary-HQ reinforcement amount, then decrements; if the new value is zero, the target slot is cleared to -1. Target validity and actual AddSoldier execution are caller responsibilities; the helper does not clamp raw target indices or fabricate amounts.
 
 Six strict native test groups cover the +0xA850 gate, entered-state mask, Bomb expiry sentinel/target collection, Field-HQ request/decrement/clear order, preservation of nonpositive raw values, and snapshot immutability. Primary-HQ reinforcement formula, AddSoldier mutation, Bomb position lookup/animation, Bomb item resolution and the unconditional Bombard/Fort/Gold-Mine processors remain separate operations.
+
+
+## 9. Portable Bomb / Field-HQ logical-turn timer implementation — CI verified
+
+`LogicalTurnTimedBaseEffects` models the gated entered-state timer work separately from `TurnEndFunc`'s +0xA744 update-pass countdown and +0x3C[0..4]/Shield process-pass timers. CI #1522 passed on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. The helper returns Bomb target and Field-HQ AddSoldier requests; actual position lookup, reinforcement calculation/commit and animation remain caller operations.
