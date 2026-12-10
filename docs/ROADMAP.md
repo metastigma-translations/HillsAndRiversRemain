@@ -491,3 +491,10 @@ All direct arguments to the 18 glEnable and 18 glDisable calls are now resolved 
 GameApplicationHost now sends each SDL frame through ManagerRuntime; Manager dispatches the active GameEngineScene, which performs GameEngineRuntime update then draw. CI #1493 passed: 286 native groups, 52 Python tests, SDL3 CTest 2/2 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411).
 
 **Next:** add the top-level GameApplication lifecycle/ownership object with injected host services, initial scene registration and start/iterate/run/shutdown operations. Keep concrete process handlers and renderer separate.
+
+
+## GameApplication bootstrap — implementation started — 2026-12-10
+
+Added a top-level owner for GameEngineRuntime, its initial GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. Host services are injected; the constructor registers/selects an explicit scene ID and does not initialize SDL until start. The owner exposes start/iterate/run/shutdown and frame diagnostics. Three headless bootstrap tests and a dedicated CTest target have been added.
+
+**Next:** compile and verify the full bootstrap, then add a concrete service implementation only for a native process path whose rules and required data are already ported. No fake GameEngineHost or empty scene factory.

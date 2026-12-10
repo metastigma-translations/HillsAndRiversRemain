@@ -140,3 +140,8 @@ GameApplicationHost now targets the outer ManagerRuntime. Its frame callback dis
 CI #1493 verified the full SDL3 → ManagerRuntime → GameEngineScene → GameEngineRuntime update/draw route on code SHA `5ed2c56ba4dfd12b0f26a74162829894922f82ec`. All 286 native test groups and 52 Python tests passed; the SDL3 job built both test executables and CTest passed 2/2. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411.
 
 The next application layer is a top-level GameApplication owner. Concrete GameEngineHost, ManagerRuntimeHost and GamePlatformServices implementations remain injected; the owner must not provide empty-success stand-ins.
+
+
+## Top-level GameApplication bootstrap
+
+`platform/sdl3/game_application.hpp/.cpp` now owns the full application composition and lifetime: GameEngineRuntime → shared GameEngineScene → ManagerRuntime → GameApplicationHost → SDL3 Application. The caller supplies the game-scene ID, initial MapState, army-slot count and explicit service implementations. Construction registers/selects that initial Game scene without initializing SDL or opening a window. The owner exposes start/iterate/run/shutdown and read-only frame diagnostics. Three headless tests verify scene ownership, dispatch through Manager and explicit removal/missing-scene behavior.

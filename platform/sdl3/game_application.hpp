@@ -1,0 +1,83 @@
+#pragma once
+
+#include "game_application_host.hpp"
+#include "../../core/engine/game_engine_scene.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace hills_and_rivers::platform::sdl3 {
+
+// Owns the initial Game scene, outer Manager, SDL-to-engine host bridge and
+// SDL application lifecycle. All game-specific services remain injected.
+class GameApplication {
+public:
+    GameApplication(
+        std::int32_t gameSceneId,
+        game::MapState initialMap,
+        std::size_t armySlotCount,
+        engine::GameEngineHost& gameHost,
+        engine::ManagerRuntimeHost& managerHost,
+        GamePlatformServices& platformServices);
+
+    GameApplication(const GameApplication&) = delete;
+    GameApplication& operator=(const GameApplication&) = delete;
+    GameApplication(GameApplication&&) = delete;
+    GameApplication& operator=(GameApplication&&) = delete;
+    ~GameApplication();
+
+    [[nodiscard]] bool start(const ApplicationConfig& config = {});
+    // One SDL event/frame iteration. Returns false after quit or when not started.
+    [[nodiscard]] bool iterate();
+    // Starts and pumps the application until SDL reports quit/close.
+    [[nodiscard]] bool run(const ApplicationConfig& config = {});
+    void shutdown() noexcept;
+
+    [[nodiscard]] bool running() const noexcept;
+    [[nodiscard]] SDL_Window* window() const noexcept;
+    [[nodiscard]] const std::string& lastError() const noexcept;
+
+    [[nodiscard]] engine::GameEngineRuntime& gameRuntime() noexcept {
+        return gameRuntime_;
+    }
+    [[nodiscard]] const engine::GameEngineRuntime& gameRuntime() const noexcept {
+        return gameRuntime_;
+    }
+    [[nodiscard]] engine::ManagerRuntime& manager() noexcept {
+        return manager_;
+    }
+    [[nodiscard]] const engine::ManagerRuntime& manager() const noexcept {
+        return manager_;
+    }
+    [[nodiscard]] const std::shared_ptr<engine::GameEngineScene>&
+    gameScene() const noexcept {
+        return gameScene_;
+    }
+    [[nodiscard]] std::int32_t gameSceneId() const noexcept {
+        return gameSceneId_;
+    }
+    [[nodiscard]] bool gameSceneRegistered() const noexcept {
+        return gameSceneRegistered_;
+    }
+    [[nodiscard]] std::uint64_t frameCount() const noexcept {
+        return host_.frameCount();
+    }
+    [[nodiscard]] const std::optional<engine::ManagerFrameResult>&
+    lastFrame() const noexcept {
+        return host_.lastFrame();
+    }
+
+private:
+    engine::GameEngineRuntime gameRuntime_;
+    std::shared_ptr<engine::GameEngineScene> gameScene_;
+    engine::ManagerRuntime manager_;
+    GameApplicationHost host_;
+    Application platformApplication_;
+    std::int32_t gameSceneId_{-1};
+    bool gameSceneRegistered_{false};
+    std::string constructionError_;
+};
+
+} // namespace hills_and_rivers::platform::sdl3

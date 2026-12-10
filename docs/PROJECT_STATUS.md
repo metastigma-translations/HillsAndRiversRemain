@@ -874,3 +874,10 @@ GameApplicationHost now dispatches through ManagerRuntime, which invokes the reg
 CI #1493 passed on code SHA 5ed2c56ba4dfd12b0f26a74162829894922f82ec: 286 native test groups, 52 Python tests, and SDL3 CTest 2/2; all three jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411.
 
 Next implementation slice: a top-level GameApplication owner that creates/registers the default GameEngineScene and owns ManagerRuntime, host bridge and SDL3 Application, with external game services injected.
+
+
+## GameApplication top-level bootstrap — implementation started — 2026-12-10
+
+Added the top-level SDL3 GameApplication owner. It owns GameEngineRuntime, the shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. It registers and selects the caller-supplied initial scene ID, passes the initial MapState and army-slot count into the runtime, and exposes start/iterate/run/shutdown plus manager/runtime/frame diagnostics. GameEngineHost, ManagerRuntimeHost and GamePlatformServices remain injected and non-null; no fake implementations are supplied.
+
+Three headless bootstrap tests and an SDL3 CMake/CTest target are added; CI pending.

@@ -27,7 +27,7 @@ if(HNR_BUILD_SDL3_PLATFORM)
         message(FATAL_ERROR "SDL3::SDL3 target was not provided by the SDL3 package")
     endif()
 
-    add_library(hnr_sdl3_platform STATIC platform/sdl3/sdl3_application.cpp)
+    add_library(hnr_sdl3_platform STATIC\n        platform/sdl3/sdl3_application.cpp\n        platform/sdl3/game_application.cpp)
     target_include_directories(hnr_sdl3_platform
         PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
     target_link_libraries(hnr_sdl3_platform PUBLIC SDL3::SDL3)
@@ -43,7 +43,15 @@ if(HNR_BUILD_SDL3_PLATFORM)
             -Wall -Wextra -Werror -pedantic)
     endif()
 
+    add_executable(test_game_application tests/cpp/test_game_application.cpp)
+    target_link_libraries(test_game_application PRIVATE hnr_sdl3_platform)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_game_application PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     enable_testing()
     add_test(NAME sdl3-platform-events COMMAND test_sdl3_platform_events)
     add_test(NAME game-application-host COMMAND test_game_application_host)
+    add_test(NAME game-application-bootstrap COMMAND test_game_application)
 endif()
