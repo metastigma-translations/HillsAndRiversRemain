@@ -457,7 +457,7 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `a37347cc6e7b2b22dbeaeaf525c8
 
 Portable bound rule: validate signed state index 0..3 and BASE_DATA headBase 0..99 before indexing; -1 is not a valid target. Game +0xA644's source/range and selector11's player-facing visual label remain open.
 
-**Next:** decode the Objective-C constant-string references used by TutorialStatus::createTexture: both NSString operands passed to Texture::load for members +0x00 and +0x48, plus the three NSString keys passed into getText for Texture array +0xAC. Trace getText's actual table name and lookup call; extract the exact resulting table/key strings from the retained Mach-O. Cross-check ARMv6/ARMv7 constant-string structures and resource paths. Do not equate TutorialStatus numeric keys0/1/2 with text keys unless callers/data prove it.
+**Next bounded step — reconcile TutorialStatus getText receiver prelude in ARMv6/ARMv7:** the second objc_msgSend is confirmed as `localizedStringForKey:value:table:` and its key/value/table arguments have been decoded. However, the preceding message send that supplies its receiver reads unexpected selector refs (`setFloat:forKey:` V7; `networkStatusNotificationsEnabled` V6) and zero-on-disk classref cells. It is not proven to be `[NSBundle mainBundle]`. Inspect exact classref/selector cell identities, Mach-O ObjC metadata, bind/fixup behavior, and neighboring methods/callers; determine whether this is a genuine cross-slice mismatch or a bad reference interpretation. Preserve the observed data as-is until reconciled. The strings already proven are in docs/YAS_FORMAT_NOTES.md: Texture +0x00 `window_tutorial_01.png`, +0x48 `checkmark.png`; V7 getText keys `Troop`/`MoveHead`/`Item` and table `Tutorial`; V6 keys `CommonSentence`/`MoveHead`/`40` and table `o_`; both fallback to `wholebody_damon.png`.
 
 ## Latest confirmed checkpoint — TutorialStatus delayed checkmark Animation — 2026-12-10
 
@@ -481,3 +481,18 @@ All three direct Game callsites of TutorialStatus::check(int) resolve to the thr
 These are three concrete selector-2 TutorialStatus actions: troop, long-tap/head-base, shield effect. Numeric keys stay unnamed; localized UI labels are not proven by this caller mapping.
 
 **Next:** resolve both Texture::load NSString constants in createTexture (TutorialStatus +0x00/+0x48) and all three getText NSString inputs for Texture[3] at +0xAC. Trace getText's localization table name and lookup path, and map raw constant-string addresses to exact strings in both Mach-O slices. Do not infer labels from slot indices.
+
+## Latest confirmed checkpoint — TutorialStatus Objective-C resource inputs — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `bc7346d9b7fb37798683755fcfbbed136fd908ba`. Research-status checkpoint: `e9f797ffabb5a6361a067c456050346726741074`.
+
+**Confirmed constant NSString resources:**
+- TutorialStatus Texture +0x00 loads `window_tutorial_01.png`: V7 CFString object0x1033DC, V6 0x1053DC.
+- Texture +0x48 loads `checkmark.png`: V7 object0x1033EC, V6 0x1053EC.
+- createTexture also builds three Textures at +0xAC from getText keys, passed to Texture::createText with size12 and style0.
+
+**Confirmed architecture-specific getText inputs:** V7 keys are `Troop` (CFString0x1033FC), `MoveHead` (0x10340C), `Item` (0x102B9C), table `Tutorial` (0x10262C). V6 keys are `CommonSentence` (0x1045FC), `MoveHead` (0x10540C), `40` (0x104A9C), table `o_` (0x10452C). The V6 source references these different constant objects even though separate CFStrings `Troop` and `Item` exist in the V6 image; do not silently substitute them. Both slices pass fallback `wholebody_damon.png` (V7 object0x102EFC; V6 0x104EFC).
+
+`getText`'s second objc_msgSend is `localizedStringForKey:value:table:` (V7 call0xE5F74, SELRef0x1005E0; V6 call0xE7DB8, SELRef0x1025E0). It passes the method key in r2, fallback CFString in r3 and table CFString as stack arg0.
+
+**Open anomaly:** the preceding objc_msgSend that supplies this call's receiver references selector `setFloat:forKey:` in V7 (SELRef0x100628) and `networkStatusNotificationsEnabled` in V6 (SELRef0x102228); the associated classref cells 0x100734/0x102734 are zero on disk. Do not call it `NSBundle.mainBundle` until its runtime class/receiver mapping is proven. The table/key divergence may be real or a bad pointer interpretation; continue to investigate it directly.
