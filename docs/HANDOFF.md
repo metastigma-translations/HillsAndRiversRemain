@@ -1326,3 +1326,14 @@ Source implementation commit: \`163d9af2ac5a5c5a75060b9854fcaf9df72edf65\`. The 
 CI #1433 passed on that tested source SHA: both \`python-tests\` and \`native-progression-tests\` succeeded; 52 Python tests and 259 native test groups passed, including 32 BattleRuntime integration groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48612924973
 
 **Next bounded task:** connect the ordinary-capture branch of \`BattleSettlementPlan\` to the existing two-phase SetBaseUser request/apply/continuation API. Keep the preceding Sound/ItemDrop/EventCheck(2,4) barrier explicit, clear the battle marker only at its recorded point, then preserve SetBaseUser's own EventCheck/PopupSetIn barrier and post-owner continuation. Do not execute callbacks from the portable core.
+
+
+## Implementation checkpoint — ordinary capture connected to SetBaseUser phase one — 2026-12-10
+
+Added \`prepareBattleCaptureSetBaseUserTransition\` and extended \`BattleSettlementPlan\` with its base-type, five-soldier and four-team-index snapshot. The adapter links the planner to the existing MapRouteRuntime SetBaseUser phase-one request, without executing native callbacks.
+
+The adapter accepts only ordinary capture or the Sally zero-pending cleanup-then-capture branch. It validates the exact planned prefix and ordinary-capture action order, requires explicit acknowledgement that Sound(4), ItemDrop and EventCheck(2,4) ran, checks all current runtime identity/snapshot fields, and for Sally-zero verifies mode/transient cleanup, pending=0 and partial ArmyInit completion. It prepares SetBaseUser(attacker), clears BASE_DATA +0x1C only after successful preparation, and returns SetBaseUser EventCheck/PopupSetIn requests to the external caller. No callback or owner transition is implicitly executed.
+
+Five new integration groups bring BattleRuntime to 37 groups. Source commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. CI verification is pending at this checkpoint.
+
+Next: connect the returned SetBaseUser phase-one token to existing phase two after caller-owned EventCheck(4,5)/PopupSetIn dispatch, then preserve phase-three SetNewHead/Field-HQ/ArmySpeed/BGM/sorted refresh and battle EventCheck(2,6)/head-base continuation order.

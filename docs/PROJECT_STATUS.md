@@ -669,3 +669,12 @@ Both adapters validate stale inputs and the Sally base/active/provisional-army i
 CI #1433 passed on tested source SHA \`96f1d3b55115d8d89b2d0726c749d61e32779056\`: 259 native test groups and 52 Python tests; both GitHub Actions jobs succeeded. Earlier #1431/#1432 failures were confined to the new tests' invalid default runtime construction and were fixed before #1433.
 
 The ordinary-capture branch remains a plan plus caller-owned callback sequence. Next: connect it to the existing two-phase SetBaseUser API without moving EventCheck, PopupSetIn, ItemDrop, sound or sorted-base continuation boundaries.
+
+
+## Ordinary battle capture / SetBaseUser phase-one bridge — 2026-12-10
+
+Implemented \`prepareBattleCaptureSetBaseUserTransition\` in \`core/game/battle_runtime.hpp\`. Battle settlement planning now captures base type, all five soldier slots and four team indices; the bridge validates these snapshots and the precise planned capture action order before mutation. It requires caller acknowledgement for Sound(4), ItemDrop and EventCheck(2,4), supports ordinary capture and the completed Sally zero-pending path, prepares the existing \`MapRouteRuntime::prepareSetBaseUserTransition\` token, then clears BASE_DATA +0x1C. SetBaseUser EventCheck(4,5)/PopupSetIn and all later callbacks remain external.
+
+Five integration groups added; BattleRuntime target now reports 37 groups. Source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`; CI status pending.
+
+Next: carry the returned phase-one token through the existing SetBaseUser phase-two apply and three-phase continuation, then attach the battle-specific post-capture EventCheck(2,6) and optional head-base/EventCheck(2,5) actions without changing callback order.

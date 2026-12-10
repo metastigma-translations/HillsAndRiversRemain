@@ -194,12 +194,24 @@ Because pending is already zero, soldier, dispatch and pending slots are deliber
 
 Four new integration groups cover successful internal cleanup, missing owner transition, stale nonzero pending after planning, and mismatched Sally army identity. The target now reports 32 BattleRuntime integration groups. CI for the zero-pending implementation is pending; do not treat the prior CI #1430 as verification of commit \`163d9af2ac5a5c5a75060b9854fcaf9df72edf65\`.
 
-## Next implementation contract — ordinary capture continuation
+## Connected ordinary battle capture to SetBaseUser phase one — 2026-12-10
 
-The ordered planner already exposes the ordinary-capture sequence and \`MapRouteRuntime\` already contains the two-phase SetBaseUser projection. The next bounded task is to connect these two existing contracts without executing native callbacks:
-1. preserve the ordinary capture order through Sound(4), ItemDrop and EventCheck(2,4);
-2. only after that caller-owned callback barrier, clear the battle attacker marker and prepare the two-phase SetBaseUser(attacker) transition;
-3. keep SetBaseUser's own EventCheck(4,5)/PopupSetIn notification barrier, Cannon cleanup, owner/counter changes and continuation outputs in their existing native order;
-4. expose EventCheck(2,6), optional head assignment and EventCheck(2,5) as subsequent requests, not implicit side effects.
+Added \`prepareBattleCaptureSetBaseUserTransition\` to \`core/game/battle_runtime.hpp\`. The BattleSettlementPlan now captures the five battle-base soldier slots, four STATE_DATA team indices and base type at planning time. The adapter verifies this snapshot and the ordered ordinary-capture action subsequence, including the optional Sally-zero prefix.
 
-Do not combine Sally nonzero transfer with ordinary capture: that branch bypasses ordinary capture callbacks. The Sally zero-pending branch reaches ordinary capture only after its internal cleanup above. The portable core must not claim any sound, ItemDrop or EventCheck callback ran without an explicit caller acknowledgement.
+The adapter requires an explicit caller acknowledgement that Sound(4), ItemDrop and EventCheck(2,4) have already been dispatched. It then:
+- validates the current occupied base, owner, attacker marker, raw +0x20 presence, base type, team-index identity and all five soldier slots;
+- for Sally zero-pending, requires active owner already installed, Sally mode/transient fields cleared, pending still zero, ArmyInit's first three words reset, and BASE_DATA +0x20 already zero;
+- prepares the existing read-only \`MapRouteRuntime::prepareSetBaseUserTransition(base,attacker)\` token;
+- only after successful preparation clears BASE_DATA +0x1C to -1 and returns the SetBaseUser notification requests.
+
+The helper does not dispatch callbacks, apply the owner transition, or run the later EventCheck(2,6)/optional head assignment/EventCheck(2,5). The caller must still execute the returned SetBaseUser EventCheck(4,5) then PopupSetIn requests before calling the existing phase-two apply method. Five new BattleRuntime integration groups bring that target to 37 groups. Implementation commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. CI is pending; no passing result is attributed to this commit yet.
+
+## Next implementation contract — SetBaseUser phase two and battle post-capture continuation
+
+Build the next small adapter around the existing \`applySetBaseUserTransitionAfterNotifications\` API:
+1. accept the prepared token from the capture adapter only after its EventCheck(4,5)/PopupSetIn notifications are confirmed by the caller;
+2. preserve the external-input requirements for active state, BGM mode, entered mask, per-state GetSoldier totals, ArmySpeed timer slots and Sally runtime state;
+3. return the existing phase-two continuation object without running SetNewHead/EventCheck itself;
+4. expose the battle-specific post-SetBaseUser EventCheck(2,6), optional attacker head-base assignment and EventCheck(2,5) only after the SetBaseUser continuation's own ordering is satisfied.
+
+Do not infer missing STATE_DATA fields or ArmyData totals, and do not collapse SetBaseUser's internal notifications with battle EventCheck callbacks.
