@@ -1572,3 +1572,19 @@ It then enables both planes. CGRect +0x00 (x) and +0x08 (width) are not read. Th
 popClip only disables planes 0 and 1; it does not restore prior plane equations/enable bits and does not maintain a nested stack.
 
 Direct callers in both slices: EventText::drawRight and EventText::drawLeft. Exact addresses and instruction-derived equations are saved in docs/RENDERER_NATIVE_PATH_AUDIT.md section 21. Next: trace normal and unwind pop pairing in those two caller methods, then continue with caller-specific planes. No broader clip rectangle claim is made.
+
+
+## EventText clip caller bounds and unwind cleanup — verified — 2026-12-10
+
+Inspected both EventText::drawRight and EventText::drawLeft in ARMv6/ARMv7 from GL_COLOR_ARRAY enable through normal return and SjLj unwind landing pad.
+
+Normal path in both methods: popClip disables CLIP_PLANE0/1, then glDisableClientState(GL_COLOR_ARRAY), then frame unregister/return.
+
+Unwind path: the landing pad calls popClip and then __Unwind_SjLj_Resume. There is no GL_COLOR_ARRAY disable between those two operations in these methods. This is only an exception-unwind state-leak possibility; the ordinary path restores the color array. No claim is made about outer catch/cleanup.
+
+The actual caller CGRects are now decoded:
+- drawRight: x=20, y=77, width=472, height=90.
+- drawLeft: x=148, y=228 - signed32(EventText + 0x20), width=472, height=90.
+Since the generic pushClip ignores x/width, these become y-bands 77..167 and dynamic y..y+90 respectively. ARMv6 and ARMv7 values/dataflow match; ARMv6 VFP instructions are retained as raw words where the disassembler does not decode them.
+
+Exact function/call/cleanup addresses and literal-pool derivation are in docs/RENDERER_NATIVE_PATH_AUDIT.md section 22. Next: trace the other direct glClipPlanef callers' exact equations and their cleanup branches; do not assume they use the generic CGRect semantics.

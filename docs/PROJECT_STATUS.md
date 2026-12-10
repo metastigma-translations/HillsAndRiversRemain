@@ -827,3 +827,10 @@ This closes the direct enum arguments, not complete lifetime/restoration proof. 
 Paired ARMv6/ARMv7 disassembly of ipl::pushClip/popClip proves that the helper consumes only CGRect.origin.y (+0x04) and CGRect.size.height (+0x0C), constructs clip planes (0,+1,0,-y) and (0,-1,0,y+height), then enables planes 0 and 1. It does not use x or width, so it clips a vertical y-band in the coordinate space at the call. OpenGL's current model-view transform still affects the resulting eye-space planes.
 
 popClip only disables the two planes; there is no saved prior state or nested clip stack. Only direct callers found in either slice are EventText::drawRight and EventText::drawLeft. Section 21 of docs/RENDERER_NATIVE_PATH_AUDIT.md has exact addresses and operand derivation. Caller normal/unwind pairing remains the next task.
+
+
+## EventText clip caller geometry and unwind cleanup — 2026-12-10
+
+Paired ARMv6/ARMv7 disassembly of EventText::drawRight/drawLeft now confirms their stack CGRect values and cleanup order. drawRight passes {20,77,472,90}; drawLeft passes {148,228-signed32(EventText+0x20),472,90}. Since ipl::pushClip uses only y/height, the actual caller-space bands are 77..167 and dynamic y..y+90.
+
+Both functions' normal exit runs popClip then disables GL_COLOR_ARRAY. Their SjLj unwind landing pads run popClip then __Unwind_SjLj_Resume, without a local GL_COLOR_ARRAY disable first. This establishes only a potential color-array state leak on that exception path, not an ordinary rendering issue or a proven runtime failure. Full addresses are in section 22 of docs/RENDERER_NATIVE_PATH_AUDIT.md.

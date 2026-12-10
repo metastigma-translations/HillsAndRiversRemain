@@ -605,3 +605,78 @@ The full direct-call search in both slices found the generic helper used only by
 The normal and exception/unwind pop sites are being traced separately in those two callers. The geometric conclusion above is independent of that pending caller-lifetime audit.
 
 This section is deliberately limited to the generic helper. Other callers of glClipPlanef construct their own equations; their boundaries must not be inferred from this CGRect helper.
+
+
+## 22. EventText caller bounds and normal/unwind cleanup for pushClip
+
+Both direct generic pushClip callers were inspected from the GL_COLOR_ARRAY enable through their normal return and SjLj exception landing pads in ARMv7 and ARMv6.
+
+| Method | ARMv7 function | ARMv6 function | GL_COLOR_ARRAY enable | pushClip |
+|---|---:|---:|---:|---:|
+| EventText::drawRight() const | 0x83780 | 0x85070 | 0x838BC | 0x838E4 / 0x851D0 |
+| EventText::drawLeft() const | 0x83A6C | 0x85368 | 0x83BE0 | 0x83C14 / 0x8550C |
+
+### Normal-return cleanup
+
+The normal path in both methods is the same:
+
+1. Finish the clipped texture loop.
+2. Call ipl::popClip(), which disables clip planes 0 and 1.
+3. Call glDisableClientState(GL_COLOR_ARRAY).
+4. Unregister the SjLj frame and return.
+
+Exact sites:
+
+| Method | Slice | Normal popClip | Normal GL_COLOR_ARRAY disable |
+|---|---|---:|---:|
+| drawRight | ARMv7 | 0x83A00 | 0x83A08 |
+| drawRight | ARMv6 | 0x852EC | 0x852F4 |
+| drawLeft | ARMv7 | 0x83D3C | 0x83D44 |
+| drawLeft | ARMv6 | 0x85634 | 0x8563C |
+
+Thus the ordinary return restores both the two clip-plane enable bits and the color client-array enable bit.
+
+### SjLj exception/unwind cleanup
+
+Each function has a separate registered landing pad. On the observed unwind route it:
+
+1. Reads the saved exception frame state.
+2. Calls ipl::popClip(), disabling CLIP_PLANE0 and CLIP_PLANE1.
+3. Calls __Unwind_SjLj_Resume to continue unwinding.
+
+Exact sites:
+
+| Method | Slice | Unwind popClip | Resume |
+|---|---|---:|---:|
+| drawRight | ARMv7 | 0x839E8 | 0x839F4 |
+| drawRight | ARMv6 | 0x852D4 | 0x852E0 |
+| drawLeft | ARMv7 | 0x83D24 | 0x83D30 |
+| drawLeft | ARMv6 | 0x8561C | 0x85628 |
+
+There is no glDisableClientState(GL_COLOR_ARRAY) call between the unwind popClip and __Unwind_SjLj_Resume in either method/slice. Therefore these functions do not themselves restore GL_COLOR_ARRAY on their SjLj resume path. This is a potential state leak across an exception unwind; it does not occur on the ordinary return path. Whether an outer landing pad or later draw resets the array is outside these two functions and is not inferred here.
+
+### CGRect arguments constructed by drawRight/drawLeft
+
+The 16-byte CGRect records are built on the stack immediately before pushClip. The four float fields are x, y, width, height at offsets 0, 4, 8, 12.
+
+| Caller | Slice | x | y | width | height |
+|---|---|---:|---:|---:|---:|
+| drawRight | ARMv7 and ARMv6 | 20.0 | 77.0 | 472.0 | 90.0 |
+| drawLeft | ARMv7 and ARMv6 | 148.0 | 228.0 - signed32(EventText + 0x20) | 472.0 | 90.0 |
+
+Evidence for drawRight:
+- ARMv7 stack stores at 0x838D0, 0x838D8, 0x838DC, 0x838E0; literal-pool values resolve to 90, 472, 20 and 77.
+- ARMv6 stack stores at 0x851BC, 0x851C4, 0x851C8, 0x851CC; the PC-relative literal addresses resolve to the same four IEEE-754 values.
+- Both pass the CGRect base at stack offset +0x5C to pushClip.
+
+Evidence for drawLeft:
+- ARMv7 computes the y scalar from the signed integer loaded at EventText +0x20: negate the field, add 228, convert to float, and store it at CGRect +4. The other fields are stored at 0x83C04, 0x83C08 and 0x83C0C; their literal-pool values resolve to x=148, width=472 and height=90.
+- ARMv6 follows the same integer negate +228 dataflow, and its PC-relative literal values at the corresponding stack stores resolve to 148, 472 and 90. Its VFP instructions are emitted as raw .long words by the retained disassembler, so the scalar conversion mnemonic is read from the matching ARMv7 sequence; the integer address arithmetic and constants match.
+- Both pass the CGRect base at stack offset +0x60 to pushClip.
+
+Combining these caller records with section 21's generic helper equations:
+- drawRight supplies the input-space y-band 77.0 through 167.0.
+- drawLeft supplies the input-space y-band (228.0 - signed32(EventText + 0x20)) through that value + 90.0.
+- x and width differ between the callers but are ignored by ipl::pushClip. They are present in the CGRect object but have no effect on the generic helper's two planes.
+
+These are caller-space equations. The active model-view transform at each glClipPlanef call still determines the resulting eye-space planes. The caller-local normal/unwind cleanup does not establish that no outer code changes GL state later.

@@ -1307,3 +1307,8 @@ ARMv6 and ARMv7 agree on the PVR v2 header offsets, accepted format bytes 24/25,
 ## Generic clip helper geometry — paired disassembly confirmation — 2026-12-10
 
 The ARMv6 and ARMv7 implementations of ipl::pushClip/popClip were compared instruction-by-instruction. pushClip consumes only CGRect y and height, submits the two equations (0,+1,0,-y) and (0,-1,0,y+height), then enables CLIP_PLANE0/1. This is a y-band clip, not a full rectangle. popClip disables the two planes and stores/restores no prior clip state. Direct callers are EventText::drawRight and EventText::drawLeft. Caller cleanup pairing remains open. Research-only coverage baseline stays frozen at approximately 70%; this is a finite renderer subtask, not a new denominator.
+
+
+## EventText clip caller follow-up — 2026-12-10
+
+Both generic pushClip callers were verified through normal and SjLj unwind exits in both slices. Normal cleanup disables both clip planes and GL_COLOR_ARRAY. Unwind cleanup disables the clip planes, then resumes unwinding without a local GL_COLOR_ARRAY disable. The two caller CGRects are now known, including drawLeft's dynamic y = 228 - signed32(EventText+0x20). See RENDERER_NATIVE_PATH_AUDIT.md section 22. Research coverage baseline remains frozen at approximately 70%.
