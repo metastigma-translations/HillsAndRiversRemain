@@ -895,3 +895,17 @@ Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus slot predica
 check() first searches AnimationMap +0x90; existing key => no counter reset; missing key => +0x184+4*slot = 0. updateWait creates the map entry only after incremented count >30 (31 invocations after zero). Slot0/1 can count the same GamePlay pass; slot2 begins on the next process9 pass.
 
 Exact checkmark animation position is x=71+26*slot, y=341.0 (V7 code 0xE6330–0xE6360; V6 0xE8170–0xE81A4): slots0/1/2 = (71,341)/(97,341)/(123,341). The supplied YAS has 15 tick1 frames, six texture references/frame, 11 texture records, all using name slot1 `checkmark.png`. Its source/draw patches are 8×8 at local cells (0,0),(0,8),(8,0),(8,8),(16,0), with source positions (8,8),(8,16),(16,8),(16,16),(24,8). PNG pixels are absent; no icon meaning inferred.
+
+## TutorialStatus checkmarks are persistent visual acknowledgements, not gameplay gates — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “TutorialStatus check is visual-only; checkmark animations persist after playback”.
+
+**Confirmed in ARMv7/ARMv6:** `TutorialStatus::check(int)` is void and only finds key in AnimationMap +0x90 or zeroes its matching +0x184 counter (V7 0xE6204–0xE6248; V6 0xE804C–0xE8090). It has no Game/Script/EventCheck/process return or write. The three gameplay callsites do not branch on a result.
+
+`updateWait()` increments counters, and on >30 sets counter -1, plays SE20, inserts/opens checkmark.yas, sets Texture +0x48 override, visible, position, and play(0) (V7 0xE624C–0xE6398; V6 0xE8094–0xE81DC). It does not call Game/process/script/progression logic.
+
+`TutorialStatus::update()` runs updateWait then only iterates AnimationMap calling Animation::update (V7 0xE63A4–0xE6410; V6 0xE81E8–0xE8254); there is no isPlayEnd check, erase, map clear, or gameplay callback. TutorialStatus::draw() iterates the same map and calls Animation::draw (V7 0xE618C–0xE6200; V6 0xE7FD4–0xE8048).
+
+YAS Animation play(0) sets active/visible and starts at frame0. At completion Animation::update sets current frame to frame_count-1 and state +0x08=5 (V7 0x78788–0x78794; V6 0x79FE0–0x79FEC), but leaves +0x0C active and +0x14 visible. Animation::draw tests +0x0C/+0x14 but not terminal state +0x08 (V7 0x79340–0x79358; V6 0x7AB94–0x7ABAC), so the final frame continues to draw. AnimationMap is not erased until TutorialStatus destruction.
+
+**Conclusion:** check(slot) is a persistent one-shot visual acknowledgement plus SE20, not a gameplay progression gate. Duplicate calls do not replay an existing key. This is static code evidence, not a live screenshot; PNG pixel semantics remain unavailable.
