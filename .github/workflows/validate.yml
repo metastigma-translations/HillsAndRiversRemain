@@ -68,6 +68,13 @@ jobs:
           -o /tmp/test_map_state
       - name: Run platform-neutral MapState tests
         run: /tmp/test_map_state
+      - name: Build native MapState navigation tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_map_navigation.cpp
+          -o /tmp/test_map_navigation
+      - name: Run native MapState navigation tests
+        run: /tmp/test_map_navigation
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

@@ -346,3 +346,8 @@ The older “Immediate next checkpoint” paragraph above is retained as histori
 ### Stage 4 implementation sub-milestone — MapState snapshot
 
 The first platform-neutral `MapState` value type is now implemented in `core/game/map_state.hpp`. It copies the confirmed section fields and opaque byte spans out of the resource owner, so simulation data no longer depends on a file buffer's lifetime. Occupied, per-owner, and neutral counts have dedicated synthetic tests. Next: implement neighbor/passability queries from the existing documented native rules, without reopening broad disassembly.
+
+
+## Implementation checkpoint — native map navigation primitives — 2026-12-10
+
+The portable core now has an owned `MapState` plus `core/game/map_navigation.hpp`: numeric neighbor lookup, ordered GetChain direction resolution, passability rule evaluation, and a one-edge traversal query. Six C++ test groups run in the native progression CI job. The full GetBasePath search algorithm remains Open until its local worklist/visited/tie-breaking behavior is established; do not substitute generic BFS. See `docs/MAP_NAVIGATION.md`.

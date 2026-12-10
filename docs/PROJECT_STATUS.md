@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
@@ -425,3 +425,10 @@ The new `tests/cpp/test_free_map_scenario.cpp` adds five integration test groups
 ## Implementation checkpoint — owned platform-neutral MapState — 2026-12-10
 
 Added `core/game/map_state.hpp` to copy a parsed Free Map section into an owned value type. The snapshot retains the 31-byte raw prefix, all 100 raw BASE_DATA records, decoded state seeds, raw geometry/control metadata and owned copies of both skipped spans and the trailing bytes. It provides occupied-base, per-state owner, and neutral-base count projections using the documented native count arithmetic. It does not retain pointers into the source file. Four focused C++ test groups cover copying, opaque-byte preservation, valid/invalid counts, invalid map IDs and malformed views. CI now compiles and runs the target.
+
+
+## Implementation checkpoint — MapState navigation — 2026-12-10
+
+The resource and map-state work now includes a first navigation query layer. `core/game/map_navigation.hpp` implements validated neighbor lookup, GetChain's first matching numeric direction slot, passability-rule evaluation for 0–3, and ordered one-edge traversal. Rule 1's state counter remains an explicit runtime input; it is not guessed from the Free Map section. Six focused C++ test groups are included in CI.
+
+This is still a platform-neutral reference layer, not a completed simulation loop. Full GetBasePath search-distance parity, battle/turn integration, renderer/UI and desktop/Android shells remain unimplemented. See `docs/MAP_NAVIGATION.md` for the precise implemented contract and Open boundaries.

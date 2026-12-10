@@ -8,9 +8,9 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Last technical checkpoint: `6ea45c74d51ccfd654ad327e49349fea68be5d87` (`docs/YAS_FORMAT_NOTES.md`, Game::updateItemCursor scalar CGPoint producer into Animation at Game +0x444C); latest research summary: `2e02309e9e6f6b75b9121e31fe3e4ddc390f37a4` (`docs/RESEARCH_STATUS.md`). Both commits were verified on `main`.
-- The current YAS callback task and the next bounded action are stated immediately below.
-- The old IntroductionText task list below is historical; its analysis is complete in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+- Latest verified main HEAD before this task: `eb87a0ecd2d93c4938ceda6994f0dd031ac5b298`; CI run #1321 completed successfully.
+- The active workstream is implementation-first. The former non-Game Manager::setNextScene census and related ARM/YAS expansion are parked.
+- The latest delivered implementation before this task is the owned `MapState` projection in `core/game/map_state.hpp`.
 
 ## Completed YAS draw findings
 
@@ -680,13 +680,15 @@ Fresh disassembly of the original archive confirms 18 direct `Manager::setNextSc
 
 ## Current handoff — implementation-first, 2026-12-10
 
-The active workstream is now implementation. Do not continue broad ARM/YAS audits or add new research branches.
+The active workstream is implementation. Do not continue broad ARM/YAS audits or add research branches.
 
 **Delivered integration units:**
-- `core/resources/free_map_scenario.hpp` composes the owning `FreeMapResource` loader with `parseFreeMapSection`, selecting by actual map ID and retaining the backing bytes for all non-owning views. It is non-copyable/non-movable; failed reload, parser failure and close cannot expose stale views.
-- `core/game/map_state.hpp` creates an owned platform-neutral `MapState` snapshot from that section projection. It copies all decoded fields and the opaque skipped-span/tail bytes, preserves raw BASE_DATA bytes and does not normalize unknown owner values. It includes the proven occupied/owner/neutral-count projections.
-- `tests/cpp/test_free_map_scenario.cpp` and `tests/cpp/test_map_state.cpp` add five resource integration groups and four MapState projection groups.
+- `core/resources/free_map_scenario.hpp` composes the owning `FreeMapResource` loader with `parseFreeMapSection`, selecting by actual map ID and retaining backing-byte ownership for non-owning views.
+- `core/game/map_state.hpp` creates an owned platform-neutral snapshot, retaining raw BASE_DATA bytes and opaque section bytes while exposing proven base-count projections.
+- `core/game/map_navigation.hpp` now exposes checked numeric neighbor lookup, ordered GetChain direction lookup, passability-rule evaluation (0–3), and a one-edge traversal query that preserves native slot order and reports a missing runtime counter explicitly.
 
-**Next bounded implementation task:** implement the native-confirmed neighbor/passability query layer over `MapState`, using the existing MAP_RECORD/GAMEPLAY notes as the specification. Cover the four numeric direction slots and native passability rule values 0–3 with focused tests. Do not start new ARM audits; if an existing note is insufficient, keep the affected rule raw/Open and continue with the already proven cases.
+**Latest implementation checkpoint:** map navigation/GetChain query layer, six focused C++ test groups, and a dedicated CI target. The detailed boundary and Open items are in `docs/MAP_NAVIGATION.md`.
 
-The approximately 70% research baseline is frozen; implementation progress is measured by code, tests, and integrated behavior, not by adding reverse-engineering topics.
+**Next bounded implementation task:** add the documented BASE_DATA directional outgoing-army reservation-mask value operations (four 32-bit words at +0x54..+0x60) as a separate runtime-state type, using the existing MAP_RECORD notes only. Keep the 100-base GetBasePath search-distance algorithm Open until its worklist/visited/tie behavior is pinned; do not replace it with assumed BFS.
+
+The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

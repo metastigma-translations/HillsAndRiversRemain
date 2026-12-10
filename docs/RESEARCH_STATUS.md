@@ -23,7 +23,7 @@ The IntroductionText lifecycle, localized table lookup, Foundation line extracti
 
 The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison are in `docs/YAS_FORMAT_NOTES.md`. All 10 clips parse to exact file end (1,190 frames, 8,791 texture records, 51,170 references). Stage01/04/08 share exact frame-reference topology; their common 330 changed records have draw dimensions equal to positive signed source dimensions and per-file drawY-sourceY offsets -51/-45/-46. The remaining 460 records carry the observed negative signed source-size cases and draw/source size exceptions. Stages with map.dat sections 6–9 remain statically valid resources but unreachable through the known sequential Story prefix-loop stall.
 
-## Active investigation — native YAS Animation / Texture draw and producer fields
+## Completed research checkpoint — native YAS Animation / Texture draw and producer fields (research parked)
 
 **Confirmed:**
 - `yas::Animation::draw() const`: ARMv7 0x7932C / ARMv6 0x7AB80. Current frame's ordered u32 reference list provides a texture-record index; native code multiplies by 32 and adds Animation +0x58. The first u32 record field is the key into Animation +0x68's integer→shared Texture map when no direct Texture is set at +0x64.
@@ -46,7 +46,7 @@ The Story stage01–stage10 YAS census and the stage01/04/08 geometry comparison
 
 **Confirmed Cannon target/hit vector:** CannonAnimation::playTargetAnimation is ARMv7 0xD7760 / ARMv6 0xD94AC. It reads the Vector2 list at CannonAnimation +0x268 (V7 0xD77B4–0xD77C0; V6 0xD9500–0xD950C), installs the owner +0x27C callback on first embedded Animation +0x04 (V7 setRange 0xD7850; V6 0xD959C), then calls setPositions from +0x268 (V7 0xD78DC; V6 0xD9628) and play(1). playHitAnimation uses that same +0x268 list on the third embedded Animation +0x194/+404; playShotAnimation uses the distinct list +0x25C on middle child +0xCC/+204. Constructor initializes two vector triples at +0x25C/+0x260/+0x264 and +0x268/+0x26C/+0x270. Technical note docs/YAS_FORMAT_NOTES.md commit 05432538194cf89cb570a7e176699f67eb7fec80.
 
-**Current next task:** trace the three callers of TutorialStatus::check(int), establish the actual keys/conditions for slots0..2, and resolve the shared Texture +0x48 resource path. The CannonAnimation +0x268/+0x25C producer audit remains a separate open YAS investigation; do not confuse it with the current TutorialStatus handoff.
+**Research is parked:** the latest YAS/TutorialStatus findings remain documented in their technical notes. They are not the active workstream; reopen only for a concrete implementation blocker.
 ## Open / not yet proven
 
 - The sequential Story loader stall for map.dat sections 6–9 (mode 3, control 7/11) remains unresolved; preserve bounded validation and do not patch around it without new native/runtime evidence.
@@ -932,3 +932,10 @@ Fresh symbolized disassembly of the supplied ARMv6 and ARMv7 Mach-O slices found
 Added `core/game/map_state.hpp`, an owned platform-neutral snapshot copied from `FreeMapSectionData`. It retains the full 31-byte prefix, all 100 raw 14-byte BASE_DATA input records, decoded state seeds, extents/control metadata, and copies both opaque skipped spans plus bytes after the control byte. It does not keep ByteViews into the source file. It provides occupied-base count, per-state occupied-base count, and the native neutral-count arithmetic (occupied total minus counts for states 0..3). Invalid map IDs and malformed non-empty opaque views are rejected. Four C++ projection test groups were added to CI.
 
 The next implementation step is the neighbor/passability query layer using the already documented four numeric neighbor slots and rule values 0–3. Reverse engineering remains paused unless a specific behavior blocks that code.
+
+
+## Implementation checkpoint — MapState navigation — 2026-12-10
+
+Added `core/game/map_navigation.hpp` over the owned `MapState`: checked resolution of the four numeric neighbor slots; GetChain's ordered first-match direction; rule values 0–3; and a one-edge traversal selector that preserves slot order and returns an explicit unresolved state when rule 1 needs its runtime STATE_DATA counter. The runtime counter is passed by the caller and is not fabricated from map-file seeds.
+
+Six focused C++ test groups and a C++17 CI target cover link bounds/occupancy, all direction slots, passability rules, GetChain first-match behavior and slot-order traversal. Full GetBasePath local worklist/tie behavior remains Open and no BFS assumption has been added. See `docs/MAP_NAVIGATION.md`.
