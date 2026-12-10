@@ -1457,3 +1457,8 @@ Inspected the Library app ZIP and both executable slices. The current trimmed bu
 Added core/resources/pvr_texture.hpp and seven synthetic parser test groups. The parser is bounded and non-owning; it does not decode pixels. It explicitly rejects truncated pointers/payloads, zero dimensions/payload and level counts exceeding its 16-entry table. Local strict C++17 and ASan/UBSan builds passed. CI pending.
 
 **Next:** continue reconstructing the PNG/CoreGraphics upload and texture state contract plus draw-state setup (projection/blend/scissor) before fixing RenderDevice. A real PVR fixture is still needed before claiming production-file validation.
+
+
+## PVR parser CI test-fixture correction — 2026-12-10
+
+CI #1480 ran Python tests successfully and completed the existing native suites through the event flags. The new PVR test translation unit exposed two test-only C++ strict-build issues: a misleading-indentation warning in the compact expect helper, and passing the parse result directly to a bool parameter despite its deliberate explicit bool conversion. The test now uses braces and explicit bool conversion. The parser validation and -Werror flags are unchanged.

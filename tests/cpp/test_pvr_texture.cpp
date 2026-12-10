@@ -7,7 +7,8 @@
 using namespace hills_and_rivers::resources;
 namespace {
 bool expect(bool ok,const std::string& msg){
-    if(!ok)std::cerr<<"[FAIL] "<<msg<<'\n'; return ok;
+    if(!ok) { std::cerr<<"[FAIL] "<<msg<<'\n'; }
+    return ok;
 }
 void put32(std::vector<std::uint8_t>& b,std::size_t o,std::uint32_t v){
     for(unsigned i=0;i<4;++i)b[o+i]=static_cast<std::uint8_t>(v>>(8u*i));
@@ -56,7 +57,7 @@ bool testMipChainInferredFromPayload(){
         fullMipBytes(PvrPixelFormat::rgbaPvrtc4Bpp,w,h));
     const auto b=pvr(PvrPixelFormat::rgbaPvrtc4Bpp,w,h,payload);
     auto parsed=parsePvrTexture(b.data(),b.size());
-    if(!expect(parsed,"complete mip chain parses with header mip-count left zero"))return false;
+    if(!expect(static_cast<bool>(parsed),"complete mip chain parses with header mip-count left zero"))return false;
     std::uint64_t cursor=0;std::uint32_t ew=w,eh=h;
     for(std::size_t i=0;i<parsed.texture.mipLevelCount;++i){
         const auto&m=parsed.texture.mipLevels[i];
