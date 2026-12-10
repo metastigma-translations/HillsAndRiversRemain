@@ -20,6 +20,24 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool seedSetBaseUserStateData(
+    game::MapRouteRuntime& runtime,
+    std::int32_t previousOwnerStateIndex,
+    std::int32_t previousHeadBaseIndex,
+    std::int32_t previousFieldHqBaseIndex,
+    std::int32_t previousFieldHqDuration = 73) {
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(stateIndex),
+                static_cast<std::int32_t>(stateIndex))) return false;
+    }
+    if (previousOwnerStateIndex == -1) return true;
+    return runtime.stateDataRuntime().setMainHeadBaseIndex(
+               previousOwnerStateIndex,previousHeadBaseIndex) &&
+           runtime.stateDataRuntime().setFieldHqTargetAndDuration(
+               previousOwnerStateIndex,previousFieldHqBaseIndex,previousFieldHqDuration);
+}
+
 bool testAddSoldierFinalCountAppliesExactPoolDelta() {
     game::MapState map{};
     map.bases[9].baseTypeIndex = 2;
@@ -1688,13 +1706,12 @@ bool testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo() {
         return false;
     }
 
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
     const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,false,teams,2,2,0x0f,8,8,soldierTotals,timers,sally);
+        prepared,false,2,2,0x0f,soldierTotals,timers,sally);
     return expect(phaseTwo.status ==
                       game::SetBaseUserTransitionApplyStatus::notifications_not_dispatched,
                   "phase two refuses to run before EventCheck/PopupSetIn dispatch")
@@ -1732,18 +1749,18 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
         return false;
     }
 
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,8),
+                "phase-two fixture restores old-owner head/HQ and team indices")) return false;
     const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
     if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
                 "phase one prepares the raw-type-2 ownership transition")) return false;
-
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     // GetSoldier(owner 0) = base 0's one soldier + army 0's ten soldiers.
     const std::array<std::int32_t,game::kStateCount> soldierTotals{{11,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,8,8,soldierTotals,timers,sally);
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
     if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
                     && result.cannonCleanup.status ==
                        game::SetBaseUserCannonCleanupStatus::success
@@ -1795,31 +1812,48 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
         return false;
     }
 
-    std::int32_t fieldTarget = 8;
-    std::int32_t fieldTimer = 73;
-    const auto missingStateWriteAck =
-        runtime.continueSetBaseUserTransitionAfterSetNewHead(
-            result,false,true,fieldTarget,fieldTimer);
-    const auto missingEventAck =
-        runtime.continueSetBaseUserTransitionAfterSetNewHead(
-            result,true,false,fieldTarget,fieldTimer);
-    if (!expect(missingStateWriteAck.status ==
+    const auto missingStateWrite =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
+    if (!expect(missingStateWrite.status ==
                     game::SetBaseUserPostHeadContinuationStatus::set_new_head_state_not_applied
-                    && missingEventAck.status ==
-                    game::SetBaseUserPostHeadContinuationStatus::set_new_head_event_check_not_dispatched
-                    && fieldTarget == 8 && fieldTimer == 73,
-                "post-head gate rejects missing STATE_DATA/EventCheck acknowledgements before any cleanup")) {
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{8}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "phase three waits for SetNewHead state writes")) {
         return false;
     }
-
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+    if (!expect(stateWrites.status ==
+                    game::SetNewHeadStateWritesApplyStatus::success
+                    && stateWrites.mainHeadWritten
+                    && !stateWrites.fieldHqCleared
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{0}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "SetNewHead applies +0x04 through StateDataRuntime")) {
+        return false;
+    }
+    const auto missingEventAck =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
+    if (!expect(missingEventAck.status ==
+                    game::SetBaseUserPostHeadContinuationStatus::set_new_head_event_check_not_dispatched
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{8},
+                "external EventCheck remains the only phase-three acknowledgement")) {
+        return false;
+    }
     const auto continuation =
-        runtime.continueSetBaseUserTransitionAfterSetNewHead(
-            result,true,true,fieldTarget,fieldTimer);
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
     if (!expect(continuation.status ==
                     game::SetBaseUserPostHeadContinuationStatus::success
-                    && fieldTarget == -1 && fieldTimer == 0
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0}
                     && continuation.fieldHqStatus ==
-                       game::PreviousOwnerFieldHqCleanupStatus::success
+                       game::StateDataRuntimeStatus::success
                     && continuation.armySpeed.status ==
                        game::ArmySpeedRefreshApplyStatus::success
                     && continuation.armySpeed.requestCount == 2
@@ -1831,8 +1865,7 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
         return false;
     }
 
-    const auto replay = runtime.continueSetBaseUserTransitionAfterSetNewHead(
-        result,true,true,fieldTarget,fieldTimer);
+    const auto replay = runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
     if (!expect(replay.status ==
                     game::SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation,
                 "a completed phase-two token cannot apply its continuation twice")) {
@@ -1860,12 +1893,11 @@ bool testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwn
     if (!expect(runtime.setBaseOwnerStateIndex(8,3),
                 "base owner changes between phase one and phase two")) return false;
 
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,-1,-1,soldierTotals,timers,sally);
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
     return expect(result.status ==
                       game::SetBaseUserTransitionApplyStatus::stale_preparation,
                   "phase two rejects a base whose owner no longer matches the phase-one token")
@@ -1883,17 +1915,17 @@ bool testSetBaseNewHeadSoleFieldHqCandidateComposesInPhaseTwo() {
     map.bases[8].ownerStateIndex = 0;
     game::MapRouteRuntime runtime(std::move(map),0);
 
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,4),
+                "sole Field-HQ fixture restores old-owner head/HQ and team indices")) return false;
     const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
     if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
                 "sole Field-HQ phase-one preparation succeeds")) return false;
-
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldierTotals{{17,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,8,4,soldierTotals,timers,sally);
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
     if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
                     && result.ownership.status ==
                        game::BaseOwnershipTransitionStatus::success,
@@ -1926,14 +1958,26 @@ bool testSetBaseNewHeadSoleFieldHqCandidateComposesInPhaseTwo() {
         return false;
     }
 
-    std::int32_t fieldTarget = -1; // external caller applied the SetNewHead Field-HQ clear
-    std::int32_t fieldTimer = 0;
-    const auto continuation = runtime.continueSetBaseUserTransitionAfterSetNewHead(
-        result,true,true,fieldTarget,fieldTimer);
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+    if (!expect(stateWrites.status ==
+                    game::SetNewHeadStateWritesApplyStatus::success
+                    && stateWrites.mainHeadWritten
+                    && stateWrites.fieldHqCleared
+                    && runtime.stateDataRuntime().mainHeadBaseIndex(0) ==
+                       std::optional<std::int32_t>{4}
+                    && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                    && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                       std::optional<std::int32_t>{0},
+                "sole HQ candidate writes head and clears target/duration in StateDataRuntime")) {
+        return false;
+    }
+    const auto continuation =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(result,true);
     return expect(continuation.status ==
                       game::SetBaseUserPostHeadContinuationStatus::success
                       && continuation.fieldHqStatus ==
-                         game::PreviousOwnerFieldHqCleanupStatus::not_targeted_base
+                         game::StateDataRuntimeStatus::not_applicable
                       && continuation.bgm.status ==
                          game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
                       && continuation.sortedBaseRefreshPending,
@@ -1946,12 +1990,12 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
     map.bases[8].ownerStateIndex = -1;
     game::MapRouteRuntime runtime(std::move(map),0);
 
+    if (!expect(seedSetBaseUserStateData(runtime,-1,-1,-1),
+                "neutral capture restores team indices without an old-owner row")) return false;
     const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
     if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success
                     && prepared.notifications.ownershipChanged,
                 "neutral-base capture prepares an owner-change notification")) return false;
-
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldierTotals{{
         std::numeric_limits<std::int32_t>::min(),
         std::numeric_limits<std::int32_t>::min(),
@@ -1961,7 +2005,7 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,-1,-1,soldierTotals,timers,sally);
+        prepared,true,2,2,0x0f,soldierTotals,timers,sally);
 
     return expect(result.status == game::SetBaseUserTransitionApplyStatus::success
                       && result.ownership.status ==
@@ -1986,15 +2030,14 @@ bool testSetBaseUserNeutralPreviousOwnerSkipsSetNewHeadGetSoldierInput() {
                       game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two,
                   "neutral capture carries the pending native BGM skip decision")
         && expect([&]() {
-            std::int32_t fieldTarget = -1;
-            std::int32_t fieldTimer = 0;
+            const auto stateWrites = runtime.applySetNewHeadStateWrites(result);
+            if (!stateWrites) return false;
             const auto continuation =
-                runtime.continueSetBaseUserTransitionAfterSetNewHead(
-                    result,false,false,fieldTarget,fieldTimer);
+                runtime.continueSetBaseUserTransitionAfterSetNewHead(result,false);
             return continuation.status ==
                        game::SetBaseUserPostHeadContinuationStatus::success
                 && continuation.fieldHqStatus ==
-                   game::PreviousOwnerFieldHqCleanupStatus::no_previous_owner
+                   game::StateDataRuntimeStatus::no_previous_owner
                 && continuation.armySpeed.requestCount == 0
                 && continuation.bgm.status ==
                    game::SetBaseUserBgmRequestStatus::skipped_mode_flag_two
@@ -2008,29 +2051,30 @@ bool testSetBaseUserPostHeadContinuationRejectsStalePhaseTwoSnapshot() {
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex = 0;
     game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(seedSetBaseUserStateData(runtime,0,8,8,51),
+                "post-head stale fixture restores old-owner StateData")) return false;
     const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
     if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
                 "post-head stale fixture prepares phase one")) return false;
-
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,8,8,soldiers,timers,sally);
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
     if (!expect(phaseTwo.status == game::SetBaseUserTransitionApplyStatus::success,
                 "post-head stale fixture reaches phase two")) return false;
 
     if (!expect(runtime.setBaseOwnerStateIndex(8,3),
                 "changed base owner mutates after phase two")) return false;
-    std::int32_t fieldTarget = 8;
-    std::int32_t fieldTimer = 51;
     const auto result = runtime.continueSetBaseUserTransitionAfterSetNewHead(
-        phaseTwo,true,false,fieldTarget,fieldTimer);
+        phaseTwo,false);
     return expect(result.status ==
                       game::SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation
-                      && fieldTarget == 8 && fieldTimer == 51,
-                  "stale phase-two continuation is rejected before Field-HQ writes");
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{51},
+                  "stale phase-two continuation is rejected before StateDataRuntime Field-HQ writes");
 }
 
 bool testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation() {
@@ -2057,16 +2101,16 @@ bool testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation() {
         return false;
     }
     const auto beforeFirst = runtime.armyRecordRawWords(0);
+    if (!expect(seedSetBaseUserStateData(runtime,0,7,8,64),
+                "ArmySpeed preflight restores previous-owner StateData")) return false;
     const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
     if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
                 "post-head atomicity phase one succeeds")) return false;
-
-    const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
     const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,7,8,soldiers,timers,sally);
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
     if (!expect(phaseTwo.status == game::SetBaseUserTransitionApplyStatus::success
                     && phaseTwo.setNewHeadSelection.status ==
                        game::PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base
@@ -2075,15 +2119,19 @@ bool testSetBaseUserPostHeadArmySpeedPreflightRejectsPartialMutation() {
         return false;
     }
 
-    std::int32_t fieldTarget = 8;
-    std::int32_t fieldTimer = 64;
-    const auto continuation = runtime.continueSetBaseUserTransitionAfterSetNewHead(
-        phaseTwo,false,false,fieldTarget,fieldTimer);
+    const auto stateWrites = runtime.applySetNewHeadStateWrites(phaseTwo);
+    if (!expect(static_cast<bool>(stateWrites),
+                "empty SetNewHead write set is applied before ArmySpeed continuation")) return false;
+    const auto continuation =
+        runtime.continueSetBaseUserTransitionAfterSetNewHead(phaseTwo,false);
     return expect(continuation.status ==
                       game::SetBaseUserPostHeadContinuationStatus::army_speed_update_failed
                       && continuation.armySpeed.failedArmySlot ==
                          std::optional<std::size_t>{1}
-                      && fieldTarget == 8 && fieldTimer == 64,
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{64},
                   "invalid later army speed candidate fails before the Field-HQ clear")
         && expect(runtime.armyRecordRawWords(0) == beforeFirst
                       && runtime.armyRoute(1)->movementProgress.progressLimit() == 0
@@ -2319,6 +2367,47 @@ bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
                       && !noTeamRuntime.stateDataRuntime().copyTeamIndexByState(untouched)
                       && untouched == game::StateDataRuntime::TeamIndexArray{{9,9,9,9}},
                   "without SetRegulation 0x04 teamIndex remains unknown and bulk copy is atomic");
+}
+
+bool testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 0;
+    map.bases[9].baseTypeIndex = 4;
+    map.bases[9].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseCannonTargetIndex28(9,8),
+                "unknown-StateData fixture stores pending Cannon target")) return false;
+    const auto prepared = runtime.prepareSetBaseUserTransition(8,2);
+    if (!expect(prepared.status == game::SetBaseUserNotificationStatus::success,
+                "unknown-StateData fixture prepares phase one")) return false;
+
+    const std::array<std::int32_t,game::kStateCount> soldiers{{10,20,30,40}};
+    const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
+    game::SallyModeRuntimeState sally{};
+    const auto unknownTeams = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    if (!expect(unknownTeams.status ==
+                    game::SetBaseUserTransitionApplyStatus::unknown_state_team_index,
+                "phase two refuses absent STATE_DATA +0x00 team seeds")) return false;
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(stateIndex),
+                static_cast<std::int32_t>(stateIndex))) return false;
+    }
+    const auto unknownFieldHq = runtime.applySetBaseUserTransitionAfterNotifications(
+        prepared,true,2,2,0x0f,soldiers,timers,sally);
+    return expect(unknownFieldHq.status ==
+                      game::SetBaseUserTransitionApplyStatus::unknown_previous_owner_field_hq,
+                  "phase two refuses absent STATE_DATA +0x10 instead of assuming -1")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(9)->cannonTargetIndex28 ==
+                         std::optional<std::int32_t>{8}
+                      && runtime.stateBaseTypeCounter(0,2) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(2,2) ==
+                         std::optional<std::int32_t>{0},
+                  "unknown StateData fields leave Cannon, owner and count untouched");
 }
 
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
@@ -2874,6 +2963,7 @@ int main() {
         && testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder()
         && testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix()
         && testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows()
+        && testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation()
         && testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo()
         && testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests()
         && testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwner()
@@ -2910,6 +3000,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 79 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 80 MapRouteRuntime test groups\n";
     return 0;
 }

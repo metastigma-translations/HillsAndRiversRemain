@@ -362,7 +362,7 @@ struct SetNewHeadStateWritesApplyResult {
 
 struct SetBaseUserPostHeadContinuationResult {
     SetBaseUserPostHeadContinuationStatus status{
-        SetBaseUserPostHeadContinuationStatus::invalid_phase_two};
+        SetBaseUserPostHeadContinuationStatus::invalid_phase_two_result};
     StateDataRuntimeStatus fieldHqStatus{
         StateDataRuntimeStatus::not_applicable};
     ArmySpeedRefreshApplyResult armySpeed{};
