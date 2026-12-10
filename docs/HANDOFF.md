@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `93938449226170f78f71deda4143b45cbf7f953e` on `main`; GitHub Actions run #1409 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
+- Verified repository HEAD at this checkpoint: `0a154c2fbaec381e46243edb0089d08f97ba4ec0` on `main`; GitHub Actions run #1410 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Current integration boundary:** the portable tree does not contain the outer suspend-vector owner or a `Scene::Game::suspendLoad` implementation. The block adapter accepts the caller's current cursor. Do not invent an outer parser, fixed payload offset, or synthetic owner. The single next action is to connect the adapter when a real owner appears.
@@ -1219,3 +1219,12 @@ Verified `main` at `93938449226170f78f71deda4143b45cbf7f953e`. Run #1409 complet
 - Native job passed 227 test groups overall, including 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. This includes the 40-word record / 160-word block suspend regression coverage.
 
 Repository-tree check: the portable source tree still contains no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. The only active integration action remains gated on a real caller that supplies its actual current cursor and exact 160-word extent. Do not invent a parser, fixed offset or synthetic owner.
+
+
+## Latest verification — GitHub Actions #1410 — 2026-12-10
+
+Verified `main` at `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. Run #1410 completed successfully for that exact SHA:
+- `python-tests`: completed / success.
+- `native-progression-tests`: completed / success.
+
+This was a documentation-only checkpoint. The last native job (#1409) passed 227 test groups, including the 40-word STATE_DATA record and 160-word four-state block regression coverage. The portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. The only active integration action remains gated on a real caller that supplies its actual cursor and exact 160-word extent; do not introduce a synthetic owner, parser or fixed offset.

@@ -619,3 +619,8 @@ MapState seeds +0x04 and conditionally +0x00; it does not provide an initial map
 ## Latest CI verification — 2026-12-10
 
 CI #1409 passed both Python and native jobs for main SHA `93938449226170f78f71deda4143b45cbf7f953e`. The native job passed 227 test groups, including 87 MapRouteRuntime groups and the focused STATE_DATA suspend restore/export regression coverage. This confirms the isolated modules and tests only; it does not establish an integrated simulation or playable build.
+
+
+## Latest documentation checkpoint — 2026-12-10
+
+CI #1410 passed both Python and native jobs for main SHA `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. No runtime source changed in this checkpoint; the 227-group native verification from CI #1409 remains the latest detailed test-group report.

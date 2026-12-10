@@ -1255,3 +1255,8 @@ The four projected fields have distinct provenance: MapState supplies +0x04 and 
 ## Latest implementation verification — 2026-12-10
 
 CI #1409 passed both `python-tests` and `native-progression-tests` for main SHA `93938449226170f78f71deda4143b45cbf7f953e`. Native job: 227 test groups passed, including 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. The STATE_DATA suspend adapters remain verified as cursor-relative core helpers; the outer suspend-vector owner is absent, so integration remains blocked at that exact boundary. The frozen research-only estimate remains approximately 70%; this CI result does not change it or imply playable-port readiness.
+
+
+## Latest documentation checkpoint — 2026-12-10
+
+CI #1410 passed both `python-tests` and `native-progression-tests` for main SHA `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. This documentation-only validation does not alter the frozen approximately 70% research baseline and does not change the playable-port status. Integration of the 160-word STATE_DATA block remains gated on the real outer suspend-vector owner.
