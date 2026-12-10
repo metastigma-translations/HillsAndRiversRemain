@@ -1034,3 +1034,8 @@ Added caller-driven cancelArmy rollback: restore the active soldier slot from di
 ## Implementation checkpoint — touchGauge integer partition — 2026-12-10
 
 Added a caller-driven core touchGauge operation: pending amount is clamped against the source dispatch pool, active-owned bases retain one soldier when possible, the garrison slot stores the remaining pool, and the provisional ARMY_DATA record stores the selected troop amount. Dispatch pool remains unchanged until SetArmyMove commit. UI geometry and Game globals are not modeled. See `docs/MAP_ROUTE_RUNTIME.md`.
+
+
+## Implementation checkpoint — manual troop(direction) send commit — 2026-12-10
+
+Added a caller-authorized manual send composition: positive pending amount is required, route reservation is performed, then dispatch pool +0x8C is debited by army +0x08 and pending +0xA0 is cleared. Blocked and failed route attempts do not consume pending state. IsTroops/union/passability, EventCheck and Sally-mode Game globals remain external. See `docs/MANUAL_TROOP_SEND_RUNTIME.md`.

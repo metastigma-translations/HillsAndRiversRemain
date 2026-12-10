@@ -119,3 +119,10 @@ It leaves target +0xA0 pending-send unchanged and does not run battle animation,
 - leaves the +0x8C dispatch pool unchanged.
 
 The runtime does not compute the selection from screen coordinates, render the gauge, or infer the active state from Game globals. The caller passes the active state and requested amount. A negative dispatch pool is rejected as invalid input.
+
+
+## Manual troop(direction) send commit
+
+`commitSelectedArmySend(slot,direction,routeAuthorization)` composes the current core manual-send primitives. The caller supplies the result of its external `IsTroops`/route authorization checks. A strictly positive pending amount at the army source and owner is required; the method then issues the reserve=true route segment and, only after route setup succeeds, debits the source +0x8C dispatch pool by ARMY_DATA +0x08 and clears the matching +0xA0 pending amount.
+
+A rejected route predicate, zero/non-positive pending selection, or failed route setup leaves pool and pending amount unchanged. It does not clear Game +0xA698 or touch +0xABB8. The native EventCheck callback and the external Sally-mode flag owner remain outside this projection; do not treat this as the complete Game/UI troop path.

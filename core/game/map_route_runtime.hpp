@@ -51,6 +51,32 @@ struct TouchGaugeSelectionResult {
     }
 };
 
+enum class TroopRouteAuthorization {
+    rejected,
+    accepted
+};
+
+enum class TroopSendCommitStatus {
+    success,
+    route_not_authorized,
+    no_pending_selection,
+    invalid_army_slot,
+    invalid_source_base,
+    invalid_owner_state,
+    route_setup_failed,
+    dispatch_commit_failed
+};
+
+struct TroopSendCommitResult {
+    TroopSendCommitStatus status{TroopSendCommitStatus::invalid_army_slot};
+    ArmyRouteOperationStatus routeStatus{ArmyRouteOperationStatus::invalid_source_base};
+    std::int32_t nextBaseIndex{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == TroopSendCommitStatus::success;
+    }
+};
+
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
@@ -204,6 +230,69 @@ public:
         std::int32_t value) noexcept {
         return baseDispatchRuntime_.setPendingSendAmount(
             baseIndex, stateIndex, value);
+    }
+
+    // Manual troop(direction) commit after the caller has evaluated IsTroops
+    // and supplied its authorization result. A positive pending selection is
+    // required before route reservation; successful route setup is followed
+    // by the documented +0x8C debit and +0xA0 clear. The native EventCheck
+    // callback is not executed by this projection; Game +0xA698 is external.
+    [[nodiscard]] TroopSendCommitResult commitSelectedArmySend(
+        std::size_t armySlot,
+        std::int32_t direction,
+        TroopRouteAuthorization routeAuthorization) noexcept
+    {
+        if (routeAuthorization != TroopRouteAuthorization::accepted) {
+            return {TroopSendCommitStatus::route_not_authorized,
+                    ArmyRouteOperationStatus::invalid_direction, -1};
+        }
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return {TroopSendCommitStatus::invalid_army_slot,
+                    ArmyRouteOperationStatus::invalid_source_base, -1};
+        }
+
+        const ArmyRouteState& army = *armyRoutes_[armySlot];
+        if (army.sourceBaseIndex < 0 ||
+            army.sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {TroopSendCommitStatus::invalid_source_base,
+                    ArmyRouteOperationStatus::invalid_source_base, -1};
+        }
+        if (army.ownerStateIndex < 0 ||
+            army.ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {TroopSendCommitStatus::invalid_owner_state,
+                    ArmyRouteOperationStatus::invalid_owner_state, -1};
+        }
+        const auto pending = baseDispatchRuntime_.pendingSendAmount(
+            army.sourceBaseIndex, army.ownerStateIndex);
+        if (!pending.has_value()) {
+            return {TroopSendCommitStatus::invalid_source_base,
+                    ArmyRouteOperationStatus::invalid_source_base, -1};
+        }
+        if (*pending <= 0) {
+            return {TroopSendCommitStatus::no_pending_selection,
+                    ArmyRouteOperationStatus::success, -1};
+        }
+
+        const auto route = issueRouteSegment(armySlot, direction);
+        if (!route.has_value() || !static_cast<bool>(*route)) {
+            return {TroopSendCommitStatus::route_setup_failed,
+                    route.has_value()
+                        ? route->status
+                        : ArmyRouteOperationStatus::invalid_source_base,
+                    -1};
+        }
+
+        const auto accounting = commitArmyDispatch(armySlot);
+        if (!accounting.has_value() ||
+            *accounting != ArmyDispatchAccountingStatus::success) {
+            // Route reservation has already been created. Undo only that bit
+            // if the separately validated accounting step unexpectedly fails.
+            (void)releaseArmyRouteSegment(reservations_, *armyRoutes_[armySlot]);
+            return {TroopSendCommitStatus::dispatch_commit_failed,
+                    ArmyRouteOperationStatus::success, route->nextBaseIndex};
+        }
+        return {TroopSendCommitStatus::success,
+                ArmyRouteOperationStatus::success, route->nextBaseIndex};
     }
 
     [[nodiscard]] std::optional<ArmyDispatchAccountingStatus> commitArmyDispatch(

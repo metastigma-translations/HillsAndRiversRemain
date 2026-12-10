@@ -76,6 +76,94 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testTroopSendCommitRequiresPositivePendingAndDebitsPool() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 40)
+                    && runtime.setBaseSoldierSlot(4, 2, 60),
+                "manual troop send fixture is stored")) return false;
+    const auto selected = runtime.applyTouchGaugeSelection(4, 2, 0, 40);
+    if (!expect(static_cast<bool>(selected)
+                    && runtime.armyRoute(0)->soldierCount == 40,
+                "touchGauge prepares the provisional army amount")) return false;
+
+    const auto committed = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(static_cast<bool>(committed)
+                      && committed.nextBaseIndex == 7,
+                  "authorized positive pending send reserves its route")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{60}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0},
+                  "troop commit debits +0x8C and clears +0xA0")
+        && expect(runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{true}
+                      && runtime.armyRoute(0)->movementProgress.rawValue() == 0
+                      && runtime.armyRoute(0)->nextBaseIndex == 7,
+                  "troop commit leaves a live route record and owner reservation");
+}
+
+bool testTroopSendCommitRequiresRouteAuthorizationAndPositivePending() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    map.bases[4].neighborBaseIndices[2] = 7;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 0),
+                "no-pending send fixture is stored")) return false;
+
+    const auto denied = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::rejected);
+    const auto noPending = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(denied.status == game::TroopSendCommitStatus::route_not_authorized
+                      && noPending.status ==
+                         game::TroopSendCommitStatus::no_pending_selection,
+                  "IsTroops rejection and empty pending selection both block send")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{false},
+                  "blocked troop send leaves pool, pending and reservation unchanged");
+}
+
+bool testTroopSendRouteFailureDoesNotDebitPendingPool() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 1;
+    map.bases[4].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.setBaseDispatchPool(4, 2, 100)
+                    && runtime.setPendingBaseSendAmount(4, 2, 35),
+                "route failure send fixture is stored")) return false;
+    if (!expect(runtime.restoreArmyRecordRawWords(0, {{
+            2, 0, 35, 4, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+        }}), "army route record restores")) return false;
+    const auto failed = runtime.commitSelectedArmySend(
+        0, 2, game::TroopRouteAuthorization::accepted);
+    return expect(failed.status == game::TroopSendCommitStatus::route_setup_failed
+                      && failed.routeStatus ==
+                         game::ArmyRouteOperationStatus::no_neighbor_link,
+                  "missing neighbor link rejects SetArmyMove route setup")
+        && expect(runtime.baseDispatchPool(4, 2) ==
+                      std::optional<std::int32_t>{100}
+                      && runtime.pendingBaseSendAmount(4, 2) ==
+                      std::optional<std::int32_t>{35}
+                      && runtime.isDirectionReserved(4, 2, 2) ==
+                      std::optional<bool>{false},
+                  "failed route setup does not debit pool or clear pending send");
+}
+
 bool testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection() {
     game::MapState map{};
     map.bases[4].baseTypeIndex = 1;
@@ -901,7 +989,10 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection()
+        testTroopSendCommitRequiresPositivePendingAndDebitsPool()
+        && testTroopSendCommitRequiresRouteAuthorizationAndPositivePending()
+        && testTroopSendRouteFailureDoesNotDebitPendingPool()
+        && testTouchGaugeOwnedBaseLeavesOneSoldierAndClampsSelection()
         && testTouchGaugeNonOwnedBaseCanSendWholePool()
         && testTouchGaugeRejectsInvalidIndicesAndNegativePoolAtomically()
         && testCancelArmyRestoresGarrisonClearsPendingAndInitializesRow()
@@ -932,6 +1023,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 28 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 31 MapRouteRuntime test groups\n";
     return 0;
 }

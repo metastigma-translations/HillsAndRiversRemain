@@ -774,7 +774,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `applyTouchGaugeSelection(selectedBase,activeState,armySlot,requested)` now implements the integer partition after UI selection: clamp to zero and dispatch pool, reserve one on an active-owned base when pool is nonzero, write pending +0xA0 and army +0x08, and store pool-minus-selection in the garrison slot. Dispatch pool is unchanged; UI hit-testing and Game globals remain caller inputs.
 
-**Next bounded implementation task:** connect the confirmed manual `troop(direction)` commit path to the existing primitives: require the caller-provided positive pending amount, issue the reserve=true route segment, then apply the +0x8C debit/+0xA0 clear and clear the Sally-mode flag only through an explicit external state owner. Do not model IsTroops/union/route passability checks until their inputs are supplied, and do not clear Game +0xABB8 when native leaves it stale.
+**Completed:** `commitSelectedArmySend(slot,direction,routeAuthorization)` now composes the caller-authorized manual send: require positive pending +0xA0, issue the reserve=true route, then debit +0x8C by army +0x08 and clear +0xA0. Failure before commit leaves pool/pending unchanged. The caller supplies IsTroops/route authorization; EventCheck and Game Sally flag are not executed here, and +0xABB8 remains untouched.
+
+**Next bounded implementation task:** add a small explicit `SallyModeRuntimeState` projection for Game +0xA698/+0xA620/+0xA7E8/+0xABB8/+0xABBC. Model only the documented scalar transitions: manual send/cancel clears +0xA698 while +0xABB8 may remain stale; Teleporter transfer copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; Teleporter arrival clears +0xABBC. Do not infer UI selection or fold this external Game state into MapRouteRuntime.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -810,3 +812,10 @@ The base, faction state and provisional row are explicit inputs; no Game/UI glob
 Added `MapRouteRuntime::applyTouchGaugeSelection` for the post-UI integer selection. It clamps to [0,pool], or [0,pool-1] when the selected base belongs to the active state and pool is nonzero. It writes the selection to ARMY_DATA +0x08 and BASE_DATA +0xA0, writes pool-selection to the faction soldier slot, and leaves dispatch pool +0x8C unchanged.
 
 The active state, selected base, provisional army slot and requested amount are explicit inputs. UI hit-testing, gauge rendering and Game globals are not modeled. Tests cover owned-base leave-one, full-pool send from another owner's base, negative selection, empty pool and atomic invalid-input rejection.
+
+
+## Implementation checkpoint — manual troop(direction) send commit — 2026-12-10
+
+Added `commitSelectedArmySend(slot,direction,routeAuthorization)`. It consumes an explicit caller-supplied route authorization, requires positive pending +0xA0, issues the reserve=true route segment, and only then subtracts army +0x08 from the source +0x8C pool and clears +0xA0. Blocked/no-pending/route-failure paths do not debit the pool or clear pending state.
+
+The code does not execute IsTroops/union/passability, the native EventCheck callback, or Game +0xA698 clear. It does not clear stale +0xABB8. These remain separate Game/UI behavior. Tests cover success, authorization rejection, zero pending, route failure and state preservation.

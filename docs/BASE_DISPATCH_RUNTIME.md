@@ -56,3 +56,8 @@ The explicit `cancelPendingArmySend` operation restores the selected base's acti
 ## touchGauge pending selection
 
 The core selection partition is explicit in `applyTouchGaugeSelection`: selection is clamped into [0,pool], or [0,pool-1] when the base belongs to the active state and pool is nonzero. The pending amount at +0xA0 receives the selected count; +0x8C is left unchanged during selection. Invalid negative pool values are rejected rather than being treated as an available amount.
+
+
+## Manual troop send commit composition
+
+`commitSelectedArmySend` requires caller authorization and a positive pending +0xA0 amount. After a successful reserve=true route setup, it subtracts army +0x08 from the source +0x8C pool and clears +0xA0. Route failure does not debit the pool. This composition does not execute EventCheck and does not clear Game +0xA698; the Sally-mode Game state remains external.
