@@ -753,3 +753,10 @@ This is the scheduler/ownership foundation, not a playable engine yet. The outer
 CI #1475 passed for main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native test groups (including 9 GameEngineRuntime groups) and 52 Python tests. Both jobs succeeded. The native output includes 87 MapRouteRuntime and 43 BattleRuntime integration groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
 
 The engine runtime is verified as a platform-neutral scheduler/ownership foundation only. It is not yet a playable app; concrete process bodies, outer Manager scene ownership, SDL3 application shell, rendering, audio, storage and packaging remain. The next implementation layer is SDL3 lifecycle/input/platform glue, not a second game loop.
+
+
+## SDL3 application/platform shell — implementation started — 2026-12-10
+
+Added platform/sdl3/sdl3_application.hpp/.cpp with SDL window ownership, typed keyboard/mouse/touch/gamepad/window event translation, mobile background/foreground watch, interruption cancellation, and surface-restored notification. The host supplies onFrame(), so the game core still controls native update-before-draw order and no fixed FPS is imposed. OS cancellation targets transient input only and is deliberately separate from explicit cancelArmy/Sally rollback.
+
+Added root CMake configuration with optional SDL3 discovery/FetchContent and eight headless event-routing tests; a dedicated GitHub Actions job builds against SDL3 and runs those tests. Renderer and game-process host remain injected. CI pending.

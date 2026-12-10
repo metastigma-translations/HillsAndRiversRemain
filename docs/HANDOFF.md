@@ -1427,3 +1427,10 @@ CI #1475 passed for main SHA 0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab. Native ou
 The #1473/#1474 failures were limited to ignored nodiscard results in the new test file under -Werror. Every affected registration/selector result is now asserted. No engine validation was weakened. Main points to the tested SHA.
 
 **Next:** add the SDL3 platform application/lifecycle/input adapter as a separate layer. Do not select a fixed simulation tick and do not implement a blank-window pseudo-game; rendering must remain an injected service until the actual PVR and logical draw contract are ready.
+
+
+## SDL3 platform shell implementation checkpoint — 2026-12-10
+
+Added the first SDL3 application adapter under platform/sdl3: SDL initialization, window ownership, event-watch registration and shutdown; typed forwarding for keyboard, mouse, touch, gamepad, resize and focus events; lifecycle background/foreground state and game-thread delivery of transient-input cancellation; minimized/focus-lost/finger-cancelled interruption handling; surface-restored callback before resuming frames; one host frame per SDL iteration, without a synthetic fixed timestep.
+
+Added an optional CMake SDL3 build (system package or pinned release-3.4.20 FetchContent) and eight headless SDL event translation tests. CI now has a dedicated SDL3 platform build job. The renderer is still injected by the host; this is not yet a playable windowed game. CI pending.

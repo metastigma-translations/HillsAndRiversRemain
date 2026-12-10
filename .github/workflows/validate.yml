@@ -166,3 +166,17 @@ jobs:
           -o /tmp/test_game_engine_runtime
       - name: Run native game engine runtime tests
         run: /tmp/test_game_engine_runtime
+
+  sdl3-platform-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SDL3 platform adapter
+        run: cmake -S . -B build -DHNR_BUILD_SDL3_PLATFORM=ON
+      - name: Build SDL3 platform adapter and event tests
+        run: >-
+          cmake --build build
+          --target hnr_sdl3_platform test_sdl3_platform_events
+          --parallel 2
+      - name: Run SDL3 platform event tests
+        run: ctest --test-dir build --output-on-failure

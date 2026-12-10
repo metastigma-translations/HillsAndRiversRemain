@@ -426,3 +426,10 @@ Added core/engine/game_engine_runtime.hpp as the first executable coordinator. I
 ## Engine scheduler test checkpoint — CI #1475 — 2026-12-10
 
 The first GameEngineRuntime slice is verified on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native groups, including 9 engine scheduler groups, and 52 Python tests. Both GitHub Actions jobs passed. The next implementation task is the SDL3 platform/lifecycle/input boundary, while renderer and all unimplemented process handlers remain explicit future work.
+
+
+## SDL3 platform adapter — first executable shell — 2026-12-10
+
+Added an optional SDL3 platform target and typed event/lifecycle adapter. It owns the SDL window, routes keyboard/mouse/touch/gamepad/window events through a neutral record, cancels transient gestures on focus/minimize/touch cancellation/background, and notifies the host when the surface must be restored. The host is called once per SDL iteration; no fixed simulation frequency is imposed. Eight headless event-mapping tests and a dedicated SDL3 CMake CI job are added.
+
+**Next:** compile/verify the SDL3 target in CI, then add a separate render-device contract and investigate original PVR texture upload/logical drawing before selecting a backend. Do not equate window creation with playable rendering.

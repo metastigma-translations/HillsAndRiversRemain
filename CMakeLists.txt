@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.21)
+project(HillsAndRiversRemain LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(HNR_BUILD_SDL3_PLATFORM "Build the SDL3 application/window/input adapter" OFF)
+
+if(HNR_BUILD_SDL3_PLATFORM)
+    include(FetchContent)
+    if(NOT WIN32)
+        find_package(SDL3 CONFIG QUIET)
+    endif()
+
+    if(NOT SDL3_FOUND)
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+        FetchContent_Declare(SDL3
+            GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+            GIT_TAG release-3.4.20
+            GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(SDL3)
+    endif()
+
+    if(NOT TARGET SDL3::SDL3)
+        message(FATAL_ERROR "SDL3::SDL3 target was not provided by the SDL3 package")
+    endif()
+
+    add_library(hnr_sdl3_platform STATIC platform/sdl3/sdl3_application.cpp)
+    target_include_directories(hnr_sdl3_platform
+        PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
+    target_link_libraries(hnr_sdl3_platform PUBLIC SDL3::SDL3)
+    target_compile_features(hnr_sdl3_platform PUBLIC cxx_std_17)
+
+    add_executable(test_sdl3_platform_events tests/cpp/test_sdl3_platform_events.cpp)
+    target_link_libraries(test_sdl3_platform_events PRIVATE hnr_sdl3_platform)
+
+    enable_testing()
+    add_test(NAME sdl3-platform-events COMMAND test_sdl3_platform_events)
+endif()

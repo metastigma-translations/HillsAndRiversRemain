@@ -54,3 +54,20 @@ The renderer/backend decision remains open until the logical draw contract and o
 ## Verification
 
 CI #1475 passed on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`: 279 native test groups including 9 GameEngineRuntime groups, and 52 Python tests. Both jobs succeeded: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48626025920.
+
+
+## SDL3 platform adapter — first shell
+
+The optional CMake target hnr_sdl3_platform is the first actual platform implementation. Configure with -DHNR_BUILD_SDL3_PLATFORM=ON; SDL3 is found from the system or fetched at the pinned release-3.4.20 tag used by the supplied CRO-U reference. The adapter can be omitted from portable-core-only builds.
+
+platform/sdl3/sdl3_application.hpp and .cpp provide:
+- SDL window/application startup and orderly shutdown;
+- keyboard, mouse, touch, gamepad, resize and focus-gained event translation into platform event records;
+- background/foreground tracking through an SDL event watch;
+- transient gesture cancellation on background, focus loss, minimization and cancelled touch;
+- surface-restored notification before the next host frame;
+- exactly one host frame callback per SDL iteration, with no fixed tick or FPS assumption.
+
+The host owns the actual engine update/draw call and GPU renderer. The platform adapter does not invent an input-to-game action mapping: it forwards typed input records for the game layer to interpret. It also distinguishes operating-system gesture cancellation from the game's explicit army/Sally rollback action; a platform interruption must not synthesize cancelArmy.
+
+Eight SDL event-mapping tests run without opening a window. CI builds the adapter against SDL3 and runs those tests in a separate job. Physical-device lifecycle, gamepad behavior and graphics-context restoration still require later device validation.
