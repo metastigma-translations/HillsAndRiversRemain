@@ -1332,3 +1332,8 @@ A source audit confirmed that no additional initializer is needed between Free M
 ## Portable process-9 sub-operation — TurnEndFunc countdown — 2026-12-11
 
 Added GameTurnCountdownRuntime from the ARMv6/ARMv7-confirmed Game +0xA744 behavior. This is implementation of a previously researched primitive, not a new binary discovery. It preserves the exact network-client early return, zero-only logical turn-end request, <= -7 to 400 tail rollover, and suspend overwrite of GameStart seeding. The frozen research-only estimate remains approximately 70%. Six strict test groups and CI workflow integration are added; validation pending.
+
+
+## Portable process-9 sub-operation — TurnEndFunc countdown — CI verified — 2026-12-11
+
+GameTurnCountdownRuntime implements the already-researched Game +0xA744 countdown primitive. CI #1512 passed on exact SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native groups, 52 Python tests and SDL3 CTest 3/3. No new reverse-engineering percentage is claimed; the frozen research-only estimate remains approximately 70%. The complete process-9 handler and live native callback owner remain absent.

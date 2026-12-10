@@ -1,6 +1,6 @@
 # Current handoff
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Active workstream — implement the game engine
 
@@ -17,9 +17,9 @@ Last updated: 2026-12-10
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `a2b2e1c2654513d032b955d5363c3514edae3748`.
-- GitHub Actions CI #1500 passed on that exact SHA: 293 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The SDL3 job built `hnr_sdl3_platform`, `test_game_application` and the other test executables; `game-application-bootstrap` passed with the new six-group factory suite.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
+- Latest verified implementation commit: `0805826c0519ddb0465b56f3a903ec600d7d4ccf`.
+- GitHub Actions CI #1512 passed on that exact SHA: 299 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The native job includes six new GameTurnCountdownRuntime groups; the SDL3 job rebuilt the application library and all three existing CTest executables.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1724,6 +1724,11 @@ Added core/game/game_turn_countdown.hpp as a narrow portable projection of the p
 
 It preserves the exact native gates: network clients return before mutation; all other eligible calls decrement the signed 32-bit counter once; logical turnEnd is requested only when the post-decrement value is exactly zero; values <= -7 roll over to 400 at the method tail; network servers request sendTurnEnd only on the exact zero pass. GameStart seeding and suspend raw-value overwrite are separate explicit operations. The helper does not execute turnEnd actions, item timers, AI, Script/EventCheck, sound, or network transport.
 
-Six strict C++ test groups cover the 407-pass fresh and repeated local interval, client/server behavior, suspend restore precedence, negative rollover and machine-width wrap. CI workflow integration is added; validation is pending.
+Six strict C++ test groups cover the 407-pass fresh and repeated local interval, client/server behavior, suspend restore precedence, negative rollover and machine-width wrap. CI #1512 passed on exact code SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.
 
 The next process-9 work is not to claim the whole updateGamePlay body. Inventory every ordered callsite in its native body and connect existing battle/army/item/timer kernels only where the complete inputs, gates and callback owner are available. Live Scene::Game callback dispatch remains blocked by the missing production source/binding layer.
+
+
+## GameTurnCountdownRuntime — CI #1512 verified — 2026-12-11
+
+Code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf` passed all required jobs. Native C++ output: 299 groups, including the new six GameTurnCountdownRuntime groups. Python: 52 tests. SDL3: application static library and its test executables built; CTest `sdl3-platform-events`, `game-application-host`, and `game-application-bootstrap` passed 3/3. The new native target compiled under `-Wall -Wextra -Werror -pedantic`. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.

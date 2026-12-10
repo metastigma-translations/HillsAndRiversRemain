@@ -226,3 +226,8 @@ The helper models only the instruction-confirmed countdown gates:
 The six native test groups cover the 407-pass fresh local interval, the repeated 407-pass interval, the network-client early return, the network-server zero boundary, suspend overwrite of GameStart seeding, the -7/400 rollover, and signed 32-bit wrap.
 
 Explicit non-goals: the helper does not execute turnEnd(), increment displayed Game +0xA7F8, run Bomb/Field-HQ/Fort/Gold-Mine actions, decrement the separate STATE_DATA/base item timers, dispatch EventCheck or sound, run computer AI, or send network messages. Those operations remain caller responsibilities and must not be inferred from this countdown result alone.
+
+
+## 11. CI verification of the portable countdown contract
+
+CI #1512 passed on code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The six GameTurnCountdownRuntime groups passed in the native job. This verifies the isolated +0xA744 contract only; it does not register or complete process 9.

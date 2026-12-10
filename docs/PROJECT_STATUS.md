@@ -914,3 +914,8 @@ No duplicate initializer was added. The GameApplication CTest now asserts these 
 ## Engine implementation checkpoint — Game +0xA744 countdown kernel — 2026-12-11
 
 Implemented a narrow portable GameTurnCountdownRuntime for the countdown portion of TurnEndFunc(), with exact client/server gate, decrement-to-zero request, <= -7 rollover to 400, GameStart seed and suspend-restore overwrite. The helper returns caller requests rather than executing turnEnd(), effects, Script/EventCheck or network transport. Six C++ test groups were added and included in the native CI workflow. CI pending. This does not constitute a complete process-9 handler or playable application.
+
+
+## Engine implementation checkpoint — Game +0xA744 countdown kernel — CI #1512 passed — 2026-12-11
+
+The six-group GameTurnCountdownRuntime test suite passed in CI #1512 on exact code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`. Full validation: 299 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The change implements a bounded countdown sub-operation only; no complete process-9 handler, production host or playable application is claimed. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.

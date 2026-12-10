@@ -538,3 +538,8 @@ Therefore `main.cpp`/`game_app` is not the next valid implementation task by its
 The signed Game +0xA744 countdown is now represented by a small portable runtime contract. It captures the network-client early return, server/local decrement, exact-zero turnEnd request, <= -7 rollover to 400, and the saved-value overwrite after GameStart seeding. Six strict tests cover the 407-pass local cadence and the network/suspend boundaries.
 
 This is only the countdown decision inside TurnEndFunc(). The surrounding process-9 pipeline still needs its ordered per-state/per-base timers, computer/army/battle work, turnEnd action dispatch and actual engine callback owner. Do not register process 9 as implemented on the basis of this helper.
+
+
+## Process-9 TurnEndFunc countdown substep — CI verified — 2026-12-11
+
+The Game +0xA744 portable countdown helper and six strict C++ tests passed CI #1512 on exact SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native groups, 52 Python tests and SDL3 CTest 3/3. This is a tested reusable operation inside TurnEndFunc(), not a complete updateGamePlay implementation or registration of process 9.
