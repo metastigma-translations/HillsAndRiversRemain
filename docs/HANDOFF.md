@@ -506,3 +506,13 @@ Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `bc7346d9b7fb37798683755fcfbb
 `getText`'s second Objective-C call is `localizedStringForKey:value:table:` (V7 call0xE5F74, SELRef0x1005E0; V6 call0xE7DB8, SELRef0x1025E0). It passes the input key in r2, fallback CFString `wholebody_damon.png` in r3, and a table string as stack arg0. TableName is V7 `Tutorial` (CFString0x10262C) and V6 `o_` (CFString0x10452C). Preserve this architecture discrepancy exactly.
 
 **Open prelude:** the preceding objc_msgSend receiver setup uses selector `setFloat:forKey:` (V7 SELRef0x100628) versus `networkStatusNotificationsEnabled` (V6 SELRef0x102228); associated classref cells 0x100734/0x102734 are zero on disk. It is not yet proven that this is `[NSBundle mainBundle]`, and the first call's return is used as the receiver for localizedString. Investigate this instead of assuming standard Foundation flow.
+
+## Latest confirmed checkpoint — TutorialStatus V7 labels matched to supplied Tutorial.strings — 2026-12-10
+
+Technical note: `docs/YAS_FORMAT_NOTES.md`, commit `ec4e5a62b9bd56f243024d7dbd8b1f0be0451037`. Research-status checkpoint: `9d18a7c36b4efa4e27f69ed1899594700f6a94eb`.
+
+The supplied `English.lproj/Tutorial.strings` binary plist has 28 entries and directly maps the V7 getText keys: `Troop` → `Move Troops`, `MoveHead` → `Relocate HQ`, `Item` → `Items`.
+
+V6 remains discrepant: its getText arguments are table `o_`, keys `CommonSentence`, `MoveHead`, `40`; there is no `English.lproj/o_.strings` in the extracted .app. `CommonSentence.strings` contains key40 → `Woo hoo!\r\nNow we're cookin'!\r\n  `, but V6 does not pass `CommonSentence` as its table name. Keep the V6 output unresolved; do not synthesize labels from another table.
+
+**Next:** reconcile the first Objective-C message send in TutorialStatus::getText. The second send is correctly identified as `localizedStringForKey:value:table:` and its arguments are known. The preceding receiver setup has V7 selector `setFloat:forKey:` with zero-on-disk classref 0x100734, versus V6 selector `networkStatusNotificationsEnabled` with zero-on-disk classref 0x102734. Compare with the known-good `IntroductionText::loadText` mainBundle→localizedString sequence; inspect exact selector/classref cells, relocations/binds, Objective-C metadata and surrounding method ABI. Do not call this `[NSBundle mainBundle]` until proven, and do not normalize the two architecture slices.
