@@ -2319,3 +2319,22 @@ This matches the known-good IntroductionText lookup pattern; the TutorialStatus 
 **Confirmed:** the receiver setup is the standard NSBundle mainBundle call in ARMv7 and ARMv6. The external relocation, not a nonzero file byte, supplies the NSBundle class pointer.
 
 **Still open:** the separate architecture-specific V6 table/key mismatch (`o_`, `CommonSentence`, `MoveHead`, `40`) remains exactly as recorded above. The successful NSBundle binding does not explain or repair it; no `English.lproj/o_.strings` was found in the extracted app.
+
+
+### V6 `o_` table-name CFString and extracted bundle localization inventory
+
+The V6 tableName constant at CFString object VA 0x10452C is independently decoded from the actual __cfstring object, not just from the cstring label:
+- CFString object: VA 0x10452C; file offset 0x10352C.
+- 32-bit words: isa=0x00000000, flags=0x000007C8, cStringPointer=0x000FA210, length=2.
+- The cstring at VA 0x0FA210 is exactly the two bytes `o_` followed by NUL.
+
+The extracted app's Info.plist SHA-256 is `7a440225f43c837ffcdc17175ae5daa5545347c77a5ec14e6a07ae44179deb2b`. Relevant fields: CFBundleIdentifier=`com.square-enix.HillsAndRiversRemain`; CFBundleDevelopmentRegion=`English`; CFBundleLocalizations is absent. The only top-level localization directory in the extracted .app is `English.lproj`; additional `.lproj` directories are confined to `Settings.bundle` and contain only Root.strings.
+
+Resource plist hashes and values:
+- `English.lproj/Tutorial.strings`: 2,507 bytes; SHA-256 `c8691a3bdc1924bb5b1e48868c7fb37eb3bc2c23d9d4424982222bf83a47ce83`; 28 entries; exact V7 key mappings are listed above.
+- `English.lproj/CommonSentence.strings`: 2,005 bytes; SHA-256 `04be52ac67c23ae0ce5f407cfcc8d332577910c7063534ba1fdf1c445f652a16`; 54 entries; key `40` maps to `Woo hoo!\r\nNow we're cookin'!\r\n  `.
+- Complete extracted app file inventory contains no `o_.strings` under any `.lproj`, and no top-level `o_.lproj` or `o_.strings` resource. `English.lproj/CommonSentence.strings` is not an alias for table `o_` at the native call site.
+
+**Confirmed for the extracted bundle:** no table named `o_` is supplied; the V6 call uses that exact table-name NSString. The bundle metadata defaults to English and does not enumerate alternative app localizations.
+
+**Open boundary:** the source archive is a reduced app-bundle subset. This inventory proves absence from the supplied extracted bundle, not from an unprovided original/full app package or a runtime-generated resource. Do not silently route V6 to CommonSentence or Tutorial.
