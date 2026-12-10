@@ -38,3 +38,8 @@ These helpers are deliberately transactional: rejected inputs do not partially c
 ## Tests
 
 `tests/cpp/test_army_route_reservations.cpp` adds six test groups covering the reserve/write path, no-link atomic rejection, invalid indices/link values, per-owner arrival release, whole-word carry cleanup, and invalid release/cleanup fields. CI builds the test with C++17 and warning-as-error settings.
+
+
+## Movement progress handoff
+
+The route state now also carries the signed ARMY_DATA +0x1C movement-progress projection. Successful segment setup resets it to zero through the documented SetArmySpeed(true) behavior. The separate Hold gate is defined in `docs/ARMY_MOVEMENT_PROGRESS.md`; it changes progress only and does not own walking-animation state.

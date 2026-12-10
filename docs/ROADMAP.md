@@ -376,3 +376,8 @@ Added mutable `BaseRuntimeState` for BASE_DATA base type/owner, initialized from
 ## Implementation checkpoint — STATE_DATA rule-1 counter input — 2026-12-10
 
 Added an explicit `StateBaseTypeCounters` runtime projection for the documented eight-element per-state base-type counters. MapRouteRuntime uses the value at numeric index 3 for passability rule 1 with the exact `> 0` predicate. Signed raw values are retained; the field is not conflated with item timer slots at STATE_DATA +0x3C. Five counter test groups and two route-runtime integration groups were added. See `docs/STATE_BASE_TYPE_COUNTERS.md`.
+
+
+## Implementation checkpoint — army movement progress/Hold gate — 2026-12-10
+
+Added a small ARMY_DATA +0x1C progress value to `ArmyRouteState`. SetArmyMove route setup resets it to zero; BattleFunc's active/Hold timer gate is represented without pausing animation or guessing the progress increment. Seven direct tests and route/runtime integration assertions run in CI. +0x20/+0x24 thresholds and segment interpolation are the next narrow extension. See `docs/ARMY_MOVEMENT_PROGRESS.md`.

@@ -32,6 +32,9 @@ bool testSetArmyMoveReservesAndStoresRouteFields() {
         && expect(result.nextBaseIndex == 22
                       && army.direction == 2 && army.nextBaseIndex == 22,
                   "route direction and linked next base must be stored")
+        && expect(army.movementProgress.rawValue() == 0
+                      && army.movementProgress.active(),
+                  "SetArmyMove route setup resets ARMY_DATA progress to zero")
         && expect(reservations[7].isReserved(2, 2) ==
                       std::optional<bool>{true},
                   "the army owner's bit must be set on the source-base direction word")

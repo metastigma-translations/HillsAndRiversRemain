@@ -124,6 +124,26 @@ public:
         return &*armyRoutes_[armySlot];
     }
 
+    [[nodiscard]] const ArmyMovementProgress* armyMovementProgress(
+        std::size_t armySlot) const noexcept
+    {
+        const ArmyRouteState* route = armyRoute(armySlot);
+        return route == nullptr ? nullptr : &route->movementProgress;
+    }
+
+    [[nodiscard]] std::optional<ArmyProgressUpdateResult>
+    applyArmyProgressCandidate(
+        std::size_t armySlot,
+        std::int32_t computedCandidate,
+        std::int32_t holdTimer) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        return armyRoutes_[armySlot]->movementProgress.applyBattleFuncCandidate(
+            computedCandidate, holdTimer);
+    }
+
     // Returns nullopt only when the army slot is out of range or unconfigured.
     // A present result carries the detailed route-validation status.
     [[nodiscard]] std::optional<ArmyRouteReservationResult> issueRouteSegment(

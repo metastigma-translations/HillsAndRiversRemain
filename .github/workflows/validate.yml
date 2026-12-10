@@ -89,6 +89,13 @@ jobs:
           -o /tmp/test_army_route_reservations
       - name: Run native army route reservation tests
         run: /tmp/test_army_route_reservations
+      - name: Build native army movement progress tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_movement_progress.cpp
+          -o /tmp/test_army_movement_progress
+      - name: Run native army movement progress tests
+        run: /tmp/test_army_movement_progress
       - name: Build native map route runtime tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

@@ -459,3 +459,8 @@ Added `core/game/base_runtime_state.hpp` with mutable BASE_DATA base-type and ow
 ## Implementation checkpoint — STATE_DATA base-type counters — 2026-12-10
 
 Added `core/game/state_base_type_counters.hpp` with the documented 4 × 8 signed counter structure, map-load initialization projection, checked raw setter/query, and runtime integration for passability rule 1 at numeric index 3. Five focused counter tests and two MapRouteRuntime integration groups are in CI. The field's gameplay label and complete native mutation lifecycle remain unassigned/open. See `docs/STATE_BASE_TYPE_COUNTERS.md`.
+
+
+## Implementation checkpoint — ARMY_DATA movement progress and Hold — 2026-12-10
+
+Added `core/game/army_movement_progress.hpp` as a value projection of signed ARMY_DATA +0x1C. It models SetArmySpeed(true)'s zero reset and BattleFunc's inactive/Hold gating while accepting the caller-computed next progress value. Positive Hold skips only the progress write; the value type contains no walking-animation state. Seven focused C++ tests and army-route/runtime integration assertions are included in CI. Speed geometry, interpolation and arrival are not yet implemented. See `docs/ARMY_MOVEMENT_PROGRESS.md`.

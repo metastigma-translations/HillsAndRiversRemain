@@ -1,5 +1,6 @@
 #pragma once
 
+#include "army_movement_progress.hpp"
 #include "directional_reservations.hpp"
 #include "map_state.hpp"
 
@@ -19,6 +20,7 @@ struct ArmyRouteState {
     std::int32_t sourceBaseIndex{-1};     // ARMY_DATA +0x0C
     std::int32_t direction{-1};           // ARMY_DATA +0x10
     std::int32_t nextBaseIndex{-1};       // ARMY_DATA +0x14
+    ArmyMovementProgress movementProgress{}; // ARMY_DATA +0x1C
 };
 
 enum class ArmyRouteOperationStatus {
@@ -80,6 +82,7 @@ struct ArmyRouteReservationResult {
 
     army.direction = direction;
     army.nextBaseIndex = nextBaseIndex;
+    army.movementProgress.startNewRoute();
     return {ArmyRouteOperationStatus::success, nextBaseIndex};
 }
 

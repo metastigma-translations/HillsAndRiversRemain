@@ -19,6 +19,34 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testArmyProgressHoldGateIsSeparateFromAnimation() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "army route slot configuration succeeds")) return false;
+    const auto issued = runtime.issueRouteSegment(0, 0);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && runtime.armyMovementProgress(0) != nullptr
+                    && runtime.armyMovementProgress(0)->rawValue() == 0,
+                "new route starts with progress zero")) return false;
+
+    const auto held = runtime.applyArmyProgressCandidate(0, 12, 1);
+    if (!expect(held.has_value()
+                    && held->status == game::ArmyProgressUpdateStatus::held
+                    && held->previousValue == 0 && held->currentValue == 0,
+                "positive Hold timer leaves route progress unchanged")) return false;
+
+    const auto moved = runtime.applyArmyProgressCandidate(0, 12, 0);
+    const auto* progress = runtime.armyMovementProgress(0);
+    return expect(moved.has_value()
+                      && moved->status == game::ArmyProgressUpdateStatus::updated
+                      && moved->currentValue == 12,
+                  "nonpositive Hold timer applies the computed progress candidate")
+        && expect(progress != nullptr && progress->rawValue() == 12,
+                  "updated progress is stored on the army route record");
+}
+
 bool testRule1ReadsExplicitStateCounterIndexThree() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 1;
@@ -235,7 +263,8 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testRule1ReadsExplicitStateCounterIndexThree()
+        testArmyProgressHoldGateIsSeparateFromAnimation()
+        && testRule1ReadsExplicitStateCounterIndexThree()
         && testRule1CounterUsesRawSignedComparison()
         && testRuntimeExposesMutableBaseProjection()
         && testRuntimeOwnsMapAndStartsWithEmptyReservations()
@@ -246,6 +275,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 8 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 9 MapRouteRuntime test groups\n";
     return 0;
 }

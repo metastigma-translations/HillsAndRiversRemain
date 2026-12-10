@@ -964,3 +964,8 @@ Added `core/game/base_runtime_state.hpp` as a mutable projection of BASE_DATA ba
 ## Implementation checkpoint — STATE_DATA base-type counter input — 2026-12-10
 
 Added `core/game/state_base_type_counters.hpp`, an independent 4 × 8 signed runtime counter projection initialized from the documented map-load scan of occupied BASE_DATA type/owner fields. `MapRouteRuntime` passes the raw owner counter at numeric index 3 to native rule-1 passability. The comparison remains strictly greater than zero; no gameplay label is assigned. Five counter test groups and two route-runtime integration groups were added to CI. See `docs/STATE_BASE_TYPE_COUNTERS.md`.
+
+
+## Implementation checkpoint — ARMY_DATA movement progress and Hold — 2026-12-10
+
+Added `core/game/army_movement_progress.hpp` for signed ARMY_DATA +0x1C progress. A new SetArmyMove route starts at zero; an inactive negative value is skipped; a positive raw STATE_DATA +0x3C[4] Hold timer leaves progress unchanged; otherwise a caller-computed candidate is stored. The projection deliberately contains no animation state and does not invent the native geometry/speed increment. Seven focused tests plus army-route/MapRouteRuntime integration assertions were added to CI. See `docs/ARMY_MOVEMENT_PROGRESS.md`.

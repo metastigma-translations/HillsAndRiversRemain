@@ -687,11 +687,12 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 - Directional reservations and army route operations: `e5e8141bcc2ecc384ce4cbb0a3a8a29d5ee465fe`, CI #1326 success.
 - Minimal MapRouteRuntime: `4238218eace87c9d286031352a31314fceca7154`, CI #1327 success.
 - Mutable base type/owner runtime: `07d4f0133efeceafee70a23b78f34c3a5fb735a1`, CI #1328 success.
+- STATE_DATA counter index 3 and runtime passability helpers: corrective commit `bf25ee4ecc0e08735d9562cf1ef2e7a943d880b4`, CI #1330 success. The initial #1329 failure was missing helper declarations and is superseded.
 
-**Latest implementation increment:** `StateBaseTypeCounters` and MapRouteRuntime rule-1 wiring are in `80e07892bb1f9c7cb0c492d9bc233a9195f3428f`. CI #1329 found that the runtime-aware passability helper definitions were missing from `base_runtime_state.hpp`; this corrective commit supplies those shared helpers. The new counter and route integration tests remain part of the CI target.
+**Latest implementation increment:** `core/game/army_movement_progress.hpp` adds a signed +0x1C progress value, new-route reset to zero, and the raw Hold timer >0 gate. It is contained in `ArmyRouteState` and exposed through `MapRouteRuntime`. Seven direct progress tests and route/runtime integration assertions are in CI; this commit's result is pending verification.
 
-**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability projections; runtime directional reservation masks; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable BASE_DATA type/owner projection; separate 4 × 8 signed STATE_DATA base-type counters feeding numeric rule index 3.
+**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability; runtime directional reservations; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable base type/owner; explicit 4 × 8 STATE_DATA base-type counters for rule 1; and per-army route progress with Hold gating.
 
-**Next bounded implementation task:** use existing ARMY_DATA notes to add the minimal per-army movement-progress value projection around ARMY_DATA +0x1C, keeping Hold's documented “skip progress increment” behavior separate from animation. Do not add movement interpolation, combat, or new reverse-engineering branches.
+**Next bounded implementation task:** add raw ARMY_DATA +0x20/+0x24 route threshold values to the same value projection, preserving them without inventing interpolation or strict boundary rules. Keep GetArmyPath segment selection separate until the existing notes specify each comparison edge precisely.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.
