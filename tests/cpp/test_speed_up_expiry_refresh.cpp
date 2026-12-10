@@ -157,7 +157,7 @@ bool testNativeSequentialRefreshReportsTheFirstInvalidCandidate() {
                       && result.failedArmySlot == std::optional<std::size_t>{1},
                   "the failed second SetArmySpeed call reports the exact slot and prior completion")
         && expect(firstAfter.has_value()
-                      && (*firstAfter)[8] != (*highBonus)[8],
+                      && (*firstAfter)[8] != highBonus[8],
                   "the preceding native-equivalent SetArmySpeed call remains applied")
         && expect(secondAfter == secondBefore,
                   "the invalid second row is not partially mutated");
