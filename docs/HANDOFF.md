@@ -887,7 +887,7 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 
 **Completed:** `MapRouteRuntime::collectSetBaseUserArmySpeedRefreshRequests` scans at most 30 ARMY_DATA rows for raw type 2, selecting rows with owner +0x00 != -1, progress +0x1C >= 0, and owner equal to the new or previous owner. Each result requests `SetArmySpeed(index,false)`; collection is read-only.
 
-**Next bounded implementation task:** trace the SetArmySpeed(false) threshold/progress calculation from the already documented ARM code and implement only when all operands, integer widths, route geometry and division/rounding behavior are proven. Otherwise add a narrowly scoped note describing the remaining exact unknowns; do not approximate the proportional-progress formula.
+**Active bounded implementation task:** continue the same SetArmySpeed(false) analysis from the verified archive. ARMv7 first checkpoint is recorded in `docs/ARMY_DATA_NOTES.md` at `0x21964–0x21BB0`: source/target GetBasePoint inputs, direction/chain selectors, VFP geometry path, GetUpParam(owner,2), and the conditional +200 state parameter adjustment. Next compare the corresponding ARMv6 body (expected function start `0x2275C`), then prove the signed integer scaling, clamp constants, division order and old/new +0x20 handling. Implement only if both architectures and all operands/rounding semantics agree; otherwise record the exact remaining Open items and leave the runtime formula unimplemented.
 
 
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
@@ -915,3 +915,8 @@ Two integration test groups cover both owner sides, inactive/empty/nonmatching r
 
 
 **CI correction note — run #1361:** the raw-type-2 candidate implementation compiled, and the first candidate-selection test passed. The second test initially configured two army slots but left their native default progress at -1, then expected an active row. The fixture now explicitly restores progress 0 for the new-owner row and positive progress for the other-owner row, so the previous-owner=-1 assertion exercises the owner filter rather than an inactive record.
+
+
+## SetArmySpeed formula checkpoint — ARMv7 first pass — 2026-12-10
+
+The original archive hash is verified. ARMv7 `SetArmySpeed(int,bool)` begins at `0x21964`. The current confirmed instruction-level facts are in `docs/ARMY_DATA_NOTES.md`; no speed/progress formula has been implemented. Resume with the matching ARMv6 function body at `0x2275C`, then compare the false/new-route branches before deciding whether the formula is fully proven.

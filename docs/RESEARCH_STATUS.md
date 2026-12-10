@@ -1091,3 +1091,8 @@ The documented SetBaseUser callsite is now represented by `makePreviousOwnerSetN
 ## Implementation checkpoint — raw-type-2 army-speed refresh candidates — 2026-12-10
 
 The SetBaseUser raw-type-2 army-speed loop now has a read-only candidate projection. It scans no more than 30 ARMY_DATA rows and returns only configured/occupied records with +0x1C >= 0 and owner equal to new or previous owner, as explicit `SetArmySpeed(index,false)` requests. Two MapRouteRuntime integration groups verify selection and immutability. The actual threshold and proportional-progress formula remains separate and unimplemented; the reverse-engineering baseline remains unchanged.
+
+
+## SetArmySpeed(false) formula checkpoint — 2026-12-10
+
+The original reduced archive was retrieved from Library and its SHA-256 verified against `docs/SOURCE_MATERIALS.md`. ARMv7 `Scene::Game::SetArmySpeed(int,bool)` begins at `0x21964`; its geometry path reads ARMY_DATA +0x0C/+0x14 endpoints through `GetBasePoint(...,false)`, uses +0x10 and +0x18 route selectors, performs VFP distance operations, calls `GetUpParam(owner,2)`, and conditionally adds 200 when STATE_DATA +0x3C[0] is positive. Exact scaling, clamp, and ARMv6 parity remain open. No approximate formula has been added to the runtime.

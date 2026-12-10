@@ -206,3 +206,18 @@ The field arithmetic, segment boundaries, arrival handoff, and reservation owner
 - +0x34 is an animation/orientation selector which can change during movement; do not permanently assign it the faction or direction.
 - Keep +0x2C and +0x30 raw until further readers/writers prove semantics.
 - Do not infer the full combat-damage formula from SetBattle/ArmyArrival; that is the next separate combat-analysis task.
+
+
+## SetArmySpeed(int,bool) — ARMv7 geometry inputs (first confirmed checkpoint)
+
+The supplied source archive was re-hashed before inspection (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`). The ARMv7 symbol `Scene::Game::SetArmySpeed(int,bool)` begins at VA/file-disassembly address `0x21964`.
+
+At entry, the routine resolves the army row from the native 30-row ARMY_DATA table. It reads:
+- `ARMY_DATA +0x0C` and calls `GetBasePoint(index,false)` for the first endpoint;
+- `ARMY_DATA +0x14` and calls `GetBasePoint(index,false)` for the second endpoint;
+- `ARMY_DATA +0x10` as a direction/table selector;
+- `ARMY_DATA +0x18` as another route/chain selector used in the geometry path.
+
+The endpoint coordinates enter VFP single-precision add/subtract/square operations, followed by float-to-integer conversion, double-precision square root, and conversion back to a signed integer distance. The routine then calls `GetUpParam(armyOwner,2)`; if the owner's `STATE_DATA +0x3C[0]` value is positive, it adds 200 to that speed parameter.
+
+**Open:** this checkpoint does not yet claim the exact route-distance expression, the integer scaling/clamp formula, or the rounding semantics of the progress update. Those require the full ARMv6 comparison and a careful read of the branch-specific integer instructions. The ARMv7 instruction window is at `0x21964–0x21BB0`; the archive itself is not copied into the repository.
