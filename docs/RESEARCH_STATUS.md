@@ -1061,3 +1061,8 @@ Added the explicit IsSallyBase predicate: active Sally flag, non-neutral base ow
 The runtime now has a focused Sally-only SetBaseUser post-owner-write path in `core/game/map_route_runtime.hpp`. It applies the existing `IsSallyBase` predicate with explicit post-write base-owner and active-state teamIndex inputs, requires a non-neutral previous owner, resolves the provisional army from +0xABB8, writes its +0x14 destination, reuses the existing SetBattle data projection, and clears only +0xA698 after the call (including the same-owner/no-battle return). Nonmatches and invalid provisional rows do not clear Sally mode.
 
 Four integration test groups cover same-team/different-owner selection, guard rejection, same-owner cleanup, and invalid provisional indices. This is an implementation increment; the frozen reverse-engineering estimate remains approximately 70%, and no playable-port readiness is implied. See `docs/GAME_SALLY_MODE_RUNTIME.md`, `docs/BASE_BATTLE_RUNTIME.md` and `docs/HANDOFF.md`.
+
+
+## Implementation checkpoint — common SetBaseUser owner/type-counter transition — 2026-12-10
+
+`MapRouteRuntime::setBaseUserOwnerTransition` now models the confirmed native counter/owner sequence for a single occupied BASE_DATA row: increment new owner's counter for the raw type, write +0x04, then decrement the previous owner's counter unless it is -1. Same-owner ordered updates net to zero; invalid table indices are rejected before mutation. Three focused integration test groups were added. This remains a portable runtime projection, not a full SetBaseUser replacement. The reverse-engineering baseline remains frozen at approximately 70%. See `docs/BASE_RUNTIME_STATE.md`, `docs/STATE_BASE_TYPE_COUNTERS.md` and `docs/HANDOFF.md`.

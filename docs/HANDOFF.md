@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Latest verified main HEAD before this task: `695d097a4fb53e79df14f17ba8c8998562b6c578`; CI run #1352 completed successfully.
+- Latest verified main HEAD before this task: `221b161312a815cee9aa306a89a3f2f1044b6994`; CI run #1353 completed successfully (Python and native C++ jobs).
 - The active workstream is implementation-first. The former non-Game Manager::setNextScene census and related ARM/YAS expansion are parked.
 - The latest delivered implementation before this task is the owned `MapState` projection in `core/game/map_state.hpp`.
 
@@ -854,6 +854,17 @@ Added `MapRouteRuntime::handoffSallySelectedBaseToBattle` as a narrow projection
 
 The native cleanup order is preserved: +0xA698 is cleared after SetBattle, including its same-owner/no-battle return, while +0xABB8 remains untouched. Guard and input failures leave the Sally flag and battle state unchanged. This branch is separate from ArmyArrival and does not release a route reservation.
 
-Four integration test groups cover a same-team/different-owner handoff, nonmatching/neutral/no-previous-owner guards, same-owner cleanup, and invalid provisional indices. CI verification is pending for this checkpoint.
+Four integration test groups cover a same-team/different-owner handoff, nonmatching/neutral/no-previous-owner guards, same-owner cleanup, and invalid provisional indices. CI #1353 completed successfully in both Python and native C++ jobs. Verified `main` SHA: `221b161312a815cee9aa306a89a3f2f1044b6994`.
 
-**Next bounded implementation task:** model the common SetBaseUser owner/type-counter transfer as a separate operation. Preserve the native sequence: increment the new owner's counter for the base's raw type, write BASE_DATA +0x04, then decrement the previous owner's counter only when it is not -1. Keep EventCheck/PopupSetIn and the Shield, Cannon, Fort, Field HQ, head-base, army-speed and BGM side effects out of this first increment.
+**Completed:** `MapRouteRuntime::setBaseUserOwnerTransition` now models the common SetBaseUser counter/owner sequence for an occupied base with a valid raw type. It increments the new owner's type counter, writes BASE_DATA +0x04, then decrements the previous owner's counter unless it is -1. Same-owner calls preserve the native increment/write/decrement order and net counter; invalid values are rejected before mutation.
+
+**Next bounded implementation task:** add the two directly documented per-base transition resets to BaseRuntimeState: clear Shield timer BASE_DATA +0x30 on the common occupied-base path, and reset BASE_DATA +0x24 only when raw type is 5. Keep Cannon target scans, head-base/Field HQ updates, army-speed refresh, BGM, EventCheck/PopupSetIn and other wider side effects out of that increment.
+
+
+## Implementation checkpoint — common SetBaseUser owner/type-counter transition — 2026-12-10
+
+Added `MapRouteRuntime::setBaseUserOwnerTransition` for the common native ownership bookkeeping. It validates the base, raw type 0..7, new owner 0..3 and previous owner (-1 or 0..3); then increments the new owner's counter, writes BASE_DATA +0x04, and decrements the old owner's counter unless neutral. Same-owner calls preserve the native ordered writes and leave the count unchanged. Invalid inputs are rejected before mutation.
+
+Three integration test groups cover ordinary transfer, neutral capture, same-owner behavior and invalid-input atomicity. Direct owner/type setters remain raw; type-counter updates occur only through this explicit transition. The unrelated SetBaseUser event and cleanup side effects are not included.
+
+**Next bounded implementation task:** add the directly documented per-base cleanup writes: BASE_DATA +0x30 Shield timer to zero on the common occupied-base path, and BASE_DATA +0x24 to zero only for raw type 5. Do not combine Cannon target scans, head-base/Field HQ, army-speed, BGM, EventCheck/PopupSetIn, or Sally handoff into that field-reset increment.

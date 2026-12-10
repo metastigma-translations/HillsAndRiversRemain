@@ -729,6 +729,98 @@ bool testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy() {
                   "invalid provisional +0xABB8 is rejected without clearing mode or changing base owner");
 }
 
+bool testSetBaseUserOwnerTransitionMovesTypeCounter() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 3;
+    map.bases[5].ownerStateIndex = 0;
+    map.bases[6].baseTypeIndex = 3;
+    map.bases[6].ownerStateIndex = 0;
+    map.bases[7].baseTypeIndex = 3;
+    map.bases[7].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    if (!expect(runtime.stateBaseTypeCounter(0, 3) ==
+                    std::optional<std::int32_t>{2}
+                    && runtime.stateBaseTypeCounter(1, 3) ==
+                    std::optional<std::int32_t>{1},
+                "ownership fixture begins with the seeded type counters")) return false;
+
+    const auto result = runtime.setBaseUserOwnerTransition(5, 1);
+    const auto* base = runtime.baseRuntime().base(5);
+    return expect(result == game::BaseOwnershipTransitionStatus::success,
+                  "SetBaseUser owner transition succeeds")
+        && expect(base != nullptr && base->ownerStateIndex == 1,
+                  "SetBaseUser writes BASE_DATA +0x04 to the new owner")
+        && expect(runtime.stateBaseTypeCounter(0, 3) ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(1, 3) ==
+                      std::optional<std::int32_t>{2},
+                  "SetBaseUser moves exactly one counter for the base's raw type");
+}
+
+bool testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner() {
+    game::MapState map{};
+    map.bases[4].baseTypeIndex = 4;
+    map.bases[4].ownerStateIndex = -1;
+    map.bases[5].baseTypeIndex = 4;
+    map.bases[5].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto capture = runtime.setBaseUserOwnerTransition(4, 2);
+    if (!expect(capture == game::BaseOwnershipTransitionStatus::success
+                    && runtime.baseRuntime().base(4)->ownerStateIndex == 2
+                    && runtime.stateBaseTypeCounter(2, 4) ==
+                       std::optional<std::int32_t>{1},
+                "neutral capture increments new owner and skips old-owner decrement")) {
+        return false;
+    }
+
+    const auto before = runtime.stateBaseTypeCounter(2, 4);
+    const auto sameOwner = runtime.setBaseUserOwnerTransition(5, 2);
+    return expect(sameOwner == game::BaseOwnershipTransitionStatus::success
+                      && runtime.baseRuntime().base(5)->ownerStateIndex == 2,
+                  "same-owner SetBaseUser path remains valid")
+        && expect(runtime.stateBaseTypeCounter(2, 4) == before,
+                  "increment followed by decrement nets to zero for same owner");
+}
+
+bool testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 2;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[3].baseTypeIndex = 8;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[4].baseTypeIndex = 2;
+    map.bases[4].ownerStateIndex = 4;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto beforeOwner0 = runtime.stateBaseTypeCounters().rawValues()[0];
+    const auto beforeOwner1 = runtime.stateBaseTypeCounters().rawValues()[1];
+    const auto badBase = runtime.setBaseUserOwnerTransition(100, 1);
+    const auto emptyBase = runtime.setBaseUserOwnerTransition(2, 1);
+    const auto badType = runtime.setBaseUserOwnerTransition(3, 1);
+    const auto badNewOwner = runtime.setBaseUserOwnerTransition(1, 4);
+    const auto badPreviousOwner = runtime.setBaseUserOwnerTransition(4, 1);
+
+    return expect(badBase == game::BaseOwnershipTransitionStatus::invalid_base_index
+                      && emptyBase == game::BaseOwnershipTransitionStatus::unoccupied_base
+                      && badType == game::BaseOwnershipTransitionStatus::invalid_base_type
+                      && badNewOwner == game::BaseOwnershipTransitionStatus::invalid_new_owner_state
+                      && badPreviousOwner ==
+                         game::BaseOwnershipTransitionStatus::invalid_previous_owner_state,
+                  "invalid SetBaseUser base/type/owner inputs have distinct statuses")
+        && expect(runtime.baseRuntime().base(1)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(2)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(3)->ownerStateIndex == 0
+                      && runtime.baseRuntime().base(4)->ownerStateIndex == 4,
+                  "invalid SetBaseUser calls do not change any base owner")
+        && expect(runtime.stateBaseTypeCounters().rawValues()[0] == beforeOwner0
+                      && runtime.stateBaseTypeCounters().rawValues()[1] == beforeOwner1,
+                  "invalid SetBaseUser calls do not change counters");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1252,6 +1344,9 @@ int main() {
         && testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically()
         && testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle()
         && testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy()
+        && testSetBaseUserOwnerTransitionMovesTypeCounter()
+        && testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner()
+        && testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1274,6 +1369,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 35 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 38 MapRouteRuntime test groups\n";
     return 0;
 }
