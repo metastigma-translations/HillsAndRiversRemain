@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -380,6 +381,114 @@ bool testBattleRoundLeavesRuntimeUnchanged() {
                   "battle round calculation returns casualties without applying BASE_DATA losses");
 }
 
+
+struct FixedZeroBattleEngine {
+    std::size_t calls{0};
+    std::uint32_t operator()() noexcept {
+        ++calls;
+        return 0;
+    }
+};
+
+bool seedBattleDispatch(game::MapRouteRuntime& runtime) {
+    constexpr std::array<std::int32_t, 4> dispatch{{80, 40, 20, 15}};
+    constexpr std::array<std::int32_t, 4> pending{{3, 4, 5, 6}};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        const auto index = static_cast<std::int32_t>(state);
+        if (!runtime.setBaseDispatchPool(0, index, dispatch[state]) ||
+            !runtime.setPendingBaseSendAmount(0, index, pending[state])) return false;
+    }
+    return true;
+}
+
+bool testAtomicRoundApplicationUsesSamePreRoundSnapshot() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(runtime) ||
+        !seedBattleDispatch(runtime)) return false;
+
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    FixedZeroBattleEngine engine{};
+    const auto round = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, engine);
+    if (!expect(round && round.casualties.side0 == round.trialCount &&
+                      round.casualties.side1 == round.trialCount,
+                  "fixed zero engine produces both side casualty counts")) return false;
+
+    const auto applied = game::applyBattleRoundCasualties(runtime, round);
+    return expect(applied, "complete disjoint battle round applies atomically")
+        && expect(runtime.baseSoldierSlot(0, 0) == 37 &&
+                      runtime.baseSoldierSlot(0, 1) == 16 &&
+                      runtime.baseSoldierSlot(0, 2) == 0 &&
+                      runtime.baseSoldierSlot(0, 3) == 5 &&
+                      runtime.baseSoldierSlot(0, 4) == 0,
+                  "both side soldier losses are applied from the original five-slot snapshot")
+        && expect(runtime.baseDispatchPool(0, 0) == 67 &&
+                      runtime.baseDispatchPool(0, 1) == 36 &&
+                      runtime.baseDispatchPool(0, 2) == 10 &&
+                      runtime.baseDispatchPool(0, 3) == 15,
+                  "attacker and defender dispatch debits are combined for their distinct slots")
+        && expect(runtime.pendingBaseSendAmount(0, 0) == 3 &&
+                      runtime.pendingBaseSendAmount(0, 1) == 4 &&
+                      runtime.pendingBaseSendAmount(0, 2) == 5 &&
+                      runtime.pendingBaseSendAmount(0, 3) == 6,
+                  "dual-side application preserves all pending-send words");
+}
+
+bool testRoundApplicationRejectsStaleRuntimeSnapshot() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(runtime) ||
+        !seedBattleDispatch(runtime)) return false;
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    FixedZeroBattleEngine engine{};
+    const auto round = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, engine);
+    if (!round || !runtime.setBaseSoldierSlot(0, 4, 1)) return false;
+    const auto applied = game::applyBattleRoundCasualties(runtime, round);
+    return expect(applied.status ==
+                      game::BattleRoundApplicationStatus::stale_snapshot,
+                  "changed battle-base soldier state invalidates the calculated round")
+        && expect(runtime.baseSoldierSlot(0, 0) == 50 &&
+                      runtime.baseSoldierSlot(0, 4) == 1 &&
+                      runtime.baseDispatchPool(0, 0) == 80,
+                  "stale round rejection performs no additional writes");
+}
+
+bool testRoundApplicationRejectsOverlappingAlliedSides() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(runtime) ||
+        !seedBattleDispatch(runtime)) return false;
+    for (std::int32_t state = 0; state < 3; ++state) {
+        if (!runtime.stateDataRuntime().setTeamIndex(state, 7)) return false;
+    }
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    FixedZeroBattleEngine engine{};
+    const auto round = game::calculateBattleRound(
+        runtime, 0, 0, 0x07U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, engine);
+    if (!expect(round, "allied attacker and defender round can be calculated")) return false;
+    const auto before = std::array<std::int32_t, 5>{{
+        *runtime.baseSoldierSlot(0, 0), *runtime.baseSoldierSlot(0, 1),
+        *runtime.baseSoldierSlot(0, 2), *runtime.baseSoldierSlot(0, 3),
+        *runtime.baseSoldierSlot(0, 4)
+    }};
+    const auto applied = game::applyBattleRoundCasualties(runtime, round);
+    const auto after = std::array<std::int32_t, 5>{{
+        *runtime.baseSoldierSlot(0, 0), *runtime.baseSoldierSlot(0, 1),
+        *runtime.baseSoldierSlot(0, 2), *runtime.baseSoldierSlot(0, 3),
+        *runtime.baseSoldierSlot(0, 4)
+    }};
+    return expect(applied.status ==
+                      game::BattleRoundApplicationStatus::overlapping_coalitions,
+                  "same-team attacker/defender slot overlap is explicitly rejected")
+        && expect(before == after,
+                  "overlap rejection leaves all soldier slots unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -392,9 +501,12 @@ int main() {
         && testTwoSidedBattleRoundUsesSharedNAndNativeSliceProfile()
         && testSallyTemporaryArmyBonusChangesNButNotCoalitionTotals()
         && testBattleRoundRejectsUnknownTeamAndOutOfWindowBaseTypeBeforeRng()
-        && testBattleRoundLeavesRuntimeUnchanged();
+        && testBattleRoundLeavesRuntimeUnchanged()
+        && testAtomicRoundApplicationUsesSamePreRoundSnapshot()
+        && testRoundApplicationRejectsStaleRuntimeSnapshot()
+        && testRoundApplicationRejectsOverlappingAlliedSides();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 9 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 12 BattleRuntime integration groups\n";
     return 0;
 }

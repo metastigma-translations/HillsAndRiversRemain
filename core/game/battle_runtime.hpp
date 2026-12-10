@@ -205,6 +205,7 @@ enum class BattleRoundCalculationStatus {
     invalid_defender_state,
     unknown_team_index,
     unavailable_soldier_slot,
+    unavailable_dispatch_slot,
     invalid_side_total,
     invalid_trial_count,
     invalid_union_parameter,
@@ -218,6 +219,13 @@ enum class BattleRoundCalculationStatus {
 struct BattleRoundCalculationResult {
     BattleRoundCalculationStatus status{
         BattleRoundCalculationStatus::invalid_base_index};
+    std::int32_t battleBaseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    std::int32_t defenderStateIndex{-1};
+    std::uint32_t enteredStateMask{0};
+    battle::BaseTypeOwnerRecords baseTypeOwnerSnapshot{};
+    StateDataRuntime::TeamIndexArray teamIndexSnapshot{};
+    battle::BattleLossState baseStateSnapshot{};
     std::int32_t trialCount{0};
     std::int32_t attackerSideTotal{0};
     std::int32_t defenderSideTotal{0};
@@ -322,6 +330,29 @@ template <typename Engine>
     }
     result.attackerLossPartners = *attackerSelection;
     result.defenderLossPartners = *defenderSelection;
+
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+        const auto dispatch = runtime.baseDispatchPool(
+            battleBaseIndex, stateIndex);
+        const auto pending = runtime.pendingBaseSendAmount(
+            battleBaseIndex, stateIndex);
+        if (!dispatch.has_value() || !pending.has_value()) {
+            result.status =
+                BattleRoundCalculationStatus::unavailable_dispatch_slot;
+            return result;
+        }
+        baseState.dispatchPool[state] = *dispatch;
+        baseState.pendingSend[state] = *pending;
+    }
+
+    result.battleBaseIndex = battleBaseIndex;
+    result.attackerStateIndex = attackerStateIndex;
+    result.defenderStateIndex = defenderStateIndex;
+    result.enteredStateMask = enteredStateMask;
+    result.baseTypeOwnerSnapshot = baseRecords;
+    result.teamIndexSnapshot = teamIndices;
+    result.baseStateSnapshot = baseState;
 
     const auto sideTotal = [&baseState](
         std::int32_t anchorState,
@@ -450,6 +481,252 @@ template <typename Engine>
     }
 
     result.status = BattleRoundCalculationStatus::success;
+    return result;
+}
+
+
+
+enum class BattleRoundApplicationStatus {
+    success,
+    invalid_calculation_result,
+    stale_snapshot,
+    overlapping_coalitions,
+    invalid_loss_state,
+    commit_failed
+};
+
+struct BattleRoundApplicationResult {
+    BattleRoundApplicationStatus status{
+        BattleRoundApplicationStatus::invalid_calculation_result};
+    battle::CoalitionLossResult attackerLosses{};
+    battle::CoalitionLossResult defenderLosses{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleRoundApplicationStatus::success;
+    }
+};
+
+// Apply both precomputed side casualty counts from the exact snapshot used by
+// calculateBattleRound. Each loss kernel runs against the same pre-round state;
+// only disjoint side slots are merged. This avoids inventing sequential-write
+// semantics for allied attackers/defenders, which are rejected explicitly.
+[[nodiscard]] inline BattleRoundApplicationResult applyBattleRoundCasualties(
+    MapRouteRuntime& runtime,
+    const BattleRoundCalculationResult& round) noexcept
+{
+    BattleRoundApplicationResult result{};
+    if (!round ||
+        round.battleBaseIndex < 0 ||
+        round.battleBaseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+        round.attackerStateIndex < 0 ||
+        round.attackerStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        round.defenderStateIndex < -1 ||
+        round.defenderStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        round.trialCount < 0 ||
+        round.casualties.side0 < 0 ||
+        round.casualties.side1 < 0) {
+        result.status = BattleRoundApplicationStatus::invalid_calculation_result;
+        return result;
+    }
+
+    const BaseRuntimeRecord* battleBase =
+        runtime.baseRuntime().base(round.battleBaseIndex);
+    if (battleBase == nullptr || !battleBase->occupied()) {
+        result.status = BattleRoundApplicationStatus::stale_snapshot;
+        return result;
+    }
+
+    // GetUpParam depends on every base's current type/owner, so validate the
+    // complete 100-record input snapshot before applying any precomputed loss.
+    for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+        const BaseRuntimeRecord* current = runtime.baseRuntime().base(
+            static_cast<std::int32_t>(baseIndex));
+        if (current == nullptr ||
+            static_cast<std::int32_t>(current->baseTypeIndex) !=
+                round.baseTypeOwnerSnapshot[baseIndex].baseTypeIndex ||
+            static_cast<std::int32_t>(current->ownerStateIndex) !=
+                round.baseTypeOwnerSnapshot[baseIndex].ownerStateIndex) {
+            result.status = BattleRoundApplicationStatus::stale_snapshot;
+            return result;
+        }
+    }
+
+    StateDataRuntime::TeamIndexArray currentTeams{};
+    if (!runtime.stateDataRuntime().copyTeamIndexByState(currentTeams) ||
+        currentTeams != round.teamIndexSnapshot) {
+        result.status = BattleRoundApplicationStatus::stale_snapshot;
+        return result;
+    }
+
+    battle::BattleLossState currentState{};
+    for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+        const auto value = runtime.baseSoldierSlot(
+            round.battleBaseIndex, static_cast<std::int32_t>(slot));
+        if (!value.has_value()) {
+            result.status = BattleRoundApplicationStatus::stale_snapshot;
+            return result;
+        }
+        currentState.soldiers[slot] = *value;
+    }
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+        const auto dispatch = runtime.baseDispatchPool(
+            round.battleBaseIndex, stateIndex);
+        const auto pending = runtime.pendingBaseSendAmount(
+            round.battleBaseIndex, stateIndex);
+        if (!dispatch.has_value() || !pending.has_value()) {
+            result.status = BattleRoundApplicationStatus::stale_snapshot;
+            return result;
+        }
+        currentState.dispatchPool[state] = *dispatch;
+        currentState.pendingSend[state] = *pending;
+    }
+
+    const battle::BattleLossState& original = round.baseStateSnapshot;
+    if (currentState.soldiers != original.soldiers ||
+        currentState.dispatchPool != original.dispatchPool ||
+        currentState.pendingSend != original.pendingSend ||
+        battleBase->ownerStateIndex != round.defenderStateIndex) {
+        result.status = BattleRoundApplicationStatus::stale_snapshot;
+        return result;
+    }
+
+    std::array<bool, kStateCount> attackerSlots{};
+    attackerSlots[static_cast<std::size_t>(round.attackerStateIndex)] = true;
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        attackerSlots[state] = attackerSlots[state] ||
+            round.attackerLossPartners.coalitionMembers[state];
+    }
+
+    std::array<bool, kStateCount> defenderSlots{};
+    if (round.defenderStateIndex >= 0) {
+        defenderSlots[static_cast<std::size_t>(round.defenderStateIndex)] = true;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            defenderSlots[state] = defenderSlots[state] ||
+                round.defenderLossPartners.coalitionMembers[state];
+        }
+    }
+
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        if (attackerSlots[state] && defenderSlots[state]) {
+            result.status = BattleRoundApplicationStatus::overlapping_coalitions;
+            return result;
+        }
+    }
+
+    battle::CoalitionLossRules attackerRules{};
+    attackerRules.anchorSlot =
+        static_cast<std::size_t>(round.attackerStateIndex);
+    attackerRules.sideTotal = round.attackerSideTotal;
+    attackerRules.coalitionMembers =
+        round.attackerLossPartners.coalitionMembers;
+    attackerRules.eligiblePartnerLosses =
+        round.attackerLossPartners.eligiblePartnerLosses;
+
+    battle::CoalitionLossRules defenderRules{};
+    defenderRules.anchorSlot = round.defenderStateIndex == -1
+        ? kStateCount : static_cast<std::size_t>(round.defenderStateIndex);
+    defenderRules.sideTotal = round.defenderSideTotal;
+    defenderRules.coalitionMembers =
+        round.defenderLossPartners.coalitionMembers;
+    defenderRules.eligiblePartnerLosses =
+        round.defenderLossPartners.eligiblePartnerLosses;
+
+    battle::BattleLossState attackerState = original;
+    battle::BattleLossState defenderState = original;
+    if (!battle::tryApplyCoalitionLosses(
+            attackerState, round.casualties.side0, attackerRules,
+            result.attackerLosses) ||
+        !battle::tryApplyCoalitionLosses(
+            defenderState, round.casualties.side1, defenderRules,
+            result.defenderLosses)) {
+        result.status = BattleRoundApplicationStatus::invalid_loss_state;
+        return result;
+    }
+
+    battle::BattleLossState combined = original;
+    for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+        const bool attackerChanged =
+            attackerState.soldiers[slot] != original.soldiers[slot];
+        const bool defenderChanged =
+            defenderState.soldiers[slot] != original.soldiers[slot];
+        if (attackerChanged && defenderChanged) {
+            result.status = BattleRoundApplicationStatus::overlapping_coalitions;
+            return result;
+        }
+        if (attackerChanged) combined.soldiers[slot] = attackerState.soldiers[slot];
+        if (defenderChanged) combined.soldiers[slot] = defenderState.soldiers[slot];
+    }
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        const bool attackerChanged =
+            attackerState.dispatchPool[state] != original.dispatchPool[state];
+        const bool defenderChanged =
+            defenderState.dispatchPool[state] != original.dispatchPool[state];
+        if (attackerChanged && defenderChanged) {
+            result.status = BattleRoundApplicationStatus::overlapping_coalitions;
+            return result;
+        }
+        if (attackerChanged) {
+            combined.dispatchPool[state] = attackerState.dispatchPool[state];
+        }
+        if (defenderChanged) {
+            combined.dispatchPool[state] = defenderState.dispatchPool[state];
+        }
+    }
+
+    // Both kernels preserve pending-send values. Make that a checked contract.
+    if (combined.pendingSend != original.pendingSend) {
+        result.status = BattleRoundApplicationStatus::invalid_loss_state;
+        return result;
+    }
+
+    std::array<std::size_t, kBaseSoldierSlotCount> writtenSoldierSlots{};
+    std::array<std::size_t, kStateCount> writtenDispatchSlots{};
+    std::size_t writtenSoldierCount = 0;
+    std::size_t writtenDispatchCount = 0;
+
+    for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+        if (combined.soldiers[slot] == original.soldiers[slot]) continue;
+        if (!runtime.setBaseSoldierSlot(
+                round.battleBaseIndex, static_cast<std::int32_t>(slot),
+                combined.soldiers[slot])) {
+            for (std::size_t i = 0; i < writtenSoldierCount; ++i) {
+                const std::size_t written = writtenSoldierSlots[i];
+                (void)runtime.setBaseSoldierSlot(
+                    round.battleBaseIndex, static_cast<std::int32_t>(written),
+                    original.soldiers[written]);
+            }
+            result.status = BattleRoundApplicationStatus::commit_failed;
+            return result;
+        }
+        writtenSoldierSlots[writtenSoldierCount++] = slot;
+    }
+
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        if (combined.dispatchPool[state] == original.dispatchPool[state]) continue;
+        const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+        if (!runtime.setBaseDispatchPool(
+                round.battleBaseIndex, stateIndex,
+                combined.dispatchPool[state])) {
+            for (std::size_t i = 0; i < writtenDispatchCount; ++i) {
+                const std::size_t written = writtenDispatchSlots[i];
+                (void)runtime.setBaseDispatchPool(
+                    round.battleBaseIndex, static_cast<std::int32_t>(written),
+                    original.dispatchPool[written]);
+            }
+            for (std::size_t i = 0; i < writtenSoldierCount; ++i) {
+                const std::size_t written = writtenSoldierSlots[i];
+                (void)runtime.setBaseSoldierSlot(
+                    round.battleBaseIndex, static_cast<std::int32_t>(written),
+                    original.soldiers[written]);
+            }
+            result.status = BattleRoundApplicationStatus::commit_failed;
+            return result;
+        }
+        writtenDispatchSlots[writtenDispatchCount++] = state;
+    }
+
+    result.status = BattleRoundApplicationStatus::success;
     return result;
 }
 
