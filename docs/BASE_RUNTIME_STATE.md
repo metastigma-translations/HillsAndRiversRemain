@@ -101,3 +101,12 @@ Native thresholds:
 - otherwise: request BGM 3.
 
 No call to the audio manager occurs in the portable core.
+
+
+## Native sorted-base index projection
+
+`SortedBaseData` owns the 100 indices written to Game +0xA408. Construction from MapState initializes it in native load order; `MapRouteRuntime::updateSortedBaseData()` explicitly rebuilds it from all 100 current BASE_DATA +0x04 owner words. It includes vacant rows and never derives a second key from base index.
+
+The helper in `core/game/sorted_base_data.hpp` reproduces the paired ARMv6/ARMv7 introsort: depth 12, signed median-of-three, two-ended partition with whole-record equal-key swaps, a 16-record final insertion pass, and the native heap fallback with right-child-on-equal selection. It does not call host `std::sort`.
+
+Owner mutations do not automatically refresh the cached index list. The runtime exposes the update explicitly because the native refresh occurs at distinct callsites (initBase, TurnEndFunc, suspendLoad, and the final SetBaseUser tail), not at the raw BASE_DATA owner store itself. Consumers use `sortedBaseIndices()` in the same traversal order as Game +0xA408.

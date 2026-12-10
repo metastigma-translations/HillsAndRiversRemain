@@ -1133,3 +1133,8 @@ Confirmed that the final SetBaseUser tail calls `updateSortedBaseData` at V7 0x2
 ## updateSortedBaseData — exact sort/tie-order path and consumers — 2026-12-10
 
 ARMv6/ARMv7 now have paired addresses for the complete `std::sort<BackupBaseData*>` path. It uses depth limit 12, median-of-three of first/middle/last-1, two-ended partition with full 8-byte swaps on equal keys, 16-record final insertion sort, strict-greater insertion shifts, and a partial_sort/make_heap/sort_heap fallback. All callers (TurnEndFunc, SetBaseUser, initBase and suspendLoad) and all readers (drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount) are identified. Consumers preserve list order, so exact same-owner tie permutation matters. The next step is a fixed-size portable reproduction; no stable sort or secondary key may be substituted.
+
+
+## Native sorted-base index list — portable implementation — 2026-12-10
+
+Added `SortedBaseData` in `core/game/sorted_base_data.hpp` with a fixed 100-index result and the exact paired ARMv6/ARMv7 introsort/heap-fallback path. All 100 BASE_DATA +0x04 owner values are included, even for vacant records. `MapRouteRuntime` initializes the list at construction and refreshes it only through the explicit `updateSortedBaseData()` call. Four focused test groups cover duplicate-owner golden order, post-owner-write stale cache vs explicit refresh, vacant-row inclusion and heap-fallback ties. No rendering consumer has been changed in this step.

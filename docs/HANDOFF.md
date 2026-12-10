@@ -960,7 +960,11 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 **Completed:** the paired ARMv6/ARMv7 sorting helper and all readers of Game +0xA408 are identified. The comparator and full introsort/insertion/heap-fallback path are sufficiently decoded to reproduce equal-key permutation exactly. Drawing and BaseUser consumers preserve sorted traversal order, so tie compatibility matters.
 
-**Next bounded implementation task:** add a fixed-size portable `updateSortedBaseData` projection which rebuilds all 100 `{owner,index}` records, reproduces the native sort algorithm (including its equal-key swaps and heap fallback), and exposes the 100 sorted indices. Initialize it after MapState load and keep the refresh operation explicitly callable at the native callsites (initBase, TurnEndFunc, suspendLoad and the final SetBaseUser tail). Add deterministic golden tests for duplicate owners and updates after an owner transfer. Do not use host `std::sort`.
+**Completed:** `SortedBaseData` and `MapRouteRuntime::updateSortedBaseData()` now build all 100 raw `{owner,index}` records and reproduce the ARMv6/ARMv7 introsort and heap fallback without host `std::sort`. The accessor exposes the Game +0xA408-compatible 100-index array. Construction initializes it; owner writes leave it unchanged until the explicit native refresh callsite.
+
+Four native test groups cover the all-equal owner golden permutation, owner-transfer refresh timing, inclusion of vacant rows by their raw owner word, and exact duplicate-key heap fallback order.
+
+**Next bounded implementation task:** audit the four Game +0xA408 consumer loops (drawBase, drawGoldMineAnimation, drawBuildFort, drawBaseCount) against the new accessor and identify whether each can consume the portable sorted index list without adding implicit sorting or changing its loop bounds. Add read-only adapters only where a current runtime consumer exists; do not build rendering or BaseUser UI in this step.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
@@ -995,3 +999,12 @@ CI #1374 passed both Python and native jobs for the preceding implementation/doc
 Completed the second ARMv6/ARMv7 pass on `updateSortedBaseData`. The specific introsort implementation, median sample, two-sided equal-key swaps, 16-record insertion threshold, depth limit 12, and heap fallback are now documented with paired function addresses. All four readers are identified: drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount. Their traversal order is retained, so exact tie order affects presentation and BaseUser vector order.
 
 **Next:** implement the fixed-size native-compatible sorter and explicit MapRouteRuntime refresh/accessor, with golden duplicate-owner tests. CI #1375 passed for the preceding documentation checkpoint `1f66d03ea5a01fc305a83b771c90a038f7edb528`.
+
+
+## Implementation checkpoint — native-compatible sorted BASE_DATA index list — 2026-12-10
+
+Added `core/game/sorted_base_data.hpp` with the fixed 100-record `{ownerStateIndex,baseIndex}` buffer, signed owner-only comparator, ARM-compatible median-of-three introsort, full-record equal-key swaps, 16-record final insertion pass, and make_heap/adjust_heap/push_heap/sort_heap depth fallback. No host standard sort is used.
+
+`MapRouteRuntime` initializes its cached list on construction and exposes `updateSortedBaseData()` plus `sortedBaseIndices()`. Refresh remains explicit after owner changes, matching the distinct native initBase/TurnEndFunc/suspendLoad/SetBaseUser callsites.
+
+Four new integration groups lock the native all-equal tie permutation, owner-transfer update timing, inclusion of vacant rows using the raw owner word, and the heap fallback's duplicate-key order. CI verification is pending.

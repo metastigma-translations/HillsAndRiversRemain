@@ -1526,6 +1526,98 @@ bool testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo() {
                   "skipped BGM branches do not produce a play request");
 }
 
+bool testSortedBaseDataMatchesNativeAllEqualOwnerPermutation() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    constexpr std::array<std::int32_t,100> expected{{
+        74,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        99,98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25
+    }};
+    return expect(runtime.sortedBaseDataInitialized(),
+                  "sorted-base data is initialized during MapRouteRuntime construction")
+        && expect(runtime.sortedBaseIndices() == expected,
+                  "all-equal owner keys reproduce native ARMv6/v7 std::sort tie permutation");
+}
+
+bool testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const auto before = runtime.sortedBaseIndices();
+
+    if (!expect(runtime.setBaseUserOwnerTransition(0, 1) ==
+                    game::BaseOwnershipTransitionStatus::success,
+                "sorted-base fixture changes base 0 from owner 0 to owner 1")) {
+        return false;
+    }
+    if (!expect(runtime.sortedBaseIndices() == before,
+                "owner writes do not refresh Game +0xA408 before native tail call")) {
+        return false;
+    }
+    if (!expect(runtime.updateSortedBaseData() ==
+                    game::SortedBaseDataUpdateStatus::success,
+                "explicit updateSortedBaseData native callsite succeeds")) {
+        return false;
+    }
+
+    constexpr std::array<std::int32_t,100> expectedAfterTransfer{{
+        74,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        99,98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25,
+        0
+    }};
+    return expect(runtime.sortedBaseIndices() == expectedAfterTransfer,
+                  "owner transfer refresh removes the moved index from its old tie group");
+}
+
+bool testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    map.bases[99].baseTypeIndex = -1;
+    map.bases[99].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    constexpr std::array<std::int32_t,100> expected{{
+        99,73,72,71,70,69,68,67,66,65,64,63,62,61,60,59,58,57,56,55,54,53,52,51,50,
+        98,97,96,95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,79,78,77,76,75,74,
+        24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,
+        49,48,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25
+    }};
+    return expect(runtime.sortedBaseIndices() == expected,
+                  "native sorted-base rebuild includes vacant rows and sorts their raw -1 owner");
+}
+
+bool testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder() {
+    std::array<game::SortedBaseDataRecord,8> records{{
+        {3,0},{0,1},{2,2},{1,3},{1,4},{0,5},{3,6},{2,7}
+    }};
+    game::sorted_base_data_detail::heapSortNative(
+        records, 0, records.size());
+    constexpr std::array<std::int32_t,8> expectedIndices{{5,1,3,4,7,2,0,6}};
+    for (std::size_t index = 0; index < records.size(); ++index) {
+        if (records[index].baseIndex != expectedIndices[index]) return false;
+        if (index != 0 &&
+            records[index - 1].ownerStateIndex > records[index].ownerStateIndex) {
+            return false;
+        }
+    }
+    return expect(true,
+                  "native make_heap/adjust_heap/push_heap/sort_heap fallback preserves equal-key swap order");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -2071,6 +2163,10 @@ int main() {
         && testSetBaseUserBgmRequestsTrackFiveForLargeEnteredNonUnionGroup()
         && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
         && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
+        && testSortedBaseDataMatchesNativeAllEqualOwnerPermutation()
+        && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
+        && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
+        && testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -2093,6 +2189,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 57 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 61 MapRouteRuntime test groups\n";
     return 0;
 }

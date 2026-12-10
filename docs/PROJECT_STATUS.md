@@ -499,3 +499,8 @@ The final `updateSortedBaseData` call has a paired ARMv6/ARMv7 read/write-set ch
 ## Sorted BASE_DATA indices — native algorithm traced — 2026-12-10
 
 The Game +0xA408 sorted-index list is fully characterized at the algorithm level on ARMv6/ARMv7. Both use the same median-of-three introsort, equal-key swaps, 16-record insertion threshold and heapsort fallback. Four game readers preserve list traversal order, including visual draw order and BaseUser vector creation. A portable implementation is now appropriate, provided it reproduces the exact target sort path rather than relying on host std::sort.
+
+
+## Sorted BASE_DATA indices — implementation — 2026-12-10
+
+The portable core now owns a native-compatible Game +0xA408 projection. It uses a fixed 100-record workspace and reproduces signed owner-only ordering, native equal-key swaps and heap fallback; host std::sort is not used. MapRouteRuntime initializes and explicitly refreshes the cache. Four integration groups validate duplicate keys, owner-change call timing, vacant records and heap fallback.

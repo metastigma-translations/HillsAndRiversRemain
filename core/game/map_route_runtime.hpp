@@ -5,6 +5,7 @@
 #include "base_dispatch_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
 #include "base_runtime_state.hpp"
+#include "sorted_base_data.hpp"
 #include "state_base_type_counters.hpp"
 
 #include <cstddef>
@@ -264,7 +265,10 @@ private:
 public:
     explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
         : map_(std::move(map)), baseRuntime_(map_),
-          stateBaseTypeCounters_(map_), armyRoutes_(armySlotCount) {}
+          stateBaseTypeCounters_(map_), armyRoutes_(armySlotCount) {
+        // initBase/load-map construction calls updateSortedBaseData().
+        (void)sortedBaseData_.update(baseRuntime_);
+    }
 
     [[nodiscard]] const MapState& map() const noexcept {
         return map_;
@@ -272,6 +276,22 @@ public:
 
     [[nodiscard]] const BaseRuntimeState& baseRuntime() const noexcept {
         return baseRuntime_;
+    }
+
+    // Explicit native refresh point: SetBaseUser tail, TurnEndFunc, initBase
+    // and suspendLoad all call updateSortedBaseData. Owner writes do not
+    // silently reorder the cached list before those callsites are reached.
+    [[nodiscard]] SortedBaseDataUpdateStatus updateSortedBaseData() noexcept {
+        return sortedBaseData_.update(baseRuntime_);
+    }
+
+    [[nodiscard]] const SortedBaseData::IndexArray&
+    sortedBaseIndices() const noexcept {
+        return sortedBaseData_.indices();
+    }
+
+    [[nodiscard]] bool sortedBaseDataInitialized() const noexcept {
+        return sortedBaseData_.initialized();
     }
 
     [[nodiscard]] std::optional<std::int32_t> baseSoldierSlot(
@@ -1720,6 +1740,7 @@ private:
 
     MapState map_{};
     BaseRuntimeState baseRuntime_{};
+    SortedBaseData sortedBaseData_{};
     BaseDispatchRuntime baseDispatchRuntime_{};
     StateBaseTypeCounters stateBaseTypeCounters_{};
     BaseDirectionReservationTable reservations_{};
