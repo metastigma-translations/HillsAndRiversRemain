@@ -395,3 +395,21 @@ The actual 32 type-0 descriptors across the 66 terminating sections contain 197 
 Process0 updateIntroduction then advances IntroductionText. On end it sets process2. For Story selector0, process2 updateFadeIn counts 38 eligible update calls and selects process4/initializes MapView; process4 updateMapView selects process3 and opens the stage YAS animation. When that animation ends, updateStageAnimation sets process1 and calls RunStartScript (ARMv7 0x17178 / ARMv6 0x17D20), releasing the new map's pending type-1 index. On the next eligible GameScene update the type-1 event begins through EventCtrl. After it drains, process1 updatePreEvent advances EventText; its completion reaches toStartAnimation, which does not make another RunStartScript call for Story selector0 (its internal release gate is selector1-only). Start YAS completion then selects process9.
 
 Exact ARMv6/ARMv7 addresses, the first-Story-section raw command, actual DAT hashes, command census and wait/cursor behavior are recorded in docs/STORY_INTRO_EVENT_ORDER_NOTES.md. Wait and fade values are counts of native update passes, not wall-clock seconds. This is static code/data reconstruction, not a live playthrough. The sequential Story mode-3/control-7-or-11 loader blocker in map.dat sections 6–9 remains unchanged.
+
+
+## Complete Game-to-Manager::setNextScene caller census — 2026-12-10
+
+The supplied original universal Mach-O was re-read from the Library archive (ZIP SHA-256 recorded in SOURCE_MATERIALS.md). A fresh symbolized disassembly of both thin slices was used to enumerate every direct branch/call to the native symbol `Manager::setNextScene(int)`. The census contains **18 references in ARMv7 and 18 in ARMv6**. Only four references originate inside `Scene::Game`; the paired addresses and gates are:
+
+| Game caller / behavior | ARMv7 callsite | ARMv6 callsite | Confirmed gate / result |
+|---|---:|---:|---|
+| `Game::toEndEpilogueMode` | 0x17978 | 0x18570 | Called only by `Script::ToneFunc` after selector `Game +0xA7E4 == 3` (V7 0x709B8–0x709C4; V6 0x721D4–0x721E8). Requests scene 1. This is Epilogue, not Tutorial selector 2. |
+| `Game::updateFadeOut` | 0x34E24 | 0x35F14 | After `endEventScene`, requires `Game +0xA850 == Game +0xA7E8`; then selector is read from `Game +0xA7E4`. Selector 0/1 goes to `toResultScene`; selector 2 updates SaveData::Mode bytes and requests scene 1; selector >2 returns without this scene request. If the two compared fields differ, it goes to `toGameOverScene`. |
+| `Game::updateGameOver` | 0x38288 | 0x39418 | Only GameOver result `Game +0x37B8 == 0` requests scene 1. Results 1 and 2 call `retryGameStart` in place; they do not replace Game/TutorialStatus. |
+| `Game::updateResult` | 0x3872C | 0x398DC | Only selector 1 requests scene 2. Selector 2 follows the in-object stage-advance path; selector 0 final-stage handling enters Congraturation or advances in place. |
+
+The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title, Free, Menu, NetworkMenu, Congraturation, and Manager's start* wrappers). Therefore the earlier TutorialStatus lifetime checkpoint was incomplete: **Tutorial selector 2 has a second confirmed Game exit in `Game::updateFadeOut`, in addition to GameOver result 0.** Both lead to Manager scene 1 and therefore enter the Manager scene-replacement lifecycle already traced above. Retry and selector2 stage advancement remain same-object paths.
+
+**Confirmed:** the direct Game callsite census is complete for both retained slices; the four callsites above agree in control-flow role across ARMv6/ARMv7. The selector-2 fade-out exit is gated by equality of the two Game fields at +0xA850 and +0xA7E8; their source-level semantic names are not assigned here.
+
+**Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
