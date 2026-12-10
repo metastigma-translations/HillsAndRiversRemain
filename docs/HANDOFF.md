@@ -1701,3 +1701,18 @@ Verified code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`. CI #1500 
 ## GameApplication runtime initialization test — CI #1500 — passed — 2026-12-11
 
 CI run `48657242673` completed successfully for code/test SHA `a2b2e1c2654513d032b955d5363c3514edae3748`. Native output: 293 groups passed, including 87 MapRouteRuntime, 5 StateBaseTypeCounters, 9 GameEngineRuntime, 7 ManagerRuntime and all existing resource/battle suites. Python: 52 tests passed. SDL3 build: static platform library and three test executables compiled; CTest `sdl3-platform-events`, `game-application-host`, and `game-application-bootstrap` all passed (3/3). The expanded factory test verifies all four STATE_DATA +0x04 seeds, conditional +0x00 team seeds, deliberately unknown Field-HQ values, BASE_DATA owner/type counters, initial sorted cache, and the no-override negative case. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
+
+
+## Production host / process-handler source audit — 2026-12-11
+
+The production-executable boundary was checked against the complete recursive repository tree and the actual host interfaces:
+
+- The repository contains no production C++ translation units or Objective-C/Objective-C++ game-loop source. The `.cpp` files are test programs under `tests/cpp/`; engine and runtime code in `core/` is portable header implementation. Disassembly notes document native behavior but are not source files or callable functions.
+- `GameEngineHost` has seven mandatory pure virtual operations: `updateFlagAnimation`, `updateDialog`, `loadMapTexture`, `updateStartAnimation`, `eventCtrl`, `scriptIsRunning`, and `drawCurrentScene`. There is no production implementation in the tree.
+- `ManagerRuntimeHost` requires real `startChangeScene` and `updateFps` operations. `GamePlatformServices` requires event, interrupted-input and surface-restored services. GameApplication injects all three service objects; it does not implement them.
+- GameEngineRuntime's process-handler table starts empty. GameApplication registers no handlers for native process IDs 0..22. Process 8 is a special host callback; ordinary dispatch returns `process_handler_missing` when no implementation is registered.
+- Existing MapRouteRuntime and BattleRuntime code comprises tested portable projections/calculation/application boundaries. Battle-round operations still accept caller-owned native state, callback acknowledgements and RNG; they are not a complete `Scene::Game` process body. `docs/BATTLE_RUNTIME_INTEGRATION_NOTES.md` records that live Sound, ItemDrop, EventCheck, PopupSetIn and BGM dispatch need the real callback owner/binding layer.
+
+**Conclusion:** do not add `main.cpp` with empty-success services, an empty process registry disguised as a working game, or guessed UI/render operations. It would produce a windowed shell, not a functioning game. The next required integration input is the source/binding layer that owns `Scene::Game`, Manager scene transitions and the native callback functions; alternatively, the next engineering work must remain a narrowly testable portable contract until those dependencies are available. The previously verified shell/build status remains true; this audit does not claim production-app progress.
+
+CI #1500 verified the preceding code/test commit `a2b2e1c2654513d032b955d5363c3514edae3748` (293 native groups, 52 Python tests, SDL3 CTest 3/3): https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
