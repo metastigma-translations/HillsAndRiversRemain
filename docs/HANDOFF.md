@@ -1017,3 +1017,6 @@ Four new integration groups lock the native all-equal tie permutation, owner-tra
 Audited the four original Game +0xA408 readers against the portable tree. The core contains no rendering/draw module and no BaseUser UI or vector implementation; the four consumers remain original-engine integrations. The new `sortedBaseIndices()` accessor preserves the complete native 100-index traversal order and is the appropriate read-only adapter. No fake rendering/UI consumer was introduced.
 
 CI #1377 passed both Python and native jobs for main commit `007c2f0f0ebe6ccd0ba1f6cc56ddd804538466af`; native output: 61 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+**CI correction note — run #1378:** the notification projection compiled; native compilation failed in its fixture because the request structs have no aggregate equality operator, and the next ArmyArrival test insertion dropped its opening brace. The assertions now compare each request field explicitly, and the following function boundary is restored. Runtime behavior is unchanged.

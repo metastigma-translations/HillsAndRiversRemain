@@ -1628,12 +1628,15 @@ bool testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder() {
     return expect(request.status ==
                       game::SetBaseUserNotificationStatus::success
                       && request.ownershipChanged
-                      && request.eventCheck ==
-                         std::optional<game::EventCheckCallRequest>{
-                             game::EventCheckCallRequest{4,5,2,0}}
-                      && request.popupSetIn ==
-                         std::optional<game::PopupSetInCallRequest>{
-                             game::PopupSetInCallRequest{8,5,2}},
+                      && request.eventCheck.has_value()
+                      && request.eventCheck->eventType == 4
+                      && request.eventCheck->eventCode == 5
+                      && request.eventCheck->newOwnerStateIndex == 2
+                      && request.eventCheck->argument3 == 0
+                      && request.popupSetIn.has_value()
+                      && request.popupSetIn->baseIndex == 8
+                      && request.popupSetIn->baseTypeIndex == 5
+                      && request.popupSetIn->newOwnerStateIndex == 2,
                   "owner difference requests EventCheck(4,5,newOwner,0) before type-gated PopupSetIn")
         && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 1,
                   "notification preparation does not write the new owner");
@@ -1685,7 +1688,7 @@ bool testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows() {
                   "vacant base and invalid callback indices are rejected before requests");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;
