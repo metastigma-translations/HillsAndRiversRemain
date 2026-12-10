@@ -1462,3 +1462,12 @@ Added core/resources/pvr_texture.hpp and seven synthetic parser test groups. The
 ## PVR parser CI test-fixture correction — 2026-12-10
 
 CI #1480 ran Python tests successfully and completed the existing native suites through the event flags. The new PVR test translation unit exposed two test-only C++ strict-build issues: a misleading-indentation warning in the compact expect helper, and passing the parse result directly to a bool parameter despite its deliberate explicit bool conversion. The test now uses braces and explicit bool conversion. The parser validation and -Werror flags are unchanged.
+
+
+## PVR parser CI verified — 2026-12-10
+
+CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native test groups total (including 7 PVR parser groups), 52 Python tests, and the SDL3 platform build/CTest job. All three jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48631433959.
+
+The PVR test fixture is synthetic because the current trimmed app ZIP lacks PVR payload files. No claim of production asset validation or GPU upload is made. The parser is the resource-side prerequisite only.
+
+**Next:** recover the UIImage/PNG upload and global GL render-state setup (projection/blend/scissor/draw order) before defining RenderDevice. A real PVR fixture remains necessary for production-file verification.

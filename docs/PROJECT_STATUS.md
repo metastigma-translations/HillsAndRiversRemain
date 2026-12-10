@@ -779,3 +779,10 @@ The platform adapter is compile- and event-translation-verified. Physical deskto
 Recovered the PVR v2 subset from ARMv6 and ARMv7. The native loader accepts the PVR! tag at file offset +0x2C and format bytes 24/25 at +0x10; width/height are +0x08/+0x04, data bytes +0x14, alpha-mask word +0x28, and payload begins at +0x34. The formats map to RGBA PVRTC 2bpp (GL 0x8C03) and RGBA PVRTC 4bpp (GL 0x8C02). Mip levels are calculated from payload length using the native min-2-block PVRTC formulas, with a 16-level table and compressed glCompressedTexImage2D upload. The original bundle ZIP has no PVR file payloads, although the executable names them; no production PVR fixture has been tested.
 
 Added core/resources/pvr_texture.hpp as a bounded non-owning parser and tests/cpp/test_pvr_texture.cpp with seven synthetic groups. Strict C++17 -Werror and ASan/UBSan local builds pass. The parser is not a decoder or GPU backend. See docs/PVR_TEXTURE_FORMAT_NOTES.md. CI pending.
+
+
+## PVR v2 parser — CI verified — 2026-12-10
+
+CI #1481 passed on main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups (7 new PVR parser groups), 52 Python tests and the independent SDL3 platform build/CTest job all succeeded. The PVR parser compiles under `-Wall -Wextra -Werror -pedantic`; the SDL3 adapter still builds with normal desktop-window support. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48631433959.
+
+The PVR tests use synthetic data because the trimmed archive has no PVR payload. No production PVR file or GPU upload has been validated. Next renderer prerequisite: recover UIImage/PNG upload and global GL state before defining the backend interface.

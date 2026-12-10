@@ -447,3 +447,10 @@ CI #1478 verified the SDL3 target on main SHA `dcbc5da957d34493e6c05976192c7803d
 The PVR v2 subset accepted by the original iOS binary is now parsed in core/resources/pvr_texture.hpp. ARMv6/ARMv7 agree on the 52-byte header, formats 24/25, RGBA PVRTC 2/4bpp constants, mip-level sizing and compressed GL upload. Seven synthetic parser tests are added to CI. The current trimmed ZIP has no PVR files, so production fixture validation remains open.
 
 **Next:** recover the UIImage/PNG upload and global GL render-state setup (projection, blend, scissor and draw ordering) before defining RenderDevice. The known Texture::draw textured quad is only the minimum geometry contract, not the whole renderer.
+
+
+## PVR parser verification checkpoint — 2026-12-10
+
+CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups, 52 Python tests and the SDL3 platform build/CTest job. Seven PVR parser tests passed. The parser matches the bounded PVR v2 subset extracted from both ARM slices; the source ZIP lacks production PVR payload files, so real-asset validation remains open.
+
+**Next:** trace UIImage/PNG upload and global GL projection/blend/scissor state; do not lock the RenderDevice contract based only on the textured quad.

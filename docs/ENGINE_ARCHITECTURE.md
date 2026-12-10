@@ -85,3 +85,8 @@ The SDL3 Linux CI job installs the development dependencies listed in the [offic
 The original binary has separate UIImage and PVR texture paths. The PVR path is described in PVR_TEXTURE_FORMAT_NOTES.md and parsed by core/resources/pvr_texture.hpp. The parser recognizes the exact PVR v2 subset accepted by ARMv6/ARMv7, including the 24/25 RGBA PVRTC mapping and 16-level mip layout. It does not decode or upload pixels.
 
 The original ipl::Texture::draw submits a textured four-vertex quad using client vertex/UV arrays and a four-index triangle fan. Therefore the minimum logical renderer surface is grounded enough to include texture upload/ownership, sampler filter/wrap, UV rectangle/flips and textured quads. Blend/projection/scissor/render-target behavior is not yet a closed contract, and the archive contains no PVR files with which to validate a production texture. Do not select or implement a graphics backend from the quad call alone.
+
+
+## PVR parser verification
+
+CI #1481 passed for main SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`: 286 native groups including the seven synthetic PVR parser groups, 52 Python tests and the independent SDL3 build/CTest job all succeeded. PVR test fixture provenance remains synthetic; the trimmed archive contains no real PVR payloads.
