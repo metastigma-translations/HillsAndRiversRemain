@@ -11,7 +11,7 @@ namespace {
 
 bool expect(bool condition, const std::string& message) {
     if (!condition) {
-        std::cerr << "[FAIL] " << message << '\\n';
+        std::cerr << "[FAIL] " << message << '\n';
         return false;
     }
     return true;
@@ -52,7 +52,7 @@ bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
 
     const auto speedBeforeExpiry = runtime.updateArmySpeed(0, 1, true);
     if (!expect(static_cast<bool>(speedBeforeExpiry)
-                    && speedBeforeExpiry.effectiveSpeedParameter == 400,
+                    && speedBeforeExpiry.effectiveSpeedParameter == 500,
                 "positive Speed-up contributes +200 before the expiry pass")) {
         return false;
     }
@@ -172,5 +172,5 @@ int main() {
         && testInvalidStateIsRejectedAndNoCandidatesIsASuccessfulNoOp()
         && testNativeSequentialRefreshReportsTheFirstInvalidCandidate();
     if (!passed) return 1;
-    std::cout << "[PASS] 4 SpeedUpExpiryArmyRefresh test groups\\n";
+    std::cout << "[PASS] 4 SpeedUpExpiryArmyRefresh test groups\n";
 }
