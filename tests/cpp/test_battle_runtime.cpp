@@ -1493,7 +1493,12 @@ bool testBattleCaptureSetBaseUserCompletionPreservesPostOwnerOrder() {
 
 
 bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
-    auto runtime = makeBattleOutcomeRuntime(0);
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 1;
+    map.bases[8].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 1);
     constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 0, 1, 1}};
     const std::array<std::int32_t, game::kStateCount> soldierTotals{{0, 0, 0, 0}};
     const std::array<std::int32_t, game::kStateCount> speedTimers{{0, 0, 0, 0}};
@@ -1506,7 +1511,8 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
             return false;
         }
     }
-    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+    if (!runtime.configureArmySlot(0, 2, 5) ||
+        !runtime.setBaseSoldierSlot(8, 0, 0) ||
         !runtime.setBaseSoldierSlot(8, 1, 0) ||
         !runtime.setBaseDispatchPool(8, 2, 60) ||
         !runtime.setPendingBaseSendAmount(8, 2, -7) ||
@@ -1577,9 +1583,9 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
                 "first SetBaseUser completes the same-owner Sally handoff and clears mode")) {
         return false;
     }
-    if (!expect(runtime.stateBaseTypeCounter(0, 2) ==
+    if (!expect(runtime.stateBaseTypeCounter(0, 1) ==
                     std::optional<std::int32_t>{0} &&
-                runtime.stateBaseTypeCounter(2, 2) ==
+                runtime.stateBaseTypeCounter(2, 1) ==
                     std::optional<std::int32_t>{1},
                 "Sally SetBaseUser transfers the base-type counter to active owner 2")) {
         return false;
