@@ -1173,3 +1173,8 @@ The paired selection body is now fully characterized. MakeBaseList collects old-
 ## SetNewHead native selection projection — implementation — 2026-12-10
 
 Added `selectPreviousOwnerSetNewHead` to MapRouteRuntime. The helper accepts explicit GetSoldier(oldOwner), builds old-owner candidates in ascending base index, reproduces base soldier scores, GetChain adjacency bonus, Field-HQ zero-score/single-candidate promotion, strict maximum/tie behavior and native empty/all-zero branches. It returns optional STATE_DATA writes, Field-HQ clear values and EventCheck data without mutating state or invoking callbacks. Seven focused MapRouteRuntime groups were added. The next step is wiring the projection into the existing two-phase SetBaseUser continuation using explicit GetSoldier inputs.
+
+
+## SetNewHead / SetBaseUser phase-two integration — 2026-12-10
+
+The two-phase SetBaseUser API now receives an explicit four-state GetSoldier aggregate array and exposes `PreviousOwnerSetNewHeadSelectionResult` in its phase-two result beside the legacy call request. This preserves the complete native SetNewHead score and write requests while keeping external EventCheck/STATE_DATA application caller-owned. Neutral previous owners do not index the aggregate array.

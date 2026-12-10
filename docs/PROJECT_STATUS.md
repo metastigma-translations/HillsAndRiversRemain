@@ -539,3 +539,8 @@ ARMv6/ARMv7 SetNewHead now has a complete paired implementation trace: MakeBaseL
 ## SetNewHead portable selection projection — 2026-12-10
 
 The runtime now has a pure SetNewHead selection result: ascending MakeBaseList candidates, garrison scores, GetChain global-soldier bonus, Field-HQ special handling, strict-greater tie selection, explicit empty-list -1 write, Field-HQ clear values and EventCheck request. The native GetSoldier aggregate is supplied explicitly to avoid assuming unconfigured army rows are empty. Seven new integration groups cover the branches and edge cases.
+
+
+## SetNewHead integrated into SetBaseUser continuation — 2026-12-10
+
+Phase-two SetBaseUser now accepts explicit per-state GetSoldier aggregates and returns the selected previous-owner head base, optional STATE_DATA +0x04 and Field-HQ write requests, and EventCheck request via `setNewHeadSelection`. The legacy SetNewHead call request remains available during the transition. Callback execution and actual STATE_DATA writes remain caller responsibilities.

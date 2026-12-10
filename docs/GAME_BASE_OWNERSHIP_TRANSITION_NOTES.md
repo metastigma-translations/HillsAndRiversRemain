@@ -302,3 +302,8 @@ SetBaseUser calls SetNewHead only when the previous owner's STATE_DATA `+0x04` m
 Added `MapRouteRuntime::selectPreviousOwnerSetNewHead` with an explicit caller-supplied `GetSoldier(previousOwner)` total. It returns MakeBaseList-ordered candidate scores, an optional STATE_DATA +0x04 write (including explicit -1 when no candidates exist), an optional special Field-HQ clear request and the EventCheck(2,5,head,previousOwner) request. The method is read-only and does not invoke EventCheck.
 
 Seven native test groups cover: empty candidate list/no EventCheck; sole Field-HQ-target promotion/clear; ordinary single candidate; GetChain global-soldier bonus; equal-score lowest-index tie; Field-HQ zero-score exclusion in multi-candidate selection; and all-zero general path retaining +0x04 while still requesting EventCheck.
+
+
+## SetNewHead selection wired into the SetBaseUser phase-two result — 2026-12-10
+
+`applySetBaseUserTransitionAfterNotifications` now accepts an explicit `getSoldierTotalByState[4]` input and returns `setNewHeadSelection` beside the legacy SetNewHead call request. It selects the previous owner's aggregate only when that owner is real; neutral capture does not index the array. This makes the previously separate score projection available as part of the composed native-order continuation without inferring missing ARMY_DATA records or executing any callback.

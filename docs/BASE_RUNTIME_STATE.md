@@ -27,3 +27,10 @@ The two-phase SetBaseUser composition passed CI #1381. Phase one produces the ex
 The selector rebuilds MakeBaseList's owner-only candidates in ascending BASE_DATA index order, without filtering raw type/occupancy. Each ordinary candidate score starts from its previous-owner soldier slot; if GetChain(candidate,changedBase) finds an occupied linked target, it adds trunc(globalSoldierTotal/10)+4. The previous Field-HQ target receives score zero. Empty candidate lists return an explicit STATE_DATA +0x04 write of -1 without EventCheck. A sole candidate matching Field HQ is promoted directly and returns +0x10=-1/+0x3C[8]=0 clear values. Other nonempty lists use strict-greater max selection, preserving the lowest index on ties; a general EventCheck(2,5,currentHead,previousOwner) request is returned even if all scores are nonpositive and no head write occurs.
 
 The output keeps STATE_DATA writes, Field-HQ clears and EventCheck requests separate. No state word or engine callback is mutated/executed in this projection.
+
+
+## SetNewHead selection in the two-phase SetBaseUser result
+
+Phase two now accepts an explicit four-state `getSoldierTotalByState` array alongside the existing ArmySpeed timer inputs. For a real previous owner, it passes that owner's supplied GetSoldier total to `selectPreviousOwnerSetNewHead` and returns the complete selection result in `SetBaseUserTransitionApplyResult::setNewHeadSelection`, while retaining the legacy SetNewHead call request for integration compatibility. A neutral previous owner does not index the array and produces the existing no-previous-owner result.
+
+The external caller applies the optional main-head and special Field-HQ writes, then dispatches the returned SetNewHead EventCheck request. Only after this SetNewHead continuation does it apply the separate SetBaseUser Field-HQ cleanup for the changed base, followed by ArmySpeed, BGM and sorted-base refresh. No Game/UI callback is executed by phase two.

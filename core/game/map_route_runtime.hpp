@@ -320,6 +320,7 @@ struct SetBaseUserTransitionApplyResult {
     SetBaseUserCannonCleanupResult cannonCleanup{};
     BaseOwnershipTransitionResult ownership{};
     PreviousOwnerSetNewHeadRequestResult setNewHead{};
+    PreviousOwnerSetNewHeadSelectionResult setNewHeadSelection{};
     PreviousOwnerFieldHqCleanupRequestResult fieldHq{};
     ArmySpeedRefreshRequestResult armySpeedRequests{};
     std::array<std::int32_t,kStateCount> speedBonusTimer0ByState{};
@@ -1735,6 +1736,7 @@ public:
         std::uint32_t enteredStateMaskA7EC,
         std::int32_t previousOwnerHeadBaseIndex,
         std::int32_t previousOwnerFieldHqTargetBaseIndex,
+        const std::array<std::int32_t,kStateCount>& getSoldierTotalByState,
         const std::array<std::int32_t,kStateCount>& speedBonusTimer0ByState,
         SallyModeRuntimeState& sallyMode) noexcept
     {
@@ -1801,6 +1803,17 @@ public:
             prepared.previousOwnerStateIndex,
             prepared.baseIndex,
             previousOwnerHeadBaseIndex);
+        const std::int32_t previousOwnerGetSoldierTotal =
+            prepared.previousOwnerStateIndex == -1
+                ? 0
+                : getSoldierTotalByState[
+                    static_cast<std::size_t>(prepared.previousOwnerStateIndex)];
+        result.setNewHeadSelection = selectPreviousOwnerSetNewHead(
+            prepared.previousOwnerStateIndex,
+            prepared.baseIndex,
+            previousOwnerHeadBaseIndex,
+            previousOwnerFieldHqTargetBaseIndex,
+            previousOwnerGetSoldierTotal);
         result.fieldHq = makePreviousOwnerFieldHqClearRequest(
             prepared.previousOwnerStateIndex,
             prepared.baseIndex,

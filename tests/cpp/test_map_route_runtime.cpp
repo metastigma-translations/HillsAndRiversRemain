@@ -1702,11 +1702,12 @@ bool testSetBaseUserPhaseOneRequiresExternalNotificationsBeforePhaseTwo() {
     }
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
     const auto phaseTwo = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,false,teams,2,2,0x0f,8,8,timers,sally);
+        prepared,false,teams,2,2,0x0f,8,8,soldierTotals,timers,sally);
     return expect(phaseTwo.status ==
                       game::SetBaseUserTransitionApplyStatus::notifications_not_dispatched,
                   "phase two refuses to run before EventCheck/PopupSetIn dispatch")
@@ -1747,11 +1748,12 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
                 "phase one prepares the raw-type-2 ownership transition")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({8,static_cast<std::uint8_t>(0),2,-1,-1});
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,8,8,timers,sally);
+        prepared,true,teams,2,2,0x0f,8,8,soldierTotals,timers,sally);
     if (!expect(result.status == game::SetBaseUserTransitionApplyStatus::success
                     && result.cannonCleanup.status ==
                        game::SetBaseUserCannonCleanupStatus::success
@@ -1770,6 +1772,14 @@ bool testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests() {
     }
     if (!expect(result.setNewHead.request.has_value()
                     && result.setNewHead.request->previousOwnerStateIndex == 0
+                    && result.setNewHeadSelection.status ==
+                       game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                    && result.setNewHeadSelection.candidateCount == 1
+                    && result.setNewHeadSelection.candidates[0].baseIndex == 0
+                    && result.setNewHeadSelection.candidates[0].score == 0
+                    && result.setNewHeadSelection.eventCheck.has_value()
+                    && result.setNewHeadSelection.eventCheck->headBaseIndex == 8
+                    && result.setNewHeadSelection.eventCheck->previousOwnerStateIndex == 0
                     && result.fieldHq.request.has_value()
                     && result.fieldHq.request->targetValue == -1
                     && result.fieldHq.request->durationSlot8Value == 0,
@@ -1827,10 +1837,11 @@ bool testSetBaseUserPhaseTwoRejectsStalePreparationWithoutMutatingCannonOrNewOwn
                 "base owner changes between phase one and phase two")) return false;
 
     const std::array<std::int32_t,game::kStateCount> teams{{0,1,2,3}};
+    const std::array<std::int32_t,game::kStateCount> soldierTotals{{10,20,30,40}};
     const std::array<std::int32_t,game::kStateCount> timers{{0,0,0,0}};
     game::SallyModeRuntimeState sally{};
     const auto result = runtime.applySetBaseUserTransitionAfterNotifications(
-        prepared,true,teams,2,2,0x0f,-1,-1,timers,sally);
+        prepared,true,teams,2,2,0x0f,-1,-1,soldierTotals,timers,sally);
     return expect(result.status ==
                       game::SetBaseUserTransitionApplyStatus::stale_preparation,
                   "phase two rejects a base whose owner no longer matches the phase-one token")
