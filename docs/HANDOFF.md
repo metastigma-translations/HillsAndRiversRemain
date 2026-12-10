@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Latest verified main HEAD before this task: `eb87a0ecd2d93c4938ceda6994f0dd031ac5b298`; CI run #1321 completed successfully.
+- Latest verified main HEAD before this task: `695d097a4fb53e79df14f17ba8c8998562b6c578`; CI run #1352 completed successfully.
 - The active workstream is implementation-first. The former non-Game Manager::setNextScene census and related ARM/YAS expansion are parked.
 - The latest delivered implementation before this task is the owned `MapState` projection in `core/game/map_state.hpp`.
 
@@ -782,7 +782,7 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `SallyModeRuntimeState::isSallyBase(candidateBase,baseOwnerState,baseOwnerTeam,activeStateTeam)` implements the four confirmed conditions using explicit owner/team inputs: active +0xA698, owner != -1, teamIndex equality, and candidate == +0xA620. It requires known active state +0xA7E8 but does not read STATE_DATA or compare owner IDs.
 
-**Next bounded implementation task:** use this predicate in the Sally-selected base guard for the native `SetBaseUser` / battle handoff path, with the caller supplying target base owner/team and active-state team. Keep general ownership changes and non-Sally `SetBattle` callers on their existing paths; do not make IsSallyBase an unconditional battle trigger.
+**Completed:** `MapRouteRuntime::handoffSallySelectedBaseToBattle` connects `IsSallyBase` to the Sally-only `SetBaseUser` branch after the common BASE_DATA owner write. It requires a pre-existing owner, a true team/selection guard, and the known provisional army slot; it writes ARMY_DATA +0x14, reuses SetBattle's data writes, and clears +0xA698 after both successful and same-owner returns. Ordinary ownership changes and non-Sally SetBattle callers remain separate.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -846,3 +846,14 @@ The Teleporter handoff/arrival methods are not implicitly invoked by these wrapp
 Added `SallyModeRuntimeState::isSallyBase` with explicit arguments for candidate base, its owner state index, base-owner teamIndex and active-state teamIndex. It checks active +0xA698, non-neutral owner, teamIndex equality, and selected-base match +0xA620. The active state index +0xA7E8 must be known, but no Game or STATE_DATA global is read implicitly.
 
 Tests prove that two different owners on the same team satisfy the predicate, different teams do not, and inactive/unknown/neutral/selection-mismatch inputs fail.
+
+
+## Implementation checkpoint — Sally-selected SetBaseUser battle handoff — 2026-12-10
+
+Added `MapRouteRuntime::handoffSallySelectedBaseToBattle` as a narrow projection of the native Sally branch after SetBaseUser has already written the new BASE_DATA owner. The caller supplies the pre-transition owner plus the teamIndex values for the post-write base owner and active state. The wrapper requires a non-neutral previous owner and a successful IsSallyBase guard, resolves the provisional slot through +0xABB8, writes the changed base to ARMY_DATA +0x14, and then invokes the existing SetBattle data projection.
+
+The native cleanup order is preserved: +0xA698 is cleared after SetBattle, including its same-owner/no-battle return, while +0xABB8 remains untouched. Guard and input failures leave the Sally flag and battle state unchanged. This branch is separate from ArmyArrival and does not release a route reservation.
+
+Four integration test groups cover a same-team/different-owner handoff, nonmatching/neutral/no-previous-owner guards, same-owner cleanup, and invalid provisional indices. CI verification is pending for this checkpoint.
+
+**Next bounded implementation task:** model the common SetBaseUser owner/type-counter transfer as a separate operation. Preserve the native sequence: increment the new owner's counter for the base's raw type, write BASE_DATA +0x04, then decrement the previous owner's counter only when it is not -1. Keep EventCheck/PopupSetIn and the Shield, Cannon, Fort, Field HQ, head-base, army-speed and BGM side effects out of this first increment.

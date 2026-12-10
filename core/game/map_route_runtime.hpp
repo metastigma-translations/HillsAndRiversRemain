@@ -27,6 +27,23 @@ enum class ArmyBattleHandoffStatus {
     invalid_owner_state
 };
 
+enum class SallyBaseBattleHandoffStatus {
+    success,
+    same_owner_no_battle,
+    no_previous_owner,
+    not_sally_selected_base,
+    sally_mode_flag_unknown,
+    sally_mode_inactive,
+    invalid_target_base,
+    invalid_previous_owner_state,
+    invalid_base_owner_state,
+    invalid_active_state,
+    provisional_army_unknown,
+    invalid_provisional_army,
+    invalid_army_owner_state,
+    sally_mode_clear_failed
+};
+
 enum class ArmyPendingSendCancelStatus {
     success,
     invalid_source_base,
@@ -627,6 +644,107 @@ public:
         return markerWritten && soldierWritten && poolWritten
             ? ArmyBattleHandoffStatus::success
             : ArmyBattleHandoffStatus::invalid_target_base;
+    }
+
+    // Sally-only SetBaseUser branch, called after the common ownership write.
+    // previousOwnerStateIndex is the pre-transition BASE_DATA owner; team inputs
+    // describe the post-write base owner and the active state respectively.
+    // Unlike ArmyArrival, the provisional Sally row has not reserved a route here.
+    // The native order is: write ARMY_DATA +0x14, call SetBattle, clear +0xA698.
+    [[nodiscard]] SallyBaseBattleHandoffStatus
+    handoffSallySelectedBaseToBattle(
+        std::int32_t changedBaseIndex,
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t baseOwnerTeamIndex,
+        std::int32_t activeStateTeamIndex,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        if (previousOwnerStateIndex == -1) {
+            return SallyBaseBattleHandoffStatus::no_previous_owner;
+        }
+        if (previousOwnerStateIndex < 0 ||
+            previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return SallyBaseBattleHandoffStatus::invalid_previous_owner_state;
+        }
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return SallyBaseBattleHandoffStatus::invalid_target_base;
+        }
+
+        const BaseRuntimeRecord* target = baseRuntime_.base(changedBaseIndex);
+        if (target == nullptr || !target->occupied()) {
+            return SallyBaseBattleHandoffStatus::invalid_target_base;
+        }
+        if (target->ownerStateIndex == -1) {
+            return SallyBaseBattleHandoffStatus::not_sally_selected_base;
+        }
+        if (target->ownerStateIndex < 0 ||
+            target->ownerStateIndex >= static_cast<std::int8_t>(kStateCount)) {
+            return SallyBaseBattleHandoffStatus::invalid_base_owner_state;
+        }
+
+        const auto modeFlag = sallyMode.rawFields().modeFlag;
+        if (!modeFlag.has_value()) {
+            return SallyBaseBattleHandoffStatus::sally_mode_flag_unknown;
+        }
+        if (*modeFlag == 0) {
+            return SallyBaseBattleHandoffStatus::sally_mode_inactive;
+        }
+
+        const auto activeStateIndex = sallyMode.rawFields().activeStateIndex;
+        if (!activeStateIndex.has_value() ||
+            *activeStateIndex < 0 ||
+            *activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return SallyBaseBattleHandoffStatus::invalid_active_state;
+        }
+        if (!sallyMode.isSallyBase(
+                changedBaseIndex,
+                target->ownerStateIndex,
+                baseOwnerTeamIndex,
+                activeStateTeamIndex)) {
+            return SallyBaseBattleHandoffStatus::not_sally_selected_base;
+        }
+
+        const auto provisionalIndex = sallyMode.rawFields().provisionalArmyIndex;
+        if (!provisionalIndex.has_value()) {
+            return SallyBaseBattleHandoffStatus::provisional_army_unknown;
+        }
+        if (*provisionalIndex < 0 ||
+            static_cast<std::size_t>(*provisionalIndex) >= armyRoutes_.size()) {
+            return SallyBaseBattleHandoffStatus::invalid_provisional_army;
+        }
+        const std::size_t armySlot = static_cast<std::size_t>(*provisionalIndex);
+        if (!armyRoutes_[armySlot].has_value()) {
+            return SallyBaseBattleHandoffStatus::invalid_provisional_army;
+        }
+        if (armyRoutes_[armySlot]->ownerStateIndex < 0 ||
+            armyRoutes_[armySlot]->ownerStateIndex >=
+                static_cast<std::int32_t>(kStateCount)) {
+            return SallyBaseBattleHandoffStatus::invalid_army_owner_state;
+        }
+
+        // SetBaseUser writes this destination before calling SetBattle. Keep
+        // that write even when SetBattle's own same-owner check declines battle.
+        armyRoutes_[armySlot]->nextBaseIndex = changedBaseIndex;
+        const auto battle = handoffArmyToBattle(armySlot);
+        if (!battle.has_value()) {
+            return SallyBaseBattleHandoffStatus::invalid_provisional_army;
+        }
+        if (*battle == ArmyBattleHandoffStatus::invalid_target_base) {
+            return SallyBaseBattleHandoffStatus::invalid_target_base;
+        }
+        if (*battle == ArmyBattleHandoffStatus::invalid_owner_state) {
+            return SallyBaseBattleHandoffStatus::invalid_army_owner_state;
+        }
+
+        // Native SetBaseUser clears the Sally byte after SetBattle, including
+        // the SetBattle same-owner/no-battle return. +0xABB8 is not reset here.
+        if (!sallyMode.clearModeFlagAfterManualSend()) {
+            return SallyBaseBattleHandoffStatus::sally_mode_clear_failed;
+        }
+        return *battle == ArmyBattleHandoffStatus::success
+            ? SallyBaseBattleHandoffStatus::success
+            : SallyBaseBattleHandoffStatus::same_owner_no_battle;
     }
 
     // Explicit cancelArmy rollback. The caller supplies the selected base

@@ -1054,3 +1054,10 @@ The separate SallyModeRuntimeState is now connected explicitly to manual send an
 ## Implementation checkpoint — IsSallyBase team predicate — 2026-12-10
 
 Added the explicit IsSallyBase predicate: active Sally flag, non-neutral base owner, base-owner and active-state teamIndex equality, and selected-base index match. It consumes caller-supplied team indices rather than reading global STATE_DATA, and does not compare raw owner indices. See `docs/GAME_SALLY_MODE_RUNTIME.md`.
+
+
+## Implementation checkpoint — Sally-selected SetBaseUser handoff — 2026-12-10
+
+The runtime now has a focused Sally-only SetBaseUser post-owner-write path in `core/game/map_route_runtime.hpp`. It applies the existing `IsSallyBase` predicate with explicit post-write base-owner and active-state teamIndex inputs, requires a non-neutral previous owner, resolves the provisional army from +0xABB8, writes its +0x14 destination, reuses the existing SetBattle data projection, and clears only +0xA698 after the call (including the same-owner/no-battle return). Nonmatches and invalid provisional rows do not clear Sally mode.
+
+Four integration test groups cover same-team/different-owner selection, guard rejection, same-owner cleanup, and invalid provisional indices. This is an implementation increment; the frozen reverse-engineering estimate remains approximately 70%, and no playable-port readiness is implied. See `docs/GAME_SALLY_MODE_RUNTIME.md`, `docs/BASE_BATTLE_RUNTIME.md` and `docs/HANDOFF.md`.

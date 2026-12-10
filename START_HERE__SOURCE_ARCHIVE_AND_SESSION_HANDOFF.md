@@ -18,7 +18,7 @@ This file is retained for compatibility with older sessions. The canonical proje
 
 Do not treat this compatibility file as a second independent task list. When its contents conflict with `docs/HANDOFF.md`, the current canonical handoff wins.
 
-## Current task snapshot — IntroductionText
+## Historical checkpoint — IntroductionText (completed)
 
 The active bounded work is the final `IntroductionText` text-raster geometry audit (NSString measured dimensions → logical Texture dimensions → draw placement). The whole-binary sampler audit is complete and recorded in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not repeat it. The canonical next action is in `docs/HANDOFF.md`.
 
@@ -30,7 +30,7 @@ Already confirmed in both ARM slices:
 - The `value:` fallback constant resolves to `kEntryState`; the former single-space claim has been withdrawn.
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34 and 36.
 
-Next: trace line splitting, measurement, font choice, per-line text texture creation, vector ownership/cleanup, then `update/isEnd/draw`. Preserve the exact bytes/addresses and keep Confirmed / Inferred / Open separate.
+This workstream is complete and retained in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. It is not the active task; resume only from the implementation-first `docs/HANDOFF.md`.
 
 ## Original source material
 

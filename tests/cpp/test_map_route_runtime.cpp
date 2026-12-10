@@ -588,6 +588,147 @@ bool testSetBattleSameOwnerAndInvalidInputsDoNotMutate() {
                   "invalid battle handoff does not mutate base state");
 }
 
+bool testSallySetBaseUserHandoffUsesTeamGuardAndTransfersArmy() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1; // post-SetBaseUser owner
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "Sally SetBaseUser provisional army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70)
+                    && runtime.setPendingBaseSendAmount(8, 2, 13),
+                "Sally SetBaseUser battle inputs are stored")) return false;
+
+    // Owner 1 differs from active state 2, but both supplied team indices match.
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 6, 6, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    const auto raw = sally.rawFields();
+    return expect(result == game::SallyBaseBattleHandoffStatus::success,
+                  "Sally team-matched selected base enters SetBattle")
+        && expect(army != nullptr && army->nextBaseIndex == 8,
+                  "SetBaseUser writes the changed base to provisional army +0x14")
+        && expect(target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && target->rawBattleWord20 ==
+                         std::optional<std::int32_t>{0},
+                  "Sally handoff reuses the native SetBattle target writes")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{53}
+                      && runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{13},
+                  "Sally SetBattle transfers troops and pool while preserving pending")
+        && expect(raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "Sally handoff clears only +0xA698 and preserves stale +0xABB8");
+}
+
+bool testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({7, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "Sally guard provisional army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords),
+                "Sally guard army record restores")) return false;
+
+    const auto wrongSelection = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 4, sally);
+    sally.setSelectedBaseIndex(8);
+    const auto wrongTeam = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 5, sally);
+    const auto noPreviousOwner = runtime.handoffSallySelectedBaseToBattle(
+        8, -1, 4, 4, sally);
+    if (!expect(runtime.setBaseOwnerStateIndex(8, -1),
+                "neutral target owner is installed for the guard test")) return false;
+    const auto neutralTarget = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 4, 4, sally);
+
+    return expect(wrongSelection ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base
+                      && wrongTeam ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base
+                      && noPreviousOwner ==
+                      game::SallyBaseBattleHandoffStatus::no_previous_owner
+                      && neutralTarget ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base,
+                  "only a selected, non-neutral, team-matched base with an old owner passes")
+        && expect(runtime.armyRoute(0) != nullptr
+                      && runtime.armyRoute(0)->nextBaseIndex == -1
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                  "failed Sally guards leave army target, battle state and mode unchanged");
+}
+
+bool testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.setBaseSoldierSlot(8, 2, 31)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "same-owner Sally SetBaseUser fixture is stored")) return false;
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 1, 9, 9, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto raw = sally.rawFields();
+    return expect(result == game::SallyBaseBattleHandoffStatus::same_owner_no_battle,
+                  "SetBattle same-owner result is preserved by Sally wrapper")
+        && expect(runtime.armyRoute(0) != nullptr
+                      && runtime.armyRoute(0)->nextBaseIndex == 8,
+                  "native +0x14 write precedes the same-owner SetBattle return")
+        && expect(target != nullptr
+                      && !target->battleAttackerStateIndex.has_value()
+                      && runtime.baseSoldierSlot(8, 2) ==
+                         std::optional<std::int32_t>{31}
+                      && runtime.baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{70},
+                  "same-owner SetBattle does not modify battle or soldier data")
+        && expect(raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "SetBaseUser clears the Sally flag but keeps the provisional index");
+}
+
+bool testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 9, -1});
+    const auto result = runtime.handoffSallySelectedBaseToBattle(
+        8, 0, 3, 3, sally);
+    return expect(result == game::SallyBaseBattleHandoffStatus::invalid_provisional_army
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{1}
+                      && runtime.baseRuntime().base(8)->ownerStateIndex == 1,
+                  "invalid provisional +0xABB8 is rejected without clearing mode or changing base owner");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1107,6 +1248,10 @@ int main() {
         && testArmyInitRuntimeRejectsUnconfiguredSlot()
         && testSetBattleHandoffWritesAttackerStateAndDebitsPool()
         && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
+        && testSallySetBaseUserHandoffUsesTeamGuardAndTransfersArmy()
+        && testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically()
+        && testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle()
+        && testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()

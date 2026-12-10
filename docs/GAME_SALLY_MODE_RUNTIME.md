@@ -44,3 +44,14 @@ Teleporter transfer/arrival methods remain independent on `SallyModeRuntimeState
 4. candidate base index equals Game +0xA620.
 
 The saved active-state index +0xA7E8 must also be known/nonnegative so the caller can resolve the active state's team. The function deliberately compares team indices, not raw owner state indices. The caller resolves BASE_DATA and STATE_DATA values; this object does not access global arrays.
+
+
+## Sally-specific SetBaseUser battle handoff
+
+`MapRouteRuntime::handoffSallySelectedBaseToBattle` models only the Sally branch inside native `SetBaseUser`. Call it after the common owner write, passing the pre-transition owner and the teamIndex values for the base's post-write owner and the active state.
+
+The branch requires a previous owner other than -1, an active known Sally flag, a valid active state and provisional `+0xABB8` army row, and a true `SallyModeRuntimeState::isSallyBase` result. The predicate uses the current BASE_DATA owner, selected-base index, and caller-supplied team equality; it does not compare raw owner indices or access STATE_DATA implicitly.
+
+On a match, the runtime writes the changed base index to ARMY_DATA `+0x14`, applies the existing SetBattle target/soldier/dispatch writes, then clears only Game `+0xA698`. The provisional `+0xABB8` value remains unchanged. The mode byte is also cleared when SetBattle returns its direct same-owner/no-battle result, matching the native call order. A non-match or invalid input does not clear the flag or perform the handoff.
+
+This is not the ordinary ArmyArrival route path: the provisional Sally record has not reserved a route in this branch, so the wrapper does not call `completeRouteSegment`. General SetBaseUser ownership updates and non-Sally SetBattle callers remain separate.
