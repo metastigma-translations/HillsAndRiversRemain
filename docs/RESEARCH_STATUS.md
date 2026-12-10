@@ -1138,3 +1138,8 @@ ARMv6/ARMv7 now have paired addresses for the complete `std::sort<BackupBaseData
 ## Native sorted-base index list — portable implementation — 2026-12-10
 
 Added `SortedBaseData` in `core/game/sorted_base_data.hpp` with a fixed 100-index result and the exact paired ARMv6/ARMv7 introsort/heap-fallback path. All 100 BASE_DATA +0x04 owner values are included, even for vacant records. `MapRouteRuntime` initializes the list at construction and refreshes it only through the explicit `updateSortedBaseData()` call. Four focused test groups cover duplicate-owner golden order, post-owner-write stale cache vs explicit refresh, vacant-row inclusion and heap-fallback ties. No rendering consumer has been changed in this step.
+
+
+## Sorted-base consumer integration boundary — 2026-12-10
+
+The four original consumers (drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount) are not represented in the current portable source tree. No renderer or BaseUser UI is available to adapt. The exact Game +0xA408 order is exposed through `MapRouteRuntime::sortedBaseIndices()`; adding placeholder consumers would not validate native presentation parity. CI #1377 passed after the sorted-base implementation.

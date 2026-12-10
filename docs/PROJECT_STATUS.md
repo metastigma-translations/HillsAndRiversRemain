@@ -504,3 +504,8 @@ The Game +0xA408 sorted-index list is fully characterized at the algorithm level
 ## Sorted BASE_DATA indices — implementation — 2026-12-10
 
 The portable core now owns a native-compatible Game +0xA408 projection. It uses a fixed 100-record workspace and reproduces signed owner-only ordering, native equal-key swaps and heap fallback; host std::sort is not used. MapRouteRuntime initializes and explicitly refreshes the cache. Four integration groups validate duplicate keys, owner-change call timing, vacant records and heap fallback.
+
+
+## Sorted-base consumer audit — 2026-12-10
+
+The original four Game +0xA408 consumers have no corresponding portable renderer or BaseUser UI source yet. The runtime exposes a read-only 100-index array for future integration, while rendering submission and BaseUser vector construction remain external engine responsibilities.

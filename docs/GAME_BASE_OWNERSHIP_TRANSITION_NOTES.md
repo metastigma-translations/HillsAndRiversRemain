@@ -209,3 +209,8 @@ This specifies the target permutation for equal keys, including the depth-exhaus
 The consumers preserve traversal order; they do not sort equal-owner groups independently. Thus the exact tie permutation can affect rendering submission order and the constructed BaseUser order. It is a required compatibility detail, not merely an internal optimization.
 
 **Implementation decision:** reproduce this specific ARMv6/ARMv7 introsort and fallback heap-sort in a fixed-size portable helper. Do not call the host standard-library sort and do not invent a stable or secondary key. Rebuild the 100 records from every row's current owner, including unoccupied rows, then store the resulting base indices in the same order as Game +0xA408.
+
+
+## Portable pre-owner EventCheck / PopupSetIn request boundary
+
+`MapRouteRuntime::prepareSetBaseUserNotificationRequests(baseIndex,newOwner)` exposes only the difference-gated callbacks that precede Cannon cleanup and the owner write. When the current BASE_DATA +0x04 differs from the requested owner, it returns `EventCheck(4,5,newOwner,0)` first, followed by `PopupSetIn(baseIndex,rawBaseType,newOwner)` only when raw type is 1..6. An unchanged owner returns success with neither request. The method is read-only and does not execute EventCheck, enqueue a popup, or mutate BASE_DATA. The external caller must execute the returned requests in the recorded order before `applySetBaseUserCannonTargetCleanup` and the common owner transition.

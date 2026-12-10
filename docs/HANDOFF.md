@@ -964,7 +964,9 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 Four native test groups cover the all-equal owner golden permutation, owner-transfer refresh timing, inclusion of vacant rows by their raw owner word, and exact duplicate-key heap fallback order.
 
-**Next bounded implementation task:** audit the four Game +0xA408 consumer loops (drawBase, drawGoldMineAnimation, drawBuildFort, drawBaseCount) against the new accessor and identify whether each can consume the portable sorted index list without adding implicit sorting or changing its loop bounds. Add read-only adapters only where a current runtime consumer exists; do not build rendering or BaseUser UI in this step.
+**Completed:** all four original Game +0xA408 readers preserve array traversal order, but the portable repository contains no draw/render module and no BaseUser UI/vector consumer. `MapRouteRuntime::sortedBaseIndices()` is therefore the correct read-only adapter boundary; no placeholder renderer/UI was added.
+
+**Next bounded implementation task:** expose the difference-only pre-owner callback sequence as a portable request: when BASE_DATA +0x04 differs from the requested owner, request `EventCheck(4,5,newOwner,0)`, then request `PopupSetIn(baseIndex,baseType,newOwner)` only for raw types 1..6. Keep these callbacks external and read-only; ensure the request is prepared before Cannon cleanup and before the owner/count write. Do not execute UI/audio/script callbacks in the portable core.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
@@ -1008,3 +1010,10 @@ Added `core/game/sorted_base_data.hpp` with the fixed 100-record `{ownerStateInd
 `MapRouteRuntime` initializes its cached list on construction and exposes `updateSortedBaseData()` plus `sortedBaseIndices()`. Refresh remains explicit after owner changes, matching the distinct native initBase/TurnEndFunc/suspendLoad/SetBaseUser callsites.
 
 Four new integration groups lock the native all-equal tie permutation, owner-transfer update timing, inclusion of vacant rows using the raw owner word, and the heap fallback's duplicate-key order. CI verification is pending.
+
+
+## Implementation checkpoint — sorted-base reader audit — 2026-12-10
+
+Audited the four original Game +0xA408 readers against the portable tree. The core contains no rendering/draw module and no BaseUser UI or vector implementation; the four consumers remain original-engine integrations. The new `sortedBaseIndices()` accessor preserves the complete native 100-index traversal order and is the appropriate read-only adapter. No fake rendering/UI consumer was introduced.
+
+CI #1377 passed both Python and native jobs for main commit `007c2f0f0ebe6ccd0ba1f6cc56ddd804538466af`; native output: 61 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.

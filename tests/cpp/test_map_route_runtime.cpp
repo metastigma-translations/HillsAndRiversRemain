@@ -1618,7 +1618,74 @@ bool testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder() {
                   "native make_heap/adjust_heap/push_heap/sort_heap fallback preserves equal-key swap order");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
+bool testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 5;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto request = runtime.prepareSetBaseUserNotificationRequests(8, 2);
+    return expect(request.status ==
+                      game::SetBaseUserNotificationStatus::success
+                      && request.ownershipChanged
+                      && request.eventCheck ==
+                         std::optional<game::EventCheckCallRequest>{
+                             game::EventCheckCallRequest{4,5,2,0}}
+                      && request.popupSetIn ==
+                         std::optional<game::PopupSetInCallRequest>{
+                             game::PopupSetInCallRequest{8,5,2}},
+                  "owner difference requests EventCheck(4,5,newOwner,0) before type-gated PopupSetIn")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 1,
+                  "notification preparation does not write the new owner");
+}
+
+bool testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 7;
+    map.bases[2].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto typeZero = runtime.prepareSetBaseUserNotificationRequests(1, 1);
+    const auto typeSeven = runtime.prepareSetBaseUserNotificationRequests(2, 1);
+    return expect(typeZero.status == game::SetBaseUserNotificationStatus::success
+                      && typeSeven.status == game::SetBaseUserNotificationStatus::success
+                      && typeZero.eventCheck.has_value()
+                      && typeSeven.eventCheck.has_value(),
+                  "EventCheck is requested for every actual owner change")
+        && expect(!typeZero.popupSetIn.has_value()
+                      && !typeSeven.popupSetIn.has_value(),
+                  "PopupSetIn is omitted for raw types outside 1..6");
+}
+
+bool testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows() {
+    game::MapState map{};
+    map.bases[1].baseTypeIndex = 4;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = -1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto sameOwner = runtime.prepareSetBaseUserNotificationRequests(1, 1);
+    const auto vacant = runtime.prepareSetBaseUserNotificationRequests(2, 1);
+    const auto invalidBase = runtime.prepareSetBaseUserNotificationRequests(100, 1);
+    const auto invalidOwner = runtime.prepareSetBaseUserNotificationRequests(1, 4);
+
+    return expect(sameOwner.status == game::SetBaseUserNotificationStatus::success
+                      && !sameOwner.ownershipChanged
+                      && !sameOwner.eventCheck.has_value()
+                      && !sameOwner.popupSetIn.has_value(),
+                  "same-owner SetBaseUser skips both difference-only callbacks")
+        && expect(vacant.status == game::SetBaseUserNotificationStatus::unoccupied_base
+                      && invalidBase.status ==
+                         game::SetBaseUserNotificationStatus::invalid_base_index
+                      && invalidOwner.status ==
+                         game::SetBaseUserNotificationStatus::invalid_new_owner_state,
+                  "vacant base and invalid callback indices are rejected before requests");
+}
+
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;
@@ -2167,6 +2234,9 @@ int main() {
         && testSortedBaseDataRefreshesAfterOwnerTransitionOnlyAtExplicitCallsite()
         && testSortedBaseDataIncludesUnoccupiedRowsUsingRawOwnerWord()
         && testNativeSortedBaseHeapFallbackPreservesExactDuplicateKeyOrder()
+        && testSetBaseUserNotificationRequestsPreserveNativeEventThenPopupOrder()
+        && testSetBaseUserNotificationPopupIsLimitedToRawTypesOneThroughSix()
+        && testSetBaseUserNotificationRequestsSkipSameOwnerAndRejectInvalidRows()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -2189,6 +2259,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 61 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 64 MapRouteRuntime test groups\n";
     return 0;
 }

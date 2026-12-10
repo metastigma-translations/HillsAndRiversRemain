@@ -31,6 +31,40 @@ enum class BaseOwnershipTransitionStatus {
     invalid_previous_owner_state
 };
 
+enum class SetBaseUserNotificationStatus {
+    success,
+    invalid_base_index,
+    unoccupied_base,
+    invalid_base_type,
+    invalid_new_owner_state,
+    invalid_previous_owner_state
+};
+
+struct EventCheckCallRequest {
+    std::int32_t eventType{4};
+    std::int32_t eventCode{5};
+    std::int32_t newOwnerStateIndex{-1};
+    std::int32_t argument3{0};
+};
+
+struct PopupSetInCallRequest {
+    std::int32_t baseIndex{-1};
+    std::int32_t baseTypeIndex{-1};
+    std::int32_t newOwnerStateIndex{-1};
+};
+
+struct SetBaseUserNotificationRequests {
+    SetBaseUserNotificationStatus status{
+        SetBaseUserNotificationStatus::invalid_base_index};
+    bool ownershipChanged{false};
+    std::optional<EventCheckCallRequest> eventCheck{};
+    std::optional<PopupSetInCallRequest> popupSetIn{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetBaseUserNotificationStatus::success;
+    }
+};
+
 enum class PreviousOwnerFieldHqCleanupStatus {
     success,
     no_previous_owner,
@@ -1430,6 +1464,66 @@ public:
         }
 
         result.status = SetBaseUserBgmRequestStatus::request_bgm;
+        return result;
+    }
+
+    // Pre-owner-write callback requests. The caller must execute EventCheck
+    // first, then PopupSetIn when present, before Cannon cleanup and the common
+    // owner/type-counter transition. This projection does not invoke engine UI.
+    [[nodiscard]] SetBaseUserNotificationRequests
+    prepareSetBaseUserNotificationRequests(
+        std::int32_t baseIndex,
+        std::int32_t newOwnerStateIndex) const noexcept
+    {
+        SetBaseUserNotificationRequests result{};
+        if (baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            result.status = SetBaseUserNotificationStatus::invalid_base_index;
+            return result;
+        }
+        if (newOwnerStateIndex < 0 ||
+            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = SetBaseUserNotificationStatus::invalid_new_owner_state;
+            return result;
+        }
+
+        const BaseRuntimeRecord* changedBase = baseRuntime_.base(baseIndex);
+        if (changedBase == nullptr) {
+            result.status = SetBaseUserNotificationStatus::invalid_base_index;
+            return result;
+        }
+        if (!changedBase->occupied()) {
+            result.status = SetBaseUserNotificationStatus::unoccupied_base;
+            return result;
+        }
+        const std::int32_t baseTypeIndex = changedBase->baseTypeIndex;
+        if (baseTypeIndex < 0 ||
+            baseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
+            result.status = SetBaseUserNotificationStatus::invalid_base_type;
+            return result;
+        }
+        const std::int32_t previousOwnerStateIndex =
+            changedBase->ownerStateIndex;
+        if (previousOwnerStateIndex != -1 &&
+            (previousOwnerStateIndex < 0 ||
+             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
+            result.status = SetBaseUserNotificationStatus::invalid_previous_owner_state;
+            return result;
+        }
+
+        result.status = SetBaseUserNotificationStatus::success;
+        result.ownershipChanged =
+            previousOwnerStateIndex != newOwnerStateIndex;
+        if (!result.ownershipChanged) return result;
+
+        result.eventCheck = EventCheckCallRequest{
+            4, 5, newOwnerStateIndex, 0
+        };
+        if (baseTypeIndex >= 1 && baseTypeIndex <= 6) {
+            result.popupSetIn = PopupSetInCallRequest{
+                baseIndex, baseTypeIndex, newOwnerStateIndex
+            };
+        }
         return result;
     }
 
