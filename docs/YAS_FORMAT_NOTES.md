@@ -2513,3 +2513,81 @@ If an image byte stream is obtained, createTexture then calls UIImage imageWithD
 **Inferred conditionally:** if window_tutorial_01.png or checkmark.png is truly absent from the runtime bundle used by this code, Texture::load does not silently leave a usable prior texture or draw a built-in placeholder. Depending on the NSBundle path lookup result, failure reaches an unchecked null-string construction or the logged invalid-file assertion; a failed/empty UIImage has no checked fallback either.
 
 **Open:** these PNG files are absent from the supplied reduced archive only. The full/original app may contain them; no runtime installation was available to observe the actual NSBundle result, the exact failure point on device, or the resulting screen.
+
+## TutorialStatus checkmark.yas — parsed resource and external Texture override — 2026-12-10
+
+This closes the distinction between the .yas animation file and the PNG named in its internal texture-name table. ARMv6 and ARMv7 agree on the path.
+
+### The supplied checkmark.yas resource parses to 15 frames and 11 texture records
+
+Bundle member: `Hills and Rivers Remain/Payload/国破れて山河.app/checkmark.yas`.
+
+- File size: 928 bytes (0x3A0).
+- SHA-256: `c0760e64a719d686b2404d57afc077484d57463a9224c7a0c37124b94c7c846d`.
+- Eight-word little-endian header: magic `YAS\0`; version field 1; unknown word 0; frame count 15; sections offset 0x20; name-table length 0x40; texture-record table length 0x160 (352); frame-data length 0x1E0 (480).
+- Name slots: slot 0 is empty; slot 1 is exactly `checkmark.png` (NUL-terminated at file offset 0x40).
+- Eleven 32-byte texture records begin at file offset 0x60. Every record's name_slot field is 1, so every record refers to the same `checkmark.png` slot.
+- Fifteen frame records start at 0x1C0. Each has signed duration tick 1 and six texture references. Across the frames, the records referenced are indices 0..10. Parsing consumes exactly through 0x3A0; there is no trailing frame-data remainder.
+
+These values use the existing inspector layout in `tools/inspect_yas.py`: header `<8I`, name slots 32 bytes, texture records `<I12h4B` (32 bytes), and variable frame records with an 8-byte prefix plus four bytes per texture reference. The result is a structural parse of the actual bundled file, not just a header/string scan.
+
+### Animation::open reads the .yas through the same file reader
+
+`yas::Animation::open(char const*)` is ARMv7 0x78804 / ARMv6 0x7A05C. It first calls `Animation::close()` (V7 0x78860; V6 0x7A0B8), builds a filename key and consults the shared YAS byte-content cache. On a cache miss it resolves the bundle path and reads the file using the common File helpers:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| File::bundlePath call | 0x78990 | 0x7A1E8 |
+| File::readAllFile call | 0x789A4 | 0x7A1FC |
+
+The common `File::readAllFile` failure behavior is the already documented `NSLog("File::readAllFile : invalid file(%s)")` followed by `__assert_rtn` when the ifstream open-state is invalid. The byte cache can avoid a repeated disk read after the named resource has been loaded successfully; it is not an alternate parser or a missing-file fallback. The supplied archive contains checkmark.yas at the exact bundle path above.
+
+### TutorialStatus supplies a non-null shared Texture to Animation::loadTexture
+
+The delayed-checkmark setup passes the address `TutorialStatus +0x48` as the second argument to `Animation::loadTexture`:
+
+| Slice | Build second argument | Call |
+|---|---:|---:|
+| ARMv7 | 0xE62F8 (`add r1,r6,#72`) | 0xE6300 |
+| ARMv6 | 0xE8140 (`add r1,r6,#72`) | 0xE8148 |
+
+`TutorialStatus +0x48` is the shared Texture that `TutorialStatus::createTexture()` previously loaded from the constant path `checkmark.png`. It is not a null/default argument.
+
+`Animation::loadTexture(ipl::Texture*)` is ARMv7 0x78EB8 / ARMv6 0x7A710. It stores the incoming argument in its local frame and tests it:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Compare supplied Texture pointer against zero | 0x7900C | 0x7A864 |
+| Store a non-null pointer into Animation +0x64 | 0x79020 | 0x7A878 |
+| Branch around internal per-record texture loading | 0x79024 → 0x79170 | 0x7A87C → 0x7A9C8 |
+| Null-override path's `loadTexturePtr` call | 0x790BC | 0x7A914 |
+
+When the supplied pointer is non-null, the method stores it at `Animation +0x64` and takes the branch that skips the `loadTexturePtr` call and its per-record image-loading path. The embedded name table and the 11 texture records are still parsed to build the YAS frame/texture geometry; they do not cause another PNG open in this override path.
+
+For completeness, the null-override path calls `ipl::loadTexturePtr(NSString*)`: ARMv7 helper entry 0x49A8C, ARMv6 0x4ADA8. That helper allocates an `ipl::Texture`, calls its constructor, and calls `Texture::load(NSString*)` at ARMv7 0x49B30 / ARMv6 0x4AE4C. That is the generic standalone YAS texture route, but it is bypassed by TutorialStatus's non-null +0x48 override.
+
+### Draw confirms the shared +0x64 Texture is actually used
+
+`yas::Animation::draw() const` checks `Animation +0x64` before choosing the per-record shared_ptr map:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Draw entry | 0x7932C | 0x7AB80 |
+| Load/test Animation +0x64 | 0x79364–0x7936C | 0x7ABB8–0x7ABC0 |
+| Bind supplied Texture | 0x79374 | 0x7ABC8 |
+| Apply supplied Texture filter | 0x7937C | 0x7ABD0 |
+| If +0x64 is zero, find per-ID texture in Animation +0x68 map | 0x793CC–0x793E0 | 0x7AC20–0x7AC34 |
+
+With a non-null +0x64 pointer, draw binds and filters that exact supplied Texture; only the zero case resolves individual per-ID Texture shared_ptrs from the map at +0x68. This verifies that TutorialStatus's common +0x48 texture is the image actually used to render the checkmark YAS records.
+
+### Combined consequence for the reduced archive
+
+**Confirmed:**
+- `checkmark.yas` exists and its texture-name table contains `checkmark.png`.
+- TutorialStatus passes the preloaded Texture at +0x48 into Animation::loadTexture in both slices.
+- The non-null override is stored at Animation +0x64, causing loadTexture to bypass its internal loadTexturePtr/Texture::load-per-record route.
+- Animation::draw binds this supplied override Texture and uses it for the animation frames.
+
+**Inferred conditionally:** the YAS records themselves do not trigger a second independent read of `checkmark.png` when used by TutorialStatus. The image is still required earlier when TutorialStatus::createTexture loads its shared member Texture +0x48 from `checkmark.png` via the ordinary Texture::load path. If that PNG is genuinely absent from the runtime bundle, the earlier Texture::load failure path remains decisive; the presence of checkmark.yas cannot replace the missing bitmap.
+
+**Open:** the reduced archive omits `checkmark.png`, but the original/full app may include it. No device runtime has been used to observe the real bundle contents or animation rendering.
