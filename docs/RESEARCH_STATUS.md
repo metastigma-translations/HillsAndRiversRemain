@@ -1260,3 +1260,7 @@ CI #1409 passed both `python-tests` and `native-progression-tests` for main SHA 
 ## Latest documentation checkpoint — 2026-12-10
 
 CI #1410 passed both `python-tests` and `native-progression-tests` for main SHA `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. This documentation-only validation does not alter the frozen approximately 70% research baseline and does not change the playable-port status. Integration of the 160-word STATE_DATA block remains gated on the real outer suspend-vector owner.
+
+## Latest documentation / CI checkpoint — 2026-12-10
+
+GitHub Actions #1411 passed for main SHA `cc982cc5b4f36d660f80fb198e041d93544356ee`: 52 Python tests and 227 native test groups passed. The commit only changed documentation; the native runtime code and its integration boundary are unchanged. The portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` caller, and no open PR or issue supplies one. The research-only estimate remains frozen at approximately 70%; this CI result does not imply full simulation or playable-port readiness.

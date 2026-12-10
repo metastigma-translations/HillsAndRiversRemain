@@ -624,3 +624,7 @@ CI #1409 passed both Python and native jobs for main SHA `93938449226170f78f71de
 ## Latest documentation checkpoint — 2026-12-10
 
 CI #1410 passed both Python and native jobs for main SHA `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. No runtime source changed in this checkpoint; the 227-group native verification from CI #1409 remains the latest detailed test-group report.
+
+## Latest CI verification — GitHub Actions #1411 — 2026-12-10
+
+CI #1411 passed both jobs for main SHA `cc982cc5b4f36d660f80fb198e041d93544356ee`: `python-tests` ran 52 tests and `native-progression-tests` passed 227 test groups (87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups). This was a documentation-only checkpoint; runtime source did not change. The recursive tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation, so the exact 160-word STATE_DATA adapter remains an implemented caller-cursor boundary rather than a connected game suspend path.

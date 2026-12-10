@@ -8,7 +8,7 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `0a154c2fbaec381e46243edb0089d08f97ba4ec0` on `main`; GitHub Actions run #1410 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
+- Verified repository HEAD at this checkpoint: `cc982cc5b4f36d660f80fb198e041d93544356ee` on `main`; GitHub Actions run #1411 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 227 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Current integration boundary:** the portable tree does not contain the outer suspend-vector owner or a `Scene::Game::suspendLoad` implementation. The block adapter accepts the caller's current cursor. Do not invent an outer parser, fixed payload offset, or synthetic owner. The single next action is to connect the adapter when a real owner appears.
@@ -1228,3 +1228,13 @@ Verified `main` at `0a154c2fbaec381e46243edb0089d08f97ba4ec0`. Run #1410 complet
 - `native-progression-tests`: completed / success.
 
 This was a documentation-only checkpoint. The last native job (#1409) passed 227 test groups, including the 40-word STATE_DATA record and 160-word four-state block regression coverage. The portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. The only active integration action remains gated on a real caller that supplies its actual cursor and exact 160-word extent; do not introduce a synthetic owner, parser or fixed offset.
+
+## Latest verification — GitHub Actions #1411 — 2026-12-10
+
+Verified `main` at `cc982cc5b4f36d660f80fb198e041d93544356ee`. Push run #1411 completed successfully for that exact SHA:
+- `python-tests`: completed / success; 52 tests ran.
+- `native-progression-tests`: completed / success; 227 test groups passed, including 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+The verified tree has 133 entries; `core/game` contains the existing 14 runtime headers, including `state_data_runtime.hpp` and `state_data_suspend_record.hpp`, but no outer suspend-vector owner, `Scene::Game::suspendLoad`, GameState or save-manager implementation. There are no open issues or pull requests and `main` is the only branch. The current integration boundary is unchanged: connect the 160-word cursor-relative adapter only when a real caller supplies the current cursor and exact extent. Do not add a synthetic owner, parser or fixed offset.
+
+This checkpoint did not change runtime source. The approximately 70% research baseline remains frozen; the CI result validates the existing isolated modules/tests, not an integrated or playable port.
