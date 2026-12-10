@@ -101,11 +101,14 @@ bool testDialogBlocksExceptModeFive() {
 
     host.calls.clear();
     runtime.state().dialogExceptionValue = 5;
-    runtime.registerProcessHandler(
+    const bool registered = runtime.registerProcessHandler(
         0, [&host](engine::GameEngineRuntime&, engine::GameEngineHost&) {
             host.calls.push_back("process0");
             return engine::ProcessHandlerStatus::completed;
         });
+    if (!expect(registered, "process 0 handler registers for the dialog exception")) {
+        return false;
+    }
     const auto allowed = runtime.runFrame(host);
     return expect(allowed.update.disposition ==
                       engine::SceneUpdateDisposition::process_completed,

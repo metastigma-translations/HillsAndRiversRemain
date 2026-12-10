@@ -1415,3 +1415,6 @@ The first platform-neutral engine slice is now authored in core/engine/game_engi
 ## Engine runtime CI correction — 2026-12-10
 
 CI #1473 reached the new GameEngineRuntime test build and correctly rejected ignored nodiscard statuses in the test code under -Werror. The engine header compiled; the failure was limited to unchecked test calls to setProcessSelector/registerProcessHandler. The test now asserts each registration/selection result before checking behavior. Re-run the full workflow on the correction commit; no runtime validation was weakened.
+
+
+CI #1474 passed Python and all pre-existing native suites, then caught one remaining ignored nodiscard result in the mode-five dialog-exception test's process-0 registration. This is the same test-only issue as #1473; the final registration is now explicitly checked. Re-run the workflow after this correction.
