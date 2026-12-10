@@ -19,6 +19,36 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testRuntimeStoresAndRestoresArmyThresholds() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4)
+                    && runtime.issueRouteSegment(0, 0).has_value(),
+                "configured army can start a route")) return false;
+
+    const auto* progress = runtime.armyMovementProgress(0);
+    if (!expect(progress != nullptr && progress->rawValue() == 0
+                    && progress->progressLimit() == 0
+                    && progress->segmentSpan() == 1,
+                "new route initially retains native constructor threshold defaults")) return false;
+
+    if (!expect(runtime.setArmyRouteThresholds(0, 900, 140),
+                "runtime threshold update succeeds")) return false;
+    progress = runtime.armyMovementProgress(0);
+    if (!expect(progress != nullptr && progress->progressLimit() == 900
+                    && progress->segmentSpan() == 140,
+                "runtime exposes the supplied route thresholds")) return false;
+
+    if (!expect(runtime.restoreArmyMovementRawValues(0, 27, 780, 110),
+                "raw movement-state restore succeeds")) return false;
+    progress = runtime.armyMovementProgress(0);
+    return expect(progress != nullptr && progress->rawValue() == 27
+                      && progress->progressLimit() == 780
+                      && progress->segmentSpan() == 110,
+                  "runtime raw restore round-trips the three progress words");
+}
+
 bool testArmyProgressHoldGateIsSeparateFromAnimation() {
     game::MapState map{};
     map.bases[4].neighborBaseIndices[0] = 9;
@@ -263,7 +293,8 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testArmyProgressHoldGateIsSeparateFromAnimation()
+        testRuntimeStoresAndRestoresArmyThresholds()
+        && testArmyProgressHoldGateIsSeparateFromAnimation()
         && testRule1ReadsExplicitStateCounterIndexThree()
         && testRule1CounterUsesRawSignedComparison()
         && testRuntimeExposesMutableBaseProjection()
@@ -275,6 +306,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 9 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 10 MapRouteRuntime test groups\n";
     return 0;
 }

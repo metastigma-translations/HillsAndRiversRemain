@@ -38,6 +38,16 @@ public:
         return rawValue_ >= 0;
     }
 
+    // ARMY_DATA +0x20: current route end threshold.
+    [[nodiscard]] constexpr std::int32_t progressLimit() const noexcept {
+        return progressLimit_;
+    }
+
+    // ARMY_DATA +0x24: first/last path segment span.
+    [[nodiscard]] constexpr std::int32_t segmentSpan() const noexcept {
+        return segmentSpan_;
+    }
+
     // SetArmySpeed(index, true) starts a new route and resets +0x1C to zero.
     constexpr void startNewRoute() noexcept {
         rawValue_ = 0;
@@ -47,6 +57,24 @@ public:
     // negative inactive sentinels.
     constexpr void restoreRawValue(std::int32_t rawValue) noexcept {
         rawValue_ = rawValue;
+    }
+
+    // SetArmySpeed calculates these values from route geometry and speed.
+    // This projection stores the supplied signed results without recalculation.
+    constexpr void setRouteThresholds(
+        std::int32_t progressLimit,
+        std::int32_t segmentSpan) noexcept {
+        progressLimit_ = progressLimit;
+        segmentSpan_ = segmentSpan;
+    }
+
+    constexpr void restoreRawValues(
+        std::int32_t rawProgress,
+        std::int32_t rawProgressLimit,
+        std::int32_t rawSegmentSpan) noexcept {
+        rawValue_ = rawProgress;
+        progressLimit_ = rawProgressLimit;
+        segmentSpan_ = rawSegmentSpan;
     }
 
     // BattleFunc's progress arithmetic is supplied as a candidate by the
@@ -70,6 +98,8 @@ public:
 
 private:
     std::int32_t rawValue_{-1};
+    std::int32_t progressLimit_{0};
+    std::int32_t segmentSpan_{1};
 };
 
 } // namespace hills_and_rivers::game

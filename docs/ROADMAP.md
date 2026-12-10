@@ -381,3 +381,8 @@ Added an explicit `StateBaseTypeCounters` runtime projection for the documented 
 ## Implementation checkpoint — army movement progress/Hold gate — 2026-12-10
 
 Added a small ARMY_DATA +0x1C progress value to `ArmyRouteState`. SetArmyMove route setup resets it to zero; BattleFunc's active/Hold timer gate is represented without pausing animation or guessing the progress increment. Seven direct tests and route/runtime integration assertions run in CI. +0x20/+0x24 thresholds and segment interpolation are the next narrow extension. See `docs/ARMY_MOVEMENT_PROGRESS.md`.
+
+
+## Implementation checkpoint — raw army route thresholds — 2026-12-10
+
+Extended the ARMY_DATA progress value with raw +0x20 route-end threshold and +0x24 path-segment span, preserving constructor defaults and exposing raw setter/restore APIs. No interpolation or strict boundary rule is guessed. Four threshold tests and one MapRouteRuntime integration group run in CI. See `docs/ARMY_MOVEMENT_PROGRESS.md`.

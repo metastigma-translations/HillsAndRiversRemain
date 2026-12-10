@@ -464,3 +464,8 @@ Added `core/game/state_base_type_counters.hpp` with the documented 4 × 8 signed
 ## Implementation checkpoint — ARMY_DATA movement progress and Hold — 2026-12-10
 
 Added `core/game/army_movement_progress.hpp` as a value projection of signed ARMY_DATA +0x1C. It models SetArmySpeed(true)'s zero reset and BattleFunc's inactive/Hold gating while accepting the caller-computed next progress value. Positive Hold skips only the progress write; the value type contains no walking-animation state. Seven focused C++ tests and army-route/runtime integration assertions are included in CI. Speed geometry, interpolation and arrival are not yet implemented. See `docs/ARMY_MOVEMENT_PROGRESS.md`.
+
+
+## Implementation checkpoint — ARMY_DATA route thresholds — 2026-12-10
+
+The army progress projection now carries ARMY_DATA +0x1C/+0x20/+0x24, including native constructor defaults (-1,0,1). MapRouteRuntime exposes route-threshold update and raw three-word restore. This stores computed values without implementing SetArmySpeed geometry or GetArmyPath segment/equality rules. Four additional C++ threshold tests and one runtime integration group are in CI. See `docs/ARMY_MOVEMENT_PROGRESS.md`.

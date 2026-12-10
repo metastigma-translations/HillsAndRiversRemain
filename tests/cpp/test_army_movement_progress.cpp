@@ -13,6 +13,44 @@ bool expect(bool value, const std::string& message) {
     return value;
 }
 
+bool testNativeConstructorThresholdDefaults() {
+    const ArmyMovementProgress progress{};
+    return expect(progress.rawValue() == -1
+                      && progress.progressLimit() == 0
+                      && progress.segmentSpan() == 1,
+                  "ARMY_DATA constructor defaults +0x1C/-0x20/+0x24 are preserved");
+}
+
+bool testThresholdWritesPreserveRawSignedValues() {
+    ArmyMovementProgress progress{};
+    progress.setRouteThresholds(840, 120);
+    return expect(progress.progressLimit() == 840 && progress.segmentSpan() == 120,
+                  "SetArmySpeed results are stored as supplied")
+        && (progress.setRouteThresholds(-7, -3),
+            expect(progress.progressLimit() == -7 && progress.segmentSpan() == -3,
+                   "raw signed threshold values are not clamped"));
+}
+
+bool testNewRouteResetDoesNotInventThresholds() {
+    ArmyMovementProgress progress{};
+    progress.setRouteThresholds(900, 140);
+    progress.restoreRawValue(500);
+    progress.startNewRoute();
+    return expect(progress.rawValue() == 0,
+                  "new route resets only current progress to zero")
+        && expect(progress.progressLimit() == 900 && progress.segmentSpan() == 140,
+                  "threshold values remain separate caller-supplied route data");
+}
+
+bool testRawRestoreRoundTripsAllThreeWords() {
+    ArmyMovementProgress progress{};
+    progress.restoreRawValues(-2, 777, 88);
+    return expect(progress.rawValue() == -2
+                      && progress.progressLimit() == 777
+                      && progress.segmentSpan() == 88,
+                  "raw restore preserves progress and both route thresholds");
+}
+
 bool testDefaultInactiveSentinel() {
     const ArmyMovementProgress progress{};
     return expect(progress.rawValue() == -1 && !progress.active(),
@@ -80,7 +118,11 @@ bool testRawRestorePreservesSignedValue() {
 
 int main() {
     const bool passed =
-        testDefaultInactiveSentinel()
+        testNativeConstructorThresholdDefaults()
+        && testThresholdWritesPreserveRawSignedValues()
+        && testNewRouteResetDoesNotInventThresholds()
+        && testRawRestoreRoundTripsAllThreeWords()
+        && testDefaultInactiveSentinel()
         && testNewRouteResetsProgressToZero()
         && testInactiveEntryIsSkippedBeforeHoldGate()
         && testPositiveHoldTimerSkipsOnlyProgressWrite()
@@ -88,6 +130,6 @@ int main() {
         && testCandidateIsStoredWithoutRecomputingGeometry()
         && testRawRestorePreservesSignedValue();
     if (!passed) return 1;
-    std::cout << "[PASS] 7 ArmyMovementProgress test groups\n";
+    std::cout << "[PASS] 11 ArmyMovementProgress test groups\n";
     return 0;
 }

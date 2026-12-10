@@ -687,12 +687,13 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 - Directional reservations and army route operations: `e5e8141bcc2ecc384ce4cbb0a3a8a29d5ee465fe`, CI #1326 success.
 - Minimal MapRouteRuntime: `4238218eace87c9d286031352a31314fceca7154`, CI #1327 success.
 - Mutable base type/owner runtime: `07d4f0133efeceafee70a23b78f34c3a5fb735a1`, CI #1328 success.
-- STATE_DATA counter index 3 and runtime passability helpers: corrective commit `bf25ee4ecc0e08735d9562cf1ef2e7a943d880b4`, CI #1330 success. The initial #1329 failure was missing helper declarations and is superseded.
+- STATE_DATA counter index 3 and runtime passability helpers: `bf25ee4ecc0e08735d9562cf1ef2e7a943d880b4`, CI #1330 success.
+- ARMY_DATA +0x1C progress/Hold gate: `b03e6892b0acebe54eef3b039bdca9b16b6d452f`, CI #1331 success.
 
-**Latest implementation increment:** `core/game/army_movement_progress.hpp` adds a signed +0x1C progress value, new-route reset to zero, and the raw Hold timer >0 gate. It is contained in `ArmyRouteState` and exposed through `MapRouteRuntime`. Seven direct progress tests and route/runtime integration assertions are in CI; this commit's result is pending verification.
+**Latest implementation increment:** the army progress value now also preserves the raw +0x20 end threshold and +0x24 segment span, including constructor defaults 0 and 1, plus raw route-threshold set/restore APIs. Route interpolation and exact segment-boundary selection remain unimplemented; this commit's CI result is pending verification.
 
-**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability; runtime directional reservations; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable base type/owner; explicit 4 × 8 STATE_DATA base-type counters for rule 1; and per-army route progress with Hold gating.
+**Delivered:** owned Free Map loader and MapState; numeric neighbor/GetChain/passability; runtime directional reservations; army route reserve/arrival/carry operations; owning MapRouteRuntime; mutable base type/owner; explicit 4 × 8 STATE_DATA base-type counters for rule 1; army progress + Hold gating; raw route thresholds +0x20/+0x24.
 
-**Next bounded implementation task:** add raw ARMY_DATA +0x20/+0x24 route threshold values to the same value projection, preserving them without inventing interpolation or strict boundary rules. Keep GetArmyPath segment selection separate until the existing notes specify each comparison edge precisely.
+**Next bounded implementation task:** keep implementing from the recorded army path contract, beginning with a pure segment-selection projection only after the existing note's equality/boundary semantics are explicit. Do not invent strict versus inclusive comparisons or implement point interpolation prematurely.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.

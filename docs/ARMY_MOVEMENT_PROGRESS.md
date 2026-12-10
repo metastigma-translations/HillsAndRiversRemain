@@ -10,7 +10,7 @@ Hold reads STATE_DATA +0x3C[4] for the current army owner. A positive timer bran
 
 ## Implemented value projection
 
-`core/game/army_movement_progress.hpp` stores only the signed +0x1C value. It starts at -1, exposes `active()`, resets to zero on `startNewRoute()`, and preserves exact signed values through raw restore.
+`core/game/army_movement_progress.hpp` stores only the signed +0x1C value. It starts with native constructor values +0x1C=-1, +0x20=0 and +0x24=1; exposes getters; resets only +0x1C to zero on `startNewRoute()`; and preserves all three signed values through raw restore.
 
 `applyBattleFuncCandidate(computedCandidate, holdTimer)` models the narrow update gate in this order: inactive progress returns `inactive`; positive raw Hold timer returns `held` without changing +0x1C; otherwise it stores the caller-computed candidate. The method intentionally accepts the candidate rather than inventing the native speed increment or reimplementing route-geometry clamping.
 
@@ -25,3 +25,15 @@ Hold uses the raw signed timer comparison `> 0`; zero and negative values do not
 ## Tests
 
 `tests/cpp/test_army_movement_progress.cpp` adds seven groups for the -1 inactive sentinel, new-route reset to zero, inactive-before-Hold ordering, positive Hold skip, zero/negative Hold behavior, direct application of a caller-computed candidate, and raw signed restore. Army-route and MapRouteRuntime test targets also verify new-route reset and Hold-gated integration.
+
+## Raw route thresholds
+
+The projection now also stores the two route-geometry words without interpretation:
+- `progressLimit()` — ARMY_DATA +0x20, constructor default 0;
+- `segmentSpan()` — ARMY_DATA +0x24, constructor default 1.
+
+`setRouteThresholds` stores the signed values supplied by the SetArmySpeed calculation. `restoreRawValues` restores +0x1C/+0x20/+0x24 together. MapRouteRuntime exposes both APIs.
+
+`SetArmySpeed(true)` computes +0x20/+0x24 from route geometry and speed. `SetArmySpeed(false)` recalculates the thresholds while preserving proportional current progress. This implementation preserves the supplied results; it does not attempt to derive them or perform the proportional recalculation.
+
+The native constructor defaults are confirmed by the constructor table in `docs/ARMY_DATA_NOTES.md`. The current `GetArmyPath` note identifies comparisons against +0x24 and +0x20−+0x24 but this projection intentionally does not choose strict/equality boundary semantics or select a trajectory segment.

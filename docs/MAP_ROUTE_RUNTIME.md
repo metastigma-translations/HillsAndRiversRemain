@@ -47,3 +47,6 @@ Base type/owner setters do not automatically rewrite this independent counter ar
 ## Army movement progress
 
 Configured army route slots include the signed ARMY_DATA +0x1C progress value. Successful route issue resets it to zero. `applyArmyProgressCandidate(slot,candidate,holdTimer)` applies a caller-computed/clamped candidate unless progress is inactive or the raw Hold timer is positive. This keeps animation outside the movement-progress value and avoids assuming a speed increment or time unit. See `docs/ARMY_MOVEMENT_PROGRESS.md`.
+
+
+The route progress projection also preserves raw ARMY_DATA +0x20/+0x24 threshold words. `setArmyRouteThresholds` writes those two supplied signed values; `restoreArmyMovementRawValues` restores progress and both thresholds together. This does not derive speed geometry or choose GetArmyPath segment boundaries.

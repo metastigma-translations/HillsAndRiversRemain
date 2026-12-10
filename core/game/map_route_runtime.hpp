@@ -144,6 +144,33 @@ public:
             computedCandidate, holdTimer);
     }
 
+    [[nodiscard]] bool setArmyRouteThresholds(
+        std::size_t armySlot,
+        std::int32_t progressLimit,
+        std::int32_t segmentSpan) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->movementProgress.setRouteThresholds(
+            progressLimit, segmentSpan);
+        return true;
+    }
+
+    [[nodiscard]] bool restoreArmyMovementRawValues(
+        std::size_t armySlot,
+        std::int32_t rawProgress,
+        std::int32_t rawProgressLimit,
+        std::int32_t rawSegmentSpan) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->movementProgress.restoreRawValues(
+            rawProgress, rawProgressLimit, rawSegmentSpan);
+        return true;
+    }
+
     // Returns nullopt only when the army slot is out of range or unconfigured.
     // A present result carries the detailed route-validation status.
     [[nodiscard]] std::optional<ArmyRouteReservationResult> issueRouteSegment(
