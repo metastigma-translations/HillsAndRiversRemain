@@ -1286,7 +1286,8 @@ bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
                          game::ArmySpeedRefreshCollectionStatus::success
                       && result.requestCount == 2
                       && result.appliedCount == 2
-                      && !result.failedArmySlot.has_value(),
+                      && !result.failedArmySlot.has_value()
+                      && updated0.has_value() && updated1.has_value(),
                   "raw-type-2 SetBaseUser applies both owner-side refreshes")
         && expect(result.updates[0].distance == 179
                       && result.updates[0].effectiveSpeedParameter == 200
@@ -1299,14 +1300,14 @@ bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
                       && result.updates[1].newProgressLimit == 133
                       && result.updates[1].newSegmentSpan == 20,
                   "new and previous owners use their own GetUpParam and timer values")
-        && expect(updated0[7] == 133 && updated0[8] == 267 && updated0[9] == 40
-                      && updated1[7] == 66 && updated1[8] == 133 && updated1[9] == 20,
+        && expect((*updated0)[7] == 133 && (*updated0)[8] == 267 && (*updated0)[9] == 40
+                      && (*updated1)[7] == 66 && (*updated1)[8] == 133 && (*updated1)[9] == 20,
                   "SetArmySpeed(false) proportionally updates +0x1C/+0x20/+0x24")
-        && expect(updated0[0] == 0 && updated0[3] == 0 && updated0[4] == 0
-                      && updated0[5] == 1 && updated0[6] == 1
-                      && updated1[0] == 1 && updated1[3] == 0
-                      && updated1[4] == 0 && updated1[5] == 1
-                      && updated1[6] == 1,
+        && expect((*updated0)[0] == 0 && (*updated0)[3] == 0 && (*updated0)[4] == 0
+                      && (*updated0)[5] == 1 && (*updated0)[6] == 1
+                      && (*updated1)[0] == 1 && (*updated1)[3] == 0
+                      && (*updated1)[4] == 0 && (*updated1)[5] == 1
+                      && (*updated1)[6] == 1,
                   "native refresh preserves army ownership and route endpoint selectors")
         && expect(runtime.armyRecordRawWords(2) == untouched2
                       && runtime.armyRecordRawWords(3) == untouched3

@@ -943,3 +943,6 @@ The original archive has been revalidated against the recorded SHA-256. ARMv6/AR
 Both ARMv6 and ARMv7 place the raw-type-2 scan after: new-owner type counter increment, BASE_DATA +0x04 write, optional Sally IsSallyBase/SetBattle/+0xA698 clear, previous-owner counter decrement, conditional SetNewHead, and previous-owner Field HQ target/timer cleanup. The type-2 branch then scans the native 30 ARMY_DATA records in slot order and calls SetArmySpeed(slot,false) only for rows with +0x00 != -1, +0x1C >= 0, and owner equal to the new or previous owner.
 
 **Next bounded implementation task:** expose one read-only-to-apply bridge that consumes the already-proven candidate list in native slot order and invokes `updateArmySpeed(slot,ownerTimer,false)`. Since StateData is not fully projected, accept the four +0x3C[0] timer values as explicit inputs. Stop and report the first invalid row without pretending earlier per-army native calls were rolled back.
+
+
+**CI correction note — run #1367:** the new type-2 loop test used `armyRecordRawWords()` as if it returned a bare array. Its API returns `optional<array<14>>`; the assertions now first require both records to exist and dereference the optionals before indexing. Runtime algorithm is unchanged.
