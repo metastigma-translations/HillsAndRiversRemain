@@ -656,3 +656,16 @@ Added applyBattleRoundOutcomeBaseFlags with a stale-result check. It applies the
 ## Battle settlement request planner — 2026-12-10
 
 Added buildBattleSettlementPlan as a read-only ordered action planner for ordinary capture and the two Sally pending-send branches. It preserves the native pending != 0 test (negative included), direct dispatch overwrite, conditional owner writes, Game transient offsets and ordinary event order. Five integration groups cover the action sequence and invalid/stale inputs. CI #1427 passed 251 native test groups and 52 Python tests. No callbacks or state mutations are executed by the planner.
+
+
+## Sally settlement runtime integration — 2026-12-10
+
+Implemented both internal Sally settlement branches in \`core/game/battle_runtime.hpp\`:
+- \`applySallyNonzeroPendingSettlementTransfer\`: after caller-owned SetBaseUser(active), copies the exact nonzero raw pending word (including negative values) into the active soldier slot and dispatch pool, clears pending to -1, applies partial ArmyInit, clears Sally mode/raw settlement fields and BASE_DATA +0x20, and preserves provisional army +0xABB8.
+- \`applySallyZeroPendingSettlementCleanup\`: after caller-owned SetBaseUser(active), requires pending still exactly zero, preserves soldier/dispatch/pending, applies partial ArmyInit and the confirmed Sally/raw cleanup and +0x20 clear, then leaves ordinary capture to the caller.
+
+Both adapters validate stale inputs and the Sally base/active/provisional-army identity before mutation. Four new zero-branch tests and the prior four nonzero-branch tests bring BattleRuntime integration to 32 groups.
+
+CI #1433 passed on tested source SHA \`96f1d3b55115d8d89b2d0726c749d61e32779056\`: 259 native test groups and 52 Python tests; both GitHub Actions jobs succeeded. Earlier #1431/#1432 failures were confined to the new tests' invalid default runtime construction and were fixed before #1433.
+
+The ordinary-capture branch remains a plan plus caller-owned callback sequence. Next: connect it to the existing two-phase SetBaseUser API without moving EventCheck, PopupSetIn, ItemDrop, sound or sorted-base continuation boundaries.

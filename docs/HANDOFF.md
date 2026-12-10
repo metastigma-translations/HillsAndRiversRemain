@@ -1310,3 +1310,19 @@ It returns the exact ordered request sequence without executing callbacks or mut
 Five integration groups cover branch ordering, negative nonzero pending, zero recheck behavior, head-base conditional and stale/invalid input rejection. CI #1427 passed for 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b: 52 Python tests and 251 native test groups; test_battle_runtime reports 24 groups.
 
 Next: apply only the Sally nonzero-pending internal soldier/dispatch/pending/ArmyInit/mode fields after caller-owned SetBaseUser, preserving +0xABB8 and returning unknown Game raw writes to the caller.
+
+
+## Implementation checkpoint — Sally settlement runtime branches — 2026-12-10
+
+Added \`applySallyNonzeroPendingSettlementTransfer\` and \`applySallyZeroPendingSettlementCleanup\` to \`core/game/battle_runtime.hpp\`.
+
+- Nonzero pending (including a negative raw word) is copied verbatim to the active soldier slot, overwrites the matching dispatch pool, clears pending to -1, performs the documented partial ArmyInit, clears the Sally mode and battle +0x20 fields, and retains the provisional +0xABB8 value. The caller must complete the optional \`SetBaseUser(active)\` owner transition first.
+- Zero pending performs only the internal cleanup: it preserves soldier, dispatch and zero pending slots; performs partial ArmyInit and the same confirmed Sally/Game raw field projections and +0x20 clear; then returns to the caller for ordinary capture.
+- Both helpers validate the settlement plan against current owner, active battle marker, Sally base/active/provisional-army identity and current pending state before mutation. Unknown raw Game fields remain named by offset; callback dispatch is external.
+- Four new zero-pending groups cover success, owner-transition gating, stale pending and mismatched Sally army. The BattleRuntime test target now has 32 groups.
+
+Source implementation commit: \`163d9af2ac5a5c5a75060b9854fcaf9df72edf65\`. The first CI attempts #1431/#1432 found that the new tests used a nonexistent default MapRouteRuntime constructor. The test fixtures were corrected in \`96f1d3b55115d8d89b2d0726c749d61e32779056\`.
+
+CI #1433 passed on that tested source SHA: both \`python-tests\` and \`native-progression-tests\` succeeded; 52 Python tests and 259 native test groups passed, including 32 BattleRuntime integration groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48612924973
+
+**Next bounded task:** connect the ordinary-capture branch of \`BattleSettlementPlan\` to the existing two-phase SetBaseUser request/apply/continuation API. Keep the preceding Sound/ItemDrop/EventCheck(2,4) barrier explicit, clear the battle marker only at its recorded point, then preserve SetBaseUser's own EventCheck/PopupSetIn barrier and post-owner continuation. Do not execute callbacks from the portable core.
