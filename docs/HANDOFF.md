@@ -764,4 +764,13 @@ Added the five BASE_DATA soldier-count words to `BaseRuntimeState`: slots 0..3 i
 
 The native 999 cap and Sally Base adjustment remain unimplemented; this is explicitly a post-cap state projection, not a full AddSoldier replacement. Tests cover seed values, delta increase/decrease, pending-send preservation, and neutral/invalid-owner cases.
 
-**Next bounded implementation task:** add a caller-selected ArmyArrival merge operation that adds the arriving army's +0x08 amount to the specified target base's owner soldier slot and matching +0x8C pool. Do not select merge versus battle automatically, and keep ArmyInit/reset and the separate arrival continuation branch explicit.
+**Completed:** `MapRouteRuntime::mergeArmyIntoTargetBase(slot)` now implements the caller-selected ArmyArrival merge/stop data writes: after the caller releases the original route, it adds army +0x08 to target +0x14's owner soldier slot and +0x8C dispatch pool. It leaves +0xA0, the route fields and the ARMY_DATA allocation untouched; battle/relay selection and ArmyInit remain separate.
+
+**Next bounded implementation task:** add the caller-selected `SetBattle` handoff projection as a separate hostile-arrival path: write the army owner to target BASE_DATA +0x1C, write the army amount into the attacker's target soldier slot, clear the documented target +0x20 word, and subtract the amount from that attacker's +0x8C dispatch pool. Keep battle animation, damage rounds, and ArmyInit/freeing as separate later steps.
+
+
+## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
+
+Added `MapRouteRuntime::mergeArmyIntoTargetBase(slot)` as an explicit merge-only operation. After caller-selected release of the completed source/direction reservation, it adds army +0x08 to the target +0x14 soldier slot selected by owner +0x00 and adds the same amount to the target's +0x8C dispatch-pool slot. It leaves pending-send +0xA0, all army route fields, and the army allocation untouched. It does not choose between merge, relay, and battle.
+
+Tests cover successful owner-scoped merge, independent other-owner/source slots, pending-send preservation, invalid target and invalid owner atomic rejection. This increment does not implement SetBattle, battle animations/damage rounds, or ArmyInit.

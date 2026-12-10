@@ -76,6 +76,106 @@ bool testAddSoldierNeutralAndInvalidIndicesAreSeparate() {
                   "ignored/invalid updates leave the neutral slot and pool unchanged");
 }
 
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
+    game::MapState map{};
+    map.bases[5].baseTypeIndex = 1;
+    map.bases[5].neighborBaseIndices[1] = 8;
+    map.bases[8].baseTypeIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "arrival merge army slot configures")) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseSoldierSlot(8, 2, 30)
+                    && runtime.setBaseDispatchPool(8, 2, 70)
+                    && runtime.setPendingBaseSendAmount(8, 2, 6)
+                    && runtime.setBaseSoldierSlot(8, 1, 12)
+                    && runtime.setBaseDispatchPool(8, 1, 40)
+                    && runtime.setBaseSoldierSlot(5, 2, 9)
+                    && runtime.setBaseDispatchPool(5, 2, 55),
+                "arrival merge target/source fixtures are stored")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 1);
+    if (!expect(issued.has_value() && static_cast<bool>(*issued)
+                    && issued->nextBaseIndex == 8,
+                "army route points to the target base")) return false;
+    const auto released = runtime.completeRouteSegment(0);
+    if (!expect(released ==
+                    std::optional<game::ArmyRouteOperationStatus>{
+                        game::ArmyRouteOperationStatus::success}
+                    && runtime.isDirectionReserved(5, 1, 2) ==
+                       std::optional<bool>{false},
+                "ArmyArrival merge caller releases the original route first")) return false;
+
+    const auto merged = runtime.mergeArmyIntoTargetBase(0);
+    const auto* army = runtime.armyRoute(0);
+    return expect(merged ==
+                      std::optional<game::ArmyArrivalMergeStatus>{
+                          game::ArmyArrivalMergeStatus::success},
+                  "explicit merge outcome adds the arriving army to target")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{47}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{87},
+                  "target owner soldier slot and dispatch pool each gain army +0x08")
+        && expect(runtime.pendingBaseSendAmount(8, 2) ==
+                      std::optional<std::int32_t>{6},
+                  "arrival merge leaves pending-send amount untouched")
+        && expect(runtime.baseSoldierSlot(8, 1) ==
+                      std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(8, 1) ==
+                      std::optional<std::int32_t>{40}
+                      && runtime.baseSoldierSlot(5, 2) ==
+                      std::optional<std::int32_t>{9}
+                      && runtime.baseDispatchPool(5, 2) ==
+                      std::optional<std::int32_t>{55},
+                  "merge changes no other owner or base slots")
+        && expect(army != nullptr && army->ownerStateIndex == 2
+                      && army->soldierCount == 17 && army->sourceBaseIndex == 5
+                      && army->nextBaseIndex == 8,
+                  "merge does not advance source or apply ArmyInit");
+}
+
+bool testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically() {
+    game::MapState map{};
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 5),
+                "invalid merge army slot configures")) return false;
+    const game::ArmyRouteState::RawWords invalidTarget{{
+        2, 0, 17, 5, 1, 100, -1, 0, 0, 1, -1, -1, 0, 2
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidTarget)
+                    && runtime.setBaseSoldierSlot(8, 2, 30)
+                    && runtime.setBaseDispatchPool(8, 2, 70),
+                "invalid target baseline is stored")) return false;
+    const auto badTarget = runtime.mergeArmyIntoTargetBase(0);
+    if (!expect(badTarget ==
+                    std::optional<game::ArmyArrivalMergeStatus>{
+                        game::ArmyArrivalMergeStatus::invalid_target_base}
+                    && runtime.baseSoldierSlot(8, 2) ==
+                       std::optional<std::int32_t>{30}
+                    && runtime.baseDispatchPool(8, 2) ==
+                       std::optional<std::int32_t>{70},
+                "invalid target causes no soldier/pool write")) return false;
+
+    const game::ArmyRouteState::RawWords invalidOwner{{
+        4, 0, 17, 5, 1, 8, -1, 0, 0, 1, -1, -1, 0, 2
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, invalidOwner),
+                "invalid owner fixture restores")) return false;
+    const auto badOwner = runtime.mergeArmyIntoTargetBase(0);
+    return expect(badOwner ==
+                      std::optional<game::ArmyArrivalMergeStatus>{
+                          game::ArmyArrivalMergeStatus::invalid_owner_state}
+                      && runtime.baseSoldierSlot(8, 2) ==
+                         std::optional<std::int32_t>{30}
+                      && runtime.baseDispatchPool(8, 2) ==
+                         std::optional<std::int32_t>{70},
+                  "invalid owner causes no soldier/pool write");
+}
+
 bool testRuntimeDispatchCommitAccountingIsExplicit() {
     game::MapState map{};
     game::MapRouteRuntime runtime(std::move(map), 1);
@@ -479,7 +579,9 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 
 int main() {
     const bool passed =
-        testAddSoldierFinalCountAppliesExactPoolDelta()
+        testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+        && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
+        && testAddSoldierFinalCountAppliesExactPoolDelta()
         && testAddSoldierNeutralAndInvalidIndicesAreSeparate()
         && testRuntimeDispatchCommitAccountingIsExplicit()
         && testRuntimeUnreservedSetupDoesNotCommitDispatchAccounting()
@@ -499,6 +601,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 17 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 19 MapRouteRuntime test groups\n";
     return 0;
 }

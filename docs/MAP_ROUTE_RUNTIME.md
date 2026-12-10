@@ -79,3 +79,10 @@ The runtime now owns an independent `BaseDispatchRuntime` for BASE_DATA +0x8C..+
 `BaseRuntimeState` now owns all five BASE_DATA soldier slots per base. Slots 0..3 start at zero; slot 4 is seeded from the map record's unsigned byte 2. `baseSoldierSlot` / `setBaseSoldierSlot` expose checked raw slot access.
 
 `applyAddSoldierFinalCount(base,state,final)` accepts the final post-cap count from the caller. For faction states 0..3 it writes the soldier slot and applies the same `final - previous` delta to the corresponding +0x8C dispatch pool. It leaves +0xA0 pending-send amount alone. State -1 returns the native neutral-slot no-op without changing slot 4. The 999 cap and Sally Base adjustment are deliberately not reproduced here.
+
+
+## Explicit ArmyArrival merge outcome
+
+`mergeArmyIntoTargetBase(slot)` projects the merge/stop data writes only. It validates target +0x14 and owner +0x00, then adds army +0x08 to the target's owner soldier slot (+0x08+4*owner) and dispatch pool (+0x8C+4*owner), using native 32-bit word addition. Pending-send +0xA0 is untouched.
+
+Call it after `completeRouteSegment(slot)` when the caller has selected the native merge outcome. It does not automatically select battle/relay, clear or free the army record, mutate source/route words, or perform ArmyInit. Invalid target/owner fields reject the operation atomically.

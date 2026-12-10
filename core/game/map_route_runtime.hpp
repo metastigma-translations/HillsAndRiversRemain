@@ -13,6 +13,12 @@
 
 namespace hills_and_rivers::game {
 
+enum class ArmyArrivalMergeStatus {
+    success,
+    invalid_target_base,
+    invalid_owner_state
+};
+
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
@@ -348,6 +354,48 @@ public:
 
     // Releases the original source/direction owner bit. The caller advances the
     // army's source base only after this call succeeds.
+    // Caller-selected ArmyArrival merge/stop outcome. Invoke after the
+    // release-only completeRouteSegment operation. This merges the army into
+    // its stored target but does not choose battle/relay, release reservations,
+    // or apply ArmyInit.
+    [[nodiscard]] std::optional<ArmyArrivalMergeStatus>
+    mergeArmyIntoTargetBase(std::size_t armySlot) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return std::nullopt;
+        }
+        const ArmyRouteState& army = *armyRoutes_[armySlot];
+        if (army.nextBaseIndex < 0 ||
+            army.nextBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return ArmyArrivalMergeStatus::invalid_target_base;
+        }
+        if (army.ownerStateIndex < 0 ||
+            army.ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return ArmyArrivalMergeStatus::invalid_owner_state;
+        }
+
+        const auto oldSoldierCount = baseRuntime_.soldierSlot(
+            army.nextBaseIndex, army.ownerStateIndex);
+        const auto oldDispatchPool = baseDispatchRuntime_.dispatchPool(
+            army.nextBaseIndex, army.ownerStateIndex);
+        if (!oldSoldierCount.has_value() || !oldDispatchPool.has_value()) {
+            return ArmyArrivalMergeStatus::invalid_target_base;
+        }
+
+        const std::int32_t newSoldierCount = detail::addNativeInt32(
+            *oldSoldierCount, army.soldierCount);
+        const std::int32_t newDispatchPool = detail::addNativeInt32(
+            *oldDispatchPool, army.soldierCount);
+
+        const bool soldierUpdated = baseRuntime_.setSoldierSlot(
+            army.nextBaseIndex, army.ownerStateIndex, newSoldierCount);
+        const bool poolUpdated = baseDispatchRuntime_.setDispatchPool(
+            army.nextBaseIndex, army.ownerStateIndex, newDispatchPool);
+        return soldierUpdated && poolUpdated
+            ? ArmyArrivalMergeStatus::success
+            : ArmyArrivalMergeStatus::invalid_target_base;
+    }
+
     [[nodiscard]] std::optional<ArmyRouteOperationStatus> completeRouteSegment(
         std::size_t armySlot) noexcept
     {

@@ -29,3 +29,10 @@ An owner/state index of -1 returns `ignored_neutral_slot` without modifying slot
 ## Deliberate limits
 
 This is not the complete native AddSoldier algorithm. The native 999 cap and Sally Base adjustment path determine the final count and are not implemented here; callers supply the already-computed final value. This projection does not add ownership checks or an availability clamp. It also does not model cancellation, gauge selection, ArmyArrival merge, SetBattle, or battle casualty updates.
+
+
+## ArmyArrival merge/stop data write
+
+`MapRouteRuntime::mergeArmyIntoTargetBase(slot)` represents only the caller-selected ArmyArrival merge outcome. The caller first invokes the release-only `completeRouteSegment(slot)`; after selecting merge rather than relay or battle, it invokes this operation. The method adds ARMY_DATA +0x08 to the target (+0x14) soldier slot selected by army owner (+0x00) and adds the same amount to that target/owner's +0x8C dispatch pool.
+
+The pending-send +0xA0 value is unchanged. The method does not choose the ArmyArrival branch, alter the source/direction/target fields, release reservations, or run the partial ArmyInit reset. Those are separate lifecycle decisions. Invalid target or faction owner rejects the merge without modifying counts.

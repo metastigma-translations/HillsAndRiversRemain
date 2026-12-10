@@ -36,3 +36,8 @@ This projection does not own the ordinary BASE_DATA soldier/garrison words +0x08
 `BaseRuntimeState` separately owns the five ordinary soldier slots at BASE_DATA +0x08..+0x18. Map load initializes slots 0..3 to zero and seeds slot 4 from input byte 2. `MapRouteRuntime::applyAddSoldierFinalCount(base,state,final)` is a post-cap projection: for state 0..3 it writes the supplied final garrison count and changes the matching dispatch pool by the same `final - previous` delta. It does not modify the pending-send array.
 
 State -1 is the native AddSoldier no-op and does not change neutral slot 4. The method intentionally accepts the already-computed final count; it does not implement AddSoldier's 999 cap or Sally Base adjustment.
+
+
+## ArmyArrival merge accounting
+
+The explicit `mergeArmyIntoTargetBase(slot)` operation adds the arriving army's +0x08 amount to the specified target base's matching owner soldier slot and +0x8C dispatch-pool word. It does not alter pending-send +0xA0, and it does not select merge versus battle/relay automatically. The caller performs the preceding release-only `completeRouteSegment(slot)` and chooses this merge path only when the native ArmyArrival branch calls for it.

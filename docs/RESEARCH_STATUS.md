@@ -1009,3 +1009,8 @@ The army send commit now has an isolated runtime projection for BASE_DATA +0x8C.
 ## Implementation checkpoint — BASE_DATA soldier slots / AddSoldier post-cap update — 2026-12-10
 
 The runtime now carries all five BASE_DATA soldier slots, seeded with faction slots 0..3 at zero and neutral slot 4 from the map input byte 2. A checked post-cap AddSoldier projection writes an explicit final faction count and adjusts +0x8C by the same final-minus-old delta. Neutral owner -1 remains a no-op; pending-send +0xA0 is untouched. Native 999 cap and Sally Base adjustment logic remain Open. See `docs/BASE_SOLDIER_RUNTIME.md`.
+
+
+## Implementation checkpoint — ArmyArrival merge/stop data writes — 2026-12-10
+
+Added a caller-selected merge projection: target owner soldier slot and dispatch pool each gain army +0x08 after the caller separately releases the old route. Pending-send state, route state, and army allocation remain unchanged. The method does not select merge versus battle/relay. See `docs/MAP_ROUTE_RUNTIME.md`.
