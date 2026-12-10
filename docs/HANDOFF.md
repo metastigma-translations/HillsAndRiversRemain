@@ -609,3 +609,15 @@ Detailed direct ARM evidence is in docs/YAS_FORMAT_NOTES.md.
 - TutorialStatus destructor V7 0x467F0 / V6 0x47B0C destroys its AnimationMap +0x90 before Texture +0x48. Therefore the owner Texture outlives all AnimationMap values that borrow its address.
 
 **Next bounded task:** trace the Game/TutorialStatus construction and destruction/recreation paths for selector2, determine whether Game::createTexture can reload +0x48 on a live object or whether it is one-shot per Game lifetime, and check if any reset of AnimationMap occurs before TutorialStatus destructor. Preserve exact caller gates and do not infer lifecycle frequency from the number of static callers alone.
+
+## Latest confirmed checkpoint — Game/TutorialStatus owner and selector-2 lifetime — 2026-12-10
+
+Detailed ARMv6/ARMv7 trace is in docs/YAS_FORMAT_NOTES.md.
+
+- TutorialStatus is embedded at Game +0x41E0, constructed by Game::GameC2 (V7 0x326DC; V6 0x337AC) and destroyed by Game::GameD2 (V7 alternative SjLj cleanup PCs 0x31FA0/0x31FBC; V6 0x33070/0x3308C).
+- startTutorial stores selector2 (V7 0x39C38; V6 0x3AE40), calls GameStart(false), then GameSceneInit. GameSceneInit sets process2 (V7 0x38134; V6 0x392A0) and does not reconstruct TutorialStatus or clear AnimationMap. startTutorial then calls Game::createTexture (V7 0x39C68; V6 0x3AE70) before loadStageTexture.
+- The separate updateIntroduction Game::createTexture call (V7 0x17614; V6 0x181E0) belongs to process0 after IntroductionText::isEnd; it is not the second call in normal tutorial startup because GameSceneInit already set process2.
+- Game::createTexture's selector2 block loads Texture +0x00/+0x48 and writes text Textures +0xAC; it does not clear AnimationMap +0x90 or reset TutorialStatus counters.
+- A hypothetical same-object re-entry would keep the +0x48 Texture object address stable while Texture::load disposes/reloads its GL name, so borrowed +0x64 pointers would still reference the member; this remains an inference absent runtime re-entry capture.
+
+**Next bounded task:** trace the Game::startTutorial full flow after `loadStageTexture` and prove how it enters GameScene process2→3→4→6/9, and when first TutorialStatus::check may occur relative to createTexture. This determines if TutorialStatus's AnimationMap can be nonempty before any later creation path; retain mode gates and exact caller order.
