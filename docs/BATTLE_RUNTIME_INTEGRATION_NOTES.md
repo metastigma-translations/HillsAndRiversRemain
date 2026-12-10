@@ -252,3 +252,8 @@ CI #1452 exposed two assertions that expected \`modeFlag=1\` after a planned \`S
 ## Sally zero-pending path through full ordinary capture — next test
 
 The plan-aware mode-clear gate and both zero-pending subcases are covered, but the currently passing full-capture integration test is still ordinary-only. Next, run the Sally zero-pending prefix in one complete scenario: caller-owned SetBaseUser(active) including its Sally handoff/mode clear; ArmyInit and zero-branch cleanup; pre-capture callback acknowledgement; second SetBaseUser(attacker) through notification/phase-two/SetNewHead/phase-three/BGM/sorted refresh; then battle EventCheck(2,6) and optional attacker head write/EventCheck(2,5). Prefer a different active owner and attacker so the second owner transition is meaningful; keep the two owner/counter transitions distinct and observable. Do not mark the chain done from isolated unit tests.
+
+
+## Sally zero-pending end-to-end owner/capture test — 2026-12-10
+
+Added \`testSallyZeroPendingCompletesBothOwnerTransitionsAndBattleCapture\`. It initializes a valid Sally army for active state 1, an attacker in state 2 and a base initially owned by state 0. The test drives the real first SetBaseUser phase-two owner/Sally path (0→1, including the same-owner/no-battle Sally handoff and mode clear), its SetNewHead/phase-three/sorted refresh, then zero-pending ArmyInit cleanup, the ordinary capture bridge and second SetBaseUser (1→2). It checks both type-counter debits/credits, both notification barriers, the phase-three/BGM gate, sorted refresh, EventCheck(2,6), conditional attacker head assignment and EventCheck(2,5). Test target count is now 42 BattleRuntime groups. Source test commit: \`0d9e49542f80f1dde709afc00d97e053a198cf25\`. CI pending.
