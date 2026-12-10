@@ -1280,3 +1280,7 @@ calculateBattleRound now composes the documented arithmetic and random-trial ker
 ## Implementation checkpoint — atomic two-sided casualty application — 2026-12-10
 
 applyBattleRoundCasualties connects the two-sided calculated round to live MapRouteRuntime state through a stale-snapshot-checked transaction. It computes both sides against the same pre-round values, rejects overlapping faction slot sets, and commits only after both loss kernels succeed. CI #1421 passed 239 native test groups and 52 Python tests for main SHA eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a. This remains a partial battle runtime, not a complete battle lifecycle or playable port; the research estimate remains frozen at approximately 70%.
+
+## Implementation checkpoint — post-casualty battle outcome classification — 2026-12-10
+
+evaluateBattleRoundOutcome now provides the native GetTotalSoldier branch classification over MapRouteRuntime state without mutating it. It distinguishes attacker elimination, continued battle, and defender elimination requiring separate settlement. CI #1423 passed 242 native test groups and 52 Python tests for main SHA ed51c34eeca59002eed3164e6de0d5d73cbeeb46. This remains a partial battle runtime; the frozen research estimate remains approximately 70%.

@@ -2,7 +2,7 @@
 
 Date: 2026-12-10
 
-Status: base-local application, calculation-only round pass and atomic dual-side application implemented; post-loss outcome classification remains next.
+Status: base-local application, calculation-only round pass, atomic dual-side application and read-only post-loss outcome classification implemented; base-only non-settlement flag writes remain next.
 
 ## Confirmed existing components
 
@@ -86,3 +86,27 @@ Three additional tests cover disjoint dual-side losses, stale-snapshot rejection
 ## Next implementation contract — read-only post-loss outcome classification
 
 Use the active SetBattle attacker marker and current BASE_DATA owner. Recompute the native GetTotalSoldier values from the current five soldier slots: anchor plus all direct same-team partners. Do not use entered-state or ruined-state filters for this total. Return the native branch classification in order: attacker == 0 → attacker eliminated; otherwise defender > 0 → battle continues; otherwise defender eliminated / settlement required. Do not mutate +0x1C/+0x20 or perform Sally/capture/Script/EventCheck side effects. Keep unknown data explicit.
+
+## Implemented read-only post-casualty outcome classifier — 2026-12-10
+
+Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp.
+
+It requires the target base's active SetBattle attacker marker, a valid owner state (-1 or 0..3), all five soldier slots, and all four known team-index values. It calculates GetTotalSoldier for attacker and defender as the anchor soldier slot plus every direct same-team partner. It intentionally does not use entered-state or ruined-state gates for these totals.
+
+Native branch order:
+1. attacker total == 0 → attacker eliminated;
+2. otherwise defender total > 0 → battle continues;
+3. otherwise defender total == 0 → defender eliminated; settlement is required.
+
+The result includes both totals and classification. It is read-only: it does not clear +0x1C, clear +0x20, transfer ownership or execute Sally/ordinary capture. Neutral defender uses soldier slot 4. Missing marker/team inputs, invalid state and negative/overflowing totals are explicit failures.
+
+Three integration groups in test_battle_runtime.cpp cover attacker-eliminated precedence (including both totals zero), defender-eliminated settlement-required, neutral defender and invalid/missing state. CI #1423 passed 242 native groups and 52 Python tests; test_battle_runtime reports 15 integration groups.
+
+## Next implementation contract — base-only non-settlement outcome flags
+
+Apply only native-confirmed base-field writes after revalidating the read-only result:
+- attacker eliminated: BASE_DATA +0x1C = -1;
+- battle continues: BASE_DATA +0x20 = 0 while +0x1C remains active;
+- defender eliminated: no write; report settlement required.
+
+Do not infer the remaining Game/Army cleanup from the high-level branch description. Sally/ordinary capture remains separate.

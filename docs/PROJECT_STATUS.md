@@ -644,3 +644,7 @@ Added calculateBattleRound to core/game/battle_runtime.hpp. It composes the exis
 ## Atomic two-sided battle casualty application — 2026-12-10
 
 Added applyBattleRoundCasualties to core/game/battle_runtime.hpp. The round calculation result now carries the pre-round battle-base soldier/dispatch/pending snapshot, team-index identity and all 100 base type/owner pairs. The application validates that snapshot, rejects overlapping attacker/defender coalitions and atomically commits both sides' losses from the same pre-round state. Three integration groups cover dual-side results, stale snapshots and overlap rejection. CI #1421 passed 239 native test groups and 52 Python tests. The post-loss outcome classifier and battle settlement lifecycle remain incomplete.
+
+## Read-only BattleRuntime outcome classification — 2026-12-10
+
+Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp. It reads the active SetBattle marker, current owner, five soldier slots and team identity, computes GetTotalSoldier for both coalitions, and returns attacker-eliminated / battle-continues / defender-settlement-required in native branch order. Three additional test groups exercise zero-total precedence, neutral defense and invalid/missing inputs. CI #1423 passed 242 native test groups and 52 Python tests. The classifier performs no state writes and does not implement Sally or ordinary capture.

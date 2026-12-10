@@ -464,3 +464,13 @@ Both attacker and defender loss kernels are applied independently to copies of t
 Three new integration groups test the dual-side transaction, stale-input rejection and overlapping-coalition rejection. CI #1421 passed 239 native groups and 52 Python tests for main SHA eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a. The portable transaction is atomic, but it does not claim a native order for the unsupported overlap case and does not perform round-end lifecycle side effects.
 
 The next bounded implementation is a read-only post-loss outcome classification using the native GetTotalSoldier coalition totals and the already documented branch order.
+
+## 15. Read-only post-casualty outcome classification
+
+core/game/battle_runtime.hpp now provides evaluateBattleRoundOutcome. It requires the active SetBattle attacker marker and current BASE_DATA owner, then computes both GetTotalSoldier totals from the five soldier slots and STATE_DATA team identities. All direct same-team partners contribute; entered-state and ruined-state masks are not applied to these totals. A neutral defender uses soldier slot four.
+
+The branch precedence matches the native DamageCalculate note: attacker total zero takes the attack-failed branch first; otherwise a positive defender total means battle continues; otherwise defender elimination requires settlement. The projection is read-only and does not clear +0x1C/+0x20 or execute Sally/capture/ItemDrop/EventCheck/ArmyInit effects.
+
+Three new BattleRuntime tests cover branch precedence (including both sides at zero), defender settlement-required, neutral defender and invalid/missing inputs. CI #1423 passed 242 native groups and 52 Python tests for main SHA ed51c34eeca59002eed3164e6de0d5d73cbeeb46.
+
+Next: apply only the exact non-settlement base writes (+0x1C=-1 on attacker elimination, +0x20=0 when both sides remain) after a stale-result check. Do not infer additional battle cleanup; defender elimination stays settlement-required.

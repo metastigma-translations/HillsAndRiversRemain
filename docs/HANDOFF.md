@@ -8,23 +8,21 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Verified repository HEAD at this checkpoint: `eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a` on `main`; GitHub Actions run #1421 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 239 native test groups).
+- Verified repository HEAD at this checkpoint: `ed51c34eeca59002eed3164e6de0d5d73cbeeb46` on `main`; GitHub Actions run #1423 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 242 native test groups).
 - The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
 - Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
 - **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
 
 
-## Current next bounded task — classify the post-casualty battle outcome
+## Current next bounded task — apply the non-settlement battle outcome flag writes
 
-Add a read-only outcome projection over the active battle fields already held by MapRouteRuntime.
+Add a stale-result-checked transition that applies only the two base-local field writes already confirmed by the native DamageCalculate branches:
 
-- Require an occupied base with a known active attacker marker from the SetBattle handoff and a valid current owner (-1 or 0..3).
-- Read all five BASE_DATA soldier slots and the four STATE_DATA team indices. For both attacker and defender, compute GetTotalSoldier as anchor plus every direct same-team partner. This total does not use entered-state or ruined-state gates; reuse the existing coalition-membership resolver with an empty entered mask.
-- Match the native branch order: attacker total == 0 means the attack failed; otherwise defender total > 0 means battle continues; otherwise the defender is eliminated and settlement is required.
-- Return classification and totals only. Do not clear the +0x1C marker, write +0x20, transfer ownership, or execute Sally/ordinary capture side effects in this projection.
-- Reject missing marker/team/soldier data, negative totals and invalid state rather than treating unknown data as zero.
+- If attacker GetTotalSoldier == 0: set BASE_DATA +0x1C to -1 (inactive attacker marker). Do not infer additional Game/army cleanup not modeled by the projection.
+- Else if defender GetTotalSoldier > 0: clear BASE_DATA +0x20 to 0 and keep the attacker marker active for the next animation/pass.
+- If defender total == 0 while attacker remains: return settlement-required without writes. Sally and ordinary capture remain separate.
 
-This is a post-loss decision projection, not full BattleFunc or DamageCalculate lifecycle. Animation, Sally settlement, capture, ItemDrop/EventCheck, ArmyInit and Game +0xA808 bookkeeping remain separate.
+The transition must re-evaluate/validate the read-only outcome result before mutation, reject stale input, and touch no unrelated base or dispatch fields.
 The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
 ## Completed YAS draw findings
 
@@ -1275,3 +1273,11 @@ The transaction checks that this input snapshot is still current, rejects overla
 Three more BattleRuntime integration groups cover dual-side application from one snapshot, stale-snapshot rejection, and overlapping-coalition rejection. CI #1421 passed both jobs for eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a: 52 Python tests and 239 native test groups, including 12 BattleRuntime integration groups. CI #1420 caught two explicit-bool conversions in test assertions; these were corrected in eb99aedc01c93fe6cc28da4d6abf2cf81f019d9a before #1421 succeeded.
 
 Next: classify post-casualty outcome using the already documented GetTotalSoldier and DamageCalculate branch conditions. Keep lifecycle side effects external.
+
+## Implementation checkpoint — read-only post-casualty outcome classifier — 2026-12-10
+
+Added evaluateBattleRoundOutcome to core/game/battle_runtime.hpp. It requires a real active SetBattle attacker marker and valid current owner, reads the five soldier slots and known STATE_DATA team indices, and calculates each GetTotalSoldier side total as the anchor plus every direct same-team member. It does not apply the entered-state or ruined-state gates to these totals. The native branch precedence is preserved: attacker total == 0 → attacker eliminated; otherwise defender total > 0 → battle continues; otherwise defender eliminated / settlement required.
+
+The classifier is read-only and rejects absent marker, unknown team identities, invalid owner/state and negative/overflowing soldier totals. It supports the neutral fifth soldier slot. It does not mutate +0x1C/+0x20, decide Sally vs ordinary capture, or invoke ItemDrop/EventCheck/SetBaseUser/ArmyInit. Three integration groups cover branch precedence, defender settlement-required, neutral defender and invalid/missing input cases.
+
+CI #1423 passed for ed51c34eeca59002eed3164e6de0d5d73cbeeb46: 52 Python tests and 242 native test groups, including 15 BattleRuntime integration groups. The next step is limited to the native +0x1C/-1 and +0x20/0 base-field writes for attacker-eliminated and continue branches; defender-eliminated remains an explicit settlement boundary.
