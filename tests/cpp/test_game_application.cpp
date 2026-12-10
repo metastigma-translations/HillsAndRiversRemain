@@ -88,7 +88,8 @@ void writeBe32(std::vector<std::uint8_t>& bytes,
     bytes[offset + 3] = static_cast<std::uint8_t>(value);
 }
 
-std::vector<std::uint8_t> makeFreeMapSection(std::size_t mapId) {
+std::vector<std::uint8_t> makeFreeMapSection(
+    std::size_t mapId, bool seedTeamIndexes) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -103,6 +104,11 @@ std::vector<std::uint8_t> makeFreeMapSection(std::size_t mapId) {
     }
 
     bytes[0] = 0x31;
+    bytes[7] = 1;
+    bytes[8] = 3;
+    bytes[9] = 3;
+    bytes[10] = 7;
+    bytes[11] = seedTeamIndexes ? 0x04u : 0u;
     bytes[25] = 5;
     bytes[26] = 7;
     bytes[27] = 9;
@@ -128,13 +134,13 @@ std::vector<std::uint8_t> makeFreeMapSection(std::size_t mapId) {
     return bytes;
 }
 
-std::vector<std::uint8_t> makeFreeMapDat() {
+std::vector<std::uint8_t> makeFreeMapDat(bool seedTeamIndexes = true) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
     sections.reserve(resources::kFreeMapSectionCount);
     for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
-        sections.push_back(makeFreeMapSection(id));
+        sections.push_back(makeFreeMapSection(id, seedTeamIndexes));
     }
 
     const std::size_t headerSize =
@@ -274,11 +280,12 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
     std::error_code ignored;
     std::filesystem::remove(file.path, ignored);
 
-    const auto& map = created.application->gameRuntime().mapRuntime().map();
-    const auto soldierCount =
-        created.application->gameRuntime().mapRuntime().baseSoldierSlot(7, 4);
-    const auto* base = created.application->gameRuntime()
-        .mapRuntime().baseRuntime().base(7);
+    const auto& runtime = created.application->gameRuntime().mapRuntime();
+    const auto& map = runtime.map();
+    const auto& stateData = runtime.stateDataRuntime();
+    const auto soldierCount = runtime.baseSoldierSlot(7, 4);
+    const auto* base = runtime.baseRuntime().base(7);
+    const auto state2Type3Count = runtime.stateBaseTypeCounter(2, 3);
 
     return expect(created.scenarioError == resources::FreeMapScenarioError::none
                   && created.mapStateError == game::MapStateCopyError::none,
@@ -295,6 +302,25 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
         && expect(map.stateDataSeeds[0].initialHeadBaseIndex == 5
                   && map.stateDataSeeds[3].initialHeadBaseIndex == 11,
                   "the four native state head-base seeds survive bootstrap")
+        && expect(stateData.mainHeadBaseIndex(0) == std::optional<std::int32_t>{5}
+                  && stateData.mainHeadBaseIndex(1) == std::optional<std::int32_t>{7}
+                  && stateData.mainHeadBaseIndex(2) == std::optional<std::int32_t>{9}
+                  && stateData.mainHeadBaseIndex(3) == std::optional<std::int32_t>{11},
+                  "GameApplication seeds all four STATE_DATA +0x04 runtime fields")
+        && expect(stateData.teamIndex(0) == std::optional<std::int32_t>{1}
+                  && stateData.teamIndex(1) == std::optional<std::int32_t>{3}
+                  && stateData.teamIndex(2) == std::optional<std::int32_t>{3}
+                  && stateData.teamIndex(3) == std::optional<std::int32_t>{7},
+                  "SetRegulation bit 0x04 seeds STATE_DATA +0x00 from prefix bytes 7..10")
+        && expect(!stateData.fieldHqBaseIndex(0).has_value()
+                  && !stateData.fieldHqDurationSlot8(0).has_value(),
+                  "map bootstrap does not invent the unseeded Field HQ runtime fields")
+        && expect(state2Type3Count == std::optional<std::int32_t>{1}
+                  && runtime.baseRuntime().occupiedBaseCount() == 1,
+                  "MapRouteRuntime builds the native owner/type base counters")
+        && expect(runtime.sortedBaseDataInitialized()
+                  && runtime.sortedBaseIndices().size() == resources::kFreeMapBaseDataCount,
+                  "MapRouteRuntime performs its initial sorted-base refresh")
         && expect(map.skippedSpan0.size() == 4
                   && map.skippedSpan0[0] == 0xA1
                   && map.skippedSpan1.size() == 4
@@ -304,6 +330,41 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
                   && map.bytesAfterControl[0] == 23
                   && map.bytesAfterControl[1] == 0xEE,
                   "opaque section tail survives closing the original file");
+}
+
+
+
+bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(false)),
+                "synthetic Free Map DAT without the SetRegulation override must be written")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "factory must still create a session without the team-index override")) {
+        return false;
+    }
+
+    const auto& stateData =
+        created.application->gameRuntime().mapRuntime().stateDataRuntime();
+    return expect(stateData.mainHeadBaseIndex(2) ==
+                      std::optional<std::int32_t>{9},
+                  "the unconditional +0x04 map seed remains available")
+        && expect(!stateData.teamIndex(0).has_value()
+                  && !stateData.teamIndex(1).has_value()
+                  && !stateData.teamIndex(2).has_value()
+                  && !stateData.teamIndex(3).has_value(),
+                  "STATE_DATA +0x00 remains unknown when SetRegulation bit 0x04 is clear")
+        && expect(!stateData.fieldHqBaseIndex(2).has_value()
+                  && !stateData.fieldHqDurationSlot8(2).has_value(),
+                  "unseeded Field HQ fields remain unknown in the created session");
 }
 
 bool testFactoryPreservesResourceAndMapIdErrors() {
@@ -350,8 +411,9 @@ int main() {
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 5 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 6 GameApplication bootstrap test groups\n";
 }
