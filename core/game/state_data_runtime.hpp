@@ -25,6 +25,7 @@ enum class StateDataRuntimeStatus {
     not_applicable,
     invalid_state_index,
     unknown_field,
+    main_head_value_mismatch,
     field_hq_target_mismatch
 };
 
@@ -122,6 +123,43 @@ public:
         record->fieldHqBaseIndex = targetBaseIndex;
         record->fieldHqDurationSlot8 = durationSlot8;
         return true;
+    }
+
+    // Applies the native SetNewHead writes after verifying the values observed
+    // by phase two. Both fields are preflighted before either is changed.
+    [[nodiscard]] StateDataRuntimeStatus applySetNewHeadWrites(
+        std::int32_t stateIndex,
+        std::int32_t expectedMainHeadBaseIndex,
+        std::optional<std::int32_t> mainHeadWrite,
+        std::int32_t expectedFieldHqBaseIndex,
+        std::optional<std::int32_t> fieldHqClearTarget) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return StateDataRuntimeStatus::invalid_state_index;
+        if (!record->mainHeadBaseIndex.has_value() ||
+            !record->fieldHqBaseIndex.has_value()) {
+            return StateDataRuntimeStatus::unknown_field;
+        }
+        if (*record->mainHeadBaseIndex != expectedMainHeadBaseIndex) {
+            return StateDataRuntimeStatus::main_head_value_mismatch;
+        }
+        if (*record->fieldHqBaseIndex != expectedFieldHqBaseIndex) {
+            return StateDataRuntimeStatus::field_hq_target_mismatch;
+        }
+        if (fieldHqClearTarget.has_value() &&
+            (*fieldHqClearTarget != expectedFieldHqBaseIndex ||
+             *fieldHqClearTarget < 0 ||
+             !mainHeadWrite.has_value())) {
+            return StateDataRuntimeStatus::field_hq_target_mismatch;
+        }
+
+        if (mainHeadWrite.has_value()) {
+            record->mainHeadBaseIndex = *mainHeadWrite;
+        }
+        if (fieldHqClearTarget.has_value()) {
+            record->fieldHqBaseIndex = -1;
+            record->fieldHqDurationSlot8 = 0;
+        }
+        return StateDataRuntimeStatus::success;
     }
 
     // Used by SetBaseUser's changed-base cleanup. The duration's previous

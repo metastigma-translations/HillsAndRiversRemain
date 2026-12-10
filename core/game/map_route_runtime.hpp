@@ -291,6 +291,9 @@ enum class SetBaseUserTransitionApplyStatus {
     notifications_not_dispatched,
     stale_preparation,
     invalid_active_state,
+    unknown_state_team_index,
+    unknown_previous_owner_head_base,
+    unknown_previous_owner_field_hq,
     invalid_state_counter,
     cannon_cleanup_failed,
     ownership_transition_failed,
@@ -308,6 +311,7 @@ struct SetBaseUserTransitionApplyResult {
     std::int32_t changedBaseTypeIndex{-1};
     std::int32_t previousOwnerStateIndex{-1};
     std::int32_t newOwnerStateIndex{-1};
+    std::int32_t previousOwnerHeadBaseIndex{-1};
     std::int32_t previousOwnerFieldHqTargetBaseIndex{-1};
     std::int32_t activeStateIndex{-1};
     std::int32_t gameBgmModeFlagA7E4{0};
@@ -337,11 +341,30 @@ enum class SetBaseUserPostHeadContinuationStatus {
     bgm_request_failed
 };
 
+enum class SetNewHeadStateWritesApplyStatus {
+    success,
+    invalid_phase_two,
+    stale_phase_two,
+    state_data_write_failed
+};
+
+struct SetNewHeadStateWritesApplyResult {
+    SetNewHeadStateWritesApplyStatus status{
+        SetNewHeadStateWritesApplyStatus::invalid_phase_two};
+    StateDataRuntimeStatus stateDataStatus{StateDataRuntimeStatus::not_applicable};
+    bool mainHeadWritten{false};
+    bool fieldHqCleared{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetNewHeadStateWritesApplyStatus::success;
+    }
+};
+
 struct SetBaseUserPostHeadContinuationResult {
     SetBaseUserPostHeadContinuationStatus status{
-        SetBaseUserPostHeadContinuationStatus::invalid_phase_two_result};
-    PreviousOwnerFieldHqCleanupStatus fieldHqStatus{
-        PreviousOwnerFieldHqCleanupStatus::invalid_base_index};
+        SetBaseUserPostHeadContinuationStatus::invalid_phase_two};
+    StateDataRuntimeStatus fieldHqStatus{
+        StateDataRuntimeStatus::not_applicable};
     ArmySpeedRefreshApplyResult armySpeed{};
     SetBaseUserBgmRequestResult bgm{};
     bool sortedBaseRefreshPending{false};
@@ -1757,12 +1780,9 @@ public:
     applySetBaseUserTransitionAfterNotifications(
         const PreparedSetBaseUserTransition& prepared,
         bool preOwnerNotificationsDispatched,
-        const std::array<std::int32_t,kStateCount>& teamIndexByState,
         std::int32_t activeStateIndex,
         std::int32_t gameBgmModeFlagA7E4,
         std::uint32_t enteredStateMaskA7EC,
-        std::int32_t previousOwnerHeadBaseIndex,
-        std::int32_t previousOwnerFieldHqTargetBaseIndex,
         const std::array<std::int32_t,kStateCount>& getSoldierTotalByState,
         const std::array<std::int32_t,kStateCount>& speedBonusTimer0ByState,
         SallyModeRuntimeState& sallyMode) noexcept
@@ -1793,6 +1813,36 @@ public:
             currentBase->ownerStateIndex != prepared.previousOwnerStateIndex) {
             result.status = SetBaseUserTransitionApplyStatus::stale_preparation;
             return result;
+        }
+
+        // Resolve every STATE_DATA input before any Cannon/owner mutation. Unknown
+        // seed/runtime fields remain errors; no team/head/Field-HQ defaults are inferred.
+        StateDataRuntime::TeamIndexArray teamIndexByState{};
+        if (!stateDataRuntime_.copyTeamIndexByState(teamIndexByState)) {
+            result.status =
+                SetBaseUserTransitionApplyStatus::unknown_state_team_index;
+            return result;
+        }
+
+        std::int32_t previousOwnerHeadBaseIndex = -1;
+        std::int32_t previousOwnerFieldHqTargetBaseIndex = -1;
+        if (prepared.previousOwnerStateIndex != -1) {
+            const auto previousHead = stateDataRuntime_.mainHeadBaseIndex(
+                prepared.previousOwnerStateIndex);
+            if (!previousHead.has_value()) {
+                result.status =
+                    SetBaseUserTransitionApplyStatus::unknown_previous_owner_head_base;
+                return result;
+            }
+            const auto previousFieldHq = stateDataRuntime_.fieldHqBaseIndex(
+                prepared.previousOwnerStateIndex);
+            if (!previousFieldHq.has_value()) {
+                result.status =
+                    SetBaseUserTransitionApplyStatus::unknown_previous_owner_field_hq;
+                return result;
+            }
+            previousOwnerHeadBaseIndex = *previousHead;
+            previousOwnerFieldHqTargetBaseIndex = *previousFieldHq;
         }
 
         // Preflight owner counter indices before the pre-owner Cannon mutation.
@@ -1877,6 +1927,7 @@ public:
         result.changedBaseTypeIndex = prepared.baseTypeIndex;
         result.previousOwnerStateIndex = prepared.previousOwnerStateIndex;
         result.newOwnerStateIndex = prepared.newOwnerStateIndex;
+        result.previousOwnerHeadBaseIndex = previousOwnerHeadBaseIndex;
         result.previousOwnerFieldHqTargetBaseIndex =
             previousOwnerFieldHqTargetBaseIndex;
         result.activeStateIndex = activeStateIndex;
@@ -1893,17 +1944,75 @@ public:
         return result;
     }
 
-    // Phase 3: release the post-SetNewHead continuation only after the external
-    // caller confirms any STATE_DATA writes and EventCheck request were applied.
-    // Speed updates are precomputed for every candidate before Field-HQ/army
-    // mutation, preventing a later invalid divisor from leaving partial state.
+    // Apply SetNewHead's optional +0x04 write and special +0x10/+0x3C[8]
+    // clear to the owned projection. The external caller then dispatches the
+    // returned EventCheck, if present, before releasing phase three.
+    [[nodiscard]] SetNewHeadStateWritesApplyResult
+    applySetNewHeadStateWrites(
+        const SetBaseUserTransitionApplyResult& phaseTwo) noexcept
+    {
+        SetNewHeadStateWritesApplyResult result{};
+        if (!phaseTwo || phaseTwo.transitionGeneration == 0) {
+            result.status = SetNewHeadStateWritesApplyStatus::invalid_phase_two;
+            return result;
+        }
+        if (phaseTwo.transitionGeneration != setBaseUserTransitionGeneration_ ||
+            phaseTwo.transitionGeneration == completedSetBaseUserTransitionGeneration_ ||
+            phaseTwo.transitionGeneration == setNewHeadStateAppliedGeneration_) {
+            result.status = SetNewHeadStateWritesApplyStatus::stale_phase_two;
+            return result;
+        }
+
+        if (phaseTwo.previousOwnerStateIndex == -1) {
+            result.status = SetNewHeadStateWritesApplyStatus::success;
+            result.stateDataStatus = StateDataRuntimeStatus::no_previous_owner;
+            setNewHeadStateAppliedGeneration_ = phaseTwo.transitionGeneration;
+            return result;
+        }
+        if (phaseTwo.previousOwnerStateIndex < 0 ||
+            phaseTwo.previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = SetNewHeadStateWritesApplyStatus::invalid_phase_two;
+            return result;
+        }
+
+        const auto& selection = phaseTwo.setNewHeadSelection;
+        std::optional<std::int32_t> fieldHqClearTarget;
+        if (selection.fieldHqClear.has_value()) {
+            const auto& clear = *selection.fieldHqClear;
+            if (clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
+                clear.targetValue != -1 || clear.durationSlot8Value != 0) {
+                result.status = SetNewHeadStateWritesApplyStatus::invalid_phase_two;
+                return result;
+            }
+            fieldHqClearTarget = clear.fieldHqBaseIndex;
+        }
+
+        result.stateDataStatus = stateDataRuntime_.applySetNewHeadWrites(
+            phaseTwo.previousOwnerStateIndex,
+            phaseTwo.previousOwnerHeadBaseIndex,
+            selection.stateDataMainHeadBaseWrite,
+            phaseTwo.previousOwnerFieldHqTargetBaseIndex,
+            fieldHqClearTarget);
+        if (result.stateDataStatus != StateDataRuntimeStatus::success) {
+            result.status = SetNewHeadStateWritesApplyStatus::state_data_write_failed;
+            return result;
+        }
+
+        result.mainHeadWritten =
+            selection.stateDataMainHeadBaseWrite.has_value();
+        result.fieldHqCleared = fieldHqClearTarget.has_value();
+        result.status = SetNewHeadStateWritesApplyStatus::success;
+        setNewHeadStateAppliedGeneration_ = phaseTwo.transitionGeneration;
+        return result;
+    }
+
+    // Phase 3 reads and mutates the owned StateDataRuntime. The only remaining
+    // acknowledgement is EventCheck dispatch, which belongs to the engine layer.
+    // ArmySpeed is precomputed for every candidate before any Field-HQ/army writes.
     [[nodiscard]] SetBaseUserPostHeadContinuationResult
     continueSetBaseUserTransitionAfterSetNewHead(
         const SetBaseUserTransitionApplyResult& phaseTwo,
-        bool setNewHeadStateWritesApplied,
-        bool setNewHeadEventCheckDispatched,
-        std::int32_t& previousOwnerFieldHqTargetBaseIndex,
-        std::int32_t& previousOwnerFieldHqDurationSlot8) noexcept
+        bool setNewHeadEventCheckDispatched) noexcept
     {
         SetBaseUserPostHeadContinuationResult result{};
         if (!phaseTwo || phaseTwo.transitionGeneration == 0 ||
@@ -1914,10 +2023,17 @@ public:
             return result;
         }
 
-        const bool setNewHeadWritesRequired =
-            phaseTwo.setNewHeadSelection.stateDataMainHeadBaseWrite.has_value() ||
-            phaseTwo.setNewHeadSelection.fieldHqClear.has_value();
-        if (setNewHeadWritesRequired && !setNewHeadStateWritesApplied) {
+        const BaseRuntimeRecord* changedBaseForGate =
+            baseRuntime_.base(phaseTwo.changedBaseIndex);
+        if (changedBaseForGate == nullptr || !changedBaseForGate->occupied() ||
+            changedBaseForGate->baseTypeIndex != phaseTwo.changedBaseTypeIndex ||
+            changedBaseForGate->ownerStateIndex != phaseTwo.newOwnerStateIndex) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+
+        if (setNewHeadStateAppliedGeneration_ != phaseTwo.transitionGeneration) {
             result.status =
                 SetBaseUserPostHeadContinuationStatus::set_new_head_state_not_applied;
             return result;
@@ -1961,37 +2077,59 @@ public:
             return result;
         }
 
-        if (hasSetNewHeadFieldHqClear) {
-            const auto& clear = *phaseTwo.setNewHeadSelection.fieldHqClear;
-            if (clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
-                clear.fieldHqBaseIndex !=
-                    phaseTwo.previousOwnerFieldHqTargetBaseIndex ||
-                clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
-                previousOwnerFieldHqTargetBaseIndex != -1 ||
-                previousOwnerFieldHqDurationSlot8 != 0) {
+        if (phaseTwo.previousOwnerStateIndex != -1) {
+            const auto currentMainHead = stateDataRuntime_.mainHeadBaseIndex(
+                phaseTwo.previousOwnerStateIndex);
+            const auto currentFieldHq = stateDataRuntime_.fieldHqBaseIndex(
+                phaseTwo.previousOwnerStateIndex);
+            if (!currentMainHead.has_value() || !currentFieldHq.has_value()) {
                 result.status =
                     SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
                 return result;
             }
-        } else if (hasParentFieldHqClear) {
-            const auto& clear = *phaseTwo.fieldHq.request;
-            if (phaseTwo.previousOwnerStateIndex == -1 ||
-                clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
-                clear.changedBaseIndex != phaseTwo.changedBaseIndex ||
-                clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
-                phaseTwo.previousOwnerFieldHqTargetBaseIndex !=
-                    phaseTwo.changedBaseIndex ||
-                previousOwnerFieldHqTargetBaseIndex != phaseTwo.changedBaseIndex) {
+            const std::int32_t expectedMainHead =
+                phaseTwo.setNewHeadSelection.stateDataMainHeadBaseWrite.value_or(
+                    phaseTwo.previousOwnerHeadBaseIndex);
+            if (*currentMainHead != expectedMainHead) {
                 result.status =
                     SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
                 return result;
             }
-        } else if (phaseTwo.previousOwnerStateIndex != -1 &&
-                   previousOwnerFieldHqTargetBaseIndex !=
-                       phaseTwo.previousOwnerFieldHqTargetBaseIndex) {
-            result.status =
-                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
-            return result;
+
+            if (hasSetNewHeadFieldHqClear) {
+                const auto& clear = *phaseTwo.setNewHeadSelection.fieldHqClear;
+                const auto currentDuration =
+                    stateDataRuntime_.fieldHqDurationSlot8(
+                        phaseTwo.previousOwnerStateIndex);
+                if (clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
+                    clear.fieldHqBaseIndex !=
+                        phaseTwo.previousOwnerFieldHqTargetBaseIndex ||
+                    clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
+                    *currentFieldHq != -1 ||
+                    !currentDuration.has_value() || *currentDuration != 0) {
+                    result.status =
+                        SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                    return result;
+                }
+            } else {
+                if (*currentFieldHq !=
+                    phaseTwo.previousOwnerFieldHqTargetBaseIndex) {
+                    result.status =
+                        SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                    return result;
+                }
+                if (hasParentFieldHqClear) {
+                    const auto& clear = *phaseTwo.fieldHq.request;
+                    if (clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
+                        clear.changedBaseIndex != phaseTwo.changedBaseIndex ||
+                        clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
+                        *currentFieldHq != phaseTwo.changedBaseIndex) {
+                        result.status =
+                            SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                        return result;
+                    }
+                }
+            }
         }
 
         const ArmySpeedRefreshRequestResult currentRequests =
@@ -2139,14 +2277,14 @@ public:
 
         // With all fallible work preflighted, apply the parent Field-HQ clear
         // next, then commit the staged army updates in the native slot order.
-        result.fieldHqStatus = phaseTwo.fieldHq.status;
+        result.fieldHqStatus = phaseTwo.previousOwnerStateIndex == -1
+            ? StateDataRuntimeStatus::no_previous_owner
+            : StateDataRuntimeStatus::not_applicable;
         if (hasParentFieldHqClear) {
-            result.fieldHqStatus = clearPreviousOwnerFieldHqIfTargeted(
+            result.fieldHqStatus = stateDataRuntime_.clearFieldHqIfTargeted(
                 phaseTwo.previousOwnerStateIndex,
-                phaseTwo.changedBaseIndex,
-                previousOwnerFieldHqTargetBaseIndex,
-                previousOwnerFieldHqDurationSlot8);
-            if (result.fieldHqStatus != PreviousOwnerFieldHqCleanupStatus::success) {
+                phaseTwo.changedBaseIndex);
+            if (result.fieldHqStatus != StateDataRuntimeStatus::success) {
                 result.status =
                     SetBaseUserPostHeadContinuationStatus::field_hq_apply_failed;
                 return result;
@@ -2557,6 +2695,7 @@ private:
     StateDataRuntime stateDataRuntime_{};
     std::uint64_t setBaseUserTransitionGeneration_{0};
     std::uint64_t completedSetBaseUserTransitionGeneration_{0};
+    std::uint64_t setNewHeadStateAppliedGeneration_{0};
     BaseRuntimeState baseRuntime_{};
     SortedBaseData sortedBaseData_{};
     BaseDispatchRuntime baseDispatchRuntime_{};
