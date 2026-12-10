@@ -8,9 +8,10 @@ Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Chec
 
 ## Latest verified checkpoint
 
-- Latest verified main HEAD before this task: `221b161312a815cee9aa306a89a3f2f1044b6994`; CI run #1353 completed successfully (Python and native C++ jobs).
-- The active workstream is implementation-first. The former non-Game Manager::setNextScene census and related ARM/YAS expansion are parked.
-- The latest delivered implementation before this task is the owned `MapState` projection in `core/game/map_state.hpp`.
+- Verified repository HEAD at this checkpoint: `f343826a773899dc03fa0240d0f6bd7cc8171433` on `main`; GitHub Actions run #1407 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed.
+- The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
+- Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
+- **Current integration boundary:** the portable tree does not contain the outer suspend-vector owner or a `Scene::Game::suspendLoad` implementation. The block adapter accepts the caller's current cursor. Do not invent an outer parser, fixed payload offset, or synthetic owner. The single next action is to connect the adapter when a real owner appears.
 
 ## Completed YAS draw findings
 
@@ -1186,3 +1187,15 @@ Added `testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds`. It seeds all
 Reviewed the current Project Status, Research Status and compatibility README against the verified serializer and restore order. No current summary was materially wrong. PROJECT_STATUS already stated that full suspend preserves STATE_DATA; older notes saying +0x10/+0x3C[8] have no MapState seed remain valid seed-provenance statements, not claims that suspend omits the fields. Historical checkpoints were retained.
 
 CI #1406 passed both Python and native jobs for `fe27cafd9074d38a712a6eea295ba73942bf8855`; native output: 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## Latest verification — GitHub Actions #1407 — 2026-12-10
+
+Verified `main` at `f343826a773899dc03fa0240d0f6bd7cc8171433`. Run #1407 is a push run for that exact SHA and completed with conclusion `success`:
+- `python-tests`: completed / success.
+- `native-progression-tests`: completed / success.
+- Native output: 87 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters test groups passed.
+
+The run verifies the already-implemented StateDataRuntime/suspend adapter code; commit `f343826a773899dc03fa0240d0f6bd7cc8171433` itself changes only the three status/handoff documents, not runtime source.
+
+**Next bounded action remains gated:** do not wire a global parser or fixed offset. Resume this integration only after the portable tree gains the real suspend-vector owner / caller that supplies the current cursor and exact 160-word extent.

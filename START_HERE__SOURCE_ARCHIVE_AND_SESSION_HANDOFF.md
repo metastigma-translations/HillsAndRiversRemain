@@ -20,7 +20,7 @@ Do not treat this compatibility file as a second independent task list. When its
 
 ## Historical checkpoint — IntroductionText (completed)
 
-The active bounded work is the final `IntroductionText` text-raster geometry audit (NSString measured dimensions → logical Texture dimensions → draw placement). The whole-binary sampler audit is complete and recorded in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not repeat it. The canonical next action is in `docs/HANDOFF.md`.
+The `IntroductionText` text-raster geometry audit (NSString measured dimensions → logical Texture dimensions → draw placement) is a completed historical workstream recorded in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`; do not repeat it. The canonical current next action is in `docs/HANDOFF.md`.
 
 Already confirmed in both ARM slices:
 - `IntroductionText::show(int)` forwards the integer unchanged to `loadText(int)`.
@@ -31,6 +31,12 @@ Already confirmed in both ARM slices:
 - The supplied `English.lproj/Introduction.strings` binary plist has 17 numeric keys: 0–9, 29–34 and 36.
 
 This workstream is complete and retained in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. It is not the active task; resume only from the implementation-first `docs/HANDOFF.md`.
+
+## Current implementation checkpoint — 2026-12-10
+
+`StateDataRuntime` is integrated into the SetBaseUser continuation. The lossless suspend adapter retains each 40-word record and supports atomic restore/export of the four-state 160-word block at the caller's current cursor. CI #1407 passed both Python and native jobs for main SHA `f343826a773899dc03fa0240d0f6bd7cc8171433`.
+
+The portable repository still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Do not fabricate a parser or global offset. The cursor-relative adapter remains the active integration boundary; its next step is gated on a real owner appearing in the portable tree.
 
 ## Original source material
 
