@@ -89,7 +89,7 @@ Use deterministic seeds and fixed-step tests. Keep simulation time separate from
 
 ## Stage 5 — Resource and presentation runtime
 
-**Status: initial FreeMapResource file loader only; presentation and the general asset pipeline are not started.**
+**Status: initial FreeMapResource loader plus FreeMapScenario composition of the owning file buffer and native section parser are tested. Presentation and the general asset pipeline are not started.**
 
 - Load PNG and decoded YAS assets.
 - Recreate texture atlases/animation timing.
@@ -330,3 +330,14 @@ The complete static Story path after a non-final Result is in docs/STORY_INTRO_E
 - Wait and FadeIn counters are native update-pass counts, not seconds. This is static code/data reconstruction, not a live playthrough. The mode3/control7-or11 Story blocker remains unchanged.
 
 **Next bounded task:** trace IntroductionText::show/loadText to its plist dictionary key lookup, text conversion/layout and rendering consumers. Keep the 17 keys in Introduction.strings (0–9, 29–34, 36) separate from the StoryTxt00/01 dialogue dictionaries; do not infer which key represents which stage from numeric coincidence.
+
+
+## Current execution priority — implementation, not expanding reverse engineering
+
+As of 2026-12-10, the qualitative reverse-engineering estimate is frozen at approximately 70%. Do not expand the research denominator with newly discovered questions. Keep unresolved topics in the Open/backlog sections and reopen them only when they block a specific implementation task.
+
+The first integrated resource unit is `core/resources/free_map_scenario.hpp`: it composes the tested `FreeMapResource` owner with `parseFreeMapSection`, selecting by actual map ID and retaining the backing bytes for all non-owning views. CI runs its dedicated integration tests.
+
+**Next Stage 4 implementation milestone:** add the first platform-neutral map/game state projection from the existing `FreeMapSectionData`. Use only fields whose meanings and initialization are already confirmed. Keep unknown data opaque. This milestone produces code and tests; it does not require more ARM analysis unless a specific required field is unresolved.
+
+The older “Immediate next checkpoint” paragraph above is retained as historical technical context; it is not the active task while this implementation milestone is underway.

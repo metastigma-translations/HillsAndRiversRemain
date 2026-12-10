@@ -16,7 +16,15 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 6. Label evidence **Confirmed / Inferred / Open** and preserve exact addresses, bytes, offsets, call chains, sources, negative results, and corrections. Never present an inference as proof.
 7. Keep the handoff and progress percentage current. The percentage measures documented research only unless explicitly stated otherwise; it is not a playability measure.
 
-**This workflow is mandatory for every analysis session.**
+## Scope guard — implementation takes precedence
+
+- `docs/HANDOFF.md` selects exactly one active workstream. Once it selects implementation, do not append new reverse-engineering tasks to the active queue.
+- Unknowns discovered during implementation go into the existing Open/backlog notes. Continue using already confirmed behavior unless that specific unknown blocks the current deliverable.
+- Reopen reverse engineering only for a concrete implementation blocker, and investigate only the smallest necessary caller/data path. Do not start adjacent audits “for completeness”.
+- The approximately 70% research estimate is a frozen qualitative baseline, not a daily progress meter. Do not expand its denominator by adding newly discovered questions. Change it only when a finite, pre-existing research milestone is closed.
+- Progress is now reported by shipped implementation artifacts and verified tests. Do not imply that documentation commits increase playable-port readiness.
+
+**This workflow is mandatory for every analysis and implementation session.**
 
 ## Repository-specific file roles
 

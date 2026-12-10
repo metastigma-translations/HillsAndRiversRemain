@@ -676,4 +676,14 @@ Detailed ARMv6/ARMv7 addresses in docs/YAS_FORMAT_NOTES.md.
 
 Fresh disassembly of the original archive confirms 18 direct `Manager::setNextScene(int)` references in each ARM slice, four inside `Scene::Game`. The newly established Tutorial selector-2 exit is `Game::updateFadeOut`: V7 callsite 0x34E24, V6 0x35F14; it follows `endEventScene`, requires Game +0xA850 == Game +0xA7E8, then selector +0xA7E4==2 and requests scene1 after updating SaveData::Mode. This is separate from GameOver result0 (V7 0x38288 / V6 0x39418). The remaining Game callers are `toEndEpilogueMode` (selector3; V7 0x17978 / V6 0x18570) and `updateResult` (selector1→scene2; V7 0x3872C / V6 0x398DC). ARMv6/ARMv7 gates agree. Full census and negative boundaries are in docs/YAS_FORMAT_NOTES.md.
 
-**Next bounded task:** trace the non-Game Manager::setNextScene callers in Menu, Result, Free, Title and NetworkMenu, identify their requested scene IDs and entry gates, then establish whether any return path can resume the same Tutorial Game or always constructs a fresh scene4 Game. Do not equate a menu transition with a retained Game unless the scene-map ownership proves it.
+**Parked reverse-engineering task:** trace non-Game Manager::setNextScene callers and menu/return destinations only if a concrete implementation issue later requires it. This is no longer the active task.
+
+## Current handoff — implementation-first, 2026-12-10
+
+The active workstream is now implementation. Do not continue broad ARM/YAS audits or add new research branches.
+
+**Delivered first integration unit:** `core/resources/free_map_scenario.hpp` owns the `FreeMapResource` buffer and composes it with `parseFreeMapSection`. It selects the section by actual map ID and keeps opaque span/tail ByteViews alive for the lifetime of the wrapper. Copy/move are disabled to prevent accidental invalidation of those views. Its integration tests cover success, actual-ID selection, invalid IDs, parser failure, failed reload/stale-view clearing, and explicit close.
+
+**Next bounded implementation task:** use this loaded scenario projection as the input boundary for the first platform-neutral map/game state object. Start only with fields already present in `FreeMapSectionData` and already proven consumers (occupied/type/owner, soldier slots where initialization is proven, neighbor slots, passability). Do not invent turn, combat, AI, rendering, or save behavior. Add a small test for each state projection and wire it into CI. If a field's initialization cannot be justified from existing notes, leave it raw/Open and proceed without it.
+
+The approximately 70% research baseline is frozen; implementation progress is measured by code, tests, and integrated behavior, not by adding reverse-engineering topics.

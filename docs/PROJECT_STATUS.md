@@ -413,3 +413,10 @@ The other 14 references per slice are outside `Scene::Game` (Boot, Result, Title
 **Confirmed:** the direct Game callsite census is complete for both retained slices; the four callsites above agree in control-flow role across ARMv6/ARMv7. The selector-2 fade-out exit is gated by equality of the two Game fields at +0xA850 and +0xA7E8; their source-level semantic names are not assigned here.
 
 **Open:** Menu/return scene transitions must still be traced by their requested scene IDs and entry paths to determine whether any can route back to Tutorial without a fresh scene-4 Game construction. The callsite census alone does not establish those indirect user flows.
+
+
+## Implementation checkpoint — composed Free Map scenario loader — 2026-12-10
+
+Added `core/resources/free_map_scenario.hpp` as the first owning integration boundary between the existing Free Map resource loader and section decoder. It loads the 40-section `freemap.dat` container, selects an actual map ID, decodes the native-confirmed section fields, and retains ownership of the source bytes for every non-owning skipped-span/trailing-data view. It is non-copyable and non-movable to prevent pointer-lifetime mistakes. Failed file loads, invalid IDs, parser failures, reloads, and close all fail closed without exposing stale views.
+
+The new `tests/cpp/test_free_map_scenario.cpp` adds five integration test groups, and `.github/workflows/validate.yml` builds/runs them. This is an integration increment for the resource layer; it is not yet a simulation loop or playable build.

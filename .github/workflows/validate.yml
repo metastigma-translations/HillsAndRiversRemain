@@ -54,6 +54,13 @@ jobs:
           -o /tmp/test_free_map_section
       - name: Run Free Map section parser tests
         run: /tmp/test_free_map_section
+      - name: Build Free Map scenario integration tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_free_map_scenario.cpp
+          -o /tmp/test_free_map_scenario
+      - name: Run Free Map scenario integration tests
+        run: /tmp/test_free_map_scenario
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

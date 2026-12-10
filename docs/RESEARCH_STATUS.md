@@ -4,9 +4,9 @@ Last updated: 2026-12-10
 
 ## Research-only progress
 
-**Documented reverse-engineering coverage: approximately 70%.** This is a qualitative research estimate based on the breadth of native/data paths already documented and the remaining identified research areas. It is not a playability, port-completion, or platform-build percentage.
+**Reverse-engineering baseline: approximately 70% (frozen on 2026-12-10).** This is a qualitative research estimate, not a daily progress meter. New discoveries are recorded as deferred Open items; they do not expand the active scope or lower the percentage.
 
-**Portable runtime / playable build:** not measured by this research percentage. The full game-state simulation, integrated rendering/UI, desktop shell, and Android shell have not been implemented.
+**Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
 ## Confirmed
 
