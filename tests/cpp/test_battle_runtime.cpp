@@ -676,6 +676,171 @@ bool testBattleOutcomeTransitionRejectsStaleTotalsBeforeWriting() {
                   "stale outcome does not clear either base battle field");
 }
 
+
+bool makeDefenderEliminatedOutcome(
+    game::MapRouteRuntime& runtime,
+    game::BattleRoundOutcomeResult& outcome)
+{
+    if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
+        !runtime.setBaseSoldierSlot(8, 1, 0)) return false;
+    outcome = game::evaluateBattleRoundOutcome(runtime, 8);
+    return static_cast<bool>(outcome) &&
+        outcome.outcome == game::BattleRoundOutcomeKind::
+            defender_eliminated_requires_settlement;
+}
+
+bool testOrdinaryBattleSettlementPlanPreservesNativeEventOrder() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult outcome{};
+    if (!makeDefenderEliminatedOutcome(runtime, outcome)) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime, outcome, false, false, 2, 0, 7, -1);
+    if (!expect(static_cast<bool>(plan) &&
+                    plan.branch == game::BattleSettlementBranch::ordinary_capture
+                    && plan.actionCount == 8,
+                "non-Sally defender elimination produces the ordinary capture plan")) return false;
+    const auto& a = plan.actions;
+    return expect(a[0].kind == game::BattleSettlementActionKind::play_capture_sound
+                      && a[0].arg0 == 4
+                      && a[1].kind == game::BattleSettlementActionKind::item_drop
+                      && a[2].kind == game::BattleSettlementActionKind::event_check
+                      && a[2].arg0 == 8 && a[2].arg1 == 2 &&
+                         a[2].arg2 == 4 && a[2].arg3 == 2,
+                  "sound, ItemDrop and pre-capture EventCheck keep native order")
+        && expect(a[3].kind == game::BattleSettlementActionKind::write_base_word
+                      && a[3].arg1 == 0x1C && a[3].arg2 == -1
+                      && a[4].kind == game::BattleSettlementActionKind::set_base_user
+                      && a[4].arg1 == 2
+                      && a[5].kind == game::BattleSettlementActionKind::event_check
+                      && a[5].arg2 == 6,
+                  "attacker marker clears before SetBaseUser and post-capture EventCheck")
+        && expect(a[6].kind ==
+                      game::BattleSettlementActionKind::assign_attacker_head_base
+                      && a[6].arg0 == 2 && a[6].arg1 == 8
+                      && a[7].kind == game::BattleSettlementActionKind::event_check
+                      && a[7].arg2 == 5,
+                  "missing attacker head gets assigned before EventCheck(2,5)");
+}
+
+bool testSallyNegativePendingSettlementTransfersRawWordAndSkipsCaptureEvents() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult outcome{};
+    if (!makeDefenderEliminatedOutcome(runtime, outcome)) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, true, 2, -7, 11, -1);
+    if (!expect(static_cast<bool>(plan) &&
+                    plan.branch ==
+                        game::BattleSettlementBranch::sally_nonzero_pending_transfer
+                    && plan.actionCount == 10,
+                "negative nonzero pending-send takes the Sally transfer branch")) return false;
+    const auto& a = plan.actions;
+    return expect(a[0].kind == game::BattleSettlementActionKind::set_base_user
+                      && a[0].arg0 == 8 && a[0].arg1 == 2
+                      && a[1].kind ==
+                         game::BattleSettlementActionKind::copy_pending_send_to_soldier_slot
+                      && a[1].arg0 == 8 && a[1].arg1 == 2 && a[1].arg2 == -7
+                      && a[2].kind ==
+                         game::BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
+                  "Sally transfer optionally changes owner, copies raw pending to soldiers then overwrites dispatch")
+        && expect(a[3].kind == game::BattleSettlementActionKind::clear_pending_send
+                      && a[3].arg2 == -1
+                      && a[4].kind == game::BattleSettlementActionKind::army_init
+                      && a[4].arg0 == 11,
+                  "pending word clears before ArmyInit")
+        && expect(a[5].kind == game::BattleSettlementActionKind::write_game_byte
+                      && a[5].arg0 == 0xA698 && a[5].arg1 == 0
+                      && a[6].arg0 == 0xA61C
+                      && a[7].arg0 == 0xA6C8
+                      && a[8].kind == game::BattleSettlementActionKind::write_game_word
+                      && a[8].arg0 == 0xA6AC && a[8].arg1 == -1
+                      && a[9].kind == game::BattleSettlementActionKind::write_base_word
+                      && a[9].arg1 == 0x20 && a[9].arg2 == 0,
+                  "Sally transfer resets raw Game fields and +0x20 in native order");
+}
+
+bool testSallyZeroPendingRecheckRunsCleanupThenOrdinaryCapture() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult outcome{};
+    if (!makeDefenderEliminatedOutcome(runtime, outcome)) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, true, 2, 0, 11, -1);
+    if (!expect(static_cast<bool>(plan) &&
+                    plan.branch == game::BattleSettlementBranch::
+                        sally_zero_pending_cleanup_then_capture
+                    && plan.actionCount == 15,
+                "zero pending with successful Sally recheck cleans army then captures")) return false;
+    const auto& a = plan.actions;
+    return expect(a[0].kind == game::BattleSettlementActionKind::set_base_user
+                      && a[1].kind == game::BattleSettlementActionKind::army_init
+                      && a[2].kind == game::BattleSettlementActionKind::write_game_byte
+                      && a[2].arg0 == 0xA698
+                      && a[5].kind == game::BattleSettlementActionKind::write_game_word
+                      && a[5].arg0 == 0xA6AC
+                      && a[6].kind == game::BattleSettlementActionKind::write_base_word
+                      && a[6].arg1 == 0x20,
+                  "Sally zero path performs owner/army/transient cleanup before ordinary capture")
+        && expect(a[7].kind == game::BattleSettlementActionKind::play_capture_sound
+                      && a[8].kind == game::BattleSettlementActionKind::item_drop
+                      && a[9].kind == game::BattleSettlementActionKind::event_check
+                      && a[9].arg2 == 4,
+                  "ordinary capture starts only after Sally zero cleanup");
+}
+
+bool testSallyZeroPendingFailedRecheckFallsThroughToOrdinaryCapture() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult outcome{};
+    if (!makeDefenderEliminatedOutcome(runtime, outcome)) return false;
+    const auto plan = game::buildBattleSettlementPlan(
+        runtime, outcome, true, false, 2, 0, 11, 5);
+    return expect(static_cast<bool>(plan) &&
+                      plan.branch == game::BattleSettlementBranch::ordinary_capture
+                      && plan.actionCount == 6,
+                  "failed second IsSallyBase check skips Sally cleanup and ordinary head-base branch is shortened")
+        && expect(plan.actions[0].kind ==
+                      game::BattleSettlementActionKind::play_capture_sound
+                      && plan.actions[1].kind ==
+                         game::BattleSettlementActionKind::item_drop
+                      && plan.actions[2].kind ==
+                         game::BattleSettlementActionKind::event_check
+                      && plan.actions[3].arg1 == 0x1C
+                      && plan.actions[4].kind ==
+                         game::BattleSettlementActionKind::set_base_user
+                      && plan.actions[5].kind ==
+                         game::BattleSettlementActionKind::event_check
+                      && plan.actions[5].arg2 == 6,
+                  "zero recheck false flows directly through ordinary capture event sequence");
+}
+
+bool testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs() {
+    auto runtime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult outcome{};
+    if (!makeDefenderEliminatedOutcome(runtime, outcome)) return false;
+    const auto stale = outcome;
+    if (!runtime.setBaseSoldierSlot(8, 2, 9)) return false;
+    const auto stalePlan = game::buildBattleSettlementPlan(
+        runtime, stale, false, false, 2, 0, 7, -1);
+    if (!expect(stalePlan.status ==
+                    game::BattleSettlementPlanStatus::stale_outcome,
+                "settlement planner rejects changed outcome totals")) return false;
+
+    auto currentRuntime = makeBattleOutcomeRuntime(0);
+    game::BattleRoundOutcomeResult currentOutcome{};
+    if (!makeDefenderEliminatedOutcome(currentRuntime, currentOutcome)) return false;
+    const auto badSally = game::buildBattleSettlementPlan(
+        currentRuntime, currentOutcome, true, true, 4, 1, 7, -1);
+    const auto badArmy = game::buildBattleSettlementPlan(
+        currentRuntime, currentOutcome, true, true, 2, 1, 30, -1);
+    const auto badHead = game::buildBattleSettlementPlan(
+        currentRuntime, currentOutcome, false, false, 2, 0, 7, 100);
+    return expect(badSally.status ==
+                      game::BattleSettlementPlanStatus::invalid_active_state
+                      && badArmy.status ==
+                      game::BattleSettlementPlanStatus::invalid_army_index
+                      && badHead.status ==
+                      game::BattleSettlementPlanStatus::invalid_attacker_head_base,
+                  "invalid state, army and head-base inputs are rejected");
+}
+
 } // namespace
 
 int main() {
@@ -698,9 +863,14 @@ int main() {
         && testBattleOutcomeTransitionClearsOnlyAttackerMarkerOnFailure()
         && testBattleOutcomeTransitionClearsWord20AndKeepsActiveMarkerWhenContinuing()
         && testBattleOutcomeTransitionLeavesDefenderSettlementFieldsUntouched()
-        && testBattleOutcomeTransitionRejectsStaleTotalsBeforeWriting();
+        && testBattleOutcomeTransitionRejectsStaleTotalsBeforeWriting()
+        && testOrdinaryBattleSettlementPlanPreservesNativeEventOrder()
+        && testSallyNegativePendingSettlementTransfersRawWordAndSkipsCaptureEvents()
+        && testSallyZeroPendingRecheckRunsCleanupThenOrdinaryCapture()
+        && testSallyZeroPendingFailedRecheckFallsThroughToOrdinaryCapture()
+        && testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 19 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 24 BattleRuntime integration groups\n";
     return 0;
 }

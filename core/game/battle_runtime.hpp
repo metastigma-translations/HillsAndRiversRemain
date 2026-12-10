@@ -960,4 +960,221 @@ applyBattleRoundOutcomeBaseFlags(
     return result;
 }
 
+
+enum class BattleSettlementBranch {
+    ordinary_capture,
+    sally_nonzero_pending_transfer,
+    sally_zero_pending_cleanup_then_capture
+};
+
+enum class BattleSettlementActionKind {
+    set_base_user,
+    copy_pending_send_to_soldier_slot,
+    overwrite_dispatch_from_soldier_slot,
+    clear_pending_send,
+    army_init,
+    write_game_byte,
+    write_game_word,
+    write_base_word,
+    play_capture_sound,
+    item_drop,
+    event_check,
+    assign_attacker_head_base
+};
+
+struct BattleSettlementAction {
+    BattleSettlementActionKind kind{BattleSettlementActionKind::set_base_user};
+    std::int32_t arg0{0};
+    std::int32_t arg1{0};
+    std::int32_t arg2{0};
+    std::int32_t arg3{0};
+};
+
+enum class BattleSettlementPlanStatus {
+    success,
+    invalid_outcome,
+    stale_outcome,
+    invalid_base_owner,
+    invalid_active_state,
+    invalid_army_index,
+    invalid_attacker_head_base,
+    action_capacity_exceeded
+};
+
+struct BattleSettlementPlan {
+    BattleSettlementPlanStatus status{
+        BattleSettlementPlanStatus::invalid_outcome};
+    BattleSettlementBranch branch{BattleSettlementBranch::ordinary_capture};
+    std::array<BattleSettlementAction, 16> actions{};
+    std::size_t actionCount{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleSettlementPlanStatus::success;
+    }
+};
+
+// Build (but do not execute) the exact ordered terminal-settlement request.
+// IsSallyBase results are explicit caller inputs; active state, raw pending
+// word and provisional army index belong to Game state outside MapRouteRuntime.
+[[nodiscard]] inline BattleSettlementPlan buildBattleSettlementPlan(
+    const MapRouteRuntime& runtime,
+    const BattleRoundOutcomeResult& outcome,
+    bool firstIsSallyBaseResult,
+    bool zeroPendingIsSallyBaseRecheckResult,
+    std::int32_t activeStateIndex,
+    std::int32_t rawPendingSendWord,
+    std::int32_t currentArmyIndex,
+    std::int32_t attackerHeadBaseIndex) noexcept
+{
+    BattleSettlementPlan plan{};
+    if (!outcome ||
+        outcome.outcome !=
+            BattleRoundOutcomeKind::defender_eliminated_requires_settlement ||
+        outcome.baseIndex < 0 ||
+        outcome.baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+        outcome.attackerStateIndex < 0 ||
+        outcome.attackerStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        outcome.defenderStateIndex < -1 ||
+        outcome.defenderStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+        plan.status = BattleSettlementPlanStatus::invalid_outcome;
+        return plan;
+    }
+
+    const BaseRuntimeRecord* base =
+        runtime.baseRuntime().base(outcome.baseIndex);
+    const BattleRoundOutcomeResult current =
+        evaluateBattleRoundOutcome(runtime, outcome.baseIndex);
+    if (base == nullptr || !base->occupied() ||
+        !current ||
+        current.outcome != outcome.outcome ||
+        current.attackerStateIndex != outcome.attackerStateIndex ||
+        current.defenderStateIndex != outcome.defenderStateIndex ||
+        current.attackerSideTotal != outcome.attackerSideTotal ||
+        current.defenderSideTotal != outcome.defenderSideTotal) {
+        plan.status = BattleSettlementPlanStatus::stale_outcome;
+        return plan;
+    }
+    if (base->ownerStateIndex != outcome.defenderStateIndex) {
+        plan.status = BattleSettlementPlanStatus::invalid_base_owner;
+        return plan;
+    }
+    if (attackerHeadBaseIndex < -1 ||
+        attackerHeadBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+        plan.status = BattleSettlementPlanStatus::invalid_attacker_head_base;
+        return plan;
+    }
+
+    const auto append = [&plan](
+        BattleSettlementActionKind kind,
+        std::int32_t arg0 = 0,
+        std::int32_t arg1 = 0,
+        std::int32_t arg2 = 0,
+        std::int32_t arg3 = 0) noexcept -> bool
+    {
+        if (plan.actionCount >= plan.actions.size()) return false;
+        plan.actions[plan.actionCount++] = {kind, arg0, arg1, arg2, arg3};
+        return true;
+    };
+
+    const auto appendGameCleanup = [&append]() noexcept -> bool {
+        return append(BattleSettlementActionKind::write_game_byte, 0xA698, 0)
+            && append(BattleSettlementActionKind::write_game_byte, 0xA61C, 0)
+            && append(BattleSettlementActionKind::write_game_byte, 0xA6C8, 0)
+            && append(BattleSettlementActionKind::write_game_word, 0xA6AC, -1);
+    };
+
+    const auto appendOrdinaryCapture = [&]() noexcept -> bool {
+        if (!append(BattleSettlementActionKind::play_capture_sound, 4) ||
+            !append(BattleSettlementActionKind::item_drop, outcome.baseIndex) ||
+            !append(BattleSettlementActionKind::event_check,
+                    outcome.baseIndex, 2, 4, outcome.attackerStateIndex) ||
+            !append(BattleSettlementActionKind::write_base_word,
+                    outcome.baseIndex, 0x1C, -1) ||
+            !append(BattleSettlementActionKind::set_base_user,
+                    outcome.baseIndex, outcome.attackerStateIndex) ||
+            !append(BattleSettlementActionKind::event_check,
+                    outcome.baseIndex, 2, 6, outcome.attackerStateIndex)) {
+            return false;
+        }
+        if (attackerHeadBaseIndex == -1) {
+            if (!append(BattleSettlementActionKind::assign_attacker_head_base,
+                        outcome.attackerStateIndex, outcome.baseIndex)) return false;
+            if (!append(BattleSettlementActionKind::event_check,
+                        outcome.baseIndex, 2, 5, outcome.attackerStateIndex)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (firstIsSallyBaseResult) {
+        if (activeStateIndex < 0 ||
+            activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            plan.status = BattleSettlementPlanStatus::invalid_active_state;
+            return plan;
+        }
+        if (currentArmyIndex < 0 ||
+            currentArmyIndex >= static_cast<std::int32_t>(
+                kNativeArmyDataRecordCount)) {
+            plan.status = BattleSettlementPlanStatus::invalid_army_index;
+            return plan;
+        }
+
+        if (rawPendingSendWord != 0) {
+            plan.branch = BattleSettlementBranch::sally_nonzero_pending_transfer;
+            if (base->ownerStateIndex != activeStateIndex &&
+                !append(BattleSettlementActionKind::set_base_user,
+                        outcome.baseIndex, activeStateIndex)) {
+                plan.status = BattleSettlementPlanStatus::action_capacity_exceeded;
+                return plan;
+            }
+            if (!append(BattleSettlementActionKind::copy_pending_send_to_soldier_slot,
+                        outcome.baseIndex, activeStateIndex, rawPendingSendWord) ||
+                !append(BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
+                        outcome.baseIndex, activeStateIndex) ||
+                !append(BattleSettlementActionKind::clear_pending_send,
+                        outcome.baseIndex, activeStateIndex, -1) ||
+                !append(BattleSettlementActionKind::army_init, currentArmyIndex) ||
+                !appendGameCleanup() ||
+                !append(BattleSettlementActionKind::write_base_word,
+                        outcome.baseIndex, 0x20, 0)) {
+                plan.status = BattleSettlementPlanStatus::action_capacity_exceeded;
+                return plan;
+            }
+            plan.status = BattleSettlementPlanStatus::success;
+            return plan;
+        }
+
+        if (zeroPendingIsSallyBaseRecheckResult) {
+            plan.branch =
+                BattleSettlementBranch::sally_zero_pending_cleanup_then_capture;
+            if (base->ownerStateIndex != activeStateIndex &&
+                !append(BattleSettlementActionKind::set_base_user,
+                        outcome.baseIndex, activeStateIndex)) {
+                plan.status = BattleSettlementPlanStatus::action_capacity_exceeded;
+                return plan;
+            }
+            if (!append(BattleSettlementActionKind::army_init, currentArmyIndex) ||
+                !appendGameCleanup() ||
+                !append(BattleSettlementActionKind::write_base_word,
+                        outcome.baseIndex, 0x20, 0)) {
+                plan.status = BattleSettlementPlanStatus::action_capacity_exceeded;
+                return plan;
+            }
+        }
+    }
+
+    plan.branch = plan.branch ==
+            BattleSettlementBranch::sally_zero_pending_cleanup_then_capture
+        ? plan.branch
+        : BattleSettlementBranch::ordinary_capture;
+    if (!appendOrdinaryCapture()) {
+        plan.status = BattleSettlementPlanStatus::action_capacity_exceeded;
+        return plan;
+    }
+
+    plan.status = BattleSettlementPlanStatus::success;
+    return plan;
+}
+
 } // namespace hills_and_rivers::game
