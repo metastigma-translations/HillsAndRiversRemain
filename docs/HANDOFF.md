@@ -17,10 +17,10 @@ Last updated: 2026-12-10
 
 ### Latest verified checkpoint
 
-- Latest code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`.
-- Previous full CI #1497 passed on code SHA `4caa050474179c0b2d5e65555a3b79a20361e443`: 293 native groups, 52 Python tests and SDL3 CTest 3/3.
-- Documentation CI for `fa54a3f248d4d6aa73c5dfa8860429ee7b8373ed` passed: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48648700095.
-- The current test-expanded SHA is running CI #1500; do not mark it green until its exact head SHA succeeds: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
+- Latest verified implementation commit: `a2b2e1c2654513d032b955d5363c3514edae3748`.
+- GitHub Actions CI #1500 passed on that exact SHA: 293 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The SDL3 job built `hnr_sdl3_platform`, `test_game_application` and the other test executables; `game-application-bootstrap` passed with the new six-group factory suite.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
+- The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
 
@@ -36,7 +36,7 @@ Added platform/sdl3/game_application.hpp/.cpp. GameApplication owns GameEngineRu
 
 The loaded MapState is already passed by value through GameApplication → GameEngineRuntime → MapRouteRuntime. MapRouteRuntime constructs StateDataRuntime, BaseRuntimeState and StateBaseTypeCounters directly from that owned map, then performs the initial SortedBaseData refresh. StateDataRuntime always seeds the four STATE_DATA +0x04 head-base values; it seeds +0x00 only when rawControlFlagsByte11 & 0x04 is set, using unsigned prefix bytes 7..10. +0x10 and +0x3C[8] remain unknown. BaseRuntimeState seeds only decoded type/owner and the neutral soldier slot; other runtime fields remain optional/unknown. No duplicate initializer is needed.
 
-The GameApplication factory CTest is now extended to inspect these fields through the owned application runtime. It checks all four +0x04 values, the conditional team-index path, untouched Field HQ fields, owner/type counters and the initial sorted-base cache. A second synthetic DAT clears SetRegulation bit 0x04 and verifies all four team indices remain unknown. Commit `a2b2e1c2654513d032b955d5363c3514edae3748` contains this test expansion; CI #1500 is pending.
+The GameApplication factory CTest now inspects these fields through the owned application runtime. It checks all four +0x04 values, the conditional team-index path, untouched Field HQ fields, owner/type counters and the initial sorted-base cache. A second synthetic DAT clears SetRegulation bit 0x04 and verifies all four team indices remain unknown. Commit `a2b2e1c2654513d032b955d5363c3514edae3748` contains this test expansion; CI #1500 passed on its exact SHA with 293 native groups, 52 Python tests and SDL3 CTest 3/3.
 
 **Next production boundary:** identify the first native process whose body and required host operations are fully implemented. Only then add its real handler and the concrete services it actually needs. A game_app executable remains gated on a truthful GameEngineHost, ManagerRuntimeHost, GamePlatformServices and renderer; empty-success stubs are prohibited.
 
@@ -1695,4 +1695,9 @@ Confirmed from source: createFromFreeMapFile() copies the selected actual Free M
 
 The expanded GameApplication test reads those values from the actual application-owned runtime. It asserts the four unconditional STATE_DATA +0x04 head-base seeds; +0x00 team seeds from unsigned prefix bytes 7..10 only when control-flags bit 0x04 is set; unknown Field HQ +0x10/+0x3C[8]; decoded BASE_DATA owner/type/neutral slot; valid owner/type counters; and initialized sorted-base indices. A second factory fixture removes bit 0x04 and checks that all team indices remain unknown. These assertions test wiring already present in the constructors; no second initialization code was added.
 
-Current exact main code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`. CI #1500 status must be checked before declaring this checkpoint verified.
+Verified code/test commit: `a2b2e1c2654513d032b955d5363c3514edae3748`. CI #1500 passed on the exact SHA: 293 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## GameApplication runtime initialization test — CI #1500 — passed — 2026-12-11
+
+CI run `48657242673` completed successfully for code/test SHA `a2b2e1c2654513d032b955d5363c3514edae3748`. Native output: 293 groups passed, including 87 MapRouteRuntime, 5 StateBaseTypeCounters, 9 GameEngineRuntime, 7 ManagerRuntime and all existing resource/battle suites. Python: 52 tests passed. SDL3 build: static platform library and three test executables compiled; CTest `sdl3-platform-events`, `game-application-host`, and `game-application-bootstrap` all passed (3/3). The expanded factory test verifies all four STATE_DATA +0x04 seeds, conditional +0x00 team seeds, deliberately unknown Field-HQ values, BASE_DATA owner/type counters, initial sorted cache, and the no-override negative case. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48657242673.
