@@ -1349,7 +1349,7 @@ Added three adapters:
 - \`completeBattleCaptureAfterSetBaseUser\`: requires successful phase two/three, BGM acknowledgement when a track was requested, applies the pending SortedBaseData refresh, then exposes EventCheck(2,6).
 - \`applyBattleCaptureAttackerHeadBaseAfterEventCheck26\`: only after EventCheck(2,6), revalidates the planned attacker main-head snapshot, writes STATE_DATA +0x04 when it was -1, and returns EventCheck(2,5).
 
-The adapters preserve the existing SetBaseUser SetNewHead/Field-HQ/ArmySpeed/BGM order; native callbacks remain caller-owned. Three new integration groups bring BattleRuntime to 40. Source commit: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. CI pending.
+The adapters preserve the existing SetBaseUser SetNewHead/Field-HQ/ArmySpeed/BGM order; native callbacks remain caller-owned. Three new integration groups bring BattleRuntime to 40. Source commit: \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`. Verified on descendant test run CI #1446: 267 native groups (40 BattleRuntime) and 52 Python tests; both jobs succeeded.
 
 Next: exercise Sally zero-pending through the same full phase-two/three chain, then identify the game-loop callback owner for end-to-end event dispatch.
 
@@ -1378,7 +1378,7 @@ CI #1456 passed on test commit \`0d9e49542f80f1dde709afc00d97e053a198cf25\`: 269
 
 The new full Sally zero-pending scenario runs the first real SetBaseUser owner transition 0→1 with the Sally handoff returning same-owner/no-battle and clearing +0xA698; applies the zero pending ArmyInit cleanup; then completes ordinary capture SetBaseUser 1→2 through phase one/two/three, counter updates, sorted refresh, EventCheck(2,6), attacker main-head assignment and EventCheck(2,5).
 
-Native sound/UI/EventCheck callbacks themselves are still caller-owned. Current test booleans acknowledge those barriers as external inputs; this does not prove a live engine callback owner has been wired. Next: inspect the remaining repository for the actual game-loop/event-dispatch owner and connect only through its verified callsite. If the repository contains no engine callsite, document the boundary and continue portable contract/test work without fabricating integration.
+Native sound/UI/EventCheck callbacks remain caller-owned. Repository inspection is complete: no production engine/game-loop or Objective-C implementation is present; only tests/cpp translation units exist. The disassembly call graph is documented, but a live callback integration requires the external Scene::Game/Manager source or binding layer. Continue portable contract/test work without fabricating a callback owner.
 
 
 ## Callback-owner boundary — 2026-12-10
@@ -1389,6 +1389,15 @@ Consequently, do not claim that the portable adapters execute real Sound/ItemDro
 
 ## Sally nonzero-pending full handoff test — 2026-12-10
 
-Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`: real SetBaseUser phase-two Sally handoff (including same-owner/no-battle + mode clear), phase-three/sorted refresh, then the nonzero raw pending transfer and partial ArmyInit. It also checks that nonzero Sally settlement has no ordinary Sound/ItemDrop/EventCheck or second capture action. BattleRuntime now reports 43 groups. Test commit \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`; CI pending.
+Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`: real SetBaseUser phase-two Sally handoff (including same-owner/no-battle + mode clear), phase-three/sorted refresh, then the nonzero raw pending transfer and partial ArmyInit. It also checks that nonzero Sally settlement has no ordinary Sound/ItemDrop/EventCheck or second capture action. BattleRuntime now reports 43 groups. Final tested source/test commit \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`. CI #1470 passed: 270 native groups and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48621603156.
 
 The previous full Sally zero-pending chain remains verified by CI #1456 (269 native groups, 42 BattleRuntime groups, 52 Python tests): https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48619603204
+
+
+## Current implementation checkpoint — both Sally settlement branches verified — 2026-12-10
+
+CI #1470 passed on commit \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`: 270 native test groups (43 BattleRuntime integration groups) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48621603156.
+
+The zero-pending Sally branch is tested through 0→active→attacker owner/counter changes and the full capture continuation. The nonzero-pending Sally branch is tested through the first SetBaseUser/Sally handoff, sorted refresh, raw pending→soldier/dispatch transfer and partial ArmyInit, while proving ordinary capture callbacks and the second SetBaseUser are not scheduled.
+
+Callback owner finding: the complete repository tree has 136 entries; all 20 C++ translation units are under \`tests/cpp/\`. No patchable engine/game-loop or Scene::Game implementation is present. The native call graph is documented in \`GAME_UPDATE_DISPATCH_NOTES.md\`, \`MAP_EVENT_NOTES.md\` and \`INPUT_DISPATCH_NOTES.md\`; actual live integration needs the external engine source/binding layer. Portable callback booleans remain caller-provided acknowledgements.

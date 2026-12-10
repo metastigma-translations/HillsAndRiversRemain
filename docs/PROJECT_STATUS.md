@@ -691,7 +691,7 @@ Added the phase-two wrapper, post-head completion adapter and gated attacker hea
 - completion requires successful Field-HQ/ArmySpeed continuation and BGM handling when requested, then performs SortedBaseData refresh before returning battle EventCheck(2,6);
 - optional attacker STATE_DATA +0x04 assignment is applied only after EventCheck(2,6), with EventCheck(2,5) returned afterward.
 
-Three test groups added, BattleRuntime target now 40 groups. Source commit \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`; CI pending.
+Three test groups added, BattleRuntime target now 40 groups. Source commit \`f05c99b4f1e59fe5079a704cdb50a294271b2206\`; verified on descendant CI #1446 with 267 native groups and 52 Python tests.
 
 
 ## Battle capture → SetBaseUser full ordinary path verified — 2026-12-10
@@ -727,4 +727,13 @@ The complete GitHub tree (136 entries, not truncated) contains 20 C++ translatio
 
 ## Sally nonzero-pending complete handoff test — 2026-12-10
 
-Added a full native integration test through SetBaseUser(active), Sally same-owner/no-battle handoff, phase-three/sorted refresh and nonzero pending/ArmyInit. It checks that this branch bypasses ordinary capture callbacks and the second SetBaseUser. BattleRuntime now reports 43 groups. Test commit \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`; CI pending. The prior Sally zero-pending chain passed CI #1456: 269 native groups, 42 BattleRuntime groups and 52 Python tests.
+Added a full native integration test through SetBaseUser(active), Sally same-owner/no-battle handoff, phase-three/sorted refresh and nonzero pending/ArmyInit. It checks that this branch bypasses ordinary capture callbacks and the second SetBaseUser. BattleRuntime now reports 43 groups. Final tested commit \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`; CI #1470 passed with 270 native groups and 52 Python tests. The Sally zero-pending chain separately passed CI #1456: 269 native groups, 42 BattleRuntime groups and 52 Python tests.
+
+
+## Current battle implementation status — 2026-12-10
+
+CI #1470 passed: 270 native test groups (43 BattleRuntime integration groups) and 52 Python tests; both jobs succeeded. Tested source/test SHA: \`1e476fd32aaf68023a100b7e96aafcac4774f0e2\`. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48621603156.
+
+The portable battle settlement path now covers both Sally branches. Zero pending runs the Sally cleanup then ordinary two-owner capture path through EventCheck(2,5). Nonzero pending runs the Sally handoff and raw pending transfer/partial ArmyInit, and explicitly bypasses ordinary capture callbacks and the second SetBaseUser.
+
+Live engine callback integration remains unavailable in this repo: complete tree inspection found 136 entries and 20 C++ source translation units, all under \`tests/cpp/\`; no production game-loop/Scene::Game or Objective-C engine implementation is present. External Scene::Game/Manager source or the corresponding binding layer is required before connecting actual Sound, ItemDrop, EventCheck, PopupSetIn and BGM callbacks. Portable acknowledgements are not live dispatch.
