@@ -1048,6 +1048,15 @@ bool testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards() {
     if (!expect(runtime.configureArmySlot(0, 0, 5)
                     && runtime.configureArmySlot(1, 1, 5),
                 "army-speed guard fixture slots configure")) return false;
+    const game::ArmyRouteState::RawWords newOwnerArmy{{
+        0, -1, 17, 5, 0, 6, -1, 0, 100, 10, -1, -1, 0, 1
+    }};
+    const game::ArmyRouteState::RawWords otherOwnerArmy{{
+        1, -1, 17, 5, 0, 6, -1, 5, 100, 10, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, newOwnerArmy)
+                    && runtime.restoreArmyRecordRawWords(1, otherOwnerArmy),
+                "army-speed guard fixture sets active progress explicitly")) return false;
 
     const auto previousNeutral =
         runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, -1);

@@ -912,3 +912,6 @@ Added `makePreviousOwnerSetNewHeadRequest` as a caller-driven projection of the 
 Added the native 30-row ARMY_DATA scan as `collectSetBaseUserArmySpeedRefreshRequests`. For a raw-type-2 changed base, it returns configured rows with owner +0x00 other than -1, movement progress +0x1C nonnegative, and owner matching either the new or previous owner. Results explicitly set `resetRoute=false` to represent `SetArmySpeed(index,false)`. The fixed-capacity result preserves native row order and avoids allocation. The collector does not invoke the speed routine or mutate progress/route data.
 
 Two integration test groups cover both owner sides, inactive/empty/nonmatching rows, the 30-record cap, neutral previous owner, invalid state inputs, non-type-2 guard and read-only behavior.
+
+
+**CI correction note — run #1361:** the raw-type-2 candidate implementation compiled, and the first candidate-selection test passed. The second test initially configured two army slots but left their native default progress at -1, then expected an active row. The fixture now explicitly restores progress 0 for the new-owner row and positive progress for the other-owner row, so the previous-owner=-1 assertion exercises the owner filter rather than an inactive record.
