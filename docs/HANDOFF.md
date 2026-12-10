@@ -571,3 +571,15 @@ Technical note: docs/YAS_FORMAT_NOTES.md, new complete direct-call census sectio
 The V6 o_ table/fallback issue therefore affects only the selector-2 TutorialStatus path; Story/Free/Epilogue/Network/Resume callers that enter shared Game::createTexture cannot bypass the selector check.
 
 **Next bounded task:** trace the failure semantics of Texture::load for the two TutorialStatus image resources window_tutorial_01.png and checkmark.png, which are named by the constants but absent from the supplied reduced bundle. Establish whether the native loader leaves an empty Texture, asserts, substitutes a fallback, or retains prior data; compare ARMv6/ARMv7 and do not infer original full-app behavior from reduced-archive absence.
+
+## Latest confirmed checkpoint — TutorialStatus Texture::load failure semantics — 2026-12-10
+
+Detailed ARMv6/ARMv7 flow is in docs/YAS_FORMAT_NOTES.md.
+
+- Texture::load V7 0x58BD8 / V6 0x5A160 calls Texture::dispose before loading. dispose V7 0x58B84 / V6 0x5A10C deletes nonzero GL texture and sets Texture +0=0.
+- createTexture enters V7 0xB77C / V6 0xC0A4; reads NSBundle resource through File::readAllFileBundle and File::readAllFile.
+- If ifstream state after open is nonzero, readAllFile logs “File::readAllFile : invalid file(%s)” and calls __assert_rtn (V7 state 0x57858–0x57860/assert 0x57898 line27; V6 state 0x58D74–0x58D7C/assert 0x58ED4 line43). No empty/placeholder texture path exists.
+- bundlePath has no explicit nil guard between pathForResource:ofType:, UTF8String and std::string construction; the UIImage→CGImage path has no explicit nil guard either.
+- **Open:** both PNGs are missing from the supplied reduced ZIP only; full/original bundle presence is unknown. This is a conditional native failure-path result, not a live-device crash capture.
+
+**Next bounded task:** trace the YAS Animation::open/load path for checkmark.yas, which is present in the archive, and determine whether it uses the same fail-fast file reader or a different resource pipeline. The TutorialStatus wait logic relies on this animation; keep the two PNG Texture resources separate from the .yas animation resource.
