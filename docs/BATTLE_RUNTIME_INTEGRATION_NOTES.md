@@ -247,3 +247,8 @@ The new test utility runs the real \`setBaseUserOwnerTransitionWithSally\` contr
 ## Sally stale-pending test expectation correction — 2026-12-10
 
 CI #1452 exposed two assertions that expected \`modeFlag=1\` after a planned \`SetBaseUser(active)\` had already run. The actual owner transition correctly cleared the flag to 0; the stale-pending rejection must preserve that post-transition value, whereas a separate test that deliberately omits the owner transition must preserve the still-active value 1. The four expectations are now aligned with those two different points in the native sequence. No runtime code changed in this test-only correction: \`d34977981c2a77bece15fdc61791304b213d3908\`. CI rerun pending.
+
+
+## Sally zero-pending path through full ordinary capture — next test
+
+The plan-aware mode-clear gate and both zero-pending subcases are covered, but the currently passing full-capture integration test is still ordinary-only. Next, run the Sally zero-pending prefix in one complete scenario: caller-owned SetBaseUser(active) including its Sally handoff/mode clear; ArmyInit and zero-branch cleanup; pre-capture callback acknowledgement; second SetBaseUser(attacker) through notification/phase-two/SetNewHead/phase-three/BGM/sorted refresh; then battle EventCheck(2,6) and optional attacker head write/EventCheck(2,5). Prefer a different active owner and attacker so the second owner transition is meaningful; keep the two owner/counter transitions distinct and observable. Do not mark the chain done from isolated unit tests.

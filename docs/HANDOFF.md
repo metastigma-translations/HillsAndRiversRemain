@@ -1361,3 +1361,12 @@ CI #1446 passed for source/test commit \`247e81fa528e018ea36da9ca8ace11cb9c79f75
 The two preceding failures were test fixture inputs: Sally modeFlag was unknown rather than explicitly inactive; then team IDs 9/7 were outside SetBaseUser's valid faction-index range 0..3. Tests now seed modeFlag=0 and team indices 0/1. No production validation was relaxed.
 
 Next bounded task: test the full Sally zero-pending prefix into the now-tested ordinary capture chain, including the first owner transition and its type counters/notifications; avoid raw owner mutation as a shortcut.
+
+
+## Passing Sally mode-order checkpoint — 2026-12-10
+
+CI #1453 passed at source/test SHA \`d34977981c2a77bece15fdc61791304b213d3908\`: 268 native test groups, including 41 BattleRuntime integration groups, and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48618389323
+
+The Sally mode flag is now checked against the actual SetBaseUser order: a planned SetBaseUser(active) must already have cleared +0xA698 before internal settlement; when no owner transition is in the plan, the mode must still be active until cleanup clears it. Tests call the real \`setBaseUserOwnerTransitionWithSally\` path rather than faking the owner write. Pre-transition negative tests preserve modeFlag=1; stale-pending tests after that transition preserve modeFlag=0.
+
+Next: add one end-to-end Sally zero-pending capture test with a different Sally active state and attacker state, proving the two owner/counter changes and then the full existing SetBaseUser completion chain.

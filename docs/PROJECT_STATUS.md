@@ -701,3 +701,12 @@ CI #1446 passed at source/test commit \`247e81fa528e018ea36da9ca8ace11cb9c79f756
 The tested ordinary path now spans pre-capture callback acknowledgement, SetBaseUser phase one, notification acknowledgement, phase two, SetNewHead writes/notification barrier, phase three, Field-HQ/ArmySpeed continuation, BGM acknowledgement, sorted-base refresh, battle EventCheck(2,6), optional attacker head-base update and EventCheck(2,5). Native callbacks remain caller-owned.
 
 Next: validate Sally zero-pending's two-step owner path into the same ordinary capture continuation, maintaining counter and notification ordering.
+
+
+## Sally SetBaseUser mode-order fix verified — 2026-12-10
+
+CI #1453 passed: 268 native test groups (41 BattleRuntime integration groups) and 52 Python tests; both jobs succeeded. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48618389323
+
+Plan-aware Sally mode handling now distinguishes whether the plan contains SetBaseUser(active): after that handoff, +0xA698 must be zero; without it, mode remains active through zero-pending cleanup. Negative tests assert the flag value at the exact pre-/post-transition point. Test/source SHA: \`d34977981c2a77bece15fdc61791304b213d3908\`.
+
+Next: validate the full Sally zero-pending branch through ordinary capture and the second SetBaseUser transition, with distinct Sally-active and battle-attacker states.
