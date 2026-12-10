@@ -494,3 +494,8 @@ The SetBaseUser path now exposes the confirmed candidate set for `SetArmySpeed(i
 ## SetBaseUser sorted-base refresh — 2026-12-10
 
 The final `updateSortedBaseData` call has a paired ARMv6/ARMv7 read/write-set checkpoint. It constructs 100 `{owner,+0x04 base index}` records, sorts on signed owner ascending, and writes original indices into Game +0xA408. Exact same-owner tie order and consumer requirements remain under investigation; no portable sort helper has been guessed.
+
+
+## Sorted BASE_DATA indices — native algorithm traced — 2026-12-10
+
+The Game +0xA408 sorted-index list is fully characterized at the algorithm level on ARMv6/ARMv7. Both use the same median-of-three introsort, equal-key swaps, 16-record insertion threshold and heapsort fallback. Four game readers preserve list traversal order, including visual draw order and BaseUser vector creation. A portable implementation is now appropriate, provided it reproduces the exact target sort path rather than relying on host std::sort.

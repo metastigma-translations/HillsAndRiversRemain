@@ -152,3 +152,60 @@ The loop does not read BASE_DATA type `+0x00` and does not filter vacant/unoccup
 **Confirmed — output write.** After sorting, the function copies each record's `+0x04` original base index into the 100-word Game array at `Game +0xA408` (ARM object-relative offset; 0xA408 through 0xA597). This is an ordered list of flat BASE_DATA indices grouped by ascending owner value.
 
 **Open — tie order and consumers.** `std::sort` is not stable and the comparator treats equal owner values as equivalent. Do not promise ascending base index within an owner group or stable input order. Next inspect the exact in-binary sort partition/insertion behavior for equal keys and all readers of Game +0xA408. Implement a portable projection only if the resulting tie order is required and can be reproduced; otherwise expose the owner-grouped index sequence with tie ordering explicitly unspecified, or keep the native helper caller-owned if exact parity requires the original implementation.
+
+
+## updateSortedBaseData — exact native tie-order algorithm and consumers
+
+### Paired symbols
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `updateSortedBaseData()` | `0x118CC` | `0x122F0` |
+| `std::sort<BackupBaseData*>` | `0x41DC8` | `0x430FC` |
+| introsort loop | `0x417F8` | `0x42B2C` |
+| median-of-three | `0x3F3D8` | `0x4070C` |
+| unguarded partition | `0x40B8C` | `0x41EC0` |
+| insertion sort | `0x41AD0` | `0x42E04` |
+| final insertion sort | `0x41D8C` | `0x430C0` |
+| unguarded linear insert | `0x3F93C` | `0x40C70` |
+| partial-sort fallback | `0x417D4` | `0x42B08` |
+| fallback make-heap | `0x41320` | `0x42654` |
+| fallback sort-heap | `0x41198` | `0x424CC` |
+
+### Comparator and initial sequence
+
+The input remains 100 records of exactly 8 bytes, initialized in base-index order as `{signed ownerStateIndex, baseIndex}`. The comparator examines only the signed first 32-bit word. The second word is payload and moves with the record; it is not a secondary sort key.
+
+The ARMv6 and ARMv7 helper bodies use the same branch structure. The tie permutation is therefore reproducible from the specific native algorithm; it is not the unspecified output of an arbitrary host `std::sort`.
+
+### Exact algorithm shape
+
+1. `std::sort` computes depth limit `2 * floor(log2(100)) = 12`.
+2. While a partition contains more than 16 records, the introsort loop decrements the depth and selects the median owner of records at `first`, `first + count/2`, and `last - 1`.
+3. The partition scans from both ends. The left scan advances only while `owner < pivot`; the right scan retreats only while `owner > pivot`. When the cursors have not crossed, it swaps the complete 8-byte records, including when both owner keys equal the pivot. This is the operation that moves equal-owner records across one another.
+4. The right partition is recursively processed, then the loop continues with the left partition. If the depth limit is exhausted, native code calls `partial_sort(first,last,last)`, which reduces to make-heap followed by sort-heap over the complete range.
+5. The final insertion pass uses a threshold of 16 records. Linear insertion shifts a preceding record only when its signed owner is strictly greater than the inserted owner; equal keys are not shifted.
+
+This specifies the target permutation for equal keys, including the depth-exhaustion heap path. A stable sort, a base-index secondary key, or a host-library `std::sort` call is not equivalent.
+
+### All confirmed sorted-array callsites
+
+| Caller | ARMv7 call | ARMv6 call | Placement |
+|---|---:|---:|---|
+| `TurnEndFunc()` | `0x25A44` | `0x26894` | before `updateSortedArmyData()` and `sendTurnEnd()` |
+| `SetBaseUser(int,int,int)` | tail `0x2D458` | tail `0x2E3D0` | final call after the count-based BGM branch |
+| `initBase()` | `0x372D4` | `0x383F0` | after base initialization, before sorted army data |
+| `suspendLoad()` | `0x39328` | `0x3A4F8` | after suspend map data is restored |
+
+### Confirmed readers of Game +0xA408
+
+| Reader | ARMv7 entry | ARMv6 entry | Use |
+|---|---:|---:|---|
+| `drawBase()` | `0x34EAC` | `0x35FAC` | walks sorted indices and submits base drawing in that order |
+| `drawGoldMineAnimation()` | `0x3A7A0` | `0x3BA18` | walks the list and submits eligible raw-type-6 animation draws in that order |
+| `drawBuildFort()` | `0x3ABF0` | `0x3BE74` | walks the list and submits eligible raw-type-5 animation draws in that order |
+| `drawBaseCount()` | `0x3B810` | `0x3CAA8` | builds the `BaseUser` vector in sorted-index order |
+
+The consumers preserve traversal order; they do not sort equal-owner groups independently. Thus the exact tie permutation can affect rendering submission order and the constructed BaseUser order. It is a required compatibility detail, not merely an internal optimization.
+
+**Implementation decision:** reproduce this specific ARMv6/ARMv7 introsort and fallback heap-sort in a fixed-size portable helper. Do not call the host standard-library sort and do not invent a stable or secondary key. Rebuild the 100 records from every row's current owner, including unoccupied rows, then store the resulting base indices in the same order as Game +0xA408.

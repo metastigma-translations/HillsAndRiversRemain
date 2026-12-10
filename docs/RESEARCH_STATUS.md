@@ -1128,3 +1128,8 @@ Commit `dd17e6cce241881da182c949a7c9f4b98325b6fb` passed CI #1373: Python and na
 ## updateSortedBaseData first pass — ARMv6/ARMv7 — 2026-12-10
 
 Confirmed that the final SetBaseUser tail calls `updateSortedBaseData` at V7 0x2D458 / V6 0x2E3D0. The helper builds 100 8-byte `{owner,baseIndex}` records from each BASE_DATA +0x04, sorts by the signed owner field ascending only, then stores the sorted indices in Game +0xA408. It does not filter unoccupied records while building the input. Equal-owner tie order remains Open because native `std::sort` is unstable and has no secondary key. See `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
+
+
+## updateSortedBaseData — exact sort/tie-order path and consumers — 2026-12-10
+
+ARMv6/ARMv7 now have paired addresses for the complete `std::sort<BackupBaseData*>` path. It uses depth limit 12, median-of-three of first/middle/last-1, two-ended partition with full 8-byte swaps on equal keys, 16-record final insertion sort, strict-greater insertion shifts, and a partial_sort/make_heap/sort_heap fallback. All callers (TurnEndFunc, SetBaseUser, initBase and suspendLoad) and all readers (drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount) are identified. Consumers preserve list order, so exact same-owner tie permutation matters. The next step is a fixed-size portable reproduction; no stable sort or secondary key may be substituted.

@@ -958,7 +958,9 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 **Confirmed in this checkpoint:** `updateSortedBaseData` walks all 100 BASE_DATA rows, builds 8-byte `{ownerStateIndex, baseIndex}` records from BASE_DATA +0x04, sorts by signed owner ascending only, and writes the sorted base indices to Game +0xA408. ARMv6/ARMv7 bodies and the final SetBaseUser callsite agree; detailed addresses and the exact read/write set are in `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
 
-**Next bounded implementation task:** inspect the exact ARMv6/ARMv7 std::sort partition/insertion behavior for equal owner keys and enumerate every reader of Game +0xA408. Decide whether exact tie ordering affects a required runtime consumer. Do not add a stable or base-index secondary key without binary proof.
+**Completed:** the paired ARMv6/ARMv7 sorting helper and all readers of Game +0xA408 are identified. The comparator and full introsort/insertion/heap-fallback path are sufficiently decoded to reproduce equal-key permutation exactly. Drawing and BaseUser consumers preserve sorted traversal order, so tie compatibility matters.
+
+**Next bounded implementation task:** add a fixed-size portable `updateSortedBaseData` projection which rebuilds all 100 `{owner,index}` records, reproduces the native sort algorithm (including its equal-key swaps and heap fallback), and exposes the 100 sorted indices. Initialize it after MapState load and keep the refresh operation explicitly callable at the native callsites (initBase, TurnEndFunc, suspendLoad and the final SetBaseUser tail). Add deterministic golden tests for duplicate owners and updates after an owner transfer. Do not use host `std::sort`.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
@@ -986,3 +988,10 @@ The BGM request helper implements the three native track-selection outcomes and 
 The first ARMv6/ARMv7 pass on `updateSortedBaseData` is recorded in `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`: it builds 100 `{owner,baseIndex}` records from BASE_DATA +0x04, sorts by signed owner ascending, and writes the sorted base indices to Game +0xA408. The final SetBaseUser calls are ARMv7 0x2D458 / ARMv6 0x2E3D0. Tie order is not yet a portable contract because native `std::sort` is unstable and the comparator has no secondary key.
 
 CI #1374 passed both Python and native jobs for the preceding implementation/docs checkpoint `973ffa975e51526f6a4c43a458b68b87fe8c250c`.
+
+
+## Implementation checkpoint — native sorted-base tie order and consumers — 2026-12-10
+
+Completed the second ARMv6/ARMv7 pass on `updateSortedBaseData`. The specific introsort implementation, median sample, two-sided equal-key swaps, 16-record insertion threshold, depth limit 12, and heap fallback are now documented with paired function addresses. All four readers are identified: drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount. Their traversal order is retained, so exact tie order affects presentation and BaseUser vector order.
+
+**Next:** implement the fixed-size native-compatible sorter and explicit MapRouteRuntime refresh/accessor, with golden duplicate-owner tests. CI #1375 passed for the preceding documentation checkpoint `1f66d03ea5a01fc305a83b771c90a038f7edb528`.
