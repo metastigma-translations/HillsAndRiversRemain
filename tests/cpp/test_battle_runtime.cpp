@@ -1025,7 +1025,7 @@ bool seedSallyZeroPendingCleanup(
 }
 
 bool testSallyZeroPendingCleanupAppliesOnlyInternalWrites() {
-    game::MapRouteRuntime runtime{};
+    auto runtime = makeBattleOutcomeRuntime(0);
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
@@ -1066,7 +1066,7 @@ bool testSallyZeroPendingCleanupAppliesOnlyInternalWrites() {
 }
 
 bool testSallyZeroPendingCleanupRequiresOwnerTransitionFirst() {
-    game::MapRouteRuntime runtime{};
+    auto runtime = makeBattleOutcomeRuntime(0);
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan)) return false;
@@ -1090,7 +1090,7 @@ bool testSallyZeroPendingCleanupRequiresOwnerTransitionFirst() {
 }
 
 bool testSallyZeroPendingCleanupRejectsStalePending() {
-    game::MapRouteRuntime runtime{};
+    auto runtime = makeBattleOutcomeRuntime(0);
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
@@ -1115,7 +1115,7 @@ bool testSallyZeroPendingCleanupRejectsStalePending() {
 }
 
 bool testSallyZeroPendingCleanupRequiresMatchingSallyState() {
-    game::MapRouteRuntime runtime{};
+    auto runtime = makeBattleOutcomeRuntime(0);
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
