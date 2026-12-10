@@ -509,3 +509,8 @@ The portable core now owns a native-compatible Game +0xA408 projection. It uses 
 ## Sorted-base consumer audit — 2026-12-10
 
 The original four Game +0xA408 consumers have no corresponding portable renderer or BaseUser UI source yet. The runtime exposes a read-only 100-index array for future integration, while rendering submission and BaseUser vector construction remain external engine responsibilities.
+
+
+## SetBaseUser notification request boundary — 2026-12-10
+
+The portable core now prepares difference-only EventCheck/PopupSetIn requests before the ownership write, preserving native arguments and order while leaving the actual event/UI callbacks to the engine integration. Three native tests cover changed-owner arguments, PopupSetIn raw-type filtering and same-owner/invalid cases. CI #1379 passed.

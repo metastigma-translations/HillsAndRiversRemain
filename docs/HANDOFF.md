@@ -1020,3 +1020,13 @@ CI #1377 passed both Python and native jobs for main commit `007c2f0f0ebe6ccd0ba
 
 
 **CI correction note — run #1378:** the notification projection compiled; native compilation failed in its fixture because the request structs have no aggregate equality operator, and the next ArmyArrival test insertion dropped its opening brace. The assertions now compare each request field explicitly, and the following function boundary is restored. Runtime behavior is unchanged.
+
+
+
+## Implementation checkpoint — SetBaseUser pre-owner notification requests — 2026-12-10
+
+Added `prepareSetBaseUserNotificationRequests` to expose the native difference-only callback sequence. It returns EventCheck(4,5,newOwner,0) on any actual owner change, then an optional PopupSetIn(baseIndex,rawBaseType,newOwner) only for raw types 1..6. Same-owner transitions skip both; vacant/invalid rows are rejected. The helper is read-only and does not invoke event/UI code.
+
+CI #1379 passed both Python and native jobs for main commit `de82178fbed8ef905663446adcf805a8cd43d9cb`. Native output: 64 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. CI #1378 was a test-fixture compile failure (missing aggregate equality operators and a lost opening brace); both were corrected without changing runtime behavior.
+
+**Next bounded implementation task:** assemble the already-proven SetBaseUser stages into an explicit two-phase integration boundary. Phase 1 should validate the changed base and expose the difference-only EventCheck/PopupSetIn requests plus the required Cannon cleanup inputs; the external engine executes those callbacks in order. Phase 2, called only after that external boundary, should apply Cannon target cleanup, Fort/Shield resets, new-owner counter increment and BASE_DATA owner write, Sally handoff, old-owner decrement, previous-owner head/Field-HQ cleanup requests, raw-type-2 army-speed refresh, BGM request and explicit sorted-base refresh in native order. Keep engine-owned EventCheck/Popup/audio/SetNewHead calls as requests, not fake side effects, and make phase ordering/invalid-input behavior testable.

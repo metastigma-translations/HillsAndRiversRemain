@@ -1143,3 +1143,8 @@ Added `SortedBaseData` in `core/game/sorted_base_data.hpp` with a fixed 100-inde
 ## Sorted-base consumer integration boundary — 2026-12-10
 
 The four original consumers (drawBase, drawGoldMineAnimation, drawBuildFort and drawBaseCount) are not represented in the current portable source tree. No renderer or BaseUser UI is available to adapt. The exact Game +0xA408 order is exposed through `MapRouteRuntime::sortedBaseIndices()`; adding placeholder consumers would not validate native presentation parity. CI #1377 passed after the sorted-base implementation.
+
+
+## SetBaseUser difference-only notifications — implementation — 2026-12-10
+
+`prepareSetBaseUserNotificationRequests` now returns the native EventCheck(4,5,newOwner,0) request for owner changes and the raw-type-gated PopupSetIn request for types 1..6. It is read-only; external engine callbacks remain external. Three integration groups cover arguments/order, type filtering, same-owner skip and invalid inputs. CI #1379 passed both Python and native jobs with 64 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups.

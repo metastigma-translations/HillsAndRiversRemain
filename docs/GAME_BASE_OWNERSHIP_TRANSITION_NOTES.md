@@ -214,3 +214,10 @@ The consumers preserve traversal order; they do not sort equal-owner groups inde
 ## Portable pre-owner EventCheck / PopupSetIn request boundary
 
 `MapRouteRuntime::prepareSetBaseUserNotificationRequests(baseIndex,newOwner)` exposes only the difference-gated callbacks that precede Cannon cleanup and the owner write. When the current BASE_DATA +0x04 differs from the requested owner, it returns `EventCheck(4,5,newOwner,0)` first, followed by `PopupSetIn(baseIndex,rawBaseType,newOwner)` only when raw type is 1..6. An unchanged owner returns success with neither request. The method is read-only and does not execute EventCheck, enqueue a popup, or mutate BASE_DATA. The external caller must execute the returned requests in the recorded order before `applySetBaseUserCannonTargetCleanup` and the common owner transition.
+
+
+## Portable difference-only notification request
+
+`MapRouteRuntime::prepareSetBaseUserNotificationRequests` models the pre-owner-write notification branch without calling engine UI/event code. A changed owner returns the fixed `EventCheck(4,5,newOwner,0)` request and, only for raw base types 1..6, a `PopupSetIn(baseIndex,baseType,newOwner)` request. The fields are explicit and ordered; an unchanged owner produces neither.
+
+The caller must execute EventCheck first and PopupSetIn second (when present) before the already-implemented raw-type-4 Cannon cleanup and common owner write. The portable core does not claim that a callback ran merely because a request was prepared.
