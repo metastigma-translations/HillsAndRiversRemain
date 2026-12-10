@@ -768,3 +768,17 @@ Technical note: docs/YAS_FORMAT_NOTES.md, commit ec4e5a62b9bd56f243024d7dbd8b1f0
 **Confirmed V6 mismatch:** the V6 getText call supplies table `o_` and keys `CommonSentence`, `MoveHead`, `40`. The extracted .app has no `English.lproj/o_.strings`; `CommonSentence.strings` does contain key40 → `Woo hoo!\r\nNow we're cookin'!\r\n  `, but that does not match the table argument `o_`. Keep this as an architecture/data-path mismatch, not as a recovered V6 label.
 
 **Next:** continue the Objective-C receiver/classref investigation for TutorialStatus::getText. Do not equate V6 `o_` with CommonSentence or substitute V7 keys.
+
+## TutorialStatus getText receiver correction — NSBundle mainBundle in both slices — 2026-12-10
+
+Technical note correction: docs/YAS_FORMAT_NOTES.md, commit eb9901af8af8753a8d7dcf0a3b154141dc6b2e8d.
+
+The previous status statement that the first TutorialStatus::getText objc_msgSend used unexpected selectors `setFloat:forKey:` (V7) and `networkStatusNotificationsEnabled` (V6) was wrong. It came from a +0x100 effective-address arithmetic error and is withdrawn.
+
+**Confirmed ARMv7:** first message call at 0xE5F50. Literal 0x1A5D8 at 0xE5F80 makes the indexed LDR at 0xE5F48 read selector-ref cell 0x100528, whose pointer is 0xF5C28 = `mainBundle`. Literal 0x1A7E0 at 0xE5F84 makes the indexed LDR at 0xE5F4C read classref 0x100734. Its file word is zero but LC_DYSYMTAB external relocation record10 (r_info0x0C00620E, symbol index25102, extern1, type0) binds it to `_OBJC_CLASS_$_NSBundle`.
+
+**Confirmed ARMv6:** first call at 0xE7D94. Literal 0x1A794 at 0xE7DC4 leads to selector-ref 0x102528 → cstring0xF7C28 = `mainBundle`. Literal 0x1A99C at 0xE7DC8 leads to classref0x102734, externally relocated by the same record index/type/symbol to `_OBJC_CLASS_$_NSBundle`.
+
+Both slices therefore call `[NSBundle mainBundle]`, then `[bundle localizedStringForKey:value:table:]`. The raw-zero classref is a normal external-relocation representation, not a missing bind. Prior claimed selector refs 0x100628/0x102228 were unrelated cells and are withdrawn.
+
+**Still Open:** the V6 getText method truly passes table `o_` and keys `CommonSentence`, `MoveHead`, `40`; the extracted app has no o_.strings table. Its V6 data mismatch remains, but the receiver/bundle call itself is not anomalous. Next: prove which localization tables are present for both slices/resources and whether `o_` has an alias or alternate mapping in app metadata; keep CommonSentence.strings key40 separate unless V6's actual table selection resolves to it.
