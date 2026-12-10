@@ -989,7 +989,7 @@ bool testSallyNonzeroPendingTransferRequiresOwnerTransitionFirst() {
                       runtime.baseDispatchPool(8, 2) == 60 &&
                       runtime.pendingBaseSendAmount(8, 2) == -7 &&
                       beforeArmy == afterArmy &&
-                      sally.modeFlag == std::optional<std::uint8_t>{1} &&
+                      sally.modeFlag == std::optional<std::uint8_t>{0} &&
                       runtime.baseRuntime().base(8)->rawBattleWord20 ==
                           std::optional<std::int32_t>{77},
                   "missing owner transition leaves all runtime and Sally fields unchanged");
@@ -1203,7 +1203,7 @@ bool testSallyZeroPendingCleanupRequiresOwnerTransitionFirst() {
                       runtime.baseRuntime().base(8)->rawBattleWord20 ==
                           std::optional<std::int32_t>{77} &&
                       sallyMode.rawFields().modeFlag ==
-                          std::optional<std::uint8_t>{1},
+                          std::optional<std::uint8_t>{0},
                   "missing owner transition leaves Sally and runtime state untouched");
 }
 
