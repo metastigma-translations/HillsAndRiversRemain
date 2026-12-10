@@ -37,6 +37,30 @@ enum class PreviousOwnerFieldHqCleanupStatus {
     invalid_base_index
 };
 
+enum class PreviousOwnerHeadBaseRequestStatus {
+    request_set_new_head,
+    no_previous_owner,
+    head_base_not_changed_base,
+    invalid_previous_owner_state,
+    invalid_changed_base,
+    unoccupied_changed_base
+};
+
+struct SetNewHeadCallRequest {
+    std::int32_t previousOwnerStateIndex{-1};
+    std::int32_t changedBaseIndex{-1};
+};
+
+struct PreviousOwnerSetNewHeadRequestResult {
+    PreviousOwnerHeadBaseRequestStatus status{
+        PreviousOwnerHeadBaseRequestStatus::invalid_changed_base};
+    std::optional<SetNewHeadCallRequest> request{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return request.has_value();
+    }
+};
+
 enum class ArmyBattleHandoffStatus {
     success,
     same_owner_no_battle,
@@ -854,6 +878,42 @@ public:
         fieldHqTargetBaseIndex = -1;
         fieldHqDurationSlot8 = 0;
         return PreviousOwnerFieldHqCleanupStatus::success;
+    }
+
+    // Caller-driven boundary for the confirmed SetNewHead(previousOwner,changedBase)
+    // call. No candidate-selection algorithm or STATE_DATA writes are inferred here.
+    [[nodiscard]] PreviousOwnerSetNewHeadRequestResult
+    makePreviousOwnerSetNewHeadRequest(
+        std::int32_t previousOwnerStateIndex,
+        std::int32_t changedBaseIndex,
+        std::int32_t previousOwnerHeadBaseIndex) const noexcept
+    {
+        if (previousOwnerStateIndex == -1) {
+            return {PreviousOwnerHeadBaseRequestStatus::no_previous_owner,
+                    std::nullopt};
+        }
+        if (previousOwnerStateIndex < 0 ||
+            previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return {PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state,
+                    std::nullopt};
+        }
+        if (changedBaseIndex < 0 ||
+            changedBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return {PreviousOwnerHeadBaseRequestStatus::invalid_changed_base,
+                    std::nullopt};
+        }
+        const BaseRuntimeRecord* changedBase = baseRuntime_.base(changedBaseIndex);
+        if (changedBase == nullptr || !changedBase->occupied()) {
+            return {PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base,
+                    std::nullopt};
+        }
+        if (previousOwnerHeadBaseIndex != changedBaseIndex) {
+            return {PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base,
+                    std::nullopt};
+        }
+        return {PreviousOwnerHeadBaseRequestStatus::request_set_new_head,
+                SetNewHeadCallRequest{
+                    previousOwnerStateIndex, changedBaseIndex}};
     }
 
     // Explicit cancelArmy rollback. The caller supplies the selected base

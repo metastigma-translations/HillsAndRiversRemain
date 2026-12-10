@@ -1081,3 +1081,8 @@ Four integration test groups cover same-team/different-owner selection, guard re
 ## Implementation checkpoint — previous-owner Field HQ cleanup — 2026-12-10
 
 The SetBaseUser Field HQ side effect is now represented by `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted`. It clears only previous-owner STATE_DATA +0x10 and +0x3C[8] on a matching changed-base target, using explicit caller references rather than inventing a full StateData model. One integration test group covers matching, nonmatching and invalid cases. The reverse-engineering baseline remains unchanged.
+
+
+## Implementation checkpoint — previous-owner main head-base request — 2026-12-10
+
+The documented SetBaseUser callsite is now represented by `makePreviousOwnerSetNewHeadRequest`. It returns a SetNewHead call request only when the previous owner's supplied STATE_DATA +0x04 equals the occupied changed base. The helper does not implement the replacement-selection algorithm or mutate STATE_DATA. One focused integration group covers the matching and rejected cases; the reverse-engineering baseline remains unchanged.

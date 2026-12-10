@@ -68,3 +68,8 @@ Use this combined entry point when modeling the native SetBaseUser call. The two
 `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted` models the narrow SetBaseUser cleanup using caller-supplied references to the previous owner's STATE_DATA +0x10 target and +0x3C[8] duration. When the target equals the changed base, it writes target=-1 and duration=0. A nonmatch, neutral previous owner, or invalid index leaves both values unchanged.
 
 The runtime does not own or synthesize STATE_DATA records. Only the two supplied fields are mutated; all other STATE_DATA values remain outside this projection.
+
+
+## Previous-owner main head-base call boundary
+
+`makePreviousOwnerSetNewHeadRequest` models only the confirmed SetBaseUser callsite condition: the previous owner must exist, the changed base must be occupied, and the previous owner's supplied STATE_DATA +0x04 main-head index must equal the changed base. It returns an explicit `SetNewHeadCallRequest{previousOwner,changedBase}`; it does not select or write the replacement base. The candidate-selection algorithm remains outside this projection.

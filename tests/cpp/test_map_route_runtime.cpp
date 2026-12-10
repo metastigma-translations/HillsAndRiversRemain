@@ -947,6 +947,47 @@ bool testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget() {
                   "nonmatching or invalid Field HQ cleanup leaves both input fields unchanged");
 }
 
+bool testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    const auto request = runtime.makePreviousOwnerSetNewHeadRequest(1, 8, 8);
+    if (!expect(request.status ==
+                    game::PreviousOwnerHeadBaseRequestStatus::request_set_new_head
+                    && request.request.has_value()
+                    && request.request->previousOwnerStateIndex == 1
+                    && request.request->changedBaseIndex == 8,
+                "matching previous-owner main head produces SetNewHead call request")) {
+        return false;
+    }
+
+    const auto notHead = runtime.makePreviousOwnerSetNewHeadRequest(1, 8, 7);
+    const auto neutralOwner = runtime.makePreviousOwnerSetNewHeadRequest(-1, 8, 8);
+    const auto invalidOwner = runtime.makePreviousOwnerSetNewHeadRequest(4, 8, 8);
+    const auto invalidBase = runtime.makePreviousOwnerSetNewHeadRequest(1, 100, 100);
+    const auto emptyBase = runtime.makePreviousOwnerSetNewHeadRequest(1, 9, 9);
+
+    return expect(notHead.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::head_base_not_changed_base
+                      && neutralOwner.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::no_previous_owner
+                      && invalidOwner.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::invalid_previous_owner_state
+                      && invalidBase.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::invalid_changed_base
+                      && emptyBase.status ==
+                      game::PreviousOwnerHeadBaseRequestStatus::unoccupied_changed_base,
+                  "nonmatching and invalid SetNewHead callsites return distinct statuses")
+        && expect(!notHead.request.has_value()
+                      && !neutralOwner.request.has_value()
+                      && !invalidOwner.request.has_value()
+                      && !invalidBase.request.has_value()
+                      && !emptyBase.request.has_value(),
+                  "only the proven previous-head match returns a call request");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1476,6 +1517,7 @@ int main() {
         && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
         && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
         && testPreviousOwnerFieldHqCleanupOnlyClearsMatchingTarget()
+        && testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1498,6 +1540,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 41 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 42 MapRouteRuntime test groups\n";
     return 0;
 }

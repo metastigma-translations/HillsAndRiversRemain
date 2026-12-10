@@ -113,3 +113,8 @@ The core operation order and field offsets match between the ARMv6 and ARMv7 sli
 ## Portable projection — previous-owner Field HQ cleanup
 
 The documented SetBaseUser condition for the previous owner's Field HQ is exposed as `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted`. The caller supplies the previous owner's raw STATE_DATA +0x10 target and +0x3C[8] duration references. When the target matches the changed base, only those values are written (-1 and 0 respectively); no other STATE_DATA slots are touched. This is separate from the SetNewHead path.
+
+
+## Portable projection — previous-owner main head-base request
+
+The documented callsite invokes `SetNewHead(previousOwner,changedBase)` only when the previous owner's STATE_DATA +0x04 main-head base index equals the changed base. `MapRouteRuntime::makePreviousOwnerSetNewHeadRequest` exposes that exact request after validating the previous owner and occupied changed base. It returns the two call arguments and deliberately does not implement SetNewHead's replacement-selection algorithm or any STATE_DATA write.

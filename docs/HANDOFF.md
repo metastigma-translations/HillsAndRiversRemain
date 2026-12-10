@@ -883,7 +883,9 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 
 **Completed:** `MapRouteRuntime::clearPreviousOwnerFieldHqIfTargeted` clears the previous owner's STATE_DATA +0x10 to -1 and +0x3C[8] to zero only when +0x10 equals the changed base. It mutates only caller-supplied references to those two fields; nonmatches and invalid/neutral previous-owner inputs are no-ops.
 
-**Next bounded implementation task:** model the previous-owner main head-base handoff as a caller-driven request: when STATE_DATA +0x04 equals the changed base, expose the confirmed `SetNewHead(previousOwner,changedBase)` call boundary without inventing the candidate-selection algorithm or other state writes. Keep it separate from Field HQ cleanup, army-speed refresh, Cannon scans, BGM and event/popup effects.
+**Completed:** `MapRouteRuntime::makePreviousOwnerSetNewHeadRequest` returns the confirmed `SetNewHead(previousOwner,changedBase)` request only when the previous owner exists, the changed base is occupied, and the prior owner's supplied STATE_DATA +0x04 equals the changed base. It does not choose or write the replacement base.
+
+**Next bounded implementation task:** model the raw-type-2 army-speed refresh candidate set from the confirmed SetBaseUser loop: only occupied armies with movement progress +0x1C >= 0 and owner equal to new or previous owner are candidates; expose an explicit SetArmySpeed(false) refresh request without restarting routes or changing progress. Keep the actual speed formula and unrelated side effects separate.
 
 
 ## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
@@ -896,3 +898,8 @@ One new integration group verifies a successful Sally handoff within the combine
 ## Implementation checkpoint — previous-owner Field HQ cleanup — 2026-12-10
 
 Added `clearPreviousOwnerFieldHqIfTargeted` as a narrow projection of the native SetBaseUser Field HQ cleanup. It takes explicit references to previous-owner STATE_DATA +0x10 and +0x3C[8], changes them to -1 and 0 only when the target base matches the ownership transition, and leaves mismatches, invalid inputs and other StateData slots unchanged. One integration test group covers match, mismatch, neutral/invalid owner and invalid base cases.
+
+
+## Implementation checkpoint — previous-owner main head-base request — 2026-12-10
+
+Added `makePreviousOwnerSetNewHeadRequest` as a caller-driven projection of the native SetBaseUser callsite. It produces `SetNewHead(previousOwner,changedBase)` only when the previous owner is valid, the changed base is occupied, and the supplied old STATE_DATA +0x04 equals that base. No replacement selection or STATE_DATA write is inferred. One integration test group covers the match and all no-request guards.
