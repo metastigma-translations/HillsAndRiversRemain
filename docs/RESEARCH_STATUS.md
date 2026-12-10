@@ -1118,3 +1118,8 @@ The runtime now applies the native 30-row raw-type-2 refresh loop in slot order 
 ## SetBaseUser BGM branch — implemented — 2026-12-10
 
 The native BGM selection path after the raw-type-2 ArmySpeed loop is now represented by `requestSetBaseUserBgm`. It reproduces the same-owner and Game +0xA7E4==2 skip guards, GetBaseNum's eight-counter wrapping sum, GetBaseTotal's occupied-base count, IsUnion's team comparison, entered-state mask logic, and strict thresholds selecting BGM 3/4/5. Four integration groups cover each branch. The portable core returns a track request only; it does not play audio.
+
+
+## SetBaseUser BGM branch — CI verified — 2026-12-10
+
+Commit `dd17e6cce241881da182c949a7c9f4b98325b6fb` passed CI #1373: Python and native jobs. Native test output includes 57 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. `requestSetBaseUserBgm` returns the exact native BGM 3/4/5 selection without playing audio. The remaining final SetBaseUser call boundary is `updateSortedBaseData`; sort keys and tie behavior are still to be verified before modeling it.

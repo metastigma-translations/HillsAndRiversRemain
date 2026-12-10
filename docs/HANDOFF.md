@@ -954,7 +954,9 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 **Completed:** both raw-type-4 Cannon cleanup passes are implemented in `applySetBaseUserCannonTargetCleanup`, with optional +0x28 values and explicit STATE_DATA team inputs. They clear only matching targets that have become friendly, with validation before mutation.
 
-**Next bounded implementation task:** implement the native post-ArmySpeed BGM decision as a pure request, using the exact GetBaseNum/GetBaseTotal/IsUnion inputs and branch thresholds. Do not invoke an audio API from the portable core; return the selected track index for the caller.
+**Completed:** `MapRouteRuntime::requestSetBaseUserBgm` now mirrors the native post-ArmySpeed BGM branch, including old/new owner and Game +0xA7E4 skip guards, GetBaseNum/GetBaseTotal/IsUnion semantics, entered-state mask and strict thresholds returning track 3, 4 or 5. It returns a request only; it does not play audio.
+
+**Next bounded implementation task:** trace the final `updateSortedBaseData` call after BGM selection. Establish its exact ARMv6/ARMv7 read/write set, sort keys and tie-break rules, and compare them with existing MapState ordering. Add a deterministic portable projection only if the keys and tie behavior are proven; otherwise document the call boundary as external without approximating the sort. Keep EventCheck/PopupSetIn pre-owner callbacks and actual audio playback caller-owned.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
@@ -968,3 +970,10 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 Added `requestSetBaseUserBgm` as a pure projection of the native BGM decision after the raw-type-2 ArmySpeed loop. It uses GetBaseNum as the wrapping sum of all eight type counters, GetBaseTotal as the number of occupied BASE_DATA type words, and IsUnion as the native team-index equality check with identical-state exclusion. The Game +0xA7E4==2 and unchanged-owner guards are preserved. The method returns BGM 3, 4 or 5 and does not call an audio manager.
 
 Four integration groups cover the dominant active state (4), large entered non-union group (5), strict threshold equality (3), and skip guards.
+
+
+## Implementation checkpoint — SetBaseUser BGM branch — 2026-12-10
+
+CI #1373 passed both Python and native jobs for main commit `dd17e6cce241881da182c949a7c9f4b98325b6fb`. Native output: 57 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups.
+
+The BGM request helper implements the three native track-selection outcomes and both skip guards without invoking an audio API. The next remaining SetBaseUser tail is the final `updateSortedBaseData` call. Its sort semantics are not yet modeled; inspect exact ARMv6/ARMv7 data accesses and tie-breaking before writing a portable implementation.
