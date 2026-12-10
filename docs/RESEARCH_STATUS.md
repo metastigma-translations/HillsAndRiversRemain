@@ -866,3 +866,18 @@ Normal selector2 Tutorial startup: startTutorial writes Game +0xA7E4=2 (V7 0x39C
 Game::updateIntroduction's separate call to Game::createTexture (V7 0x17614; V6 0x181E0) occurs in process0 after IntroductionText::isEnd. It is not the second invocation in normal startTutorial: that path's GameSceneInit has already set process2. Other known Game::createTexture callers are on selectors3,5,1 or Resume argument0/1 and fail its selector2 guard.
 
 Game::createTexture's selector2 block loads member Texture +0x00/+0x48 and writes text Textures +0xAC[0..2]; it does not clear AnimationMap +0x90 or reset wait counters. If a later hypothetical re-entry on the same object occurred, +0x64 borrowed Animation pointers would still target the stable +0x48 object address as Texture::load disposes/reloads the GL name synchronously. No such later same-object re-entry is evidenced by the normal Tutorial startup path; no live capture was taken.
+
+## Tutorial selector2 process path and first tutorial checks — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, section “Tutorial selector-2 start flow and first TutorialStatus check triggers”.
+
+**Confirmed in ARMv7/ARMv6:** normal startTutorial selector2 flow after GameSceneInit is process2 fade-in → process1 pre-event → process8 start YAS → process9 gameplay. updateFadeIn increments Game +0xA890 and transitions only after the incremented value >37; for selector2 it sets process1 then calls RunStartScript (V7 0x173D8/0x173E4; V6 0x17F94/0x17FA0). updatePreEvent waits for EventText byte +0xBE0 and then selector2 tail-branches toStartAnimation (V7 0x175E0; V6 0x181A8). toStartAnimation invokes RunStartScript only for selector1, so skips it in selector2; it starts the YAS and sets process8 (V7 0x15210; V6 0x15CE8). updateStartAnimation on isPlayEnd sets process9 (V7 0x1706C; V6 0x17C0C).
+
+Three direct TutorialStatus::check calls:
+- slot0 after SetArmyMove in Game::troop, selector2; called from singleTapEnd right-arrow troop(3) or chosen destination route (V7 0x22F54; V6 0x23D58).
+- slot1 in Game::longTap after sendHeadBase on the valid long-press head-base path, selector2 (V7 0x2A730; V6 0x2B634).
+- slot2 at completion of process14 shield ItemEffect (effect selector +0x47A4 ==5), after setting process9, closing ItemEffect and checking selector2 (V7 0x311F8; V6 0x32274).
+
+check() first looks for an existing key in AnimationMap +0x90; only when absent does it reset counter +0x184+4*slot to zero. updateWait increments each nonnegative counter, and when its incremented value is >30 (31st invocation after zero) it sets -1, plays SE20 and creates the checkmark Animation. TutorialStatus::update is called only from process9 updateGamePlay under selector2 (V7 0x30DA0/0x30DA4/0x30DB0; V6 0x31DD0/0x31DD4/0x31DE0). Slot0/1 may get their first increment in the same GamePlay pass as their action; slot2 only starts advancing when process9 resumes after the shield effect.
+
+Names/user-visible wording for numeric slots remain Open; do not infer them from slot numbers.
