@@ -1,6 +1,7 @@
 #pragma once
 
 #include "army_route_reservations.hpp"
+#include "army_movement_speed.hpp"
 #include "base_dispatch_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
 #include "base_runtime_state.hpp"
@@ -468,6 +469,52 @@ public:
         if (status != BaseOwnershipTransitionStatus::success) return status;
         finishBaseUserOwnerTransition(prepared);
         return BaseOwnershipTransitionStatus::success;
+    }
+
+    // Runtime SetArmySpeed(index,resetRoute). GetUpParam(owner,2) starts
+    // at 100 and adds 100 for each occupied raw-type-2 base of that owner.
+    // STATE_DATA +0x3C[0] is supplied by the caller.
+    [[nodiscard]] ArmySpeedCalculationResult updateArmySpeed(
+        std::size_t armySlot,
+        std::int32_t speedBonusTimer0,
+        bool resetRoute) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() ||
+            !armyRoutes_[armySlot].has_value()) {
+            ArmySpeedCalculationResult result{};
+            result.status = ArmySpeedCalculationStatus::unconfigured_army_slot;
+            return result;
+        }
+
+        ArmyRouteState& army = *armyRoutes_[armySlot];
+        if (army.ownerStateIndex < 0 ||
+            army.ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            ArmySpeedCalculationResult result{};
+            result.status = ArmySpeedCalculationStatus::invalid_owner_state;
+            return result;
+        }
+
+        std::int32_t getUpParam2 = 100;
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied() ||
+                base->ownerStateIndex != army.ownerStateIndex) {
+                continue;
+            }
+            if (base->baseTypeIndex < 0 ||
+                base->baseTypeIndex >=
+                    static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
+                ArmySpeedCalculationResult result{};
+                result.status =
+                    ArmySpeedCalculationStatus::invalid_up_param_base_type;
+                return result;
+            }
+            if (base->baseTypeIndex == 2) getUpParam2 += 100;
+        }
+
+        return applySetArmySpeed(
+            army, getUpParam2, speedBonusTimer0, resetRoute);
     }
 
     // Collect the exact raw-type-2 SetBaseUser refresh candidates.

@@ -21,8 +21,8 @@ struct ArmyProgressUpdateResult {
     }
 };
 
-// Value projection of ARMY_DATA +0x1C only. It deliberately contains no
-// animation/playback state and does not calculate route geometry or speed.
+// Value projection of ARMY_DATA +0x1C/+0x20/+0x24. The exact native
+// SetArmySpeed calculation is implemented in army_movement_speed.hpp.
 class ArmyMovementProgress {
 public:
     constexpr ArmyMovementProgress() noexcept = default;
@@ -59,8 +59,8 @@ public:
         rawValue_ = rawValue;
     }
 
-    // SetArmySpeed calculates these values from route geometry and speed.
-    // This projection stores the supplied signed results without recalculation.
+    // SetArmySpeed's calculated +0x20/+0x24 values are stored alongside +0x1C.
+    // The arithmetic itself is implemented by applySetArmySpeed().
     constexpr void setRouteThresholds(
         std::int32_t progressLimit,
         std::int32_t segmentSpan) noexcept {

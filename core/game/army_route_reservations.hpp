@@ -152,8 +152,8 @@ constexpr void applyArmyRouteSegmentSetup(
 {
     army.direction = direction;
     army.nextBaseIndex = nextBaseIndex;
-    // SetArmyMove's common route-field resets. GetChain's +0x18 result and
-    // SetArmySpeed's +0x20/+0x24 geometry results remain caller-supplied.
+    // SetArmyMove's common route-field resets. GetChain's +0x18 result is
+    // caller-supplied; applySetArmySpeed() calculates +0x20/+0x24.
     army.setArmyEvent(-1);
     army.rawWord2C = -1;
     army.rawWord30 = 0;

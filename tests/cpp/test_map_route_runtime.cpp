@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1087,7 +1088,159 @@ bool testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards() {
                   "non-type-2 SetBaseUser path does not request army-speed refreshes");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
+bool testSetArmySpeedGeometryUsesNativeMatrixAndSelectorOffsets() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(0, 100, 1);
+
+    const auto first = game::calculateSetArmySpeed(army, 100, 0, true);
+    if (!expect(first.status == game::ArmySpeedCalculationStatus::success
+                    && first.distance == 179,
+                "matrix points and selectors 0/1 produce native distance 179")) {
+        return false;
+    }
+
+    army.direction = 2;
+    army.chainIndex = 3;
+    const auto second = game::calculateSetArmySpeed(army, 100, 0, true);
+    return expect(second.status == game::ArmySpeedCalculationStatus::success
+                      && second.distance == 241,
+                  "native selector rows 2/3 produce horizontal offset distance 241");
+}
+
+bool testSetArmySpeedTrueAndFalsePreserveNativeIntegerUpdates() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(200, 400, 20);
+
+    const auto reset = game::applySetArmySpeed(army, 100, 0, true);
+    if (!expect(reset.status == game::ArmySpeedCalculationStatus::success
+                    && reset.distance == 179
+                    && reset.newProgressLimit == 535
+                    && reset.newSegmentSpan == 81
+                    && army.movementProgress.rawValue() == 0
+                    && army.movementProgress.progressLimit() == 535
+                    && army.movementProgress.segmentSpan() == 81,
+                "SetArmySpeed(true) computes +0x20/+0x24 and resets +0x1C")) {
+        return false;
+    }
+
+    army.movementProgress.restoreRawValues(200, 400, 20);
+    const auto refresh = game::applySetArmySpeed(army, 100, 0, false);
+    if (!expect(refresh.status == game::ArmySpeedCalculationStatus::success
+                    && refresh.newProgress == 267
+                    && refresh.newProgressLimit == 535
+                    && refresh.newSegmentSpan == 81,
+                "SetArmySpeed(false) proportionally rescales progress with signed division")) {
+        return false;
+    }
+
+    army.movementProgress.restoreRawValues(5000000, 1, 20);
+    const auto wrapped = game::applySetArmySpeed(army, 100, 0, false);
+    return expect(wrapped.status == game::ArmySpeedCalculationStatus::success
+                      && wrapped.newProgress == -1619967296
+                      && army.movementProgress.rawValue() == -1619967296,
+                  "false-branch MUL wraps to low 32 bits before signed division");
+}
+
+bool testMapRouteRuntimeSetArmySpeedUsesCurrentOwnerGetUpParam() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 3;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = 2;
+    map.bases[2].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 0, 17),
+                "army-speed runtime slot configures")) return false;
+
+    const game::ArmyRouteState::RawWords words{{
+        0, -1, 17, 0, 0, 1, 1, 200, 400, 20, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, words),
+                "army-speed runtime route fields restore")) return false;
+
+    const auto boosted = runtime.updateArmySpeed(0, 1, false);
+    if (!expect(boosted.status == game::ArmySpeedCalculationStatus::success
+                    && boosted.effectiveSpeedParameter == 500
+                    && boosted.newProgressLimit == 107
+                    && boosted.newSegmentSpan == 16
+                    && boosted.newProgress == 53,
+                "runtime GetUpParam(0,2) and +200 timer bonus use current owned bases")) {
+        return false;
+    }
+
+    if (!expect(runtime.setBaseUserOwnerTransition(2, 1) ==
+                    game::BaseOwnershipTransitionStatus::success,
+                "one type-2 base transfers to another owner")) return false;
+    const auto afterOwnership = runtime.updateArmySpeed(0, 0, true);
+    return expect(afterOwnership.status == game::ArmySpeedCalculationStatus::success
+                      && afterOwnership.effectiveSpeedParameter == 200
+                      && afterOwnership.newProgressLimit == 267
+                      && afterOwnership.newSegmentSpan == 40
+                      && afterOwnership.newProgress == 0,
+                  "GetUpParam is recalculated from BASE_DATA after owner transition");
+}
+
+bool testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically() {
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 0;
+    army.sourceBaseIndex = 0;
+    army.direction = 0;
+    army.nextBaseIndex = 1;
+    army.chainIndex = 1;
+    army.movementProgress.restoreRawValues(200, 400, 20);
+
+    auto invalidDirectionArmy = army;
+    invalidDirectionArmy.direction = 4;
+    const auto invalidDirection =
+        game::applySetArmySpeed(invalidDirectionArmy, 100, 0, false);
+    auto invalidChainArmy = army;
+    invalidChainArmy.chainIndex = -1;
+    const auto invalidChain =
+        game::applySetArmySpeed(invalidChainArmy, 100, 0, false);
+    const auto zeroSpeed = game::applySetArmySpeed(army, 0, 0, true);
+    auto zeroLimitArmy = army;
+    zeroLimitArmy.movementProgress.restoreRawValues(200, 0, 20);
+    const auto zeroOldLimit =
+        game::applySetArmySpeed(zeroLimitArmy, 100, 0, false);
+    auto overflowArmy = army;
+    overflowArmy.movementProgress.restoreRawValues(
+        std::numeric_limits<std::int32_t>::min(), -1, 20);
+    const auto divisionOverflow =
+        game::applySetArmySpeed(overflowArmy, 10000000, 0, false);
+
+    return expect(invalidDirection.status ==
+                      game::ArmySpeedCalculationStatus::invalid_direction_selector
+                      && invalidChain.status ==
+                      game::ArmySpeedCalculationStatus::invalid_chain_selector
+                      && zeroSpeed.status ==
+                      game::ArmySpeedCalculationStatus::zero_effective_speed_parameter
+                      && zeroOldLimit.status ==
+                      game::ArmySpeedCalculationStatus::zero_previous_progress_limit
+                      && divisionOverflow.status ==
+                      game::ArmySpeedCalculationStatus::signed_division_overflow,
+                  "invalid selectors and native zero/overflow divisors have explicit statuses")
+        && expect(army.movementProgress.rawValue() == 200
+                      && army.movementProgress.progressLimit() == 400
+                      && army.movementProgress.segmentSpan() == 20
+                      && zeroLimitArmy.movementProgress.rawValue() == 200
+                      && zeroLimitArmy.movementProgress.progressLimit() == 0
+                      && overflowArmy.movementProgress.rawValue() ==
+                         std::numeric_limits<std::int32_t>::min(),
+                  "failed SetArmySpeed calculations do not partially mutate +0x1C/+0x20/+0x24");
+}
+
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;
@@ -1619,6 +1772,10 @@ int main() {
         && testPreviousOwnerHeadBaseReturnsSetNewHeadRequestOnlyForChangedHead()
         && testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh()
         && testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards()
+        && testSetArmySpeedGeometryUsesNativeMatrixAndSelectorOffsets()
+        && testSetArmySpeedTrueAndFalsePreserveNativeIntegerUpdates()
+        && testMapRouteRuntimeSetArmySpeedUsesCurrentOwnerGetUpParam()
+        && testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1641,6 +1798,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 44 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 48 MapRouteRuntime test groups\n";
     return 0;
 }
