@@ -2576,7 +2576,7 @@ bool testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically() 
                   "failed suspend restores do not partially mutate runtime fields or retain a partial record");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;

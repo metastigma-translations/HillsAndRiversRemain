@@ -1125,3 +1125,6 @@ Added `StateDataSuspendRecord`, an exact 40-word packed-record type with native 
 Four focused tests cover packed offset mapping, bit-for-bit preservation of all non-projected words (+0x24 and Hold included), no fabricated output from MapState-only state, and invalid/truncated input atomicity. CI verification is pending.
 
 **Next:** verify the outer suspend payload cursor and the total four-state block extent in both ARM slices; do not extend the adapter into an outer suspend parser unless the exact cursor boundary and total length are directly proven.
+
+
+**CI correction note — run #1400:** native compilation stopped at the pre-existing ArmyArrival test immediately after the four new suspend-adapter groups because its opening brace was lost at the insertion boundary. Restored that brace; no StateDataSuspendRecord or StateDataRuntime code changes are required for this syntax correction. CI #1400 Python job passed; rerun native validation on the corrected commit.
