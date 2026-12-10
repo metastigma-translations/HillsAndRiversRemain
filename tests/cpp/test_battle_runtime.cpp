@@ -1514,6 +1514,9 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
     if (!runtime.configureArmySlot(0, 2, 5) ||
         !runtime.setBaseSoldierSlot(8, 0, 0) ||
         !runtime.setBaseSoldierSlot(8, 1, 0) ||
+        !runtime.setBaseSoldierSlot(8, 2, 17) ||
+        !runtime.setBaseSoldierSlot(8, 3, 5) ||
+        !runtime.setBaseSoldierSlot(8, 4, 0) ||
         !runtime.setBaseDispatchPool(8, 2, 60) ||
         !runtime.setPendingBaseSendAmount(8, 2, -7) ||
         !runtime.setBattleAttackerStateIndex(8, 2) ||
