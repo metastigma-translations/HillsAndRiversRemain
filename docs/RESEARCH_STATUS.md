@@ -1039,3 +1039,8 @@ Added a caller-driven core touchGauge operation: pending amount is clamped again
 ## Implementation checkpoint — manual troop(direction) send commit — 2026-12-10
 
 Added a caller-authorized manual send composition: positive pending amount is required, route reservation is performed, then dispatch pool +0x8C is debited by army +0x08 and pending +0xA0 is cleared. Blocked and failed route attempts do not consume pending state. IsTroops/union/passability, EventCheck and Sally-mode Game globals remain external. See `docs/MANUAL_TROOP_SEND_RUNTIME.md`.
+
+
+## Implementation checkpoint — Sally Mode scalar projection — 2026-12-10
+
+Added a separate optional-value projection for the five documented Game Sally/Teleporter scalars, including manual/cancel mode clear, provisional-to-Teleporter row transfer, and arrival cleanup. Unknown constructor values remain unknown; MapRouteRuntime does not own or infer these globals. See `docs/GAME_SALLY_MODE_RUNTIME.md`.

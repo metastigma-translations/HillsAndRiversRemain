@@ -1,0 +1,130 @@
+#include "../../core/game/sally_mode_runtime_state.hpp"
+
+#include <iostream>
+#include <string>
+
+using namespace hills_and_rivers::game;
+
+namespace {
+
+bool expect(bool value, const std::string& message) {
+    if (!value) std::cerr << "[FAIL] " << message << '\n';
+    return value;
+}
+
+SallyModeRawFields configuredFields() {
+    return {11, static_cast<std::uint8_t>(1), 2, 5, -1};
+}
+
+bool testManualSendAndCancelClearOnlyModeFlag() {
+    SallyModeRuntimeState sent{};
+    sent.restoreRawFields(configuredFields());
+    if (!expect(sent.clearModeFlagAfterManualSend(),
+                "successful manual send clears a known Sally flag")) return false;
+    const auto afterSend = sent.rawFields();
+    if (!expect(afterSend.modeFlag == std::optional<std::uint8_t>{0}
+                    && afterSend.provisionalArmyIndex ==
+                       std::optional<std::int32_t>{5},
+                "manual send preserves stale provisional army index")) return false;
+    if (!expect(afterSend.selectedBaseIndex ==
+                    std::optional<std::int32_t>{11}
+                    && afterSend.activeStateIndex ==
+                    std::optional<std::int32_t>{2}
+                    && afterSend.teleporterArmyIndex ==
+                    std::optional<std::int32_t>{-1},
+                "manual send leaves all other Game Sally scalars unchanged")) {
+        return false;
+    }
+
+    SallyModeRuntimeState cancelled{};
+    cancelled.restoreRawFields(configuredFields());
+    return expect(cancelled.clearModeFlagAfterCancel()
+                      && cancelled.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{0}
+                      && cancelled.rawFields().provisionalArmyIndex ==
+                         std::optional<std::int32_t>{5},
+                  "cancelArmy clears the Sally flag without clearing +0xABB8");
+}
+
+bool testTeleporterTransferMovesProvisionalIndexAndClearsMode() {
+    SallyModeRuntimeState state{};
+    state.restoreRawFields(configuredFields());
+    const bool transferred = state.transferProvisionalArmyToTeleporter();
+    const auto afterTransfer = state.rawFields();
+    if (!expect(transferred
+                    && afterTransfer.teleporterArmyIndex ==
+                       std::optional<std::int32_t>{5}
+                    && afterTransfer.provisionalArmyIndex ==
+                       std::optional<std::int32_t>{-1}
+                    && afterTransfer.modeFlag ==
+                       std::optional<std::uint8_t>{0},
+                "Teleporter handoff moves +0xABB8 to +0xABBC and clears mode")) {
+        return false;
+    }
+    return expect(state.clearTeleporterArmyAfterArrival()
+                      && state.rawFields().teleporterArmyIndex ==
+                         std::optional<std::int32_t>{-1},
+                  "Teleporter arrival clears +0xABBC")
+        && expect(state.rawFields().selectedBaseIndex ==
+                      std::optional<std::int32_t>{11}
+                      && state.rawFields().activeStateIndex ==
+                      std::optional<std::int32_t>{2},
+                  "Teleporter transitions preserve selected base and active state");
+}
+
+bool testUnknownAndInvalidTransferInputsAreAtomic() {
+    SallyModeRuntimeState empty{};
+    const auto beforeEmpty = empty.rawFields();
+    if (!expect(!empty.clearModeFlagAfterManualSend()
+                    && !empty.clearModeFlagAfterCancel()
+                    && !empty.transferProvisionalArmyToTeleporter()
+                    && !empty.clearTeleporterArmyAfterArrival(),
+                "unset Game scalars cannot be cleared/transferred speculatively")) {
+        return false;
+    }
+    if (!expect(empty.rawFields().modeFlag == beforeEmpty.modeFlag
+                    && empty.rawFields().provisionalArmyIndex ==
+                       beforeEmpty.provisionalArmyIndex
+                    && empty.rawFields().teleporterArmyIndex ==
+                       beforeEmpty.teleporterArmyIndex,
+                "unknown values remain unknown after rejected operations")) {
+        return false;
+    }
+
+    SallyModeRuntimeState noArmy{};
+    noArmy.restoreRawFields({11, static_cast<std::uint8_t>(1), 2, -1, 7});
+    const auto beforeNoArmy = noArmy.rawFields();
+    return expect(!noArmy.transferProvisionalArmyToTeleporter()
+                      && noArmy.rawFields().modeFlag == beforeNoArmy.modeFlag
+                      && noArmy.rawFields().provisionalArmyIndex ==
+                         beforeNoArmy.provisionalArmyIndex
+                      && noArmy.rawFields().teleporterArmyIndex ==
+                         beforeNoArmy.teleporterArmyIndex,
+                  "missing provisional army leaves all Teleporter fields unchanged");
+}
+
+bool testRawOptionalFieldsRoundTrip() {
+    SallyModeRuntimeState state{};
+    const SallyModeRawFields raw{4, std::nullopt, 3, 6, std::nullopt};
+    state.restoreRawFields(raw);
+    return expect(state.rawFields().selectedBaseIndex == raw.selectedBaseIndex
+                      && state.rawFields().modeFlag == raw.modeFlag
+                      && state.rawFields().activeStateIndex == raw.activeStateIndex
+                      && state.rawFields().provisionalArmyIndex == raw.provisionalArmyIndex
+                      && state.rawFields().teleporterArmyIndex == raw.teleporterArmyIndex,
+                  "raw snapshot round-trips both known and unknown Game values");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testManualSendAndCancelClearOnlyModeFlag()
+        && testTeleporterTransferMovesProvisionalIndexAndClearsMode()
+        && testUnknownAndInvalidTransferInputsAreAtomic()
+        && testRawOptionalFieldsRoundTrip();
+
+    if (!passed) return 1;
+    std::cout << "[PASS] 4 SallyModeRuntimeState test groups\n";
+    return 0;
+}

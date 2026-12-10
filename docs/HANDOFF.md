@@ -776,7 +776,9 @@ The native 999 cap and Sally Base adjustment remain unimplemented; this is expli
 
 **Completed:** `commitSelectedArmySend(slot,direction,routeAuthorization)` now composes the caller-authorized manual send: require positive pending +0xA0, issue the reserve=true route, then debit +0x8C by army +0x08 and clear +0xA0. Failure before commit leaves pool/pending unchanged. The caller supplies IsTroops/route authorization; EventCheck and Game Sally flag are not executed here, and +0xABB8 remains untouched.
 
-**Next bounded implementation task:** add a small explicit `SallyModeRuntimeState` projection for Game +0xA698/+0xA620/+0xA7E8/+0xABB8/+0xABBC. Model only the documented scalar transitions: manual send/cancel clears +0xA698 while +0xABB8 may remain stale; Teleporter transfer copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; Teleporter arrival clears +0xABBC. Do not infer UI selection or fold this external Game state into MapRouteRuntime.
+**Completed:** `SallyModeRuntimeState` now stores the five Game scalars as optional raw values (+0xA620/+0xA698/+0xA7E8/+0xABB8/+0xABBC). Manual send/cancel clear only +0xA698 and preserve stale +0xABB8. Teleporter transfer copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC. Uninitialized fields stay unknown.
+
+**Next bounded implementation task:** wire the explicit Sally-mode flag owner into `commitSelectedArmySend` and `cancelPendingArmySend` by passing a `SallyModeRuntimeState&`: clear +0xA698 only on successful operation, leave +0xABB8 untouched. Keep Teleporter transitions separate; do not make MapRouteRuntime infer global selected base/state.
 
 
 ## Implementation checkpoint — ArmyArrival merge/stop data path — 2026-12-10
@@ -819,3 +821,10 @@ The active state, selected base, provisional army slot and requested amount are 
 Added `commitSelectedArmySend(slot,direction,routeAuthorization)`. It consumes an explicit caller-supplied route authorization, requires positive pending +0xA0, issues the reserve=true route segment, and only then subtracts army +0x08 from the source +0x8C pool and clears +0xA0. Blocked/no-pending/route-failure paths do not debit the pool or clear pending state.
 
 The code does not execute IsTroops/union/passability, the native EventCheck callback, or Game +0xA698 clear. It does not clear stale +0xABB8. These remain separate Game/UI behavior. Tests cover success, authorization rejection, zero pending, route failure and state preservation.
+
+
+## Implementation checkpoint — explicit Sally Mode Game scalars — 2026-12-10
+
+Added `SallyModeRuntimeState` as a separate optional-value projection for Game +0xA620, +0xA698, +0xA7E8, +0xABB8 and +0xABBC. The mode flag is an unsigned byte; the remaining indices are signed 32-bit values. No constructor defaults are inferred.
+
+Manual send and cancel clear only +0xA698, retaining stale +0xABB8. Teleporter handoff copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC. A dedicated strict-warning C++17 CI target covers the known transitions and absent/unknown state. The Game scalar projection remains separate from MapRouteRuntime.
