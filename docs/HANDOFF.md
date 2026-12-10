@@ -544,3 +544,15 @@ The previous claim that the first TutorialStatus::getText objc_msgSend had misma
 `English.lproj/Tutorial.strings` (SHA-256 `c8691a3bdc1924bb5b1e48868c7fb37eb3bc2c23d9d4424982222bf83a47ce83`, 28 entries) resolves V7 labels exactly: Troop→Move Troops, MoveHead→Relocate HQ, Item→Items. `CommonSentence.strings` (SHA-256 `04be52ac67c23ae0ce5f407cfcc8d332577910c7063534ba1fdf1c445f652a16`, 54 entries) has key40→`Woo hoo!\r\nNow we're cookin'!\r\n  `, but V6 does not pass table CommonSentence. Do not equate that resource with the native `o_` lookup.
 
 **Next:** continue tracing native consumers/fallback behavior for TutorialStatus labels/resources and inspect all callers for alternate initialization/selector branches that could replace V6's key/table values. Keep V6 output unresolved; do not normalize it to V7. Absence of `o_.strings` is confirmed only for the supplied reduced bundle, not necessarily every original distribution.
+
+## Latest confirmed checkpoint — TutorialStatus V6 fallback enters text rasterization — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, new “TutorialStatus V6 missing-table fallback is passed through the text rasterizer” section.
+
+- V6 getText inputs: keys CommonSentence / MoveHead / 40, table o_, fallback CFString wholebody_damon.png.
+- All three results are immediately passed to Texture::createText at ARMv6 0xE7E48 / 0xE7E80 / 0xE7EB8, into TutorialStatus +0xAC[0..2]. They do not enter Texture::load.
+- Texture::createText calls createTextTexture; that path measures and draws NSString text with UIFont into an RGBA GL Texture. Thus wholebody_damon.png is a text fallback string, not a PNG load path.
+- The supplied reduced bundle has no o_.strings. Under ordinary NSBundle lookup behavior all three misses return the nonempty fallback value; this implies the same text string in all three labels. Apple documents the value fallback and NSShowNonLocalizedStrings exception at https://developer.apple.com/documentation/foundation/bundle/localizedstring%28forkey%3Avalue%3Atable%3A%29.
+- **Open:** full/original V6 resource set, external/runtime localization registration, NSShowNonLocalizedStrings device setting, and live rendered output. Do not claim a runtime screenshot or silently substitute Tutorial/CommonSentence.
+
+**Next bounded task:** trace whether Game::createTexture, TutorialStatus::update and TutorialStatus::draw are all selector-gated in ARMv6/ARMv7, and search the complete Mach-O for any alternate direct TutorialStatus::createTexture/getText/update/draw callsites that could replace the three V6 label values. Record the negative callsite census and exact branch addresses before closing the resource-override question.
