@@ -867,12 +867,43 @@ bool testBattleSettlementPlannerRejectsStaleOrInvalidGameInputs() {
 }
 
 
+bool completePlannedSallyActiveOwnerTransition(
+    game::MapRouteRuntime& runtime,
+    game::SallyModeRuntimeState& sallyMode,
+    const game::BattleSettlementPlan& plan)
+{
+    const auto* before = runtime.baseRuntime().base(plan.baseIndex);
+    if (!plan || before == nullptr || !before->occupied()) return false;
+    if (!game::battleSettlementHasSetBaseUserAction(
+            plan, plan.baseIndex, plan.activeStateIndex)) {
+        return before->ownerStateIndex == plan.activeStateIndex &&
+            sallyMode.rawFields().modeFlag.has_value() &&
+            *sallyMode.rawFields().modeFlag != 0;
+    }
+    const std::int32_t activeTeam =
+        plan.teamIndexByState[static_cast<std::size_t>(plan.activeStateIndex)];
+    const auto transition = runtime.setBaseUserOwnerTransitionWithSally(
+        plan.baseIndex, plan.activeStateIndex, activeTeam, activeTeam, sallyMode);
+    const auto* after = runtime.baseRuntime().base(plan.baseIndex);
+    return static_cast<bool>(transition) &&
+        transition.sallyHandoffStatus ==
+            std::optional<game::SallyBaseBattleHandoffStatus>{
+                game::SallyBaseBattleHandoffStatus::same_owner_no_battle} &&
+        after != nullptr && after->ownerStateIndex == plan.activeStateIndex &&
+        sallyMode.rawFields().modeFlag == std::optional<std::uint8_t>{0};
+}
+
 bool seedSallyNonzeroPendingTransfer(
     game::MapRouteRuntime& runtime,
     game::SallyModeRuntimeState& sallyMode,
     game::BattleSettlementPlan& plan)
 {
     runtime = makeBattleOutcomeRuntime(0);
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 0, 1, 1}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
     if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
         !runtime.setBaseSoldierSlot(8, 1, 0) ||
         !runtime.setBaseSoldierSlot(8, 2, 17) ||
@@ -905,7 +936,7 @@ bool testSallyNonzeroPendingTransferAppliesInternalRuntimeWrites() {
 
     // The ordered plan requests SetBaseUser(active) first. Simulate that
     // caller-owned owner transition before applying the internal transfer.
-    if (!runtime.setBaseOwnerStateIndex(8, plan.activeStateIndex)) return false;
+    if (!completePlannedSallyActiveOwnerTransition(runtime, sallyMode, plan)) return false;
     const auto armyBefore = runtime.armyRecordRawWords(0);
     if (!armyBefore.has_value()) return false;
     const auto applied = game::applySallyNonzeroPendingSettlementTransfer(
@@ -969,7 +1000,7 @@ bool testSallyNonzeroPendingTransferRejectsStalePendingWithoutMutation() {
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan) ||
-        !runtime.setBaseOwnerStateIndex(8, 2) ||
+        !completePlannedSallyActiveOwnerTransition(runtime, sallyMode, plan) ||
         !runtime.setPendingBaseSendAmount(8, 2, -8)) return false;
     const auto beforeArmy = runtime.armyRecordRawWords(0);
     const auto result = game::applySallyNonzeroPendingSettlementTransfer(
@@ -995,7 +1026,7 @@ bool testSallyNonzeroPendingTransferRequiresKnownModeAndProvisionalArmy() {
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyNonzeroPendingTransfer(runtime, sallyMode, plan) ||
-        !runtime.setBaseOwnerStateIndex(8, plan.activeStateIndex)) return false;
+        !completePlannedSallyActiveOwnerTransition(runtime, sallyMode, plan)) return false;
     auto raw = sallyMode.rawFields();
     raw.provisionalArmyIndex = 1;
     sallyMode.restoreRawFields(raw);
@@ -1024,6 +1055,11 @@ bool seedSallyZeroPendingCleanup(
     std::int32_t activeStateIndex = 2)
 {
     runtime = makeBattleOutcomeRuntime(0);
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{0, 0, 1, 1}};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
     if (!runtime.setBaseSoldierSlot(8, 0, 0) ||
         !runtime.setBaseSoldierSlot(8, 1, 0) ||
         !runtime.setBaseSoldierSlot(8, 2, 17) ||
@@ -1124,7 +1160,7 @@ bool testSallyZeroPendingCleanupRejectsStalePending() {
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
-        !runtime.setBaseOwnerStateIndex(8, plan.activeStateIndex) ||
+        !completePlannedSallyActiveOwnerTransition(runtime, sallyMode, plan) ||
         !runtime.setPendingBaseSendAmount(8, plan.activeStateIndex, 1)) return false;
     const auto beforeArmy = runtime.armyRecordRawWords(0);
     const auto result = game::applySallyZeroPendingSettlementCleanup(
@@ -1149,7 +1185,7 @@ bool testSallyZeroPendingCleanupRequiresMatchingSallyState() {
     game::SallyModeRuntimeState sallyMode{};
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan) ||
-        !runtime.setBaseOwnerStateIndex(8, 2)) return false;
+        !completePlannedSallyActiveOwnerTransition(runtime, sallyMode, plan)) return false;
     auto raw = sallyMode.rawFields();
     raw.provisionalArmyIndex = 1;
     sallyMode.restoreRawFields(raw);
@@ -1225,6 +1261,7 @@ bool testBattleCapturePreparationAfterSallyZeroCleanupUsesActiveOwnerAsPreviousO
     game::BattleSettlementPlan plan{};
     if (!seedSallyZeroPendingCleanup(runtime, sallyMode, plan, 1) ||
         !runtime.setBaseOwnerStateIndex(8, plan.activeStateIndex)) return false;
+    sallyMode.setModeFlag(0);
 
     const auto cleanup = game::applySallyZeroPendingSettlementCleanup(
         runtime, sallyMode, plan);

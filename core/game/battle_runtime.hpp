@@ -1025,6 +1025,23 @@ struct BattleSettlementPlan {
     }
 };
 
+[[nodiscard]] inline bool battleSettlementHasSetBaseUserAction(
+    const BattleSettlementPlan& plan,
+    std::int32_t baseIndex,
+    std::int32_t ownerStateIndex) noexcept
+{
+    if (plan.actionCount > plan.actions.size()) return false;
+    for (std::size_t index = 0; index < plan.actionCount; ++index) {
+        const BattleSettlementAction& action = plan.actions[index];
+        if (action.kind == BattleSettlementActionKind::set_base_user &&
+            action.arg0 == baseIndex && action.arg1 == ownerStateIndex) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
 // Build (but do not execute) the exact ordered terminal-settlement request.
 // IsSallyBase results are explicit caller inputs; active state, raw pending
 // word and provisional army index belong to Game state outside MapRouteRuntime.
@@ -1236,9 +1253,10 @@ struct SallyPendingTransferApplicationResult {
     }
 };
 
-// Apply only the internal state owned by the portable runtime for the Sally
-// nonzero-pending settlement branch. The optional SetBaseUser(active) call is
-// caller-owned and must already be reflected by base.ownerStateIndex.
+// Apply the internal Sally nonzero-pending transfer after the planned
+// SetBaseUser(active) owner transition has completed. That native SetBaseUser
+// path clears +0xA698; when no owner transition was planned, the Sally flag
+// must still be active here.
 [[nodiscard]] inline SallyPendingTransferApplicationResult
 applySallyNonzeroPendingSettlementTransfer(
     MapRouteRuntime& runtime,
@@ -1284,8 +1302,13 @@ applySallyNonzeroPendingSettlementTransfer(
 
     const SallyModeRuntimeState::RawFields originalSally =
         sallyMode.rawFields();
+    const bool activeOwnerTransitionPlanned =
+        battleSettlementHasSetBaseUserAction(
+            plan, plan.baseIndex, plan.activeStateIndex);
     if (!originalSally.modeFlag.has_value() ||
-        *originalSally.modeFlag == 0 ||
+        (activeOwnerTransitionPlanned
+             ? *originalSally.modeFlag != 0
+             : *originalSally.modeFlag == 0) ||
         !originalSally.selectedBaseIndex.has_value() ||
         *originalSally.selectedBaseIndex != plan.baseIndex ||
         !originalSally.activeStateIndex.has_value() ||
@@ -1383,8 +1406,8 @@ struct SallyZeroPendingCleanupResult {
 };
 
 // Apply only the internal Sally zero-pending cleanup that precedes ordinary
-// capture. SetBaseUser(active), capture callbacks and the subsequent ordinary
-// capture actions remain caller-owned.
+// capture. If the plan includes SetBaseUser(active), that caller-owned operation
+// must already have cleared +0xA698; otherwise the Sally mode must still be active.
 [[nodiscard]] inline SallyZeroPendingCleanupResult
 applySallyZeroPendingSettlementCleanup(
     MapRouteRuntime& runtime,
@@ -1430,8 +1453,13 @@ applySallyZeroPendingSettlementCleanup(
 
     const SallyModeRuntimeState::RawFields originalSally =
         sallyMode.rawFields();
+    const bool activeOwnerTransitionPlanned =
+        battleSettlementHasSetBaseUserAction(
+            plan, plan.baseIndex, plan.activeStateIndex);
     if (!originalSally.modeFlag.has_value() ||
-        *originalSally.modeFlag == 0 ||
+        (activeOwnerTransitionPlanned
+             ? *originalSally.modeFlag != 0
+             : *originalSally.modeFlag == 0) ||
         !originalSally.selectedBaseIndex.has_value() ||
         *originalSally.selectedBaseIndex != plan.baseIndex ||
         !originalSally.activeStateIndex.has_value() ||
