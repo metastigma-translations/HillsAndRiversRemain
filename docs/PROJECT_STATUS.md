@@ -919,3 +919,8 @@ Implemented a narrow portable GameTurnCountdownRuntime for the countdown portion
 ## Engine implementation checkpoint — Game +0xA744 countdown kernel — CI #1512 passed — 2026-12-11
 
 The six-group GameTurnCountdownRuntime test suite passed in CI #1512 on exact code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`. Full validation: 299 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The change implements a bounded countdown sub-operation only; no complete process-9 handler, production host or playable application is claimed. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.
+
+
+## Engine implementation checkpoint — process-pass effect timers — 2026-12-11
+
+Added a pure GameTurnEffectTimerPass kernel over four explicit STATE_DATA timer rows and 100 BASE_DATA Shield values. It decrements only the proven process-pass slots 0..4 and per-base Shield counters; it leaves Bomb/Field HQ logical-turn slots and unassigned slots unchanged. Speed-up 1→0 transitions are returned as caller requests for later moving-army recalculation. Six native test groups were added; CI pending. The kernel does not claim ownership of unknown or un-restored timer words.

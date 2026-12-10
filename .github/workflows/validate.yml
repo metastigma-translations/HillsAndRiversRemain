@@ -187,6 +187,13 @@ jobs:
           -o /tmp/test_game_turn_countdown
       - name: Run native Game turn countdown tests
         run: /tmp/test_game_turn_countdown
+      - name: Build native Game turn effect timer tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_turn_effect_timers.cpp
+          -o /tmp/test_game_turn_effect_timers
+      - name: Run native Game turn effect timer tests
+        run: /tmp/test_game_turn_effect_timers
 
   sdl3-platform-build:
     runs-on: ubuntu-latest

@@ -543,3 +543,8 @@ This is only the countdown decision inside TurnEndFunc(). The surrounding proces
 ## Process-9 TurnEndFunc countdown substep — CI verified — 2026-12-11
 
 The Game +0xA744 portable countdown helper and six strict C++ tests passed CI #1512 on exact SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native groups, 52 Python tests and SDL3 CTest 3/3. This is a tested reusable operation inside TurnEndFunc(), not a complete updateGamePlay implementation or registration of process 9.
+
+
+## Process-9 generic effect timer substep — 2026-12-11
+
+The process-pass timer decrement now has a pure snapshot transition for STATE_DATA +0x3C[0..4] and BASE_DATA +0x30. Logical-turn slots and unused offsets are preserved; Speed-up expiry is returned as a pending movement-recalculation request. Six strict tests cover the transition and raw snapshot preservation. The complete process-9 call sequence and live callback owner remain outside this helper.

@@ -1732,3 +1732,10 @@ The next process-9 work is not to claim the whole updateGamePlay body. Inventory
 ## GameTurnCountdownRuntime — CI #1512 verified — 2026-12-11
 
 Code/test SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf` passed all required jobs. Native C++ output: 299 groups, including the new six GameTurnCountdownRuntime groups. Python: 52 tests. SDL3: application static library and its test executables built; CTest `sdl3-platform-events`, `game-application-host`, and `game-application-bootstrap` passed 3/3. The new native target compiled under `-Wall -Wextra -Werror -pedantic`. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48658850856.
+
+
+## Process-9 substep — generic effect timer pass — implemented, CI pending — 2026-12-11
+
+Added core/game/game_turn_effect_timers.hpp as a pure value transition over explicit caller-supplied raw timer snapshots. It decrements positive STATE_DATA +0x3C slots 0..4 for all four states and positive BASE_DATA +0x30 Shield values across all 100 rows. It preserves Bomb [7], Field HQ [8] and unused slots [5]/[6]/[9]. It returns the exact states whose Speed-up counter reaches zero so a future caller can perform SetArmySpeed(false) for their moving armies; it does not perform that callback or touch ARMY_DATA.
+
+Six strict C++ test groups and a required native CI workflow step were added. CI pending. This is a second isolated TurnEndFunc sub-operation, not a complete process-9 handler. It must be composed after the network-client gate and any zero-boundary turnEnd request.

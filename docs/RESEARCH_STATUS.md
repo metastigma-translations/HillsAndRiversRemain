@@ -1337,3 +1337,8 @@ Added GameTurnCountdownRuntime from the ARMv6/ARMv7-confirmed Game +0xA744 behav
 ## Portable process-9 sub-operation — TurnEndFunc countdown — CI verified — 2026-12-11
 
 GameTurnCountdownRuntime implements the already-researched Game +0xA744 countdown primitive. CI #1512 passed on exact SHA `0805826c0519ddb0465b56f3a903ec600d7d4ccf`: 299 native groups, 52 Python tests and SDL3 CTest 3/3. No new reverse-engineering percentage is claimed; the frozen research-only estimate remains approximately 70%. The complete process-9 handler and live native callback owner remain absent.
+
+
+## Portable process-9 sub-operation — generic effect timer pass — 2026-12-11
+
+Added GameTurnEffectTimerPass as an isolated implementation of previously researched TurnEndFunc timer behavior. It decrements only positive STATE_DATA +0x3C slots 0..4 and BASE_DATA +0x30, preserves logical-turn and unused timer slots, and returns Speed-up expiry state. This is not new research coverage; the frozen research-only estimate remains approximately 70%. Six strict test groups and a CI workflow step are added; validation pending.

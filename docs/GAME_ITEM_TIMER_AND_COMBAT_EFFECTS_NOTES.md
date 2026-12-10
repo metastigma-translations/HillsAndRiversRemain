@@ -95,3 +95,12 @@ This resolves the nominal UI conversion: `displayedSeconds = effectCounter / 30`
 ## EAGLView configured timer rate
 
 `docs/EAGLVIEW_UPDATE_CADENCE_NOTES.md` now proves the app-level source of the nominal 30-update/second scale in both slices: `shogunAppDelegate::startGame()` passes the exact IEEE-754 double `1/30` (`0x3FA1111111111111`) to `EAGLView::setAnimationInterval()`, then calls `startAnimation()`. The latter creates a repeating NSTimer whose callback is `updateView`; `updateView` calls `drawView` when the timer exists; `drawView` calls `Manager::update()` once. Actual callback delivery can still be delayed by run-loop stalls and game process/script gates. The remaining open point is live timing under the original runtime, not the configured interval.
+
+
+## 8. Portable generic process-pass timer transition
+
+The new core helper in core/game/game_turn_effect_timers.hpp operates on an explicit caller-owned snapshot of all four STATE_DATA +0x3C[0..9] arrays and all 100 BASE_DATA +0x30 Shield words. It decrements only positive state counters in slots 0..4, leaves Bomb [7] and Field HQ [8] untouched because they use logical turns, and leaves unused slots [5], [6] and [9] unchanged. It decrements each positive Shield word across the full 100-row BASE_DATA table.
+
+The result returns a per-state Speed-up-expired flag only for a [0] transition from 1 to 0; the caller must perform the native SetArmySpeed(army,false) recalculation for moving armies. Shield rows that transition to zero are listed by base index. The helper is an atomic value projection: it never mutates the input snapshot and does not invent unknown timer values.
+
+The caller must skip this kernel when TurnEndFunc took the network-client early return. The helper does not read or update GameTurnCountdownRuntime, StateDataRuntime, BaseRuntimeState or ARMY_DATA itself, and does not execute SetArmySpeed. Those ownership/dispatch operations remain explicit integration work. Six native test groups cover positive decrement, logical/unused slot preservation, Speed-up expiry signalling, all 100 Shield rows, nonpositive raw values and input immutability.
