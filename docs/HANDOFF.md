@@ -1410,3 +1410,8 @@ The user supplied metastigma-translations/CRO-U-metastigma-0.7.4 as an architect
 The first platform-neutral engine slice is now authored in core/engine/game_engine_runtime.hpp. It owns MapRouteRuntime, provides a GameEngineHost adapter boundary, reproduces the verified Game::update/GameScene guards and process dispatch range, and makes missing process handlers explicit. runFrame keeps native update-before-draw order. Nine native test groups cover the exact gates/order and MapRouteRuntime access. CI is pending for this checkpoint.
 
 **Next bounded task after CI:** add the SDL3 platform application shell (event/lifecycle/input boundary) without importing any CRO-U game code or imposing a 20 Hz tick. Keep rendering behind a separate interface; first inspect the original PVR/textures and draw primitives before choosing GL/GLES versus Vulkan.
+
+
+## Engine runtime CI correction — 2026-12-10
+
+CI #1473 reached the new GameEngineRuntime test build and correctly rejected ignored nodiscard statuses in the test code under -Werror. The engine header compiled; the failure was limited to unchecked test calls to setProcessSelector/registerProcessHandler. The test now asserts each registration/selection result before checking behavior. Re-run the full workflow on the correction commit; no runtime validation was weakened.

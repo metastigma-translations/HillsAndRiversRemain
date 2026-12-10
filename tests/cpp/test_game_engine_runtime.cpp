@@ -119,7 +119,9 @@ bool testProcessEightBypassesEventControllerAndScriptGate() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
     host.scriptRunning = true;
-    runtime.setProcessSelector(8);
+    const auto selector = runtime.setProcessSelector(8);
+    if (!expect(selector == engine::ProcessSelectorStatus::success,
+                "process 8 selector is accepted")) return false;
 
     const auto frame = runtime.runFrame(host);
     return expect(frame.update.disposition ==
@@ -133,12 +135,14 @@ bool testActiveScriptBlocksOrdinaryProcessAfterEventCtrl() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
     host.scriptRunning = true;
-    runtime.setProcessSelector(9);
-    runtime.registerProcessHandler(
+    const auto selector = runtime.setProcessSelector(9);
+    const bool registered = runtime.registerProcessHandler(
         9, [&host](engine::GameEngineRuntime&, engine::GameEngineHost&) {
             host.calls.push_back("process9");
             return engine::ProcessHandlerStatus::completed;
         });
+    if (!expect(selector == engine::ProcessSelectorStatus::success && registered,
+                "process 9 selection and registration succeed")) return false;
 
     const auto frame = runtime.runFrame(host);
     return expect(frame.update.disposition ==
@@ -152,12 +156,14 @@ bool testProcessTwentyRunsWhileScriptIsActive() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
     host.scriptRunning = true;
-    runtime.setProcessSelector(20);
-    runtime.registerProcessHandler(
+    const auto selector = runtime.setProcessSelector(20);
+    const bool registered = runtime.registerProcessHandler(
         20, [&host](engine::GameEngineRuntime&, engine::GameEngineHost&) {
             host.calls.push_back("process20");
             return engine::ProcessHandlerStatus::yielded;
         });
+    if (!expect(selector == engine::ProcessSelectorStatus::success && registered,
+                "process 20 selection and registration succeed")) return false;
 
     const auto frame = runtime.runFrame(host);
     return expect(frame.update.disposition ==
@@ -195,7 +201,9 @@ bool testSetterAcceptsTwentyThreeButSwitchDoesNotDispatchIt() {
 bool testMissingProcessHandlerIsNotReportedAsSuccess() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
-    runtime.setProcessSelector(1);
+    const auto selector = runtime.setProcessSelector(1);
+    if (!expect(selector == engine::ProcessSelectorStatus::success,
+                "process 1 selector is accepted")) return false;
 
     const auto frame = runtime.runFrame(host);
     return expect(frame.update.disposition ==
@@ -210,13 +218,15 @@ bool testMissingProcessHandlerIsNotReportedAsSuccess() {
 bool testProcessHandlerUsesEngineOwnedMapRuntime() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     RecordingHost host;
-    runtime.setProcessSelector(9);
-    runtime.registerProcessHandler(
+    const auto selector = runtime.setProcessSelector(9);
+    const bool registered = runtime.registerProcessHandler(
         9, [](engine::GameEngineRuntime& active, engine::GameEngineHost&) {
             return active.mapRuntime().setBaseSoldierSlot(7, 2, 41)
                        ? engine::ProcessHandlerStatus::completed
                        : engine::ProcessHandlerStatus::failed;
         });
+    if (!expect(selector == engine::ProcessSelectorStatus::success && registered,
+                "process 9 handler registers against the engine runtime")) return false;
 
     const auto frame = runtime.runFrame(host);
     return expect(frame.update.disposition ==
