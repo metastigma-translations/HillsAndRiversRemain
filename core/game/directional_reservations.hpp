@@ -82,8 +82,10 @@ public:
     }
 
     // MapData::LoadMapData initializes all four words to zero.
-    constexpr void clearAll() noexcept {
-        masks_.fill(0);
+    void clearAll() noexcept {
+        for (std::uint32_t& mask : masks_) {
+            mask = 0;
+        }
     }
 
 private:

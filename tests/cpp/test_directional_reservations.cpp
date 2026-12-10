@@ -18,6 +18,16 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool reserveAll(
+    game::DirectionReservationMasks& masks,
+    std::initializer_list<std::pair<std::int32_t, std::int32_t>> requests)
+{
+    for (const auto& request : requests) {
+        if (!masks.reserve(request.first, request.second)) return false;
+    }
+    return true;
+}
+
 bool testMapLoadStartsWithEmptyMasks() {
     game::DirectionReservationMasks masks{};
     const auto& raw = masks.rawMasks();
@@ -52,10 +62,10 @@ bool testOwnersAndDirectionsAreIndependent() {
 
 bool testArrivalReleasePreservesOtherBits() {
     game::DirectionReservationMasks masks{};
-    masks.reserve(2, 0);
-    masks.reserve(2, 1);
-    masks.reserve(2, 3);
-    masks.reserve(1, 1);
+    if (!expect(reserveAll(masks, {{2, 0}, {2, 1}, {2, 3}, {1, 1}}),
+                "fixture reservations must be accepted")) {
+        return false;
+    }
 
     if (!expect(masks.release(2, 1), "valid arrival release must succeed")) {
         return false;
@@ -70,9 +80,10 @@ bool testArrivalReleasePreservesOtherBits() {
 
 bool testCarryClearAndMapReset() {
     game::DirectionReservationMasks masks{};
-    masks.reserve(0, 0);
-    masks.reserve(0, 1);
-    masks.reserve(2, 3);
+    if (!expect(reserveAll(masks, {{0, 0}, {0, 1}, {2, 3}}),
+                "fixture reservations must be accepted")) {
+        return false;
+    }
 
     if (!expect(masks.clearDirection(0), "carry cleanup clears valid direction")) {
         return false;
@@ -91,7 +102,9 @@ bool testCarryClearAndMapReset() {
 
 bool testRejectsInvalidIndicesWithoutMutation() {
     game::DirectionReservationMasks masks{};
-    masks.reserve(1, 2);
+    if (!expect(masks.reserve(1, 2), "valid fixture reservation must succeed")) {
+        return false;
+    }
     const auto before = masks.rawMasks();
 
     const bool invalidQueries =
@@ -120,7 +133,9 @@ bool testRawSnapshotRestorePreservesUnknownBits() {
         return false;
     }
 
-    masks.release(0, 0);
+    if (!expect(masks.release(0, 0), "snapshot fixture owner bit must clear")) {
+        return false;
+    }
     const auto afterKnownBitClear = masks.rawMasks();
     if (!expect(afterKnownBitClear[0] == 0x80000004u,
                 "owner-bit clearing must preserve unrelated high/unknown bits")) {
