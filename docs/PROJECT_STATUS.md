@@ -678,3 +678,6 @@ Implemented \`prepareBattleCaptureSetBaseUserTransition\` in \`core/game/battle_
 Five integration groups added; BattleRuntime target now reports 37 groups. Source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`; CI status pending.
 
 Next: carry the returned phase-one token through the existing SetBaseUser phase-two apply and three-phase continuation, then attach the battle-specific post-capture EventCheck(2,6) and optional head-base/EventCheck(2,5) actions without changing callback order.
+
+
+CI #1435 verified the battle capture → SetBaseUser phase-one bridge at source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`: 264 native groups (37 BattleRuntime) and 52 Python tests, both jobs successful. GitHub Actions run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48614122783

@@ -1337,3 +1337,6 @@ The adapter accepts only ordinary capture or the Sally zero-pending cleanup-then
 Five new integration groups bring BattleRuntime to 37 groups. Source commit: \`1cf77ac546d3de7811ffa65797187081c1139f52\`. CI verification is pending at this checkpoint.
 
 Next: connect the returned SetBaseUser phase-one token to existing phase two after caller-owned EventCheck(4,5)/PopupSetIn dispatch, then preserve phase-three SetNewHead/Field-HQ/ArmySpeed/BGM/sorted refresh and battle EventCheck(2,6)/head-base continuation order.
+
+
+CI #1435 passed on source commit \`1cf77ac546d3de7811ffa65797187081c1139f52\`: 264 native test groups, including 37 BattleRuntime integration groups, and 52 Python tests; both jobs succeeded. The implementation is now verified. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48614122783
