@@ -1434,3 +1434,8 @@ The #1473/#1474 failures were limited to ignored nodiscard results in the new te
 Added the first SDL3 application adapter under platform/sdl3: SDL initialization, window ownership, event-watch registration and shutdown; typed forwarding for keyboard, mouse, touch, gamepad, resize and focus events; lifecycle background/foreground state and game-thread delivery of transient-input cancellation; minimized/focus-lost/finger-cancelled interruption handling; surface-restored callback before resuming frames; one host frame per SDL iteration, without a synthetic fixed timestep.
 
 Added an optional CMake SDL3 build (system package or pinned release-3.4.20 FetchContent) and eight headless SDL event translation tests. CI now has a dedicated SDL3 platform build job. The renderer is still injected by the host; this is not yet a playable windowed game. CI pending.
+
+
+## SDL3 CI Linux dependency correction — 2026-12-10
+
+CI #1477 passed Python and the existing native job, but the new SDL3 configure job stopped before compiling project sources: the Ubuntu runner lacked X11/Wayland development packages, and SDL3 correctly refused to configure a normal window-capable build. This is an environment dependency, not an SDL adapter compile result. The workflow now installs the Linux development libraries listed by the official SDL3 README before configuration; it deliberately does not enable SDL_UNIX_CONSOLE_BUILD or disable window support. Re-run the SDL3 job on the new commit.

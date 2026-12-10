@@ -760,3 +760,8 @@ The engine runtime is verified as a platform-neutral scheduler/ownership foundat
 Added platform/sdl3/sdl3_application.hpp/.cpp with SDL window ownership, typed keyboard/mouse/touch/gamepad/window event translation, mobile background/foreground watch, interruption cancellation, and surface-restored notification. The host supplies onFrame(), so the game core still controls native update-before-draw order and no fixed FPS is imposed. OS cancellation targets transient input only and is deliberately separate from explicit cancelArmy/Sally rollback.
 
 Added root CMake configuration with optional SDL3 discovery/FetchContent and eight headless event-routing tests; a dedicated GitHub Actions job builds against SDL3 and runs those tests. Renderer and game-process host remain injected. CI pending.
+
+
+## SDL3 CI environment prerequisite — 2026-12-10
+
+The first SDL3 CI configure attempt stopped at SDL's required X11/Wayland detection because the GitHub Ubuntu runner did not include desktop development packages. Python and the existing native-progression jobs passed. The SDL3 job now installs the official SDL3 Linux build dependencies before configuration, retaining a normal window-capable SDL library rather than the headless console build. Adapter compilation and event-test results are still pending.
