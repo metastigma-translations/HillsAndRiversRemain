@@ -2,31 +2,40 @@
 
 Last updated: 2026-12-10
 
-## Mandatory start
+## Active workstream — implement the game engine
 
-Read `docs/WORKING_RULES.md`, then this file and `docs/RESEARCH_STATUS.md`. Check `main` and resume at the next bounded action below. Do not repeat completed Story flow, EventCheck, timer, spatial, EventFlag, or Script suspend analyses without contradictory new evidence.
+**This is the only active workstream.** Do not continue the renderer/GL reverse-engineering tasks below as the next task. Those findings are preserved as technical backlog, not an instruction to keep investigating the original binary.
 
-## Latest verified checkpoint
+### Current implementation state
 
-- Verified repository HEAD at this checkpoint: `2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b` on `main`; GitHub Actions run #1427 completed successfully for that exact SHA. Both `python-tests` and `native-progression-tests` passed (52 Python tests and 251 native test groups).
-- The active workstream remains implementation-first. Earlier Story/YAS/TutorialStatus and broad reverse-engineering entries below are historical checkpoints, not competing next-task queues.
-- Latest implementation checkpoint: `StateDataRuntime` is integrated into the SetBaseUser continuation. Its exact 40-word per-state and atomic 160-word four-state cursor-relative suspend adapters are implemented and covered by native regression tests.
-- **Deferred integration boundary:** the portable tree still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Keep the 160-word STATE_DATA adapter cursor-relative; do not invent an outer parser, fixed payload offset, or synthetic owner. Resume this connection only when a real owner/caller is added.
+- main before this checkpoint: `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362`.
+- `core/engine/game_engine_runtime.hpp` implements the native-derived process update gate/order and owns `MapRouteRuntime`.
+- `platform/sdl3/sdl3_application.hpp/.cpp` implements the SDL3 event/window/lifecycle shell.
+- **Missing connection:** SDL3 `ApplicationHost::onFrame()` has no concrete adapter to `GameEngineRuntime::runFrame()`; platform input/lifecycle callbacks are also not connected to a game-side service.
+- **Current bounded implementation:** add `GameApplicationHost` to compose the SDL3 loop, `GameEngineRuntime`, `GameEngineHost`, and the game-specific platform/input service. One SDL iteration must result in exactly one `runFrame()`; input events must be forwarded unchanged; OS interruption must cancel transient input only; surface restoration must be forwarded. The bridge must not invent process implementations, rendering, or input-to-game action mappings.
+- Add headless strict-warning integration tests for event forwarding, lifecycle forwarding, one frame per callback, update/draw ordering and explicit missing-process outcomes. Add the test to the SDL3 CI job.
+- After this bridge is green, continue implementation with the outer scene/manager owner and concrete process-handler registration. Select the next slice from already documented process/scene lifecycle; do not reopen broad rendering reverse-engineering.
 
+### Latest verified code checkpoint
 
-## Current next bounded task — apply Sally nonzero-pending internal runtime writes
+- Engine scheduler: CI #1475 passed on main SHA `0ff4be715b8fed4d1eaa9dcf20f1549c5978a2ab`.
+- SDL3 platform adapter: CI #1478 passed on code SHA `dcbc5da957d34493e6c05976192c7803d41bef84`.
+- PVR parser: CI #1481 passed on code SHA `43f2769e30db9c193a81ed99c72dd51cb28c5dae`.
+- Latest integrated engine test: CI #1488 passed on main SHA `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362` (279 native groups, 52 Python tests, SDL3 build/CTest).
+- Renderer research documents through section 22 are retained for later renderer implementation; they do not supersede the engine implementation queue.
 
-Implement a transaction for the Sally nonzero-pending transfer branch, using the settlement plan as its validation contract. Keep the optional SetBaseUser(active) step caller-owned: execute the transfer only when the current target owner already equals the active state (either it matched initially or the caller completed SetBaseUser first).
+### Rules for the active implementation
 
-- Validate the plan branch, target base, active state, army index, mode flag, raw pending word, and all current soldier/dispatch/army values before mutation.
-- Apply exact internal writes in native order: soldier slot = raw pending word; dispatch slot = resulting soldier value (direct overwrite); pending word = -1; ArmyInit partial reset for the provisional army; Game +0xA698 mode flag = 0; BASE_DATA +0x20 = 0.
-- Preserve the stale Game +0xABB8 scalar after ArmyInit; do not clear it.
-- Return the remaining opaque Game writes (+0xA61C=0, +0xA6C8=0, +0xA6AC=-1) as explicit caller actions; do not invent names or store them in unrelated runtime fields.
-- Make the internal mutation failure-atomic; on invalid/stale input, change nothing.
-- Do not execute ordinary capture, sound, ItemDrop, EventCheck or additional SetBaseUser calls in this branch.
+1. Preserve platform-neutral engine/core; SDL3 stays in the adapter.
+2. One native-derived engine frame per SDL application iteration; no invented fixed tick.
+3. No fake/no-op process handlers and no blank-window “playable” claim.
+4. Unknown input mappings and renderer behavior remain injected interfaces until their runtime implementations are built.
+5. Every implementation increment gets native tests, CI, an updated handoff, and a verified main SHA.
 
-This transaction covers only the nonzero pending-send branch; pending == 0 and ordinary capture remain separate.
-The cursor-relative STATE_DATA suspend adapter remains deferred until a real outer suspend-vector owner appears.
+### Historical technical record
+
+The material below is retained as prior evidence and historical checkpoints. Any old “Next” task in that record is not an active work instruction unless explicitly promoted in the active workstream above.
+
 ## Completed YAS draw findings
 
 - Animation::draw V7 0x7932C / V6 0x7AB80 selects each frame's ordered u32 reference, multiplies by 32, and indexes the texture-record table at Animation +0x58.

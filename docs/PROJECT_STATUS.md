@@ -834,3 +834,8 @@ popClip only disables the two planes; there is no saved prior state or nested cl
 Paired ARMv6/ARMv7 disassembly of EventText::drawRight/drawLeft now confirms their stack CGRect values and cleanup order. drawRight passes {20,77,472,90}; drawLeft passes {148,228-signed32(EventText+0x20),472,90}. Since ipl::pushClip uses only y/height, the actual caller-space bands are 77..167 and dynamic y..y+90.
 
 Both functions' normal exit runs popClip then disables GL_COLOR_ARRAY. Their SjLj unwind landing pads run popClip then __Unwind_SjLj_Resume, without a local GL_COLOR_ARRAY disable first. This establishes only a potential color-array state leak on that exception path, not an ordinary rendering issue or a proven runtime failure. Full addresses are in section 22 of docs/RENDERER_NATIVE_PATH_AUDIT.md.
+
+
+## Active implementation queue reset — 2026-12-10
+
+The active workstream is engine implementation, not additional renderer reverse-engineering. Existing GL/PVR findings remain recorded for later use. The immediate gap is composition: SDL3 ApplicationHost is not connected to GameEngineRuntime::runFrame and platform events/lifecycle are not forwarded to a game-side host. Implement GameApplicationHost as a thin adapter with no invented gameplay mappings, plus strict headless integration tests. After that, implement the outer scene/Manager owner and register real process handlers from already documented native behavior.

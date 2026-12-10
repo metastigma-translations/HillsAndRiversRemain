@@ -104,3 +104,8 @@ This still does not close the renderer contract. The source ZIP has no productio
 The original ARMv6 and ARMv7 binaries now have a paired instruction-level trace of the outer EAGL framebuffer/presentation path, Manager's global GL baseline and active-scene dispatch, the Game scene projection gate/process switch, and Game::DrawGamePlay's ordered map/army/overlay calls. The exact addresses and state constants are recorded in docs/RENDERER_NATIVE_PATH_AUDIT.md sections 10–15.
 
 This closes the native outer-frame sequence and the principal Game draw call order, but not the complete renderer. Individual helper state changes, matrix/client-array restoration, fade effects, non-Game scene drawing and physical visual parity remain open. The next step is a whole-binary GL state call-site census before choosing or coding the renderer backend.
+
+
+## Active engine integration task
+
+The SDL3 Application and GameEngineRuntime currently exist as separate tested pieces. Their missing connection is now the active implementation task: a concrete GameApplicationHost adapter must forward neutral platform events and lifecycle callbacks to a game-side service and invoke GameEngineRuntime::runFrame once per application iteration. It must not import graphics APIs into core, invent input command mappings, or register placeholder process handlers. A headless integration test will pin one-frame/one-update/one-draw behavior and explicit missing-handler reporting.

@@ -1312,3 +1312,8 @@ The ARMv6 and ARMv7 implementations of ipl::pushClip/popClip were compared instr
 ## EventText clip caller follow-up — 2026-12-10
 
 Both generic pushClip callers were verified through normal and SjLj unwind exits in both slices. Normal cleanup disables both clip planes and GL_COLOR_ARRAY. Unwind cleanup disables the clip planes, then resumes unwinding without a local GL_COLOR_ARRAY disable. The two caller CGRects are now known, including drawLeft's dynamic y = 228 - signed32(EventText+0x20). See RENDERER_NATIVE_PATH_AUDIT.md section 22. Research coverage baseline remains frozen at approximately 70%.
+
+
+## Active workstream clarification — 2026-12-10
+
+Reverse-engineering of the generic clip helper and EventText caller cleanup is recorded through docs/RENDERER_NATIVE_PATH_AUDIT.md section 22. This workstream is now paused as renderer backlog. The active queue returns to engine implementation: connect SDL3 ApplicationHost to GameEngineRuntime via a concrete GameApplicationHost, with neutral event/lifecycle forwarding and one native-derived engine frame per SDL iteration. The frozen research-only estimate remains approximately 70%; implementation readiness is tracked by shipped artifacts and CI, not by this percentage.

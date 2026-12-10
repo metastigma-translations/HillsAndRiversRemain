@@ -36,6 +36,14 @@ if(HNR_BUILD_SDL3_PLATFORM)
     add_executable(test_sdl3_platform_events tests/cpp/test_sdl3_platform_events.cpp)
     target_link_libraries(test_sdl3_platform_events PRIVATE hnr_sdl3_platform)
 
+    add_executable(test_game_application_host tests/cpp/test_game_application_host.cpp)
+    target_link_libraries(test_game_application_host PRIVATE hnr_sdl3_platform)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_game_application_host PRIVATE
+            -Wall -Wextra -Werror -pedantic)
+    endif()
+
     enable_testing()
     add_test(NAME sdl3-platform-events COMMAND test_sdl3_platform_events)
+    add_test(NAME game-application-host COMMAND test_game_application_host)
 endif()
