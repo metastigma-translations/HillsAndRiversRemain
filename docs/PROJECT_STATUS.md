@@ -839,3 +839,8 @@ Both functions' normal exit runs popClip then disables GL_COLOR_ARRAY. Their SjL
 ## Active implementation queue reset — 2026-12-10
 
 The active workstream is engine implementation, not additional renderer reverse-engineering. Existing GL/PVR findings remain recorded for later use. The immediate gap is composition: SDL3 ApplicationHost is not connected to GameEngineRuntime::runFrame and platform events/lifecycle are not forwarded to a game-side host. Implement GameApplicationHost as a thin adapter with no invented gameplay mappings, plus strict headless integration tests. After that, implement the outer scene/Manager owner and register real process handlers from already documented native behavior.
+
+
+## SDL3 GameApplicationHost bridge — CI target correction — 2026-12-10
+
+Added platform/sdl3/game_application_host.hpp and four headless integration groups. The bridge forwards neutral platform events and lifecycle callbacks to GamePlatformServices, and calls GameEngineRuntime::runFrame once per ApplicationHost::onFrame. The source compiled successfully in CI #1489, while the SDL event tests passed. CTest could not start the new game-application-host binary because the workflow's cmake --build --target list omitted test_game_application_host. The workflow now includes the missing target; rerun CI before marking this connection verified.

@@ -195,7 +195,7 @@ jobs:
       - name: Build SDL3 platform adapter and event tests
         run: >-
           cmake --build build
-          --target hnr_sdl3_platform test_sdl3_platform_events
+          --target hnr_sdl3_platform test_sdl3_platform_events test_game_application_host
           --parallel 2
       - name: Run SDL3 platform event and game-host integration tests
         run: ctest --test-dir build --output-on-failure

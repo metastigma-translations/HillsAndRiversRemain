@@ -109,3 +109,8 @@ This closes the native outer-frame sequence and the principal Game draw call ord
 ## Active engine integration task
 
 The SDL3 Application and GameEngineRuntime currently exist as separate tested pieces. Their missing connection is now the active implementation task: a concrete GameApplicationHost adapter must forward neutral platform events and lifecycle callbacks to a game-side service and invoke GameEngineRuntime::runFrame once per application iteration. It must not import graphics APIs into core, invent input command mappings, or register placeholder process handlers. A headless integration test will pin one-frame/one-update/one-draw behavior and explicit missing-handler reporting.
+
+
+## GameApplicationHost bridge compile/test status
+
+GameApplicationHost now connects SDL3 ApplicationHost to the platform-neutral GameEngineRuntime. It delegates input/lifecycle callbacks to GamePlatformServices and calls runFrame exactly once for each host frame callback. Four strict-warning headless integration tests cover forwarding, lifecycle, frame count, update/draw order and missing process handlers. CI #1489 compiled the adapter and the existing SDL event tests passed, but CTest could not start the new test executable because it was not included in the explicit build target list. The workflow target list has been corrected; bridge verification remains pending until CTest runs 2/2.

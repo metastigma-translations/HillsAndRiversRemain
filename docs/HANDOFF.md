@@ -8,13 +8,13 @@ Last updated: 2026-12-10
 
 ### Current implementation state
 
-- main before this checkpoint: `3d5ea8334924ed2f98aaf91f15a2b43a37f7e362`.
+- latest main checkpoint: `19b3c741a0e963cac9dd3b279fb159b542f3a4fa` (SDL3/game-host bridge code added; CI #1489's Python and native jobs passed).
 - `core/engine/game_engine_runtime.hpp` implements the native-derived process update gate/order and owns `MapRouteRuntime`.
 - `platform/sdl3/sdl3_application.hpp/.cpp` implements the SDL3 event/window/lifecycle shell.
-- **Missing connection:** SDL3 `ApplicationHost::onFrame()` has no concrete adapter to `GameEngineRuntime::runFrame()`; platform input/lifecycle callbacks are also not connected to a game-side service.
-- **Current bounded implementation:** add `GameApplicationHost` to compose the SDL3 loop, `GameEngineRuntime`, `GameEngineHost`, and the game-specific platform/input service. One SDL iteration must result in exactly one `runFrame()`; input events must be forwarded unchanged; OS interruption must cancel transient input only; surface restoration must be forwarded. The bridge must not invent process implementations, rendering, or input-to-game action mappings.
-- Add headless strict-warning integration tests for event forwarding, lifecycle forwarding, one frame per callback, update/draw ordering and explicit missing-process outcomes. Add the test to the SDL3 CI job.
-- After this bridge is green, continue implementation with the outer scene/manager owner and concrete process-handler registration. Select the next slice from already documented process/scene lifecycle; do not reopen broad rendering reverse-engineering.
+- **Bridge now implemented:** `platform/sdl3/game_application_host.hpp` composes `ApplicationHost`, `GameEngineRuntime`, `GameEngineHost`, and `GamePlatformServices`. It forwards platform/lifecycle calls and invokes `runFrame()` once per `onFrame()`.
+- Four headless strict-warning integration test groups cover unchanged event forwarding, separate lifecycle forwarding, exactly one engine frame per callback, native update/draw ordering and explicit missing-process reporting.
+- CI #1489: Python and the full native job passed; SDL3 itself and the bridge source compiled. CTest then reported `game-application-host` as Not Run because the workflow build command had omitted that new executable from its target list. This is a workflow target-list defect, not a C++ compile or test assertion failure. The target list is being corrected.
+- **Next after bridge CI is green:** implement the outer scene/Manager owner and concrete process-handler registration. Do not reopen broad renderer reverse-engineering.
 
 ### Latest verified code checkpoint
 
