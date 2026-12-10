@@ -956,7 +956,9 @@ Added `applySetBaseUserArmySpeedRefreshes` to apply the already-proven candidate
 
 **Completed:** `MapRouteRuntime::requestSetBaseUserBgm` now mirrors the native post-ArmySpeed BGM branch, including old/new owner and Game +0xA7E4 skip guards, GetBaseNum/GetBaseTotal/IsUnion semantics, entered-state mask and strict thresholds returning track 3, 4 or 5. It returns a request only; it does not play audio.
 
-**Next bounded implementation task:** trace the final `updateSortedBaseData` call after BGM selection. Establish its exact ARMv6/ARMv7 read/write set, sort keys and tie-break rules, and compare them with existing MapState ordering. Add a deterministic portable projection only if the keys and tie behavior are proven; otherwise document the call boundary as external without approximating the sort. Keep EventCheck/PopupSetIn pre-owner callbacks and actual audio playback caller-owned.
+**Confirmed in this checkpoint:** `updateSortedBaseData` walks all 100 BASE_DATA rows, builds 8-byte `{ownerStateIndex, baseIndex}` records from BASE_DATA +0x04, sorts by signed owner ascending only, and writes the sorted base indices to Game +0xA408. ARMv6/ARMv7 bodies and the final SetBaseUser callsite agree; detailed addresses and the exact read/write set are in `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
+
+**Next bounded implementation task:** inspect the exact ARMv6/ARMv7 std::sort partition/insertion behavior for equal owner keys and enumerate every reader of Game +0xA408. Decide whether exact tie ordering affects a required runtime consumer. Do not add a stable or base-index secondary key without binary proof.
 
 
 **CI correction note — run #1369:** Cannon tests attempted to mutate target words through the read-only `baseRuntime()` accessor. Added the explicit `MapRouteRuntime::setBaseCannonTargetIndex28` wrapper and changed fixtures to use it; the target cleanup algorithm remains unchanged.
@@ -977,3 +979,10 @@ Four integration groups cover the dominant active state (4), large entered non-u
 CI #1373 passed both Python and native jobs for main commit `dd17e6cce241881da182c949a7c9f4b98325b6fb`. Native output: 57 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups.
 
 The BGM request helper implements the three native track-selection outcomes and both skip guards without invoking an audio API. The next remaining SetBaseUser tail is the final `updateSortedBaseData` call. Its sort semantics are not yet modeled; inspect exact ARMv6/ARMv7 data accesses and tie-breaking before writing a portable implementation.
+
+
+## Implementation checkpoint — updateSortedBaseData read/write set — 2026-12-10
+
+The first ARMv6/ARMv7 pass on `updateSortedBaseData` is recorded in `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`: it builds 100 `{owner,baseIndex}` records from BASE_DATA +0x04, sorts by signed owner ascending, and writes the sorted base indices to Game +0xA408. The final SetBaseUser calls are ARMv7 0x2D458 / ARMv6 0x2E3D0. Tie order is not yet a portable contract because native `std::sort` is unstable and the comparator has no secondary key.
+
+CI #1374 passed both Python and native jobs for the preceding implementation/docs checkpoint `973ffa975e51526f6a4c43a458b68b87fe8c250c`.

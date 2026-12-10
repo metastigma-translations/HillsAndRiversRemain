@@ -135,3 +135,20 @@ Both raw-type-4 +0x28 target-cleanup passes are now exposed by `MapRouteRuntime:
 After the raw-type-2 SetArmySpeed loop, native SetBaseUser selects BGM only when old owner differs from new owner and Game +0xA7E4 is not 2. `requestSetBaseUserBgm` accepts the active state (+0xA7E8), entered-state mask (+0xA7EC) and STATE_DATA +0x00 team-index array explicitly.
 
 GetBaseNum(state) is the wrapping sum of eight per-type counters; GetBaseTotal counts occupied BASE_DATA type words including neutral bases. The entered non-union group sums GetBaseNum for each entered mask bit where IsUnion(active,state) is false. Selection: active count > floor(2*total/3) => BGM 4; else group <= floor(total/2) => BGM 3; else group > 3*active => BGM 5; else BGM 3. The helper returns a track request and does not play audio.
+
+
+## Final sorted-base refresh — ARMv6/ARMv7 first confirmed pass
+
+**Confirmed — function and call order.** The final SetBaseUser call to `updateSortedBaseData()` is a tail branch at ARMv7 `0x2D458` and ARMv6 `0x2E3D0`. The function bodies begin at ARMv7 `0x118CC` and ARMv6 `0x122F0`. Both versions have the same data-flow structure.
+
+**Confirmed — temporary record construction.** The function walks all 100 BASE_DATA rows in flat-index order. For each row it reads only the signed owner word at BASE_DATA `+0x04` and builds an 8-byte stack record:
+- record `+0x00`: copied owner value;
+- record `+0x04`: original flat base index 0..99.
+
+The loop does not read BASE_DATA type `+0x00` and does not filter vacant/unoccupied records before adding them to the temporary array. The complete temporary array is 100 × 8 = 800 bytes.
+
+**Confirmed — sort key.** The temporary records are sorted with the native `std::sort<BackupBaseData*>` call over `[sp, sp+0x320)` (100 records). ARMv6 and ARMv7 sorting helper code compares only the first 32-bit word of each record, using signed less-than/greater-than branches. Therefore the only proven key is signed `ownerStateIndex` ascending. No secondary comparison of the stored base index appears in the comparator path.
+
+**Confirmed — output write.** After sorting, the function copies each record's `+0x04` original base index into the 100-word Game array at `Game +0xA408` (ARM object-relative offset; 0xA408 through 0xA597). This is an ordered list of flat BASE_DATA indices grouped by ascending owner value.
+
+**Open — tie order and consumers.** `std::sort` is not stable and the comparator treats equal owner values as equivalent. Do not promise ascending base index within an owner group or stable input order. Next inspect the exact in-binary sort partition/insertion behavior for equal keys and all readers of Game +0xA408. Implement a portable projection only if the resulting tie order is required and can be reproduced; otherwise expose the owner-grouped index sequence with tie ordering explicitly unspecified, or keep the native helper caller-owned if exact parity requires the original implementation.

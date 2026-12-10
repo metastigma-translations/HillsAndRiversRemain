@@ -489,3 +489,8 @@ The common owner-transition projection now includes the confirmed Fort +0x24 res
 ## Raw-type-2 army-speed refresh candidates — 2026-12-10
 
 The SetBaseUser path now exposes the confirmed candidate set for `SetArmySpeed(index,false)` on raw base type 2. Collection is capped at the native 30 ARMY_DATA records and is read-only; it does not recalculate thresholds or alter current movement progress.
+
+
+## SetBaseUser sorted-base refresh — 2026-12-10
+
+The final `updateSortedBaseData` call has a paired ARMv6/ARMv7 read/write-set checkpoint. It constructs 100 `{owner,+0x04 base index}` records, sorts on signed owner ascending, and writes original indices into Game +0xA408. Exact same-owner tie order and consumer requirements remain under investigation; no portable sort helper has been guessed.

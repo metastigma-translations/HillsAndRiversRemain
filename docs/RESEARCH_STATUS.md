@@ -1123,3 +1123,8 @@ The native BGM selection path after the raw-type-2 ArmySpeed loop is now represe
 ## SetBaseUser BGM branch — CI verified — 2026-12-10
 
 Commit `dd17e6cce241881da182c949a7c9f4b98325b6fb` passed CI #1373: Python and native jobs. Native test output includes 57 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. `requestSetBaseUserBgm` returns the exact native BGM 3/4/5 selection without playing audio. The remaining final SetBaseUser call boundary is `updateSortedBaseData`; sort keys and tie behavior are still to be verified before modeling it.
+
+
+## updateSortedBaseData first pass — ARMv6/ARMv7 — 2026-12-10
+
+Confirmed that the final SetBaseUser tail calls `updateSortedBaseData` at V7 0x2D458 / V6 0x2E3D0. The helper builds 100 8-byte `{owner,baseIndex}` records from each BASE_DATA +0x04, sorts by the signed owner field ascending only, then stores the sorted indices in Game +0xA408. It does not filter unoccupied records while building the input. Equal-owner tie order remains Open because native `std::sort` is unstable and has no secondary key. See `docs/GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md`.
