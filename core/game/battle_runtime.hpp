@@ -1013,6 +1013,9 @@ struct BattleSettlementPlan {
     std::int32_t rawPendingSendWord{0};
     std::int32_t currentArmyIndex{-1};
     std::int32_t ownerBeforeSettlement{-1};
+    std::int32_t baseTypeIndex{-1};
+    std::array<std::int32_t, 5> battleSoldierSlots{};
+    std::array<std::int32_t, kStateCount> teamIndexByState{};
     std::array<BattleSettlementAction, 16> actions{};
     std::size_t actionCount{0};
 
@@ -1073,6 +1076,21 @@ struct BattleSettlementPlan {
     plan.rawPendingSendWord = rawPendingSendWord;
     plan.currentArmyIndex = currentArmyIndex;
     plan.ownerBeforeSettlement = base->ownerStateIndex;
+    plan.baseTypeIndex = base->baseTypeIndex;
+    if (!runtime.stateDataRuntime().copyTeamIndexByState(
+            plan.teamIndexByState)) {
+        plan.status = BattleSettlementPlanStatus::stale_outcome;
+        return plan;
+    }
+    for (std::size_t slot = 0; slot < plan.battleSoldierSlots.size(); ++slot) {
+        const auto soldiers = runtime.baseSoldierSlot(
+            outcome.baseIndex, static_cast<std::int32_t>(slot));
+        if (!soldiers.has_value()) {
+            plan.status = BattleSettlementPlanStatus::stale_outcome;
+            return plan;
+        }
+        plan.battleSoldierSlots[slot] = *soldiers;
+    }
     if (attackerHeadBaseIndex < -1 ||
         attackerHeadBaseIndex >= static_cast<std::int32_t>(kBaseCount)) {
         plan.status = BattleSettlementPlanStatus::invalid_attacker_head_base;
@@ -1464,6 +1482,265 @@ applySallyZeroPendingSettlementCleanup(
     }
 
     result.status = SallyZeroPendingCleanupStatus::success;
+    return result;
+}
+
+
+enum class BattleCaptureSetBaseUserPreparationStatus {
+    success,
+    invalid_plan,
+    unsupported_branch,
+    capture_callbacks_not_dispatched,
+    stale_runtime_state,
+    missing_sally_state,
+    set_base_user_preparation_failed,
+    battle_marker_write_failed
+};
+
+struct BattleCaptureSetBaseUserPreparationResult {
+    BattleCaptureSetBaseUserPreparationStatus status{
+        BattleCaptureSetBaseUserPreparationStatus::invalid_plan};
+    SetBaseUserNotificationStatus setBaseUserStatus{
+        SetBaseUserNotificationStatus::invalid_base_index};
+    PreparedSetBaseUserTransition setBaseUser{};
+    bool battleAttackerMarkerCleared{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BattleCaptureSetBaseUserPreparationStatus::success;
+    }
+};
+
+// Link the ordered battle settlement plan to SetBaseUser phase one.
+// The caller must already have dispatched Sound(4), ItemDrop and
+// EventCheck(2,4), in that order. This helper then clears BASE_DATA +0x1C
+// and prepares (but does not execute) SetBaseUser(attacker). Its returned
+// notification requests must still be dispatched before phase two.
+[[nodiscard]] inline BattleCaptureSetBaseUserPreparationResult
+prepareBattleCaptureSetBaseUserTransition(
+    MapRouteRuntime& runtime,
+    const BattleSettlementPlan& plan,
+    bool preCaptureCallbacksDispatched,
+    const SallyModeRuntimeState* sallyMode = nullptr) noexcept
+{
+    BattleCaptureSetBaseUserPreparationResult result{};
+
+    if (!plan ||
+        plan.baseIndex < 0 ||
+        plan.baseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+        plan.attackerStateIndex < 0 ||
+        plan.attackerStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        plan.defenderStateIndex < -1 ||
+        plan.defenderStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+        plan.ownerBeforeSettlement != plan.defenderStateIndex ||
+        plan.baseTypeIndex < 0 ||
+        plan.baseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+        return result;
+    }
+
+    if (plan.branch != BattleSettlementBranch::ordinary_capture &&
+        plan.branch !=
+            BattleSettlementBranch::sally_zero_pending_cleanup_then_capture) {
+        result.status =
+            BattleCaptureSetBaseUserPreparationStatus::unsupported_branch;
+        return result;
+    }
+    if (!preCaptureCallbacksDispatched) {
+        result.status =
+            BattleCaptureSetBaseUserPreparationStatus::capture_callbacks_not_dispatched;
+        return result;
+    }
+
+    // Validate the action subsequence rather than assuming ordinary capture
+    // starts at index zero: Sally's zero-pending cleanup is a prefix.
+    std::size_t captureStart = 0;
+    if (plan.branch ==
+        BattleSettlementBranch::sally_zero_pending_cleanup_then_capture) {
+        if (plan.activeStateIndex < 0 ||
+            plan.activeStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+            plan.rawPendingSendWord != 0 ||
+            plan.currentArmyIndex < 0 ||
+            plan.currentArmyIndex >= static_cast<std::int32_t>(
+                kNativeArmyDataRecordCount)) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+            return result;
+        }
+        if (plan.ownerBeforeSettlement != plan.activeStateIndex) {
+            if (captureStart >= plan.actionCount ||
+                plan.actions[captureStart].kind !=
+                    BattleSettlementActionKind::set_base_user ||
+                plan.actions[captureStart].arg0 != plan.baseIndex ||
+                plan.actions[captureStart].arg1 != plan.activeStateIndex) {
+                result.status =
+                    BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+                return result;
+            }
+            ++captureStart;
+        }
+        const auto matches = [&plan](std::size_t index,
+                                     BattleSettlementActionKind kind,
+                                     std::int32_t arg0,
+                                     std::int32_t arg1 = 0,
+                                     std::int32_t arg2 = 0,
+                                     std::int32_t arg3 = 0) noexcept {
+            if (index >= plan.actionCount) return false;
+            const auto& action = plan.actions[index];
+            return action.kind == kind && action.arg0 == arg0 &&
+                action.arg1 == arg1 && action.arg2 == arg2 &&
+                action.arg3 == arg3;
+        };
+        if (!matches(captureStart++, BattleSettlementActionKind::army_init,
+                     plan.currentArmyIndex) ||
+            !matches(captureStart++, BattleSettlementActionKind::write_game_byte,
+                     0xA698, 0) ||
+            !matches(captureStart++, BattleSettlementActionKind::write_game_byte,
+                     0xA61C, 0) ||
+            !matches(captureStart++, BattleSettlementActionKind::write_game_byte,
+                     0xA6C8, 0) ||
+            !matches(captureStart++, BattleSettlementActionKind::write_game_word,
+                     0xA6AC, -1) ||
+            !matches(captureStart++, BattleSettlementActionKind::write_base_word,
+                     plan.baseIndex, 0x20, 0)) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+            return result;
+        }
+    }
+
+    const auto matches = [&plan](std::size_t index,
+                                 BattleSettlementActionKind kind,
+                                 std::int32_t arg0,
+                                 std::int32_t arg1 = 0,
+                                 std::int32_t arg2 = 0,
+                                 std::int32_t arg3 = 0) noexcept {
+        if (index >= plan.actionCount) return false;
+        const auto& action = plan.actions[index];
+        return action.kind == kind && action.arg0 == arg0 &&
+            action.arg1 == arg1 && action.arg2 == arg2 &&
+            action.arg3 == arg3;
+    };
+    if (!matches(captureStart, BattleSettlementActionKind::play_capture_sound, 4) ||
+        !matches(captureStart + 1, BattleSettlementActionKind::item_drop,
+                 plan.baseIndex) ||
+        !matches(captureStart + 2, BattleSettlementActionKind::event_check,
+                 plan.baseIndex, 2, 4, plan.attackerStateIndex) ||
+        !matches(captureStart + 3, BattleSettlementActionKind::write_base_word,
+                 plan.baseIndex, 0x1C, -1) ||
+        !matches(captureStart + 4, BattleSettlementActionKind::set_base_user,
+                 plan.baseIndex, plan.attackerStateIndex) ||
+        !matches(captureStart + 5, BattleSettlementActionKind::event_check,
+                 plan.baseIndex, 2, 6, plan.attackerStateIndex)) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+        return result;
+    }
+
+    const std::size_t trailing = plan.actionCount - (captureStart + 6);
+    if (trailing != 0 && trailing != 2) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+        return result;
+    }
+    if (trailing == 2 &&
+        (!matches(captureStart + 6,
+                  BattleSettlementActionKind::assign_attacker_head_base,
+                  plan.attackerStateIndex, plan.baseIndex) ||
+         !matches(captureStart + 7, BattleSettlementActionKind::event_check,
+                  plan.baseIndex, 2, 5, plan.attackerStateIndex))) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::invalid_plan;
+        return result;
+    }
+
+    const BaseRuntimeRecord* base = runtime.baseRuntime().base(plan.baseIndex);
+    const std::int32_t expectedCurrentOwner =
+        plan.branch == BattleSettlementBranch::ordinary_capture
+            ? plan.ownerBeforeSettlement
+            : plan.activeStateIndex;
+    if (base == nullptr || !base->occupied() ||
+        base->baseTypeIndex != plan.baseTypeIndex ||
+        base->ownerStateIndex != expectedCurrentOwner ||
+        base->battleAttackerStateIndex !=
+            std::optional<std::int32_t>{plan.attackerStateIndex} ||
+        !base->rawBattleWord20.has_value()) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::stale_runtime_state;
+        return result;
+    }
+
+    std::array<std::int32_t, kStateCount> currentTeams{};
+    if (!runtime.stateDataRuntime().copyTeamIndexByState(currentTeams) ||
+        currentTeams != plan.teamIndexByState) {
+        result.status = BattleCaptureSetBaseUserPreparationStatus::stale_runtime_state;
+        return result;
+    }
+    for (std::size_t slot = 0; slot < plan.battleSoldierSlots.size(); ++slot) {
+        const auto currentSoldiers = runtime.baseSoldierSlot(
+            plan.baseIndex, static_cast<std::int32_t>(slot));
+        if (!currentSoldiers.has_value() ||
+            *currentSoldiers != plan.battleSoldierSlots[slot]) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::stale_runtime_state;
+            return result;
+        }
+    }
+
+    if (plan.branch ==
+        BattleSettlementBranch::sally_zero_pending_cleanup_then_capture) {
+        if (sallyMode == nullptr) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::missing_sally_state;
+            return result;
+        }
+        const SallyModeRuntimeState::RawFields& raw = sallyMode->rawFields();
+        const auto pending = runtime.pendingBaseSendAmount(
+            plan.baseIndex, plan.activeStateIndex);
+        const auto army = runtime.armyRecordRawWords(
+            static_cast<std::size_t>(plan.currentArmyIndex));
+        if (!raw.modeFlag.has_value() || *raw.modeFlag != 0 ||
+            !raw.selectedBaseIndex.has_value() ||
+            *raw.selectedBaseIndex != plan.baseIndex ||
+            !raw.activeStateIndex.has_value() ||
+            *raw.activeStateIndex != plan.activeStateIndex ||
+            !raw.provisionalArmyIndex.has_value() ||
+            *raw.provisionalArmyIndex != plan.currentArmyIndex ||
+            raw.rawByteA61C != std::optional<std::uint8_t>{0} ||
+            raw.rawByteA6C8 != std::optional<std::uint8_t>{0} ||
+            raw.rawWordA6AC != std::optional<std::int32_t>{-1} ||
+            !pending.has_value() || *pending != 0 ||
+            !army.has_value() || (*army)[0] != -1 ||
+            (*army)[1] != -1 || (*army)[2] != 0 ||
+            *base->rawBattleWord20 != 0) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::stale_runtime_state;
+            return result;
+        }
+    } else {
+        const BattleRoundOutcomeResult current =
+            evaluateBattleRoundOutcome(runtime, plan.baseIndex);
+        if (!current ||
+            current.outcome !=
+                BattleRoundOutcomeKind::defender_eliminated_requires_settlement ||
+            current.attackerStateIndex != plan.attackerStateIndex ||
+            current.defenderStateIndex != plan.defenderStateIndex) {
+            result.status = BattleCaptureSetBaseUserPreparationStatus::stale_runtime_state;
+            return result;
+        }
+    }
+
+    // Preparing SetBaseUser is read-only. Complete this preflight before
+    // clearing the battle marker, so a failed preparation cannot half-apply.
+    result.setBaseUser = runtime.prepareSetBaseUserTransition(
+        plan.baseIndex, plan.attackerStateIndex);
+    result.setBaseUserStatus = result.setBaseUser.status;
+    if (!result.setBaseUser ||
+        result.setBaseUser.previousOwnerStateIndex != expectedCurrentOwner ||
+        result.setBaseUser.newOwnerStateIndex != plan.attackerStateIndex) {
+        result.status =
+            BattleCaptureSetBaseUserPreparationStatus::set_base_user_preparation_failed;
+        return result;
+    }
+
+    if (!runtime.setBattleAttackerStateIndex(plan.baseIndex, -1)) {
+        result.status =
+            BattleCaptureSetBaseUserPreparationStatus::battle_marker_write_failed;
+        return result;
+    }
+
+    result.battleAttackerMarkerCleared = true;
+    result.status = BattleCaptureSetBaseUserPreparationStatus::success;
     return result;
 }
 
