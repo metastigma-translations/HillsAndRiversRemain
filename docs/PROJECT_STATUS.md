@@ -554,3 +554,8 @@ CI #1387 passed after strengthening the phase-two fixture to exercise a positive
 ## SetNewHead phase-two completion — 2026-12-10
 
 Phase-two native test coverage now includes linked candidate scoring, the sole Field-HQ candidate special case, and neutral capture. The phase-two API returns one complete `setNewHeadSelection` result; its duplicate legacy call-request field and result types have been removed. Actual STATE_DATA writes and EventCheck execution remain external integration responsibilities.
+
+
+## SetBaseUser post-SetNewHead continuation — 2026-12-10
+
+The two-phase SetBaseUser flow now has an explicit gated continuation after SetNewHead. The gate checks external acknowledgements and phase-two freshness, preflights ArmySpeed updates to avoid partial changes, applies the separate changed-base Field-HQ clear, updates moving-army timing, then releases the BGM and sorted-base refresh steps in order.

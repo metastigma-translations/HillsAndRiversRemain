@@ -1065,3 +1065,14 @@ The SetBaseUser phase-two integration test now drives a real candidate adjacency
 CI #1390 passed Python and native jobs for main SHA `ac08a445cf9576338b22ee6c81f465b910bd0ff6`; native output is 76 MapRouteRuntime groups, 7 BaseRuntimeState groups and 5 StateBaseTypeCounters groups. The two additional tests cover the sole-Field-HQ-candidate branch and neutral capture without indexing GetSoldier totals.
 
 Removed the duplicate `SetNewHeadCallRequest` / `PreviousOwnerSetNewHeadRequestResult` path and the redundant `SetBaseUserTransitionApplyResult::setNewHead` field. The old callsite helper is now named `validatePreviousOwnerSetNewHeadCallsite` and returns only a status; `selectPreviousOwnerSetNewHead` remains the single complete selection result used by phase two. Updated the native callsite note, runtime documentation, test names/assertions and research/project status to remove the obsolete claim that candidate selection is external or unimplemented. This cleanup is pending CI verification.
+
+
+## Implementation checkpoint — post-SetNewHead continuation gate — 2026-12-10
+
+Added `continueSetBaseUserTransitionAfterSetNewHead` as phase three. The phase-two result carries a generation and the changed-base/owner/type, Field-HQ and BGM snapshot. Phase three requires acknowledgements for the optional SetNewHead STATE_DATA writes and EventCheck; it rejects stale/replayed generations, changed base ownership/type, changed army candidate lists and changed BGM counters.
+
+The continuation precomputes all raw-type-2 `SetArmySpeed(false)` values before touching the parent Field-HQ fields or any ARMY_DATA row. On success it applies the changed-base Field-HQ clear, commits army updates in native slot order, returns the BGM request, and marks Game +0xA408 refresh pending. The caller still executes EventCheck/STATE_DATA writes and audio externally and refreshes sorted base data last.
+
+Two new integration groups cover stale phase-two rejection and atomic preflight when a later army has an invalid zero progress limit. The linked candidate, sole-Field-HQ and neutral-owner phase-two tests now flow through the phase-three gate. CI verification is pending.
+
+**Next bounded implementation task:** add a small explicit StateData projection for the four fields consumed/updated by this workflow (+0x00 team index, +0x04 main-head base, +0x10 Field-HQ base and +0x3C[8] Field-HQ duration). Preserve unknown initial values as optional, keep all other STATE_DATA words opaque, and let the phase-three caller apply SetNewHead's returned writes through this projection instead of passing ad-hoc references/acknowledgement booleans. Continue to leave EventCheck execution external.

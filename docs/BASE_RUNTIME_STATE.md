@@ -41,3 +41,10 @@ The external caller applies the optional main-head and special Field-HQ writes, 
 The integrated `testSetBaseUserTwoPhaseCompositionReturnsOrderedPostOwnerRequests` fixture now includes the native GetChain branch. Previous-owner base 0 links in direction 2 to the changed occupied base 8. Its own garrison is 1 and the supplied old-owner GetSoldier total is 11, so the exact native score is `1 + trunc(11/10) + 4 = 6`. The phase-two result returns direction 2, selected head 0, STATE_DATA +0x04 write 0 and EventCheck(2,5,0,0). The parent SetBaseUser Field-HQ clear for changed base 8 is retained as a distinct subsequent request.
 
 CI #1387 passed Python and native progression jobs for commit `d85a92d9d9e477f08a8e343828e03b3b21177174`; native test count remains 74 MapRouteRuntime groups, alongside 7 BaseRuntimeState and 5 StateBaseTypeCounters groups.
+
+
+## SetBaseUser post-SetNewHead continuation gate
+
+Phase two now returns a generation-tagged snapshot of the changed base, old/new owners, raw type, prior Field-HQ target and BGM inputs. It does not mark sorted-base refresh ready. The caller must first apply the optional SetNewHead STATE_DATA +0x04/special Field-HQ writes and dispatch EventCheck(2,5,head,owner) when the selection result contains one.
+
+`continueSetBaseUserTransitionAfterSetNewHead` gates the subsequent native steps. It rejects missing acknowledgements, reused generations, changed base identity, changed ArmySpeed candidate lists, and changed BGM/counter results. It precomputes every SetArmySpeed(false) update before applying the parent changed-base Field-HQ clear or mutating any army row. On success it applies the Field-HQ clear, commits speed updates in native army-slot order, returns the BGM request, and only then marks sorted-base refresh pending. The caller dispatches BGM and calls `updateSortedBaseData()` last.

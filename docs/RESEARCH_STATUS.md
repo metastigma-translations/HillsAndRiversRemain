@@ -1188,3 +1188,8 @@ CI #1387 verifies the positive GetChain candidate path through the full SetBaseU
 ## SetNewHead phase-two branch coverage and legacy result cleanup — 2026-12-10
 
 CI #1390 passed the preceding HEAD: 76 MapRouteRuntime, 7 BaseRuntimeState and 5 StateBaseTypeCounters groups. Added phase-two checks for the sole Field-HQ candidate promotion/clear/EventCheck branch and for neutral previous owner without GetSoldier array indexing. The duplicate legacy SetNewHead call-request result was then removed from the phase-two API; the callsite predicate is now a status-only validation helper, while `selectPreviousOwnerSetNewHead` is the single complete result. Final CI for this cleanup is pending.
+
+
+## SetBaseUser post-SetNewHead gate — implementation — 2026-12-10
+
+Added a generation-checked phase-three continuation. It requires external acknowledgement of the optional SetNewHead state writes and EventCheck, rejects stale/replayed phase-two results, verifies the changed base and candidate list, rechecks the BGM calculation, preflights every ArmySpeed update before mutations, then applies the parent Field-HQ clear and commits movement changes in native slot order. It returns BGM and the final sorted-base refresh gate. Two new native groups cover stale phase-two state and all-candidate speed atomicity. Final CI is pending.

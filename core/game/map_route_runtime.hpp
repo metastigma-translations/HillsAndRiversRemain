@@ -302,17 +302,51 @@ enum class SetBaseUserTransitionApplyStatus {
 struct SetBaseUserTransitionApplyResult {
     SetBaseUserTransitionApplyStatus status{
         SetBaseUserTransitionApplyStatus::invalid_preparation};
+    std::uint64_t transitionGeneration{0};
+    std::int32_t changedBaseIndex{-1};
+    std::int32_t changedBaseTypeIndex{-1};
+    std::int32_t previousOwnerStateIndex{-1};
+    std::int32_t newOwnerStateIndex{-1};
+    std::int32_t previousOwnerFieldHqTargetBaseIndex{-1};
+    std::int32_t activeStateIndex{-1};
+    std::int32_t gameBgmModeFlagA7E4{0};
+    std::uint32_t enteredStateMaskA7EC{0};
+    std::array<std::int32_t,kStateCount> teamIndexByState{};
     SetBaseUserCannonCleanupResult cannonCleanup{};
     BaseOwnershipTransitionResult ownership{};
     PreviousOwnerSetNewHeadSelectionResult setNewHeadSelection{};
     PreviousOwnerFieldHqCleanupRequestResult fieldHq{};
     ArmySpeedRefreshRequestResult armySpeedRequests{};
     std::array<std::int32_t,kStateCount> speedBonusTimer0ByState{};
+    SetBaseUserBgmRequestResult pendingBgmRequest{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == SetBaseUserTransitionApplyStatus::success;
+    }
+};
+
+enum class SetBaseUserPostHeadContinuationStatus {
+    success,
+    invalid_phase_two_result,
+    set_new_head_state_not_applied,
+    set_new_head_event_check_not_dispatched,
+    stale_phase_two_continuation,
+    field_hq_apply_failed,
+    army_speed_update_failed,
+    bgm_request_failed
+};
+
+struct SetBaseUserPostHeadContinuationResult {
+    SetBaseUserPostHeadContinuationStatus status{
+        SetBaseUserPostHeadContinuationStatus::invalid_phase_two_result};
+    PreviousOwnerFieldHqCleanupStatus fieldHqStatus{
+        PreviousOwnerFieldHqCleanupStatus::invalid_base_index};
+    ArmySpeedRefreshApplyResult armySpeed{};
     SetBaseUserBgmRequestResult bgm{};
     bool sortedBaseRefreshPending{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
-        return status == SetBaseUserTransitionApplyStatus::success;
+        return status == SetBaseUserPostHeadContinuationStatus::success;
     }
 };
 
@@ -1816,22 +1850,312 @@ public:
 
         // BGM is returned as a request here; the caller dispatches it after
         // applying the ArmySpeed refreshes. The sorted list is refreshed last.
-        result.bgm = requestSetBaseUserBgm(
+        result.pendingBgmRequest = requestSetBaseUserBgm(
             prepared.previousOwnerStateIndex,
             prepared.newOwnerStateIndex,
             gameBgmModeFlagA7E4,
             activeStateIndex,
             enteredStateMaskA7EC,
             teamIndexByState);
-        if (result.bgm.status != SetBaseUserBgmRequestStatus::request_bgm &&
-            result.bgm.status != SetBaseUserBgmRequestStatus::skipped_same_owner &&
-            result.bgm.status != SetBaseUserBgmRequestStatus::skipped_mode_flag_two) {
+        if (result.pendingBgmRequest.status != SetBaseUserBgmRequestStatus::request_bgm &&
+            result.pendingBgmRequest.status != SetBaseUserBgmRequestStatus::skipped_same_owner &&
+            result.pendingBgmRequest.status != SetBaseUserBgmRequestStatus::skipped_mode_flag_two) {
             result.status = SetBaseUserTransitionApplyStatus::bgm_request_failed;
             return result;
         }
 
-        result.sortedBaseRefreshPending = true;
+        result.changedBaseIndex = prepared.baseIndex;
+        result.changedBaseTypeIndex = prepared.baseTypeIndex;
+        result.previousOwnerStateIndex = prepared.previousOwnerStateIndex;
+        result.newOwnerStateIndex = prepared.newOwnerStateIndex;
+        result.previousOwnerFieldHqTargetBaseIndex =
+            previousOwnerFieldHqTargetBaseIndex;
+        result.activeStateIndex = activeStateIndex;
+        result.gameBgmModeFlagA7E4 = gameBgmModeFlagA7E4;
+        result.enteredStateMaskA7EC = enteredStateMaskA7EC;
+        result.teamIndexByState = teamIndexByState;
+
+        ++setBaseUserTransitionGeneration_;
+        if (setBaseUserTransitionGeneration_ == 0) {
+            ++setBaseUserTransitionGeneration_;
+        }
+        result.transitionGeneration = setBaseUserTransitionGeneration_;
         result.status = SetBaseUserTransitionApplyStatus::success;
+        return result;
+    }
+
+    // Phase 3: release the post-SetNewHead continuation only after the external
+    // caller confirms any STATE_DATA writes and EventCheck request were applied.
+    // Speed updates are precomputed for every candidate before Field-HQ/army
+    // mutation, preventing a later invalid divisor from leaving partial state.
+    [[nodiscard]] SetBaseUserPostHeadContinuationResult
+    continueSetBaseUserTransitionAfterSetNewHead(
+        const SetBaseUserTransitionApplyResult& phaseTwo,
+        bool setNewHeadStateWritesApplied,
+        bool setNewHeadEventCheckDispatched,
+        std::int32_t& previousOwnerFieldHqTargetBaseIndex,
+        std::int32_t& previousOwnerFieldHqDurationSlot8) noexcept
+    {
+        SetBaseUserPostHeadContinuationResult result{};
+        if (!phaseTwo || phaseTwo.transitionGeneration == 0 ||
+            phaseTwo.transitionGeneration != setBaseUserTransitionGeneration_ ||
+            phaseTwo.transitionGeneration == completedSetBaseUserTransitionGeneration_) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+
+        const bool setNewHeadWritesRequired =
+            phaseTwo.setNewHeadSelection.stateDataMainHeadBaseWrite.has_value() ||
+            phaseTwo.setNewHeadSelection.fieldHqClear.has_value();
+        if (setNewHeadWritesRequired && !setNewHeadStateWritesApplied) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::set_new_head_state_not_applied;
+            return result;
+        }
+        if (phaseTwo.setNewHeadSelection.eventCheck.has_value() &&
+            !setNewHeadEventCheckDispatched) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::set_new_head_event_check_not_dispatched;
+            return result;
+        }
+
+        if (phaseTwo.changedBaseIndex < 0 ||
+            phaseTwo.changedBaseIndex >= static_cast<std::int32_t>(kBaseCount) ||
+            phaseTwo.changedBaseTypeIndex < 0 ||
+            phaseTwo.changedBaseTypeIndex >=
+                static_cast<std::int32_t>(kStateBaseTypeCounterCount) ||
+            phaseTwo.newOwnerStateIndex < 0 ||
+            phaseTwo.newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount) ||
+            phaseTwo.previousOwnerStateIndex < -1 ||
+            phaseTwo.previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::invalid_phase_two_result;
+            return result;
+        }
+        const BaseRuntimeRecord* changedBase =
+            baseRuntime_.base(phaseTwo.changedBaseIndex);
+        if (changedBase == nullptr || !changedBase->occupied() ||
+            changedBase->baseTypeIndex != phaseTwo.changedBaseTypeIndex ||
+            changedBase->ownerStateIndex != phaseTwo.newOwnerStateIndex) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+
+        const bool hasSetNewHeadFieldHqClear =
+            phaseTwo.setNewHeadSelection.fieldHqClear.has_value();
+        const bool hasParentFieldHqClear = phaseTwo.fieldHq.request.has_value();
+        if (hasSetNewHeadFieldHqClear && hasParentFieldHqClear) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::invalid_phase_two_result;
+            return result;
+        }
+
+        if (hasSetNewHeadFieldHqClear) {
+            const auto& clear = *phaseTwo.setNewHeadSelection.fieldHqClear;
+            if (clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
+                clear.fieldHqBaseIndex !=
+                    phaseTwo.previousOwnerFieldHqTargetBaseIndex ||
+                clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
+                previousOwnerFieldHqTargetBaseIndex != -1 ||
+                previousOwnerFieldHqDurationSlot8 != 0) {
+                result.status =
+                    SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                return result;
+            }
+        } else if (hasParentFieldHqClear) {
+            const auto& clear = *phaseTwo.fieldHq.request;
+            if (phaseTwo.previousOwnerStateIndex == -1 ||
+                clear.previousOwnerStateIndex != phaseTwo.previousOwnerStateIndex ||
+                clear.changedBaseIndex != phaseTwo.changedBaseIndex ||
+                clear.targetValue != -1 || clear.durationSlot8Value != 0 ||
+                phaseTwo.previousOwnerFieldHqTargetBaseIndex !=
+                    phaseTwo.changedBaseIndex ||
+                previousOwnerFieldHqTargetBaseIndex != phaseTwo.changedBaseIndex) {
+                result.status =
+                    SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                return result;
+            }
+        } else if (phaseTwo.previousOwnerStateIndex != -1 &&
+                   previousOwnerFieldHqTargetBaseIndex !=
+                       phaseTwo.previousOwnerFieldHqTargetBaseIndex) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+
+        const ArmySpeedRefreshRequestResult currentRequests =
+            collectSetBaseUserArmySpeedRefreshRequests(
+                phaseTwo.changedBaseIndex,
+                phaseTwo.newOwnerStateIndex,
+                phaseTwo.previousOwnerStateIndex);
+        if (currentRequests.status != phaseTwo.armySpeedRequests.status ||
+            currentRequests.requestCount != phaseTwo.armySpeedRequests.requestCount) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+        for (std::size_t index = 0; index < currentRequests.requestCount; ++index) {
+            if (currentRequests.requests[index].armySlot !=
+                    phaseTwo.armySpeedRequests.requests[index].armySlot ||
+                currentRequests.requests[index].resetRoute !=
+                    phaseTwo.armySpeedRequests.requests[index].resetRoute) {
+                result.status =
+                    SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+                return result;
+            }
+        }
+
+        // Re-evaluate the pure BGM decision before any state writes. A changed
+        // counter/team snapshot invalidates this continuation instead of
+        // returning a stale track request.
+        const SetBaseUserBgmRequestResult currentBgm = requestSetBaseUserBgm(
+            phaseTwo.previousOwnerStateIndex,
+            phaseTwo.newOwnerStateIndex,
+            phaseTwo.gameBgmModeFlagA7E4,
+            phaseTwo.activeStateIndex,
+            phaseTwo.enteredStateMaskA7EC,
+            phaseTwo.teamIndexByState);
+        const auto sameBgmResult = [](const SetBaseUserBgmRequestResult& left,
+                                      const SetBaseUserBgmRequestResult& right) noexcept {
+            return left.status == right.status &&
+                left.bgmIndex == right.bgmIndex &&
+                left.totalOccupiedBaseCount == right.totalOccupiedBaseCount &&
+                left.activeStateBaseCount == right.activeStateBaseCount &&
+                left.enteredNonUnionBaseCount == right.enteredNonUnionBaseCount &&
+                left.twoThirdsTotalBoundary == right.twoThirdsTotalBoundary &&
+                left.halfTotalBoundary == right.halfTotalBoundary;
+        };
+        if ((currentBgm.status != SetBaseUserBgmRequestStatus::request_bgm &&
+             currentBgm.status != SetBaseUserBgmRequestStatus::skipped_same_owner &&
+             currentBgm.status != SetBaseUserBgmRequestStatus::skipped_mode_flag_two)) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::bgm_request_failed;
+            return result;
+        }
+        if (!sameBgmResult(currentBgm, phaseTwo.pendingBgmRequest)) {
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::stale_phase_two_continuation;
+            return result;
+        }
+
+        // Precompute all SetArmySpeed(false) values in native slot order. No
+        // Field-HQ or army word is changed until every candidate is valid.
+        result.armySpeed.collectionStatus = currentRequests.status;
+        result.armySpeed.requestCount = currentRequests.requestCount;
+        std::array<ArmySpeedCalculationResult,kNativeArmyDataRecordCount>
+            stagedArmySpeed{};
+        if (currentRequests.status ==
+            ArmySpeedRefreshCollectionStatus::not_raw_type_two) {
+            result.armySpeed.status = ArmySpeedRefreshApplyStatus::success;
+        } else if (!currentRequests) {
+            result.armySpeed.status =
+                ArmySpeedRefreshApplyStatus::candidate_collection_failed;
+            result.status =
+                SetBaseUserPostHeadContinuationStatus::army_speed_update_failed;
+            return result;
+        } else {
+            for (std::size_t index = 0; index < currentRequests.requestCount; ++index) {
+                const std::size_t armySlot = currentRequests.requests[index].armySlot;
+                if (armySlot >= armyRoutes_.size() ||
+                    !armyRoutes_[armySlot].has_value()) {
+                    stagedArmySpeed[index].status =
+                        ArmySpeedCalculationStatus::unconfigured_army_slot;
+                    result.armySpeed.updates[index] = stagedArmySpeed[index];
+                    result.armySpeed.status =
+                        ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                    result.armySpeed.failedArmySlot = armySlot;
+                    result.status =
+                        SetBaseUserPostHeadContinuationStatus::army_speed_update_failed;
+                    return result;
+                }
+                const ArmyRouteState& army = *armyRoutes_[armySlot];
+                const std::int32_t ownerStateIndex = army.ownerStateIndex;
+                if (ownerStateIndex < 0 ||
+                    ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+                    stagedArmySpeed[index].status =
+                        ArmySpeedCalculationStatus::invalid_owner_state;
+                    result.armySpeed.updates[index] = stagedArmySpeed[index];
+                    result.armySpeed.status =
+                        ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                    result.armySpeed.failedArmySlot = armySlot;
+                    result.status =
+                        SetBaseUserPostHeadContinuationStatus::army_speed_update_failed;
+                    return result;
+                }
+
+                std::int32_t getUpParam2 = 100;
+                for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+                    const BaseRuntimeRecord* ownedBase =
+                        baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+                    if (ownedBase == nullptr || !ownedBase->occupied() ||
+                        ownedBase->ownerStateIndex != ownerStateIndex) {
+                        continue;
+                    }
+                    if (ownedBase->baseTypeIndex < 0 ||
+                        ownedBase->baseTypeIndex >=
+                            static_cast<std::int8_t>(kStateBaseTypeCounterCount)) {
+                        stagedArmySpeed[index].status =
+                            ArmySpeedCalculationStatus::invalid_up_param_base_type;
+                        result.armySpeed.updates[index] = stagedArmySpeed[index];
+                        result.armySpeed.status =
+                            ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                        result.armySpeed.failedArmySlot = armySlot;
+                        result.status =
+                            SetBaseUserPostHeadContinuationStatus::army_speed_update_failed;
+                        return result;
+                    }
+                    if (ownedBase->baseTypeIndex == 2) getUpParam2 += 100;
+                }
+
+                stagedArmySpeed[index] = calculateSetArmySpeed(
+                    army,
+                    getUpParam2,
+                    phaseTwo.speedBonusTimer0ByState[
+                        static_cast<std::size_t>(ownerStateIndex)],
+                    currentRequests.requests[index].resetRoute);
+                result.armySpeed.updates[index] = stagedArmySpeed[index];
+                if (!stagedArmySpeed[index]) {
+                    result.armySpeed.status =
+                        ArmySpeedRefreshApplyStatus::army_speed_update_failed;
+                    result.armySpeed.failedArmySlot = armySlot;
+                    result.status =
+                        SetBaseUserPostHeadContinuationStatus::army_speed_update_failed;
+                    return result;
+                }
+            }
+            result.armySpeed.status = ArmySpeedRefreshApplyStatus::success;
+        }
+
+        // With all fallible work preflighted, apply the parent Field-HQ clear
+        // next, then commit the staged army updates in the native slot order.
+        result.fieldHqStatus = phaseTwo.fieldHq.status;
+        if (hasParentFieldHqClear) {
+            result.fieldHqStatus = clearPreviousOwnerFieldHqIfTargeted(
+                phaseTwo.previousOwnerStateIndex,
+                phaseTwo.changedBaseIndex,
+                previousOwnerFieldHqTargetBaseIndex,
+                previousOwnerFieldHqDurationSlot8);
+            if (result.fieldHqStatus != PreviousOwnerFieldHqCleanupStatus::success) {
+                result.status =
+                    SetBaseUserPostHeadContinuationStatus::field_hq_apply_failed;
+                return result;
+            }
+        }
+
+        for (std::size_t index = 0; index < currentRequests.requestCount; ++index) {
+            const std::size_t armySlot = currentRequests.requests[index].armySlot;
+            const ArmySpeedCalculationResult& update = stagedArmySpeed[index];
+            armyRoutes_[armySlot]->movementProgress.restoreRawValues(
+                update.newProgress,update.newProgressLimit,update.newSegmentSpan);
+            ++result.armySpeed.appliedCount;
+        }
+
+        result.bgm = currentBgm;
+        result.sortedBaseRefreshPending = true;
+        result.status = SetBaseUserPostHeadContinuationStatus::success;
+        completedSetBaseUserTransitionGeneration_ = phaseTwo.transitionGeneration;
         return result;
     }
 
@@ -2221,6 +2545,8 @@ private:
     }
 
     MapState map_{};
+    std::uint64_t setBaseUserTransitionGeneration_{0};
+    std::uint64_t completedSetBaseUserTransitionGeneration_{0};
     BaseRuntimeState baseRuntime_{};
     SortedBaseData sortedBaseData_{};
     BaseDispatchRuntime baseDispatchRuntime_{};
