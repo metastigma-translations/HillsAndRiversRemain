@@ -705,4 +705,14 @@ Added a full fourteen-word signed value projection to `ArmyRouteState`. Native c
 
 Successful reserve=true route setup applies documented SetArmyMove writes (+0x10/+0x14, +0x28=-1, +0x2C=-1, +0x30=0, +0x1C=0 and initial +0x34=owner). +0x18 remains caller-supplied GetChain output; +0x20/+0x24 remain supplied native geometry results. Tests cover record defaults, round-trip, partial ArmyInit, route resets and MapRouteRuntime integration.
 
-**Next bounded implementation task:** keep implementing the known record/lifecycle boundary without guessing geometry: expose/document +0x18 GetChain and +0x34 segment-visual update inputs. Exact GetArmyPath equality/boundary semantics and geometry-derived transitions remain Open; do not infer them.
+**Completed in this checkpoint:** MapRouteRuntime now exposes explicit caller inputs for +0x18 GetChain, +0x28 army-event value and +0x34 movement-visual state. Exact GetArmyPath equality/boundary semantics and geometry-derived +0x34 transitions remain Open; do not infer them.\n\n**Next bounded implementation task:** add a separate, checked army source-base advance operation for the relay/continue branch, callable only after the current segment reservation has been released successfully. Keep merge/stop/battle outcomes separate; do not make completion auto-relay.
+
+
+## Verified checkpoint — complete ARMY_DATA runtime record — 2026-12-10
+
+- Implementation commit: `8c49beb9044b72f43d3f6c2bbdac68a95e0bd80e`.
+- Test-fixture correction: `42fc11185962bda79c35f61c1a3a92cfa0ba758d` (removed the stale duplicate function body that caused CI #1334's compile failure).
+- Verified `main`: `42fc11185962bda79c35f61c1a3a92cfa0ba758d`.
+- CI run #1335: `native-progression-tests` SUCCESS; `python-tests` SUCCESS.
+
+The next route-lifecycle increment is a separate source-base transition after reservation release for the native continue/relay branch. Merge/stop/battle branches must remain caller-selected and must not advance automatically.
