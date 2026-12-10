@@ -356,3 +356,8 @@ The portable core now has an owned `MapState` plus `core/game/map_navigation.hpp
 ## Implementation checkpoint — directional outgoing-army reservations — 2026-12-10
 
 Added `DirectionReservationMasks` in `core/game/directional_reservations.hpp` as one BASE_DATA record's four runtime 32-bit route-reservation words. The type supports native owner-bit set/release, whole-direction cleanup, map-load reset, and raw snapshot restore without discarding unknown bits. Six native test groups run in CI. The next step is to connect these primitives to the army route lifecycle; the masks are not fields in the 14-byte map input record. See `docs/DIRECTION_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
+
+The directional reservation value type is now connected to a narrow `ArmyRouteState`: reserve/write the selected numeric direction and next BASE_DATA index, release the owner bit on arrival, and clear the whole direction word for the documented carry cleanup. Six C++ test groups run in CI. Full army movement interpolation and the complete ARMY_DATA runtime remain separate work. See `docs/ARMY_ROUTE_RESERVATIONS.md`.

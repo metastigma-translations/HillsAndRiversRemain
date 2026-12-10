@@ -944,3 +944,8 @@ Six focused C++ test groups and a C++17 CI target cover link bounds/occupancy, a
 ## Implementation checkpoint — directional reservation masks — 2026-12-10
 
 Added `core/game/directional_reservations.hpp`, a runtime-only value type for the four 32-bit BASE_DATA outgoing-direction reservation words. It supports owner-bit reservation, per-owner arrival release, whole-word direction clear for carry cleanup, all-word map reset, and exact raw snapshot restore. The type preserves unknown bits and rejects invalid direction/owner indices. Six C++ test groups are part of CI. See `docs/DIRECTION_RESERVATIONS.md`.
+
+
+## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
+
+Added `core/game/army_route_reservations.hpp`, a narrow projection of ARMY_DATA owner/source/direction/next-base fields with operations for the documented SetArmyMove reserve=true path, ArmyArrival per-owner bit release and ArmyCarry whole-direction cleanup. Invalid requests do not partially mutate route fields or reservation masks. Six test groups were added to CI. See `docs/ARMY_ROUTE_RESERVATIONS.md`.

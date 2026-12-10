@@ -1,0 +1,40 @@
+# Army route reservation lifecycle
+
+Last updated: 2026-12-10
+
+## Native contract already documented
+
+The route fields used by the reservation lifecycle are:
+
+- ARMY_DATA +0x00: owner STATE_DATA index;
+- ARMY_DATA +0x0C: current/source BASE_DATA index for the segment;
+- ARMY_DATA +0x10: numeric direction slot 0..3;
+- ARMY_DATA +0x14: linked next BASE_DATA index.
+
+On the `SetArmyMove(..., reserve=true)` path, the native code validates the selected direction against the source base's link, writes the direction and linked next-base index into the army record, then sets bit `1 << ownerState` in the source base's matching reservation word.
+
+`ArmyArrival` clears the same owner bit from that same source/direction word when the segment completes. The native caller can then advance the army and reserve the next segment. `ArmyCarry` has separate cleanup branches that zero the entire affected direction word.
+
+The exact paired ARMv6/ARMv7 addresses and lifecycle are in `docs/MAP_RECORD_NOTES.md`, section “BASE_DATA +0x54..+0x60 — four directional outgoing-army reservation masks”.
+
+## Implemented route projection
+
+`core/game/army_route_reservations.hpp` adds a narrow `ArmyRouteState` containing only the four relevant ARMY_DATA fields and operations over a 100-entry `BaseDirectionReservationTable`:
+
+- `reserveArmyRouteSegment` validates source/direction/owner and the signed neighbor index, stores direction/next base, and reserves the owner's bit on the source base.
+- `releaseArmyRouteSegment` clears only the current army owner's bit from its original source/direction pair. It does not advance sourceBaseIndex; the caller performs that state transition after release.
+- `clearArmyCarryDirection` clears the entire selected source-base direction word, matching the native whole-word cleanup.
+
+These helpers are deliberately transactional: rejected inputs do not partially change route fields or masks.
+
+## Boundaries and Open
+
+- The helper models the documented reserve=true path only. It does not model the separate non-reserving `SetArmyMove(..., false)` path.
+- It validates that the link value is not the -1 sentinel and lies in the 100-entry BASE_DATA range. It does not add a target-occupied check beyond the documented SetArmyMove link validation.
+- It does not model army interpolation, march progress, arrival timing, merging, combat, or the complete ARMY_DATA record.
+- It does not implement full GetBasePath; the path-search worklist/visited/tie behavior remains Open.
+- The reservation table is separate runtime state. These four words are absent from the 14-byte map input record but are part of the full suspend BASE_DATA snapshot.
+
+## Tests
+
+`tests/cpp/test_army_route_reservations.cpp` adds six test groups covering the reserve/write path, no-link atomic rejection, invalid indices/link values, per-owner arrival release, whole-word carry cleanup, and invalid release/cleanup fields. CI builds the test with C++17 and warning-as-error settings.

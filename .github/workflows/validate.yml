@@ -82,6 +82,13 @@ jobs:
           -o /tmp/test_directional_reservations
       - name: Run directional reservation mask tests
         run: /tmp/test_directional_reservations
+      - name: Build native army route reservation tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_army_route_reservations.cpp
+          -o /tmp/test_army_route_reservations
+      - name: Run native army route reservation tests
+        run: /tmp/test_army_route_reservations
       - name: Build native battle math tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic

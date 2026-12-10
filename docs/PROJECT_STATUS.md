@@ -439,3 +439,8 @@ This is still a platform-neutral reference layer, not a completed simulation loo
 Added `core/game/directional_reservations.hpp` as a separate runtime-state value type for one BASE_DATA record's four 32-bit outgoing-direction reservation masks. It implements the documented SetArmyMove owner-bit set, ArmyArrival owner-bit clear, ArmyCarry whole-word direction clear, map-load zero reset, and exact four-word raw snapshot restore. Six focused native C++ test groups validate owner/direction isolation, clear semantics, invalid inputs and preservation of unknown bits. See `docs/DIRECTION_RESERVATIONS.md`.
 
 The masks are intentionally not part of the 14-byte Free Map input record or static `MapState` seed; runtime army integration is the next bounded implementation step.
+
+
+## Implementation checkpoint — army route reservation lifecycle — 2026-12-10
+
+Added `core/game/army_route_reservations.hpp` to connect route state to the per-base reservation table. The projection covers ARMY_DATA owner/source/direction/next-base fields and the documented reserve, per-owner arrival release and whole-direction carry cleanup paths. Six native C++ test groups exercise route field updates, atomic rejection, owner-bit isolation and whole-word cleanup. This does not yet model army march/interpolation or full ARMY_DATA. See `docs/ARMY_ROUTE_RESERVATIONS.md`.

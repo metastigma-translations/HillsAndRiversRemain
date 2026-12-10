@@ -682,14 +682,18 @@ Fresh disassembly of the original archive confirms 18 direct `Manager::setNextSc
 
 The active workstream is implementation. Do not continue broad ARM/YAS audits or add research branches.
 
+**Latest verified checkpoints:**
+- MapState navigation/GetChain layer: `510a2d6e3ac8a8e008f77916624fd055f83d7603`, CI #1322 success.
+- Directional reservation masks: initial commit exposed C++17 constexpr/ignored-result test errors; corrected in `889d1c311231a67315eb4670478536de727c992d`, where `main` was verified and CI #1324 passed all jobs.
+
 **Delivered integration units:**
 - `core/resources/free_map_scenario.hpp` owns the Free Map source bytes while composing the indexed resource loader and section decoder.
 - `core/game/map_state.hpp` creates an owned platform-neutral snapshot while preserving raw BASE_DATA and opaque section bytes.
 - `core/game/map_navigation.hpp` implements checked numeric neighbor lookup, ordered GetChain direction lookup, passability rules 0–3, and one-edge traversal with explicit runtime-counter handling.
 - `core/game/directional_reservations.hpp` models the four per-direction 32-bit outgoing-army reservation words as runtime-only state, including per-owner set/clear, whole-word direction clear, map reset, and raw snapshot restore.
 
-**Latest implementation checkpoint:** directional reservation-mask value type and six focused native C++ test groups. See `docs/DIRECTION_RESERVATIONS.md`.
+**Latest implementation increment:** `core/game/army_route_reservations.hpp` projects the relevant ARMY_DATA owner/source/direction/next-base fields and connects the documented SetArmyMove reserve, ArmyArrival release, and ArmyCarry whole-word cleanup. Six focused C++ tests are in CI; this commit's CI result is pending verification.
 
-**Next bounded implementation task:** connect `DirectionReservationMasks` to an army route-state operation with the documented SetArmyMove reserve / ArmyArrival release / ArmyCarry whole-word cleanup behavior. Keep the helper independent of map-file seeds; do not broaden into full GetBasePath search or new reverse engineering.
+**Next bounded implementation task:** connect the army route reservation operations to a minimal owned runtime-base/army container, preserving the distinction between static MapState seed data and mutable runtime values. Do not expand into march interpolation, combat, or full GetBasePath until their state contracts are the next concrete integration boundary.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.
