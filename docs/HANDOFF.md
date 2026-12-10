@@ -697,3 +697,12 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 **Next bounded implementation task:** keep implementing from the recorded army path contract, beginning with a pure segment-selection projection only after the existing note's equality/boundary semantics are explicit. Do not invent strict versus inclusive comparisons or implement point interpolation prematurely.
 
 The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.
+
+
+## Implementation checkpoint — complete ARMY_DATA runtime record — 2026-12-10
+
+Added a full fourteen-word signed value projection to `ArmyRouteState`. Native constructor defaults and raw import/export use explicit native word order rather than compiler struct layout. The implementation preserves inactive-slot trailing values, models ArmyInit's partial +0x00/+0x04/+0x08 reset, exposes +0x28 event accessors and a checked +0x34 0..3 presentation selector, and retains +0x2C/+0x30 as raw words.
+
+Successful reserve=true route setup applies documented SetArmyMove writes (+0x10/+0x14, +0x28=-1, +0x2C=-1, +0x30=0, +0x1C=0 and initial +0x34=owner). +0x18 remains caller-supplied GetChain output; +0x20/+0x24 remain supplied native geometry results. Tests cover record defaults, round-trip, partial ArmyInit, route resets and MapRouteRuntime integration.
+
+**Next bounded implementation task:** keep implementing the known record/lifecycle boundary without guessing geometry: expose/document +0x18 GetChain and +0x34 segment-visual update inputs. Exact GetArmyPath equality/boundary semantics and geometry-derived transitions remain Open; do not infer them.

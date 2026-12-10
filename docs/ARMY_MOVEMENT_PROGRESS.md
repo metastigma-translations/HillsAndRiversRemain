@@ -37,3 +37,8 @@ The projection now also stores the two route-geometry words without interpretati
 `SetArmySpeed(true)` computes +0x20/+0x24 from route geometry and speed. `SetArmySpeed(false)` recalculates the thresholds while preserving proportional current progress. This implementation preserves the supplied results; it does not attempt to derive them or perform the proportional recalculation.
 
 The native constructor defaults are confirmed by the constructor table in `docs/ARMY_DATA_NOTES.md`. The current `GetArmyPath` note identifies comparisons against +0x24 and +0x20−+0x24 but this projection intentionally does not choose strict/equality boundary semantics or select a trajectory segment.
+
+
+## Full ARMY_DATA word preservation
+
+The progress value is embedded in a fourteen-word `ArmyRouteState` record. Raw import/export preserves +0x1C/+0x20/+0x24 with all other ARMY_DATA words in native word order. This does not implement native suspend byte framing or endian conversion. Constructor defaults and partial ArmyInit reset are in `docs/ARMY_DATA_RUNTIME.md`.

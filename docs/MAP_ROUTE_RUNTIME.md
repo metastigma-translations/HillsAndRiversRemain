@@ -50,3 +50,8 @@ Configured army route slots include the signed ARMY_DATA +0x1C progress value. S
 
 
 The route progress projection also preserves raw ARMY_DATA +0x20/+0x24 threshold words. `setArmyRouteThresholds` writes those two supplied signed values; `restoreArmyMovementRawValues` restores progress and both thresholds together. This does not derive speed geometry or choose GetArmyPath segment boundaries.
+
+
+## Complete army record access
+
+Configured slots expose `armyRecordRawWords` and `restoreArmyRecordRawWords` for all fourteen signed ARMY_DATA words. The runtime exposes caller-supplied +0x18 chain index, +0x28 army-event value, and checked +0x34 movement-visual selector setters. Successful route issue applies documented SetArmyMove resets while retaining the supplied chain result. See `docs/ARMY_DATA_RUNTIME.md`.

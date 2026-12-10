@@ -974,3 +974,8 @@ Added `core/game/army_movement_progress.hpp` for signed ARMY_DATA +0x1C progress
 ## Implementation checkpoint — ARMY_DATA route thresholds — 2026-12-10
 
 Extended `ArmyMovementProgress` to preserve the raw ARMY_DATA +0x20 end threshold and +0x24 segment span, with constructor defaults 0 and 1. Added checked MapRouteRuntime setters and raw restore for +0x1C/+0x20/+0x24 together. The projection deliberately does not derive speed/geometry or choose GetArmyPath segment boundaries. Four additional direct threshold tests and one runtime integration test are included in CI. See `docs/ARMY_MOVEMENT_PROGRESS.md`.
+
+
+## Implementation checkpoint — complete ARMY_DATA runtime record — 2026-12-10
+
+The army runtime slot now preserves the full fourteen-word signed ARMY_DATA record with native constructor defaults, explicit ordered raw round-trip, and the documented partial ArmyInit reset. Route issue applies known SetArmyMove field resets and the initial visual selector state; +0x18 GetChain and dynamic +0x34 transitions remain explicit caller inputs. +0x2C/+0x30 remain opaque. This is an isolated tested record/runtime increment, not a complete movement simulation. See `docs/ARMY_DATA_RUNTIME.md`.

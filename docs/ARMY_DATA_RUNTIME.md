@@ -1,0 +1,55 @@
+# ARMY_DATA runtime record projection
+
+Last updated: 2026-12-10
+
+## Implemented
+
+`core/game/army_route_reservations.hpp` models all fourteen signed 32-bit words of one native ARMY_DATA record in `ArmyRouteState`. Typed fields retain documented offsets; the unresolved words at +0x2C and +0x30 remain raw.
+
+`rawWords()` and `restoreRawWords()` use explicit native word order. They do not serialize compiler struct representation or assume host padding/byte order. All fourteen signed values, including inactive-slot trailing values, round-trip exactly.
+
+The native constructor projection is:
+
+| Offset | Default |
+|---:|---:|
+| +0x00 | -1 |
+| +0x04 | -1 |
+| +0x08 | 0 |
+| +0x0C | -1 |
+| +0x10 | -1 |
+| +0x14 | -1 |
+| +0x18 | -1 |
+| +0x1C | -1 |
+| +0x20 | 0 |
+| +0x24 | 1 |
+| +0x28 | -1 |
+| +0x2C | -1 |
+| +0x30 | 0 |
+| +0x34 | 1 |
+
+The record models the native partial `ArmyInit` write: +0x00=-1, +0x04=-1, +0x08=0. It deliberately leaves +0x0C..+0x34 untouched; cleanup of route reservations is a separate caller responsibility.
+
+## Route-start writes
+
+A successful reserve=true route setup projects the established `SetArmyMove` writes:
+- +0x10 direction and +0x14 linked next-base index;
+- +0x28=-1, +0x2C=-1, +0x30=0;
+- +0x1C=0 through `ArmyMovementProgress::startNewRoute()`;
+- +0x34 initially receives the validated owner state index.
+
+The portable layer leaves +0x20/+0x24 caller-supplied. Native `SetArmySpeed` computes them from route geometry and speed, not yet implemented here.
+
+The +0x18 chain slot is also caller-supplied. Native value comes from `GetChain(source,target)`; reservation code does not substitute a direction, target index or guessed value. `setChainIndex` preserves an explicitly supplied result.
+
+The +0x28 `setArmyEvent/getArmyEvent` pair is represented as a signed accessor; event semantics remain unresolved. +0x34 is a 0..3 presentation selector and may change at route-segment boundaries. The setter validates its range, but no geometry-driven transition is invented.
+
+## Boundaries
+
+- +0x2C and +0x30 remain raw opaque words.
+- +0x04 source-owner affiliation and +0x08 troop amount are preserved but not calculated by route reservation.
+- This is a typed value projection and raw-state import/export boundary, not a byte-level suspend codec; framing and endian conversion belong to the caller.
+- Exact `GetArmyPath` segment equality rules, `GetArmyPoint` interpolation, speed geometry, and the dynamic +0x34 geometry transition remain outside this increment. Existing notes record the thresholds but not exact segment-boundary inequalities; none are guessed.
+
+## Tests
+
+`tests/cpp/test_army_route_reservations.cpp` verifies constructor defaults, all-word round-trip, partial ArmyInit, +0x28 accessors, +0x34 validation, and route-start resets. `tests/cpp/test_map_route_runtime.cpp` verifies runtime raw restore/query and route-start changes.

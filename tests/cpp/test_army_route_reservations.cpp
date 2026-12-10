@@ -17,7 +17,92 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
-bool testSetArmyMoveReservesAndStoresRouteFields() {
+bool testNativeArmyDataConstructorWords() {
+    const game::ArmyRouteState army{};
+    const game::ArmyRouteState::RawWords expected{{
+        -1, -1, 0, -1, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    return expect(army.rawWords() == expected,
+                  "default ArmyRouteState matches all fourteen native constructor words");
+}
+
+bool testRawRestoreAndArmyInitPartialReset() {
+    game::ArmyRouteState army{};
+    const game::ArmyRouteState::RawWords imported{{
+        2, 3, 44, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 2
+    }};
+    army.restoreRawWords(imported);
+    if (!expect(army.rawWords() == imported,
+                "all fourteen signed words round-trip without layout assumptions")) return false;
+    army.applyArmyInitPartialReset();
+    const game::ArmyRouteState::RawWords afterInit{{
+        -1, -1, 0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 2
+    }};
+    return expect(army.rawWords() == afterInit,
+                  "ArmyInit changes only +0x00, +0x04 and +0x08");
+}
+
+bool testArmyEventAndMovementVisualAccessors() {
+    game::ArmyRouteState army{};
+    army.setArmyEvent(37);
+    if (!expect(army.getArmyEvent() == 37,
+                "setArmyEvent/getArmyEvent project +0x28")) return false;
+    if (!expect(army.setMovementVisualState(3)
+                    && army.movementVisualState == 3,
+                "movement visual selector accepts native values 0..3")) return false;
+    return expect(!army.setMovementVisualState(4)
+                      && !army.setMovementVisualState(-1)
+                      && army.movementVisualState == 3,
+                  "invalid movement selector values are rejected atomically");
+}
+
+bool testSetArmyMoveResetsDocumentedAuxiliaryWords() {
+    game::MapState map{};
+    map.bases[7].neighborBaseIndices = {{-1, 21, 22, 23}};
+    game::BaseDirectionReservationTable reservations{};
+    game::ArmyRouteState army{};
+    army.ownerStateIndex = 2;
+    army.sourceOwnerAffiliation = 3;
+    army.soldierCount = 55;
+    army.sourceBaseIndex = 7;
+    army.setChainIndex(6);
+    army.setArmyEvent(19);
+    army.rawWord2C = 28;
+    army.rawWord30 = 30;
+    army.movementProgress.restoreRawValues(88, 940, 120);
+    army.movementVisualState = 1;
+
+    const auto result =
+        game::reserveArmyRouteSegment(map, reservations, army, 2);
+    return expect(static_cast<bool>(result),
+                  "valid SetArmyMove reserve path must succeed")
+        && expect(result.nextBaseIndex == 22
+                      && army.direction == 2 && army.nextBaseIndex == 22,
+                  "route direction and linked next base are stored")
+        && expect(army.movementProgress.rawValue() == 0
+                      && army.movementProgress.active(),
+                  "SetArmyMove route setup resets progress to zero")
+        && expect(army.movementProgress.progressLimit() == 940
+                      && army.movementProgress.segmentSpan() == 120,
+                  "portable route setup leaves geometry thresholds caller-supplied")
+        && expect(army.getArmyEvent() == -1
+                      && army.rawWord2C == -1 && army.rawWord30 == 0,
+                  "SetArmyMove applies documented +0x28/+0x2C/+0x30 resets")
+        && expect(army.movementVisualState == 2,
+                  "SetArmyMove initially passes owner to SetArmyAnim")
+        && expect(army.chainIndex == 6
+                      && army.sourceOwnerAffiliation == 3
+                      && army.soldierCount == 55,
+                  "route setup preserves caller-supplied chain and send fields")
+        && expect(reservations[7].isReserved(2, 2) ==
+                      std::optional<bool>{true},
+                  "owner bit is set on the source-base direction word")
+        && expect(reservations[7].isReserved(1, 2) ==
+                      std::optional<bool>{false},
+                  "other direction slots remain independent");
+}
+
+
     game::MapState map{};
     map.bases[7].neighborBaseIndices = {{-1, 21, 22, 23}};
     game::BaseDirectionReservationTable reservations{};
@@ -180,7 +265,10 @@ bool testArrivalAndCarryRejectInvalidFields() {
 
 int main() {
     const bool passed =
-        testSetArmyMoveReservesAndStoresRouteFields()
+        testNativeArmyDataConstructorWords()
+        && testRawRestoreAndArmyInitPartialReset()
+        && testArmyEventAndMovementVisualAccessors()
+        && testSetArmyMoveResetsDocumentedAuxiliaryWords()
         && testNoLinkDoesNotMutateArmyOrMasks()
         && testReservationValidatesIndicesAndLinkRange()
         && testArrivalClearsOnlyThisArmyOwnerBit()
@@ -188,6 +276,6 @@ int main() {
         && testArrivalAndCarryRejectInvalidFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 6 ArmyRouteReservation test groups\n";
+    std::cout << "[PASS] 9 ArmyRouteReservation test groups\n";
     return 0;
 }

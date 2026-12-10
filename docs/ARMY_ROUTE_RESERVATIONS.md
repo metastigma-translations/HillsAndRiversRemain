@@ -43,3 +43,8 @@ These helpers are deliberately transactional: rejected inputs do not partially c
 ## Movement progress handoff
 
 The route state now also carries the signed ARMY_DATA +0x1C movement-progress projection. Successful segment setup resets it to zero through the documented SetArmySpeed(true) behavior. The separate Hold gate is defined in `docs/ARMY_MOVEMENT_PROGRESS.md`; it changes progress only and does not own walking-animation state.
+
+
+## Complete ARMY_DATA record snapshot
+
+`ArmyRouteState` preserves the full fourteen-word ARMY_DATA value record, not only reservation fields. Use `rawWords()` / `restoreRawWords()` for exact word-order import/export; +0x2C/+0x30 remain opaque. Partial ArmyInit resets only +0x00/+0x04/+0x08. Route setup applies the documented +0x28/+0x2C/+0x30 and initial +0x34 writes, while +0x18 remains caller-supplied GetChain output. See `docs/ARMY_DATA_RUNTIME.md`.

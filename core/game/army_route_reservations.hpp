@@ -13,14 +13,83 @@ namespace hills_and_rivers::game {
 using BaseDirectionReservationTable =
     std::array<DirectionReservationMasks, kBaseCount>;
 
-// A deliberately small projection of the ARMY_DATA route fields involved in
-// directional reservation. It is not a complete ARMY_DATA model.
+// Owned value projection of the native fourteen-word ARMY_DATA record.
+// Words with unresolved gameplay meaning remain raw and round-trip unchanged.
 struct ArmyRouteState {
-    std::int32_t ownerStateIndex{-1};     // ARMY_DATA +0x00
-    std::int32_t sourceBaseIndex{-1};     // ARMY_DATA +0x0C
-    std::int32_t direction{-1};           // ARMY_DATA +0x10
-    std::int32_t nextBaseIndex{-1};       // ARMY_DATA +0x14
-    ArmyMovementProgress movementProgress{}; // ARMY_DATA +0x1C
+    using RawWords = std::array<std::int32_t, 14>;
+
+    std::int32_t ownerStateIndex{-1};          // +0x00
+    std::int32_t sourceOwnerAffiliation{-1};   // +0x04, source-owner snapshot
+    std::int32_t soldierCount{0};              // +0x08
+    std::int32_t sourceBaseIndex{-1};           // +0x0C
+    std::int32_t direction{-1};                 // +0x10
+    std::int32_t nextBaseIndex{-1};             // +0x14
+    std::int32_t chainIndex{-1};                // +0x18, GetChain result
+    ArmyMovementProgress movementProgress{};   // +0x1C/+0x20/+0x24
+    std::int32_t armyEventValue{-1};             // +0x28
+    std::int32_t rawWord2C{-1};                 // +0x2C, meaning unresolved
+    std::int32_t rawWord30{0};                  // +0x30, meaning unresolved
+    std::int32_t movementVisualState{1};        // +0x34, selector 0..3
+
+    // Explicit word-order projection for save/import code. This does not rely
+    // on compiler struct layout, padding, or host endianness.
+    [[nodiscard]] constexpr RawWords rawWords() const noexcept {
+        return {{
+            ownerStateIndex, sourceOwnerAffiliation, soldierCount,
+            sourceBaseIndex, direction, nextBaseIndex, chainIndex,
+            movementProgress.rawValue(), movementProgress.progressLimit(),
+            movementProgress.segmentSpan(), armyEventValue, rawWord2C,
+            rawWord30, movementVisualState
+        }};
+    }
+
+    constexpr void restoreRawWords(const RawWords& words) noexcept {
+        ownerStateIndex = words[0];
+        sourceOwnerAffiliation = words[1];
+        soldierCount = words[2];
+        sourceBaseIndex = words[3];
+        direction = words[4];
+        nextBaseIndex = words[5];
+        chainIndex = words[6];
+        movementProgress.restoreRawValues(words[7], words[8], words[9]);
+        armyEventValue = words[10];
+        rawWord2C = words[11];
+        rawWord30 = words[12];
+        movementVisualState = words[13];
+    }
+
+    // ArmyInit is a partial reset: only +0x00/+0x04/+0x08 are written here.
+    // The caller remains responsible for any route/reservation cleanup that
+    // precedes the native reset path.
+    constexpr void applyArmyInitPartialReset() noexcept {
+        ownerStateIndex = -1;
+        sourceOwnerAffiliation = -1;
+        soldierCount = 0;
+    }
+
+    // Native setArmyEvent/getArmyEvent accessors operate on +0x28.
+    constexpr void setArmyEvent(std::int32_t value) noexcept {
+        armyEventValue = value;
+    }
+
+    [[nodiscard]] constexpr std::int32_t getArmyEvent() const noexcept {
+        return armyEventValue;
+    }
+
+    // +0x18 is supplied by the caller's GetChain result. Its numeric domain
+    // is kept raw here rather than guessed from a direction or base index.
+    constexpr void setChainIndex(std::int32_t value) noexcept {
+        chainIndex = value;
+    }
+
+    // +0x34 is consumed as a 0..3 movement-presentation selector. It can
+    // change at path-segment boundaries and is not a permanent owner/direction.
+    [[nodiscard]] constexpr bool setMovementVisualState(
+        std::int32_t value) noexcept {
+        if (value < 0 || value > 3) return false;
+        movementVisualState = value;
+        return true;
+    }
 };
 
 enum class ArmyRouteOperationStatus {
@@ -71,7 +140,6 @@ struct ArmyRouteReservationResult {
         return {ArmyRouteOperationStatus::invalid_neighbor_index, -1};
     }
 
-    // All inputs have been validated; the reservation write cannot fail.
     const std::int32_t nextBaseIndex = linkedBase;
     const bool reserved = reservations[
         static_cast<std::size_t>(army.sourceBaseIndex)].reserve(
@@ -82,12 +150,16 @@ struct ArmyRouteReservationResult {
 
     army.direction = direction;
     army.nextBaseIndex = nextBaseIndex;
+    // SetArmyMove's documented auxiliary-field resets. GetChain's +0x18
+    // result remains an explicit caller input; it is never guessed here.
+    army.setArmyEvent(-1);
+    army.rawWord2C = -1;
+    army.rawWord30 = 0;
     army.movementProgress.startNewRoute();
+    army.movementVisualState = army.ownerStateIndex;
     return {ArmyRouteOperationStatus::success, nextBaseIndex};
 }
 
-// ArmyArrival releases the reservation from the segment's original source
-// base. The caller advances sourceBaseIndex only after this operation.
 [[nodiscard]] inline ArmyRouteOperationStatus releaseArmyRouteSegment(
     BaseDirectionReservationTable& reservations,
     const ArmyRouteState& army) noexcept
@@ -111,8 +183,6 @@ struct ArmyRouteReservationResult {
         : ArmyRouteOperationStatus::invalid_direction;
 }
 
-// ArmyCarry cleanup is a whole-word clear of the affected source-base slot.
-// It is intentionally not an owner-bit release.
 [[nodiscard]] inline ArmyRouteOperationStatus clearArmyCarryDirection(
     BaseDirectionReservationTable& reservations,
     std::int32_t sourceBaseIndex,

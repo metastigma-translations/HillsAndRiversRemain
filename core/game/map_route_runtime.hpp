@@ -124,6 +124,62 @@ public:
         return &*armyRoutes_[armySlot];
     }
 
+    [[nodiscard]] std::optional<ArmyRouteState::RawWords> armyRecordRawWords(
+        std::size_t armySlot) const noexcept
+    {
+        const ArmyRouteState* route = armyRoute(armySlot);
+        if (route == nullptr) return std::nullopt;
+        return route->rawWords();
+    }
+
+    [[nodiscard]] bool restoreArmyRecordRawWords(
+        std::size_t armySlot,
+        const ArmyRouteState::RawWords& words) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->restoreRawWords(words);
+        return true;
+    }
+
+    [[nodiscard]] bool setArmyChainIndex(
+        std::size_t armySlot, std::int32_t chainIndex) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->setChainIndex(chainIndex);
+        return true;
+    }
+
+    [[nodiscard]] bool setArmyEventValue(
+        std::size_t armySlot, std::int32_t value) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        armyRoutes_[armySlot]->setArmyEvent(value);
+        return true;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> armyEventValue(
+        std::size_t armySlot) const noexcept
+    {
+        const ArmyRouteState* route = armyRoute(armySlot);
+        if (route == nullptr) return std::nullopt;
+        return route->getArmyEvent();
+    }
+
+    [[nodiscard]] bool setArmyMovementVisualState(
+        std::size_t armySlot, std::int32_t value) noexcept
+    {
+        if (armySlot >= armyRoutes_.size() || !armyRoutes_[armySlot].has_value()) {
+            return false;
+        }
+        return armyRoutes_[armySlot]->setMovementVisualState(value);
+    }
+
     [[nodiscard]] const ArmyMovementProgress* armyMovementProgress(
         std::size_t armySlot) const noexcept
     {

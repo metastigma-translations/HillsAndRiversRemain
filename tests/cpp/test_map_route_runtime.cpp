@@ -49,6 +49,39 @@ bool testRuntimeStoresAndRestoresArmyThresholds() {
                   "runtime raw restore round-trips the three progress words");
 }
 
+bool testRuntimeExposesAndRestoresCompleteArmyRecord() {
+    game::MapState map{};
+    map.bases[4].neighborBaseIndices[0] = 9;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    if (!expect(runtime.configureArmySlot(0, 2, 4),
+                "army slot configuration succeeds")) return false;
+    if (!expect(runtime.setArmyChainIndex(0, 7)
+                    && runtime.setArmyEventValue(0, 23)
+                    && runtime.setArmyMovementVisualState(0, 3),
+                "runtime setters store caller-provided record fields")) return false;
+    if (!expect(runtime.armyEventValue(0) == std::optional<std::int32_t>{23},
+                "runtime exposes the +0x28 event accessor")) return false;
+
+    const game::ArmyRouteState::RawWords imported{{
+        2, 1, 80, 4, 3, 12, 6, 41, 900, 120, 22, -9, 55, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(0, imported),
+                "complete raw army record restore succeeds")) return false;
+    if (!expect(runtime.armyRecordRawWords(0) ==
+                    std::optional<game::ArmyRouteState::RawWords>{imported},
+                "runtime raw restore preserves all words and their order")) return false;
+
+    const auto issued = runtime.issueRouteSegment(0, 0);
+    const auto afterIssue = runtime.armyRecordRawWords(0);
+    const game::ArmyRouteState::RawWords expected{{
+        2, 1, 80, 4, 0, 9, 6, 0, 900, 120, -1, -1, 0, 2
+    }};
+    return expect(issued.has_value() && static_cast<bool>(*issued),
+                  "restored route can be issued against its current map link")
+        && expect(afterIssue == std::optional<game::ArmyRouteState::RawWords>{expected},
+                  "route issue changes only its documented route/reset fields");
+}
+
 bool testArmyProgressHoldGateIsSeparateFromAnimation() {
     game::MapState map{};
     map.bases[4].neighborBaseIndices[0] = 9;
@@ -294,6 +327,7 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
 int main() {
     const bool passed =
         testRuntimeStoresAndRestoresArmyThresholds()
+        && testRuntimeExposesAndRestoresCompleteArmyRecord()
         && testArmyProgressHoldGateIsSeparateFromAnimation()
         && testRule1ReadsExplicitStateCounterIndexThree()
         && testRule1CounterUsesRawSignedComparison()
@@ -306,6 +340,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 10 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 11 MapRouteRuntime test groups\n";
     return 0;
 }
