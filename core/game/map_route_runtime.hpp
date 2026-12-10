@@ -53,6 +53,16 @@ enum class SallyBaseBattleHandoffStatus {
     sally_mode_clear_failed
 };
 
+struct BaseOwnershipTransitionResult {
+    BaseOwnershipTransitionStatus status{
+        BaseOwnershipTransitionStatus::invalid_base_index};
+    std::optional<SallyBaseBattleHandoffStatus> sallyHandoffStatus{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BaseOwnershipTransitionStatus::success;
+    }
+};
+
 enum class ArmyPendingSendCancelStatus {
     success,
     invalid_source_base,
@@ -113,6 +123,15 @@ struct TroopSendCommitResult {
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
 class MapRouteRuntime {
+private:
+    struct PreparedBaseOwnershipTransition {
+        std::int32_t baseIndex{-1};
+        std::int32_t baseTypeIndex{-1};
+        std::int32_t previousOwnerStateIndex{-1};
+        std::int32_t newOwnerStateIndex{-1};
+        std::optional<std::int32_t> previousOwnerCountAfterDecrement{};
+    };
+
 public:
     explicit MapRouteRuntime(MapState map, std::size_t armySlotCount)
         : map_(std::move(map)), baseRuntime_(map_),
@@ -377,88 +396,17 @@ public:
         return baseRuntime_.setOwnerStateIndex(baseIndex, value);
     }
 
-    // Common SetBaseUser owner/counter portion only. The caller handles
-    // EventCheck, popup, and type-specific side effects separately.
-    // Native order: increment the new owner's raw base-type counter, write
-    // BASE_DATA +0x04, then decrement the old owner's counter unless it is -1.
+    // The full ordered path, including any Sally branch, is exposed below.
+    // This two-argument form is the common no-Sally ownership transfer.
     [[nodiscard]] BaseOwnershipTransitionStatus setBaseUserOwnerTransition(
         std::int32_t baseIndex,
         std::int32_t newOwnerStateIndex) noexcept
     {
-        if (baseIndex < 0 ||
-            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
-            return BaseOwnershipTransitionStatus::invalid_base_index;
-        }
-        if (newOwnerStateIndex < 0 ||
-            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
-            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
-        }
-
-        const BaseRuntimeRecord* record = baseRuntime_.base(baseIndex);
-        if (record == nullptr) {
-            return BaseOwnershipTransitionStatus::invalid_base_index;
-        }
-        if (!record->occupied()) {
-            return BaseOwnershipTransitionStatus::unoccupied_base;
-        }
-        const std::int32_t baseTypeIndex = record->baseTypeIndex;
-        if (baseTypeIndex < 0 ||
-            baseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
-            return BaseOwnershipTransitionStatus::invalid_base_type;
-        }
-
-        const std::int32_t previousOwnerStateIndex = record->ownerStateIndex;
-        if (previousOwnerStateIndex != -1 &&
-            (previousOwnerStateIndex < 0 ||
-             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
-            return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
-        }
-
-        const auto newOwnerCount =
-            stateBaseTypeCounters_.value(newOwnerStateIndex, baseTypeIndex);
-        if (!newOwnerCount.has_value()) {
-            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
-        }
-
-        std::optional<std::int32_t> previousOwnerCount;
-        if (previousOwnerStateIndex != -1) {
-            previousOwnerCount =
-                stateBaseTypeCounters_.value(previousOwnerStateIndex, baseTypeIndex);
-            if (!previousOwnerCount.has_value()) {
-                return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
-            }
-        }
-
-        const std::int32_t incrementedNewOwnerCount =
-            detail::addNativeInt32(*newOwnerCount, 1);
-        std::optional<std::int32_t> decrementedPreviousOwnerCount;
-        if (previousOwnerStateIndex != -1) {
-            const std::int32_t countBeforeDecrement =
-                previousOwnerStateIndex == newOwnerStateIndex
-                    ? incrementedNewOwnerCount
-                    : *previousOwnerCount;
-            decrementedPreviousOwnerCount =
-                detail::subtractNativeInt32(countBeforeDecrement, 1);
-        }
-
-        // SetBaseUser first clears Fort progress (+0x24 for raw type 5) and
-        // Shield duration (+0x30 for every occupied record), before counters.
-        if (!baseRuntime_.applySetBaseUserResetFields(baseIndex)) {
-            return BaseOwnershipTransitionStatus::unoccupied_base;
-        }
-
-        // All preconditions are checked. Preserve the native write order,
-        // including increment/decrement when both owners are the same.
-        (void)stateBaseTypeCounters_.setValue(
-            newOwnerStateIndex, baseTypeIndex, incrementedNewOwnerCount);
-        (void)baseRuntime_.setOwnerStateIndex(
-            baseIndex, static_cast<std::int8_t>(newOwnerStateIndex));
-        if (previousOwnerStateIndex != -1) {
-            (void)stateBaseTypeCounters_.setValue(
-                previousOwnerStateIndex,
-                baseTypeIndex,
-                *decrementedPreviousOwnerCount);
-        }
+        PreparedBaseOwnershipTransition prepared{};
+        const auto status = beginBaseUserOwnerTransition(
+            baseIndex, newOwnerStateIndex, prepared);
+        if (status != BaseOwnershipTransitionStatus::success) return status;
+        finishBaseUserOwnerTransition(prepared);
         return BaseOwnershipTransitionStatus::success;
     }
 
@@ -841,6 +789,35 @@ public:
             : SallyBaseBattleHandoffStatus::same_owner_no_battle;
     }
 
+    // Complete ordered SetBaseUser ownership transfer including the Sally branch.
+    // The native sequence is: per-base reset, new-owner counter increment,
+    // BASE_DATA owner write, Sally handoff/clear, then old-owner counter decrement.
+    [[nodiscard]] BaseOwnershipTransitionResult setBaseUserOwnerTransitionWithSally(
+        std::int32_t baseIndex,
+        std::int32_t newOwnerStateIndex,
+        std::int32_t baseOwnerTeamIndex,
+        std::int32_t activeStateTeamIndex,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        BaseOwnershipTransitionResult result{};
+        PreparedBaseOwnershipTransition prepared{};
+        result.status = beginBaseUserOwnerTransition(
+            baseIndex, newOwnerStateIndex, prepared);
+        if (result.status != BaseOwnershipTransitionStatus::success) return result;
+
+        if (prepared.previousOwnerStateIndex != -1) {
+            result.sallyHandoffStatus = handoffSallySelectedBaseToBattle(
+                prepared.baseIndex,
+                prepared.previousOwnerStateIndex,
+                baseOwnerTeamIndex,
+                activeStateTeamIndex,
+                sallyMode);
+        }
+        // Even a declined Sally guard is followed by the old-owner debit.
+        finishBaseUserOwnerTransition(prepared);
+        return result;
+    }
+
     // Explicit cancelArmy rollback. The caller supplies the selected base
     // and active faction because their Game/UI globals are not owned here.
     // The operation restores the garrison from +0x8C, clears +0xA0, then
@@ -993,6 +970,93 @@ public:
     }
 
 private:
+    [[nodiscard]] BaseOwnershipTransitionStatus beginBaseUserOwnerTransition(
+        std::int32_t baseIndex,
+        std::int32_t newOwnerStateIndex,
+        PreparedBaseOwnershipTransition& prepared) noexcept
+    {
+        if (baseIndex < 0 ||
+            baseIndex >= static_cast<std::int32_t>(kBaseCount)) {
+            return BaseOwnershipTransitionStatus::invalid_base_index;
+        }
+        if (newOwnerStateIndex < 0 ||
+            newOwnerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
+        }
+
+        const BaseRuntimeRecord* record = baseRuntime_.base(baseIndex);
+        if (record == nullptr) {
+            return BaseOwnershipTransitionStatus::invalid_base_index;
+        }
+        if (!record->occupied()) {
+            return BaseOwnershipTransitionStatus::unoccupied_base;
+        }
+        const std::int32_t baseTypeIndex = record->baseTypeIndex;
+        if (baseTypeIndex < 0 ||
+            baseTypeIndex >= static_cast<std::int32_t>(kStateBaseTypeCounterCount)) {
+            return BaseOwnershipTransitionStatus::invalid_base_type;
+        }
+
+        const std::int32_t previousOwnerStateIndex = record->ownerStateIndex;
+        if (previousOwnerStateIndex != -1 &&
+            (previousOwnerStateIndex < 0 ||
+             previousOwnerStateIndex >= static_cast<std::int32_t>(kStateCount))) {
+            return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
+        }
+
+        const auto newOwnerCount =
+            stateBaseTypeCounters_.value(newOwnerStateIndex, baseTypeIndex);
+        if (!newOwnerCount.has_value()) {
+            return BaseOwnershipTransitionStatus::invalid_new_owner_state;
+        }
+        std::optional<std::int32_t> previousOwnerCount;
+        if (previousOwnerStateIndex != -1) {
+            previousOwnerCount =
+                stateBaseTypeCounters_.value(previousOwnerStateIndex, baseTypeIndex);
+            if (!previousOwnerCount.has_value()) {
+                return BaseOwnershipTransitionStatus::invalid_previous_owner_state;
+            }
+        }
+
+        const std::int32_t incrementedNewOwnerCount =
+            detail::addNativeInt32(*newOwnerCount, 1);
+        if (previousOwnerStateIndex != -1) {
+            const std::int32_t countBeforeDecrement =
+                previousOwnerStateIndex == newOwnerStateIndex
+                    ? incrementedNewOwnerCount
+                    : *previousOwnerCount;
+            prepared.previousOwnerCountAfterDecrement =
+                detail::subtractNativeInt32(countBeforeDecrement, 1);
+        }
+
+        if (!baseRuntime_.applySetBaseUserResetFields(baseIndex)) {
+            return BaseOwnershipTransitionStatus::unoccupied_base;
+        }
+        // This is the first counter/owner portion of native SetBaseUser.
+        (void)stateBaseTypeCounters_.setValue(
+            newOwnerStateIndex, baseTypeIndex, incrementedNewOwnerCount);
+        (void)baseRuntime_.setOwnerStateIndex(
+            baseIndex, static_cast<std::int8_t>(newOwnerStateIndex));
+
+        prepared.baseIndex = baseIndex;
+        prepared.baseTypeIndex = baseTypeIndex;
+        prepared.previousOwnerStateIndex = previousOwnerStateIndex;
+        prepared.newOwnerStateIndex = newOwnerStateIndex;
+        return BaseOwnershipTransitionStatus::success;
+    }
+
+    void finishBaseUserOwnerTransition(
+        const PreparedBaseOwnershipTransition& prepared) noexcept
+    {
+        if (prepared.previousOwnerStateIndex != -1 &&
+            prepared.previousOwnerCountAfterDecrement.has_value()) {
+            (void)stateBaseTypeCounters_.setValue(
+                prepared.previousOwnerStateIndex,
+                prepared.baseTypeIndex,
+                *prepared.previousOwnerCountAfterDecrement);
+        }
+    }
+
     MapState map_{};
     BaseRuntimeState baseRuntime_{};
     BaseDispatchRuntime baseDispatchRuntime_{};

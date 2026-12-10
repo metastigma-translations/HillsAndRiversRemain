@@ -35,3 +35,8 @@ The separate `MapRouteRuntime::handoffSallySelectedBaseToBattle` entry models th
 The wrapper takes the provisional army slot from Game `+0xABB8`, writes the changed base index to ARMY_DATA `+0x14`, and reuses the SetBattle data projection above. It clears Game `+0xA698` after both a successful battle handoff and SetBattle's same-owner/no-battle return; it does not clear the stale `+0xABB8` scalar. Failed guard/validation paths leave the mode active.
 
 This SetBaseUser branch is distinct from ArmyArrival: it does not release a directional route reservation before SetBattle. It does not implement the common SetBaseUser owner/count/side-effect path, and it does not alter ordinary non-Sally SetBattle callers.
+
+
+## SetBaseUser ordering relative to owner counters
+
+For a complete transition, call `MapRouteRuntime::setBaseUserOwnerTransitionWithSally`. It places the Sally-specific ARMY_DATA +0x14 / SetBattle / Game +0xA698 sequence after the BASE_DATA owner write and before the previous owner's STATE_DATA type counter decrement. The earlier helper `setBaseUserOwnerTransition` remains the no-Sally form; do not call it and then invoke the Sally handoff if native operation ordering is required.

@@ -54,3 +54,10 @@ The common `setBaseUserOwnerTransition` operation now applies the confirmed nati
 - every occupied record on this path: write +0x30 = 0.
 
 A non-type-5 base's +0x24 optional is left untouched. These fields are not assigned constructor defaults or copied from the 14-byte map seed. This increment does not model Bombard +0x24 behavior for raw type 4 or any other type-specific consumer.
+
+
+## Ordered SetBaseUser + Sally composition
+
+`setBaseUserOwnerTransitionWithSally` is the complete owner/counter sequence when Sally state is available. It shares the same validated begin/finish core as the no-Sally helper, but inserts the selected-base Sally guard and SetBattle handoff after BASE_DATA +0x04 is written and before the previous owner's type counter is decremented.
+
+Use this combined entry point when modeling the native SetBaseUser call. The two-argument `setBaseUserOwnerTransition` remains a no-Sally projection for isolated non-Sally callers. The Sally result is returned separately; a declined/inactive guard does not prevent completion of the common owner transfer.

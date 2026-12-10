@@ -851,6 +851,59 @@ bool testSetBaseUserOwnerTransitionResetsShieldAndFortCounter() {
                   "non-type-5 base does not write +0x24 but still clears Shield +0x30");
 }
 
+bool testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 3;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 1);
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({8, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, -1, 17, 5, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.configureArmySlot(0, 2, 5)
+                    && runtime.restoreArmyRecordRawWords(0, armyWords)
+                    && runtime.setBaseDispatchPool(8, 2, 60)
+                    && runtime.setBaseSoldierSlot(8, 2, 4),
+                "combined SetBaseUser Sally fixture is stored")) return false;
+
+    const auto result = runtime.setBaseUserOwnerTransitionWithSally(
+        8, 0, 6, 6, sally);
+    const auto* target = runtime.baseRuntime().base(8);
+    const auto* army = runtime.armyRoute(0);
+    const auto raw = sally.rawFields();
+    if (!expect(result.status == game::BaseOwnershipTransitionStatus::success
+                    && result.sallyHandoffStatus ==
+                       std::optional<game::SallyBaseBattleHandoffStatus>{
+                           game::SallyBaseBattleHandoffStatus::success},
+                "combined transition completes and reports the Sally battle branch")) {
+        return false;
+    }
+    if (!expect(target != nullptr && target->ownerStateIndex == 0
+                    && target->battleAttackerStateIndex ==
+                       std::optional<std::int32_t>{2}
+                    && target->rawBattleWord20 ==
+                       std::optional<std::int32_t>{0}
+                    && army != nullptr && army->nextBaseIndex == 8,
+                "Sally SetBattle runs against the newly written owner before finalization")) {
+        return false;
+    }
+    return expect(runtime.stateBaseTypeCounter(0, 3) ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(1, 3) ==
+                      std::optional<std::int32_t>{0},
+                  "old-owner type counter is debited after the Sally handoff")
+        && expect(runtime.baseSoldierSlot(8, 2) ==
+                      std::optional<std::int32_t>{17}
+                      && runtime.baseDispatchPool(8, 2) ==
+                      std::optional<std::int32_t>{43}
+                      && raw.modeFlag == std::optional<std::uint8_t>{0}
+                      && raw.provisionalArmyIndex ==
+                         std::optional<std::int32_t>{0},
+                  "combined SetBaseUser preserves SetBattle and Sally cleanup writes");
+}
+
 bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
@@ -1378,6 +1431,7 @@ int main() {
         && testSetBaseUserOwnerTransitionNeutralCaptureAndSameOwner()
         && testSetBaseUserOwnerTransitionRejectsInvalidInputsAtomically()
         && testSetBaseUserOwnerTransitionResetsShieldAndFortCounter()
+        && testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit()
         && testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
         && testArmyArrivalMergeRejectsInvalidTargetAndOwnerAtomically()
         && testAddSoldierFinalCountAppliesExactPoolDelta()
@@ -1400,6 +1454,6 @@ int main() {
         && testRuntimeCarryCleanupClearsWholeDirectionWord();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 39 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 40 MapRouteRuntime test groups\n";
     return 0;
 }

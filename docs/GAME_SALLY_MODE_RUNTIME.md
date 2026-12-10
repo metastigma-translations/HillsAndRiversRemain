@@ -55,3 +55,8 @@ The branch requires a previous owner other than -1, an active known Sally flag, 
 On a match, the runtime writes the changed base index to ARMY_DATA `+0x14`, applies the existing SetBattle target/soldier/dispatch writes, then clears only Game `+0xA698`. The provisional `+0xABB8` value remains unchanged. The mode byte is also cleared when SetBattle returns its direct same-owner/no-battle result, matching the native call order. A non-match or invalid input does not clear the flag or perform the handoff.
 
 This is not the ordinary ArmyArrival route path: the provisional Sally record has not reserved a route in this branch, so the wrapper does not call `completeRouteSegment`. General SetBaseUser ownership updates and non-Sally SetBattle callers remain separate.
+
+
+## Ordered SetBaseUser composition
+
+Use `MapRouteRuntime::setBaseUserOwnerTransitionWithSally` to preserve the native placement of the Sally branch. It applies the common per-base resets, increments the new owner's raw-type counter, writes BASE_DATA +0x04, invokes `handoffSallySelectedBaseToBattle` when the previous owner is not -1, then decrements the previous owner's counter. The result reports the common ownership status and, separately, the Sally branch status. A declined Sally guard does not cancel the ownership transfer.

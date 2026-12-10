@@ -1071,3 +1071,8 @@ Four integration test groups cover same-team/different-owner selection, guard re
 ## Implementation checkpoint — SetBaseUser Fort/Shield reset fields — 2026-12-10
 
 `BaseRuntimeRecord` now carries optional raw runtime values for BASE_DATA +0x24 and +0x30. The common owner transition applies the confirmed pre-counter writes: +0x24=0 only for raw type 5 and +0x30=0 for each occupied record. Initial values remain unknown and are not inferred from MapState. One focused integration test group covers Fort and non-Fort behavior. The frozen reverse-engineering baseline remains approximately 70%; this is a runtime-model increment, not a complete SetBaseUser port.
+
+
+## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
+
+`MapRouteRuntime::setBaseUserOwnerTransitionWithSally` now composes the common per-base resets, new-owner counter increment, BASE_DATA owner write, Sally-selected SetBattle handoff and old-owner counter decrement in the confirmed native order. The API reports common transfer and optional Sally branch statuses separately; an inactive/mismatched guard does not block owner transfer. One focused integration group validates the successful ordering. This is an implementation projection only; the wider SetBaseUser side effects remain separate.
