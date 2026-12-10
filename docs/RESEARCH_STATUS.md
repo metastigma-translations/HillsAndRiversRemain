@@ -758,3 +758,13 @@ The three `getText` inputs differ by architecture:
 **Open anomaly:** the first objc_msgSend that supplies the receiver has unexpected selector references: V7 call0xE5F50 uses `setFloat:forKey:` (SELRef0x100628, cstring0xF99E0); V6 call0xE7D94 uses `networkStatusNotificationsEnabled` (SELRef0x102228, cstring0xFCE48). Their associated on-disk classref cells (V7 0x100734, V6 0x102734) are zero. Do not describe this as a proven standard `[NSBundle mainBundle]` call. Runtime class-reference resolution and why these selector refs lead into the localized-string call remain under investigation.
 
 **Next:** reconcile the first Objective-C message and classref/selector mapping in each slice; inspect the surrounding selector/classref pools, relocations, method metadata and other `getText` implementations/callers. Determine whether the differing table/keys are genuine ARM-slice data divergence or a reference/ABI misinterpretation. Do not normalize the two slices until explained.
+
+## TutorialStatus V7 labels matched to bundled localization — 2026-12-10
+
+Technical note: docs/YAS_FORMAT_NOTES.md, commit ec4e5a62b9bd56f243024d7dbd8b1f0be0451037.
+
+**Confirmed from the extracted English.lproj/Tutorial.strings binary plist (28 entries):** V7 TutorialStatus getText key `Troop` maps to `Move Troops`; `MoveHead` maps to `Relocate HQ`; `Item` maps to `Items`. These are exact plist key/value pairs, so the ARMv7 section labels are established from the supplied app resources.
+
+**Confirmed V6 mismatch:** the V6 getText call supplies table `o_` and keys `CommonSentence`, `MoveHead`, `40`. The extracted .app has no `English.lproj/o_.strings`; `CommonSentence.strings` does contain key40 → `Woo hoo!\r\nNow we're cookin'!\r\n  `, but that does not match the table argument `o_`. Keep this as an architecture/data-path mismatch, not as a recovered V6 label.
+
+**Next:** continue the Objective-C receiver/classref investigation for TutorialStatus::getText. Do not equate V6 `o_` with CommonSentence or substitute V7 keys.
