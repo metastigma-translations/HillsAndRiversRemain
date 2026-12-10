@@ -1240,7 +1240,7 @@ bool testSetArmySpeedRejectsInvalidSelectorsAndZeroDivisorsAtomically() {
                   "failed SetArmySpeed calculations do not partially mutate +0x1C/+0x20/+0x24");
 }
 
-bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool()
+bool testArmyArrivalMergeAddsToTargetSoldierAndDispatchPool() {
     game::MapState map{};
     map.bases[5].baseTypeIndex = 1;
     map.bases[5].neighborBaseIndices[1] = 8;

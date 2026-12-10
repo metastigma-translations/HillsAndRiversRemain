@@ -927,3 +927,6 @@ The original archive hash is verified. ARMv7 `SetArmySpeed(int,bool)` begins at 
 The full integer update sequence is now recorded in `docs/ARMY_DATA_NOTES.md`. Both architectures agree on the minimum new +0x20 limit of 3, signed-truncating integer division, 32-bit low-word progress multiplication on the false branch, and the +0x24 result clamped to at least 1. Native zero-divisor cases are explicitly noted; no runtime approximation is implemented.
 
 **Next bounded task:** resolve the exact geometry distance input `D` from GetBasePoint, direction and chain data. Compare that output with the existing portable MapState / route geometry model; if source coordinates or lookup-table values are absent, preserve them as explicit inputs and leave the formula blocked until a real game-state fixture can supply them.
+
+
+**CI correction note — run #1365:** the first native compile found that the insertion boundary before the existing ArmyArrival test had dropped its opening brace. The SetArmySpeed implementation/header compiled; this is a test-source syntax fix. The boundary is restored before re-running the native suite.
