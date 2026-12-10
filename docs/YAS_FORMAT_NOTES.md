@@ -2284,15 +2284,38 @@ The reduced .app does contain `English.lproj/CommonSentence.strings`; its key `4
 **Confirmed mismatch:** the V6 pointer-derived table and key set does not match that file.  
 **Open:** whether V6 uses a different, absent localization table at runtime, whether its constant references are malformed, or whether the reduced archive omits the corresponding resource. The fallback `wholebody_damon.png` is passed as the NSString value argument if the lookup misses; no claim is made that this fallback was displayed on a device.
 
-### Preceding Objective-C receiver setup — unresolved mismatch
+### Preceding Objective-C receiver setup — corrected: NSBundle mainBundle in both slices
 
-Before the localizedStringForKey:value:table: call, getText makes one additional objc_msgSend and uses its r0 return as the receiver for the later localization call. The static selector/class-ref inputs do not look like the ordinary `[NSBundle mainBundle]` idiom and remain an explicit Open item:
+The previous interpretation that the first TutorialStatus::getText message used `setFloat:forKey:` (ARMv7) or `networkStatusNotificationsEnabled` (ARMv6) was caused by a +0x100 address-calculation error and is withdrawn. The actual register-indexed loads resolve to the Objective-C selector `mainBundle` in both slices, and the class reference is externally relocated to `_OBJC_CLASS_$_NSBundle`.
 
-- ARMv7 first call: objc_msgSend at 0xE5F50. Its selector-ref cell is 0x100628, which points to cstring 0xF99E0 = `setFloat:forKey:`. Its class-ref cell is 0x100734; the on-disk cell is zero. The first call's return becomes the receiver of the subsequent localized-string call.
-- ARMv6 first call: objc_msgSend at 0xE7D94. Its selector-ref cell is 0x102228, which points to cstring 0xFCE48 = `networkStatusNotificationsEnabled`. Its class-ref cell is 0x102734; the on-disk cell is zero. The first call's return is used as the subsequent localized-string receiver.
+#### ARMv7 exact effective addresses
 
-Those selector names differ across the two executable slices and neither name directly explains an ordinary Bundle receiver. The class-ref cells are zero in the extracted thin files; no runtime binding/capture has yet resolved the actual receiver class/object and returned value. The later localizedStringForKey:value:table: register/stack arguments above are directly traceable, but do not claim a standard mainBundle call until this prelude is reconciled.
+The first objc_msgSend is at 0xE5F50:
+- At 0xE5F3C, ldr r12,[pc,#0x3c] reads literal 0x1A5D8 from 0xE5F80.
+- At 0xE5F40, ldr r0,[pc,#0x3c] reads literal 0x1A7E0 from 0xE5F84.
+- At 0xE5F48, ldr r1,[pc,r12] uses PC=0xE5F50 and reads selector-ref cell 0x100528. That cell contains 0x000F5C28, whose cstring is `mainBundle`.
+- At 0xE5F4C, ldr r0,[pc,r0] uses PC=0xE5F54 and reads class-ref cell 0x100734. The on-disk word is zero, but the Mach-O external relocation record at r_address 0x100734 resolves it to `_OBJC_CLASS_$_NSBundle`.
 
-**Confirmed:** exact Texture::load resources, all six architecture-specific localized key inputs, the second localizedStringForKey:value:table: selector, table/fallback CFString addresses and the createText arguments are recorded above.
+The external relocation details are: LC_DYSYMTAB external relocation record index 10; r_address=0x100734; r_info=0x0C00620E; symbol index 25102; pcrel=0; length=2 (32-bit word); extern=1; type=0. Thus zero bytes on disk are expected for this externally relocated class reference, not evidence that the classref is unresolved.
 
-**Open:** why the first ObjC receiver call uses the unexpected `setFloat:forKey:` (V7) and `networkStatusNotificationsEnabled` (V6) selector refs, how its zero-on-disk classref is populated, whether these are runtime-resolved calls or a malformed/mismatched Objective-C reference path, and the actual resulting localized values on device. The V6 table `o_` and keys `CommonSentence`/`40` must remain architecture-specific until this is explained.
+#### ARMv6 exact effective addresses
+
+The first objc_msgSend is at 0xE7D94:
+- At 0xE7D80, ldr r12,[pc,#0x3c] reads literal 0x1A794 from 0xE7DC4.
+- At 0xE7D84, ldr r0,[pc,#0x3c] reads literal 0x1A99C from 0xE7DC8.
+- At 0xE7D8C, ldr r1,[pc,r12] uses PC=0xE7D94 and reads selector-ref cell 0x102528. That cell contains 0x000F7C28, whose cstring is `mainBundle`.
+- At 0xE7D90, ldr r0,[pc,r0] uses PC=0xE7D98 and reads class-ref cell 0x102734. Its on-disk word is zero; the external relocation resolves it to `_OBJC_CLASS_$_NSBundle`.
+
+The ARMv6 external relocation is likewise record index 10, r_address=0x102734, r_info=0x0C00620E, symbol index 25102, pcrel=0, length=2, extern=1, type=0.
+
+#### Correct native call sequence
+
+Both slices therefore perform:
+1. [NSBundle mainBundle] (class reference `_OBJC_CLASS_$_NSBundle`, selector `mainBundle`);
+2. [bundle localizedStringForKey:key value:fallback table:tableName].
+
+This matches the known-good IntroductionText lookup pattern; the TutorialStatus implementation does not have a receiver/classref anomaly. The earlier wrong SELRef addresses 0x100628 and 0x102228 were unrelated cells and must not be used for this call.
+
+**Confirmed:** the receiver setup is the standard NSBundle mainBundle call in ARMv7 and ARMv6. The external relocation, not a nonzero file byte, supplies the NSBundle class pointer.
+
+**Still open:** the separate architecture-specific V6 table/key mismatch (`o_`, `CommonSentence`, `MoveHead`, `40`) remains exactly as recorded above. The successful NSBundle binding does not explain or repair it; no `English.lproj/o_.strings` was found in the extracted app.
