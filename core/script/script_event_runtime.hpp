@@ -248,12 +248,12 @@ struct PredicateResult {
     if (!request.timerFlags.has_value() || !request.timerValue.has_value()) {
         return {PredicateStatus::unknown_timer, false};
     }
-    if (!descriptor.timerFired.has_value() ||
+    if (!descriptor.timerFired24.has_value() ||
         !descriptor.timerTarget22.has_value() ||
         !descriptor.intervalEnabled21.has_value()) {
         return {PredicateStatus::incomplete_descriptor, false};
     }
-    if (*descriptor.timerFired != 0) {
+    if (*descriptor.timerFired24 != 0) {
         return {PredicateStatus::not_matched, false};
     }
 
