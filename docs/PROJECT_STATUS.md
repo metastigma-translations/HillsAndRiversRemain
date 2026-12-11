@@ -1017,3 +1017,8 @@ The first Game cursor scalar in the outer suspend vector is mapped in ARMv6/ARMv
 ## Outer suspend scalar prefix — 2026-12-11
 
 The outer Game suspend vector now has an ARMv6/ARMv7 mapping for elements 0–10. It stores `Game +0xA7E0` directly at element2 / byte offset `+0x08`, then saves A844/A7EC/A7F0/A7F4/A7E8/A7F8/A7FC/A850 in elements3–10. `A844` restores before `GameStart(true)`; the remaining saved fields restore after. `A7E4` is passed by `startResumeGame(int)` rather than serialized. Exact addresses and raw-field caveats are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+
+## Outer suspend payload prefix expansion — 2026-12-11
+
+The exact Game suspend payload mapping is now verified through vector element 17 in ARMv6/ARMv7. After elements 0–10, the next entries are: 11 Manager +0x3C BGM source; 12 normalized Game +0xA87C 4/0 projection; 13 raw Game +0xA884; 14 raw Game +0xA800; 15 Game +0xA804 byte normalized on restore; 16/17 Game +0xA808[0]/[1]. Manager element 11 is consumed as a BGM argument via Game::playBgm rather than copied directly back into Manager; process 8 may replace it with literal 3. Exact addresses and branch rules are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 3. Next open range begins at element 18.
