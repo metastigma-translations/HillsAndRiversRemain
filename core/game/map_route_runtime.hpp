@@ -161,8 +161,7 @@ enum class ArmySpeedRefreshCollectionStatus {
     unoccupied_changed_base,
     invalid_base_type,
     invalid_new_owner_state,
-    invalid_previous_owner_state,
-    incomplete_native_army_snapshot
+    invalid_previous_owner_state
 };
 
 struct SetNewHeadEventCheckCallRequest {
@@ -215,7 +214,6 @@ struct ArmySpeedRefreshRequestResult {
         ArmySpeedRefreshCollectionStatus::invalid_changed_base};
     std::array<ArmySpeedRefreshRequest,kNativeArmyDataRecordCount> requests{};
     std::size_t requestCount{0};
-    std::optional<std::size_t> failedArmySlot{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ArmySpeedRefreshCollectionStatus::success;
@@ -1015,23 +1013,12 @@ public:
             return result;
         }
 
-        if (!hasCompleteNativeArmyDataSnapshot()) {
-            result.status =
-                ArmySpeedRefreshCollectionStatus::incomplete_native_army_snapshot;
-            for (std::size_t armySlot = 0;
-                 armySlot < armyRoutes_.size() &&
-                 armySlot < kNativeArmyDataRecordCount;
-                 ++armySlot) {
-                if (!armyRoutes_[armySlot].has_value()) {
-                    result.failedArmySlot = armySlot;
-                    break;
-                }
-            }
-            return result;
-        }
-
-        for (std::size_t armySlot = 0;
-             armySlot < kNativeArmyDataRecordCount; ++armySlot) {
+        const std::size_t scanCount =
+            armyRoutes_.size() < kNativeArmyDataRecordCount
+                ? armyRoutes_.size()
+                : kNativeArmyDataRecordCount;
+        for (std::size_t armySlot = 0; armySlot < scanCount; ++armySlot) {
+            if (!armyRoutes_[armySlot].has_value()) continue;
             const ArmyRouteState& army = *armyRoutes_[armySlot];
             if (army.ownerStateIndex == -1 ||
                 army.movementProgress.rawValue() < 0) {
