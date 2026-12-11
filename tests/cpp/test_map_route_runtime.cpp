@@ -691,7 +691,7 @@ bool testSetBattleSameOwnerAndInvalidInputsDoNotMutate() {
                     && runtime.baseDispatchPool(8, 2) ==
                        std::optional<std::int32_t>{70}
                     && unchangedTarget != nullptr
-                    && !unchangedTarget->battleAttackerStateIndex.has_value()
+                    && unchangedTarget->battleAttackerStateIndex == std::optional<std::int32_t>{-1}
                     && !unchangedTarget->rawBattleWord20.has_value(),
                 "same-owner SetBattle path performs no battle writes")) return false;
 
@@ -718,7 +718,7 @@ bool testSetBattleSameOwnerAndInvalidInputsDoNotMutate() {
                       std::optional<std::int32_t>{31}
                       && runtime.baseDispatchPool(8, 2) ==
                       std::optional<std::int32_t>{70}
-                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                      && runtime.baseRuntime().base(8)->battleAttackerStateIndex == std::optional<std::int32_t>{-1},
                   "invalid battle handoff does not mutate base state");
 }
 
@@ -810,7 +810,7 @@ bool testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically() {
                       && runtime.armyRoute(0)->nextBaseIndex == -1
                       && sally.rawFields().modeFlag ==
                          std::optional<std::uint8_t>{1}
-                      && !runtime.baseRuntime().base(8)->battleAttackerStateIndex.has_value(),
+                      && runtime.baseRuntime().base(8)->battleAttackerStateIndex == std::optional<std::int32_t>{-1},
                   "failed Sally guards leave army target, battle state and mode unchanged");
 }
 
@@ -835,7 +835,7 @@ bool testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle() {
                       && runtime.armyRoute(0)->nextBaseIndex == 8,
                   "native +0x14 write precedes the same-owner SetBattle return")
         && expect(target != nullptr
-                      && !target->battleAttackerStateIndex.has_value()
+                      && target->battleAttackerStateIndex == std::optional<std::int32_t>{-1}
                       && runtime.baseSoldierSlot(8, 2) ==
                          std::optional<std::int32_t>{31}
                       && runtime.baseDispatchPool(8, 2) ==
