@@ -240,6 +240,149 @@ bool testProcessHandlerUsesEngineOwnedMapRuntime() {
                   "the engine owns the same MapRouteRuntime mutated by its process handler");
 }
 
+
+struct RecordingGamePlayPostLavaHost final : engine::GamePlayPostLavaHost {
+    mutable std::vector<std::string> calls;
+    bool pendingEffects{false};
+
+    void updateLavaAnimation() override { calls.push_back("lava"); }
+    void updateBombAnimation() override { calls.push_back("bomb-animation"); }
+    bool bombAnimationHasPendingEffects() const override {
+        calls.push_back("bomb-list");
+        return pendingEffects;
+    }
+    void updateWarInfo() override { calls.push_back("war-info"); }
+};
+
+bool postLavaCallsAre(
+    const RecordingGamePlayPostLavaHost& host,
+    std::initializer_list<const char*> expected)
+{
+    if (host.calls.size() != expected.size()) return false;
+    std::size_t index = 0;
+    for (const char* item : expected) {
+        if (host.calls[index++] != item) return false;
+    }
+    return true;
+}
+
+bool configurePostLavaBombFixture(engine::GameEngineRuntime& runtime) {
+    constexpr std::int32_t baseIndex = 17;
+    constexpr std::int32_t soldiers[5] = {8, 6, 6, 6, 3};
+    for (std::int32_t slot = 0; slot < 5; ++slot) {
+        if (!runtime.mapRuntime().setBaseSoldierSlot(
+                baseIndex, slot, soldiers[slot])
+            || !runtime.mapRuntime().setBaseDispatchPool(
+                baseIndex, slot, 80 + slot * 10)) {
+            return false;
+        }
+    }
+
+    if (!runtime.mapRuntime().stateDataRuntime()
+             .setBombTargetVariantAndDuration(0, baseIndex, 0, -1)) {
+        return false;
+    }
+
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t, 2>{{10, 20}},
+        -1
+    });
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        -1, static_cast<std::uint8_t>(0), 0, -1, -1
+    });
+    return true;
+}
+
+bool testPostLavaBombStageSkipsAnimationWhenFlagIsInactive() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{10, 20}},
+        -1
+    });
+    RecordingGamePlayPostLavaHost host;
+    host.pendingEffects = true;
+
+    const auto result = runtime.runGamePlayPostLavaStage(host);
+    return expect(result.status == game::BombItemUpdateStatus::not_active,
+                  "zero Game +0xA806 skips BombAnimation update and resolution")
+        && expect(postLavaCallsAre(host, {"lava", "war-info"}),
+                  "updateLavaAnimation and WarInfo retain order around the inactive Bomb method");
+}
+
+bool testPostLavaBombStageKeepsAnimationListGateAndWarInfoOrder() {
+    game::MapState map{};
+    map.bases[17].baseTypeIndex = 1;
+    map.bases[17].ownerStateIndex = 0;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    if (!expect(configurePostLavaBombFixture(runtime),
+                "post-lava Bomb fixture must initialize soldiers, pools and raw globals")) {
+        return false;
+    }
+    RecordingGamePlayPostLavaHost host;
+    host.pendingEffects = false;
+
+    const auto result = runtime.runGamePlayPostLavaStage(host);
+    return expect(result.status == game::BombItemUpdateStatus::animation_not_ready,
+                  "an empty animation list preserves the native early return")
+        && expect(postLavaCallsAre(host,
+                                  {"lava", "bomb-animation", "bomb-list", "war-info"}),
+                  "BombAnimation update/list checks happen between Lava and WarInfo")
+        && expect(runtime.bombItemRuntimeState().rawFields().animationFlag ==
+                       std::optional<std::uint8_t>{1}
+                      && runtime.mapRuntime().stateDataRuntime().bombTargetBaseIndex(0) ==
+                         std::optional<std::int32_t>{17},
+                  "empty queue retains +0xA806 and the pending STATE_DATA target");
+}
+
+bool testPostLavaBombStageResolvesBeforeWarInfoWhenAnimationIsReady() {
+    game::MapState map{};
+    map.bases[17].baseTypeIndex = 1;
+    map.bases[17].ownerStateIndex = 0;
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    if (!expect(configurePostLavaBombFixture(runtime),
+                "ready post-lava Bomb fixture must initialize all five physical slots")) {
+        return false;
+    }
+    RecordingGamePlayPostLavaHost host;
+    host.pendingEffects = true;
+
+    const auto result = runtime.runGamePlayPostLavaStage(host);
+    return expect(result.status == game::BombItemUpdateStatus::success
+                      && result.processedBombCount == 1
+                      && result.slotUpdates.size() == 5,
+                  "ready Bomb animation commits one four-state scan with five slot updates")
+        && expect(postLavaCallsAre(host,
+                                  {"lava", "bomb-animation", "bomb-list", "war-info"}),
+                  "Bomb resolution completes before the following WarInfo update")
+        && expect(runtime.mapRuntime().baseSoldierSlot(17, 0) ==
+                       std::optional<std::int32_t>{4}
+                      && runtime.mapRuntime().baseSoldierSlot(17, 1) ==
+                         std::optional<std::int32_t>{2}
+                      && runtime.mapRuntime().baseSoldierSlot(17, 4) ==
+                         std::optional<std::int32_t>{-1}
+                      && runtime.mapRuntime().stateDataRuntime().bombTargetBaseIndex(0) ==
+                         std::optional<std::int32_t>{-1}
+                      && runtime.mapRuntime().stateDataRuntime().bombDurationSlot7(0) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.bombItemRuntimeState().rawFields().animationFlag ==
+                         std::optional<std::uint8_t>{0},
+                  "native ordered troop changes and final Bomb flag/STATE_DATA clears are committed");
+}
+
+bool testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    RecordingGamePlayPostLavaHost host;
+
+    const auto result = runtime.runGamePlayPostLavaStage(host);
+    return expect(result.status ==
+                      game::BombItemUpdateStatus::unknown_animation_flag,
+                  "unknown raw animation flag is reported rather than assumed inactive")
+        && expect(postLavaCallsAre(host, {"lava", "war-info"}),
+                  "the following WarInfo update remains ordered even for unknown portable input");
+}
+
 } // namespace
 
 int main() {
@@ -252,8 +395,12 @@ int main() {
         && testProcessTwentyRunsWhileScriptIsActive()
         && testSetterAcceptsTwentyThreeButSwitchDoesNotDispatchIt()
         && testMissingProcessHandlerIsNotReportedAsSuccess()
-        && testProcessHandlerUsesEngineOwnedMapRuntime();
+        && testProcessHandlerUsesEngineOwnedMapRuntime()
+        && testPostLavaBombStageSkipsAnimationWhenFlagIsInactive()
+        && testPostLavaBombStageKeepsAnimationListGateAndWarInfoOrder()
+        && testPostLavaBombStageResolvesBeforeWarInfoWhenAnimationIsReady()
+        && testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 9 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 13 GameEngineRuntime test groups\n";
 }
