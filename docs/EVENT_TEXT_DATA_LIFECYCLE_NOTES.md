@@ -73,7 +73,7 @@ Important argument order: the `change()` call is `getName(field2, field1)`, not 
 
 All other paths use the computed `getNameId` result unchanged. These are native numeric predicates; do not infer localized character names from the numbers alone.
 
-`getFaceCoord(field3,nameId)` has two branches. For `nameId <= 6`, it reads a small static coordinate table and combines the table entry with field 3 to form the sub-rectangle. For `nameId > 6`, it derives a regular grid location from `nameId - 7`; field 3 is not used in that branch. The face-coordinate table's full raw entries and the producer value domain of field 3 are not yet decoded.
+`getFaceCoord(field3,nameId)` has two branches. For `nameId <= 6`, it reads a small static coordinate table and combines the table entry with field 3 to form the sub-rectangle. For `nameId > 6`, it derives a regular grid location from `nameId - 7`; field 3 is not used in that branch. The ARMv7 face-coordinate table and raw opcode producer domains are now decoded in section 8. The ARMv6 pointer discrepancy, map-dependent final name-ID pairs, and full high-ID VFP grid scaling remain Open; see section 8.
 
 ## 5. Producer census — exactly two direct EventData producer paths
 
@@ -115,3 +115,45 @@ Porting rules:
 - Preserve the raw four-word suspend round-trip unchanged.
 
 Original universal executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. Findings are static ARMv6/ARMv7 code evidence, not live-device dialogue captures.
+
+## 8. Face-coordinate table and producer-domain evidence
+
+### 8.1 ARMv7 low-name-ID branch — confirmed table and arithmetic
+
+Scene::EventText::getFaceCoord(int field3, int nameId) const is ARMv7 0x820DC. For nameId <= 6, the function indexes a seven-word table at 0xFE73C:
+
+```text
+offsetByNameId = [0, 5, 10, 15, 24, 29, 34]
+delta = field3 - offsetByNameId[nameId]
+x = delta % 2
+y = trunc_toward_zero(delta / 2)
+```
+
+The V7 table words are identical to the first seven values of the separate 12-word generalOffset table, but it is a distinct address/use site. The output rectangle width/height constants are raw IEEE-754 binary32 0x3EFDFEFE (0.496086061000824) and 0x3E940000 (0.2890625). The method writes the computed x/y to the output rectangle and these constants to its width/height. Negative delta is possible; preserve C/C++ signed division truncation and signed remainder rather than using floor division or a positive modulo helper.
+
+ARMv7 instructions:
+- compare nameId against 6: 0x820DC;
+- low branch table pointer materialization and load: 0x82138–0x8214C;
+- delta = field3 - table[nameId]: 0x82154;
+- signed quotient/remainder calculation: 0x82158–0x8216C;
+- float constants / rectangle write: 0x82148–0x8218C;
+- width/height literals: 0x82194 / 0x82198.
+
+### 8.2 ARMv6 low-name-ID pointer discrepancy — confirmed, semantic table unresolved
+
+Scene::EventText::getFaceCoord(int,int) const begins at ARMv6 0x839AC. Its low-ID branch has the same compare, subtraction, signed quotient/remainder sequence and the same width/height literals. However, the literal at 0x83A6C is 0x0007CD20; add r1,pc,r9 at 0x83A14 therefore forms pointer 0x0010493C.
+
+Mach-O section mapping confirms:
+- 0x0010493C lies in ARMv6 __DATA,__cfstring (section starts 0x0010370C); the words at this address are CFString objects (0, 0x7C8, pointer-like 0xFA8BC, length 0x19, ...), not the V7 seven-entry integer table.
+- The ARMv6 __TEXT,__const section separately contains the expected sequence [0,5,10,15,24,29,34] beginning at 0x0010073C, but the getFaceCoord() literal does not point there.
+- No relocation is present on the literal that redirects this computed address to 0x0010073C.
+
+This is a confirmed V6/V7 binary discrepancy. It is not safe to silently substitute the V7 table into the ARMv6 behavior or to call it an intentional bug without more evidence. Preserve the observed V6 address and raw section contents as an Open compatibility question.
+
+### 8.3 Producer domains and lookup boundary
+
+Opcode 0 field 3 is direct unsigned cmd[4]. The 1,550 supplied command strings produce the domain and frequency listed in MAP_EVENT_NOTES.md immediately after the opcode-1 census.
+
+Opcode 1 field 3 is cmd[6 + STATE_DATA[state].generalId] + generalOffset[generalId]. The 605 resulting command strings have length 13. Conditional field-3 domains for general IDs 0–6 are tabulated in that census. In tgs2009_map.dat section 13, the loaded general IDs [0,10,9,8] cause six opcode-1 commands to compute dynamic indexes 16, 15, and 14, beyond the 13-byte command strings; this native read is not bounds-checked by the handler.
+
+EventData.field2 is not itself the final nameId: Event::Map::getNameId(mode,mapIndex,field2) supplies that result. The nameId <= 6 branch uses the table above in ARMv7, while nameId > 6 uses a separate regular-grid calculation from nameId - 7; its complete VFP pitch/scale formula is not yet reduced. The actual field-3/nameId pairs therefore remain mode/map-lookup dependent.
