@@ -6,7 +6,7 @@ Last updated: 2026-12-12
 
 This note covers the four 32-bit words in each 16-byte `Scene::EventData` record held by `Scene::EventText` at object offset `+0x04`. The complete raw-word suspend encoding is already documented in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 10; this note does not repeat that serialization layout.
 
-**Confirmed in ARMv6 and ARMv7:** the two record producers, the complete `add → change → render/text lookup` path, all registered `Event::Map::getNameId` vectors and their mode/map key routing, field-specific consumers, seek-bar selection, update/skip separation, and vector cleanup. Field roles below are behavioral labels, not recovered source member names. The remaining producer-domain work is to join the actual 66-section DAT EventData records with their runtime state/general ID and validate each nonnegative `field2` against the selected vector.
+**Confirmed in ARMv6 and ARMv7:** the two record producers, the complete `add → change → render/text lookup` path, all registered `Event::Map::getNameId` vectors and their mode/map key routing, field-specific consumers, seek-bar selection, update/skip separation, and vector cleanup. Field roles below are behavioral labels, not recovered source member names. The actual DAT corpus join is now in `EVENT_NAME_ID_CORPUS_AUDIT.md`: all 839 opcode-0 records with proven runtime modes are resolved; opcode-1 records with user-selected FreeModeData generals remain symbolic except for the one section whose SetRegulation header supplies those IDs.
 
 ## 1. Record representation and lifecycle
 
@@ -187,3 +187,8 @@ EventData.field2 is not itself the final nameId: Event::Map::getNameId(mode,mapI
 ## 9. Mode/map name-ID lookup cross-reference
 
 All registered `Event::Map::getNameId(mode,mapIndex,field2)` vectors, exact values/lengths, mode-1 map-index masks, Story/Tutorial/Epilogue/Free Map keys, and ARMv6/ARMv7 creator addresses are documented in [EVENT_NAME_ID_MAPPING_NOTES.md](EVENT_NAME_ID_MAPPING_NOTES.md). The function returns -1 immediately for negative `field2`; for nonnegative values it indexes the selected vector without a native vector-length check. The raw lookup result is still followed by the map-specific overrides in section 4 of this note. The remaining open work is a complete join of actual EventData records from the 66 terminating map sections to their runtime `(mode,mapIndex,state.generalId)` lookup keys and `field2` indexes.
+
+
+## 10. Actual DAT EventData name-ID corpus join
+
+[EVENT_NAME_ID_CORPUS_AUDIT.md](EVENT_NAME_ID_CORPUS_AUDIT.md) records the current runtime-domain join: 839 opcode-0 records resolve through Story/Tutorial/Free Map vectors (838 vector reads plus one negative-index no-name result); 24 Free Map opcode-1 records are fully resolved from the section33 seeded general IDs; 573 Free Map opcode-1 records retain their exact `FreeModeData`-dependent formula. The 711 opcode-0 records outside proven runtime resource domains and eight TGS archive opcode-1 records are explicitly kept separate. Network selector5 is not aliased to mode1.
