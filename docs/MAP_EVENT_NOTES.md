@@ -2459,5 +2459,5 @@ Implemented locally from the paired-slice evidence:
 
 Queue capacity is exactly 16. The normal path activates immediately when +0x108 is -1; otherwise it writes the first free -1 slot. A full queue returns `queue_full_fallback_required` without overwriting an occupied entry. Native fallback/Tutorial behavior is intentionally not fabricated. ScriptFunc/EventCtrl execution, EventText, audio, resource loading, and the live Script/Game object remain outside this projection.
 
-Native CI step `Run native Game Script timer tests` passed with 18 Script timer/EventCheck test groups on source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009). The full native progression job passed 399 groups and Python passed 52/52. SDL3 build/CTest was still running when this checkpoint was recorded; this is not yet a full-workflow green claim.
+Native CI step `Run native Game Script timer tests` passed with 18 Script timer/EventCheck test groups on source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009). The complete workflow passed: 399 native groups, Python 52/52 and SDL3 CTest 3/3. All three GitHub Actions jobs concluded success.
 
