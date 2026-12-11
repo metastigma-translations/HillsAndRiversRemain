@@ -13,7 +13,7 @@ An arriving hostile army is handed from `ArmyArrival()` to `SetBattle()` (see `A
 4. Copies the arriving army's troop count at `ARMY_DATA +0x08` into the matching attacker slot `BASE_DATA +0x08 + 4*attackerState`.
 5. Clears `BASE_DATA +0x20` (this word remains semantically unidentified).
 6. Subtracts the committed troop count from the attacker's dispatch pool at `BASE_DATA +0x8C + 4*attackerState`.
-7. Creates and starts the destination's attack animation, then calls `ArmyInit(armyIndex)` to release the travelling army record.
+7. Creates and starts the destination's attack animation, then calls `ArmyInit(armyIndex)` to release the travelling army record. The same synchronous consume-then-free behavior applies when `SetBaseUser()` calls `SetBattle(base, Game +0xABB8)` from its Sally predicate branch; the caller clears `Game +0xA698` immediately after SetBattle returns. Exact paired call sites and the complete direct ArmyInit caller census are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 8.
 
 The battle is not resolved at the instant of SetBattle. `BattleFunc()` checks the `AttackAnimationList`; once the relevant `AttackAnimation::isPlayEnd()` returns true, it calls `DamageCalculate(baseIndex)` and then `attackAnimationControl(baseIndex)`.
 
