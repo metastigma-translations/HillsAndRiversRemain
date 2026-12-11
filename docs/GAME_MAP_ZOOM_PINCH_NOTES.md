@@ -154,23 +154,141 @@ This routine is not evidence that every zoom-related byte has the same construct
 | `getInitCameraPos()` call | `0x38098` | `0x39204` |
 | Initial scroll pair store | `0x380B0` | `0x3921C` |
 
-## 6. Coordinate-transform boundary — still open
+## 6. Coordinate transforms — paired ARM formulas confirmed
 
-The following consumers are now mapped, but their complete mathematical transform has not yet been reduced to a tested formula:
+**Status: mathematical behavior confirmed in both ARMv6 and ARMv7.** `getScrollQuantity()`, `getLeftTopPos()`, `worldToViewPos()`, `toLocalPoint()`, and `toWorldPoint()` have now been reduced to explicit equations below. This closes the coordinate-formula part of the camera task. The actual 40-entry `Scene::Matrix` table contents and the code/data source that populates that table remain open and are the next task.
 
-| Helper | ARMv7 | ARMv6 |
+### 6.1 Normalized camera scroll position
+
+`getScrollQuantity()` reads the camera position and four normalization endpoints:
+
+| Game field | Use |
+|---|---|
+| `+0xA648` | current scroll X |
+| `+0xA64C` | current scroll Y |
+| `+0xA658` / `+0xA660` | X normalization endpoints |
+| `+0xA65C` / `+0xA664` | Y normalization endpoints |
+
+Its component-wise result is:
+
+```text
+qx = 0, if abs(A660) == abs(A658)
+qx = (abs(A648) - abs(A658)) / (abs(A660) - abs(A658)), otherwise
+
+qy = 0, if A664 == A65C
+qy = (A64C - A65C) / (A664 - A65C), otherwise
+```
+
+There is **no clamp to [0,1]** in this helper. Equal endpoints explicitly produce zero for that component. The routine checks for NaN and follows native diagnostic/assert paths when its inputs or results are invalid. `ipl::operator/(Vector2 const&,Vector2 const&)` used by the camera code performs component-wise division.
+
+| Function/helper | ARMv7 | ARMv6 |
 |---|---:|---:|
-| `toLocalPoint(CGPoint const&) const` | `0x13824` | `0x1427C` |
-| `toWorldPoint(CGPoint const&) const` | `0x13980` | `0x143E0` |
-| `getLeftTopPos() const` | `0x12FA4` | `0x139E8` |
-| `getScrollQuantity() const` | `0x12DA8` | `0x137EC` |
-| `getStageWidth() const` | `0xF028` | `0xF9C0` |
-| `getStageHeight() const` | `0xEF90` | `0xF924` |
-| `getStageScrollMaxX() const` | `0xF174` | `0xFB1C` |
-| `getStageScrollMaxY() const` | `0xF138` | `0xFADC` |
-| `getStageScrollOffsetMaxX() const` | `0xF0FC` | `0xFA9C` |
-| `getStageScrollOffsetMaxY() const` | `0xF0C0` | `0xFA5C` |
+| `getScrollQuantity()` | `0x12DA8` | `0x137EC` |
+| `ipl::operator/(Vector2 const&,Vector2 const&)` | `0x3E68C` | `0x3F9BC` |
 
-`worldToViewPos()` consults these map-dependent stage dimensions and scroll-bound helpers. The current matrix selector is `Game +0xA7E0`; the selected `Scene::Matrix` supplies distinct X and Y lookup indices. The exact matrix-to-rotation/coordinate formula, its relationship to `getLeftTopPos()`, and an inverse-equivalence proof for `toLocalPoint()`/`toWorldPoint()` are not yet claimed. This is the next bounded reverse-engineering task.
+### 6.2 `getLeftTopPos()`
 
-Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All formulas and paired addresses above are static ARMv6/ARMv7 evidence, not live-device timing measurements.
+Let `s = Game +0xA644` and `f = 3 - 2*s`. Using `(qx,qy)` from `getScrollQuantity()`, the native result is:
+
+```text
+leftTop.x = (2048 - 480*f) * qx
+leftTop.y = (2048 - 320*f) * qy
+```
+
+The constants are native float literals; do not exchange the X and Y coefficients. Function entries: ARMv7 `0x12FA4`, ARMv6 `0x139E8`.
+
+### 6.3 `worldToViewPos(scale, world)`
+
+Let `s` be the scale argument and `f = 1 - s`. The function obtains the stage-dependent maximum and offset values through the current `Scene::Matrix` record (see section 7), then forms:
+
+```text
+xMin = -1.2 * f
+yMin = f
+xMax = getStageScrollMaxX() + getStageScrollOffsetMaxX() * f
+yMax = getStageScrollMaxY() - getStageScrollOffsetMaxY() * f
+u = world.x / getStageWidth()
+v = world.y / getStageHeight()
+
+view.x = xMin + (xMax - xMin) * u
+view.y = yMin + (yMax - yMin) * v
+```
+
+The division of the input vector by `(stageWidth,stageHeight)` is component-wise. No additional clamp is applied by `worldToViewPos()` itself; the camera bounds are enforced later by `limitScroll()`.
+
+Function entries: ARMv7 `0xF2C0`, ARMv6 `0xFC74`.
+
+### 6.4 Local and world point transforms are deliberately different
+
+Both helpers read current scale `s = Game +0xA644`, compute `theta = pi * (2*s - 1)`, and use `getLeftTopPos()`. However, their coefficients are not the same.
+
+For `toLocalPoint(input)`, define:
+
+```text
+cInput  = s * (1 - 0.02 * sin(theta))
+cOffset = s * (1 + 0.03 * sin(theta))
+
+local.x = cInput * input.x - cOffset * leftTop.x
+local.y = cInput * input.y - cOffset * leftTop.y
+```
+
+Function entries: ARMv7 `0x13824`, ARMv6 `0x1427C`.
+
+For `toWorldPoint(input)`, define `f = 3 - 2*s` and:
+
+```text
+cWorld = f * (1 - 0.02 * sin(theta))
+
+world.x = leftTop.x + cWorld * input.x
+world.y = leftTop.y + cWorld * input.y
+```
+
+Function entries: ARMv7 `0x13980`, ARMv6 `0x143E0`.
+
+**Important:** these are not mutual inverses and are not one shared affine transform written in opposite directions. `toLocalPoint()` has an input coefficient `s*(1-0.02*sin(theta))` and a separate camera-offset coefficient `s*(1+0.03*sin(theta))`; `toWorldPoint()` uses `(3-2*s)*(1-0.02*sin(theta))` and adds the camera origin. Keep the two formulas separate in any port.
+
+### 6.5 Pan and camera-bound application
+
+`Game::scroll(current,previous)` updates the stored camera scroll by the per-callback screen delta divided by the native constant 200, then invokes `limitScroll()`:
+
+```text
+scrollX += (current.x - previous.x) / 200
+scrollY += (current.y - previous.y) / 200
+limitScroll()
+```
+
+The return value reports whether either coordinate actually changed after clamping. `limitScroll()` applies these bounds:
+
+| Camera coordinate | Lower bound | Upper bound |
+|---|---|---|
+| X (`Game +0xA648`) | `Game +0xA670` | `Game +0xA668` |
+| Y (`Game +0xA64C`) | `Game +0xA66C` | `Game +0xA674` |
+
+`setScrollLimit(scale)` recomputes the normalization endpoints `+0xA658..+0xA664` and the four clamp fields `+0xA668..+0xA674` from the selected stage and scale. The full set of bound-generation expressions remains in the helper; do not substitute a generic centered-camera rectangle. Function entries: `scroll` ARMv7 `0xE9B4` / ARMv6 `0xF330`; `limitScroll` `0xE8A4` / `0xF220`; `setScrollLimit` `0xF1B0` / `0xFB5C`.
+
+## 7. `Scene::Matrix` table — record shape known, population still open
+
+The stage-dependent getters all index the 40-element `boost::array<Scene::Matrix,40>` using `Game +0xA7E0`. The observed getter accesses establish a two-word record:
+
+| Record offset | Consumed as | Getter consumers |
+|---|---|---|
+| `+0x00` | width index | `getStageWidth`, `getStageScrollMaxX`, `getStageScrollOffsetMaxX` |
+| `+0x04` | height index | `getStageHeight`, `getStageScrollMaxY`, `getStageScrollOffsetMaxY` |
+
+The selected index is not itself a width/height. Each word indexes a separate 11-element table: integer stage width/height tables and floating scroll-max/scroll-offset tables. The X getters use the width index; the Y getters use the height index. `getMobileStageWidth()` and `getMobileStageHeight()` separately derive an integer multiple of 192 from their respective stage index; that calculation is not the camera's world-to-view interpolation.
+
+| Getter | ARMv7 | ARMv6 | Matrix word |
+|---|---:|---:|---|
+| `getStageHeight()` | `0xEF90` | `0xF924` | `+0x04` |
+| `getStageWidth()` | `0xF028` | `0xF9C0` | `+0x00` |
+| `getStageScrollOffsetMaxY()` | `0xF0C0` | `0xFA5C` | `+0x04` |
+| `getStageScrollOffsetMaxX()` | `0xF0FC` | `0xFA9C` | `+0x00` |
+| `getStageScrollMaxY()` | `0xF138` | `0xFADC` | `+0x04` |
+| `getStageScrollMaxX()` | `0xF174` | `0xFB1C` | `+0x00` |
+
+The global 40-record matrix object resides in BSS. This confirms the table layout and runtime lookup contract, **not** its 40 contents or its initializer. The actual values, static/dynamic writer, constructor/initializer path and scenario-to-record mapping have not yet been established. Do not invent matrix records or derive stage indexes from the stage number without that evidence.
+
+### Next bounded reverse-engineering task — Matrix table population
+
+Trace the BSS-backed `boost::array<Scene::Matrix,40>` and its four 11-entry backing arrays in both slices. Find the exact static initializer or runtime writer, identify every write to the 40 records and the width/height/scroll tables, recover the full record values and establish how `Game +0xA7E0` selects them. If a table is populated from resources rather than static data, trace the resource source and decode its record format. Only after this is complete should a runtime camera transform be considered fully parameterized.
+
+Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All findings above are static ARMv6/ARMv7 evidence, not live-device coordinate captures.
