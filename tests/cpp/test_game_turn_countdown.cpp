@@ -188,9 +188,6 @@ struct RecordingTurnEndFuncHost final : game::TurnEndFuncHost {
             .setProcessPassEffectCounter(0, 0, 5);
         (void)timerMutationTarget->setBaseShieldDuration30(0, 3);
     }
-    void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) override {
-        calls.push_back("speed-refresh-" + std::to_string(stateIndex));
-    }
     void writeScriptTimerValue(std::int32_t value) override {
         calls.push_back("script-value-" + std::to_string(value));
     }
@@ -206,6 +203,13 @@ bool callsAre(const RecordingTurnEndFuncHost& host,
         if (host.calls[index++] != item) return false;
     }
     return true;
+}
+
+game::NativeArmyDataSnapshot emptyArmyDataSnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return snapshot;
 }
 
 bool testCountdownBeginAndFinishExposeNativeTailOrder() {
@@ -231,13 +235,19 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 5;
     map.bases[0].ownerStateIndex = 0;
-    game::MapRouteRuntime mapRuntime(std::move(map), 0);
-    if (!expect(mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)
+    game::MapRouteRuntime mapRuntime(
+        std::move(map), game::kNativeArmyDataRecordCount);
+    auto armySnapshot = emptyArmyDataSnapshot();
+    armySnapshot[0] = game::ArmyRouteState::RawWords{{
+        2, -1, 17, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 2
+    }};
+    if (!expect(mapRuntime.restoreNativeArmyDataSnapshot(armySnapshot)
+                    && mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)
                     && mapRuntime.stateDataRuntime().setProcessPassEffectCounter(1, 4, 3)
                     && mapRuntime.stateDataRuntime().setProcessPassEffectCounter(2, 0, 1)
                     && mapRuntime.setBaseShieldDuration30(0, 1)
                     && mapRuntime.setBaseShieldDuration30(17, 1),
-                "TurnEndFunc coordinator timer fixture initializes")) {
+                "TurnEndFunc coordinator timer/army fixture initializes")) {
         return false;
     }
 
@@ -251,20 +261,28 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     const auto result = game::runTurnEndFuncPass(
         mapRuntime, countdown, 0, false, script, host);
 
+    const auto refreshedArmy = mapRuntime.armyRecordRawWords(0);
     return expect(result.status == game::TurnEndFuncPassStatus::success
                       && result.countdown.logicalTurnEndRequested
                       && result.logicalTurnEndExecuted
                       && !result.processTimers.speedUpExpired[0]
                       && result.processTimers.speedUpExpired[2]
+                      && result.speedUpArmyRefreshResults[2].status ==
+                         game::SpeedUpExpiryArmyRefreshStatus::success
+                      && result.speedUpArmyRefreshResults[2].candidateCount == 1
+                      && result.speedUpArmyRefreshResults[2].appliedCount == 1
                       && result.expiredShieldCount == 1
                       && result.expiredShieldBaseIndices[0] == 17
                       && result.scriptTimer.eventCheckRequested
                       && result.scriptTimerValueAfter == std::optional<std::int32_t>{10}
                       && countdown.value() == 0,
-                  "zero countdown, timer transition, Script timer and local tail complete")
-        && expect(callsAre(host,
-                          {"turn-end", "speed-refresh-2", "script-value-10", "event-check-5"}),
-                  "logical turn-end precedes Speed-up refresh, followed by Script EventCheck")
+                  "zero countdown, post-turnEnd timers, native Army refresh, Script timer and local tail complete")
+        && expect(callsAre(host, {"turn-end", "script-value-10", "event-check-5"}),
+                  "native Army SetArmySpeed runs internally before Script EventCheck")
+        && expect(refreshedArmy.has_value()
+                      && (*refreshedArmy)[8] > armySnapshot[0][8]
+                      && (*refreshedArmy)[7] > 0,
+                  "the expired state's matching moving ARMY_DATA row receives SetArmySpeed(false)")
         && expect(mapRuntime.stateDataRuntime().processPassEffectCounter(0, 0) ==
                        std::optional<std::int32_t>{4}
                       && mapRuntime.stateDataRuntime().processPassEffectCounter(1, 4) ==
@@ -277,6 +295,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
                          std::optional<std::int32_t>{0},
                   "per-pass timers consume the post-turnEnd StateData and Shield snapshot");
 }
+
 bool testTurnEndFuncNetworkClientReturnsBeforeAnyRequiredInputs() {
     game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
     game::GameTurnCountdownRuntime countdown;
@@ -293,7 +312,9 @@ bool testTurnEndFuncNetworkClientReturnsBeforeAnyRequiredInputs() {
 }
 
 bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
-    game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
+    game::MapRouteRuntime mapRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!mapRuntime.restoreNativeArmyDataSnapshot(emptyArmyDataSnapshot())) return false;
     game::GameTurnCountdownRuntime countdown;
     countdown.seedFromGameStart(true);
     RecordingTurnEndFuncHost host;
@@ -310,6 +331,27 @@ bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
                   "network server zero pass refreshes SortedBaseData and requests send")
         && expect(callsAre(host, {"turn-end", "script-value-0", "event-check-5", "send-turn-end"}),
                   "network send occurs after logical turn-end, timer poll and tail refresh");
+}
+
+bool testTurnEndFuncRejectsPotentialSpeedUpRefreshBeforeCountdownWithoutCompleteArmyImage() {
+    game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
+    if (!mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)) return false;
+    game::GameTurnCountdownRuntime countdown;
+    countdown.seedFromGameStart(true);
+    RecordingTurnEndFuncHost host;
+    const game::TurnEndFuncScriptRawFields script{
+        static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
+    };
+
+    const auto result = game::runTurnEndFuncPass(
+        mapRuntime, countdown, 0, false, script, host);
+    return expect(result.status == game::TurnEndFuncPassStatus::army_speed_refresh_failed,
+                  "potential Speed-up expiry rejects the incomplete ARMY_DATA image")
+        && expect(countdown.value() == 1
+                      && mapRuntime.stateDataRuntime().processPassEffectCounter(0, 0) ==
+                         std::optional<std::int32_t>{1}
+                      && host.calls.empty(),
+                  "incomplete army input fails before countdown, timer commit or host callbacks");
 }
 
 bool testTurnEndFuncScriptPreflightDoesNotPartiallyMutateRuntime() {
@@ -345,8 +387,9 @@ int main() {
         && testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder()
         && testTurnEndFuncNetworkClientReturnsBeforeAnyRequiredInputs()
         && testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh()
-        && testTurnEndFuncScriptPreflightDoesNotPartiallyMutateRuntime();
+        && testTurnEndFuncScriptPreflightDoesNotPartiallyMutateRuntime()
+        && testTurnEndFuncRejectsPotentialSpeedUpRefreshBeforeCountdownWithoutCompleteArmyImage();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 11 GameTurnCountdownRuntime and TurnEndFuncRuntime test groups\n";
+    std::cout << "[PASS] 12 GameTurnCountdownRuntime and TurnEndFuncRuntime test groups\n";
 }
