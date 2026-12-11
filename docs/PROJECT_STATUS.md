@@ -4,11 +4,11 @@ Last updated: 2026-12-11
 
 ## Latest portable raw-state boundary — 2026-12-11
 
-`MapRouteRuntime` has lossless raw snapshot bridges for the full native BASE_DATA array (100 × 0xB4 bytes), STATE_DATA array (4 × 0xAC bytes), and ARMY_DATA table (30 × 14 int32 words). The adapters use explicit little-endian accessors, retain unknown bytes/words, and overlay only fields represented by current runtime projections. STATE_DATA +0x64 type counters remain authoritative after a later BASE_DATA import. Full details: `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
+`MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words). `NativeMapWorldSnapshot` composes these three arrays into one atomic import/export operation. Import stages the complete MapRouteRuntime, requires exactly 30 ARMY_DATA slots, restores STATE_DATA before BASE_DATA so STATE_DATA +0x64 counters remain authoritative, then commits only after all three tables pass. Export leaves caller output untouched unless all raw backings are available. Unknown bytes/words remain preserved. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
 
-CI #1652 passed on implementation source/test SHA `0a3539182d76fcbd43d22448bc6b406bc386191e`: 375 native groups (18 GameEngineRuntime; 113 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3. The subsequent documentation-only commit is `0d847002be1ec747896c39a0a3a789e937c382f1`.
+CI #1653 passed on implementation source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups (18 GameEngineRuntime; 116 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
 
-The snapshots remain caller-driven; they do not attach to a live native Game object or supply its globals, Script and presentation owners. The process-9 shell remains unregistered. The next bounded task is to combine BASE_DATA, STATE_DATA and ARMY_DATA into one atomic MapRouteRuntime map-world snapshot import/export.
+The composite image remains caller-driven and excludes live Game globals, Script and presentation state. The process-9 shell remains unregistered. The next bounded task is the caller-driven logical turnEnd() coordinator over the existing entered-state reinforcement/Bomb/Field-HQ and Fort/Gold-Mine operations.
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
 
