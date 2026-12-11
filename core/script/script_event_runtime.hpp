@@ -303,7 +303,8 @@ enum class ScriptEventCheckStatus {
     unknown_timer_state,
     incomplete_timer_descriptor,
     unsupported_event_type,
-    script_snapshot_unavailable
+    script_snapshot_unavailable,
+    descriptor_commit_failed
 };
 
 struct ScriptEventCheckResult {
