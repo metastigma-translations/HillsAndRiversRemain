@@ -43,6 +43,7 @@ struct BaseRuntimeRecord {
     // BASE_DATA constructor and MapData::LoadMapData both seed +0x1C to -1;
     // SetBattle replaces it with the attacking state until the battle ends.
     std::optional<std::int32_t> battleAttackerStateIndex{-1};
+    // BASE_DATA +0x20 remains opaque; only its SetBattle clear is modeled.
     std::optional<std::int32_t> rawBattleWord20{};
 
     [[nodiscard]] bool occupied() const noexcept {
