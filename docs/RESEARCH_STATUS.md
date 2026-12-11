@@ -1501,3 +1501,13 @@ The logical turnEnd() top-level coordinator is still open; entry sound/EventChec
 The pure-virtual `LogicalTurnEndHost` keeps sound, Script/EventCheck, BombAnimation, Bombard and PopupSetIn as real required host services rather than silent defaults. Three integration tests verify the complete sequence, unconditional special-base tail when +0xA850 closes the entered-state loop, and atomic preflight rejection for incomplete Army data. CI #1658 [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed exact SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups, Python 52/52, SDL3 CTest 3/3.
 
 This is a portable caller-driven logical turnEnd coordinator, not a live Game/Script/animation owner. It is not registered in process 9. Actual EventCheck/Script queue, audio, BombAnimation, Bombard and PopupSetIn services remain external; the rest of the process-9 path (BattleFunc, AI, SetGameEnd, WarInfo) is still open. Research-only estimate stays frozen around 70%.
+
+## Engine-owned Game globals and logical turnEnd state — CI verified — 2026-12-11
+
+`GameEngineState` now retains optional Game +0xA7F8 turn count, +0xA850 entered-state gate and +0xA7EC entered-state mask. Existing `dialogExceptionValue` remains the single canonical Game +0xA7E4 selector used by both the outer GameScene dialog gate and logical-turn AddSoldier path.
+
+`GameEngineGlobalsSnapshot` round-trips the selected engine Game fields, Game +0xA744 countdown, BombItem raw fields and the Sally raw projection. `GameEngineRuntime::runLogicalTurnEnd(slice,host)` now reads those engine-owned values and persists the +0xA7F8 increment, rather than receiving a temporary raw Game-fields struct on each call. Unknown values remain optional/unknown.
+
+CI run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups (GameEngineRuntime 22; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52 and SDL3 CTest 3/3.
+
+This closes only engine ownership of the selected globals. It is not a complete Game-object byte snapshot or live Game/Script host. Logical-turn sound/EventCheck, BombAnimation, Bombard and PopupSetIn remain pure-virtual external services; process 9 remains unregistered.
