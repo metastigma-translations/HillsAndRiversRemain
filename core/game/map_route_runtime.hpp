@@ -1509,26 +1509,23 @@ public:
         return result;
     }
 
-    // Native unconditional post-state order: turnEndFort() scans all
-    // BASE_DATA rows first, then turnEndGoldMine() scans all rows. This method
-    // commits the type/counter transfers but returns popup/sound requests for
-    // the engine layer; Bombard, PopupSetIn and playSe remain caller work.
+    // Native turnEndFort(): this is deliberately separate from Gold Mine so
+    // the caller can dispatch PopupSetIn / sound 15 before turnEndGoldMine().
     [[nodiscard]] TurnEndSpecialBaseTransitionResult
-    applyTurnEndFortAndGoldMine() noexcept
+    applyTurnEndFort() noexcept
     {
         TurnEndSpecialBaseTransitionResult result{};
         result.fortTransformedBaseIndices.fill(-1);
         result.goldMineTransformedBaseIndices.fill(-1);
 
-        // Preflight all eligible rows and their state counters before mutation.
-        // The BASE_DATA constructor seeds +0x24 to zero; suspend/raw restoration
-        // may replace it, and an unavailable restored word must not be guessed.
+        // Preflight all eligible Fort rows and both affected state counters.
         for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
             const BaseRuntimeRecord* base =
                 baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
-            if (base == nullptr || !base->occupied()) continue;
-            if (base->baseTypeIndex != 5 && base->baseTypeIndex != 6) continue;
-            if (base->ownerStateIndex == -1) continue;
+            if (base == nullptr || !base->occupied() ||
+                base->baseTypeIndex != 5 || base->ownerStateIndex == -1) {
+                continue;
+            }
 
             const std::int32_t owner = base->ownerStateIndex;
             if (owner < 0 || owner >= static_cast<std::int32_t>(kStateCount)) {
@@ -1541,17 +1538,14 @@ public:
                     TurnEndSpecialBaseTransitionStatus::missing_turn_counter24;
                 return result;
             }
-            const std::int32_t sourceType = base->baseTypeIndex;
-            const std::int32_t targetType = sourceType == 5 ? 1 : 7;
-            if (!stateBaseTypeCounters_.value(owner, sourceType).has_value() ||
-                !stateBaseTypeCounters_.value(owner, targetType).has_value()) {
+            if (!stateBaseTypeCounters_.value(owner, 5).has_value() ||
+                !stateBaseTypeCounters_.value(owner, 1).has_value()) {
                 result.status =
                     TurnEndSpecialBaseTransitionStatus::missing_state_type_counter;
                 return result;
             }
         }
 
-        // turnEndFort(): increment +0x24 and convert type 5 only when >4.
         for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
             const BaseRuntimeRecord* base =
                 baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
@@ -1589,9 +1583,47 @@ public:
 
         result.fortPopupSetInRequestCount = result.fortTransformCount;
         result.fortSoundEffect15RequestCount = result.fortTransformCount;
+        result.status = TurnEndSpecialBaseTransitionStatus::success;
+        return result;
+    }
 
-        // turnEndGoldMine(): after all Fort rows, increment +0x24 and convert
-        // type 6 to type 7 only when the incremented value is >2.
+    // Native turnEndGoldMine(): call only after the Fort phase and its
+    // PopupSetIn / sound callbacks have completed.
+    [[nodiscard]] TurnEndSpecialBaseTransitionResult
+    applyTurnEndGoldMine() noexcept
+    {
+        TurnEndSpecialBaseTransitionResult result{};
+        result.fortTransformedBaseIndices.fill(-1);
+        result.goldMineTransformedBaseIndices.fill(-1);
+
+        // Preflight all eligible Gold Mine rows and both affected counters.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied() ||
+                base->baseTypeIndex != 6 || base->ownerStateIndex == -1) {
+                continue;
+            }
+
+            const std::int32_t owner = base->ownerStateIndex;
+            if (owner < 0 || owner >= static_cast<std::int32_t>(kStateCount)) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::invalid_owner_state;
+                return result;
+            }
+            if (!base->turnEndCounter24.has_value()) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::missing_turn_counter24;
+                return result;
+            }
+            if (!stateBaseTypeCounters_.value(owner, 6).has_value() ||
+                !stateBaseTypeCounters_.value(owner, 7).has_value()) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::missing_state_type_counter;
+                return result;
+            }
+        }
+
         for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
             const BaseRuntimeRecord* base =
                 baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
@@ -1628,6 +1660,27 @@ public:
         }
 
         result.status = TurnEndSpecialBaseTransitionStatus::success;
+        return result;
+    }
+
+    // Compatibility/composition helper. The staged MapRouteRuntime keeps the
+    // former all-or-nothing behavior for callers that do not need to interleave
+    // Fort UI/audio callbacks before Gold Mine processing.
+    [[nodiscard]] TurnEndSpecialBaseTransitionResult
+    applyTurnEndFortAndGoldMine() noexcept
+    {
+        MapRouteRuntime staged = *this;
+        const auto fort = staged.applyTurnEndFort();
+        if (!fort) return fort;
+        const auto goldMine = staged.applyTurnEndGoldMine();
+        if (!goldMine) return goldMine;
+
+        TurnEndSpecialBaseTransitionResult result = fort;
+        result.goldMineTransformedBaseIndices =
+            goldMine.goldMineTransformedBaseIndices;
+        result.goldMineTransformCount = goldMine.goldMineTransformCount;
+        result.status = TurnEndSpecialBaseTransitionStatus::success;
+        *this = std::move(staged);
         return result;
     }
 
