@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed touch-state research — gauge routing, repeat counter, and animation oscillator
+### Latest closed touch-state research — gauge routing, repeat counter, animation oscillator, and repeat multiplier formula
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–8 now cover `+0xA61C`, `+0xA6AC`, `+0xA6C8`, `+0xA6CC`, and `+0xA6D0` in both ARM slices. The phase/direction oscillator and its rendering consumers, cadence gate, constructor/retry resets and GameOver restart delegation are recorded. The repeated-endpoint cycle is `0,1,2,3,4,4,3,2,1,0,0`.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 cover `+0xA61C`, `+0xA6AC`, `+0xA6B0`, `+0xA6C8`, `+0xA6CC`, and `+0xA6D0` in both ARM slices. The `+0xA6B0` consumer formula and all currently visible direct writer/constructor/retry/suspend paths are classified. Do not invent its value: provenance and intended range remain open.
 
-### Next bounded reverse-engineering task — `Game +0xA6B0` multiplier
+### Next bounded reverse-engineering task — touch admission bytes `Game +0xA681/+0xA682/+0xA683`
 
-Trace the signed multiplier read by `longTapGauge()` at ARMv7 `0x117B8` and `0x1184C` and its ARMv6 equivalents. Recover the exact multiply/divide/order and clamp branches in the selected troop repeat amount; census every direct/indirect writer, constructor/reset seed, and suspend/network serialization path for `+0xA6B0`. Distinguish the raw field from the formula that consumes it. Do not re-analyze the now-closed `+0xA61C/+0xA6AC/+0xA6C8/+0xA6CC/+0xA6D0` logic.
+Trace the three byte fields through their complete reader/writer sets in ARMv6 and ARMv7. Known entry points include `touchBegin`, `touchMove`, `touchEnd`, the gauge hit/scroll path, and the nonzero `+0xA681` branch in touch-end routing. Recover their exact boolean predicates, write timing, constructor/retry/GameSceneInit reset behavior and combined state transitions. Keep source-level labels provisional; distinguish persistent touch admission, gesture cancellation, and gauge routing rather than assigning a generic “touch active” name. Do not reopen the already documented `+0xA61C/+0xA6AC/+0xA6C8/+0xA6CC/+0xA6D0` state machine.
 
 ### Checkpoint discipline
 
