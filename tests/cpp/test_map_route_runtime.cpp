@@ -2460,9 +2460,11 @@ bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
                     "MapState seed values exist before suspend restoration")) {
             return false;
         }
-        if (!expect(!stateData.fieldHqBaseIndex(state).has_value()
-                        && !stateData.fieldHqDurationSlot8(state).has_value(),
-                    "unseeded Field-HQ values remain unknown before suspend restoration")) {
+        if (!expect(stateData.bombTargetBaseIndex(state) == std::optional<std::int32_t>{-1}
+                        && stateData.bombDurationSlot7(state) == std::optional<std::int32_t>{0}
+                        && stateData.fieldHqBaseIndex(state) == std::optional<std::int32_t>{-1}
+                        && stateData.fieldHqDurationSlot8(state) == std::optional<std::int32_t>{0},
+                    "Game::initState defaults remain visible before suspend overwrites them")) {
             return false;
         }
     }
