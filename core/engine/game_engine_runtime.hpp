@@ -41,7 +41,8 @@ public:
 
 enum class GamePlayProcess9Status {
     success,
-    turn_end_failed
+    turn_end_failed,
+    bomb_stage_failed
 };
 
 struct GamePlayProcess9Result {
@@ -318,7 +319,16 @@ public:
         host.setGameEnd();
         host.bombardFunc();
         result.bomb = runGamePlayPostLavaStage(host);
-        result.status = GamePlayProcess9Status::success;
+        switch (result.bomb.status) {
+        case game::BombItemUpdateStatus::success:
+        case game::BombItemUpdateStatus::not_active:
+        case game::BombItemUpdateStatus::animation_not_ready:
+            result.status = GamePlayProcess9Status::success;
+            break;
+        default:
+            result.status = GamePlayProcess9Status::bomb_stage_failed;
+            break;
+        }
         return result;
     }
 
