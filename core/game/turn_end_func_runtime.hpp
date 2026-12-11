@@ -57,6 +57,7 @@ public:
     virtual ~TurnEndFuncHost() = default;
     virtual void executeLogicalTurnEnd() = 0;
     virtual void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) = 0;
+    virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
 };
@@ -153,7 +154,7 @@ public:
         ? std::optional<std::int32_t>{result.scriptTimer.timerAfter}
         : scriptRaw.timerValue;
     if (result.scriptTimer.eventCheckRequested) {
-        // Caller commits timerValueAfter to Game +0x14 before this callback.
+        host.writeScriptTimerValue(result.scriptTimer.timerAfter);
         host.eventCheckTimerTypeFive();
     }
 
