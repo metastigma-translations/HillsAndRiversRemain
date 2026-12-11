@@ -285,10 +285,58 @@ The selected index is not itself a width/height. Each word indexes a separate 11
 | `getStageScrollMaxY()` | `0xF138` | `0xFADC` | `+0x04` |
 | `getStageScrollMaxX()` | `0xF174` | `0xFB1C` | `+0x00` |
 
-The global 40-record matrix object resides in BSS. This confirms the table layout and runtime lookup contract, **not** its 40 contents or its initializer. The actual values, static/dynamic writer, constructor/initializer path and scenario-to-record mapping have not yet been established. Do not invent matrix records or derive stage indexes from the stage number without that evidence.
+The global `Scene::StageMatrix` object resides in BSS at ARMv7 `0x001062A8` / ARMv6 `0x001082A8`. Its type is `boost::array<Scene::Matrix,40>`. The `operator[]` body checks index `<=39` and computes the element address as `base + index*8` (`LSL #3`), confirming a 40-record table of 8-byte records. The getter call sites read the two 32-bit words at record offsets `+0x00` and `+0x04`. Because this object is in BSS, its image-file bytes are not the runtime record values. The code path that populates those 40 records and the full runtime record contents remain **Open**; do not treat the loader's zero-fill as the intended gameplay matrix values.
 
-### Next bounded reverse-engineering task — Matrix table population
+The six backing arrays indexed by the two matrix words have now been extracted from the original Mach-O. They are static image data, not BSS. All six arrays compare byte-for-byte identically between ARMv6 and ARMv7. Exact addresses and values are in section 7.1. The `Game +0xA7E0` value is passed directly to `StageMatrix.operator[]`; no conversion from Story stage or map ID has been established by these getters alone.
 
-Trace the BSS-backed `boost::array<Scene::Matrix,40>` and its four 11-entry backing arrays in both slices. Find the exact static initializer or runtime writer, identify every write to the 40 records and the width/height/scroll tables, recover the full record values and establish how `Game +0xA7E0` selects them. If a table is populated from resources rather than static data, trace the resource source and decode its record format. Only after this is complete should a runtime camera transform be considered fully parameterized.
+### Next bounded reverse-engineering task — StageMatrix BSS population
+
+Find every direct and bulk writer for `Scene::StageMatrix` in both slices, identify the call path that fills it, recover all 40 runtime pairs, and map each `Game +0xA7E0` selection to the correct record. Check global constructors, Game/Scene initialization, and any resource/configuration loaders without assuming that a similarly named `CharacterMatrix` is the same table. The six static backing arrays below are already decoded; do not repeat their extraction.
 
 Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All findings above are static ARMv6/ARMv7 evidence, not live-device coordinate captures.
+
+### 7.1 Static backing arrays — full 11-entry contents
+
+The getter functions and `boost::array` symbols confirm all six arrays have 11 elements. Their element types and addresses are:
+
+| Array | Type | ARMv7 address | ARMv6 address |
+|---|---|---:|---:|
+| `Scene::StageSizeX` | `int[11]` | `0x00101250` (`__DATA,__data`) | `0x00103250` (`__DATA,__data`) |
+| `Scene::StageSizeY` | `int[11]` | `0x000FDBE0` (`__TEXT,__const`) | `0x000FFBE0` (`__TEXT,__const`) |
+| `Scene::StageScrollOffsetHeight` | `float[11]` | `0x000FDC0C` (`__TEXT,__const`) | `0x000FFC0C` (`__TEXT,__const`) |
+| `Scene::StageScrollOffsetWidth` | `float[11]` | `0x000FDC38` (`__TEXT,__const`) | `0x000FFC38` (`__TEXT,__const`) |
+| `Scene::StageScrollMaxY` | `float[11]` | `0x000FDC64` (`__TEXT,__const`) | `0x000FFC64` (`__TEXT,__const`) |
+| `Scene::StageScrollMaxX` | `float[11]` | `0x0010127C` (`__DATA,__data`) | `0x0010327C` (`__DATA,__data`) |
+
+Extracted contents (index 0 through 10):
+
+| Index | StageSizeX | StageSizeY | ScrollOffsetWidth | ScrollOffsetHeight | ScrollMaxX | ScrollMaxY |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 3 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 5 | 1247 | 1023 | 4.2 | 5.6 | -3.2 | 4.48 |
+| 6 | 1407 | 1215 | 4.84 | 6.6 | -3.85 | 5.6 |
+| 7 | 1567 | 1311 | 5.5 | 7.2 | -4.5 | 6.2 |
+| 8 | 1727 | 1471 | 6.21 | 8.2 | -5.2 | 7.2 |
+| 9 | 1877 | 1599 | 7.0 | 9.0 | -5.86 | 7.94 |
+| 10 | 2047 | 1759 | 7.53 | 10.0 | -6.53 | 9.0 |
+
+The floating values above are the decoded IEEE-754 binary32 values, displayed in decimal for readability. The exact words, in array order, are:
+
+```text
+StageScrollOffsetHeight: 00000000 00000000 00000000 00000000 00000000 40B33333 40D33333 40E66666 41033333 41100000 41200000
+StageScrollOffsetWidth:  00000000 00000000 00000000 00000000 00000000 40866666 409AE148 40B00000 40C6B852 40E00000 40F0F5C3
+StageScrollMaxY:         00000000 00000000 00000000 00000000 00000000 408F5C29 40B33333 40C66666 40E66666 40FE147B 41100000
+StageScrollMaxX:         00000000 00000000 00000000 00000000 00000000 C04CCCCD C0766666 C0900000 C0A66666 C0BB851F C0D0F5C3
+```
+
+The two integer arrays are exactly `[0,0,0,0,0,1247,1407,1567,1727,1877,2047]` and `[0,0,0,0,0,1023,1215,1311,1471,1599,1759]`. No interpretation has been assigned to table index 0–4 beyond their literal zero contents; do not substitute a default stage or map ID for those entries.
+
+### 7.2 StageMatrix record access and remaining population gap
+
+ARMv7 `boost::array<Scene::Matrix,40>::operator[]` is at `0x449C0`; ARMv6 is at `0x45CE0`. Both compare the requested index with 39, take the assertion path for an out-of-range value, and calculate the element address by shifting the index left three bits. Each record is therefore 8 bytes. The symbol-table address of the BSS object is ARMv7 `0x1062A8` and ARMv6 `0x1082A8`; the object occupies `40*8 = 0x140` bytes.
+
+The six read-only/value tables above are present as static image data. This does **not** prove the origin of the BSS StageMatrix pairs. Their population function and all 40 runtime pairs must still be traced separately. The getter contract only proves that a selected pair supplies a width index and a height index into the six static tables.
