@@ -20,6 +20,10 @@ struct StateDataRuntimeRecord {
     std::optional<std::int32_t> teamIndex{};
     // STATE_DATA +0x04. The map section always provides one signed byte per state.
     std::optional<std::int32_t> mainHeadBaseIndex{};
+    // Bomb +0x08 target and +0x3C[7] duration have no MapState seed here;
+    // they become known from a full suspend restore or explicit native writes.
+    std::optional<std::int32_t> bombTargetBaseIndex{};
+    std::optional<std::int32_t> bombDurationSlot7{};
     // STATE_DATA +0x10 and +0x3C[8] have no MapState seed in this projection.
     std::optional<std::int32_t> fieldHqBaseIndex{};
     std::optional<std::int32_t> fieldHqDurationSlot8{};
@@ -78,6 +82,18 @@ public:
         return record == nullptr ? std::nullopt : record->mainHeadBaseIndex;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> bombTargetBaseIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->bombTargetBaseIndex;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> bombDurationSlot7(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->bombDurationSlot7;
+    }
+
     [[nodiscard]] std::optional<std::int32_t> fieldHqBaseIndex(
         std::int32_t stateIndex) const noexcept {
         const auto* record = state(stateIndex);
@@ -101,6 +117,8 @@ public:
 
         record->teamIndex = packedRecord.teamIndex();
         record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
+        record->bombTargetBaseIndex = packedRecord.valueAtNativeOffset(0x08);
+        record->bombDurationSlot7 = packedRecord.valueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t));
         record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
         record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
         suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
@@ -137,6 +155,8 @@ public:
         }
         if (!record->teamIndex.has_value() ||
             !record->mainHeadBaseIndex.has_value() ||
+            !record->bombTargetBaseIndex.has_value() ||
+            !record->bombDurationSlot7.has_value() ||
             !record->fieldHqBaseIndex.has_value() ||
             !record->fieldHqDurationSlot8.has_value()) {
             return StateDataRuntimeStatus::unknown_field;
@@ -145,6 +165,8 @@ public:
         StateDataSuspendRecord next = *saved;
         (void)next.setValueAtNativeOffset(0x00, *record->teamIndex);
         (void)next.setValueAtNativeOffset(0x04, *record->mainHeadBaseIndex);
+        (void)next.setValueAtNativeOffset(0x08, *record->bombTargetBaseIndex);
+        (void)next.setValueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t), *record->bombDurationSlot7);
         (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
         (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
                                           *record->fieldHqDurationSlot8);
@@ -241,6 +263,31 @@ public:
         auto* record = mutableState(stateIndex);
         if (record == nullptr) return false;
         record->mainHeadBaseIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setBombTargetBaseIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->bombTargetBaseIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setBombDurationSlot7(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->bombDurationSlot7 = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setBombTargetAndDuration(
+        std::int32_t stateIndex, std::int32_t target, std::int32_t duration) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->bombTargetBaseIndex = target;
+        record->bombDurationSlot7 = duration;
         return true;
     }
 

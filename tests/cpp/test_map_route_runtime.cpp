@@ -2626,10 +2626,14 @@ bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
                       std::optional<std::int32_t>{1000}
                       && record.valueAtNativeOffset(0x04) ==
                       std::optional<std::int32_t>{1001}
+                      && record.valueAtNativeOffset(0x08) ==
+                      std::optional<std::int32_t>{1002}
                       && record.valueAtNativeOffset(0x10) ==
                       std::optional<std::int32_t>{1004}
                       && record.valueAtNativeOffset(0x24) ==
                       std::optional<std::int32_t>{1006}
+                      && record.valueAtNativeOffset(0x3C + 7 * 4) ==
+                      std::optional<std::int32_t>{1019}
                       && record.valueAtNativeOffset(0x3C + 8 * 4) ==
                       std::optional<std::int32_t>{1020}
                       && record.valueAtNativeOffset(0x84 + 9 * 4) ==
@@ -2642,9 +2646,36 @@ bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
                   "omitted +0x18..+0x23 gap has no packed word mapping")
         && expect(game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x24) ==
                       std::optional<std::size_t>{6}
+                      && game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x08) ==
+                      std::optional<std::size_t>{2}
+                      && game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x3C + 7 * 4) ==
+                      std::optional<std::size_t>{19}
                       && game::StateDataSuspendRecord::packedWordIndexForNativeOffset(0x3C + 8 * 4) ==
                       std::optional<std::size_t>{20},
-                  "packed word indices for +0x24 and +0x3C[8] are 6 and 20");
+                  "packed indices for +0x08, +0x24, +0x3C[7], +0x3C[8] are 2,6,19,20");
+}
+
+bool testBombFieldsRemainUnknownWithoutSuspendAndCanBeSetExplicitly() {
+    game::MapState map{};
+    game::StateDataRuntime runtime{map};
+    if (!expect(!runtime.bombTargetBaseIndex(0).has_value()
+                    && !runtime.bombDurationSlot7(0).has_value(),
+                "MapState-only runtime does not fabricate Bomb target or duration")) {
+        return false;
+    }
+    if (!expect(runtime.setBombTargetAndDuration(0, 27, 3)
+                    && runtime.bombTargetBaseIndex(0) ==
+                       std::optional<std::int32_t>{27}
+                    && runtime.bombDurationSlot7(0) ==
+                       std::optional<std::int32_t>{3},
+                "an explicit native Bomb writer can populate both fields")) {
+        return false;
+    }
+    std::array<std::int32_t,game::kStateDataSuspendWordCount> words{};
+    return expect(runtime.exportSuspendRecordToWords(
+                      0, words.data(), words.size()) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable,
+                  "explicit runtime writes do not synthesize the other 36 suspend words");
 }
 
 bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
@@ -2656,8 +2687,10 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
     words[0] = 3;
     words[1] = -1;
     words[4] = 27;
+    words[2] = 42;  // STATE_DATA +0x08, Bomb target base
     words[6] = 0x24682468;
     words[16] = 777; // STATE_DATA +0x3C[4], Hold timer
+    words[19] = 55;  // STATE_DATA +0x3C[7], Bomb duration
     words[20] = 88;  // STATE_DATA +0x3C[8], Field-HQ duration
 
     game::StateDataRuntime runtime{};
@@ -2671,6 +2704,10 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
     if (!expect(runtime.teamIndex(2) == std::optional<std::int32_t>{3}
                     && runtime.mainHeadBaseIndex(2) ==
                        std::optional<std::int32_t>{-1}
+                    && runtime.bombTargetBaseIndex(2) ==
+                       std::optional<std::int32_t>{42}
+                    && runtime.bombDurationSlot7(2) ==
+                       std::optional<std::int32_t>{55}
                     && runtime.fieldHqBaseIndex(2) ==
                        std::optional<std::int32_t>{27}
                     && runtime.fieldHqDurationSlot8(2) ==
@@ -2689,6 +2726,7 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
 
     if (!expect(runtime.setTeamIndex(2, 0x7f)
                     && runtime.setMainHeadBaseIndex(2, 54)
+                    && runtime.setBombTargetAndDuration(2, 62, 56)
                     && runtime.setFieldHqTargetAndDuration(2, 61, 93),
                 "four projected values accept runtime updates")) return false;
 
@@ -2701,7 +2739,9 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
         std::int32_t expected = words[index];
         if (index == 0) expected = 0x7f;
         if (index == 1) expected = 54;
+        if (index == 2) expected = 62;
         if (index == 4) expected = 61;
+        if (index == 19) expected = 56;
         if (index == 20) expected = 93;
         if (exported.words()[index] != expected) {
             return expect(false,
@@ -2709,8 +2749,10 @@ bool testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords() {
         }
     }
     return expect(exported.words()[6] == 0x24682468
-                      && exported.words()[16] == 777,
-                  "+0x24 and the independent Hold slot survive projected Field-HQ updates");
+                      && exported.words()[16] == 777
+                      && exported.words()[2] == 62
+                      && exported.words()[19] == 56,
+                  "+0x24/Hold opaque words survive while Bomb offsets overlay explicitly");
 }
 
 bool testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds() {
@@ -3462,6 +3504,7 @@ int main() {
         && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
         && testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds()
         && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
+        && testBombFieldsRemainUnknownWithoutSuspendAndCanBeSetExplicitly()
         && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
         && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
         && testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically()
@@ -3516,6 +3559,6 @@ int main() {
         && testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 92 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 93 MapRouteRuntime test groups\n";
     return 0;
 }
