@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed touch-state research — gauge routing, repeat counter, animation oscillator, and repeat multiplier formula
+### Latest closed input and zoom research — touch-gauge state plus map zoom/pinch
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 cover `+0xA61C`, `+0xA6AC`, `+0xA6B0`, `+0xA6C8`, `+0xA6CC`, and `+0xA6D0` in both ARM slices. The `+0xA6B0` consumer formula and all currently visible direct writer/constructor/retry/suspend paths are classified. Do not invent its value: provenance and intended range remain open.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics; the supplied latest work journal separately reports the `+0xA681/+0xA682/+0xA683` touch-byte check. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` now closes the two-finger pinch formula, double-tap zoom animation, camera focus anchoring, and scroll-bound application in ARMv6/ARMv7. The pinch delta is current minus previous finger separation divided by 500, not absolute separation divided by 500. Camera focus offsets are `+0xAB84/+0xAB88`.
 
-### Next bounded reverse-engineering task — touch admission bytes `Game +0xA681/+0xA682/+0xA683`
+### Next bounded reverse-engineering task — exact world/local camera transform
 
-Trace the three byte fields through their complete reader/writer sets in ARMv6 and ARMv7. Known entry points include `touchBegin`, `touchMove`, `touchEnd`, the gauge hit/scroll path, and the nonzero `+0xA681` branch in touch-end routing. Recover their exact boolean predicates, write timing, constructor/retry/GameSceneInit reset behavior and combined state transitions. Keep source-level labels provisional; distinguish persistent touch admission, gesture cancellation, and gauge routing rather than assigning a generic “touch active” name. Do not reopen the already documented `+0xA61C/+0xA6AC/+0xA6C8/+0xA6CC/+0xA6D0` state machine.
+Reduce `Game::worldToViewPos`, `toWorldPoint`, `toLocalPoint`, `getLeftTopPos`, and `getScrollQuantity` into exact paired ARMv6/ARMv7 formulas. Start from the verified caller roles in `GAME_MAP_ZOOM_PINCH_NOTES.md`: pinch midpoint, double-tap focus, zoom-anchor reconstruction, and Game scroll. Trace the selected `Scene::Matrix` at `Game +0xA7E0`, its separate X/Y lookup indices, stage width/height and scroll-max/offset tables; derive transform order, scale, rotation, translation, and sign conventions. Prove inverse behavior only if the operations and edge cases agree; do not infer it from their names. Save exact equations and table/index provenance before considering any runtime implementation.
 
 ### Checkpoint discipline
 
