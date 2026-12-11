@@ -263,8 +263,12 @@ public:
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
         // queue-full outcomes, while retaining every other raw descriptor byte.
-        (void)script::commitScriptEventDescriptorTable(
-            scriptEventSnapshot_->descriptorTable, descriptors);
+        if (!script::commitScriptEventDescriptorTable(
+                scriptEventSnapshot_->descriptorTable, descriptors)) {
+            result.status =
+                script::ScriptEventCheckStatus::descriptor_commit_failed;
+            return result;
+        }
         scriptEventSnapshot_->queue = runtime.queue().copyState();
         return result;
     }
