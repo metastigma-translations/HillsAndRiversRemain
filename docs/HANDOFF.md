@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed input and camera research — gauge, pinch and complete camera matrix
+### Latest closed input and camera research — gauge, pinch, camera tables, and map selector
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–7 now record pinch/zoom, all camera coordinate formulas, six static backing arrays, and the complete `Scene::StageMatrix` initialization and contents. `Scene::StageMatrix` is a 40-entry BSS object, populated by the registered global C++ initializer; all 40 `(widthIndex,heightIndex)` pairs are recorded. The six static backing arrays and the 40-record initialization are byte-identical in ARMv6/ARMv7.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–8 record pinch/zoom, camera coordinate formulas, the six static backing arrays, all 40 `Scene::StageMatrix` pairs and the `Game +0xA7E0/+0xA7E4/+0xA7E8` domain distinction. `+0xA7E0` is a map/stage index; `+0xA7E4` chooses the game/resource mode; `+0xA7E8` selects an active state. Story uses a zero-based 0–9 cursor; Free Map and Network use checked map IDs 0–39 from FreeModeData. Tutorial/Epilogue reset the map index to zero and use fixed resource entries. The StorySlot cursor+1/direct-restore asymmetry remains unresolved.
 
-### Next bounded reverse-engineering task — `Game +0xA7E0` selector-domain cross-reference
+### Next bounded reverse-engineering task — StorySlot `+1` progression encoding
 
-Trace every producer, save/restore source, and scene/mode consumer of `Game +0xA7E0`. Correlate actual values 0–39 with Story stage indexes, Free Map IDs, Trial/Tutorial/Network mode selectors, and special scenario IDs. Use producer→storage→consumer evidence; do not assume map resource ID and StageMatrix index are interchangeable. The StageMatrix initializer, all 40 pairs, and all six backing arrays are complete and must not be re-extracted.
+Trace all callers of `Game::createSaveData()` and their position in the Story result/next-stage transition. Explain why the serializer writes `Game +0xA7E0 + 1` to StorySlot `+0x04`, while `loadSaveData()` copies that field straight back to `Game +0xA7E0`. Check whether the call occurs before or after the result stage increment, which StorySlot fields are read to resume the sequence, and how the first `LoadMapData` and `loadStageTexture` behave after restoration. Keep the current observed instructions unchanged until the lifecycle proves their intended meaning. The general A7E0 mode-domain census and StageMatrix are complete; do not repeat them.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
