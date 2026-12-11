@@ -4070,6 +4070,117 @@ bool testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne() {
                   "zero Sally army invokes ArmyInit and clears Sally mode");
 }
 
+bool testProcessPassEffectTimerCountersRestoreAndExportFromNativeSuspendWords() {
+    game::StateDataSuspendRecord::Words words{};
+    for (std::size_t slot = 0; slot < 5; ++slot) {
+        words[12 + slot] = static_cast<std::int32_t>(30 + slot * 7);
+    }
+
+    game::StateDataRuntime runtime{};
+    if (!expect(runtime.restoreSuspendRecordFromWords(
+                    1, words.data(), words.size()) ==
+                    game::StateDataRuntimeStatus::success,
+                "complete STATE_DATA suspend row restores process-pass timer words")) {
+        return false;
+    }
+    for (std::size_t slot = 0; slot < 5; ++slot) {
+        if (!expect(runtime.processPassEffectCounter(1, slot) ==
+                        std::optional<std::int32_t>{static_cast<std::int32_t>(30 + slot * 7)},
+                    "STATE_DATA +0x3C[0..4] restores into the process-pass projection")) {
+            return false;
+        }
+    }
+    if (!expect(!runtime.processPassEffectCounter(1, 5).has_value()
+                    && !runtime.processPassEffectCounter(-1, 0).has_value()
+                    && !runtime.setProcessPassEffectCounter(1, 5, 1),
+                "out-of-range state and timer slots are rejected")) {
+        return false;
+    }
+
+    if (!expect(runtime.setProcessPassEffectCounter(1, 0, 0)
+                    && runtime.setProcessPassEffectCounter(1, 4, 99),
+                "process-pass timer projection accepts native runtime writes")) {
+        return false;
+    }
+    game::StateDataSuspendRecord exported{};
+    if (!expect(runtime.exportSuspendRecord(1, exported) ==
+                    game::StateDataRuntimeStatus::success,
+                "updated process-pass timer row exports")) {
+        return false;
+    }
+    return expect(exported.valueAtNativeOffset(0x3C) ==
+                      std::optional<std::int32_t>{0}
+                  && exported.valueAtNativeOffset(0x3C + 4 * sizeof(std::int32_t)) ==
+                      std::optional<std::int32_t>{99}
+                  && exported.words()[13] == words[13]
+                  && exported.words()[14] == words[14]
+                  && exported.words()[15] == words[15],
+                  "only the explicitly changed per-pass timer words overlay; sibling and opaque words survive");
+}
+
+
+bool testMapRouteCapturesAndCommitsCompleteProcessPassTimerSnapshot() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 5;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[17].baseTypeIndex = 6;
+    map.bases[17].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    if (!expect(runtime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)
+                    && runtime.stateDataRuntime().setProcessPassEffectCounter(1, 4, 3)
+                    && runtime.stateDataRuntime().setProcessPassEffectCounter(3, 3, -2)
+                    && runtime.stateDataRuntime().setBombDurationSlot7(0, 77)
+                    && runtime.stateDataRuntime().setFieldHqDurationSlot8(1, 88)
+                    && runtime.setBaseShieldDuration30(0, 1)
+                    && runtime.setBaseShieldDuration30(17, 3)
+                    && runtime.setBaseShieldDuration30(50, -4),
+                "process-pass timers, separate logical-turn slots and Shield fields are initialized")) {
+        return false;
+    }
+
+    const auto captured = runtime.captureProcessPassTimerSnapshot();
+    if (!expect(captured.has_value(),
+                "MapRouteRuntime captures all 20 STATE_DATA pass counters and 100 Shield words")) {
+        return false;
+    }
+    const auto advanced = game::advanceGameTurnEffectTimers(*captured);
+    if (!expect(advanced.speedUpExpired[0]
+                    && advanced.next.stateEffectCounters[1][4] == 2
+                    && advanced.next.stateEffectCounters[3][3] == -2
+                    && advanced.next.baseShieldDurations[0] == 0
+                    && advanced.next.baseShieldDurations[17] == 2
+                    && advanced.next.baseShieldDurations[50] == -4
+                    && advanced.expiredShieldCount == 1
+                    && advanced.expiredShieldBaseIndices[0] == 0,
+                "pure timer pass decrements only positive per-pass counters and Shield words")) {
+        return false;
+    }
+
+    if (!expect(runtime.commitProcessPassTimerSnapshot(advanced.next),
+                "complete process-pass timer output commits through the owned MapRouteRuntime")) {
+        return false;
+    }
+    return expect(runtime.stateDataRuntime().processPassEffectCounter(0, 0) ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.stateDataRuntime().processPassEffectCounter(1, 4) ==
+                      std::optional<std::int32_t>{2}
+                  && runtime.stateDataRuntime().processPassEffectCounter(3, 3) ==
+                      std::optional<std::int32_t>{-2}
+                  && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                      std::optional<std::int32_t>{77}
+                  && runtime.stateDataRuntime().fieldHqDurationSlot8(1) ==
+                      std::optional<std::int32_t>{88}
+                  && runtime.baseRuntime().shieldDuration30(0) ==
+                      std::optional<std::int32_t>{0}
+                  && runtime.baseRuntime().shieldDuration30(17) ==
+                      std::optional<std::int32_t>{2}
+                  && runtime.baseRuntime().shieldDuration30(50) ==
+                      std::optional<std::int32_t>{-4},
+                  "timer commit changes only process-pass counters and Shield, preserving Bomb/Field-HQ slots");
+}
+
+
 } // namespace
 
 int main() {
@@ -4117,6 +4228,7 @@ int main() {
         && testSetBaseUserBgmUsesStrictBoundariesForTrackThree()
         && testSetBaseUserBgmSkipsUnchangedOwnerAndModeTwo()
         && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
+        && testProcessPassEffectTimerCountersRestoreAndExportFromNativeSuspendWords()
         && testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds()
         && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
         && testBombFieldsUseNativeInitDefaultsAndCanBeOverlaid()
@@ -4168,6 +4280,7 @@ int main() {
         && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
         && testRuntimeCarryCleanupClearsWholeDirectionWord()
         && testBaseDataConstructorSeedsTurnEndCounterAndShieldToZero()
+        && testMapRouteCapturesAndCommitsCompleteProcessPassTimerSnapshot()
         && testFortTurnsIntoTypeOneOnFifthLogicalTurnEnd()
         && testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd()
         && testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows()
@@ -4186,6 +4299,6 @@ int main() {
         && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 105 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 107 MapRouteRuntime test groups\n";
     return 0;
 }
