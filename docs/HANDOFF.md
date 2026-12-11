@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `a30506a189fea26118b1767dbd13244b65fdf66b`.
-- GitHub Actions CI #1560 passed on that exact SHA: 347 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` now has 100 groups, including native base-position and Bomb target-resolution tests.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48693014353.
+- Latest verified implementation source/test commit: `8fb4271aef247f5acc197e564bdf78b552fc74c7`.
+- GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on that exact SHA: 356 native C++ groups, 52 Python tests and SDL3 CTest 3/3. `GameEngineRuntime` now has 13 groups; `MapRouteRuntime` has 105 groups.
+- The latest portable increment is the exact GamePlay post-lava Bomb stage. It does not complete or register the process-9 handler.
 - The current `main` also contains documentation for the StateData defaults and suspend overlay, AddSoldier, Fort/Gold-Mine turns, entered-state reinforcement orchestration, and native BASE_DATA world positions. Documentation-only commits do not change the tested source.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1861,4 +1861,17 @@ The position and timer outputs are ready for a host-side BombAnimation operation
 - No live `Scene::Game::update()` callback is connected to this new resolver yet; Game globals and the provisional ARMY_DATA row must be supplied by the host.
 - The existing `turnEnd()` runtime remains separate: timer expiry and target-position collection are implemented, but they are not the subsequent Bomb five-slot resolution.
 
-**Next:** add the narrow process-9/GamePlay operation boundary that owns the `updateLavaAnimation()` → `BombAnimation::update()` → queue/list gate → `applyBombItemUpdateAfterAnimation()` → `WarInfo::update()` sequence. The native insertion PCs are ARMv7 `0x30DE4 / 0x30DEC / 0x30DF8` and ARMv6 `0x31E14 / 0x31E1C / 0x31E28`. The current `GameEngineRuntime` has no process-9 handler and `GameEngineHost` exposes no BombAnimation service; do not pretend a handler or live snapshot exists. Keep Bomb state and Sally globals explicit and preserve the queue-empty early return. Do not merge this operation into `TurnEndFunc()`.
+**Completed in the next checkpoint below:** the post-lava stage now executes Lava → BombAnimation update/list gate → portable Bomb resolver → WarInfo in native order. The current process-9 handler and live host/snapshot adapter remain open.
+
+
+## GamePlay post-lava Bomb stage — implemented and CI verified — 2026-12-11
+
+Added `GamePlayPostLavaHost` and `GameEngineRuntime::runGamePlayPostLavaStage()`. The stage's host boundary preserves the confirmed native ordering at the exact updateGamePlay insertion point: `updateLavaAnimation()`; inspect Game +0xA806; if active, call `BombAnimation::update()`, inspect the animation list and resolve through `MapRouteRuntime::applyBombItemUpdateAfterAnimation()`; then always call `WarInfo::update()`. Zero +0xA806 skips the Bomb animation call; an empty list leaves +0xA806 and STATE_DATA pending.
+
+`GameEngineRuntime` now owns the raw Bomb counter/flag projection and the Sally global projection and exposes them for the live adapter to hydrate/commit. Four strict GameEngineRuntime test groups cover inactive flag, empty queue, successful mutation/order and unknown flag.
+
+GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on source/test SHA `8fb4271aef247f5acc197e564bdf78b552fc74c7`: native 356 groups total, including GameEngineRuntime 13 and MapRouteRuntime 105; Python 52/52; SDL3 CTest 3/3.
+
+**Still open:** this stage is callable by a future process-9 handler but is not itself registered as a complete process 9. There is no concrete GamePlayPostLavaHost for the live Game/BombAnimation objects and no live snapshot/commit path yet. The broader updateGamePlay body and preceding TurnEndFunc/SetGameEnd/Bombard sequence are not claimed implemented.
+
+**Next:** implement the missing process-9 owner around the already-tested operation blocks, starting with the preceding `updateGamePlay()` sequence. Keep missing operations explicit; do not register a successful partial handler or invent host behavior.
