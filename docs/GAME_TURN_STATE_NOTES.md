@@ -297,3 +297,16 @@ Before countdown mutation, the coordinator requires a complete 30-row ARMY_DATA 
 
 Tests verify actual `+0x1C/+0x20/+0x24` mutation on a matching moving ARMY_DATA row, a no-callback host order, engine ownership, Process9 composition, and early rejection of incomplete Army input. CI run [48781646168](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48781646168) passed exact source/test/test SHA `a090ba8b414fc583923ab094ba34853c60189468`: 372 native groups (GameEngineRuntime 18; TurnEnd/countdown 12; MapRouteRuntime 110; SpeedUpExpiryArmyRefresh 4), Python 52/52, SDL3 CTest 3/3.
 
+
+
+## 18. Engine-owned selected Game globals for logical turnEnd — CI verified
+
+`GameEngineState` now owns the Game fields consumed by the recovered outer/gameplay and logical-turn paths: +0xABC0, +0xA7E4 and +0xA844 remain its existing scalar members; +0xA7F8, +0xA850 and +0xA7EC are explicit optional projections whose default is unknown. The +0xA7E4 mode selector deliberately remains one canonical `dialogExceptionValue` field, shared by the outer dialog exception bypass and logical-turn AddSoldier selector.
+
+`GameEngineGlobalsSnapshot` copies/restores the selected GameEngineState together with Game +0xA744 countdown, BombItem raw globals (+0xA806, +0xA808/+0xA80C and +0xA800) and Sally raw globals (the existing optional projection). It preserves unknown optional values rather than inventing zero defaults. `copyNativeGameGlobals()` and `restoreNativeGameGlobals()` are the engine boundary for those selected fields.
+
+`GameEngineRuntime::runLogicalTurnEnd(slice,host)` no longer accepts a temporary `LogicalTurnEndGameFields` from the caller. It constructs that view from its owned state, invokes the portable logical-turn coordinator, and writes the changed +0xA7F8 count back into the engine state. A later-phase failure still preserves the earlier native turn-count increment, matching the point at which the write occurs.
+
+One new round-trip group checks the selected Game fields, +0xA744, Bomb raw fields and all Sally optional/raw fields; the three logical-turn composition groups now use the engine-owned overload. CI run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups total, including GameEngineRuntime 22, MapRouteRuntime 118 and TurnEnd/countdown 12; Python 52/52; SDL3 CTest 3/3.
+
+**Scope boundary:** this is a selected Game-global field projection, not a complete raw byte image of the original Game object. `NativeMapWorldSnapshot` remains the separate lossless BASE_DATA/STATE_DATA/ARMY_DATA transport; Script/EventCheck queue, sound, BombAnimation object/resources, Bombard and PopupSetIn are not owned by GameEngineRuntime yet.
