@@ -8,6 +8,7 @@
 #include "sorted_base_data.hpp"
 #include "state_base_type_counters.hpp"
 #include "state_data_runtime.hpp"
+#include "turn_end_reinforcement.hpp"
 
 #include <array>
 #include <cstddef>
@@ -1029,6 +1030,39 @@ public:
     [[nodiscard]] ChainDirectionResult findChainDirection(
         std::int32_t baseIndex, std::int32_t targetBaseIndex) const noexcept {
         return findRuntimeChainDirection(map_, baseRuntime_, baseIndex, targetBaseIndex);
+    }
+
+    [[nodiscard]] TurnEndReinforcementResult
+    calculateTurnEndReinforcement(
+        std::int32_t stateIndex,
+        battle::NativeBattleSlice slice) const noexcept
+    {
+        TurnEndReinforcementResult invalid{};
+        invalid.stateIndex = stateIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return invalid;
+        }
+
+        const auto goldMineCount = stateBaseTypeCounters_.value(
+            stateIndex, 6);
+        if (!goldMineCount.has_value()) return invalid;
+
+        battle::BaseTypeOwnerRecords ownerRecords{};
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr) return invalid;
+            ownerRecords[baseIndex] = battle::BaseTypeOwnerRecord{
+                base->occupied()
+                    ? static_cast<std::int32_t>(base->baseTypeIndex)
+                    : -1,
+                static_cast<std::int32_t>(base->ownerStateIndex)
+            };
+        }
+
+        return calculateTurnEndReinforcementAmount(
+            slice, stateIndex, ownerRecords, *goldMineCount);
     }
 
     [[nodiscard]] const StateBaseTypeCounters& stateBaseTypeCounters() const noexcept {

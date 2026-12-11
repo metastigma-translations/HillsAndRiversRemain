@@ -215,6 +215,13 @@ jobs:
           -o /tmp/test_game_logical_turn_timed_effects
       - name: Run native logical turn timed base effect tests
         run: /tmp/test_game_logical_turn_timed_effects
+      - name: Build native turn-end reinforcement calculation tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_turn_end_reinforcement.cpp
+          -o /tmp/test_turn_end_reinforcement
+      - name: Run native turn-end reinforcement calculation tests
+        run: /tmp/test_turn_end_reinforcement
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
