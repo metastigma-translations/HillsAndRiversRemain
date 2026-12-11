@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `478ed1c02b62453a3dfa5c516c5432e357737af6`.
-- GitHub Actions CI #1537 passed on that exact SHA: 339 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The MapRouteRuntime suite now has 92 groups, including five Fort/Gold Mine logical-turn transition tests.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48683606989.
+- Latest verified implementation commit: `99ac4a9e45bbda44d2f309f0325515b6e853d21b`.
+- GitHub Actions CI #1553 passed on that exact SHA: 344 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` now has 97 groups, including four entered-state turnEnd reinforcement orchestration tests.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48691914790.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1822,3 +1822,11 @@ Added `MapRouteRuntime::applyTurnEndFortAndGoldMine()`. It preflights eligible r
 Five new test groups cover constructor zeros, exact Fort and Gold Mine thresholds, ownership/type filtering, type-counter transfers, and atomic invalid-owner rejection. CI #1537 passed exact SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native C++ groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48683606989.
 
 Live `turnEnd()` still needs to invoke the helper at the unconditional post-state point, execute Bombard before it, dispatch returned PopupSetIn/sound requests, and refresh SortedBaseData in native order.
+
+## Entered-state turnEnd reinforcement orchestration — implemented and CI #1553 verified — 2026-12-11
+
+Added `MapRouteRuntime::applyTurnEndReinforcementPass(slice, gameA850, enteredStateMask, gameModeSelector, sallyMode, armySnapshot)`. It composes the previously isolated pieces into the gated four-state portion of `Scene::Game::turnEnd()`: reads the live `StateDataRuntime` fields, calculates exactly one architecture-specific reinforcement amount per entered state, decrements/marks Bomb slot 7, applies the amount to the primary +0x04 HQ via native `AddSoldier`, applies that same amount to an active Field-HQ +0x10 target after the primary HQ, then decrements Field-HQ slot 8 and clears its target at zero. The same full 30-row ARMY_DATA snapshot and raw Game/Sally inputs are passed to both AddSoldier calls. Runtime changes are staged on a copy and committed only when all required calculations/writes succeed.
+
+Bomb expiry returns target-index requests for the later BombAnimation position collection; it does not play animation. The helper does not execute `turnEnd()` entry sound/EventCheck/turn counter, Bombard, Fort/Gold-Mine post-processors, PopupSetIn/sound, or SortedBaseData refresh. The live process-9 handler/caller is still not connected, so this is the entered-state orchestration boundary, not a complete `turnEnd()` dispatcher.
+
+Four new strict native groups cover primary plus Field-HQ application with one shared amount, final Field-HQ turn before clear, Game gate/entered-state mask behavior, and atomic failure on incomplete ARMY_DATA. CI #1553 passed exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native C++ groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` suite: 97 groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48691914790.
