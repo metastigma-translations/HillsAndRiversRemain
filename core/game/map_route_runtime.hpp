@@ -4,6 +4,7 @@
 #include "add_soldier_runtime.hpp"
 #include "army_movement_speed.hpp"
 #include "base_dispatch_runtime.hpp"
+#include "bomb_item_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
 #include "base_runtime_state.hpp"
 #include "sorted_base_data.hpp"
@@ -1552,7 +1553,7 @@ public:
         if (armySlot >= armyRoutes_.size() ||
             ownerStateIndex < 0 ||
             ownerStateIndex >= static_cast<std::int32_t>(kReservationOwnerCount) ||
-            sourceBaseIndex < 0 ||
+            sourceBaseIndex < -1 ||
             sourceBaseIndex >= static_cast<std::int32_t>(kBaseCount) ||
             armyRoutes_[armySlot].has_value()) {
             return false;
