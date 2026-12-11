@@ -13,24 +13,21 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 7 GameScriptTimerPass groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
+- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 18 GameScriptTimerPass/ScriptEventRuntime groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest fully verified SDL3 CTest remains 3/3 from the preceding green checkpoint.
 
-### Latest verified checkpoint
+### Latest implementation checkpoint — native/Python verified, SDL3 pending
 
-- Latest verified implementation source/test SHA: `4da96e1ecdd136f24dcdb67fb0375424810c6c64`.
-- GitHub Actions run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed on that exact SHA: 388 native groups total (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown; 7 GameScriptTimerPass), Python 52/52 and SDL3 CTest 3/3.
-- `MapRouteRuntime` retains lossless import/export for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words), composed by `NativeMapWorldSnapshot` as one atomic map-world image. Unknown bytes/words remain preserved.
-- `GameEngineRuntime` owns selected Game/embedded-Script fields through `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, Script timer flags Game +0x10/Script +0x0C, Script timer value Game +0x14/Script +0x10, countdown +0xA744, Bomb raw globals and Sally raw projection. It is not a full byte image of Game or Script.
-- At the exact-zero TurnEndFunc boundary, `GameEngineRuntime::runGamePlayProcess9(slice,...)` uses an internal `TurnEndBridge` to call engine-owned `runLogicalTurnEnd(slice,host)`. Logical turn failure returns `logical_turn_end_failed` before process-pass timer/Script/network tail work.
-- Process-9 builds its Script timer raw input from engine-owned +0x10/+0x14. `Script::getTimerMax()` is implemented as `kNativeScriptTimerMaximum = 0x001340CA` in the core timer helper; there is no host getter or optional maximum input. Count-up is tested at/beyond 1,261,770 in both slice-labelled paths. The updated +0x14 is committed to engine state and then to the host before EventCheck(5); timer-off still preserves an unknown raw value.
-
+- Latest code/test SHA: `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`.
+- GitHub Actions workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009): native progression passed **399 groups** (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass/ScriptEventRuntime 18), Python passed **52/52**. SDL3 build/CTest was still in progress when this handoff update was written; do not treat this as the full green baseline yet.
+- `core/script/script_event_runtime.hpp` now models the confirmed active + 16-entry pending queue, first-free ReserveScript path, FIFO promotion, index-zero EventCheck search, type-4 selectors 0/1, and type-5 one-shot/interval descriptor mutation. Queue-full fallback, type-2/3 predicates, IsEventAppear, hasWinner and EventCtrl execution remain explicit injected/open boundaries.
+- The last fully green full-workflow baseline before this ScriptEventRuntime increment remains run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
 ### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
 
 `NativeMapWorldSnapshot` composes all three complete native map-owned tables. `restoreNativeMapWorldSnapshot()` stages a copy of MapRouteRuntime, checks that the runtime has exactly 30 ARMY_DATA rows, restores STATE_DATA before BASE_DATA so +0x64 counters remain authoritative, then restores ARMY_DATA and commits only after every step succeeds. A failed component leaves the live runtime unchanged.
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** implement the smallest portable Script EventCheck/queue owner that can be built from already confirmed native descriptor/queue semantics in `docs/MAP_EVENT_NOTES.md`. First inspect the existing event-flag and map-event runtime modules to avoid duplicating them; model only confirmed reservation/one-shot descriptor state, keep EventCtrl execution and Script object/resource/audio services injected, and add strict ordering/queue-capacity tests. Do not register Process9 until the actual Script queue and required host services have concrete owners.
+**Next:** bind the now-tested `ScriptEventRuntime` to `GameEngineRuntime` through an explicit Script/MapEvent snapshot/commit seam. First add a bounded loaded-descriptor projection that preserves raw descriptor words and the type-5 +0x19/+0x21/+0x22/+0x24 mutable fields; keep IsEventAppear, EventCheck type-2/3 predicates, hasWinner and EventCtrl execution as required host inputs until their real Game/MapData owners are wired. Preserve the queue-full Tutorial fallback as an explicit blocker. Do not register Process9 until the live descriptor list, queue snapshot and required Script services have concrete owners.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -2023,3 +2020,13 @@ Two new GameEngineRuntime groups cover timer-off unknown value/no maximum and co
 Extracted the original universal Mach-O from the existing Library archive and resolved `Script::getTimerMax() const` in both slices. ARMv7 getter `0x6DA50` loads literal `0x6DA58`; ARMv6 getter `0x6F24C` loads literal `0x6F254`. Both are the same unconditional `ldr r0,[pc]; bx lr` body and both literal pools contain `CA 40 13 00` = `0x001340CA` = 1,261,770. No `this` field is read and there is no dynamic input.
 
 The caller sites use the getter only after the count-up `+1` and before the signed maximum comparison (ARMv7 `0x2591C`, ARMv6 `0x26770`). The count-down branch bypasses it. This closes the missing formula/input question; next remove the host maximum callback and use the exact constant in the process-9 timer path with boundary/parity tests.
+
+## Script EventCheck and 16-slot queue projection — native/Python verified — 2026-12-11
+
+Added `core/script/script_event_runtime.hpp` and eleven new native test cases. The projection preserves Script active event +0x108, the sixteen pending indices +0xC8..+0x104, the confirmed ReserveScript idle/first-free branches, and ScriptFuncEnd queue-head promotion. EventCheck starts at descriptor index zero, applies injected IsEventAppear, matches signed +1/+18, executes the implemented type-4 selectors and type-5 timer descriptor logic, then gates reservation on injected hasWinner. Types 2/3 stay injected; EventCtrl does not execute here.
+
+The full native Script test target passed 18 groups. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) reports 399 native groups and Python 52/52; SDL3 build/CTest was still pending at this checkpoint. The last fully green overall workflow remains #48800023379 on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`.
+
+**Still open:** the module is not yet in GameEngineRuntime's owned Script snapshot. The descriptor list/raw backing is injected, as are IsEventAppear, type-2/3 predicates, hasWinner and EventCtrl/ScriptFunc. Queue-full fallback remains unimplemented and explicit.
+
+**Next:** add the loaded Script descriptor list and mutable timer-event fields to a bounded GameEngine-owned Script snapshot/commit layer, keeping unimplemented predicates and EventCtrl as injected services.
