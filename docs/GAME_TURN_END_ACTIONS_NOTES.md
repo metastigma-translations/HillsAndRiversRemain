@@ -235,3 +235,14 @@ Scope remains bounded: Bomb target-index requests are returned for later positio
 `MapRouteRuntime::applyTurnEndReinforcementPass()` now turns each Bomb expiry target index into a `BombAnimationPositionRequest` with the exact native world float point. This closes the missing MapRoute coordinate source; no position is inferred from on-disk BASE_DATA bytes. Three new tests cover the ten-by-ten matrix corners, Bomb target index 23 resolving to `(720,448)`, and atomic rejection when a Bomb target is outside 0..99. CI #1560 passed exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests, SDL3 CTest 3/3.
 
 The returned positions are only the input vector for BombAnimation. Texture loading, `setPositions`, `play()`, and Game +0xA806 animation-state writes remain presentation/host operations and are not claimed implemented.
+
+
+## 15. TurnEnd AddSoldier reads its army totals from the owned ARMY_DATA table — CI #1655 verified
+
+`MapRouteRuntime::copyAddSoldierArmySnapshot()` now derives the 30 `AddSoldierArmyRecordSnapshot` rows from its own optional `ArmyRouteState` records. For each native slot, `ownerStateIndex` is copied from ARMY_DATA `+0x00`, and `soldierCount` from `+0x08`; every imported native row, including owner `-1`, is marked known. The copy requires exactly 30 configured rows and leaves caller output untouched if the table is incomplete, reporting the first missing slot.
+
+`MapRouteRuntime::applyTurnEndReinforcementPass()` no longer accepts a second caller-owned army array. Once its state preflight shows that a primary-HQ or active Field-HQ `AddSoldier()` call will execute, it captures the AddSoldier view from its own army table. Missing rows return `TurnEndReinforcementPassStatus::incomplete_army_snapshot` before any state/troop mutation; an entered-state pass with no AddSoldier target does not demand an unused army view.
+
+Regression coverage verifies output preservation on the first missing row, exact projection of an active owner's +0x00/+0x08 and the empty owner -1 row, and migration of all existing entered-state reinforcement fixtures to complete raw ARMY_DATA imports. CI run [48787519194](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48787519194) passed exact source/test SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups total (MapRouteRuntime 117; GameEngineRuntime 18; TurnEndFunc/countdown 12), Python 52/52, SDL3 CTest 3/3.
+
+**Integration boundary:** this composes the AddSoldier army input with the owned map runtime, but it does not yet compose logical `turnEnd()` entry sound/EventCheck, BombAnimation, Bombard and Fort/Gold-Mine dispatch. Those remain the next bounded caller-driven coordinator.
