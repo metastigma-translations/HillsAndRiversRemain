@@ -25,9 +25,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–8 record pinch/zoom, camera coordinate formulas, the six static backing arrays, all 40 `Scene::StageMatrix` pairs and the `Game +0xA7E0/+0xA7E4/+0xA7E8` domain distinction. `+0xA7E0` is a map/stage index; `+0xA7E4` chooses the game/resource mode; `+0xA7E8` selects an active state. Story uses a zero-based 0–9 cursor; Free Map and Network use checked map IDs 0–39 from FreeModeData. Tutorial/Epilogue reset the map index to zero and use fixed resource entries. The StorySlot cursor+1/direct-restore asymmetry remains unresolved.
 
-### Next bounded reverse-engineering task — StorySlot `+1` progression encoding
+### Latest closed persistence finding — StorySlot next-stage cursor
 
-Trace all callers of `Game::createSaveData()` and their position in the Story result/next-stage transition. Explain why the serializer writes `Game +0xA7E0 + 1` to StorySlot `+0x04`, while `loadSaveData()` copies that field straight back to `Game +0xA7E0`. Check whether the call occurs before or after the result stage increment, which StorySlot fields are read to resume the sequence, and how the first `LoadMapData` and `loadStageTexture` behave after restoration. Keep the current observed instructions unchanged until the lifecycle proves their intended meaning. The general A7E0 mode-domain census and StageMatrix are complete; do not repeat them.
+`docs/GAME_MAP_ZOOM_PINCH_NOTES.md`, section 9, closes the apparent `+1` asymmetry. `Result::show()` saves `Game +0xA7E0 + 1` while the live cursor still identifies the completed Story stage. `Game::updateResult()` increments the live cursor only after the Result fade finishes; `loadSaveData()` correctly restores the already-incremented next-stage cursor directly. Stage 9 is not saved. The two direct `createSaveData()` callers are documented in both slices. Do not subtract one on load.
+
+### Next bounded reverse-engineering task — first outer suspend-save cursor word
+
+Pair the first Game/map-cursor scalar restored by `suspendLoad()` at ARMv7 `0x38AB4` / ARMv6 `0x39C84` with the exact source expression and vector position in `suspendSave()`. Trace the reserve/push order and the matching restore cursor so the saved word at suspend payload offset `+0x08` is not merely called the map ID by proximity. Confirm whether it is exactly `Game +0xA7E0`, a derived cursor, or a mode-dependent projection, then cross-check both slices and update `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. The StorySlot path is already closed and must not be repeated.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
