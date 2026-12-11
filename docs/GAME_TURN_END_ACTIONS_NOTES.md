@@ -200,4 +200,11 @@ Regression examples from the test fixture:
 
 The calculation is explicit about the selected binary slice and rejects state or base-type inputs outside the recovered GetUpParam table. Four strict native test groups cover both slice tables, the Gold Mine multiplier, mutable owner aggregation after a transfer, and invalid input handling. CI #1525 passed on exact SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests and SDL3 CTest 3/3.
 
-This is the amount calculation only. The caller still needs to apply it to a valid primary HQ and any active Field HQ through the native AddSoldier behavior, including the 999 cap/Sally Base adjustment and synchronized dispatch-pool update.
+The native AddSoldier calculation and commit are now implemented by `calculateNativeAddSoldier(...)` and `MapRouteRuntime::applyNativeAddSoldier(...)`. The caller must pass the calculated reinforcement amount, the current Game mode selector, SallyModeRuntimeState and a complete 30-row ARMY_DATA snapshot. The API applies the owner-dependent floor, per-base/faction 999 caps, selector-2 Sally combined 100 cap and synchronized +0x8C delta while preserving +0xA0. The live `turnEnd()` owner still needs to invoke it for the valid primary-HQ and active Field-HQ requests in the native order.
+
+
+## 11. AddSoldier implementation and turnEnd integration boundary
+
+The complete native value calculation for `Scene::Game::AddSoldier(int,int,int)` is now implemented and tested in `core/game/add_soldier_runtime.hpp`, with `MapRouteRuntime::applyNativeAddSoldier(...)` committing the resulting soldier slot and +0x8C dispatch-pool delta. It includes the owner-dependent 1/0 floor, individual and faction-wide 999 caps, `GetSoldier` aggregation across occupied BASE_DATA rows and all 30 ARMY_DATA rows, and the selector-2 Sally combined 100 cap using Game +0xA698/+0xABB8. It leaves pending-send +0xA0 unchanged.
+
+The `turnEnd()` caller is not yet implemented. It must calculate the per-state reinforcement once, pass the same amount to a valid primary HQ and any active Field-HQ target in native order, and provide the complete ARMY_DATA snapshot and raw Sally/Game selector inputs to each AddSoldier call. Do not equate the helper's returned Field-HQ request with a completed soldier mutation.
