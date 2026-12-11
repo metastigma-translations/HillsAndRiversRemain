@@ -747,7 +747,7 @@ component_length = W + 1
 
 `getSuspendSaveData()` uses `reserve(100)` only as capacity. It inserts the number of following int32 words (`W`) at the front; it does not reserve or emit a 100-word fixed block. Function entries: getter ARMv7 `0x83218` / ARMv6 `0x84B00`; setter ARMv7 `0x83DF8` / ARMv6 `0x85700`.
 
-The setter reads `W`, computes the record count with the native signed ceiling expression `(W + 3) / 4`, resizes the EventData vector, restores four words per 16-byte record, and returns `W + 1` as the component length. For valid getter-produced snapshots, `W` is always divisible by four and the count is exactly `N`. Do not assign semantics to the four EventData words without a separate consumer/writer trace.
+The setter reads `W`, computes the record count with the native signed ceiling expression `(W + 3) / 4`, resizes the EventData vector, restores four words per 16-byte record, and returns `W + 1` as the component length. For valid getter-produced snapshots, `W` is always divisible by four and the count is exactly `N`. The semantic roles and complete producer/consumer lifecycle for these four words are now documented in `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`; they are still serialized and restored as four raw int32 values without conversion.
 
 Save getter/append: V7 `0x2C6AC` / `0x2C6C8`; V6 `0x2D5EC` / `0x2D608`. Restore setter: V7 `0x3930C`; V6 `0x3A4DC`. The caller advances the outer pointer by the returned length multiplied by four: V7 `0x39310–0x39318`; V6 `0x3A4E0–0x3A4E8`.
 
@@ -792,3 +792,8 @@ Save getter/append: V7 `0x2C6EC` / `0x2C724`; V6 `0x2D62C` / `0x2D664`. Restore 
 | non-18 | EventText, length `W+1` | starts at element `4204`, byte `0x41B0` | OverrideMap starts at element `4205+W`, byte `0x41B4+4W` |
 
 For non-18, if `W1` and `W2` are the two OverrideMap word counts, the OverrideMap length is `2+W1+W2`; the outer cursor after it is `4207+W+W1+W2`. All counts here are counts of int32 words, not record counts.
+
+
+### EventData semantic cross-reference
+
+Section 10 intentionally describes only the raw suspend representation. The meanings of the four `Scene::EventText::EventData` words, the two Script producers, and their render/name/face consumers are documented separately in `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`. Preserve the exact four-word suspend round-trip.
