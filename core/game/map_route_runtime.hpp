@@ -1843,9 +1843,10 @@ public:
                 result.slotUpdates.push_back(update);
             }
 
-            // After all five slots, updateBombItem checks the active battle
-            // attacker. If its linked ARMY_DATA row is empty, the attacker
-            // marker is reset; the army itself is not initialized here.
+            // After all five slots, updateBombItem reads the active attacker
+            // state from BASE_DATA +0x1C, then indexes this same BASE_DATA
+            // soldier array (+0x08 + 4*attackerState). It does not inspect
+            // ARMY_DATA here. A zero attacker slot clears only the marker.
             const BaseRuntimeRecord* afterSlots =
                 staged.baseRuntime_.base(targetBaseIndex);
             if (afterSlots == nullptr ||
@@ -1853,19 +1854,23 @@ public:
                 result.status = BombItemUpdateStatus::unknown_battle_attacker;
                 return result;
             }
-            const std::int32_t attackerIndex =
+            const std::int32_t attackerState =
                 *afterSlots->battleAttackerStateIndex;
-            if (attackerIndex != -1) {
-                if (attackerIndex < 0 ||
-                    static_cast<std::size_t>(attackerIndex) >=
-                        staged.armyRoutes_.size() ||
-                    !staged.armyRoutes_[static_cast<std::size_t>(attackerIndex)]
-                         .has_value()) {
-                    result.status = BombItemUpdateStatus::invalid_battle_army;
+            if (attackerState != -1) {
+                if (attackerState < 0 ||
+                    attackerState >= static_cast<std::int32_t>(kStateCount)) {
+                    result.status =
+                        BombItemUpdateStatus::invalid_battle_attacker_state;
                     return result;
                 }
-                if (staged.armyRoutes_[static_cast<std::size_t>(attackerIndex)]
-                        ->soldierCount == 0) {
+                const auto attackerSoldiers = staged.baseRuntime_.soldierSlot(
+                    targetBaseIndex, attackerState);
+                if (!attackerSoldiers.has_value()) {
+                    result.status =
+                        BombItemUpdateStatus::unknown_battle_attacker_slot;
+                    return result;
+                }
+                if (*attackerSoldiers == 0) {
                     (void)staged.baseRuntime_.setBattleAttackerStateIndex(
                         targetBaseIndex, -1);
                 }
