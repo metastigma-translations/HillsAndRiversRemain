@@ -10,6 +10,7 @@
 #include "state_base_type_counters.hpp"
 #include "state_data_runtime.hpp"
 #include "turn_end_reinforcement.hpp"
+#include "turn_end_reinforcement_runtime.hpp"
 #include "turn_end_special_bases.hpp"
 
 #include <array>
@@ -1136,6 +1137,217 @@ public:
 
         return calculateTurnEndReinforcementAmount(
             slice, stateIndex, ownerRecords, *goldMineCount);
+    }
+
+    // Compose the entered-state part of native turnEnd(). The caller supplies
+    // raw Game gates/selectors and all 30 ARMY_DATA owner/+0x08 rows because
+    // those Game globals/records are not yet owned by this runtime.
+    //
+    // Per entered state, the order is:
+    //   Bomb slot-7 decrement/expiry marker;
+    //   calculate the one reinforcement amount from current bases and count[6];
+    //   AddSoldier to the primary +0x04 head if it is not -1;
+    //   AddSoldier to an active Field-HQ +0x10 target using the same amount;
+    //   decrement Field-HQ slot 8 and clear +0x10 at zero.
+    //
+    // The operation is staged. If either AddSoldier call or a required state
+    // field fails validation, no soldier, dispatch-pool, or StateData write is
+    // committed. BombAnimation positions and all UI/audio callbacks remain
+    // explicit outputs for the engine-side caller.
+    [[nodiscard]] TurnEndReinforcementPassResult
+    applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice slice,
+        std::int32_t gameA850,
+        std::uint32_t enteredStateMask,
+        std::int32_t gameModeSelector,
+        const SallyModeRuntimeState& sallyMode,
+        const std::array<
+            AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>& armySnapshot)
+    {
+        TurnEndReinforcementPassResult result{};
+        if (gameA850 != -1) return result;
+
+        result.enteredStateLoop = true;
+        constexpr std::uint32_t kAllStateBits =
+            (std::uint32_t{1} << static_cast<std::uint32_t>(kStateCount)) - 1u;
+        if ((enteredStateMask & kAllStateBits) == 0) return result;
+
+        LogicalTurnTimedBaseEffectsSnapshot snapshot{};
+        std::array<std::int32_t,kStateCount> mainHeadByState{};
+        mainHeadByState.fill(-1);
+
+        // Preflight every field read for entered states before any write.
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(state);
+            if ((enteredStateMask & stateBit) == 0) continue;
+
+            const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+            const auto mainHead =
+                stateDataRuntime_.mainHeadBaseIndex(stateIndex);
+            const auto bombTarget =
+                stateDataRuntime_.bombTargetBaseIndex(stateIndex);
+            const auto bombDuration =
+                stateDataRuntime_.bombDurationSlot7(stateIndex);
+            const auto fieldHqTarget =
+                stateDataRuntime_.fieldHqBaseIndex(stateIndex);
+            const auto fieldHqDuration =
+                stateDataRuntime_.fieldHqDurationSlot8(stateIndex);
+            if (!mainHead.has_value() || !bombTarget.has_value() ||
+                !bombDuration.has_value() || !fieldHqTarget.has_value() ||
+                !fieldHqDuration.has_value()) {
+                result.status =
+                    TurnEndReinforcementPassStatus::unknown_state_data;
+                result.failedState = stateIndex;
+                return result;
+            }
+
+            mainHeadByState[state] = *mainHead;
+            snapshot.bombTargetBaseIndex[state] = *bombTarget;
+            snapshot.bombDurationSlot7[state] = *bombDuration;
+            snapshot.fieldHqTargetBaseIndex[state] = *fieldHqTarget;
+            snapshot.fieldHqDurationSlot8[state] = *fieldHqDuration;
+        }
+
+        // Calculate one amount per entered state before asking the pure timer
+        // pass to build its Field-HQ request list. This same amount is then
+        // used for both headquarters.
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(state);
+            if ((enteredStateMask & stateBit) == 0) continue;
+
+            const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+            const auto amount =
+                calculateTurnEndReinforcement(stateIndex, slice);
+            if (!amount) {
+                result.status =
+                    TurnEndReinforcementPassStatus::reinforcement_calculation_failed;
+                result.failedState = stateIndex;
+                return result;
+            }
+            result.reinforcementAmountByState[state] =
+                amount.reinforcementAmount;
+
+            const std::int32_t mainHead = mainHeadByState[state];
+            if (mainHead != -1 &&
+                (mainHead < 0 ||
+                 mainHead >= static_cast<std::int32_t>(kBaseCount))) {
+                result.status =
+                    TurnEndReinforcementPassStatus::invalid_primary_head_base;
+                result.failedState = stateIndex;
+                return result;
+            }
+
+            if (snapshot.fieldHqDurationSlot8[state] > 0) {
+                const std::int32_t target =
+                    snapshot.fieldHqTargetBaseIndex[state];
+                if (target < 0 ||
+                    target >= static_cast<std::int32_t>(kBaseCount)) {
+                    result.status =
+                        TurnEndReinforcementPassStatus::invalid_field_hq_target_base;
+                    result.failedState = stateIndex;
+                    return result;
+                }
+            }
+        }
+
+        result.timedEffects = advanceLogicalTurnTimedBaseEffects(
+            snapshot,
+            gameA850,
+            enteredStateMask,
+            result.reinforcementAmountByState);
+
+        MapRouteRuntime staged = *this;
+
+        // Field-HQ requests are emitted in ascending state order. Consume them
+        // while walking the same entered-state order so primary HQ always gets
+        // its AddSoldier call before that state's temporary Field HQ.
+        std::size_t fieldRequestIndex = 0;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(state);
+            if ((enteredStateMask & stateBit) == 0) continue;
+
+            const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+
+            // Bomb +0x3C[7] is decremented before the headquarters writes.
+            if (result.timedEffects.next.bombDurationSlot7[state] !=
+                snapshot.bombDurationSlot7[state]) {
+                if (!staged.stateDataRuntime_.setBombDurationSlot7(
+                        stateIndex,
+                        result.timedEffects.next.bombDurationSlot7[state])) {
+                    result.status =
+                        TurnEndReinforcementPassStatus::state_data_write_failed;
+                    result.failedState = stateIndex;
+                    return result;
+                }
+            }
+
+            // Primary HQ: +0x04 == -1 means no primary target for this state.
+            const std::int32_t mainHead = mainHeadByState[state];
+            if (mainHead != -1) {
+                NativeAddSoldierResult add = staged.applyNativeAddSoldier(
+                    mainHead,
+                    stateIndex,
+                    result.reinforcementAmountByState[state],
+                    gameModeSelector,
+                    sallyMode,
+                    armySnapshot);
+                result.primaryHqAddResults[state] = add;
+                if (!add) {
+                    result.status =
+                        TurnEndReinforcementPassStatus::primary_hq_add_soldier_failed;
+                    result.failedState = stateIndex;
+                    result.failedAddSoldier = add;
+                    return result;
+                }
+                result.primaryHqApplied[state] = true;
+            }
+
+            // Field HQ: same amount, after primary AddSoldier, then its slot-8
+            // duration is decremented and its target is cleared at zero.
+            if (fieldRequestIndex < result.timedEffects.fieldHqReinforcementCount &&
+                result.timedEffects.fieldHqReinforcements[fieldRequestIndex]
+                    .stateIndex == stateIndex) {
+                const FieldHqReinforcementRequest& request =
+                    result.timedEffects.fieldHqReinforcements[fieldRequestIndex++];
+                NativeAddSoldierResult add = staged.applyNativeAddSoldier(
+                    request.targetBaseIndex,
+                    stateIndex,
+                    request.reinforcementAmount,
+                    gameModeSelector,
+                    sallyMode,
+                    armySnapshot);
+                result.fieldHqAddResults[state] = add;
+                if (!add) {
+                    result.status =
+                        TurnEndReinforcementPassStatus::field_hq_add_soldier_failed;
+                    result.failedState = stateIndex;
+                    result.failedAddSoldier = add;
+                    return result;
+                }
+                result.fieldHqApplied[state] = true;
+            }
+
+            if (result.timedEffects.next.fieldHqDurationSlot8[state] !=
+                snapshot.fieldHqDurationSlot8[state]) {
+                if (!staged.stateDataRuntime_.setFieldHqDurationSlot8(
+                        stateIndex,
+                        result.timedEffects.next.fieldHqDurationSlot8[state]) ||
+                    !staged.stateDataRuntime_.setFieldHqBaseIndex(
+                        stateIndex,
+                        result.timedEffects.next.fieldHqTargetBaseIndex[state])) {
+                    result.status =
+                        TurnEndReinforcementPassStatus::state_data_write_failed;
+                    result.failedState = stateIndex;
+                    return result;
+                }
+            }
+        }
+
+        *this = std::move(staged);
+        return result;
     }
 
     // Native unconditional post-state order: turnEndFort() scans all

@@ -1,0 +1,44 @@
+#pragma once
+
+// Result contract for composing the already-separated native turnEnd()
+// reinforcement formula, AddSoldier writes, and Bomb/Field-HQ timer pass.
+
+#include "add_soldier_runtime.hpp"
+#include "game_logical_turn_timed_effects.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace hills_and_rivers::game {
+
+enum class TurnEndReinforcementPassStatus {
+    success,
+    unknown_state_data,
+    reinforcement_calculation_failed,
+    invalid_primary_head_base,
+    primary_hq_add_soldier_failed,
+    invalid_field_hq_target_base,
+    field_hq_add_soldier_failed,
+    state_data_write_failed
+};
+
+struct TurnEndReinforcementPassResult {
+    TurnEndReinforcementPassStatus status{
+        TurnEndReinforcementPassStatus::success};
+    bool enteredStateLoop{false};
+    std::array<std::int32_t,kStateCount> reinforcementAmountByState{};
+    std::array<bool,kStateCount> primaryHqApplied{};
+    std::array<bool,kStateCount> fieldHqApplied{};
+    std::array<NativeAddSoldierResult,kStateCount> primaryHqAddResults{};
+    std::array<NativeAddSoldierResult,kStateCount> fieldHqAddResults{};
+    LogicalTurnTimedBaseEffectsResult timedEffects{};
+    std::int32_t failedState{-1};
+    NativeAddSoldierResult failedAddSoldier{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == TurnEndReinforcementPassStatus::success;
+    }
+};
+
+} // namespace hills_and_rivers::game

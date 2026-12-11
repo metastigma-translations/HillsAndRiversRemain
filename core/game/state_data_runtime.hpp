@@ -106,7 +106,7 @@ public:
         return record == nullptr ? std::nullopt : record->fieldHqDurationSlot8;
     }
 
-    // Restore one exact 40-word record from suspendLoad. The four projected
+    // Restore one exact 40-word record from suspendLoad. The six projected
     // fields are seeded from their native offsets; the complete packed record
     // is retained so every other word can be copied back unchanged.
     [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecord(

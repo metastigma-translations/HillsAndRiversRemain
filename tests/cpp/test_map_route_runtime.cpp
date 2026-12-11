@@ -3462,6 +3462,182 @@ bool testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation() {
                   "preflight failure leaves all base/runtime counters unchanged");
 }
 
+
+game::MapState makeTurnEndReinforcementPassMap() {
+    game::MapState map{};
+    for (auto& base : map.bases) {
+        base.baseTypeIndex = -1;
+        base.ownerStateIndex = -1;
+    }
+    map.stateDataSeeds[0].initialHeadBaseIndex = 0;
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 2;
+    map.bases[2].ownerStateIndex = 0;
+    map.bases[3].baseTypeIndex = 6;
+    map.bases[3].ownerStateIndex = 0;
+    map.bases[4].baseTypeIndex = 6;
+    map.bases[4].ownerStateIndex = 0;
+    return map;
+}
+
+std::array<game::AddSoldierArmyRecordSnapshot,
+           game::kAddSoldierArmyRecordCount> emptyTurnEndArmySnapshot() {
+    std::array<game::AddSoldierArmyRecordSnapshot,
+               game::kAddSoldierArmyRecordCount> armies{};
+    for (auto& army : armies) {
+        army.known = true;
+        army.ownerStateIndex = -1;
+        army.soldierCount = 0;
+    }
+    return armies;
+}
+
+bool testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(runtime.setBaseSoldierSlot(0,0,20)
+                    && runtime.setBaseDispatchPool(0,0,100)
+                    && runtime.setPendingBaseSendAmount(0,0,7)
+                    && runtime.setBaseSoldierSlot(2,0,4)
+                    && runtime.setBaseDispatchPool(2,0,80)
+                    && runtime.setPendingBaseSendAmount(2,0,9)
+                    && runtime.stateDataRuntime().setBombTargetAndDuration(0,3,1)
+                    && runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,2,2),
+                "turnEnd reinforcement fixture stores both headquarters, dispatch and timed fields")) {
+        return false;
+    }
+
+    const auto armies = emptyTurnEndArmySnapshot();
+    game::SallyModeRuntimeState sally{};
+    const auto result = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,1,0,sally,armies);
+    const auto* mainHq = runtime.baseRuntime().base(0);
+    const auto* fieldHq = runtime.baseRuntime().base(2);
+
+    return expect(static_cast<bool>(result)
+                      && result.enteredStateLoop
+                      && result.reinforcementAmountByState[0] == 10
+                      && result.primaryHqApplied[0]
+                      && result.fieldHqApplied[0],
+                  "one ARMv6 amount is calculated and applied to primary then Field HQ")
+        && expect(mainHq != nullptr && mainHq->soldierCounts[0] == 30
+                      && fieldHq != nullptr && fieldHq->soldierCounts[0] == 14,
+                  "both headquarters receive the same +10 reinforcement")
+        && expect(runtime.baseDispatchPool(0,0) == std::optional<std::int32_t>{110}
+                      && runtime.baseDispatchPool(2,0) == std::optional<std::int32_t>{90},
+                  "each AddSoldier call applies the matching delta to its +0x8C dispatch pool")
+        && expect(runtime.pendingBaseSendAmount(0,0) == std::optional<std::int32_t>{7}
+                      && runtime.pendingBaseSendAmount(2,0) == std::optional<std::int32_t>{9},
+                  "turn-end AddSoldier calls preserve both pending-send +0xA0 words")
+        && expect(runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                         std::optional<std::int32_t>{-1}
+                      && runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
+                         std::optional<std::int32_t>{3}
+                      && result.timedEffects.bombAnimationTargetCount == 1
+                      && result.timedEffects.bombAnimationTargets[0].targetBaseIndex == 3,
+                  "Bomb expiry writes the -1 marker and returns the retained target for animation")
+        && expect(runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{2},
+                  "Field HQ is reinforced before its duration is decremented");
+}
+
+bool testTurnEndReinforcementPassAppliesLastFieldHqTurnBeforeClearingTarget() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(runtime.setBaseDispatchPool(0,0,50)
+                    && runtime.setBaseDispatchPool(2,0,60)
+                    && runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,2,1),
+                "one-turn Field HQ fixture must be stored")) {
+        return false;
+    }
+
+    const auto result = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,1,0,
+        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+    return expect(static_cast<bool>(result)
+                      && result.primaryHqApplied[0]
+                      && result.fieldHqApplied[0]
+                      && result.reinforcementAmountByState[0] == 10,
+                  "the last active Field HQ turn still receives its reinforcement")
+        && expect(runtime.baseSoldierSlot(0,0) ==
+                         std::optional<std::int32_t>{10}
+                      && runtime.baseSoldierSlot(2,0) ==
+                         std::optional<std::int32_t>{10},
+                  "the primary and Field HQ slots both receive their final +10")
+        && expect(runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().fieldHqBaseIndex(0) ==
+                         std::optional<std::int32_t>{-1},
+                  "Field HQ target is cleared only after the final AddSoldier call");
+}
+
+bool testTurnEndReinforcementPassHonorsGameGateAndEnteredStateMask() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(runtime.setBaseDispatchPool(0,0,30)
+                    && runtime.stateDataRuntime().setBombTargetAndDuration(0,3,1)
+                    && runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,2,2),
+                "gated turnEnd fixture must be stored")) {
+        return false;
+    }
+
+    const auto armies = emptyTurnEndArmySnapshot();
+    game::SallyModeRuntimeState sally{};
+    const auto gated = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,0,1,0,sally,armies);
+    if (!expect(static_cast<bool>(gated) && !gated.enteredStateLoop
+                    && runtime.baseSoldierSlot(0,0) ==
+                       std::optional<std::int32_t>{0}
+                    && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                       std::optional<std::int32_t>{1},
+                "Game +0xA850 != -1 skips the complete entered-state loop")) {
+        return false;
+    }
+
+    const auto noStates = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,0,0,sally,armies);
+    return expect(static_cast<bool>(noStates) && noStates.enteredStateLoop
+                      && noStates.timedEffects.fieldHqReinforcementCount == 0
+                      && runtime.baseSoldierSlot(0,0) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
+                         std::optional<std::int32_t>{2},
+                  "a passed gate with no entered-state bits changes no state");
+}
+
+bool testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(runtime.setBaseSoldierSlot(0,0,12)
+                    && runtime.setBaseDispatchPool(0,0,40)
+                    && runtime.setPendingBaseSendAmount(0,0,6)
+                    && runtime.stateDataRuntime().setBombTargetAndDuration(0,3,1),
+                "atomic failure fixture must be stored")) {
+        return false;
+    }
+    auto armies = emptyTurnEndArmySnapshot();
+    armies[29].known = false;
+
+    const auto result = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,1,0,
+        game::SallyModeRuntimeState{},armies);
+    return expect(result.status ==
+                      game::TurnEndReinforcementPassStatus::primary_hq_add_soldier_failed
+                      && result.failedAddSoldier.status ==
+                         game::NativeAddSoldierStatus::incomplete_army_snapshot,
+                  "missing ARMY_DATA row is reported from the first primary AddSoldier")
+        && expect(runtime.baseSoldierSlot(0,0) ==
+                         std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(0,0) ==
+                         std::optional<std::int32_t>{40}
+                      && runtime.pendingBaseSendAmount(0,0) ==
+                         std::optional<std::int32_t>{6}
+                      && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                         std::optional<std::int32_t>{1},
+                  "failed AddSoldier leaves soldier/pool/pending and Bomb timer unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -3563,9 +3739,13 @@ int main() {
         && testFortTurnsIntoTypeOneOnFifthLogicalTurnEnd()
         && testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd()
         && testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows()
-        && testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation();
+        && testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation()
+        && testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder()
+        && testTurnEndReinforcementPassAppliesLastFieldHqTurnBeforeClearingTarget()
+        && testTurnEndReinforcementPassHonorsGameGateAndEnteredStateMask()
+        && testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 93 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 97 MapRouteRuntime test groups\n";
     return 0;
 }
