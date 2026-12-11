@@ -2,7 +2,7 @@
 
 This note follows a pending EventDataInit type-1 event through the native suspend-save and suspend-load path. The instruction flow was compared in the ARMv7 and ARMv6 slices of the supplied executable. It establishes static serialization and scheduling, not a live device resume capture.
 
-## The Script vector really contains +0x118
+## Script vector prefix and outer-vector call sites
 
 The Game suspend serializer asks the embedded Script object for its integer-vector snapshot, then appends that entire vector to the outer Game suspend payload.
 
@@ -12,6 +12,8 @@ The Game suspend serializer asks the embedded Script object for its integer-vect
 | Call Script::getSuspendSaveData | 0x2C5EC | 0x2D52C |
 | Copy returned Script vector to outer payload | 0x2C608 | 0x2D548 |
 | Script::getSuspendSaveData entry | 0x712CC | 0x72AF8 |
+
+The four entries below are only the **prefix** of the Script component; they are not the complete vector length. The complete fixed 72-word layout and paired getter/setter field map are in the final section of this note.
 
 The first four zero-based entries of the Script vector are:
 
@@ -327,3 +329,61 @@ The complete non-final Story order is:
 updateResult -> GameStart(false) -> LoadMapEvent/EventDataInit -> process0 Introduction (after type0 Script queue drains) -> process2 FadeIn -> process4 MapView -> process3 StageAnimation -> RunStartScript releases type1 -> process1 PreEvent/EventText -> toStartAnimation (no second release for selector0).
 
 This is static control-flow evidence in both slices, not a live screen capture. It applies only if the selected map section loads successfully. The known sequential Story mode-3/control-7-or-11 loader blocker prevents this sequence from being reached on the affected supplied stage indexes; this sequence does not bypass that blocker.
+## Complete Script suspend component — fixed 72-word layout
+
+**Status: Confirmed in both ARMv6 and ARMv7.** `Script::getSuspendSaveData()` appends exactly 72 signed 32-bit vector elements on every call. `reserve(100)` is only a capacity reservation; it does not set the vector size to 100. The field-push sequence contains no data-dependent length branch. All 16 event queue slots are included, including their native empty-slot sentinel values.
+
+| Local vector word | Native Script source | Encoding / meaning established by code |
+|---:|---|---|
+| 0 | `+0x108` | Active event index, raw int32 |
+| 1 | `+0x10C` | `max(value - 1, 0)`; yielded-command replay cursor |
+| 2 | `+0x11C` | Raw int32 |
+| 3 | `+0x118` | Pending deferred type-1 event index, raw int32 |
+| 4–22 | `+0x120, +0x124, …, +0x168` | 19 consecutive raw int32 words |
+| 23–30 | `+0x14, +0x18, …, +0x30` | 8 consecutive raw int32 words |
+| 31–50 | `+0x78, +0x7C, …, +0xC4` | 20 consecutive raw int32 words, copied in two ten-word runs |
+| 51 | `+0x0C` | Signed byte load (`LDRSB`), sign-extended to int32 in the vector; restore writes the low byte with `STRB` |
+| 52 | `+0x10` | Raw int32 |
+| 53 | `+0xB44` | Raw int32 |
+| 54 | `+0x754` | `VCVT.S32.F32(float32 * 100.0)`; conversion truncates toward zero |
+| 55 | `+0x758` | `VCVT.S32.F32(float32 * 100.0)`; conversion truncates toward zero |
+| 56–71 | `+0xC8, +0xCC, …, +0x104` | All 16 pending-event queue slots, raw int32 values including empty sentinels |
+
+Count check: `4 + 19 + 8 + 20 + 5 + 16 = 72` words. The final queue field is `Script +0x104`; the next byte after the Script component is not part of this vector.
+
+### Getter construction and ARM address map
+
+`Script::getSuspendSaveData() const` is ARMv7 `0x712CC` / ARMv6 `0x72AF8`. Both slices:
+
+- construct an empty `std::vector<int>`;
+- call `reserve(100)` at ARMv7 `0x71348` / ARMv6 `0x72B74`;
+- append the four-word prefix (V7 push sites `0x71354`, `0x7138C`, `0x71398`, `0x713A8`; V6 `0x72B80`, `0x72BB8`, `0x72BC4`, `0x72BD4`);
+- append the 19 raw words `+0x120..+0x168`, the eight words `+0x14..+0x30`, and the 20 words `+0x78..+0xC4`;
+- append the five scalar/conversion entries 51–55;
+- append all 16 queue slots `+0xC8..+0x104`.
+
+The 19-word run uses direct `push_back` calls (ARMv7 `0x713BC–0x714DC`; ARMv6 `0x72BE4–0x72D04`). The eight-word run is direct (ARMv7 `0x71674–0x71754`; ARMv6 `0x72E90–0x72F80`). The 20-word area is copied in two fixed ten-word passes over `+0x78..+0xC4` (ARMv7 loop setup/body `0x714E4–0x7198C`; ARMv6 `0x72D10–0x731B8`). The five scalar entries use ARMv7 `0x71538–0x715CC` / ARMv6 `0x72D44–0x72DF8`. The 16 queue slots are copied in two fixed eight-slot passes (ARMv7 `0x715D8–0x71850` plus its paired continuation; ARMv6 `0x72E04–0x731B8`).
+
+The vector returned by the getter therefore has a stable size of 72; the value 100 passed to `reserve` is not part of the serialized format.
+
+### Setter consumes the same 72 words in the same logical order
+
+`Script::setSuspendSaveData(int*)` is ARMv7 `0x70F34` / ARMv6 `0x72760`. It restores all 72 entries to the source offsets above:
+
+| Input words | Restore destination | ARMv7 store/load region | ARMv6 store/load region |
+|---:|---|---:|---:|
+| 0–3 | `+0x108`, `+0x10C`, `+0x11C`, `+0x118` | `0x70F40–0x70F60` | `0x7276C–0x7278C` |
+| 4–22 | `+0x120..+0x168` | `0x70F64–0x71000` | `0x72790–0x7282C` |
+| 23–30 | `+0x14..+0x30` | `0x71004–0x71024` | `0x72830–0x72850` |
+| 31–50 | `+0x78..+0xC4` | `0x71028–0x71054` | `0x72854–0x72880` |
+| 51–55 | `+0x0C`, `+0x10`, `+0xB44`, `+0x754`, `+0x758` | `0x71058–0x710B4` | `0x72884–0x728E0` |
+| 56–71 | `+0xC8..+0x104` | `0x710B8–0x710D4` | `0x728E4–0x72900` |
+
+The two float values are restored in the reverse direction: signed int32 → `VCVT.F32.S32` → divide by `100.0` → store float32 at `+0x754/+0x758`. The byte at `+0x0C` is written with `STRB`; because the getter sign-extends the original byte, the original eight bits survive the round trip. The queue restore writes all 16 slots, not only occupied entries.
+
+The setter receives a pointer to the first Script word and has no separate vector-length argument. The outer loader must therefore position that pointer at the start of a complete 72-word Script block. The caller-side offset/advance is documented in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+### Fields deliberately absent from this component
+
+`Script +0x110` (current command/wait state), `+0x114` (wait countdown), and `+0xB48` (RunStartScript reservation marker) are not among the 72 pushed words and are not written by this setter. The existing cursor-minus-one/replay analysis above remains applicable: the restored command is re-dispatched from its beginning rather than resuming the old wait-state countdown. No semantics are assigned here to the 19-word `+0x120..+0x168` group, the eight-word `+0x14..+0x30` group, or the 20-word `+0x78..+0xC4` group beyond their exact serialized offsets.
+
