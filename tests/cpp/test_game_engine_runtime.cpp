@@ -651,14 +651,6 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     std::array<game::BombAnimationPositionRequest,game::kStateCount> positions{};
     std::size_t positionCount{0};
     bool pendingBombEffects{false};
-    std::optional<std::int32_t> timerMaximum{10};
-    mutable std::size_t timerMaximumReads{0};
-
-    [[nodiscard]] std::optional<std::int32_t>
-    scriptTimerMaximum() const override {
-        ++timerMaximumReads;
-        return timerMaximum;
-    }
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
     void setGameEnd() override { calls.push_back("set-game-end"); }
@@ -750,7 +742,6 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
                       && runtime.state().turnCountA7F8 == std::optional<std::int32_t>{8}
                       && runtime.state().scriptTimerValueA714 ==
                          std::optional<std::int32_t>{10}
-                      && host.timerMaximumReads == 1
                       && result.turnEndReturnedForNetworkClient == false
                       && result.turnEnd.speedUpArmyRefreshResults[0].status ==
                          game::SpeedUpExpiryArmyRefreshStatus::success
@@ -777,8 +768,7 @@ bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
     RecordingGamePlayProcess9Host host;
     const auto result = runtime.runGamePlayProcess9(
         battle::NativeBattleSlice::armv6, false, host);
-    return expect(host.timerMaximumReads == 0
-                      && runtime.state().scriptTimerValueA714 ==
+    return expect(runtime.state().scriptTimerValueA714 ==
                          std::optional<std::int32_t>{9}
                       && result.status == engine::GamePlayProcess9Status::success
                       && !result.computerUpdateCalled
@@ -876,7 +866,6 @@ bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
             emptyNativeArmySnapshot())) return false;
     RecordingGamePlayProcess9Host host;
-    host.timerMaximum.reset();
 
     const auto result = runtime.runGamePlayProcess9(
         battle::NativeBattleSlice::armv6, false, host);
@@ -886,34 +875,53 @@ bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
                          game::GameScriptTimerPassStatus::timer_off
                       && !result.turnEnd.scriptTimer.eventCheckRequested
                       && !runtime.state().scriptTimerValueA714.has_value()
-                      && host.timerMaximumReads == 0,
+                  ,
                   "timer-off pass preserves unknown Script value and never asks for getTimerMax");
 }
 
-bool testProcess9CountUpRequiresNativeTimerMaximumBeforeCountdownMutation() {
-    engine::GameEngineRuntime runtime(
-        game::MapState{}, game::kNativeArmyDataRecordCount);
-    runtime.state().dialogExceptionValue = 0;
-    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
-    runtime.state().scriptTimerValueA714 = 9;
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
-    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
-            emptyNativeArmySnapshot())) return false;
-    RecordingGamePlayProcess9Host host;
-    host.timerMaximum.reset();
+bool testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues() {
+    static_assert(game::kNativeScriptTimerMaximum == 1261770);
+    const std::array slices{
+        battle::NativeBattleSlice::armv6,
+        battle::NativeBattleSlice::armv7
+    };
+    for (const auto slice : slices) {
+        for (const bool startAtMaximum : {false, true}) {
+            engine::GameEngineRuntime runtime(
+                game::MapState{}, game::kNativeArmyDataRecordCount);
+            runtime.state().dialogExceptionValue = 0;
+            runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+            runtime.state().scriptTimerValueA714 =
+                startAtMaximum ? game::kNativeScriptTimerMaximum
+                               : game::kNativeScriptTimerMaximum - 1;
+            runtime.turnEndCountdownRuntime().restoreSuspendValue(2);
+            runtime.bombItemRuntimeState().restoreRawFields({
+                static_cast<std::uint8_t>(0),
+                std::array<std::int32_t, 2>{{0, 0}},
+                -1
+            });
+            RecordingGamePlayProcess9Host host;
 
-    const auto result = runtime.runGamePlayProcess9(
-        battle::NativeBattleSlice::armv6, false, host);
-    return expect(result.status == engine::GamePlayProcess9Status::turn_end_failed
-                      && result.turnEnd.status ==
-                         game::TurnEndFuncPassStatus::unknown_script_timer_maximum
-                      && runtime.turnEndCountdownRuntime().value() == 1
-                      && runtime.state().scriptTimerValueA714 ==
-                         std::optional<std::int32_t>{9}
-                      && host.timerMaximumReads == 1,
-                  "count-up timer without Script::getTimerMax result rejects before countdown and Game +0x14 write");
+            const auto result = runtime.runGamePlayProcess9(slice, false, host);
+            if (!expect(result.status == engine::GamePlayProcess9Status::success
+                            && result.turnEnd.status ==
+                               game::TurnEndFuncPassStatus::success
+                            && result.turnEnd.scriptTimer.timerAfter ==
+                               game::kNativeScriptTimerMaximum
+                            && runtime.state().scriptTimerValueA714 ==
+                               std::optional<std::int32_t>{
+                                   game::kNativeScriptTimerMaximum},
+                        "count-up applies the same recovered native timer cap for both ARM slices")) {
+                return false;
+            }
+            if (!expect(result.turnEnd.scriptTimer.clampedToMaximum == startAtMaximum,
+                        "only an increment strictly beyond 1,261,770 takes the native clamp branch")) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
-
 bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
     engine::GameEngineRuntime source(game::MapState{}, 30);
     source.state().gameSceneGateValue = 11;
@@ -997,7 +1005,7 @@ int main() {
         && testProcess9ShellStopsWhenLogicalTurnEndPreflightFails()
         && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
         && testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum()
-        && testProcess9CountUpRequiresNativeTimerMaximumBeforeCountdownMutation()
+        && testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues()
         && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields();
 
     if (!passed) return 1;
