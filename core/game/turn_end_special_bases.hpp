@@ -3,6 +3,8 @@
 // Runtime result and machine-width arithmetic for the unconditional
 // turnEndFort() then turnEndGoldMine() processors.
 
+#include "map_state.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
