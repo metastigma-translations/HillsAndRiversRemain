@@ -99,8 +99,6 @@ public:
     }
     const bool scriptTimerOn =
         (*scriptRaw.timerFlags & kScriptTimerOnFlag) != 0;
-    const bool scriptTimerCountUp =
-        (*scriptRaw.timerFlags & kScriptTimerCountUpFlag) != 0;
     if (scriptTimerOn && !scriptRaw.timerValue.has_value()) {
         result.status = TurnEndFuncPassStatus::unknown_script_timer_value;
         return result;
