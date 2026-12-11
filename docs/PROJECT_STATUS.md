@@ -1032,3 +1032,8 @@ The exact Game suspend payload mapping is now verified through vector element 17
 ## Outer suspend BASE_DATA projection — 2026-12-11
 
 The 100-row BASE_DATA suspend payload has been mapped in ARMv6/ARMv7. A 100 × 0xB4 memcpy from Game+0x5700 is an intermediate stack staging copy; the actual outer vector stores 35 words per row (140 bytes): +0/+4, +8[5], +8C[5], +A0[5], +1C..+30 (six words), +34[4], +44[4], +54[4]. The third array at +0xA0 is pending-send and is included. Ten words +0x64..+0x88 are omitted. Elements 207–3706 cover all 100 rows; restore writes the same projection to Game+0x5700..+0x9D50 using 0xB4 row stride. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6. The next payload block starts at element 3707 and contains ARMY_DATA.
+
+
+## Outer suspend ARMY_DATA block — 2026-12-11
+
+All 30 ARMY_DATA records are now mapped in the outer suspend vector in ARMv6/ARMv7. Each contributes fourteen words (`+0x00..+0x34`) and uses the exact `0x38` in-memory stride; payload elements 3707–4126 (420 words, `0x690` bytes). `suspendLoad()` restores the complete 14-word rows at `Game +0x9D50`. If Sally `+0xA698` is active, the selected temporary snapshot row (`+0xABB8`) has only +0x00/+0x04 set to -1; live state is untouched, and the saved values are restored as-is. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 7. Next outer payload entry is 4127 (camera/Game auxiliary values).
