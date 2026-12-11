@@ -2,6 +2,7 @@
 
 #include "map_state.hpp"
 #include "state_data_suspend_record.hpp"
+#include "state_data_native_snapshot.hpp"
 
 #include <array>
 #include <cstddef>
@@ -468,6 +469,93 @@ public:
         return records_;
     }
 
+    [[nodiscard]] bool hasNativeRecordSnapshot() const noexcept {
+        return nativeRecordsAvailable_;
+    }
+
+    // Import all four complete 0xAC in-memory STATE_DATA records. This is
+    // deliberately separate from the 40-word suspend-vector adapter below:
+    // offsets/opaque words absent from suspend are preserved in nativeRecords_.
+    [[nodiscard]] bool restoreNativeRecordSnapshot(
+        const NativeStateDataSnapshot& snapshot) noexcept {
+        StateDataRuntime staged = *this;
+        using namespace state_data_native_snapshot_detail;
+
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            const NativeStateDataRecord& raw = snapshot[stateIndex];
+            StateDataRuntimeRecord& record = staged.records_[stateIndex];
+            record.teamIndex = readInt32LE(raw, kTeamIndexOffset);
+            record.mainHeadBaseIndex = readInt32LE(raw, kMainHeadBaseIndexOffset);
+            record.bombTargetBaseIndex = readInt32LE(raw, kBombTargetBaseIndexOffset);
+            record.bombVariantIndex = readInt32LE(raw, kBombVariantOffset);
+            record.fieldHqBaseIndex = readInt32LE(raw, kFieldHqBaseIndexOffset);
+
+            for (std::size_t slot = 0;
+                 slot < record.processPassEffectCounters.size(); ++slot) {
+                record.processPassEffectCounters[slot] = readInt32LE(
+                    raw, kEffectCountersOffset + slot * sizeof(std::int32_t));
+            }
+            record.bombDurationSlot7 = readInt32LE(
+                raw, kEffectCountersOffset + 7 * sizeof(std::int32_t));
+            record.fieldHqDurationSlot8 = readInt32LE(
+                raw, kEffectCountersOffset + 8 * sizeof(std::int32_t));
+        }
+
+        staged.nativeRecords_ = snapshot;
+        staged.nativeRecordsAvailable_ = true;
+        *this = std::move(staged);
+        return true;
+    }
+
+    // Copy starts from the original in-memory records and overlays only fields
+    // represented by StateDataRuntime. The eight base-type counters at +0x64
+    // are owned by MapRouteRuntime::StateBaseTypeCounters and are overlaid by
+    // that outer adapter. Every other in-memory word remains byte-identical.
+    [[nodiscard]] bool copyNativeRecordSnapshot(
+        NativeStateDataSnapshot& output) const noexcept {
+        if (!nativeRecordsAvailable_) return false;
+        using namespace state_data_native_snapshot_detail;
+        NativeStateDataSnapshot staged = nativeRecords_;
+
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            const StateDataRuntimeRecord& record = records_[stateIndex];
+            if (!record.teamIndex.has_value() ||
+                !record.mainHeadBaseIndex.has_value() ||
+                !record.bombTargetBaseIndex.has_value() ||
+                !record.bombVariantIndex.has_value() ||
+                !record.fieldHqBaseIndex.has_value() ||
+                !record.bombDurationSlot7.has_value() ||
+                !record.fieldHqDurationSlot8.has_value()) {
+                return false;
+            }
+            for (const auto& counter : record.processPassEffectCounters) {
+                if (!counter.has_value()) return false;
+            }
+
+            NativeStateDataRecord& raw = staged[stateIndex];
+            writeInt32LE(raw, kTeamIndexOffset, *record.teamIndex);
+            writeInt32LE(raw, kMainHeadBaseIndexOffset, *record.mainHeadBaseIndex);
+            writeInt32LE(raw, kBombTargetBaseIndexOffset, *record.bombTargetBaseIndex);
+            writeInt32LE(raw, kBombVariantOffset, *record.bombVariantIndex);
+            writeInt32LE(raw, kFieldHqBaseIndexOffset, *record.fieldHqBaseIndex);
+            for (std::size_t slot = 0;
+                 slot < record.processPassEffectCounters.size(); ++slot) {
+                writeInt32LE(
+                    raw, kEffectCountersOffset + slot * sizeof(std::int32_t),
+                    *record.processPassEffectCounters[slot]);
+            }
+            writeInt32LE(raw,
+                kEffectCountersOffset + 7 * sizeof(std::int32_t),
+                *record.bombDurationSlot7);
+            writeInt32LE(raw,
+                kEffectCountersOffset + 8 * sizeof(std::int32_t),
+                *record.fieldHqDurationSlot8);
+        }
+
+        output = staged;
+        return true;
+    }
+
 private:
     [[nodiscard]] const StateDataRuntimeRecord* state(
         std::int32_t stateIndex) const noexcept {
@@ -489,6 +577,8 @@ private:
 
     Storage records_{};
     std::array<std::optional<StateDataSuspendRecord>,kStateCount> suspendRecords_{};
+    NativeStateDataSnapshot nativeRecords_{};
+    bool nativeRecordsAvailable_{false};
 };
 
 } // namespace hills_and_rivers::game
