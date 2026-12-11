@@ -4,6 +4,7 @@
 // reinforcement formula, AddSoldier writes, and Bomb/Field-HQ timer pass.
 
 #include "add_soldier_runtime.hpp"
+#include "base_runtime_state.hpp"
 #include "game_logical_turn_timed_effects.hpp"
 
 #include <array>
@@ -19,8 +20,15 @@ enum class TurnEndReinforcementPassStatus {
     invalid_primary_head_base,
     primary_hq_add_soldier_failed,
     invalid_field_hq_target_base,
+    invalid_bomb_target_base,
     field_hq_add_soldier_failed,
     state_data_write_failed
+};
+
+struct BombAnimationPositionRequest {
+    std::int32_t stateIndex{-1};
+    std::int32_t targetBaseIndex{-1};
+    BaseNativePosition position{};
 };
 
 struct TurnEndReinforcementPassResult {
@@ -33,6 +41,8 @@ struct TurnEndReinforcementPassResult {
     std::array<NativeAddSoldierResult,kStateCount> primaryHqAddResults{};
     std::array<NativeAddSoldierResult,kStateCount> fieldHqAddResults{};
     LogicalTurnTimedBaseEffectsResult timedEffects{};
+    std::array<BombAnimationPositionRequest,kStateCount> bombAnimationPositions{};
+    std::size_t bombAnimationPositionCount{0};
     std::int32_t failedState{-1};
     NativeAddSoldierResult failedAddSoldier{};
 

@@ -3536,7 +3536,10 @@ bool testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder() {
                       && runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
                          std::optional<std::int32_t>{3}
                       && result.timedEffects.bombAnimationTargetCount == 1
-                      && result.timedEffects.bombAnimationTargets[0].targetBaseIndex == 3,
+                      && result.timedEffects.bombAnimationTargets[0].targetBaseIndex == 3
+                      && result.bombAnimationPositionCount == 1
+                      && result.bombAnimationPositions[0].position.worldX84 == 720.0F
+                      && result.bombAnimationPositions[0].position.worldY88 == 160.0F,
                   "Bomb expiry writes the -1 marker and returns the retained target for animation")
         && expect(runtime.stateDataRuntime().fieldHqDurationSlot8(0) ==
                          std::optional<std::int32_t>{1}
@@ -3636,6 +3639,85 @@ bool testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically() {
                       && runtime.stateDataRuntime().bombDurationSlot7(0) ==
                          std::optional<std::int32_t>{1},
                   "failed AddSoldier leaves soldier/pool/pending and Bomb timer unchanged");
+}
+
+
+bool testNativeBasePositionsMatchMapDataTenByTenMatrixFormula() {
+    game::MapRouteRuntime runtime(game::MapState{},0);
+    const auto p0 = runtime.baseNativePosition(0);
+    const auto p9 = runtime.baseNativePosition(9);
+    const auto p10 = runtime.baseNativePosition(10);
+    const auto p99 = runtime.baseNativePosition(99);
+    return expect(p0.has_value()
+                      && p0->matrixColumn7C == 0 && p0->matrixRow80 == 0
+                      && p0->worldX84 == 240.0F && p0->worldY88 == 160.0F,
+                  "BASE_DATA[0] maps to the native top-left world point (240,160)")
+        && expect(p9.has_value()
+                      && p9->matrixColumn7C == 9 && p9->matrixRow80 == 0
+                      && p9->worldX84 == 1680.0F && p9->worldY88 == 160.0F,
+                  "BASE_DATA[9] is the last column in row zero")
+        && expect(p10.has_value()
+                      && p10->matrixColumn7C == 0 && p10->matrixRow80 == 1
+                      && p10->worldX84 == 240.0F && p10->worldY88 == 304.0F,
+                  "BASE_DATA[10] starts row one with 144-unit vertical spacing")
+        && expect(p99.has_value()
+                      && p99->matrixColumn7C == 9 && p99->matrixRow80 == 9
+                      && p99->worldX84 == 1680.0F && p99->worldY88 == 1456.0F,
+                  "BASE_DATA[99] maps to the bottom-right world point")
+        && expect(runtime.baseNativePosition(-1) == std::nullopt
+                      && runtime.baseNativePosition(100) == std::nullopt,
+                  "native base point access rejects indices outside the 100-row array");
+}
+
+bool testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(),30);
+    if (!expect(runtime.setBaseDispatchPool(0,0,50)
+                    && runtime.stateDataRuntime().setBombTargetAndDuration(0,23,1),
+                "Bomb point fixture must have a target and one remaining turn")) {
+        return false;
+    }
+
+    const auto result = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,1,0,
+        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+    return expect(static_cast<bool>(result)
+                      && result.timedEffects.bombAnimationTargetCount == 1
+                      && result.bombAnimationPositionCount == 1,
+                  "Bomb expiry produces one target and one resolved animation point")
+        && expect(result.bombAnimationPositions[0].stateIndex == 0
+                      && result.bombAnimationPositions[0].targetBaseIndex == 23
+                      && result.bombAnimationPositions[0].position.matrixColumn7C == 3
+                      && result.bombAnimationPositions[0].position.matrixRow80 == 2
+                      && result.bombAnimationPositions[0].position.worldX84 == 720.0F
+                      && result.bombAnimationPositions[0].position.worldY88 == 448.0F,
+                  "BombAnimation point is resolved using the native matrix/world formulas");
+}
+
+bool testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites() {
+    game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(),30);
+    if (!expect(runtime.setBaseSoldierSlot(0,0,12)
+                    && runtime.setBaseDispatchPool(0,0,40)
+                    && runtime.setPendingBaseSendAmount(0,0,6)
+                    && runtime.stateDataRuntime().setBombTargetAndDuration(0,100,1),
+                "invalid Bomb target fixture must be stored")) {
+        return false;
+    }
+
+    const auto result = runtime.applyTurnEndReinforcementPass(
+        battle::NativeBattleSlice::armv6,-1,1,0,
+        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+    return expect(result.status ==
+                      game::TurnEndReinforcementPassStatus::invalid_bomb_target_base,
+                  "BombAnimation target outside BASE_DATA is rejected safely")
+        && expect(runtime.baseSoldierSlot(0,0) ==
+                         std::optional<std::int32_t>{12}
+                      && runtime.baseDispatchPool(0,0) ==
+                         std::optional<std::int32_t>{40}
+                      && runtime.pendingBaseSendAmount(0,0) ==
+                         std::optional<std::int32_t>{6}
+                      && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                         std::optional<std::int32_t>{1},
+                  "invalid Bomb point resolution leaves all state and soldier fields untouched");
 }
 
 } // namespace
@@ -3743,9 +3825,12 @@ int main() {
         && testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder()
         && testTurnEndReinforcementPassAppliesLastFieldHqTurnBeforeClearingTarget()
         && testTurnEndReinforcementPassHonorsGameGateAndEnteredStateMask()
-        && testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically();
+        && testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically()
+        && testNativeBasePositionsMatchMapDataTenByTenMatrixFormula()
+        && testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition()
+        && testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 97 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 100 MapRouteRuntime test groups\n";
     return 0;
 }

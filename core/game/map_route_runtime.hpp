@@ -808,6 +808,11 @@ public:
             baseDispatchRuntime_, *armyRoutes_[armySlot]);
     }
 
+    [[nodiscard]] std::optional<BaseNativePosition> baseNativePosition(
+        std::int32_t baseIndex) const noexcept {
+        return baseRuntime_.nativePosition84_88(baseIndex);
+    }
+
     [[nodiscard]] bool setBaseTypeIndex(
         std::int32_t baseIndex, std::int8_t value) noexcept {
         return baseRuntime_.setBaseTypeIndex(baseIndex, value);
@@ -1257,6 +1262,27 @@ public:
             gameA850,
             enteredStateMask,
             result.reinforcementAmountByState);
+
+        // Native turnEnd reads BASE_DATA +0x84/+0x88 for each non--1 Bomb
+        // target and appends the world point to its local BombAnimation vector.
+        // Resolve every target before mutating the staged runtime; an invalid
+        // index fails the whole pass instead of fabricating a coordinate.
+        for (std::size_t index = 0;
+             index < result.timedEffects.bombAnimationTargetCount; ++index) {
+            const BombAnimationTargetRequest& target =
+                result.timedEffects.bombAnimationTargets[index];
+            const auto position = baseRuntime_.nativePosition84_88(
+                target.targetBaseIndex);
+            if (!position.has_value()) {
+                result.status =
+                    TurnEndReinforcementPassStatus::invalid_bomb_target_base;
+                result.failedState = target.stateIndex;
+                return result;
+            }
+            result.bombAnimationPositions[result.bombAnimationPositionCount++] = {
+                target.stateIndex, target.targetBaseIndex, *position
+            };
+        }
 
         MapRouteRuntime staged = *this;
 

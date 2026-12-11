@@ -18,10 +18,19 @@ enum class BaseSoldierUpdateStatus {
     invalid_state_index
 };
 
+struct BaseNativePosition {
+    std::int32_t matrixColumn7C{0};
+    std::int32_t matrixRow80{0};
+    float worldX84{0.0F};
+    float worldY88{0.0F};
+};
+
 struct BaseRuntimeRecord {
     std::int8_t baseTypeIndex{-1};
     std::int8_t ownerStateIndex{-1};
     std::array<std::int32_t, kBaseSoldierSlotCount> soldierCounts{};
+    // MapData::LoadMapData derives these from the record index on a 10x10 grid.
+    std::optional<BaseNativePosition> nativePosition84_88{};
     // BASE_DATA constructor writes zero to +0x24 and +0x30 in both ARM slices.
     // +0x24 is reused by Fort/Gold-Mine turn-end counters; suspend restore can
     // replace this constructor seed through setTurnEndCounter24().
@@ -52,6 +61,19 @@ public:
             bases_[i].ownerStateIndex = map.bases[i].ownerStateIndex;
             bases_[i].soldierCounts[4] =
                 static_cast<std::int32_t>(map.bases[i].neutralSoldierCount);
+
+            // Paired ARMv6/ARMv7 MapData::indexToMatrix(index) returns
+            // column=index%10 and row=index/10. LoadMapData then writes:
+            // +0x84 = float(column*160+240), +0x88=float(row*144+160).
+            const std::int32_t index = static_cast<std::int32_t>(i);
+            const std::int32_t column = index % 10;
+            const std::int32_t row = index / 10;
+            bases_[i].nativePosition84_88 = BaseNativePosition{
+                column,
+                row,
+                static_cast<float>(column * 160 + 240),
+                static_cast<float>(row * 144 + 160)
+            };
         }
     }
 
@@ -61,6 +83,12 @@ public:
             return nullptr;
         }
         return &bases_[static_cast<std::size_t>(index)];
+    }
+
+    [[nodiscard]] std::optional<BaseNativePosition> nativePosition84_88(
+        std::int32_t index) const noexcept {
+        const BaseRuntimeRecord* record = base(index);
+        return record == nullptr ? std::nullopt : record->nativePosition84_88;
     }
 
     [[nodiscard]] bool setBaseTypeIndex(
