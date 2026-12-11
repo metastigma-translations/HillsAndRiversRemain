@@ -246,3 +246,25 @@ The returned positions are only the input vector for BombAnimation. Texture load
 Regression coverage verifies output preservation on the first missing row, exact projection of an active owner's +0x00/+0x08 and the empty owner -1 row, and migration of all existing entered-state reinforcement fixtures to complete raw ARMY_DATA imports. CI run [48787519194](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48787519194) passed exact source/test SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups total (MapRouteRuntime 117; GameEngineRuntime 18; TurnEndFunc/countdown 12), Python 52/52, SDL3 CTest 3/3.
 
 **Integration boundary:** this composes the AddSoldier army input with the owned map runtime, but it does not yet compose logical `turnEnd()` entry sound/EventCheck, BombAnimation, Bombard and Fort/Gold-Mine dispatch. Those remain the next bounded caller-driven coordinator.
+
+## 17. Portable logical turnEnd coordinator — CI #1658 verified
+
+`core/game/logical_turn_end_runtime.hpp` adds `runLogicalTurnEnd()` over the owned `MapRouteRuntime`, `BombItemRuntimeState` and caller-owned `SallyModeRuntimeState`. It takes the four Game globals required by the recovered routine as explicit optionals: displayed turn count +0xA7F8, entered-state gate +0xA850, entered-state mask +0xA7EC and AddSoldier mode selector +0xA7E4. A missing input is rejected before any sound, Script/EventCheck or state mutation.
+
+The coordinator first stages the entered-state pass on a copy of MapRouteRuntime. This includes the existing Bomb/Field-HQ logical timers, selector-0 reinforcement calculation, primary/Field-HQ AddSoldier and Bomb target-position requests. It then probes Fort and Gold-Mine phase validity against a disposable copy. Incomplete Army/STATE_DATA, invalid Bomb targets or invalid special-base owner/counters therefore fail before entry side effects.
+
+On a validated pass the observable order is:
+
+1. `playSoundEffect(3)`.
+2. `eventCheck(4,1,0,0)` using the pre-increment turn count.
+3. Native-width increment of Game +0xA7F8.
+4. Commit the entered-state runtime pass; if the Bomb target-position vector is nonempty, ensure the texture is loaded, set positions, call `BombAnimation::play()`, then set Game +0xA806 to 1.
+5. Unconditional host `turnEndBombard(MapRouteRuntime&)`.
+6. `MapRouteRuntime::applyTurnEndFort()`, then one `PopupSetIn(1,-1,-1)` and sound 15 for each transformed Fort.
+7. `MapRouteRuntime::applyTurnEndGoldMine()`.
+
+`GameEngineRuntime::runLogicalTurnEnd()` exposes the coordinator through its owned MapRoute/Bomb/Sally state but still takes the native Game globals and `LogicalTurnEndHost` from the caller. The host interface uses pure virtual operations for every external sound, Script/EventCheck, BombAnimation, Bombard and PopupSetIn effect; no empty-success implementation is supplied.
+
+Three new GameEngineRuntime groups cover the complete entered-state/BombAnimation/Fort/Gold-Mine order, the closed +0xA850 gate with unconditional Bombard/Fort/Gold-Mine tail, and rejection of an incomplete ARMY_DATA image before entry callbacks or +0xA7F8 mutation. CI run [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed exact source/test SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups total (GameEngineRuntime 21; MapRouteRuntime 118; TurnEndFunc/countdown 12), Python 52/52, SDL3 CTest 3/3.
+
+**Integration boundary:** this is a caller-driven logical turnEnd composition, not a live `Scene::Game` owner. The Game globals, Script/EventCheck queue, SE playback, BombAnimation resource/object, Bombard implementation and PopupSetIn service are still injected. `GameEngineRuntime::runLogicalTurnEnd()` is not registered in process 9; BattleFunc, AI, SetGameEnd, updateBombItem and WarInfo also remain separate/open owners.
