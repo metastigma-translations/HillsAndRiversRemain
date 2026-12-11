@@ -108,8 +108,12 @@ public:
         result.status = TurnEndFuncPassStatus::unknown_script_timer_maximum;
         return result;
     }
-    const auto timerSnapshot = mapRuntime.captureProcessPassTimerSnapshot();
-    if (!timerSnapshot.has_value()) {
+    // Read-only preflight avoids decrementing +0xA744 when required timer
+    // input is unknown. The actual snapshot is taken again after turnEnd(),
+    // because native process-pass timer loops execute after that callback.
+    const auto timerSnapshotPreflight =
+        mapRuntime.captureProcessPassTimerSnapshot();
+    if (!timerSnapshotPreflight.has_value()) {
         result.status = TurnEndFuncPassStatus::process_timer_snapshot_unavailable;
         return result;
     }
@@ -127,7 +131,14 @@ public:
         result.logicalTurnEndExecuted = true;
     }
 
-    result.processTimers = advanceGameTurnEffectTimers(*timerSnapshot);
+    const auto timerSnapshotAfterTurnEnd =
+        mapRuntime.captureProcessPassTimerSnapshot();
+    if (!timerSnapshotAfterTurnEnd.has_value()) {
+        result.status = TurnEndFuncPassStatus::process_timer_snapshot_unavailable;
+        return result;
+    }
+    result.processTimers =
+        advanceGameTurnEffectTimers(*timerSnapshotAfterTurnEnd);
     if (!mapRuntime.commitProcessPassTimerSnapshot(result.processTimers.next)) {
         result.status = TurnEndFuncPassStatus::process_timer_commit_failed;
         return result;
