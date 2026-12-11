@@ -1511,3 +1511,11 @@ This is a portable caller-driven logical turnEnd coordinator, not a live Game/Sc
 CI run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups (GameEngineRuntime 22; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52 and SDL3 CTest 3/3.
 
 This closes only engine ownership of the selected globals. It is not a complete Game-object byte snapshot or live Game/Script host. Logical-turn sound/EventCheck, BombAnimation, Bombard and PopupSetIn remain pure-virtual external services; process 9 remains unregistered.
+
+## Logical turnEnd composed at TurnEndFunc zero boundary — CI verified — 2026-12-11
+
+`GameEngineRuntime::runGamePlayProcess9(slice,...)` now internally bridges the exact-zero TurnEndFunc callback to its engine-owned `runLogicalTurnEnd(slice, LogicalTurnEndHost&)`. `executeLogicalTurnEnd()` returns bool; a rejected logical-turn preflight becomes `logical_turn_end_failed` before the post-turnEnd process timer pass, Speed-up refresh, Script timer/EventCheck(5), rollover or network send. Success allows the remaining native per-update GamePlay order to continue.
+
+CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact SHA `a97deca5db88a24a14f28b4638388890b74b679b`: 385 native groups, Python 52/52, SDL3 CTest 3/3.
+
+External audio, Script/EventCheck, BombAnimation texture/positions/play, turnEndBombard, PopupSetIn, Battle/AI, SetGameEnd, BombardFunc and WarInfo services remain explicit host contracts; process 9 is not registered. Research-only estimate stays frozen around 70%.
