@@ -24,6 +24,9 @@ struct StateDataRuntimeRecord {
     // STATE_DATA construction zeros the +0x3C effect array; slots [7]/[8]
     // therefore begin at zero. Suspend restore overlays the saved raw words.
     std::optional<std::int32_t> bombTargetBaseIndex{-1};
+    // STATE_DATA +0x0C; item tier 0/1/2, seeded by the constructor and
+    // retained after resolution. UseItem writes the selected Bomb tier.
+    std::optional<std::int32_t> bombVariantIndex{0};
     std::optional<std::int32_t> bombDurationSlot7{0};
     std::optional<std::int32_t> fieldHqBaseIndex{-1};
     std::optional<std::int32_t> fieldHqDurationSlot8{0};
@@ -88,6 +91,12 @@ public:
         return record == nullptr ? std::nullopt : record->bombTargetBaseIndex;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> bombVariantIndex(
+        std::int32_t stateIndex) const noexcept {
+        const auto* record = state(stateIndex);
+        return record == nullptr ? std::nullopt : record->bombVariantIndex;
+    }
+
     [[nodiscard]] std::optional<std::int32_t> bombDurationSlot7(
         std::int32_t stateIndex) const noexcept {
         const auto* record = state(stateIndex);
@@ -118,6 +127,7 @@ public:
         record->teamIndex = packedRecord.teamIndex();
         record->mainHeadBaseIndex = packedRecord.mainHeadBaseIndex();
         record->bombTargetBaseIndex = packedRecord.valueAtNativeOffset(0x08);
+        record->bombVariantIndex = packedRecord.valueAtNativeOffset(0x0C);
         record->bombDurationSlot7 = packedRecord.valueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t));
         record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
         record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
@@ -143,7 +153,7 @@ public:
 
     // Export is deliberately unavailable for MapState-only records: the
     // runtime does not know the other 36 packed words and must not invent them.
-    // For restored records, only the six specifically projected values overlay.
+    // For restored records, only the seven specifically projected values overlay.
     [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
         std::int32_t stateIndex,
         StateDataSuspendRecord& output) const noexcept {
@@ -156,6 +166,7 @@ public:
         if (!record->teamIndex.has_value() ||
             !record->mainHeadBaseIndex.has_value() ||
             !record->bombTargetBaseIndex.has_value() ||
+            !record->bombVariantIndex.has_value() ||
             !record->bombDurationSlot7.has_value() ||
             !record->fieldHqBaseIndex.has_value() ||
             !record->fieldHqDurationSlot8.has_value()) {
@@ -166,6 +177,7 @@ public:
         (void)next.setValueAtNativeOffset(0x00, *record->teamIndex);
         (void)next.setValueAtNativeOffset(0x04, *record->mainHeadBaseIndex);
         (void)next.setValueAtNativeOffset(0x08, *record->bombTargetBaseIndex);
+        (void)next.setValueAtNativeOffset(0x0C, *record->bombVariantIndex);
         (void)next.setValueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t), *record->bombDurationSlot7);
         (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
         (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
@@ -274,6 +286,14 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool setBombVariantIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->bombVariantIndex = value;
+        return true;
+    }
+
     [[nodiscard]] bool setBombDurationSlot7(
         std::int32_t stateIndex, std::int32_t value) noexcept {
         auto* record = mutableState(stateIndex);
@@ -287,6 +307,19 @@ public:
         auto* record = mutableState(stateIndex);
         if (record == nullptr) return false;
         record->bombTargetBaseIndex = target;
+        record->bombDurationSlot7 = duration;
+        return true;
+    }
+
+    [[nodiscard]] bool setBombTargetVariantAndDuration(
+        std::int32_t stateIndex,
+        std::int32_t target,
+        std::int32_t variant,
+        std::int32_t duration) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr) return false;
+        record->bombTargetBaseIndex = target;
+        record->bombVariantIndex = variant;
         record->bombDurationSlot7 = duration;
         return true;
     }
