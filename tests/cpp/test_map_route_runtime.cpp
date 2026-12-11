@@ -1121,25 +1121,30 @@ bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex = 1;
-    game::MapRouteRuntime runtime(std::move(map), 31);
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
 
-    const auto installArmy = [&](std::size_t slot,
-                                 std::int32_t owner,
-                                 std::int32_t progress) {
-        if (!runtime.configureArmySlot(slot, 0, 5)) return false;
-        const game::ArmyRouteState::RawWords words{{
-            owner, -1, 17, 5, 0, 6, -1, progress, 100, 10, -1, -1, 0, 1
-        }};
-        return runtime.restoreArmyRecordRawWords(slot, words);
-    };
-    if (!expect(installArmy(0, 0, 0)
-                    && installArmy(1, 1, 12)
-                    && installArmy(2, 2, 4)
-                    && installArmy(3, 0, -1)
-                    && installArmy(4, -1, 2)
-                    && installArmy(5, 1, -3)
-                    && installArmy(30, 1, 9),
-                "army-speed refresh fixtures restore all owner/progress combinations")) {
+    game::NativeArmyDataSnapshot snapshot{};
+    for (auto& row : snapshot) row = game::ArmyRouteState{}.rawWords();
+    snapshot[0] = game::ArmyRouteState::RawWords{{
+        0, -1, 17, 5, 0, 6, -1, 0, 100, 10, -1, -1, 0, 1
+    }};
+    snapshot[1] = game::ArmyRouteState::RawWords{{
+        1, -1, 17, 5, 0, 6, -1, 12, 100, 10, -1, -1, 0, 1
+    }};
+    snapshot[2] = game::ArmyRouteState::RawWords{{
+        2, -1, 17, 5, 0, 6, -1, 4, 100, 10, -1, -1, 0, 1
+    }};
+    snapshot[3] = game::ArmyRouteState::RawWords{{
+        0, -1, 17, 5, 0, 6, -1, -1, 100, 10, -1, -1, 0, 1
+    }};
+    snapshot[4] = game::ArmyRouteState::RawWords{{
+        -1, -1, 17, 5, 0, 6, -1, 2, 100, 10, -1, -1, 0, 1
+    }};
+    snapshot[5] = game::ArmyRouteState::RawWords{{
+        1, -1, 17, 5, 0, 6, -1, -3, 100, 10, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "complete native image imports all army owner/progress combinations")) {
         return false;
     }
 
@@ -1147,7 +1152,6 @@ bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
     const auto before1 = runtime.armyRecordRawWords(1);
     const auto before2 = runtime.armyRecordRawWords(2);
     const auto before3 = runtime.armyRecordRawWords(3);
-    const auto before30 = runtime.armyRecordRawWords(30);
 
     const auto result = runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, 1);
     if (!expect(result.status ==
@@ -1164,8 +1168,7 @@ bool testRawTypeTwoOwnershipCollectsOnlyMovingArmiesForSpeedRefresh() {
         && expect(runtime.armyRecordRawWords(0) == before0
                       && runtime.armyRecordRawWords(1) == before1
                       && runtime.armyRecordRawWords(2) == before2
-                      && runtime.armyRecordRawWords(3) == before3
-                      && runtime.armyRecordRawWords(30) == before30,
+                      && runtime.armyRecordRawWords(3) == before3,
                   "candidate collection leaves all ARMY_DATA words and progress unchanged");
 }
 
@@ -1173,19 +1176,17 @@ bool testRawTypeTwoArmySpeedRefreshHonorsTypeAndOwnerGuards() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 2;
     map.bases[8].ownerStateIndex = 1;
-    game::MapRouteRuntime runtime(std::move(map), 2);
-    if (!expect(runtime.configureArmySlot(0, 0, 5)
-                    && runtime.configureArmySlot(1, 1, 5),
-                "army-speed guard fixture slots configure")) return false;
-    const game::ArmyRouteState::RawWords newOwnerArmy{{
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot snapshot{};
+    for (auto& row : snapshot) row = game::ArmyRouteState{}.rawWords();
+    snapshot[0] = game::ArmyRouteState::RawWords{{
         0, -1, 17, 5, 0, 6, -1, 0, 100, 10, -1, -1, 0, 1
     }};
-    const game::ArmyRouteState::RawWords otherOwnerArmy{{
+    snapshot[1] = game::ArmyRouteState::RawWords{{
         1, -1, 17, 5, 0, 6, -1, 5, 100, 10, -1, -1, 0, 1
     }};
-    if (!expect(runtime.restoreArmyRecordRawWords(0, newOwnerArmy)
-                    && runtime.restoreArmyRecordRawWords(1, otherOwnerArmy),
-                "army-speed guard fixture sets active progress explicitly")) return false;
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "complete raw Army table imports for SetBaseUser guards")) return false;
 
     const auto previousNeutral =
         runtime.collectSetBaseUserArmySpeedRefreshRequests(8, 0, -1);
@@ -1378,30 +1379,29 @@ bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
     map.bases[8].ownerStateIndex = 0;
     map.bases[9].baseTypeIndex = 2;
     map.bases[9].ownerStateIndex = 1;
-    game::MapRouteRuntime runtime(std::move(map), 31);
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
 
-    const auto install = [&](std::size_t slot,
-                             std::int32_t owner,
-                             std::int32_t progress,
-                             std::int32_t oldLimit) {
-        if (!runtime.configureArmySlot(slot, owner, 5)) return false;
-        const game::ArmyRouteState::RawWords words{{
-            owner, -1, 17, 0, 0, 1, 1, progress, oldLimit, 20, -1, -1, 0, 1
-        }};
-        return runtime.restoreArmyRecordRawWords(slot, words);
-    };
-    if (!expect(install(0, 0, 200, 400)
-                    && install(1, 1, 100, 200)
-                    && install(2, 2, 300, 400)
-                    && install(3, 0, -1, 400)
-                    && install(30, 1, 300, 400),
-                "SetBaseUser speed refresh fixtures restore all owner/progress rows")) {
+    game::NativeArmyDataSnapshot snapshot{};
+    for (auto& row : snapshot) row = game::ArmyRouteState{}.rawWords();
+    snapshot[0] = game::ArmyRouteState::RawWords{{
+        0, -1, 17, 0, 0, 1, 1, 200, 400, 20, -1, -1, 0, 1
+    }};
+    snapshot[1] = game::ArmyRouteState::RawWords{{
+        1, -1, 17, 0, 0, 1, 1, 100, 200, 20, -1, -1, 0, 1
+    }};
+    snapshot[2] = game::ArmyRouteState::RawWords{{
+        2, -1, 17, 0, 0, 1, 1, 300, 400, 20, -1, -1, 0, 1
+    }};
+    snapshot[3] = game::ArmyRouteState::RawWords{{
+        0, -1, 17, 0, 0, 1, 1, -1, 400, 20, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "SetBaseUser speed refresh imports a complete thirty-row table")) {
         return false;
     }
 
     const auto untouched2 = runtime.armyRecordRawWords(2);
     const auto untouched3 = runtime.armyRecordRawWords(3);
-    const auto untouched30 = runtime.armyRecordRawWords(30);
     std::array<std::int32_t, game::kStateCount> timers{};
     timers[1] = 1; // previous-owner +0x3C[0] adds 200 to V.
 
@@ -1438,9 +1438,8 @@ bool testSetBaseUserTypeTwoRefreshAppliesFalseSpeedInNativeArmyOrder() {
                       && (*updated1)[6] == 1,
                   "native refresh preserves army ownership and route endpoint selectors")
         && expect(runtime.armyRecordRawWords(2) == untouched2
-                      && runtime.armyRecordRawWords(3) == untouched3
-                      && runtime.armyRecordRawWords(30) == untouched30,
-                  "other-owner, inactive and index-30 records are not modified");
+                      && runtime.armyRecordRawWords(3) == untouched3,
+                  "other-owner and inactive native records are not modified");
 }
 
 bool testSetBaseUserArmySpeedRefreshIsNoOpOutsideRawTypeTwo() {
