@@ -37,7 +37,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` now maps vector elements 0–10. Elements0/1 are literals1/0; element2 is direct `Game +0xA7E0`; element3 `A844` process; element4 `A7EC` entered-state mask; element5 `A7F0` Free Map difficulty; element6 raw `A7F4`; element7 `A7E8` active state; element8 `A7F8` turn counter; element9 raw `A7FC`; element10 `A850` entered-state turn gate. `A844` restores before GameStart(true); elements4–10 after. `A7E4` is passed separately via `startResumeGame(int)`. Do not redo this prefix.
 
-### Next bounded reverse-engineering task — outer suspend elements 11 onward
+### Latest closed suspend finding — outer Game scalar elements 11–17
+
+`GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 3, maps payload elements 11–17 in ARMv6/ARMv7. Element 11 is Manager +0x3C used as a BGM argument (process 8 can override to 3); element 12 is the normalized `A87C==4||5 ? 4 : 0` projection; 13/14 are raw A884/A800; 15 is byte A804 normalized on restore; 16/17 are A808[0..1]. Exact push/read/store addresses and semantics are documented. Do not repeat elements 0–17.
+
+### Next bounded reverse-engineering task — outer suspend element 18 onward
+
+Continue at the push after `Game +0xA808[1]`. Map element 18 (`Game +0xA624`), the four-word `Game +0xA810` boolean array, the five-word `Game +0xA814` array, and all subsequent scalar/array pushes to exact payload indexes and `suspendLoad()` restore destinations. Preserve any per-element normalization, conditional branches, and copy widths. Existing notes for timers, process state, Bomb and result counters may supply semantic labels, but first prove exact push/source and restore pairing in both ARM slices. Do not reopen elements 0–17.
 
 Continue at the push following `Game +0xA850`. Map the Manager `+0x3C` source value, the branch-generated/normalized field based on `Game +0xA87C`, and the following `Game +0xA884`, `+0xA800`, `+0xA804`, and `+0xA808[0..1]` values to their exact vector indexes and `suspendLoad()` reads/stores. Preserve conditional semantics and byte normalization; distinguish a Game raw word from a Manager-owned value. Existing Timer/turn/Bomb notes can be reused for semantic labels, but verify the exact outer vector order and restore destinations before writing them.
 ### Checkpoint discipline
