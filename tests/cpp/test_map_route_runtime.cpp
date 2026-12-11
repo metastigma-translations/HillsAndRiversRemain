@@ -4181,6 +4181,120 @@ bool testMapRouteCapturesAndCommitsCompleteProcessPassTimerSnapshot() {
 }
 
 
+bool testNativeArmyDataSnapshotImportsAndExportsAllThirtyFourteenWordRows() {
+    game::NativeArmyDataSnapshot snapshot{};
+    for (std::size_t slot = 0; slot < game::kNativeArmyDataRecordCount; ++slot) {
+        auto words = game::ArmyRouteState{}.rawWords();
+        words[0] = slot == 0 ? 2 : -1;
+        words[1] = static_cast<std::int32_t>(-100 - slot);
+        words[2] = static_cast<std::int32_t>(slot * 3);
+        words[3] = static_cast<std::int32_t>(slot % game::kBaseCount);
+        words[4] = static_cast<std::int32_t>(slot % 4);
+        words[5] = static_cast<std::int32_t>((slot + 1) % game::kBaseCount);
+        words[6] = static_cast<std::int32_t>(30 + slot);
+        words[7] = static_cast<std::int32_t>(40 + slot);
+        words[8] = static_cast<std::int32_t>(80 + slot);
+        words[9] = static_cast<std::int32_t>(12 + slot);
+        words[10] = static_cast<std::int32_t>(-200 - slot);
+        words[11] = static_cast<std::int32_t>(0x1000 + slot);
+        words[12] = static_cast<std::int32_t>(0x2000 + slot);
+        words[13] = static_cast<std::int32_t>(slot % 4);
+        snapshot[slot] = words;
+    }
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot)
+                    && runtime.hasCompleteNativeArmyDataSnapshot(),
+                "bulk native ARMY_DATA import accepts all thirty rows including owner -1")) {
+        return false;
+    }
+    game::NativeArmyDataSnapshot exported{};
+    return expect(runtime.copyNativeArmyDataSnapshot(exported)
+                      && exported == snapshot,
+                  "all fourteen signed words in every ARMY_DATA row round-trip exactly");
+}
+
+bool testSpeedUpExpiryRequiresCompleteThirtyRowArmyDataImage() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    game::MapRouteRuntime shortRuntime(std::move(map), 29);
+    auto shortResult = shortRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    if (!expect(shortResult.status ==
+                    game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot,
+                "a 29-row vector cannot stand in for native ARMY_DATA[0..29]")) {
+        return false;
+    }
+
+    game::MapRouteRuntime partialRuntime(game::MapState{}, 30);
+    auto partialResult = partialRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    if (!expect(partialResult.status ==
+                    game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot
+                    && partialResult.failedArmySlot == std::optional<std::size_t>{0},
+                "an unconfigured row is reported, not silently skipped as empty")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot emptySnapshot{};
+    for (auto& row : emptySnapshot) {
+        row = game::ArmyRouteState{}.rawWords();
+    }
+    if (!expect(partialRuntime.restoreNativeArmyDataSnapshot(emptySnapshot),
+                "complete image import installs the known empty/neutral rows")) {
+        return false;
+    }
+    const auto completeNoOp = partialRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    game::NativeArmyDataSnapshot exported{};
+    return expect(static_cast<bool>(completeNoOp)
+                      && completeNoOp.candidateCount == 0
+                      && completeNoOp.appliedCount == 0
+                      && partialRuntime.copyNativeArmyDataSnapshot(exported)
+                      && exported == emptySnapshot,
+                  "complete owner -1 image scans all 30 rows and succeeds with no active armies");
+}
+
+bool testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 1;
+    map.bases[1].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot snapshot{};
+    for (auto& row : snapshot) row = game::ArmyRouteState{}.rawWords();
+
+    snapshot[0] = game::ArmyRouteState::RawWords{{
+        0, -1, 10, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 0
+    }};
+    snapshot[1] = game::ArmyRouteState::RawWords{{
+        0, -1, 5, 0, 0, 1, 0, -1, 100, 8, -1, -1, 0, 0
+    }};
+    snapshot[29] = game::ArmyRouteState::RawWords{{
+        1, -1, 7, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "complete mixed-owner army image imports")) return false;
+
+    const auto result = runtime.refreshArmiesAfterSpeedUpExpires(0);
+    const auto updated = runtime.armyRecordRawWords(0);
+    const auto stationary = runtime.armyRecordRawWords(1);
+    const auto otherOwner = runtime.armyRecordRawWords(29);
+    return expect(static_cast<bool>(result)
+                      && result.candidateCount == 1
+                      && result.appliedCount == 1
+                      && result.updates[0].status ==
+                         game::ArmySpeedCalculationStatus::success,
+                  "only the expired owner's nonnegative-progress row receives SetArmySpeed")
+        && expect(updated.has_value()
+                      && (*updated)[7] == result.updates[0].newProgress
+                      && (*updated)[8] == result.updates[0].newProgressLimit
+                      && (*updated)[9] == result.updates[0].newSegmentSpan,
+                  "the matching native row commits the recalculated +0x1C/+0x20/+0x24 words")
+        && expect(stationary == std::optional<game::ArmyRouteState::RawWords>{snapshot[1]}
+                      && otherOwner == std::optional<game::ArmyRouteState::RawWords>{snapshot[29]},
+                  "stationary and other-owner rows retain all fourteen raw words");
+}
+
 } // namespace
 
 int main() {
@@ -4296,9 +4410,12 @@ int main() {
         && testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit()
         && testBombItemRuntimeClearsBattleMarkerOnlyWhenItsBaseSoldierSlotIsZero()
         && testBombItemRuntimeSaturatesBothNativeLossCountersAt99999()
-        && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne();
+        && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne()
+        && testNativeArmyDataSnapshotImportsAndExportsAllThirtyFourteenWordRows()
+        && testSpeedUpExpiryRequiresCompleteThirtyRowArmyDataImage()
+        && testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 107 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 110 MapRouteRuntime test groups\n";
     return 0;
 }
