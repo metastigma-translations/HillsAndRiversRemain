@@ -310,3 +310,14 @@ Tests verify actual `+0x1C/+0x20/+0x24` mutation on a matching moving ARMY_DATA 
 One new round-trip group checks the selected Game fields, +0xA744, Bomb raw fields and all Sally optional/raw fields; the three logical-turn composition groups now use the engine-owned overload. CI run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups total, including GameEngineRuntime 22, MapRouteRuntime 118 and TurnEnd/countdown 12; Python 52/52; SDL3 CTest 3/3.
 
 **Scope boundary:** this is a selected Game-global field projection, not a complete raw byte image of the original Game object. `NativeMapWorldSnapshot` remains the separate lossless BASE_DATA/STATE_DATA/ARMY_DATA transport; Script/EventCheck queue, sound, BombAnimation object/resources, Bombard and PopupSetIn are not owned by GameEngineRuntime yet.
+
+## 19. TurnEndFunc zero-boundary now invokes the logical turnEnd coordinator
+
+`GameEngineRuntime::runGamePlayProcess9()` constructs a private `TurnEndBridge` for `runTurnEndFuncPass()`. The bridge implements `executeLogicalTurnEnd()` by calling `GameEngineRuntime::runLogicalTurnEnd(slice, processHost)` and storing its `LogicalTurnEndResult` in `GamePlayProcess9Result`; the binary slice is therefore explicit at this integration boundary.
+
+`TurnEndFuncHost::executeLogicalTurnEnd()` now returns `bool`. If logical turnEnd rejects an unknown Game global, incomplete STATE_DATA/BASE_DATA/ARMY_DATA, or another preflight input, TurnEndFunc returns `logical_turn_end_failed` immediately after the native countdown zero decrement. It does not apply the post-turnEnd process timer snapshot, Speed-up army refresh, Script timer/EventCheck(5), negative rollover tail or network send. GamePlayProcess9 then stops before SetGameEnd/Bombard/Lava/WarInfo.
+
+When logical turnEnd succeeds, its required operations still come from the process host's `LogicalTurnEndHost` pure-virtual service contract: SE3, EventCheck(4,1,0,0), BombAnimation texture/positions/play, turnEndBombard and PopupSetIn/SE15. Its +0xA7F8 increment and owned map/Bomb/Sally state writes complete before TurnEndFunc's per-pass timer loop; the timer snapshot is then re-captured after this callback as previously tested.
+
+CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact source/test SHA `a97deca5db88a24a14f28b4638388890b74b679b`: native 385 groups (GameEngineRuntime 23; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52, SDL3 CTest 3/3.
+
