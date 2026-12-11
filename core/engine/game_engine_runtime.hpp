@@ -26,6 +26,36 @@ public:
     virtual void updateWarInfo() = 0;
 };
 
+// Host seam for the confirmed outer process-9 GamePlay call order. This is
+// deliberately not registered automatically: every callback must be bound
+// to the actual Game/presentation owner before process 9 can report success.
+class GamePlayProcess9Host : public game::TurnEndFuncHost,
+                             public GamePlayPostLavaHost {
+public:
+    ~GamePlayProcess9Host() override = default;
+    virtual void updateCharacter() = 0;
+    virtual void updateComputer() = 0;
+    virtual void setGameEnd() = 0;
+    virtual void bombardFunc() = 0;
+};
+
+enum class GamePlayProcess9Status {
+    success,
+    turn_end_failed
+};
+
+struct GamePlayProcess9Result {
+    GamePlayProcess9Status status{GamePlayProcess9Status::turn_end_failed};
+    game::TurnEndFuncPassResult turnEnd{};
+    game::BombItemUpdateResult bomb{};
+    bool computerUpdateCalled{false};
+    bool turnEndReturnedForNetworkClient{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == GamePlayProcess9Status::success;
+    }
+};
+
 inline constexpr std::int32_t kNativeProcessDispatchLast = 22;
 inline constexpr std::int32_t kNativeSetProcessLast = 23;
 inline constexpr std::size_t kNativeProcessDispatchCount =
@@ -250,6 +280,46 @@ public:
         }
         return {SceneUpdateDisposition::process_failed, process,
                 ProcessHandlerStatus::failed};
+    }
+
+    // Caller-driven process-9 body in native order. The host supplies the
+    // remaining native Game/Script/presentation owners; this method is not
+    // registered as a GameScene handler until those owners are concrete.
+    //
+    // updateCharacter() includes the preceding BattleFunc/AttackAnimation
+    // work. updateComputer() is omitted only for Game mode selector 5.
+    // TurnEndFunc's Network-client early return does not abort updateGamePlay:
+    // SetGameEnd/Bombard/Lava/Bomb/WarInfo continue afterward.
+    [[nodiscard]] GamePlayProcess9Result runGamePlayProcess9(
+        bool networkIsServer,
+        const game::TurnEndFuncScriptRawFields& scriptRaw,
+        GamePlayProcess9Host& host)
+    {
+        GamePlayProcess9Result result{};
+        host.updateCharacter();
+
+        const bool networkMode =
+            state_.dialogExceptionValue == game::kGameNetworkModeSelector;
+        if (!networkMode) {
+            host.updateComputer();
+            result.computerUpdateCalled = true;
+        }
+
+        result.turnEnd = runTurnEndFuncPass(networkIsServer, scriptRaw, host);
+        if (result.turnEnd.status ==
+            game::TurnEndFuncPassStatus::skipped_network_client) {
+            result.turnEndReturnedForNetworkClient = true;
+        } else if (result.turnEnd.status !=
+                   game::TurnEndFuncPassStatus::success) {
+            result.status = GamePlayProcess9Status::turn_end_failed;
+            return result;
+        }
+
+        host.setGameEnd();
+        host.bombardFunc();
+        result.bomb = runGamePlayPostLavaStage(host);
+        result.status = GamePlayProcess9Status::success;
+        return result;
     }
 
     // Executes only the confirmed post-lava slice of updateGamePlay(). The
