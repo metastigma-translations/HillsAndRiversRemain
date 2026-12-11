@@ -160,3 +160,15 @@ A Network client returns early from `TurnEndFunc()` but does not abort the enclo
 
 CI run [48778371256](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778371256) passed on exact source/test SHA `4a82088766eec0f1fda92dc87cfef78323471e70`: 368 native C++ test groups total, including 18 GameEngineRuntime groups and 107 MapRouteRuntime groups; Python 52/52; SDL3 CTest 3/3.
 
+
+
+## 8. SDL host ownership does not yet include GamePlay state/services
+
+Direct header inspection confirms the current boundary:
+
+- `GamePlatformServices` in `platform/sdl3/game_application_host.hpp` exposes only `onPlatformEvent`, `cancelTransientInput`, and `onSurfaceRestored`. `GameApplicationHost` forwards those platform/lifecycle calls and dispatches `ManagerRuntime::runFrame()`.
+- `GameApplication` in `platform/sdl3/game_application.hpp/.cpp` owns `GameEngineRuntime`, `GameEngineScene`, `ManagerRuntime`, `GameApplicationHost` and SDL `Application`. It receives `GameEngineHost`, `ManagerRuntimeHost` and `GamePlatformServices` as externally owned references. It does not own a native Game model or a process-9 data adapter.
+- `GameEngineScene` only forwards `update()` and `draw()` to `GameEngineRuntime`.
+- `GameEngineHost` currently exposes only flag animation, dialog, map texture, start animation, EventCtrl, Script-running state and current-scene drawing. It has no GamePlay/Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo methods and no raw Game/STATE_DATA/BASE_DATA/ARMY_DATA snapshot or commit operation.
+
+Therefore `GamePlayProcess9Host` is currently an isolated injected contract, not an implementation supplied by the SDL host. A live handler cannot be registered truthfully until an owner of Game globals and complete native state arrays is introduced or injected. Do not overload `GamePlatformServices` with game rules: it is deliberately limited to SDL input/lifecycle. The next implementation boundary is a separate Game-world host/state bridge with explicit full 30-row ARMY_DATA import/export and staged STATE_DATA/BASE_DATA commit.
