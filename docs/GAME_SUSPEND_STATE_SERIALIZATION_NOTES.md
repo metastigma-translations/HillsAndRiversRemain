@@ -268,3 +268,45 @@ The earlier cursor word `Game +0xA7E0` is restored from `bytes +0x08` before thi
 ### Next bounded task — continue after vector element 10
 
 Continue at the next `push_back` after `Game +0xA850` and map the subsequent manager-derived / conditionally normalized suspend values to their matching restore destinations. Start with the Manager `+0x3C` value and the branch derived from `Game +0xA87C`; then follow the next `Game +0xA884`, `+0xA800`, `+0xA804`, and the two `Game +0xA808` result counters only as far as their exact push/load pairing allows. Keep optional/normalized bytes distinct from raw Game words. Do not repeat vector elements 0–10.
+
+## Outer Game scalar words 11–17 — exact suspend-save source and restore mapping
+
+**Status: Confirmed in both ARMv6 and ARMv7.** This section continues immediately after element 10 (`Game +0xA850`). The seven following vector entries are not a homogeneous Game-field block: element 11 is sourced from the Manager singleton, element 12 is a normalized projection of Game `+0xA87C`, and elements 13–17 are Game-owned fields/array words.
+
+### Save order
+
+| Vector element | Payload byte offset | Value/source | ARMv7 source / push | ARMv6 source / push |
+|---:|---:|---|---|---|
+| 11 | `+0x2C` | `Manager::instance()->+0x3C` (raw Manager-owned BGM selector) | `Manager::instance()` `0x2BEAC`; load `[Manager,#0x3C]` `0x2BEB0`; push `0x2BECC` | `Manager::instance()` `0x2CDEC`; load `[Manager,#0x3C]` `0x2CDF0`; push `0x2CE0C` |
+| 12 | `+0x30` | `(Game +0xA87C == 4 || Game +0xA87C == 5) ? 4 : 0` | compare/normalize `0x2BEEC–0x2BF04`; push `0x2BF0C` | compare/normalize `0x2CE30–0x2CE40`; push `0x2CE4C` |
+| 13 | `+0x34` | raw `Game +0xA884` | address `0x2BF1C–0x2BF20`; push `0x2BF24` | address `0x2CE5C–0x2CE60`; push `0x2CE64` |
+| 14 | `+0x38` | raw `Game +0xA800` | address materialization `0x2BF2C–0x2BF34`; push `0x2BF38` | address materialization `0x2CE6C–0x2CE74`; push `0x2CE78` |
+| 15 | `+0x3C` | zero-extended byte read from `Game +0xA804` | `LDRB` `0x2BF4C`, local staging `0x2BF5C`; push `0x2BF60` | `LDRB` `0x2CE90`, local staging `0x2CE9C`; push `0x2CEA0` |
+| 16 | `+0x40` | `Game +0xA808[0]` | `boost::array<int,2>::operator[](0)` `0x2BF7C`; push `0x2BF8C` | operator[](0) `0x2CEBC`; push `0x2CECC` |
+| 17 | `+0x44` | `Game +0xA808[1]` | operator[](1) `0x2BF98`; push `0x2BFA8` | operator[](1) `0x2CED8`; push `0x2CEE8` |
+
+Element 12 deliberately does **not** serialize the raw `+0xA87C` word. Both slices subtract 4, compare with 1 using unsigned conditions, and write 4 for exactly raw values 4 or 5; every other raw value becomes 0. Preserve this `4/0` projection as-is.
+
+Element 15 is initially appended as a zero-extended integer representation of the byte. The restore normalizes it again to a canonical byte boolean; do not model it as an arbitrary 32-bit Game field.
+
+### Restore order and destinations
+
+| Vector element | Payload source | Restore action | ARMv7 | ARMv6 |
+|---:|---|---|---:|---:|
+| 11 | bytes `+0x2C` | load saved Manager word into a local BGM value; later feed it to `Game::playBgm(int)` | read `0x38B4C`, stage `0x38B54`; BGM argument prepared `0x39674–0x39694`, consumed by `Game::playBgm` at `0x39A7C` | read `0x39D1C`, stage `0x39D24`; BGM argument prepared `0x3A6F0` and consumed by `Game::playBgm` at `0x3AC84` |
+| 12 | bytes `+0x30` | raw saved normalized value stored back to `Game +0xA87C` | read `0x38B58`, store `0x38B5C` | read `0x39D28`, store `0x39D2C` |
+| 13 | bytes `+0x34` | raw word stored to `Game +0xA884` | read `0x38B60`, store `0x38B6C` | read `0x39D30`, store `0x39D3C` |
+| 14 | bytes `+0x38` | raw word stored to `Game +0xA800` | read `0x38B70`, store `0x38B78` | read `0x39D40`, store `0x39D48` |
+| 15 | bytes `+0x3C` | nonzero→1, zero→0, then `STRB Game +0xA804` | read `0x38B80`; test/normalize `0x38B88–0x38B8C`; store `0x38B94` | read `0x39D50`; test/normalize `0x39D58–0x39D5C`; store `0x39D64` |
+| 16 | bytes `+0x40` | store word to `Game +0xA808[0]` | read `0x38BC0`, store `0x38BC4` | read `0x39D90`, store `0x39D94` |
+| 17 | bytes `+0x44` | store word to `Game +0xA808[1]` | read `0x38BE4`, store `0x38BE8` | read `0x39DB4`, store `0x39DB8` |
+
+### Semantic and ordering notes
+
+- Element 11 is **not** restored by writing `Manager +0x3C` directly. `suspendLoad()` retains it locally and passes it as the BGM argument through `Game::playBgm(int)`. In the process-8 resume branch (`Game +0xA844 == 8`), the pending BGM argument is replaced by literal 3 before that call. The other route uses the saved Manager value. The Manager field is therefore a BGM-selection source, not a second Game state word.
+- Element 12 is a 4/0 projection of the original `Game +0xA87C`. It is stored back into `+0xA87C` after GameStart; it is not the original raw value when the source was 5 or any value outside 4/5.
+- Elements 13 and 14 remain raw in this checkpoint: `Game +0xA884` and `Game +0xA800`. No new semantic names are inferred from their payload position.
+- Element 15 canonicalizes `Game +0xA804` as a boolean during restore. Its save source is byte-width (`LDRB`) even though the outer vector stores 32-bit integers.
+- Elements 16 and 17 preserve both words of `Game +0xA808` in array order. Their previously established accumulator meaning is recorded in `BATTLE_RESOLUTION_NOTES.md`; this section establishes only the suspend-vector mapping and exact restore.
+- The ARMv6 and ARMv7 save order and corresponding restore destinations agree. Continue at element 18; do not redo elements 0–17.
+
