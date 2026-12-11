@@ -383,6 +383,48 @@ bool testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown() {
                   "the following WarInfo update remains ordered even for unknown portable input");
 }
 
+struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
+    std::vector<std::string> calls;
+    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
+    void refreshArmySpeedAfterExpiry(std::int32_t) override {
+        calls.push_back("speed-refresh");
+    }
+    void writeScriptTimerValue(std::int32_t value) override {
+        calls.push_back("script-value-" + std::to_string(value));
+    }
+    void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
+    void sendTurnEnd() override { calls.push_back("send-turn-end"); }
+};
+
+bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    if (!expect(runtime.mapRuntime().stateDataRuntime()
+                    .setProcessPassEffectCounter(0, 0, 1),
+                "engine-owned MapRoute timer input initializes")) {
+        return false;
+    }
+    RecordingEngineTurnEndHost host;
+    const game::TurnEndFuncScriptRawFields script{
+        static_cast<std::uint8_t>(0x03), 9, 10
+    };
+
+    const auto result = runtime.runTurnEndFuncPass(false, script, host);
+    return expect(result.status == game::TurnEndFuncPassStatus::success
+                      && result.logicalTurnEndExecuted
+                      && runtime.turnEndCountdownRuntime().value() == 0
+                      && runtime.mapRuntime().stateDataRuntime()
+                             .processPassEffectCounter(0, 0) ==
+                         std::optional<std::int32_t>{0},
+                  "GameEngineRuntime owns the countdown and commits timers on its own MapRouteRuntime")
+        && expect(host.calls.size() == 3
+                      && host.calls[0] == "turn-end"
+                      && host.calls[1] == "script-value-10"
+                      && host.calls[2] == "event-check-5",
+                  "engine facade preserves TurnEndFunc host callback order");
+}
+
 } // namespace
 
 int main() {
@@ -399,8 +441,9 @@ int main() {
         && testPostLavaBombStageSkipsAnimationWhenFlagIsInactive()
         && testPostLavaBombStageKeepsAnimationListGateAndWarInfoOrder()
         && testPostLavaBombStageResolvesBeforeWarInfoWhenAnimationIsReady()
-        && testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown();
+        && testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown()
+        && testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 13 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 14 GameEngineRuntime test groups\n";
 }
