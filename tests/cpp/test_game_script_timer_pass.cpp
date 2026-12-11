@@ -262,7 +262,7 @@ bool testEventCheckScansFromIndexZeroAndContinuesAfterTimerPredicateMiss() {
     std::vector<script::ScriptEventDescriptorState> descriptors(3);
     descriptors[0] = eventDescriptor(5, 0);
     descriptors[0].intervalEnabled21 = 0;
-    descriptors[0].timerTarget22 = 5;
+    descriptors[0].timerTarget22 = -1;
     descriptors[0].timerFired24 = 0;
     descriptors[1] = eventDescriptor(4, 1);
     descriptors[1].signedWord19 = 17;
