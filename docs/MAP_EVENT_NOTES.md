@@ -2442,3 +2442,22 @@ The `core/game/game_script_timer_pass.hpp` helper exposes that transition using 
 ## TurnEndFunc Script timer helper — CI verified
 
 `core/game/game_script_timer_pass.hpp` and six test groups passed CI #1515 on exact code/test SHA `033d8a11ded6f737b54deb851e4937d2b71f6e26`. The helper represents Script timer flags, count direction, caller-supplied maximum and type-5 EventCheck request. It does not execute EventCheck, mutate the type-5 descriptor, reserve an event or run EventCtrl. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48659989721.
+
+
+## Portable Script EventCheck and reservation queue — first implementation checkpoint
+
+`core/script/script_event_runtime.hpp` adds a narrow portable projection of the native Script event dispatcher and queue. `ScriptEventQueueRuntime` models Script +0x108 active event, the 16 pending indices at +0xC8..+0x104, the idle activation writes to +0x10C/+0x110/+0x11C, and the ScriptFuncEnd queue[0] promotion/left shift. `resetForMapLoad()` clears the fields written by ScriptStackClear but deliberately preserves +0x10C, which is not in that routine's confirmed write set.
+
+`ScriptEventRuntime::eventCheck()` scans descriptor projections from index 0. For every candidate it first asks the injected IsEventAppear service, then matches signed descriptor +1 and +18, runs the confirmed type predicate, checks the injected hasWinner result, and only then calls ReserveScript. A failed predicate continues the search; a successful predicate with a winner does not reserve.
+
+Implemented locally from the paired-slice evidence:
+
+- Event type 4 selector 0: signed byte +19 equals EventCheck argument 3.
+- Event type 4 selector 1: signed BE16 +19 equals Game::getTurnCount(), or sentinel 0x270F matches unconditionally.
+- Event type 5: fired byte +24 gates repeat checks; target signed BE16 +22 is compared with timer/30 for count-up or (timer+29)/30 for count-down; one-shot +21==0 sets +24; interval mode reads signed BE16 +19 and updates +22, setting +24 at the count-up 0xA44B or count-down negative terminal.
+- Event types 2/3 remain injected predicates. IsEventAppear and hasWinner also remain required injected inputs.
+
+Queue capacity is exactly 16. The normal path activates immediately when +0x108 is -1; otherwise it writes the first free -1 slot. A full queue returns `queue_full_fallback_required` without overwriting an occupied entry. Native fallback/Tutorial behavior is intentionally not fabricated. ScriptFunc/EventCtrl execution, EventText, audio, resource loading, and the live Script/Game object remain outside this projection.
+
+Native CI step `Run native Game Script timer tests` passed with 18 Script timer/EventCheck test groups on source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009). The full native progression job passed 399 groups and Python passed 52/52. SDL3 build/CTest was still running when this checkpoint was recorded; this is not yet a full-workflow green claim.
+
