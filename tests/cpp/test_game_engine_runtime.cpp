@@ -1,5 +1,7 @@
 #include "../../core/engine/game_engine_runtime.hpp"
 
+#include <array>
+#include <initializer_list>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -848,7 +850,7 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
                       "lava", "war-info"},
                   "WarInfo still executes after Bomb data validation fails");
 }
-bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
+bool testProcess9ScriptTimerOffDoesNotRequireTheScriptTimerValue() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
@@ -874,9 +876,8 @@ bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
                       && result.turnEnd.scriptTimer.status ==
                          game::GameScriptTimerPassStatus::timer_off
                       && !result.turnEnd.scriptTimer.eventCheckRequested
-                      && !runtime.state().scriptTimerValueA714.has_value()
-                  ,
-                  "timer-off pass preserves unknown Script value and never asks for getTimerMax");
+                      && !runtime.state().scriptTimerValueA714.has_value(),
+                  "timer-off pass preserves an unknown Script value without requesting a timer update");
 }
 
 bool testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues() {
@@ -1004,7 +1005,7 @@ int main() {
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
         && testProcess9ShellStopsWhenLogicalTurnEndPreflightFails()
         && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
-        && testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum()
+        && testProcess9ScriptTimerOffDoesNotRequireTheScriptTimerValue()
         && testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues()
         && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields();
 
