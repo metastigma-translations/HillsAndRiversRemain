@@ -964,3 +964,8 @@ Implemented the original AddSoldier operation beyond the prior post-cap writer. 
 ## Engine implementation checkpoint — Fort and Gold Mine turn-end transforms — CI #1537 passed — 2026-12-11
 
 `BaseRuntimeRecord` now retains the constructor-confirmed shared +0x24 timer (seed 0) and Shield +0x30 duration (seed 0). `MapRouteRuntime::applyTurnEndFortAndGoldMine()` applies Fort type5→type1 on the fifth logical turn-end and Gold Mine type6→type7 on the third, in native Fort-then-Gold-Mine pass order, with corresponding STATE_DATA type-counter transfers. It returns Fort popup/sound requests but does not execute those callbacks or the surrounding turnEnd dispatcher. Five new test groups passed CI #1537 on exact SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## Engine implementation checkpoint — entered-state turnEnd reinforcement orchestration — CI #1553 passed — 2026-12-11
+
+`MapRouteRuntime::applyTurnEndReinforcementPass` now composes the gated entered-state Bomb / primary-HQ / Field-HQ portion of logical `turnEnd()`. It derives input from `StateDataRuntime`, computes one per-state architecture-specific amount, calls the native AddSoldier projection on the primary HQ and then an active Field HQ using that same amount, and commits Bomb/Field-HQ timer transitions. A staged copy makes the combined operation atomic when calculation, state data or AddSoldier validation fails. Four groups passed CI #1553 on exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native groups, 52 Python tests and SDL3 CTest 3/3; MapRouteRuntime has 97 groups. The live process-9/turnEnd caller, BombAnimation, Bombard and unconditional Fort/Gold-Mine callback dispatch remain unconnected.
