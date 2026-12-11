@@ -80,3 +80,14 @@ On suspendLoad, both ARM slices call GameStart(true) first. GameStart invokes in
 The ARMv6/ARMv7 `BASE_DATA::BASE_DATA()` bodies write zero to both `+0x24` and `+0x30` for every constructed row: ARMv6 `+0x24` at `0x6CE78`, `+0x30` at `0x6CE84`; ARMv7 `+0x24` at `0x6B6C4`, `+0x30` at `0x6B6D0`. The generic runtime field is therefore `BaseRuntimeRecord::turnEndCounter24` (constructor value 0), rather than a Fort-only unknown optional. The same +0x24 word is reused by multiple type-specific turn-end processors; do not call it a universal elapsed-time counter. `shieldDuration30` also starts at 0. Both fields remain settable from explicit raw/suspend restore inputs.
 
 `MapRouteRuntime::applyTurnEndFortAndGoldMine()` consumes the generic +0x24 field for owned base types 5 and 6. It increments Forts and Gold Mines separately, in native Fort-then-Gold-Mine pass order, while other types and unowned rows are left unchanged.
+
+## Native BASE_DATA matrix/world positions
+
+`BaseRuntimeRecord::nativePosition84_88` is populated from the deterministic index-to-matrix result of `MapData::LoadMapData`, not from the 14-byte BASE_DATA input record. Every row 0..99 receives a position, including empty records:
+
+- matrix column +0x7C = index % 10
+- matrix row +0x80 = index / 10
+- world X +0x84 = float(column × 160 + 240)
+- world Y +0x88 = float(row × 144 + 160)
+
+The exact ARMv6/ARMv7 `indexToMatrix` and store addresses are in `docs/MAP_RECORD_NOTES.md`. `BaseRuntimeState::nativePosition84_88()` and `MapRouteRuntime::baseNativePosition()` expose the value without reconstructing coordinates at the call site. Raw suspend restore still preserves the complete native BASE_DATA record separately; this projection is the confirmed LoadMapData seed.
