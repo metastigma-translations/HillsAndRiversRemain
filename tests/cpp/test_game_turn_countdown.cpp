@@ -181,12 +181,14 @@ bool testRolloverThresholdAndNativeSignedWrapAreExact() {
 struct RecordingTurnEndFuncHost final : game::TurnEndFuncHost {
     std::vector<std::string> calls;
     game::MapRouteRuntime* timerMutationTarget{nullptr};
-    void executeLogicalTurnEnd() override {
+    [[nodiscard]] bool executeLogicalTurnEnd() override {
         calls.push_back("turn-end");
-        if (timerMutationTarget == nullptr) return;
-        (void)timerMutationTarget->stateDataRuntime()
-            .setProcessPassEffectCounter(0, 0, 5);
-        (void)timerMutationTarget->setBaseShieldDuration30(0, 3);
+        if (timerMutationTarget != nullptr) {
+            (void)timerMutationTarget->stateDataRuntime()
+                .setProcessPassEffectCounter(0, 0, 5);
+            (void)timerMutationTarget->setBaseShieldDuration30(0, 3);
+        }
+        return true;
     }
     void writeScriptTimerValue(std::int32_t value) override {
         calls.push_back("script-value-" + std::to_string(value));
