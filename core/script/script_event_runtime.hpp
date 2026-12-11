@@ -1,0 +1,444 @@
+#pragma once
+
+// Narrow portable projection of Script::EventCheck/ReserveScript. It models
+// only the descriptor fields and queue state confirmed in both native slices.
+// ScriptFunc/EventCtrl and the remaining event predicates stay host-owned.
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <optional>
+#include <vector>
+
+namespace hills_and_rivers::script {
+
+inline constexpr std::size_t kNativeScriptEventQueueCapacity = 16;
+inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
+inline constexpr std::int32_t kScriptTimerCountUpTerminalBoundary = 0xA44B;
+inline constexpr std::int16_t kScriptExtraEventAlwaysMatchTurn = 0x270F;
+inline constexpr std::uint8_t kScriptTimerCountUpFlag = 0x02u;
+
+struct ScriptEventQueueSnapshot {
+    std::int32_t activeEventIndex{-1};
+    std::array<std::int32_t, kNativeScriptEventQueueCapacity> pendingEventIndices{{
+        -1, -1, -1, -1, -1, -1, -1, -1,
+        -1, -1, -1, -1, -1, -1, -1, -1
+    }};
+    // Script +0x10C is not cleared by ScriptStackClear; unknown stays unknown
+    // until the idle ReserveScript branch explicitly writes zero.
+    std::optional<std::int32_t> commandCursor{};
+    std::int32_t operationState{-1};       // Script +0x110
+    std::int32_t deferredStartIndex{-1};   // Script +0x118
+};
+
+enum class ScriptEventQueueStatus {
+    activated,
+    queued,
+    no_active_event,
+    active_event_ended,
+    queue_full_fallback_required,
+    invalid_event_index
+};
+
+struct ScriptEventQueueResult {
+    ScriptEventQueueStatus status{ScriptEventQueueStatus::invalid_event_index};
+    std::optional<std::int32_t> eventIndex{};
+    std::optional<std::size_t> queueSlot{};
+    bool endEventSceneRequested{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ScriptEventQueueStatus::activated ||
+               status == ScriptEventQueueStatus::queued ||
+               status == ScriptEventQueueStatus::active_event_ended;
+    }
+};
+
+class ScriptEventQueueRuntime {
+public:
+    [[nodiscard]] const ScriptEventQueueSnapshot& state() const noexcept {
+        return state_;
+    }
+
+    void restoreState(const ScriptEventQueueSnapshot& snapshot) noexcept {
+        state_ = snapshot;
+    }
+
+    [[nodiscard]] ScriptEventQueueSnapshot copyState() const noexcept {
+        return state_;
+    }
+
+    // ScriptStackClear clears the pending queue, active event, operation state
+    // and deferred-start word. The current command cursor is not in its write
+    // set and is deliberately preserved.
+    void resetForMapLoad() noexcept {
+        state_.activeEventIndex = -1;
+        state_.pendingEventIndices.fill(-1);
+        state_.operationState = -1;
+        state_.deferredStartIndex = -1;
+    }
+
+    // ReserveScript: activate immediately when Script +0x108 is -1;
+    // otherwise insert into the first -1 slot of the native 16-entry queue.
+    [[nodiscard]] ScriptEventQueueResult reserveScript(
+        std::int32_t eventIndex) noexcept {
+        ScriptEventQueueResult result{};
+        result.eventIndex = eventIndex;
+        if (eventIndex < 0) {
+            result.status = ScriptEventQueueStatus::invalid_event_index;
+            return result;
+        }
+
+        if (state_.activeEventIndex == -1) {
+            activate(eventIndex);
+            result.status = ScriptEventQueueStatus::activated;
+            return result;
+        }
+
+        for (std::size_t slot = 0; slot < state_.pendingEventIndices.size(); ++slot) {
+            if (state_.pendingEventIndices[slot] != -1) continue;
+            state_.pendingEventIndices[slot] = eventIndex;
+            result.status = ScriptEventQueueStatus::queued;
+            result.queueSlot = slot;
+            return result;
+        }
+
+        // The native full-queue branch is a separate fallback (including a
+        // Tutorial-specific path). Do not overwrite or invent that behavior.
+        result.status = ScriptEventQueueStatus::queue_full_fallback_required;
+        return result;
+    }
+
+    // ScriptFuncEnd: clear the active event, then promote queue[0] and shift
+    // the remaining 15 words. EventCtrl execution/endEventScene is external.
+    [[nodiscard]] ScriptEventQueueResult finishActiveScript() noexcept {
+        ScriptEventQueueResult result{};
+        if (state_.activeEventIndex == -1) {
+            result.status = ScriptEventQueueStatus::no_active_event;
+            return result;
+        }
+
+        const std::int32_t completed = state_.activeEventIndex;
+        state_.activeEventIndex = -1;
+        state_.operationState = -1;
+        result.eventIndex = completed;
+        result.endEventSceneRequested = true;
+
+        const std::int32_t next = state_.pendingEventIndices[0];
+        if (next == -1) {
+            result.status = ScriptEventQueueStatus::active_event_ended;
+            return result;
+        }
+
+        activate(next);
+        for (std::size_t slot = 0;
+             slot + 1 < state_.pendingEventIndices.size(); ++slot) {
+            state_.pendingEventIndices[slot] =
+                state_.pendingEventIndices[slot + 1];
+        }
+        state_.pendingEventIndices.back() = -1;
+        result.status = ScriptEventQueueStatus::active_event_ended;
+        result.queueSlot = 0;
+        return result;
+    }
+
+private:
+    void activate(std::int32_t eventIndex) noexcept {
+        state_.activeEventIndex = eventIndex;
+        state_.commandCursor = 0;
+        state_.operationState = -1;
+        state_.deferredStartIndex = -1;
+    }
+
+    ScriptEventQueueSnapshot state_{};
+};
+
+struct ScriptEventDescriptorState {
+    std::int8_t eventType{};                 // descriptor +1
+    std::int8_t selector{};                  // descriptor +18
+    std::optional<std::int8_t> signedByte19{};      // type-4 selector 0
+    std::optional<std::int16_t> signedWord19{};     // type-4 selector 1 / type-5 interval
+    std::optional<std::int8_t> intervalEnabled21{}; // descriptor +21
+    std::optional<std::int16_t> timerTarget22{};    // descriptor +22..+23
+    std::optional<std::int8_t> timerFired24{};      // descriptor +24
+};
+
+struct ScriptEventCheckRequest {
+    std::int32_t eventType{};
+    std::int32_t descriptorSelector{}; // signed descriptor +18
+    std::int32_t predicateValue{};
+    std::int32_t auxiliaryValue{};
+    std::optional<bool> hasWinner{};
+    std::optional<std::int32_t> turnCount{};
+    std::optional<std::uint8_t> timerFlags{};
+    std::optional<std::int32_t> timerValue{};
+};
+
+class ScriptEventPredicateHost {
+public:
+    virtual ~ScriptEventPredicateHost() = default;
+
+    // IsEventAppear is evaluated before the event type and selector match.
+    [[nodiscard]] virtual std::optional<bool> isEventAppearing(
+        std::size_t eventIndex,
+        const ScriptEventDescriptorState& descriptor) const = 0;
+
+    // Types 2/3 and unmodelled type-4 selectors remain injected. Return nullopt
+    // when the live predicate inputs/implementation are not available.
+    [[nodiscard]] virtual std::optional<bool> checkOtherEventPredicate(
+        std::size_t eventIndex,
+        const ScriptEventDescriptorState& descriptor,
+        const ScriptEventCheckRequest& request) const = 0;
+};
+
+enum class ScriptEventCheckStatus {
+    reserved_active,
+    queued,
+    not_found,
+    winner_present,
+    queue_full_fallback_required,
+    unknown_appearance_result,
+    predicate_unavailable,
+    unknown_winner_state,
+    unknown_timer_state,
+    incomplete_timer_descriptor,
+    unsupported_event_type
+};
+
+struct ScriptEventCheckResult {
+    ScriptEventCheckStatus status{ScriptEventCheckStatus::not_found};
+    std::optional<std::size_t> matchedEventIndex{};
+    std::optional<std::size_t> queueSlot{};
+    bool timerDescriptorMutated{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ScriptEventCheckStatus::reserved_active ||
+               status == ScriptEventCheckStatus::queued;
+    }
+};
+
+namespace script_event_detail {
+
+[[nodiscard]] inline std::int16_t wrapSignedInt16(std::int32_t value) noexcept {
+    const std::uint16_t bits =
+        static_cast<std::uint16_t>(static_cast<std::uint32_t>(value) & 0xFFFFu);
+    std::int16_t result = 0;
+    static_assert(sizeof(result) == sizeof(bits),
+                  "native signed BE16 storage requires 16-bit int16_t");
+    std::memcpy(&result, &bits, sizeof(result));
+    return result;
+}
+
+enum class PredicateStatus {
+    matched,
+    not_matched,
+    unavailable,
+    incomplete_descriptor,
+    unknown_timer
+};
+
+struct PredicateResult {
+    PredicateStatus status{PredicateStatus::not_matched};
+    bool descriptorMutated{false};
+};
+
+[[nodiscard]] inline PredicateResult checkTimerEvent(
+    ScriptEventDescriptorState& descriptor,
+    const ScriptEventCheckRequest& request) noexcept {
+    if (!request.timerFlags.has_value() || !request.timerValue.has_value()) {
+        return {PredicateStatus::unknown_timer, false};
+    }
+    if (!descriptor.timerFired.has_value() ||
+        !descriptor.timerTarget22.has_value() ||
+        !descriptor.intervalEnabled21.has_value()) {
+        return {PredicateStatus::incomplete_descriptor, false};
+    }
+    if (*descriptor.timerFired != 0) {
+        return {PredicateStatus::not_matched, false};
+    }
+
+    const bool countUp =
+        (*request.timerFlags & kScriptTimerCountUpFlag) != 0;
+    const std::int64_t timer = *request.timerValue;
+    const std::int64_t threshold = countUp
+        ? timer / kScriptTimerUnitsPerEventStep
+        : (timer + (kScriptTimerUnitsPerEventStep - 1)) /
+              kScriptTimerUnitsPerEventStep;
+    const std::int64_t target = *descriptor.timerTarget22;
+    const bool thresholdPassed = countUp
+        ? target <= threshold
+        : target >= threshold;
+    if (!thresholdPassed) {
+        return {PredicateStatus::not_matched, false};
+    }
+
+    if (*descriptor.intervalEnabled21 == 0) {
+        descriptor.timerFired24 = 1;
+        return {PredicateStatus::matched, true};
+    }
+
+    if (!descriptor.signedWord19.has_value()) {
+        return {PredicateStatus::incomplete_descriptor, false};
+    }
+    const std::int32_t interval = *descriptor.signedWord19;
+    const std::int32_t updatedTarget = static_cast<std::int32_t>(
+        *descriptor.timerTarget22) + (countUp ? interval : -interval);
+    if ((countUp && updatedTarget > kScriptTimerCountUpTerminalBoundary) ||
+        (!countUp && updatedTarget < 0)) {
+        descriptor.timerFired24 = 1;
+    }
+    descriptor.timerTarget22 = wrapSignedInt16(updatedTarget);
+    return {PredicateStatus::matched, true};
+}
+
+[[nodiscard]] inline PredicateResult checkExtraEvent(
+    const ScriptEventDescriptorState& descriptor,
+    const ScriptEventCheckRequest& request) noexcept {
+    if (descriptor.selector == 0) {
+        if (!descriptor.signedByte19.has_value()) {
+            return {PredicateStatus::incomplete_descriptor, false};
+        }
+        return {*descriptor.signedByte19 == request.predicateValue
+                    ? PredicateStatus::matched
+                    : PredicateStatus::not_matched,
+                false};
+    }
+
+    if (descriptor.selector == 1) {
+        if (!descriptor.signedWord19.has_value()) {
+            return {PredicateStatus::incomplete_descriptor, false};
+        }
+        if (*descriptor.signedWord19 == kScriptExtraEventAlwaysMatchTurn) {
+            return {PredicateStatus::matched, false};
+        }
+        if (!request.turnCount.has_value()) {
+            return {PredicateStatus::unavailable, false};
+        }
+        return {*descriptor.signedWord19 == *request.turnCount
+                    ? PredicateStatus::matched
+                    : PredicateStatus::not_matched,
+                false};
+    }
+
+    return {PredicateStatus::unavailable, false};
+}
+
+} // namespace script_event_detail
+
+class ScriptEventRuntime {
+public:
+    [[nodiscard]] ScriptEventQueueRuntime& queue() noexcept { return queue_; }
+    [[nodiscard]] const ScriptEventQueueRuntime& queue() const noexcept {
+        return queue_;
+    }
+
+    // Mirrors Script::EventCheck's index-0 scan. It never advances an event
+    // command or invokes EventCtrl; successful matches only reserve an index.
+    [[nodiscard]] ScriptEventCheckResult eventCheck(
+        std::vector<ScriptEventDescriptorState>& descriptors,
+        const ScriptEventCheckRequest& request,
+        const ScriptEventPredicateHost& host) noexcept {
+        ScriptEventCheckResult result{};
+
+        if (request.eventType < 2 || request.eventType > 5) {
+            result.status = ScriptEventCheckStatus::unsupported_event_type;
+            return result;
+        }
+
+        for (std::size_t eventIndex = 0; eventIndex < descriptors.size(); ++eventIndex) {
+            auto& descriptor = descriptors[eventIndex];
+            const auto appears = host.isEventAppearing(eventIndex, descriptor);
+            if (!appears.has_value()) {
+                result.status = ScriptEventCheckStatus::unknown_appearance_result;
+                return result;
+            }
+            if (!*appears ||
+                descriptor.eventType != request.eventType ||
+                descriptor.selector != request.descriptorSelector) {
+                continue;
+            }
+
+            script_event_detail::PredicateResult predicate{};
+            switch (request.eventType) {
+            case 2:
+            case 3: {
+                const auto matched =
+                    host.checkOtherEventPredicate(eventIndex, descriptor, request);
+                if (!matched.has_value()) {
+                    result.status = ScriptEventCheckStatus::predicate_unavailable;
+                    return result;
+                }
+                predicate.status = *matched
+                    ? script_event_detail::PredicateStatus::matched
+                    : script_event_detail::PredicateStatus::not_matched;
+                break;
+            }
+            case 4:
+                predicate = script_event_detail::checkExtraEvent(descriptor, request);
+                break;
+            case 5:
+                predicate = script_event_detail::checkTimerEvent(descriptor, request);
+                break;
+            default:
+                result.status = ScriptEventCheckStatus::unsupported_event_type;
+                return result;
+            }
+
+            if (predicate.status == script_event_detail::PredicateStatus::not_matched) {
+                continue;
+            }
+            result.matchedEventIndex = eventIndex;
+            result.timerDescriptorMutated = predicate.descriptorMutated;
+
+            if (predicate.status == script_event_detail::PredicateStatus::unavailable) {
+                result.status = ScriptEventCheckStatus::predicate_unavailable;
+                return result;
+            }
+            if (predicate.status == script_event_detail::PredicateStatus::incomplete_descriptor) {
+                result.status = ScriptEventCheckStatus::incomplete_timer_descriptor;
+                return result;
+            }
+            if (predicate.status == script_event_detail::PredicateStatus::unknown_timer) {
+                result.status = ScriptEventCheckStatus::unknown_timer_state;
+                return result;
+            }
+
+            if (!request.hasWinner.has_value()) {
+                result.status = ScriptEventCheckStatus::unknown_winner_state;
+                return result;
+            }
+            if (*request.hasWinner) {
+                result.status = ScriptEventCheckStatus::winner_present;
+                return result;
+            }
+
+            const auto reserved = queue_.reserveScript(
+                static_cast<std::int32_t>(eventIndex));
+            result.queueSlot = reserved.queueSlot;
+            switch (reserved.status) {
+            case ScriptEventQueueStatus::activated:
+                result.status = ScriptEventCheckStatus::reserved_active;
+                break;
+            case ScriptEventQueueStatus::queued:
+                result.status = ScriptEventCheckStatus::queued;
+                break;
+            case ScriptEventQueueStatus::queue_full_fallback_required:
+                result.status =
+                    ScriptEventCheckStatus::queue_full_fallback_required;
+                break;
+            default:
+                result.status = ScriptEventCheckStatus::unsupported_event_type;
+                break;
+            }
+            return result;
+        }
+
+        result.status = ScriptEventCheckStatus::not_found;
+        return result;
+    }
+
+private:
+    ScriptEventQueueRuntime queue_{};
+};
+
+} // namespace hills_and_rivers::script
