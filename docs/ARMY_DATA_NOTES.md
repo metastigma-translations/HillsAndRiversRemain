@@ -165,14 +165,18 @@ The saved +0x04 source-owner affiliation is consulted with +0x00 and the destina
 
 ## Persistence
 
-The full suspend save first calls `teleportArmyArrival()`, then copies the 30 records verbatim:
+The outer suspend vector stores the complete fourteen-word ARMY_DATA record for each of the 30 rows, in the same `+0x00..+0x34` field order. The 30 × `0x38` staging copy is followed by a row loop which appends every word; the restore loop copies all fourteen words back to the corresponding live row.
+
 - `30 × 0x38 = 0x690` bytes;
-- source array: `Game +0x9D50`;
-- `suspendSave(bool)`: ARMv7 0x2BBAC, ARMv6 0x2CAEC;
-- `suspendLoad()`: ARMv7 0x389E8, ARMv6 0x39BB8.
+- source array: `Game +0x9D50` through `Game +0xA3E0`;
+- outer vector elements: 3707–4126 (NSData bytes `+0x39EC..+0x407B`);
+- `suspendSave(bool)`: ARMv7 `0x2BBAC`, ARMv6 `0x2CAEC`;
+- staging copy: ARMv7 `0x2BC68–0x2BC8C`, ARMv6 `0x2CBA8–0x2CBCC`;
+- `suspendLoad()`: ARMv7 `0x389E8`, ARMv6 `0x39BB8`; restore loop V7 `0x39120–0x3918C`, V6 `0x3A2F0–0x3A35C`.
 
-The snapshot preserves all fourteen words, including raw +0x2C/+0x30 and any inactive-slot trailing values. The ordinary 72-byte StorySlot save projection does not serialize the ARMY_DATA array.
+One exception is applied to the **temporary save snapshot** when `Game +0xA698 != 0`: the row at `Game +0xABB8` is rewritten in the staged copy so `ARMY_DATA +0x00` and `+0x04` are both -1. The live ARMY_DATA row is not modified by these two stores. The subsequent fourteen-word payload loop saves the normalized values; `suspendLoad()` restores them without further normalization. The provisional index `Game +0xABB8` itself is not serialized as a scalar.
 
+The ordinary 72-byte StorySlot save projection does not serialize the ARMY_DATA array. See `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 7, for complete outer-vector indexes and paired instruction addresses.
 ## ARMv6 / ARMv7 entry points
 
 | Method | ARMv6 | ARMv7 |
