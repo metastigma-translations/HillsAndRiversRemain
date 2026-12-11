@@ -17,17 +17,19 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified source/test commit: `acb530e957ae758d3aacde485efa17f64aee51e7`.
-- GitHub Actions run [48783782464](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48783782464) passed on that exact SHA: 375 native groups total (18 GameEngineRuntime; 113 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
-- `MapRouteRuntime` now imports/exports the full 100×`0xB4` native BASE_DATA raw image, overlays only fields currently owned by its runtime projections, and preserves unknown bytes. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
-- `GameEngineRuntime::runGamePlayProcess9()` remains a tested caller-driven shell and is intentionally not registered in the process table; live Game/STATE_DATA/BASE_DATA/ARMY_DATA owners and services remain open.
-- The current `main` also contains documentation for the StateData defaults and suspend overlay, AddSoldier, Fort/Gold-Mine turns, entered-state reinforcement orchestration, and native BASE_DATA world positions. Documentation-only commits do not change the tested source.
+- Latest verified implementation source/test SHA: `0a3539182d76fcbd43d22448bc6b406bc386191e`.
+- GitHub Actions run [48784984056](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48784984056) passed on that exact SHA: 375 native groups total (18 GameEngineRuntime; 113 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3. The subsequent documentation-only checkpoint is `0d847002be1ec747896c39a0a3a789e937c382f1`.
+- `MapRouteRuntime` now has lossless import/export for all three native map tables: BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words). Unknown bytes/words are retained and only proven runtime projections are overlaid. Details: `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
+- The STATE_DATA raw bridge is distinct from the 40-word suspend adapter; a raw import does not fabricate a suspend record.
+- `GameEngineRuntime::runGamePlayProcess9()` remains a tested caller-driven shell and is intentionally not registered in the process table. These raw snapshots still require an external owner; no live `Scene::Game` object or production host is attached.
 
-### Current bounded implementation — lossless BASE_DATA snapshot bridge
+### Current bounded implementation — lossless STATE_DATA snapshot bridge
 
-`core/game/base_data_native_snapshot.hpp` defines the exact 100×`0xB4` native byte image with explicit little-endian integer/float accessors. `MapRouteRuntime::restoreNativeBaseDataSnapshot()` atomically imports all known BASE_DATA projections, four reservation masks, dispatch/pending words, owner type counters and the sorted-base cache; `copyNativeBaseDataSnapshot()` overlays current runtime-owned fields onto retained raw bytes and preserves unknown/padding data. The three new raw-snapshot regression groups pass in CI #1650 (375 native groups, Python 52/52, SDL3 CTest 3/3). Full details: `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
+`core/game/state_data_native_snapshot.hpp` defines four exact 0xAC-byte records with explicit little-endian accessors. `StateDataRuntime` retains each complete row as raw backing, overlays the currently owned fields at +0x00/+0x04/+0x08/+0x0C/+0x10 and selected +0x3C timer slots, and preserves every unprojected byte. `MapRouteRuntime` additionally imports/exports the eight state base-type counters at +0x64. If a full STATE_DATA snapshot has been imported, those counters remain authoritative after a later BASE_DATA import.
 
-The snapshot is still supplied by an external owner; this does not connect live native Game memory or register process 9. **Next:** add the corresponding complete four-record STATE_DATA raw image (`0xAC` bytes each), distinct from the 40-word suspend-vector adapter, and overlay only proven runtime projections while retaining all other in-memory words.
+Three new MapRouteRuntime regression groups verify full four-record byte round-trip, selected-field overlay with opaque-byte preservation, and STATE_DATA counter precedence after BASE_DATA import. The existing 40-word suspend adapter remains separate and unavailable after raw-only import. CI #1652 passed exact implementation SHA `0a3539182d76fcbd43d22448bc6b406bc386191e`: 375 native groups, Python 52/52, SDL3 CTest 3/3. See `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
+
+**Integration boundary:** the raw BASE_DATA/STATE_DATA/ARMY_DATA images are independently importable/exportable but are not yet one atomic world-state operation and are not supplied by a live Game owner. **Next:** add one staged `MapRouteRuntime` composite snapshot API over all three arrays (BASE_DATA, STATE_DATA and all 30 ARMY_DATA rows), so a host can import/export a coherent map-world image atomically. Keep Game globals, Script, animation/presentation and process-9 registration outside this API until their actual owners exist.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
