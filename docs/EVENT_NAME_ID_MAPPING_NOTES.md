@@ -1,0 +1,167 @@
+# Event::Map name-ID vector table
+
+Last updated: 2026-12-12
+
+## Scope and evidence status
+
+This note records the complete mode/map-keyed `vector<int>` lookup used by `Event::Map::getNameId(mode,mapIndex,field2)`. The method body, `Event::Map` constructor, all Story/Tutorial/Epilogue creators, all 19 dedicated Free Map creators, and the shared Free Map table were compared in the ARMv6 and ARMv7 slices of the supplied universal Mach-O.
+
+**Confirmed in both slices:** lookup control flow, mode-1 direct/fallback key selection, all registered `(mode,mapIndex)` name-ID vectors, their lengths and values, and the negative-index sentinel. The vector lookup itself performs no `field2` length check. The remaining work is to evaluate every actual opcode-0/opcode-1 EventData record against this dictionary and verify the resulting name IDs against runtime mode/map/state/general-ID combinations.
+
+Do not confuse this integer vector dictionary with the parallel `Event::Data` message/event-record dictionary used by `getMessageId()`.
+
+## 1. Lookup algorithm
+
+`Event::Map::getNameId(int mode,int mapIndex,int field2) const`:
+
+```text
+if field2 < 0:
+    return -1
+
+if mode == 3:
+    key = (3, 0)
+else if mode == 1:
+    if 0 <= mapIndex <= 8:
+        key = (1, 0)
+    else if mapIndex == 9:
+        key = (1, 9)
+    else if 29 <= mapIndex <= 36 and (0xBF & (1 << (mapIndex - 29))) != 0:
+        key = (1, mapIndex)
+    else if 11 <= mapIndex <= 39 and (0x14007DE1 & (1 << (mapIndex - 11))) != 0:
+        key = (1, mapIndex)
+    else:
+        key = (1, 99)
+else:
+    key = (mode, mapIndex)
+
+return nameIdVectors.at(key)[field2]
+```
+
+The two mode-1 masks are literal native bit tests, not inferred range groupings:
+
+- `0xBF` covers Free Map indexes 29, 30, 31, 32, 33, 34 and 36. Index 35 fails this test.
+- `0x14007DE1` covers indexes 11, 16, 17, 18, 19, 21, 22, 23, 24, 25, 37 and 39 in the 11–39 branch.
+- Remaining valid mode-1 map indexes use shared key `(1,99)`: 10, 12–15, 20, 26–28, 35 and 38.
+
+The branch structure above describes the intended map-index domain 0–39 established by the launch path. Do not extrapolate new resource IDs or player-facing map names from values outside that domain.
+
+`field2 < 0` is an explicit no-name sentinel and returns -1 before dictionary lookup. For nonnegative indexes, the method obtains the vector with the map's `.at(key)` operation and then indexes its storage directly at `field2`; there is no comparison against vector length before the integer load. A portable implementation must validate the key and index rather than reproducing unchecked out-of-bounds reads.
+
+## 2. Story name-ID vectors — mode 0
+
+Each key is `(0,StoryStageIndex)`. The vector index is `EventData.field2`; the value is the resolved numeric name/portrait ID before the already documented `EventText::getName()` map-specific overrides.
+
+| Key | Length | Values by `field2` index (0…n-1) |
+|---|---:|---|
+| `(0,0)` | 5 | `[-1, 7, 0, 1, 8]` |
+| `(0,1)` | 3 | `[-1, 0, 7]` |
+| `(0,2)` | 4 | `[-1, 7, 0, 10]` |
+| `(0,3)` | 8 | `[-1, 2, 9, 0, 7, 3, 9, 10]` |
+| `(0,4)` | 5 | `[-1, 2, 3, 0, 7]` |
+| `(0,5)` | 7 | `[-1, 7, 0, 2, 3, 1, 9]` |
+| `(0,6)` | 7 | `[-1, 0, 1, 2, 9, 3, 10]` |
+| `(0,7)` | 7 | `[-1, 3, 10, 0, 4, 5, 7]` |
+| `(0,8)` | 11 | `[-1, 1, 3, 10, 0, 6, 6, 7, 10, 5, 4]` |
+| `(0,9)` | 13 | `[-1, 0, 1, 6, 4, 5, 7, 10, 8, 7, 10, 8, 3]` |
+
+These are ten distinct Story vectors. Do not reuse the Story0 vector for other stages or derive a table row from stage number.
+
+## 3. Tutorial and Epilogue vectors
+
+| Mode | Key | Length | Values |
+|---:|---|---:|---|
+| Tutorial (2) | `(2,0)` | 2 | `[-1, 7]` |
+| Epilogue (3) | `(3,0)` | 2 | `[-1, 6]` |
+
+`getNameId()` forces mode 3 to key `(3,0)`, regardless of the passed `mapIndex`. Tutorial uses the ordinary non-mode-1 key `(2,0)`.
+
+## 4. Free Map / Network vectors — mode 1
+
+Free Map and Network use the same mode-1 name-ID dictionary. Their resource selector is handled separately by the outer map loader; this section describes only the name-ID lookup.
+
+### 4.1 Shared 12-entry vector
+
+All of these keys point to the same value sequence:
+
+```text
+[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+```
+
+| Keys | Creator methods |
+|---|---|
+| `(1,0)` | `createFreeOfStory()`; shared by mode-1 map indexes 0–8 |
+| `(1,9)` | `createFree09()` |
+| `(1,11)` | `createFree11()` |
+| `(1,16)` | `createFree16()` |
+| `(1,17)` | `createFree17()` |
+| `(1,18)` | `createFree18()` |
+| `(1,19)` | `createFree19()` |
+| `(1,21)` | `createFree21()` |
+| `(1,22)` | `createFree22()` |
+| `(1,23)` | `createFree23()` |
+| `(1,24)` | `createFree24()` |
+| `(1,25)` | `createFree25()` |
+| `(1,30)` | `createFree30()` |
+| `(1,32)` | `createFree32()` |
+| `(1,33)` | `createFree33()` |
+| `(1,34)` | `createFree34()` |
+| `(1,36)` | `createFree36()` |
+| `(1,37)` | `createFree37()` |
+| `(1,39)` | `createFree39()` |
+| `(1,99)` | `createFreeNoEvent()`; shared fallback for mode-1 map indexes with no dedicated key |
+
+`(1,9)` and the dedicated map keys deliberately have their own entries even when their vector values equal the shared 12-entry sequence. Keep the key routing and vector contents as separate facts.
+
+### 4.2 Two extended vectors
+
+| Key | Creator | Length | Values |
+|---|---|---:|---|
+| `(1,29)` | `createFree29()` | 14 | `[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]` |
+| `(1,31)` | `createFree31()` | 13 | `[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]` |
+
+Dedicated keys `(1,29)` and `(1,31)` have longer vectors than the shared table. They are the only two Free Map vectors in the recovered registration set with lengths greater than 12.
+
+## 5. Constructor registration and paired-slice addresses
+
+`Event::Map` constructor registers the Story0–9, Tutorial, Epilogue and Free Map creator set described above. The implementation and static tables are present in both thin Mach-O slices. Method entry addresses:
+
+| Method | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Event::Map::getNameId(int,int,int) const` | `0x9E754` | `0xA017C` |
+| `Event::Map::getMessageId(int,int,int) const` | `0x9E840` | `0xA0268` |
+| `Event::Map` constructor | `0xAB6B0` | `0xAD0D8` |
+| `createTutorial()` | `0x9F0CC` | `0xA0AF4` |
+| `createEpilogue()` | `0x9EDCC` | `0xA07F4` |
+| `createFreeNoEvent()` | `0xA7710` | `0xA9138` |
+| `createFreeOfStory()` | `0xA7F50` | `0xA9978` |
+| `createFree09()` | `0xA7148` | `0xA8B70` |
+| `createFree29()` | `0xA4538` | `0xA5F60` |
+| `createFree31()` | `0xA3B04` | `0xA552C` |
+
+The other Free creator addresses are available from the symbol table and follow the same two-register key insertion pattern; the key/value assignments are tabulated in section 4. Story creator addresses and their constant-backed values are:
+
+| Story method | ARMv7 | ARMv6 | Static vector V7 | Static vector V6 |
+|---|---:|---:|---:|---:|
+| `createStory0()` | `0x9E93C` | `0xA0364` | `0xFE94C` | `0x10094C` |
+| `createStory1()` | `0xAB2B0` | `0xACCD8` | `0xFE940` | `0x100940` |
+| `createStory2()` | `0xAAE60` | `0xAC888` | `0xFE930` | `0x100930` |
+| `createStory3()` | `0xAA92C` | `0xAC354` | `0xFE910` | `0x100910` |
+| `createStory4()` | `0xAA3D4` | `0xABDFC` | `0xFE8FC` | `0x1008FC` |
+| `createStory5()` | `0xA9D9C` | `0xAB7C4` | `0xFE8E0` | `0x1008E0` |
+| `createStory6()` | `0xA9718` | `0xAB140` | `0xFE8C4` | `0x1008C4` |
+| `createStory7()` | `0xA9178` | `0xAABA0` | `0xFE8A8` | `0x1008A8` |
+| `createStory8()` | `0xA8B34` | `0xAA55C` | `0xFE87C` | `0x10087C` |
+| `createStory9()` | `0xA8504` | `0xA9F2C` | `0xFE848` | `0x100848` |
+
+The three tables that use stack-built vectors were reconstructed from their constructor instructions and key-pair insert arguments. The ten Story tables are constant-backed. ARMv6 and ARMv7 produce identical Story vector words and identical Free vector values/keys.
+
+## 6. Important boundaries and safety checks for the port
+
+- `EventData.field2` is an index into the vector selected by `(mode,mapIndex)`. It is not itself the final name ID.
+- `field2 < 0` means no name (`-1`) and returns before dictionary lookup.
+- A nonnegative `field2` must be checked against the selected vector length before indexing in portable code. Native `getNameId()` does not perform that bounds check.
+- The value returned by this lookup is then subject to the already documented `EventText::getName(field2,field1)` map-specific overrides. Do not fold those overrides into the raw vector tables.
+- `getMessageId()` uses a separate map of `Event::Data` records with a parallel key-selection routine. Its table contents and command-text meaning are not these integer name-ID vectors.
+- This note recovers every registered lookup vector, but it does not yet claim every actual command in the 66 terminating DAT map sections was paired with its runtime mode/map/state and successful vector index. That join is the next task.
+
+Original universal executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. Numeric mappings are static ARMv6/ARMv7 evidence; human-facing character names are not inferred.
