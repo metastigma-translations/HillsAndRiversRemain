@@ -21,9 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Next bounded reverse-engineering task — Sally state lifetime
+### Latest closed Sally lifecycle correction — SetBattle row consumption
 
-Complete the exact-offset ARMv6/ARMv7 read/write/lifetime audit for `Game +0xA698` (Sally active gate) and `Game +0xABB8` (temporary ARMY_DATA index). Start from the already documented normal activation precondition, ArmyInit partial reset, surviving stale +0xABB8 value, and suspend behavior. Find every direct writer and every guarded consumer, then establish exactly which paths can deactivate Sally without clearing the index and whether a later consumer can still use it. Do not repeat the existing activation analysis; add only new instruction-level evidence. Keep indirect/bulk aliases open unless the actual target range is proven.
+The existing `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` already contained the direct +0xA698 store census and exit matrix. A new paired-slice check corrected one row: the Sally `SetBaseUser()` branch calls `SetBattle(base,+0xABB8)`; `SetBattle` copies owner/troops into BASE_DATA battle state, starts the attack animation, calls `ArmyInit(+0xABB8)`, then returns; only then does the caller clear +0xA698. This is now documented in section 8 of the lifecycle audit. Do not redo the general Sally census.
+
+### Next bounded reverse-engineering task — transient touch-state words
+
+Trace `Game +0xA61C` (byte), `Game +0xA6C8` (byte), and `Game +0xA6AC` (signed word) across ARMv6 and ARMv7. These fields are reset by constructor/retry/result paths and read/written by touchMove, touchEnd, touchGauge and updateGamePlay. Recover their exact state-machine roles, counter update/expiry conditions, and how the Sally cleanup paths reset them. Keep semantic names provisional until all readers and writers are classified. Do not revisit the already documented Sally flag/index census.
 
 ### Checkpoint discipline
 
