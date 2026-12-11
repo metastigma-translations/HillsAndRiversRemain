@@ -1874,4 +1874,4 @@ GitHub Actions run [48770765235](https://github.com/metastigma-translations/Hill
 
 **Still open:** this stage is callable by a future process-9 handler but is not itself registered as a complete process 9. There is no concrete GamePlayPostLavaHost for the live Game/BombAnimation objects and no live snapshot/commit path yet. The broader updateGamePlay body and preceding TurnEndFunc/SetGameEnd/Bombard sequence are not claimed implemented.
 
-**Next:** implement the missing process-9 owner around the already-tested operation blocks, starting with the preceding `updateGamePlay()` sequence. Keep missing operations explicit; do not register a successful partial handler or invent host behavior.
+**Next:** close the TurnEndFunc process-pass timer snapshot gap: project STATE_DATA `+0x3C[0..4]`, expose BASE_DATA Shield `+0x30`, and add MapRoute snapshot/commit tests. Then continue the caller-driven TurnEndFunc sequence; Speed-up army refresh must remain gated on a complete ARMY_DATA snapshot.
