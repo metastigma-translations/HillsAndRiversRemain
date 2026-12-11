@@ -42,7 +42,10 @@ public:
     virtual void setGameEnd() = 0;
     virtual void bombardFunc() = 0;
 
-    // Remaining TurnEndFunc tail services.
+    // Remaining TurnEndFunc tail services. The maximum is supplied only when
+    // the raw Script timer is active and counts upward.
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    scriptTimerMaximum() const = 0;
     virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
@@ -111,6 +114,12 @@ struct GameEngineState {
     std::optional<std::int32_t> turnCountA7F8{};       // Game +0xA7F8
     std::optional<std::int32_t> stateLoopGateA850{};   // Game +0xA850
     std::optional<std::uint32_t> enteredStateMaskA7EC{}; // Game +0xA7EC
+
+    // Script subobject is embedded at Game +0x04, so these fields are also
+    // directly addressable as Game +0x10/+0x14. Timer maximum remains the
+    // native Script::getTimerMax() result supplied by its real owner.
+    std::optional<std::uint8_t> scriptTimerFlagsA710{}; // Script +0x0C
+    std::optional<std::int32_t> scriptTimerValueA714{}; // Script +0x10
 };
 
 // Lossless snapshot of the selected Game-owned fields currently represented
@@ -366,7 +375,6 @@ public:
     [[nodiscard]] GamePlayProcess9Result runGamePlayProcess9(
         battle::NativeBattleSlice slice,
         bool networkIsServer,
-        const game::TurnEndFuncScriptRawFields& scriptRaw,
         GamePlayProcess9Host& host)
     {
         GamePlayProcess9Result result{};
@@ -383,6 +391,18 @@ public:
         // callback is bridged back into this engine's logical turnEnd owner;
         // every external sound/Script/BombAnimation/Bombard/Popup operation
         // remains a required pure-virtual GamePlayProcess9Host service.
+        std::optional<std::int32_t> scriptTimerMaximum;
+        if (state_.scriptTimerFlagsA710.has_value() &&
+            (*state_.scriptTimerFlagsA710 & game::kScriptTimerOnFlag) != 0 &&
+            (*state_.scriptTimerFlagsA710 & game::kScriptTimerCountUpFlag) != 0) {
+            scriptTimerMaximum = host.scriptTimerMaximum();
+        }
+        const game::TurnEndFuncScriptRawFields scriptRaw{
+            state_.scriptTimerFlagsA710,
+            state_.scriptTimerValueA714,
+            scriptTimerMaximum
+        };
+
         class TurnEndBridge final : public game::TurnEndFuncHost {
         public:
             TurnEndBridge(
@@ -403,6 +423,7 @@ public:
             }
 
             void writeScriptTimerValue(std::int32_t value) override {
+                runtime_.state().scriptTimerValueA714 = value;
                 processHost_.writeScriptTimerValue(value);
             }
 
