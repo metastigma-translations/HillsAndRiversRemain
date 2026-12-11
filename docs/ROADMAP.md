@@ -583,3 +583,8 @@ The gated Bomb slot-7 and Field-HQ slot-8 timer transition in `turnEnd()` now ha
 ## Native AddSoldier algorithm — implemented and CI verified — 2026-12-11
 
 `calculateNativeAddSoldier` and `MapRouteRuntime::applyNativeAddSoldier` now implement the per-base and faction-wide 999 caps, selector-2 Sally 100 combined cap, `GetSoldier`'s all-base/all-30-army aggregation and synchronized dispatch-pool delta. Nine strict groups passed CI #1527 on SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3. The remaining gap is live turnEnd/process-9 ownership and supplying the full native input snapshot at the correct caller point.
+
+
+## Fort / Gold Mine logical-turn transforms — implemented and CI verified — 2026-12-11
+
+The shared BASE_DATA +0x24 counter now has its constructor-confirmed zero seed in BaseRuntimeState. `MapRouteRuntime::applyTurnEndFortAndGoldMine()` implements the unconditional Fort scan followed by the Gold Mine scan, including five-/three-turn thresholds and type-counter transfer. Five strict tests passed CI #1537 on SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3. The live turnEnd caller must still invoke it after Bombard and dispatch PopupSetIn/sound requests in native order.
