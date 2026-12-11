@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `77ea73b3abcba6736cdcfe925a117b0c1783210f`.
-- GitHub Actions CI #1527 passed on that exact SHA: 334 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The nine new NativeAddSoldier groups passed under strict `-Wall -Wextra -Werror -pedantic` compilation.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48682145591.
+- Latest verified implementation commit: `478ed1c02b62453a3dfa5c516c5432e357737af6`.
+- GitHub Actions CI #1537 passed on that exact SHA: 339 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The MapRouteRuntime suite now has 92 groups, including five Fort/Gold Mine logical-turn transition tests.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48683606989.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
