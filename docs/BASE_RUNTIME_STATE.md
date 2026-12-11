@@ -73,3 +73,10 @@ The 160-word four-state block adapter is CI-verified in #1404: it restores into 
 ### Map seed vs suspend restore precedence
 
 On suspendLoad, both ARM slices call GameStart(true) first. GameStart invokes initState and LoadMapData(true); the packed STATE_DATA block is restored only afterward. Therefore StateDataRuntime must be constructed from MapState first, then have the saved 160-word block restored over it. Saved words 0/1/4/20 override any seeded team/head values and populate the previously unknown Field-HQ target/duration. The sequence is covered by `testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds`.
+
+
+## BASE_DATA +0x24 and +0x30 constructor seeds — confirmed
+
+The ARMv6/ARMv7 `BASE_DATA::BASE_DATA()` bodies write zero to both `+0x24` and `+0x30` for every constructed row: ARMv6 `+0x24` at `0x6CE78`, `+0x30` at `0x6CE84`; ARMv7 `+0x24` at `0x6B6C4`, `+0x30` at `0x6B6D0`. The generic runtime field is therefore `BaseRuntimeRecord::turnEndCounter24` (constructor value 0), rather than a Fort-only unknown optional. The same +0x24 word is reused by multiple type-specific turn-end processors; do not call it a universal elapsed-time counter. `shieldDuration30` also starts at 0. Both fields remain settable from explicit raw/suspend restore inputs.
+
+`MapRouteRuntime::applyTurnEndFortAndGoldMine()` consumes the generic +0x24 field for owned base types 5 and 6. It increments Forts and Gold Mines separately, in native Fort-then-Gold-Mine pass order, while other types and unowned rows are left unchanged.
