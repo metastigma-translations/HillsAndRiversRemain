@@ -244,6 +244,7 @@ struct ArmySpeedRefreshApplyResult {
 enum class SpeedUpExpiryArmyRefreshStatus {
     success,
     invalid_state_index,
+    incomplete_native_army_snapshot,
     army_speed_update_failed
 };
 
@@ -458,6 +459,9 @@ struct TroopSendCommitResult {
 
 // Small owning integration boundary for map links, army route projections,
 // and per-base outgoing-direction reservations. This is not a full Game model.
+using NativeArmyDataSnapshot = std::array<
+    ArmyRouteState::RawWords, kNativeArmyDataRecordCount>;
+
 class MapRouteRuntime {
 private:
     struct PreparedBaseOwnershipTransition {
@@ -1009,12 +1013,23 @@ public:
             return result;
         }
 
-        const std::size_t scanCount =
-            armyRoutes_.size() < kNativeArmyDataRecordCount
-                ? armyRoutes_.size()
-                : kNativeArmyDataRecordCount;
-        for (std::size_t armySlot = 0; armySlot < scanCount; ++armySlot) {
-            if (!armyRoutes_[armySlot].has_value()) continue;
+        if (!hasCompleteNativeArmyDataSnapshot()) {
+            result.status =
+                SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot;
+            for (std::size_t armySlot = 0;
+                 armySlot < armyRoutes_.size() &&
+                 armySlot < kNativeArmyDataRecordCount;
+                 ++armySlot) {
+                if (!armyRoutes_[armySlot].has_value()) {
+                    result.failedArmySlot = armySlot;
+                    break;
+                }
+            }
+            return result;
+        }
+
+        for (std::size_t armySlot = 0;
+             armySlot < kNativeArmyDataRecordCount; ++armySlot) {
             const ArmyRouteState& army = *armyRoutes_[armySlot];
             if (army.ownerStateIndex == -1 ||
                 army.movementProgress.rawValue() < 0) {
@@ -1951,6 +1966,48 @@ public:
 
     [[nodiscard]] std::size_t armySlotCount() const noexcept {
         return armyRoutes_.size();
+    }
+
+    // Import/export the complete native ARMY_DATA[0..29] table. Unlike
+    // configureArmySlot(), this lossless path accepts neutral/empty owner -1
+    // records and preserves all fourteen raw words in each native row.
+    [[nodiscard]] bool restoreNativeArmyDataSnapshot(
+        const NativeArmyDataSnapshot& snapshot) noexcept
+    {
+        if (armyRoutes_.size() != kNativeArmyDataRecordCount) return false;
+
+        std::array<ArmyRouteState, kNativeArmyDataRecordCount> staged{};
+        for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+            staged[slot].restoreRawWords(snapshot[slot]);
+        }
+        for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+            armyRoutes_[slot] = staged[slot];
+        }
+        return true;
+    }
+
+    // Output remains untouched unless all thirty native rows are configured.
+    [[nodiscard]] bool copyNativeArmyDataSnapshot(
+        NativeArmyDataSnapshot& output) const noexcept
+    {
+        if (armyRoutes_.size() != kNativeArmyDataRecordCount) return false;
+
+        NativeArmyDataSnapshot staged{};
+        for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+            if (!armyRoutes_[slot].has_value()) return false;
+            staged[slot] = armyRoutes_[slot]->rawWords();
+        }
+        output = staged;
+        return true;
+    }
+
+    [[nodiscard]] bool hasCompleteNativeArmyDataSnapshot() const noexcept
+    {
+        if (armyRoutes_.size() != kNativeArmyDataRecordCount) return false;
+        for (const auto& route : armyRoutes_) {
+            if (!route.has_value()) return false;
+        }
+        return true;
     }
 
     // Imports only the ARMY_DATA owner/source fields used by route reservation.
