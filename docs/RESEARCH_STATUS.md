@@ -1519,3 +1519,11 @@ This closes only engine ownership of the selected globals. It is not a complete 
 CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact SHA `a97deca5db88a24a14f28b4638388890b74b679b`: 385 native groups, Python 52/52, SDL3 CTest 3/3.
 
 External audio, Script/EventCheck, BombAnimation texture/positions/play, turnEndBombard, PopupSetIn, Battle/AI, SetGameEnd, BombardFunc and WarInfo services remain explicit host contracts; process 9 is not registered. Research-only estimate stays frozen around 70%.
+
+## Engine-owned Script timer fields — CI verified — 2026-12-11
+
+`GameEngineState` now retains the optional timer flags at Game +0x10/Script +0x0C and timer value at Game +0x14/Script +0x10. The process-9 shell builds its timer input from these engine-owned raw values; `GamePlayProcess9Host::scriptTimerMaximum()` provides the native maximum only for active count-up mode. Missing maximum rejects before countdown mutation, timer-off preserves unknown +0x14 without querying the getter, and Network clients skip the getter before their native early return.
+
+`TurnEndBridge::writeScriptTimerValue()` first commits Game +0x14 into engine state, then calls the required host write; EventCheck(5) follows. The existing globals round-trip includes both raw timer values. CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact SHA `20594733b4d1d68607c30402cc1779be05779755`: native 387 groups (GameEngineRuntime 25), Python 52/52, SDL3 CTest 3/3.
+
+`Script::getTimerMax()` and the live Script object/event queue remain unowned external dependencies. Research-only estimate stays frozen around 70%.
