@@ -990,7 +990,7 @@ struct RecordingGameEngineScriptEventHost final
 
     [[nodiscard]] std::optional<bool> isEventAppearing(
         std::size_t eventIndex,
-        const script::ScriptEventDescriptorState&) const override {
+        const script::ScriptEventDescriptorState& descriptor) const override {
         appearanceCalls.push_back(eventIndex);
         if (!descriptor.rawDescriptorBytes.has_value()) return std::nullopt;
         sawRawDescriptorBytes = true;
