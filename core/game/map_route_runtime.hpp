@@ -1281,9 +1281,7 @@ public:
         std::int32_t gameA850,
         std::uint32_t enteredStateMask,
         std::int32_t gameModeSelector,
-        const SallyModeRuntimeState& sallyMode,
-        const std::array<
-            AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>& armySnapshot)
+        const SallyModeRuntimeState& sallyMode)
     {
         TurnEndReinforcementPassResult result{};
         if (gameA850 != -1) return result;
@@ -1371,6 +1369,25 @@ public:
                     return result;
                 }
             }
+        }
+
+        bool addSoldierWillRun = false;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            const std::uint32_t stateBit =
+                std::uint32_t{1} << static_cast<std::uint32_t>(state);
+            if ((enteredStateMask & stateBit) == 0) continue;
+            addSoldierWillRun = addSoldierWillRun
+                || mainHeadByState[state] != -1
+                || snapshot.fieldHqDurationSlot8[state] > 0;
+        }
+
+        std::array<AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>
+            armySnapshot{};
+        if (addSoldierWillRun &&
+            !copyAddSoldierArmySnapshot(armySnapshot, &result.failedArmySlot)) {
+            result.status =
+                TurnEndReinforcementPassStatus::incomplete_army_snapshot;
+            return result;
         }
 
         result.timedEffects = advanceLogicalTurnTimedBaseEffects(
@@ -2407,6 +2424,38 @@ public:
         for (const auto& route : armyRoutes_) {
             if (!route.has_value()) return false;
         }
+        return true;
+    }
+
+    
+    // Derive the AddSoldier GetSoldier view from the same owned ARMY_DATA
+    // rows used by movement/ArmyInit. Never accept a second caller-owned copy:
+    // this keeps each +0x00 owner/+0x08 count pair coherent with the raw table.
+    [[nodiscard]] bool copyAddSoldierArmySnapshot(
+        std::array<AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>& output,
+        std::optional<std::size_t>* firstMissingSlot = nullptr) const noexcept
+    {
+        if (firstMissingSlot != nullptr) firstMissingSlot->reset();
+        if (armyRoutes_.size() != kNativeArmyDataRecordCount) {
+            if (firstMissingSlot != nullptr &&
+                armyRoutes_.size() < kNativeArmyDataRecordCount) {
+                *firstMissingSlot = armyRoutes_.size();
+            }
+            return false;
+        }
+
+        std::array<AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount> staged{};
+        for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+            if (!armyRoutes_[slot].has_value()) {
+                if (firstMissingSlot != nullptr) *firstMissingSlot = slot;
+                return false;
+            }
+            const ArmyRouteState& army = *armyRoutes_[slot];
+            staged[slot].known = true;
+            staged[slot].ownerStateIndex = army.ownerStateIndex;
+            staged[slot].soldierCount = army.soldierCount;
+        }
+        output = staged;
         return true;
     }
 
