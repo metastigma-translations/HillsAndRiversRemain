@@ -2,34 +2,39 @@
 
 Last updated: 2026-12-11
 
-## Active workstream — implement the game engine
+## Active workstream — close remaining native gameplay reverse-engineering gaps
 
-**This is the only active workstream.** Renderer/GL reverse-engineering is paused and remains technical backlog only.
+**This is the only active workstream.** Continue static reverse-engineering of the original ARMv6/ARMv7 gameplay code. Do not start another runtime integration layer until a concrete native rule has been recovered, compared across both slices, documented and its next boundary stated. Renderer/GL reverse-engineering remains paused unless a specific gameplay blocker requires it.
 
-### Implemented and CI-verified layers
+### Latest closed reverse-engineering item — Game +0xA808
 
-- `core/engine/game_engine_runtime.hpp`: platform-neutral GameScene update gate/order, process-handler table and ownership of `MapRouteRuntime`; update and draw can be called separately or as a combined frame.
-- `core/engine/manager_runtime.hpp`: outer scene registry/ownership, active and pending scene IDs, Manager pause and transition draw gates, scene update/draw dispatch, and updateFps order.
-- `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
-- `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
-- `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 18 GameScriptTimerPass/ScriptEventRuntime groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest CI #48802413009 passed SDL3 CTest 3/3.
+The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18:
 
-### Latest fully verified implementation checkpoint
+- `Game +0xA808` is a two-int result accumulator. Element 0 tracks opposing-loss credit capped by the active state's proportional casualty share; element 1 tracks active-state battle losses.
+- Both counters saturate at 99,999; `GameStart(false)` resets them. The Sally path subtracts surviving temporary ARMY_DATA soldiers from the post-round active-state loss calculation.
+- `calcSoldierPoint()` computes `min(1 + trunc0(40*A/max(10*B,10)), 10)`. `toResultScene()` combines this with the time score; `sendTurnEnd()` serializes both counters.
+- Exact paired-slice addresses are recorded in the technical note. This closes the field semantics, not portable Game-level accumulation or full combat-loop integration.
 
-- Latest code/test SHA: `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`.
-- GitHub Actions workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed all jobs on exact source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: **399 native groups** (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass/ScriptEventRuntime 18), Python **52/52**, SDL3 CTest **3/3**.
-- `core/script/script_event_runtime.hpp` now models the confirmed active + 16-entry pending queue, first-free ReserveScript path, FIFO promotion, index-zero EventCheck search, type-4 selectors 0/1, and type-5 one-shot/interval descriptor mutation. Queue-full fallback, type-2/3 predicates, IsEventAppear, hasWinner and EventCtrl execution remain explicit injected/open boundaries.
-- The preceding full-workflow baseline was run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
-### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
+### Verified source/test checkpoint
 
-`NativeMapWorldSnapshot` composes all three complete native map-owned tables. `restoreNativeMapWorldSnapshot()` stages a copy of MapRouteRuntime, checks that the runtime has exactly 30 ARMY_DATA rows, restores STATE_DATA before BASE_DATA so +0x64 counters remain authoritative, then restores ARMY_DATA and commits only after every step succeeds. A failed component leaves the live runtime unchanged.
+- Current main source/test baseline before the documentation commits: `edc87f6531b031bf906022fbb5edbcf1dc8eb424`.
+- CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
+- This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-`copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
+### Next bounded reverse-engineering task — Sally state lifetime
 
-**Next:** bind the now-tested `ScriptEventRuntime` to `GameEngineRuntime` through an explicit Script/MapEvent snapshot/commit seam. First add a bounded loaded-descriptor projection that preserves raw descriptor words and the type-5 +0x19/+0x21/+0x22/+0x24 mutable fields; keep IsEventAppear, EventCheck type-2/3 predicates, hasWinner and EventCtrl execution as required host inputs until their real Game/MapData owners are wired. Preserve the queue-full Tutorial fallback as an explicit blocker. Do not register Process9 until the live descriptor list, queue snapshot and required Script services have concrete owners.
+Complete the exact-offset ARMv6/ARMv7 read/write/lifetime audit for `Game +0xA698` (Sally active gate) and `Game +0xABB8` (temporary ARMY_DATA index). Start from the already documented normal activation precondition, ArmyInit partial reset, surviving stale +0xABB8 value, and suspend behavior. Find every direct writer and every guarded consumer, then establish exactly which paths can deactivate Sally without clearing the index and whether a later consumer can still use it. Do not repeat the existing activation analysis; add only new instruction-level evidence. Keep indirect/bulk aliases open unless the actual target range is proven.
 
+### Checkpoint discipline
+
+At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
+
+## Implementation context — previously verified foundation (not the active workstream)
+
+The material below is retained as implementation/evidence history. Embedded historical “Next” labels are not active instructions unless explicitly promoted above. Never repeat a completed research or implementation checkpoint without new contradictory evidence.
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
+
+
 
 Added platform/sdl3/game_application.hpp/.cpp. GameApplication owns GameEngineRuntime, a shared GameEngineScene, ManagerRuntime, GameApplicationHost and SDL3 Application. The caller injects GameEngineHost, ManagerRuntimeHost and GamePlatformServices, and supplies the game scene ID, initial MapState and army slot count. The bootstrap registers/selects the initial scene and exposes start/iterate/run/shutdown, runtime/manager accessors and frame diagnostics. Five headless bootstrap groups cover ownership, Manager→GameScene execution, missing-scene reporting, Free Map factory loading and resource/map-ID errors. CI #1497 verifies the SDL3 library and all three CTest cases. Rendering and production host implementations remain unbuilt.
 
