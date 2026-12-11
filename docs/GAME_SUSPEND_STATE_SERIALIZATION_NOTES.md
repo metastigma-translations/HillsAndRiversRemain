@@ -472,9 +472,9 @@ The full block is `100 × 35 = 3500` vector elements = `0x36B0` bytes. It ends e
 
 Both slices restore the three five-word arrays (`+0x08`, `+0x8C`, `+0xA0`) and all listed scalar/array destinations. The raw in-memory BASE_DATA array is staged as `0x4650` bytes by suspendSave, but the outer suspend payload itself carries only the explicit 35-word projection. Fields at `+0x64..+0x88` are not preserved by this particular projection; do not assume the temporary `memcpy` makes them part of the save file.
 
-### Next bounded reverse-engineering task — outer payload after ARMY_DATA: camera and Game auxiliary words
+### Next bounded reverse-engineering task — Script component block beginning at element 4132
 
-After element 4126, continue with the following scalar pushes. First map the scale/scroll projection (the three floats derived from `Game +0xA644/+0xA648/+0xA64C` and the associated scale/camera state), then the `Game +0xA688` word and `Game +0xA88C` byte. Pair each with the exact `suspendLoad()` calculation/store or consumer, and preserve float-to-int truncation order and byte normalization. Do not repeat ARMY_DATA elements 3707–4126.
+The five Game-owned camera/auxiliary values in elements 4127–4131 are closed in section 8. Continue from the `Script::getSuspendSaveData()` vector appended starting at element 4132. Recover the script-vector length/order already defined by its getter, pair its exact append/copy position with `Script::setSuspendSaveData()` input cursor, then trace the subsequent Result/EventText/other component vectors and final MapView/OverrideMapChip data to the full outer payload end. Preserve dynamic component sizes and conditional branches; do not assume fixed lengths from one sample or revisit ARMY_DATA/camera entries 3707–4131.
 
 
 ## Outer payload elements 3707–4126 — complete ARMY_DATA snapshot
@@ -573,7 +573,74 @@ This is a snapshot normalization, not an `ArmyInit()` or live deallocation. `Gam
 
 All fourteen words are restored, including raw `+0x2C` and `+0x30`, and the two Sally-normalized words where applicable. `suspendLoad()` does not recreate a live Sally mode from `Game +0xABB8`; the active Sally gate/index lifecycle remains a separate Game scalar/path.
 
-### Next bounded reverse-engineering task — outer payload after ARMY_DATA: camera and Game auxiliary words
+### Next bounded reverse-engineering task — Script component block beginning at element 4132
 
-After element 4126, continue with the following scalar pushes. First map the scale/scroll projection (the three floats derived from `Game +0xA644/+0xA648/+0xA64C` and the associated scale/camera state), then the `Game +0xA688` word and `Game +0xA88C` byte. Pair each with the exact `suspendLoad()` calculation/store or consumer, and preserve float-to-int truncation order and byte normalization. Do not repeat ARMY_DATA elements 3707–4126.
+The five Game-owned camera/auxiliary values in elements 4127–4131 are closed in section 8. Continue from the `Script::getSuspendSaveData()` vector appended starting at element 4132. Recover the script-vector length/order already defined by its getter, pair its exact append/copy position with `Script::setSuspendSaveData()` input cursor, then trace the subsequent Result/EventText/other component vectors and final MapView/OverrideMapChip data to the full outer payload end. Preserve dynamic component sizes and conditional branches; do not assume fixed lengths from one sample or revisit ARMY_DATA/camera entries 3707–4131.
+
+
+## Outer payload elements 4127–4131 — camera floats and Game auxiliary fields
+
+**Status: Confirmed in both ARMv6 and ARMv7.** After the 30-row ARMY_DATA block (element 4126), five Game-owned values are appended before the Script-owned vector. The three camera floats are quantized to signed integer hundredths in the outer vector, then reconstructed as float values during `suspendLoad()`.
+
+### 8.1 Save order and conversion
+
+| Vector element | NSData byte offset | Source | Save conversion | ARMv7 push | ARMv6 push |
+|---:|---:|---|---|---:|---:|
+| 4127 | `+0x407C` | `Game +0xA644` (camera scale) | `VCVT.S32.F32(value × 100.0f)` | `0x2C518` | `0x2D458` |
+| 4128 | `+0x4080` | `Game +0xA648` (camera scroll X) | `VCVT.S32.F32(value × 100.0f)` | `0x2C558` | `0x2D498` |
+| 4129 | `+0x4084` | `Game +0xA64C` (camera scroll Y) | `VCVT.S32.F32(value × 100.0f)` | `0x2C598` | `0x2D4D8` |
+| 4130 | `+0x4088` | raw `Game +0xA688` word | direct 32-bit push | `0x2C5B0` | `0x2D4F0` |
+| 4131 | `+0x408C` | byte `Game +0xA88C` | `LDRB`, then zero-extended into the 32-bit vector word | `0x2C5D8` | `0x2D518` |
+
+The multiplier literal is IEEE-754 `100.0f` (`0x42C80000`) in both slices. `VCVT.S32.F32` applies the native float-to-signed-int conversion after multiplication; preserve that order rather than converting or rounding the raw float first. The three fields remain float-valued Game state after load.
+
+### 8.2 Save instruction ranges
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Read `A644`, multiply by `100.0f`, convert to s32 | `0x2C4E8–0x2C4F4` | `0x2D42C–0x2D440` |
+| Read `A648`, multiply by `100.0f`, convert to s32 | `0x2C52C–0x2C53C` | `0x2D474–0x2D48C` |
+| Read `A64C`, multiply by `100.0f`, convert to s32 | `0x2C56C–0x2C57C` | `0x2D4B4–0x2D4CC` |
+| `push_back(A644 ×100)` | `0x2C518` | `0x2D458` |
+| `push_back(A648 ×100)` | `0x2C558` | `0x2D498` |
+| `push_back(A64C ×100)` | `0x2C598` | `0x2D4D8` |
+| raw `A688` push | `0x2C5B0` | `0x2D4F0` |
+| `LDRB A88C` | `0x2C5C4` | `0x2D508` |
+| zero-extended `A88C` push | `0x2C5D8` | `0x2D518` |
+
+The calls that append the next component vector follow immediately: `Script::getSuspendSaveData()` at ARMv7 `0x2C5DC` / ARMv6 `0x2D52C`; the returned Script vector is appended to the outer vector by `ipl::copy` at ARMv7 `0x2C608` / ARMv6 `0x2D548`. Therefore Script-owned data begins at outer vector element 4132 / byte offset `+0x4090`.
+
+### 8.3 Restore order and conversion
+
+`suspendLoad()` consumes elements 4127–4129 as signed 32-bit integers. Each is converted back to float and divided by `100.0f` before storage:
+
+```text
+Game +0xA644 = float32(s32(payload[4127])) / 100.0f
+Game +0xA648 = float32(s32(payload[4128])) / 100.0f
+Game +0xA64C = float32(s32(payload[4129])) / 100.0f
+```
+
+It restores raw `A688`, recomputes scroll limits using the restored scale, and then canonicalizes `A88C` to a byte boolean:
+
+```text
+Game +0xA688 = payload[4130]
+Game +0xA88C = (payload[4131] != 0) ? 1 : 0
+setScrollLimit(Game +0xA644)
+```
+
+Exact paired restore instructions:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Read element 4127; s32→float; divide by 100; store `A644` | `0x391A8–0x391BC` | `0x3A37C–0x3A38C` |
+| Read element 4128; s32→float; divide by 100; store `A648` | `0x391C0–0x391E8` | `0x3A394–0x3A3B8` |
+| Read element 4129; s32→float; divide by 100; store `A64C` | `0x391EC–0x39204` | `0x3A3C0–0x3A3D4` |
+| Read element 4130 and store raw `A688` | `0x39210–0x39218` | `0x3A3E4–0x3A3E8` |
+| `setScrollLimit(restored A644)` | `0x3922C` | `0x3A3FC` |
+| Read element 4131; nonzero→1 / zero→0; `STRB A88C` | `0x39238–0x3924C` | `0x3A408–0x3A41C` |
+| Call `Script::setSuspendSaveData()` with input cursor after element 4131 | `0x3926C` | `0x3A43C` |
+
+The `A88C` save is byte-width (`LDRB`), but its load path deliberately treats the vector word as a truth value and writes canonical 0/1 to the byte destination. `A688` is copied raw in both directions; no new semantic name is inferred here. `setScrollLimit()` runs after all three camera values and `A688` have been restored and before `A88C` is normalized.
+
+**Outer component boundary:** the next input cursor points at element 4132 / byte offset `+0x4090`. It is passed to `Script::setSuspendSaveData(int*)`; the Script vector is therefore the next component in the outer payload. Its internal word order is separately documented by the Script getter/setter analysis; the outer vector then continues with later component snapshots.
 
