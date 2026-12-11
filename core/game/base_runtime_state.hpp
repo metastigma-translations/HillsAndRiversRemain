@@ -40,8 +40,9 @@ struct BaseRuntimeRecord {
     // BASE_DATA +0x28 is the selected target for raw-type-4 Cannon records.
     // It remains unknown until an explicit raw/runtime writer supplies it.
     std::optional<std::int32_t> cannonTargetIndex28{};
-    // These are populated only by the explicit SetBattle projection.
-    std::optional<std::int32_t> battleAttackerStateIndex{};
+    // BASE_DATA constructor and MapData::LoadMapData both seed +0x1C to -1;
+    // SetBattle replaces it with the attacking state until the battle ends.
+    std::optional<std::int32_t> battleAttackerStateIndex{-1};
     std::optional<std::int32_t> rawBattleWord20{};
 
     [[nodiscard]] bool occupied() const noexcept {
