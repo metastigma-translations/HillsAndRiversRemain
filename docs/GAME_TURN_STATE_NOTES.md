@@ -277,10 +277,14 @@ CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRe
 
 
 
-## 17. Speed-up army refresh requires a complete native 30-row ARMY_DATA image
+## 17. Complete native ARMY_DATA snapshot — implemented and CI verified
 
-`ArmyRouteState::RawWords` is the complete native fourteen-word ARMY_DATA row (`+0x00..+0x34`). However, the current `MapRouteRuntime` imports rows only by `configureArmySlot()`, which rejects owner `-1`, and the one-row `restoreArmyRecordRawWords()` requires the slot to have already been configured. Empty native records therefore cannot be imported through the current API.
+`MapRouteRuntime` now exposes `NativeArmyDataSnapshot`, a fixed `std::array` of all 30 native rows, each retaining the fourteen raw signed words from `+0x00..+0x34`. `restoreNativeArmyDataSnapshot()` imports the whole image atomically and accepts neutral/empty owner `-1` rows; `copyNativeArmyDataSnapshot()` exports only when all 30 rows are present; `hasCompleteNativeArmyDataSnapshot()` makes completeness explicit.
 
-`refreshArmiesAfterSpeedUpExpires()` currently scans `min(armyRoutes_.size(), 30)` and silently skips unconfigured optionals. It can therefore return success after examining fewer than all 30 native rows. This is not proof of a complete ARMY_DATA scan; it is a partial route-vector helper and must not be used as the production TurnEndFunc SetArmySpeed path.
+`refreshArmiesAfterSpeedUpExpires()` now requires exactly 30 configured raw rows before scanning. It returns `incomplete_native_army_snapshot` for a 29-row vector, a 31-row vector, or a 30-row vector containing any unconfigured optional row; it identifies the first missing slot where one exists. On a complete image it scans all rows 0..29 in native order and applies SetArmySpeed(false) only to the expired state's nonnegative-progress armies.
 
-Next implementation: add an explicit fixed-size 30-row raw import/export API that accepts owner `-1` rows and retains every one of the fourteen words; expose an all-30-rows-known predicate; require that complete image before Speed-up expiry refresh; test short vectors, unconfigured rows, neutral rows and exact raw round-trip.
+The independent `SetBaseUser` raw-type-2 army-speed collector was deliberately left on its pre-existing contract; the stricter complete-image requirement is scoped to the TurnEnd Speed-up expiry path rather than changing the separate SetBaseUser/Field-HQ call chain.
+
+Three new MapRouteRuntime groups verify exact 30×14 round-trip including owner -1, strict size/completeness rejection, and sequential owner/moving-row refresh with unchanged inactive/other-owner records. The separate `SpeedUpExpiryArmyRefresh` suite now uses complete native images and tests wrong-size/incomplete rejection plus sequential failure behavior. CI run [48780786172](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48780786172) passed on exact source/test SHA `ff57371641d6e6bd5d684a519350a6d43a01cd5d`: 371 native groups total (MapRouteRuntime 110; GameEngineRuntime 18; TurnEnd/countdown 11; SpeedUpExpiryArmyRefresh 4), Python 52/52, SDL3 CTest 3/3.
+
+**Remaining integration:** `runTurnEndFuncPass()` still asks the injected `TurnEndFuncHost::refreshArmySpeedAfterExpiry()` callback to perform the refresh. The next step is to remove that no-op-capable host boundary and call the now-complete `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` directly, returning a distinct failure if the snapshot is incomplete or a SetArmySpeed row fails.
