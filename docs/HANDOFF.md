@@ -13,16 +13,16 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 23 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
+- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified implementation source/test SHA: `a97deca5db88a24a14f28b4638388890b74b679b`.
-- GitHub Actions run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed on that exact SHA: 385 native groups total (23 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- Latest verified implementation source/test SHA: `20594733b4d1d68607c30402cc1779be05779755`.
+- GitHub Actions run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed on that exact SHA: 387 native groups total (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
 - `MapRouteRuntime` retains lossless import/export for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words), composed by `NativeMapWorldSnapshot` as one atomic map-world image. Unknown bytes/words remain preserved.
-- `GameEngineRuntime` owns a selected `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, countdown +0xA744, Bomb raw globals and Sally raw projection. This is not a full byte image of Game or Script.
-- At the exact-zero TurnEndFunc boundary, `GameEngineRuntime::runGamePlayProcess9(slice,...)` now uses an internal `TurnEndBridge` to call engine-owned `runLogicalTurnEnd(slice,host)`. Logical turn failure returns `logical_turn_end_failed` before process-pass timer/Script/network tail work. Successful logical-turn ordering now precedes per-pass timers, Speed-up refresh, Script timer/EventCheck(5), countdown rollover/network send, then SetGameEnd/Bombard/Lava/Bomb/WarInfo.
-- The bridge reuses the process-9 host's pure-virtual `LogicalTurnEndHost` services; no sound, Script, BombAnimation, Bombard or PopupSetIn no-op services were added. Process 9 remains unregistered; SDL has no concrete native Game/Script host.
+- `GameEngineRuntime` owns selected Game/embedded-Script fields through `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, Script timer flags Game +0x10/Script +0x0C, Script timer value Game +0x14/Script +0x10, countdown +0xA744, Bomb raw globals and Sally raw projection. It is not a full byte image of Game or Script.
+- At the exact-zero TurnEndFunc boundary, `GameEngineRuntime::runGamePlayProcess9(slice,...)` uses an internal `TurnEndBridge` to call engine-owned `runLogicalTurnEnd(slice,host)`. Logical turn failure returns `logical_turn_end_failed` before process-pass timer/Script/network tail work.
+- Process-9 builds its Script timer raw input from engine-owned +0x10/+0x14. `Script::getTimerMax()` is queried through a required optional host result only for timer-on/count-up. The updated +0x14 is committed to engine state and then to the host before EventCheck(5). Timer-off does not require the raw value or maximum; Network clients do not query the maximum.
 
 ### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
 
@@ -30,7 +30,7 @@ Last updated: 2026-12-11
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** make the Script timer raw words engine-owned: add optional Game +0x10 (Script +0x0C flags) and Game +0x14 (Script +0x10 value) to `GameEngineState`/`GameEngineGlobalsSnapshot`; build `TurnEndFuncScriptRawFields` internally in the process-9 shell. Keep `Script::getTimerMax()` as a required host-provided optional result because its live owner is not connected. Commit Game +0x14 through the engine state and host write callback before EventCheck(5). Test round-trip, timer-off with unknown value, count-up requiring unknown max, and updated process-9 integration. Do not claim a live Script object or register process 9.
+**Next:** trace `Script::getTimerMax()` itself in ARMv6/ARMv7 and identify every input/branch that produces its return value. If all inputs are represented in engine/map state, implement the exact portable helper and remove the maximum callback from `GamePlayProcess9Host`; otherwise keep the current required optional host result and record the precise unowned dependency. Add paired-slice parity tests for the recovered formula. Do not guess the maximum or fabricate a default. Process 9 remains unregistered until the concrete Script/EventCheck and presentation services have owners.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -2005,3 +2005,15 @@ If logical turnEnd preflight fails, the bridge returns false. TurnEndFunc report
 One new GameEngineRuntime group covers logical-turn failure at the zero boundary; the 23 engine groups also cover successful full composition and Network-client continuation. CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact source/test SHA `a97deca5db88a24a14f28b4638388890b74b679b`: 385 native groups total, Python 52/52, SDL3 CTest 3/3.
 
 **Still open:** all logical-turn sound/Script/BombAnimation/turnEndBombard/PopupSetIn and outer Battle/AI/SetGameEnd/BombardFunc/WarInfo services remain injected pure virtuals. No native Game/Script object or production host is connected, and process 9 remains unregistered.
+
+## Engine-owned Script timer fields and guarded maximum lookup — CI verified — 2026-12-11
+
+`GameEngineState` now owns optional Game +0x10 (embedded Script +0x0C timer flags) and Game +0x14 (Script +0x10 timer value). They are part of the existing `GameEngineGlobalsSnapshot` because the GameEngineState is copied as one selected-field image. Unknown flags/value remain optional and survive round-trip.
+
+`runGamePlayProcess9(slice,networkIsServer,host)` no longer receives `TurnEndFuncScriptRawFields` as a temporary argument. It forms that input from engine-owned flags/value and queries `GamePlayProcess9Host::scriptTimerMaximum()` only when timer-on and count-up bits are both set. Timer-off does not require +0x14 or the maximum; count-up without the native `Script::getTimerMax()` result is rejected before countdown mutation. Network clients return before querying the maximum.
+
+When the Script timer requests EventCheck(5), the TurnEndBridge writes the new Game +0x14 value into engine state first, calls the required host write operation, then the coordinator calls EventCheck(5,0,0,0). The native maximum calculation remains external and optional; no default value is invented.
+
+Two new GameEngineRuntime groups cover timer-off unknown value/no maximum and count-up rejection when `getTimerMax()` is unknown. The globals round-trip test now includes +0x10/+0x14. CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: 387 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Still open:** the real Script object/owner is not connected. `Script::getTimerMax()` remains an injected optional value; Script event queue and EventCtrl scheduling are outside this selected timer field projection.
