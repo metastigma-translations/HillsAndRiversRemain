@@ -15,7 +15,8 @@ Last updated: 2026-12-11
 - Native event handlers, condition categories, event scheduling, timer events, EventFlag storage/operations, and Script suspend serialization/replay behavior have dedicated technical notes.
 - Story Result → next-map → type-0 initialization → Introduction → stage animation → deferred type-1 release ordering is documented in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. This was previously written into the repository by the assistant in commit `6569d48`; it is assistant-authored research, not a user-provided finding.
 - ARMv6/ARMv7 process-18 Result restore and Script scheduling are documented. The earlier claims that process18 suppresses EventCtrl and that Script overlays draw over Result were corrected: GameScene calls EventCtrl in process18, while Game::draw's process18 branch bypasses Script::DrawEventCtrl.
-- Latest CI #1421 passed 239 native test groups: progression/resource readers and codecs, MapState/MapRouteRuntime and army/base projections, 12 BattleRuntime integration groups, 19 battle math tests, native MT19937 and EventFlag. These isolated/runtime components are not a complete game simulation.
+- The former unknown `Game +0xA808` two-int accumulator is decoded in both ARM slices: element `[0]` accumulates opposing-loss credit limited by the active state's proportional casualty share; element `[1]` accumulates active-state battle losses. `calcSoldierPoint()`, `toResultScene()`, `sendTurnEnd()`, `GameStart(false)` reset and both per-round saturation paths are mapped in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
+- Current source/test baseline `edc87f6531b031bf906022fbb5edbcf1dc8eb424` passed GitHub Actions run [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827): 404 native test groups, Python 52/52, and SDL3 CTest 3/3. These isolated/runtime components are not a complete game simulation.
 
 ## Completed: Story IntroductionText and Story transition research
 
@@ -1551,3 +1552,18 @@ Queue-full returns `queue_full_fallback_required` with no queue overwrite becaus
 Eleven new ScriptEventRuntime cases were added to the existing native Script timer target. The test binary passed 18 groups total. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed all three jobs on exact source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: native 399 groups, Python 52/52 and SDL3 CTest 3/3.
 
 The module is not yet owned by GameEngineRuntime or included in the live Script/MapEvent snapshot. Process 9 remains unregistered; research-only progress remains frozen around 70%.
+## Closed reverse-engineering item — Game +0xA808 result accumulators — 2026-12-11
+
+Compared the original universal Mach-O's ARMv6 and ARMv7 code. `Game +0xA808` is `boost::array<int,2>`, not an opaque score word or a BASE_DATA soldier slot. `DamageCalculate()` accumulates (0) opposing-loss credit up to the active state's proportional battle-loss share and (1) the active state's own pre/post battle losses. Both counters saturate at 99,999; `GameStart(false)` resets both. The Sally branch subtracts surviving temporary `ARMY_DATA +0x08` soldiers from the post-round active-state total.
+
+The native `calcSoldierPoint()` formula is:
+
+```text
+min(1 + trunc0(40 * A / max(10 * B, 10)), 10)
+A = Game +0xA808[0]
+B = Game +0xA808[1]
+```
+
+`toResultScene()` adds this value to the time score before deriving the result grade/medal. `sendTurnEnd()` serializes both values in index order. Full paired-slice addresses and limitations are in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
+
+This closes the field semantics and scoring use; it does not claim that portable BattleRuntime updates these Game-level counters or that the full DamageCalculate/Game loop is complete. The research-only baseline remains frozen at approximately 70%.
