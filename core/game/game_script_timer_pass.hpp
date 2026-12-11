@@ -10,6 +10,8 @@ namespace hills_and_rivers::game {
 
 inline constexpr std::uint8_t kScriptTimerOnFlag = 0x01u;
 inline constexpr std::uint8_t kScriptTimerCountUpFlag = 0x02u;
+// Script::getTimerMax() returns this unconditional literal in both native slices.
+inline constexpr std::int32_t kNativeScriptTimerMaximum = 0x001340CA;
 
 enum class GameScriptTimerPassStatus {
     updated,
@@ -58,12 +60,11 @@ namespace game_script_timer_detail {
 } // namespace game_script_timer_detail
 
 // timerFlags is Script +0x0C (aliased to Game +0x10); timerValue is
-// Script +0x10 (aliased to Game +0x14). timerMaximum is supplied by the
-// caller's native getTimerMax() result and is never guessed here.
+// Script +0x10 (aliased to Game +0x14). The maximum is the native
+// Script::getTimerMax() constant shared by ARMv6 and ARMv7.
 [[nodiscard]] inline GameScriptTimerPassResult advanceGameScriptTimerPass(
     std::uint8_t timerFlags,
-    std::int32_t timerValue,
-    std::int32_t timerMaximum) noexcept
+    std::int32_t timerValue) noexcept
 {
     GameScriptTimerPassResult result{};
     result.timerBefore = timerValue;
@@ -80,8 +81,8 @@ namespace game_script_timer_detail {
     if (result.countUp) {
         const std::int32_t incremented =
             game_script_timer_detail::addOneNativeInt32(timerValue);
-        if (incremented > timerMaximum) {
-            result.timerAfter = timerMaximum;
+        if (incremented > kNativeScriptTimerMaximum) {
+            result.timerAfter = kNativeScriptTimerMaximum;
             result.clampedToMaximum = true;
         } else {
             result.timerAfter = incremented;
