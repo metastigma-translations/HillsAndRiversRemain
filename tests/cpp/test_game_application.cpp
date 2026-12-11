@@ -364,9 +364,11 @@ bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
                   && !stateData.teamIndex(2).has_value()
                   && !stateData.teamIndex(3).has_value(),
                   "STATE_DATA +0x00 remains unknown when SetRegulation bit 0x04 is clear")
-        && expect(!stateData.fieldHqBaseIndex(2).has_value()
-                  && !stateData.fieldHqDurationSlot8(2).has_value(),
-                  "unseeded Field HQ fields remain unknown in the created session");
+        && expect(stateData.bombTargetBaseIndex(2) == std::optional<std::int32_t>{-1}
+                  && stateData.bombDurationSlot7(2) == std::optional<std::int32_t>{0}
+                  && stateData.fieldHqBaseIndex(2) == std::optional<std::int32_t>{-1}
+                  && stateData.fieldHqDurationSlot8(2) == std::optional<std::int32_t>{0},
+                  "Bomb/Field-HQ defaults come from StateData/initState, independently of SetRegulation");
 }
 
 bool testFactoryPreservesResourceAndMapIdErrors() {
