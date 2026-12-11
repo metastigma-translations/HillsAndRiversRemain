@@ -129,6 +129,12 @@ public:
         return true;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> shieldDuration30(
+        std::int32_t index) const noexcept {
+        const BaseRuntimeRecord* record = base(index);
+        return record == nullptr ? std::nullopt : record->shieldDuration30;
+    }
+
     [[nodiscard]] bool setCannonTargetIndex28(
         std::int32_t index, std::int32_t targetBaseIndex) noexcept {
         if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
