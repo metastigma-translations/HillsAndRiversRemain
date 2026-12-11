@@ -2207,7 +2207,7 @@ This table is conditional on the runtime STATE_DATA[state].+0x14 value; it must 
 
 For opcode 0, field 3 is the unsigned command byte +4. Across 1,550 opcode-0 records its observed domain and histogram are: {0:573, 1:25, 2:93, 3:31, 4:66, 5:67, 6:6, 7:16, 8:4, 9:5, 10:48, 11:19, 12:11, 15:57, 16:1, 17:53, 18:9, 19:15, 20:154, 21:33, 22:13, 23:32, 24:24, 25:12, 26:20, 29:18, 30:16, 31:12, 34:32, 35:18, 36:67}.
 
-The registered `Event::Map::getNameId()` dictionary is now fully decoded: all Story 0–9 vectors, Tutorial/Epilogue vectors, the shared Free Map fallback, all 19 dedicated Free Map vectors, and the mode-1 direct/fallback masks are in `EVENT_NAME_ID_MAPPING_NOTES.md`. This closes the lookup table itself, but the raw command census alone still does not join every opcode-0/opcode-1 record to its runtime `(mode,mapIndex,state.generalId)` tuple. Keep those data sources distinct, validate the selected vector index, and do not assign player-facing meanings to numeric IDs.
+The registered `Event::Map::getNameId()` dictionary is now fully decoded, and the actual DAT corpus join is recorded in `EVENT_NAME_ID_CORPUS_AUDIT.md`: 839 opcode-0 records have proven runtime Story/Tutorial/Free Map keys (838 vector hits plus one `field2=-1` sentinel); all are in range. Of 597 Free Map opcode-1 records, 24 are fully resolved from section33's seeded general IDs and 573 remain symbolic because `FreeModeData +0x10` supplies the user's selected generals. Network selector5 is not normalized to Free Map mode1, and archive-only trial/TGS sections are not assigned current runtime map keys.
 
 ## Command argument layout — opcode 2 (sentenceScript)
 
@@ -2492,3 +2492,8 @@ The branch after the Script 72-word component is process-dependent: saved proces
 ## EventData name-ID dictionary cross-reference
 
 The complete ARMv6/ARMv7 `Event::Map::getNameId()` key-routing logic and all registered integer vectors are documented in [EVENT_NAME_ID_MAPPING_NOTES.md](EVENT_NAME_ID_MAPPING_NOTES.md). This is separate from the `Event::Data` message dictionary used by `getMessageId()`. The next data task is joining every actual opcode-0/opcode-1 EventData producer to its runtime mode, map index, active state/generalId and selected `field2` vector element.
+
+
+## EventData name-ID corpus audit cross-reference
+
+See [EVENT_NAME_ID_CORPUS_AUDIT.md](EVENT_NAME_ID_CORPUS_AUDIT.md) for per-domain results. The 839 opcode-0 runtime records have validated vector indexes, post-lookup override distributions and low/high face-branch counts. The only fully seeded opcode-1 group is Free Map ID32; the other 573 records depend on TeamConfig's selected `FreeModeData +0x10` general IDs. The TGS section13 records remain archive-only and preserve the known out-of-string dynamic field3 behavior.
