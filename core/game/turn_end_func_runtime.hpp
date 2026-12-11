@@ -19,7 +19,6 @@ namespace hills_and_rivers::game {
 struct TurnEndFuncScriptRawFields {
     std::optional<std::uint8_t> timerFlags{};   // Script +0x0C / Game +0x10
     std::optional<std::int32_t> timerValue{};   // Script +0x10 / Game +0x14
-    std::optional<std::int32_t> timerMaximum{}; // native Script::getTimerMax() result
 };
 
 enum class TurnEndFuncPassStatus {
@@ -27,7 +26,6 @@ enum class TurnEndFuncPassStatus {
     skipped_network_client,
     unknown_script_timer_flags,
     unknown_script_timer_value,
-    unknown_script_timer_maximum,
     process_timer_snapshot_unavailable,
     process_timer_commit_failed,
     logical_turn_end_failed,
@@ -94,7 +92,7 @@ public:
     }
 
     // Preflight every input required by this invocation before the first
-    // mutation. A timer-off Script requires flags but not its value/max.
+    // mutation. A timer-off Script requires flags but not its value.
     if (!scriptRaw.timerFlags.has_value()) {
         result.status = TurnEndFuncPassStatus::unknown_script_timer_flags;
         return result;
@@ -105,11 +103,6 @@ public:
         (*scriptRaw.timerFlags & kScriptTimerCountUpFlag) != 0;
     if (scriptTimerOn && !scriptRaw.timerValue.has_value()) {
         result.status = TurnEndFuncPassStatus::unknown_script_timer_value;
-        return result;
-    }
-    if (scriptTimerOn && scriptTimerCountUp &&
-        !scriptRaw.timerMaximum.has_value()) {
-        result.status = TurnEndFuncPassStatus::unknown_script_timer_maximum;
         return result;
     }
     // Read-only preflight avoids decrementing +0xA744 when required timer
@@ -185,10 +178,8 @@ public:
 
     const std::int32_t scriptTimerValue =
         scriptRaw.timerValue.value_or(0);
-    const std::int32_t scriptTimerMaximum =
-        scriptRaw.timerMaximum.value_or(0);
     result.scriptTimer = advanceGameScriptTimerPass(
-        *scriptRaw.timerFlags, scriptTimerValue, scriptTimerMaximum);
+        *scriptRaw.timerFlags, scriptTimerValue);
     result.scriptTimerValueAfter = scriptTimerOn
         ? std::optional<std::int32_t>{result.scriptTimer.timerAfter}
         : scriptRaw.timerValue;
