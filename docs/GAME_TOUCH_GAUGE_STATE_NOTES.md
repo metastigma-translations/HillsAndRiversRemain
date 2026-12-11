@@ -8,7 +8,7 @@ This note isolates the three previously undocumented Game-relative fields `+0xA6
 
 - **Confirmed:** the field interactions and repeat-counter branch behavior described below, in both ARM slices.
 - **Confirmed:** `longTapGauge()` changes the selected Sally gauge's pending troops, the matching temporary ARMY_DATA soldier count, and the selected base's remaining garrison.
-- **Open:** source-level C++ member names; complete ARMv6 constructor/retry reset-range mapping; exact runtime cadence in wall-clock time; the independent meaning of the neighboring `Game +0xA6B0` multiplier.
+- **Open:** source-level C++ member names; exact runtime cadence in wall-clock time; the actual runtime/default provenance of `Game +0xA6B0` (its consumer formula is now confirmed in section 9).
 
 Do not rename these fields in code or translate their update counts into seconds.
 
@@ -102,7 +102,9 @@ Original universal executable: `Hills and Rivers Remain` archive / Mach-O SHA ev
 
 These two fields are one gauge-animation phase oscillator. Full paired-slice behavior, rendering consumers and reset addresses are documented in section 8. `+0xA6CC` remains in the inclusive range 0..4; `+0xA6D0` is constrained by a native assertion to `+1` or `-1`. The update cadence is gated by `(Game +0xA690 & 3) == 0`.
 
-**Next bounded field:** `Game +0xA6B0`, read by `longTapGauge()` as a signed multiplier in the repeat-amount formula. Recover its exact arithmetic role, every writer/default/restore source, and the equivalent ARMv6/ARMv7 addresses. Do not assign a semantic name before tracing all accesses.
+The `Game +0xA6B0` consumer formula and the paired ARM reads are now closed in section 9. Its raw value provenance remains open: no direct writer/default seed was found in the retained executable's constructor, scene initialization, GameStart/retry, or suspend serialization paths. Preserve the value as unknown; do not silently initialize it to zero.
+
+**Next bounded field group:** `Game +0xA681`, `+0xA682`, and `+0xA683`, the byte flags read by touchBegin/touchMove/touchEnd and used around the gauge-drag branch. Classify their exact predicates, setters, reset paths and combined state transitions in both ARM slices; do not infer names from the branch alone.
 
 ## 8. Gauge animation oscillator — `Game +0xA6CC` and `Game +0xA6D0`
 
@@ -162,4 +164,79 @@ The GameOver restart route delegates to `retryGameStart()` in both slices, so it
 ### 8.5 Timing boundary
 
 `Game::update()` increments `Game +0xA690` once per Game update callback; the documented update chain is render callback → Manager update → Scene::Game update. The oscillator itself advances only when the low two bits of that counter equal zero while process-9 `updateGamePlay()` reaches this code. This proves an update-pass cadence gate, not a wall-clock duration or a guaranteed number of milliseconds per visual phase. Do not convert the phase cycle into seconds.
+
+
+## 9. `Game +0xA6B0` — repeat multiplier consumed by `longTapGauge()`
+
+**Status: consumer formula confirmed in ARMv6 and ARMv7. Raw value provenance remains Open.** This is a 32-bit Game field read twice by `longTapGauge()`. No direct store to this offset was found in either retained architecture slice.
+
+### 9.1 Native calculation
+
+Let:
+
+- `M` = raw 32-bit value read from `Game +0xA6B0`;
+- `D` = selected BASE_DATA row's active-state dispatch pool at `+0x8C + 4*activeState`;
+- `P` = that row's current pending-send value at `+0xA0 + 4*activeState`;
+- `S` = that row's current active-state soldier count at `+0x08 + 4*activeState`.
+
+The native code first derives `q = trunc_s32(D / 5)` using the signed multiply-high sequence with magic constant `0x66666667`. It then forms the low 32 bits of the repeat increment and pending candidate:
+
+```text
+q = trunc_s32(D / 5)
+delta = low32(M * q)
+candidate = low32(P + delta)
+```
+
+The dispatch pool is compared against `candidate` using a signed ARM `BGT` condition. When `D > candidate`, the candidate is kept. Otherwise the native owner rule applies:
+
+```text
+if D > candidate:
+    newPending = candidate
+else if BASE_DATA.ownerStateIndex == activeState:
+    newPending = D - 1
+else:
+    newPending = D
+```
+
+The chosen `newPending` is written back to BASE_DATA pending-send `+0xA0` and copied to the provisional Sally row `ARMY_DATA[Game+0xABB8] +0x08`.
+
+The same `delta` is then subtracted from the selected base's soldier slot:
+
+```text
+newSoldiers = low32(S - delta)
+```
+
+The native floor depends on ownership:
+
+- when `BASE_DATA.ownerStateIndex == activeState`, values `<= 0` are replaced by `1`;
+- otherwise, negative values are replaced by `0`.
+
+This means `+0xA6B0` is an arithmetic multiplier for the repeated troop-gauge adjustment, not the gauge-animation phase or the repeat timer. The pending-send clamp and remaining-garrison floor are separate native branches and must not be collapsed into one generic cap.
+
+### 9.2 Paired instruction evidence
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `longTapGauge()` entry | `0x11778` | `0x12184` |
+| First read of `Game +0xA6B0` | `0x117B8` offset materialization; `0x117DC` load | literal-pool word `0x122E8`, load `0x121E8` |
+| `q = trunc_s32(D/5)` | `0x117D0–0x117D8` | `0x121DC–0x121E4` |
+| `delta` and `candidate` low-word MLA | `0x117E0` | `0x121EC` |
+| Candidate compare and owner-specific pending clamp | `0x117E4–0x11804` | `0x121F0–0x12210` |
+| Copy pending amount into `ARMY_DATA +0x08` | `0x11840–0x11850` | `0x1224C–0x1225C` |
+| Second read of `Game +0xA6B0` | `0x1184C–0x1185C` | literal-pool word `0x122E8`, load `0x12258–0x12264` |
+| Subtract `delta` from base soldiers | `0x1186C–0x11874` (`MLS`) | `0x12274–0x12284` (`MUL` + `RSB`) |
+| Active-owner minimum-one floor | `0x11878–0x1189C` | `0x12288–0x122AC` |
+| Non-active-owner minimum-zero floor | `0x118A0–0x118B8` | `0x122B0–0x122C8` |
+
+The divisor constant is `0x66666667` in both slices (ARMv7 literal `0x118C8`, ARMv6 literal `0x122E0`). ARMv7 uses `MLS` for the garrison subtraction; ARMv6 uses the equivalent `MUL` then reverse-subtract sequence. Both compute the same low-word product/subtraction.
+
+### 9.3 Writer, initialization and persistence audit
+
+- ARMv7's only direct `Game +0xA6B0` references in the supplied executable are the two loads in `longTapGauge()` (`0x117B8/0x117DC` and `0x1184C/0x1185C`).
+- ARMv6 uses one literal-pool word `0x122E8 = 0x0000A6B0`, referenced by the two loads in `longTapGauge()` (`0x121E8` and `0x12264`). No other `0xA6B0` literal or direct member reference was found in that slice.
+- The Game constructors write the neighboring gauge state (`+0xA61C`, `+0xA6C8`, `+0xA6CC`, `+0xA6D0`) but do not write `+0xA6B0`. Their two nearby `std::fill` ranges target Game `+0xA854..+0xA87C` and `+0xA830..+0xA844`; neither contains `+0xA6B0`.
+- `GameStart(false)`, `retryGameStart()`, and `GameSceneInit()` contain no direct `+0xA6B0` store in either slice. Retry/GameOver reset the other touch/gauge members without resetting this multiplier.
+- `suspendSave()` copies BASE_DATA and ARMY_DATA arrays and appends an explicit list of Game scalar/array values to the save vector; no `+0xA6B0` read or serialized word is present. `suspendLoad()` has no corresponding restore. The exact Game save list is separate from the 40-word STATE_DATA record described in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+**Conclusion:** the native consumer and arithmetic role are confirmed, but the actual runtime value, its intended valid range, and any source outside the retained executable's direct Game code remain unknown. Do not substitute zero, one, or a guessed difficulty multiplier in the portable runtime. Keep it as a required/unknown raw Game input until its provenance is established.
 
