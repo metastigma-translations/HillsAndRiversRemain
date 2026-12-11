@@ -29,9 +29,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `docs/GAME_MAP_ZOOM_PINCH_NOTES.md`, section 9, closes the apparent `+1` asymmetry. `Result::show()` saves `Game +0xA7E0 + 1` while the live cursor still identifies the completed Story stage. `Game::updateResult()` increments the live cursor only after the Result fade finishes; `loadSaveData()` correctly restores the already-incremented next-stage cursor directly. Stage 9 is not saved. The two direct `createSaveData()` callers are documented in both slices. Do not subtract one on load.
 
-### Next bounded reverse-engineering task — first outer suspend-save cursor word
+### Latest closed suspend finding — outer Game map cursor
 
-Pair the first Game/map-cursor scalar restored by `suspendLoad()` at ARMv7 `0x38AB4` / ARMv6 `0x39C84` with the exact source expression and vector position in `suspendSave()`. Trace the reserve/push order and the matching restore cursor so the saved word at suspend payload offset `+0x08` is not merely called the map ID by proximity. Confirm whether it is exactly `Game +0xA7E0`, a derived cursor, or a mode-dependent projection, then cross-check both slices and update `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. The StorySlot path is already closed and must not be repeated.
+`Game::suspendSave()` stores literal 1, literal 0, then the current `Game +0xA7E0` directly as vector element 2 / NSData byte offset `+0x08`. `suspendLoad()` restores that exact word before `GameStart(true)`. Paired ARMv6/ARMv7 addresses and vector order are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. Do not conflate this with StorySlot, which deliberately stores the next-stage cursor (`current + 1`).
+
+### Next bounded reverse-engineering task — adjacent outer suspend scalars
+
+Continue the `suspendSave()` `push_back` sequence immediately after the confirmed `Game +0xA7E0` element 2 and pair each following vector word with its exact `suspendLoad()` read and destination. Recover the ordered field map for the next contiguous Game scalar block, especially mode selector `Game +0xA7E4`, active STATE_DATA selector `+0xA7E8`, and process/transition state. Keep literals, normalized bytes, pointers, and copied arrays separate; only name a slot when the writer and restore target agree. Do not re-open the confirmed first three vector elements or the StorySlot `+1` path.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
