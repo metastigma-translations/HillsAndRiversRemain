@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed input and zoom research — touch-gauge state plus map zoom/pinch
+### Latest closed input and camera research — gauge, pinch and world/local transforms
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics; the supplied latest work journal separately reports the `+0xA681/+0xA682/+0xA683` touch-byte check. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` now closes the two-finger pinch formula, double-tap zoom animation, camera focus anchoring, and scroll-bound application in ARMv6/ARMv7. The pinch delta is current minus previous finger separation divided by 500, not absolute separation divided by 500. Camera focus offsets are `+0xAB84/+0xAB88`.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–6 now record paired ARMv6/ARMv7 pinch, double-tap zoom, camera focus anchoring, world-to-view interpolation, local/world point transforms, normalized scroll position, and scroll clamping. The formulas show that `toLocalPoint()` and `toWorldPoint()` are not mutual inverses. The `Scene::Matrix` record shape and getter index contract are confirmed, but the BSS table's 40 records and backing-table population are not.
 
-### Next bounded reverse-engineering task — exact world/local camera transform
+### Next bounded reverse-engineering task — `Scene::Matrix` and backing table population
 
-Reduce `Game::worldToViewPos`, `toWorldPoint`, `toLocalPoint`, `getLeftTopPos`, and `getScrollQuantity` into exact paired ARMv6/ARMv7 formulas. Start from the verified caller roles in `GAME_MAP_ZOOM_PINCH_NOTES.md`: pinch midpoint, double-tap focus, zoom-anchor reconstruction, and Game scroll. Trace the selected `Scene::Matrix` at `Game +0xA7E0`, its separate X/Y lookup indices, stage width/height and scroll-max/offset tables; derive transform order, scale, rotation, translation, and sign conventions. Prove inverse behavior only if the operations and edge cases agree; do not infer it from their names. Save exact equations and table/index provenance before considering any runtime implementation.
+Find the BSS-backed `boost::array<Scene::Matrix,40>` initializer/writer in ARMv6 and ARMv7, and all four 11-entry backing tables used by stage width/height and scroll maxima/offsets. Recover every matrix record's two indices, every backing table's values, the exact population/resource source, and how scenario IDs map to record indexes. Census all direct writers and any bulk copy/fill path; do not assume table index equals Story stage or map ID. Record the full table and paired writer evidence before moving the camera formulas into portable runtime.
 
 ### Checkpoint discipline
 
