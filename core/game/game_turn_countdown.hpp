@@ -72,11 +72,10 @@ public:
         return countdownValue_;
     }
 
-    // One TurnEndFunc invocation. Network clients return before decrement or
-    // any of this method's per-pass effects. The caller executes turnEnd() when
-    // logicalTurnEndRequested is true, performs the remaining per-pass work,
-    // then sends the network turn-end message when requested.
-    [[nodiscard]] TurnEndCountdownPassResult advancePass(
+    // Begin one TurnEndFunc invocation. This deliberately stops after the
+    // native decrement: the caller must run turnEnd() on exact zero, then the
+    // process-pass timer work, before applying the -7 -> 400 tail rollover.
+    [[nodiscard]] TurnEndCountdownPassResult beginPass(
         std::int32_t gameModeSelector,
         bool networkIsServer) noexcept {
         TurnEndCountdownPassResult result{};
@@ -97,18 +96,33 @@ public:
 
         result.status = TurnEndCountdownPassStatus::advanced;
         result.counterAfterDecrement = decremented;
+        result.counterAfterPass = decremented;
         result.logicalTurnEndRequested = decremented == 0;
         result.networkTurnEndSendRequested =
             gameModeSelector == kGameNetworkModeSelector && decremented == 0;
+        return result;
+    }
 
-        // Native code applies this clamp at the tail, after per-state/per-base
-        // work. The result exposes the intermediate post-decrement value.
-        if (decremented <= kTurnEndCountdownRolloverThreshold) {
+    // Native TurnEndFunc applies the negative bootstrap rollover at its tail,
+    // after logical turn-end and all per-pass timer work has completed.
+    void finishPass(TurnEndCountdownPassResult& result) noexcept {
+        if (result.status != TurnEndCountdownPassStatus::advanced) return;
+        if (!result.negativeBootstrapRolloverApplied &&
+            result.counterAfterDecrement <= kTurnEndCountdownRolloverThreshold) {
             countdownValue_ = kTurnEndCountdownRolloverValue;
             result.negativeBootstrapRolloverApplied = true;
         }
-
         result.counterAfterPass = countdownValue_;
+    }
+
+    // Convenience form for isolated arithmetic tests/callers that do not need
+    // to interleave logical turn-end and per-pass operations.
+    [[nodiscard]] TurnEndCountdownPassResult advancePass(
+        std::int32_t gameModeSelector,
+        bool networkIsServer) noexcept {
+        TurnEndCountdownPassResult result =
+            beginPass(gameModeSelector, networkIsServer);
+        finishPass(result);
         return result;
     }
 
