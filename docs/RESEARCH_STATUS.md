@@ -1637,3 +1637,8 @@ ARMv6/ARMv7 control flow confirms that `Game::createSaveData()` writes `Game +0x
 ## Outer suspend scalar prefix — elements 3–10 — 2026-12-11
 
 Paired ARMv6/ARMv7 `suspendSave()` and `suspendLoad()` now map the eight words following the saved `Game +0xA7E0` cursor: element3 `A844` process selector; element4 `A7EC` entered-state mask; element5 `A7F0` Free Map difficulty; element6 raw `A7F4`; element7 `A7E8` active STATE_DATA index; element8 `A7F8` displayed/logical turn counter; element9 raw `A7FC`; element10 `A850` entered-state/turn gate. `A844` restores before `GameStart(true)`; elements4–10 after it. `A7E4` is supplied by the `startResumeGame(int)` argument, not serialized. Exact push/read/store addresses and unknown-field cautions are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section “Adjacent outer Game scalar block”.
+
+
+## Closed reverse-engineering item — outer suspend scalar elements 11–17 — 2026-12-11
+
+Compared the next seven `suspendSave()` pushes and `suspendLoad()` reads/stores in both ARM slices. Element 11 (payload +0x2C) is `Manager::instance()->+0x3C`; it is restored as a local BGM argument passed through `Game::playBgm(int)`, with process-8 (`A844==8`) override to literal 3. Element 12 (payload +0x30) is a projection of Game `+0xA87C`: exactly raw 4 or 5 becomes saved 4, otherwise 0; that normalized word is restored to A87C. Element 13 (+0x34) is raw Game +0xA884; element 14 (+0x38) raw Game +0xA800; element 15 (+0x3C) is a zero-extended LDRB of Game +0xA804 and restores by nonzero→1/zero→0 with STRB; elements 16/17 (+0x40/+0x44) are Game +0xA808[0]/[1]. Exact V7/V6 push, read, and restore addresses are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 3. This closes elements 11–17; continue at element 18.
