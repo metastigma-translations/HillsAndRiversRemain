@@ -361,7 +361,7 @@ No additional direct StageMatrix address materialization or second direct writer
 
 ### Next bounded reverse-engineering task — StorySlot `+1` progression encoding
 
-The Game mode / map-index domain is now documented in section 8. The remaining unresolved persistence detail is intentionally narrow: `createSaveData()` writes `Game +0xA7E0 + 1` into `SaveData::StorySlot +0x04`, while `loadSaveData()` copies StorySlot `+0x364` directly back to `Game +0xA7E0` without subtracting one. Trace every caller and the exact Story transition/save timing to establish whether the stored value is a next-stage cursor, a one-based progress count, or another persistence convention. Preserve the observed asymmetry until the call lifecycle proves its meaning; do not normalize the values in the port or repeat the already established selector-domain census.
+The StorySlot `+1` persistence timing is now resolved in section 9: it stores the next-stage cursor before the live Game cursor advances. No open StorySlot `+1` question remains.
 
 Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All findings above are static ARMv6/ARMv7 evidence, not live-device coordinate captures.
 
@@ -448,7 +448,7 @@ The selector-to-resource mapping above is the `MapData::readPackData()` switch: 
 
 Story mode uses `+0xA7E0` as the zero-based stage cursor. `updateResult()` checks for final stage index 9; when not final, it increments the field by one and calls `GameStart(false)`, which loads the next map. At index 9 it switches to the congratulation process instead of incrementing.
 
-`createSaveData()` does **not** copy the current value verbatim: it writes `Game +0xA7E0 + 1` into the StorySlot projection at `+0x04` (ARMv7 `0x14A40–0x14A48`; ARMv6 `0x154E0–0x154F0`). `loadSaveData()` later copies StorySlot `+0x364` directly into `Game +0xA7E0` (addresses above; V7 store `0x14AEC`, V6 store `0x1559C`). The one-based write / direct restore asymmetry is confirmed, but its source-level intent is not. Do not “fix” it by subtracting one without tracing when `createSaveData()` is called relative to the Story result/next-stage transition.
+`createSaveData()` writes `Game +0xA7E0 + 1` into the StorySlot projection at `+0x04` (ARMv7 `0x14A40–0x14A48`; ARMv6 `0x154E0–0x154F0`). `loadSaveData()` copies StorySlot `+0x364` directly into `Game +0xA7E0` (V7 store `0x14AEC`, V6 `0x1559C`). The apparent asymmetry is explained by call order: the normal Story `Result::show()` path saves while `Game +0xA7E0` still identifies the completed stage, thereby persisting the **next-stage cursor**. Only after the Result fade finishes does `Game::updateResult()` increment the live field and load the next map. Resume correctly restores that already-incremented cursor verbatim; it must not subtract one.
 
 `startResumeGame(int)` accepts only `+0xA7E4` selector arguments 0 or 1. It sets that mode selector and calls `suspendLoad()`. The suspend loader restores `+0xA7E0` from the saved byte buffer at offset `+0x08`; this is distinct from the ordinary StorySlot projection and from the active-state selector `+0xA7E8`. The exact outbound `suspendSave()` source expression for this first saved word is left open here; the inbound restore is directly confirmed.
 
@@ -460,4 +460,75 @@ Story mode uses `+0xA7E0` as the zero-based stage cursor. `updateResult()` check
 - Script and map-presentation code contains direct equality/range tests against particular `+0xA7E0` values (including scenario-specific values such as 23 and 29–36). These are predicates on the same map/stage index, not a second hidden mode selector. Keep each special case attached to its proven consumer; do not infer a human-facing scenario name from the numeric ID alone.
 
 `Game +0xA7E8` is the active STATE_DATA index (0–3), not part of the map-ID domain. `Game +0xA7E4` is the mode/resource selector. These three neighboring words must remain distinct in the runtime model.
+
+
+## 9. StorySlot `+1` — confirmed next-stage cursor, not an off-by-one error
+
+**Status: Confirmed in both ARMv6 and ARMv7 by the complete caller lifecycle.** `Game::createSaveData()` serializes `Game +0xA7E0 + 1` because its ordinary Story Result caller runs before the live Game stage cursor is advanced. The compact StorySlot therefore stores the stage to resume/play next. `loadSaveData()` correctly restores that value directly, without subtracting one.
+
+### 9.1 The save helper and final-stage guard
+
+`Scene::Game::createSaveData()` first reads `Game +0xA7E0` and returns immediately when the current index equals 9. Otherwise it constructs a local 72-byte `SaveData::StorySlot`, writes `currentStage + 1` to its word at projection offset `+0x04`, copies the selected active `STATE_DATA` subset, then copies the 72-byte projection into `SaveData::Story::instance() +0x360`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game::createSaveData()` entry | `0x14A0C` | `0x154B8` |
+| Read current `+0xA7E0` | `0x14A1C` | `0x154CC` |
+| Compare to final index 9 / return branch | `0x14A24–0x14A28` | `0x154D0–0x154D4` |
+| Add one to current cursor | `0x14A40` | `0x154EC` |
+| Store local StorySlot word `+0x04` | `0x14A48` | `0x154F0` |
+| Copy projection into Story singleton `+0x360` | `0x14AA8–0x14AB8` | `0x15554–0x15564` |
+
+The projection's `+0x04` word becomes `SaveData::Story +0x364`. The helper's own `currentStage == 9` guard means it never writes a next-stage cursor of 10.
+
+### 9.2 Result entry saves before the stage transition
+
+The ordinary Story route is:
+
+1. `Game::toResultScene()` calls `Scene::Result::show()` (ARMv7 call `0x34D58`; ARMv6 `0x35E38`). The Game cursor has not yet been incremented.
+2. `Result::show()` checks the Game mode selector `+0xA7E4 == 0`, then checks `Game +0xA7E0 <= 8`. When its Story item/save path is eligible, it prepares the result item text and calls `Game::createSaveData()`.
+3. `Result::toNextStage()` sets the Result fade-out latch but does not increment `Game +0xA7E0`.
+4. After the Result fade is complete, `Game::updateResult()` observes the embedded Result completion byte. It checks Story mode, handles final stage index 9 separately, otherwise increments the live cursor and calls `GameStart(false)` to load the next stage.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Result::show()` entry | `0x538F8` | `0x54C70` |
+| Story mode test (`+0xA7E4 == 0`) | `0x53AE4–0x53AEC` | `0x54E5C–0x54E64` |
+| Story save branch check (`+0xA7E0 <= 8`) | `0x53AF0–0x53AFC` | `0x54E68–0x54E74` |
+| `Result::show()` calls `createSaveData()` | `0x53B4C` | `0x54EC4` |
+| `Result::toNextStage()` entry | `0x53B80` | `0x54F00` |
+| `Game::updateResult()` entry | `0x386A4` | `0x39854` |
+| `updateResult()` checks final index 9 | `0x386E8–0x386F4` | `0x39898–0x398A4` |
+| `updateResult()` increments `+0xA7E0` | `0x38744–0x38748` | `0x398F0–0x398FC` |
+| `updateResult()` calls `GameStart(false)` | `0x38758` | `0x39908` |
+
+The Story path therefore saves `(i + 1)` while the current Result screen still belongs to stage `i`, then advances the live Game cursor to `i + 1` only after Result transition completion. On resume, the saved value is already exactly the next stage's zero-based cursor.
+
+### 9.3 All direct callers of `createSaveData()`
+
+A whole-slice disassembly search found exactly two direct calls in each architecture:
+
+| Caller / condition | ARMv7 | ARMv6 | Role |
+|---|---:|---:|---|
+| `Result::show()` | `0x53B4C` | `0x54EC4` | Normal Story Result save; gated by Story selector 0 and stage index <=8. |
+| `Result::updateReplaceItemScene()` | `0x5225C` | `0x535C0` | After a successful item replacement, refreshes the compact StorySlot snapshot after `Game::replaceItem()`. |
+
+`Result::show()` is reached from `Game::toResultScene()`; the Result screen is prepared before the later `Game::updateResult()` stage increment. The replace-item path is a subsequent save refresh of the same selected-state projection. The helper itself has no mode-selector test, so preserve the exact caller gates rather than adding a guessed `+0xA7E4` check to `createSaveData()`.
+
+### 9.4 Direct restore and Story start
+
+`startStoryGame()` first sets `Game +0xA7E0 = 0`, then checks whether a StorySlot is active. When present it calls `loadSaveData()` before `GameStart(false)`, `GameSceneInit()`, and `loadStageTexture()`.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `startStoryGame()` entry | `0x3A420` | `0x3B664` |
+| Fresh cursor zero store | `0x3A444` | `0x3B68C` |
+| Optional `loadSaveData()` call | `0x3A468` | `0x3B6AC` |
+| `loadSaveData()` entry | `0x14AC4` | `0x15578` |
+| Direct StorySlot `+0x364` read | `0x14ADC` | `0x15590` |
+| Direct write to `Game +0xA7E0` | `0x14AEC` | `0x1559C` |
+
+After the restore, `GameStart(false)` loads the map section selected by the zero-based cursor, and `loadStageTexture()` indexes the `stage01.yas`…`stage10.yas` table with that same cursor. This is why the StorySlot value is restored without a decrement: it already points at the next stage.
+
+**Porting rule:** model StorySlot `+0x04` as the next-stage cursor in this path. Preserve the native `currentStage + 1` save expression, final-stage guard, and direct load restore. Do not subtract one on load or increment again before the first resumed `LoadMapData()` / stage-YAS selection.
 
