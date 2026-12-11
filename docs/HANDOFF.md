@@ -13,20 +13,21 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 18 GameEngineRuntime groups, 7 ManagerRuntime groups, 11 TurnEndFunc/countdown groups, and the existing per-system regression suites. Latest SDL3 CTest: event-routing plus game-application-host, 3/3.
+- Native tests: 18 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 113 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified source/test commit: `4a82088766eec0f1fda92dc87cfef78323471e70`.
-- GitHub Actions run [48778371256](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778371256) passed on that exact SHA: 368 native groups total (18 GameEngineRuntime; 107 MapRouteRuntime; 11 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
-- `GameEngineRuntime::runGamePlayProcess9()` is now a tested caller-driven shell over the confirmed updateCharacter → updateComputer → TurnEndFunc → SetGameEnd → Bombard → Lava/Bomb/WarInfo ordering. It is intentionally not registered in the process table; native owners and live state adapters remain open.
+- Latest verified source/test commit: `acb530e957ae758d3aacde485efa17f64aee51e7`.
+- GitHub Actions run [48783782464](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48783782464) passed on that exact SHA: 375 native groups total (18 GameEngineRuntime; 113 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- `MapRouteRuntime` now imports/exports the full 100×`0xB4` native BASE_DATA raw image, overlays only fields currently owned by its runtime projections, and preserves unknown bytes. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
+- `GameEngineRuntime::runGamePlayProcess9()` remains a tested caller-driven shell and is intentionally not registered in the process table; live Game/STATE_DATA/BASE_DATA/ARMY_DATA owners and services remain open.
 - The current `main` also contains documentation for the StateData defaults and suspend overlay, AddSoldier, Fort/Gold-Mine turns, entered-state reinforcement orchestration, and native BASE_DATA world positions. Documentation-only commits do not change the tested source.
 
-### Current bounded implementation — compose SDL with the outer ManagerRuntime
+### Current bounded implementation — lossless BASE_DATA snapshot bridge
 
-GameApplicationHost now receives ManagerRuntime and ManagerRuntimeHost; onFrame() calls ManagerRuntime::runFrame(). Its registered GameEngineScene calls GameEngineRuntime::update() and draw(). Input/lifecycle forwarding is unchanged. The four headless bridge tests now verify the complete path:
-SDL ApplicationHost::onFrame → ManagerRuntime update → GameEngineScene → GameEngineRuntime update → Manager updateFps → Manager draw → GameEngineRuntime draw.
-They also verify explicit missing-scene reporting. CI #1493 passed on this exact code SHA: 286 native groups, 52 Python tests and SDL3 CTest 2/2. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48643588411. Do not invent a process handler or renderer.
+`core/game/base_data_native_snapshot.hpp` defines the exact 100×`0xB4` native byte image with explicit little-endian integer/float accessors. `MapRouteRuntime::restoreNativeBaseDataSnapshot()` atomically imports all known BASE_DATA projections, four reservation masks, dispatch/pending words, owner type counters and the sorted-base cache; `copyNativeBaseDataSnapshot()` overlays current runtime-owned fields onto retained raw bytes and preserves unknown/padding data. The three new raw-snapshot regression groups pass in CI #1650 (375 native groups, Python 52/52, SDL3 CTest 3/3). Full details: `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
+
+The snapshot is still supplied by an external owner; this does not connect live native Game memory or register process 9. **Next:** add the corresponding complete four-record STATE_DATA raw image (`0xAC` bytes each), distinct from the 40-word suspend-vector adapter, and overlay only proven runtime projections while retaining all other in-memory words.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -1951,3 +1952,13 @@ The coordinator fixture proves a matching moving Army row's progress threshold i
 **Still open:** this only updates the portable `ArmyRouteState` image. A live Game owner must still import the actual 30 native ARMY_DATA rows. Likewise full native BASE_DATA/STATE_DATA raw records are not yet owned by the portable runtime, and the complete GamePlay host remains injected/unregistered.
 
 **Next:** implement the lossless live Game-world snapshot bridge for full BASE_DATA and STATE_DATA raw records while preserving opaque words; then connect actual Game/Script/Army/Base/State import and commit to the caller-driven process-9 shell without moving game logic into SDL platform services.
+
+## Complete BASE_DATA native raw snapshot — implemented and CI verified — 2026-12-11
+
+Added `NativeBaseDataRecord` / `NativeBaseDataSnapshot` for exactly 100 × `0xB4` bytes and explicit little-endian byte/word/float helpers. `MapRouteRuntime` stages a full import, validates narrowed fields, restores existing mutable/base/map/reservation/dispatch projections and refreshes owner type counts/sorted-base data. Export begins with the original raw image and overlays known runtime-owned fields; opaque/padding bytes remain untouched.
+
+Three regression groups cover byte-for-byte 100-record round-trip, projection overlays with opaque-byte preservation, and atomic invalid-link rejection. CI run [48783782464](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48783782464) passed exact source/test SHA `acb530e957ae758d3aacde485efa17f64aee51e7`: 375 native groups (MapRouteRuntime 113), Python 52/52, SDL3 CTest 3/3. Technical record: `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
+
+**Still open:** the raw image is externally supplied; no concrete Game-world owner commits it to live native memory. Full STATE_DATA in-memory raw images and the live Game host remain incomplete.
+
+**Next:** implement fixed four-record STATE_DATA backing at `0xAC` bytes per record. Keep it separate from `StateDataSuspendRecord` (40 words) and overlay only the known team/head/Bomb/Field-HQ/process-pass/base-type-counter fields while preserving all other STATE_DATA words.
