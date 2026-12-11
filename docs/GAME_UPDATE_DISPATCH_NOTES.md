@@ -182,3 +182,11 @@ The process-9 shell no longer treats logical turnEnd as an opaque void callback.
 A successful logical-turn coordinator runs before the process-pass timer snapshot is recaptured, so the subsequent STATE_DATA +0x3C[0..4]/BASE_DATA +0x30 loop sees the post-turnEnd state. A failed logical-turn preflight returns `logical_turn_end_failed` and prevents the process-pass timer commit, Speed-up SetArmySpeed, Script timer write/EventCheck(5), countdown rollover/network send and the remaining outer GamePlay tail. A Network client still returns from TurnEndFunc without invoking logical turnEnd; the surrounding GamePlay method continues with its following stages.
 
 The bridge uses the same injected pure-virtual LogicalTurnEndHost operations for SE3/EventCheck, BombAnimation, turnEndBombard and PopupSetIn. This is portable runtime composition, not a live implementation of those services or a registered GameScene process 9.
+
+## 10. Engine-owned Script timer raw words
+
+GameEngineState holds optional Game +0x10 (Script +0x0C) timer flags and Game +0x14 (Script +0x10) timer value. The process-9 owner builds `TurnEndFuncScriptRawFields` internally from these values, not from a per-call temporary struct supplied by an outside caller.
+
+`Script::getTimerMax()` remains a required optional host query and is called only if the timer is on and count-up is selected. Timer-off does not require +0x14 or a maximum; countdown needs +0x14 but no maximum; count-up without a maximum fails before countdown mutation. Network clients return from TurnEndFunc before querying the maximum.
+
+When EventCheck(5) is due, Game +0x14 is updated in engine state and passed to the host's Script write operation before the type-5 EventCheck. This is a selected raw-field projection, not ownership of the complete Script object/queue.
