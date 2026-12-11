@@ -174,3 +174,11 @@ Direct header inspection confirms the current boundary:
 - Map-owned BASE_DATA/STATE_DATA/ARMY_DATA remain in the separate lossless `NativeMapWorldSnapshot`; neither snapshot includes Script object bytes/queue or presentation objects.
 
 Therefore `GamePlayProcess9Host` and `LogicalTurnEndHost` remain injected contracts, not implementations supplied by SDL. A live handler cannot yet be registered: GameApplication owns the portable runtime but no native Game/Script owner, sound/animation resource manager, Bombard implementation or PopupSetIn service. Do not overload `GamePlatformServices` with game rules: it is deliberately limited to SDL input/lifecycle.
+
+## 9. Logical turnEnd is now composed at the TurnEndFunc zero boundary
+
+The process-9 shell no longer treats logical turnEnd as an opaque void callback. `TurnEndFuncHost::executeLogicalTurnEnd()` returns a success disposition; the engine's internal `TurnEndBridge` invokes `GameEngineRuntime::runLogicalTurnEnd(slice, GamePlayProcess9Host&)` only when Game +0xA744 decrements to exactly zero.
+
+A successful logical-turn coordinator runs before the process-pass timer snapshot is recaptured, so the subsequent STATE_DATA +0x3C[0..4]/BASE_DATA +0x30 loop sees the post-turnEnd state. A failed logical-turn preflight returns `logical_turn_end_failed` and prevents the process-pass timer commit, Speed-up SetArmySpeed, Script timer write/EventCheck(5), countdown rollover/network send and the remaining outer GamePlay tail. A Network client still returns from TurnEndFunc without invoking logical turnEnd; the surrounding GamePlay method continues with its following stages.
+
+The bridge uses the same injected pure-virtual LogicalTurnEndHost operations for SE3/EventCheck, BombAnimation, turnEndBombard and PopupSetIn. This is portable runtime composition, not a live implementation of those services or a registered GameScene process 9.
