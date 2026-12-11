@@ -4488,7 +4488,8 @@ bool testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes() {
 bool testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically() {
     const auto snapshot = makeNativeBaseDataSnapshot();
     game::MapRouteRuntime runtime(game::MapState{}, 0);
-    if (!runtime.restoreNativeBaseDataSnapshot(snapshot)) return false;
+    if (runtime.restoreNativeBaseDataSnapshot(snapshot) !=
+        game::NativeBaseDataSnapshotStatus::success) return false;
 
     auto invalidNeighbor = snapshot;
     game::base_data_native_snapshot_detail::writeInt32LE(
