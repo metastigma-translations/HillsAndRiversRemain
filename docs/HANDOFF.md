@@ -1811,3 +1811,14 @@ The runtime deliberately requires all 30 ARMY_DATA rows as an explicit caller sn
 Nine native test groups cover the owner floor, neutral no-op, per-base cap, faction-wide GetSoldier 999 cap, Sally selector/flag behavior and cap ordering, incomplete snapshot rejection, final BASE_DATA/+0x8C commit, preserved +0xA0, and signed 32-bit arithmetic. CI #1527 passed on exact source/test SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native C++ groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48682145591.
 
 Remaining integration boundary: the live logical `turnEnd()` caller must supply the complete ARMY_DATA snapshot and call this API for a valid primary HQ and any active Field-HQ request at the native point. The portable engine still does not claim a complete process-9/turnEnd dispatcher or playable game.
+
+
+## Fort / Gold Mine logical-turn processors — implemented and CI #1537 verified — 2026-12-11
+
+Paired ARMv6/ARMv7 `BASE_DATA::BASE_DATA()` instructions confirm `BASE_DATA +0x24=0` and `+0x30=0` at construction (ARMv6 `0x6CE78` / `0x6CE84`; ARMv7 `0x6B6C4` / `0x6B6D0`). `BaseRuntimeState` now retains the generic optional `turnEndCounter24` with constructor seed zero and Shield duration `+0x30` with constructor seed zero; explicit setters remain available for raw suspend/runtime overlays.
+
+Added `MapRouteRuntime::applyTurnEndFortAndGoldMine()`. It preflights eligible rows/counters, runs the native Fort scan before the Gold Mine scan, increments `+0x24` with native signed 32-bit word semantics, converts owned type-5 rows to type 1 only when the incremented value is >4 (five turns), and type-6 rows to type 7 only when it is >2 (three turns). It transfers the matching STATE_DATA type counters and returns `PopupSetIn(1,-1,-1)` / sound-15 request counts for Fort; the helper does not execute UI/audio. It does not invoke Bombard or the full logical turnEnd call sequence.
+
+Five new test groups cover constructor zeros, exact Fort and Gold Mine thresholds, ownership/type filtering, type-counter transfers, and atomic invalid-owner rejection. CI #1537 passed exact SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native C++ groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48683606989.
+
+Live `turnEnd()` still needs to invoke the helper at the unconditional post-state point, execute Bombard before it, dispatch returned PopupSetIn/sound requests, and refresh SortedBaseData in native order.
