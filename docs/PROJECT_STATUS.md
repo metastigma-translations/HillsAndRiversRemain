@@ -10,7 +10,7 @@ Last updated: 2026-12-11
 
 Latest full-green CI baseline: run [48804635827](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) passed exact source/test SHA `edc87f6531b031bf906022fbb5edbcf1dc8eb424`: 404 native groups, Python 52/52, SDL3 CTest 3/3. The portable Script EventCheck/queue owner is the latest implementation increment; it does not yet connect a live Script object or register Process9. The Game +0xA808 result-counter semantics and `calcSoldierPoint()` formula are now resolved in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
 
-**Camera / map selector reverse-engineering checkpoint:** exact ARMv6/ARMv7 equations, six backing arrays and all 40 `Scene::StageMatrix` entries are documented in `docs/GAME_MAP_ZOOM_PINCH_NOTES.md`. `Game +0xA7E0` is the map/stage index; `+0xA7E4` independently selects Story/FreeMap/Tutorial/Epilogue/Network resource mode; `+0xA7E8` is the active state. Story uses 0–9, Free Map/Network use FreeModeData map IDs 0–39. The StorySlot cursor+1/direct-restore persistence asymmetry is confirmed but its call lifecycle remains open.
+**Camera / map selector reverse-engineering checkpoint:** exact ARMv6/ARMv7 equations, six backing arrays and all 40 `Scene::StageMatrix` entries are documented in `docs/GAME_MAP_ZOOM_PINCH_NOTES.md`. `Game +0xA7E0` is the map/stage index; `+0xA7E4` independently selects Story/FreeMap/Tutorial/Epilogue/Network resource mode; `+0xA7E8` is the active state. Story uses 0–9, Free Map/Network use FreeModeData map IDs 0–39. StorySlot `+0x04` is confirmed as the next-stage cursor: Result saves current+1 before the live stage cursor increments, and load restores it directly. The outer suspend vector separately stores current `Game +0xA7E0` as element 2 / byte offset +0x08 and restores it unchanged before GameStart(true).
 
 The Script event queue/EventCtrl, audio/animation/Bombard/Popup services and production process-9 host remain unconnected. Process 9 stays unregistered.**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
@@ -1007,3 +1007,8 @@ All three jobs in workflow [48802413009](https://github.com/metastigma-translati
 ## Story save cursor semantics — 2026-12-11
 
 `Game::createSaveData()` writes `Game +0xA7E0 + 1` into StorySlot `+0x04` before the Result-stage transition increments the live cursor. `Game::updateResult()` performs that increment only after Result fade completion, and `loadSaveData()` restores the stored next-stage cursor directly. The final Story index 9 is not saved. This is now traced through both direct `createSaveData()` callers and both ARM slices in `docs/GAME_MAP_ZOOM_PINCH_NOTES.md`, section 9. Do not subtract one during StorySlot restore.
+
+
+## Outer suspend map cursor — 2026-12-11
+
+The first Game cursor scalar in the outer suspend vector is mapped in ARMv6/ARMv7: vector elements 0 and 1 are literals 1 and 0; element 2 is a direct `Game +0xA7E0` push and therefore occupies NSData byte offset `+0x08`. `suspendLoad()` restores that same word into `Game +0xA7E0` before `GameStart(true)`. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
