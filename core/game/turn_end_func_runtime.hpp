@@ -30,6 +30,7 @@ enum class TurnEndFuncPassStatus {
     unknown_script_timer_maximum,
     process_timer_snapshot_unavailable,
     process_timer_commit_failed,
+    army_speed_refresh_failed,
     sorted_base_refresh_failed
 };
 
@@ -40,6 +41,8 @@ struct TurnEndFuncPassResult {
     GameScriptTimerPassResult scriptTimer{};
     std::optional<std::int32_t> scriptTimerValueAfter{};
     std::array<bool,kStateCount> speedUpRefreshRequested{};
+    std::array<SpeedUpExpiryArmyRefreshResult,kStateCount>
+        speedUpArmyRefreshResults{};
     std::array<std::int32_t,kBaseCount> expiredShieldBaseIndices{};
     std::size_t expiredShieldCount{0};
     bool logicalTurnEndExecuted{false};
@@ -56,7 +59,6 @@ class TurnEndFuncHost {
 public:
     virtual ~TurnEndFuncHost() = default;
     virtual void executeLogicalTurnEnd() = 0;
-    virtual void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) = 0;
     virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
@@ -64,13 +66,14 @@ public:
 
 // One exact TurnEndFunc invocation:
 //   network-client guard -> +0xA744 decrement -> logical turnEnd at zero
-//   -> per-state/per-base timer pass -> Speed-up callbacks
+//   -> per-state/per-base timer pass -> native ARMY_DATA Speed-up refresh
 //   -> Script timer and EventCheck(5,0,0,0) -> -7 rollover tail
 //   -> network server SortedBaseData refresh and send at the zero boundary.
 //
-// The caller passes the live Script timer fields and implements the host
-// callbacks. Speed-up refresh must inspect all 30 native ARMY_DATA rows;
-// MapRouteRuntime's route-only projection is not a substitute for that table.
+// The caller passes the live Script timer fields and implements logical
+// turnEnd, Script timer/EventCheck and network send. Speed-up expiry is now
+// applied directly through MapRouteRuntime and requires a complete 30-row
+// native ARMY_DATA image before any countdown/turn-end mutation can proceed.
 [[nodiscard]] inline TurnEndFuncPassResult runTurnEndFuncPass(
     MapRouteRuntime& mapRuntime,
     GameTurnCountdownRuntime& countdown,
@@ -118,6 +121,20 @@ public:
         return result;
     }
 
+    // A one-to-zero Speed-up transition can invoke SetArmySpeed in this pass.
+    // turnEnd() is also allowed to change timer inputs before the timer loop,
+    // so require the complete army image on its zero-boundary pass as well.
+    bool speedUpExpiryMayRun = countdown.value() == 1;
+    for (std::size_t state = 0; state < kStateCount; ++state) {
+        speedUpExpiryMayRun = speedUpExpiryMayRun ||
+            timerSnapshotPreflight->stateEffectCounters[state][0] == 1;
+    }
+    if (speedUpExpiryMayRun &&
+        !mapRuntime.hasCompleteNativeArmyDataSnapshot()) {
+        result.status = TurnEndFuncPassStatus::army_speed_refresh_failed;
+        return result;
+    }
+
     result.countdown = countdown.beginPass(gameModeSelector, networkIsServer);
     if (result.countdown.status !=
         TurnEndCountdownPassStatus::advanced) {
@@ -147,12 +164,19 @@ public:
         result.processTimers.expiredShieldBaseIndices;
     result.expiredShieldCount = result.processTimers.expiredShieldCount;
 
-    // SetArmySpeed requests follow state order. The host must resolve each
-    // request against the complete native ARMY_DATA[0..29] snapshot.
+    // Native SetArmySpeed(row,false) refreshes the complete ARMY_DATA table
+    // for each state whose Speed-up timer just transitioned from one to zero.
+    // Preserve state order and the native sequential row mutations/results.
     for (std::size_t state = 0; state < kStateCount; ++state) {
         if (!result.processTimers.speedUpExpired[state]) continue;
         result.speedUpRefreshRequested[state] = true;
-        host.refreshArmySpeedAfterExpiry(static_cast<std::int32_t>(state));
+        result.speedUpArmyRefreshResults[state] =
+            mapRuntime.refreshArmiesAfterSpeedUpExpires(
+                static_cast<std::int32_t>(state));
+        if (!result.speedUpArmyRefreshResults[state]) {
+            result.status = TurnEndFuncPassStatus::army_speed_refresh_failed;
+            return result;
+        }
     }
 
     const std::int32_t scriptTimerValue =
