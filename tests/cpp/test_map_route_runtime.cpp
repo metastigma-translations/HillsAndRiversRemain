@@ -2461,10 +2461,11 @@ bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
             return false;
         }
         if (!expect(stateData.bombTargetBaseIndex(state) == std::optional<std::int32_t>{-1}
+                        && stateData.bombVariantIndex(state) == std::optional<std::int32_t>{0}
                         && stateData.bombDurationSlot7(state) == std::optional<std::int32_t>{0}
                         && stateData.fieldHqBaseIndex(state) == std::optional<std::int32_t>{-1}
                         && stateData.fieldHqDurationSlot8(state) == std::optional<std::int32_t>{0},
-                    "Game::initState defaults remain visible before suspend overwrites them")) {
+                    "Game::initState and STATE_DATA constructor defaults remain visible before suspend restore")) {
             return false;
         }
     }
@@ -2477,6 +2478,7 @@ bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
         const std::size_t base = stateIndex * game::kStateDataSuspendWordCount;
         packed[base + 0] = static_cast<std::int32_t>(91 + stateIndex);
         packed[base + 1] = static_cast<std::int32_t>(-71 - stateIndex);
+        packed[base + 3] = static_cast<std::int32_t>(51 + stateIndex);
         packed[base + 4] = static_cast<std::int32_t>(101 + stateIndex);
         packed[base + 20] = static_cast<std::int32_t>(201 + stateIndex);
     }
@@ -2496,6 +2498,9 @@ bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
                         && stateData.mainHeadBaseIndex(state) ==
                         std::optional<std::int32_t>{
                             static_cast<std::int32_t>(-71 - static_cast<std::int32_t>(stateIndex))}
+                        && stateData.bombVariantIndex(state) ==
+                        std::optional<std::int32_t>{
+                            static_cast<std::int32_t>(51 + stateIndex)}
                         && stateData.fieldHqBaseIndex(state) ==
                         std::optional<std::int32_t>{
                             static_cast<std::int32_t>(101 + stateIndex)}
@@ -2507,12 +2512,18 @@ bool testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds() {
         }
     }
 
+    if (!expect(stateData.setBombVariantIndex(0, 2),
+                "Bomb variant can be changed independently after suspend restore")) {
+        return false;
+    }
+    packed[3] = 2;
+
     std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> exported{};
     return expect(stateData.exportSuspendBlockToWords(
                       exported.data(), exported.size()) ==
                       game::StateDataRuntimeStatus::success
                       && exported == packed,
-                  "restored suspend block re-exports bit-exactly after seed override");
+                  "suspend export overlays the live Bomb variant and preserves every other raw word");
 }
 
 bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
@@ -2543,12 +2554,20 @@ bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
         return false;
     }
     if (!expect(stateData.bombTargetBaseIndex(0) == std::optional<std::int32_t>{-1}
+                    && stateData.bombVariantIndex(0) == std::optional<std::int32_t>{0}
                     && stateData.bombDurationSlot7(0) == std::optional<std::int32_t>{0}
                     && stateData.fieldHqBaseIndex(0) == std::optional<std::int32_t>{-1}
                     && stateData.fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0},
-                "Game::initState and STATE_DATA constructor seed Bomb/Field-HQ targets and timers")) {
+                "Game::initState and STATE_DATA constructor seed Bomb target/variant/timer and Field-HQ state")) {
         return false;
     }
+
+    if (!expect(runtime.stateDataRuntime().setBombTargetVariantAndDuration(0,8,2,3)
+                    && stateData.bombTargetBaseIndex(0) == std::optional<std::int32_t>{8}
+                    && stateData.bombVariantIndex(0) == std::optional<std::int32_t>{2}
+                    && stateData.bombDurationSlot7(0) == std::optional<std::int32_t>{3},
+                "UseItem-style setter stores target, BombS variant and three-turn duration"))
+        return false;
 
     if (!expect(runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,8,73),
                 "explicit runtime Field-HQ target and duration can be restored")) {
@@ -2635,6 +2654,8 @@ bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
                       std::optional<std::int32_t>{1001}
                       && record.valueAtNativeOffset(0x08) ==
                       std::optional<std::int32_t>{1002}
+                      && record.valueAtNativeOffset(0x0C) ==
+                      std::optional<std::int32_t>{1003}
                       && record.valueAtNativeOffset(0x10) ==
                       std::optional<std::int32_t>{1004}
                       && record.valueAtNativeOffset(0x24) ==
