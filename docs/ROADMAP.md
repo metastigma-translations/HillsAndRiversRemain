@@ -578,3 +578,8 @@ The gated Bomb slot-7 and Field-HQ slot-8 timer transition in `turnEnd()` now ha
 ## Turn-end reinforcement amount calculator — verified — 2026-12-11
 
 `MapRouteRuntime::calculateTurnEndReinforcement(stateIndex,slice)` now connects live BaseRuntimeState owner/type rows and the STATE_DATA type-6 Gold Mine counter to the architecture-specific GetUpParam selector-0 aggregator. The integer formula and ARMv6/ARMv7 differences are tested in four native groups. CI #1525 passed on SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests, SDL3 CTest 3/3. This remains calculation-only: AddSoldier/999 cap/Sally adjustment and the live turnEnd caller still need integration.
+
+
+## Native AddSoldier algorithm — implemented and CI verified — 2026-12-11
+
+`calculateNativeAddSoldier` and `MapRouteRuntime::applyNativeAddSoldier` now implement the per-base and faction-wide 999 caps, selector-2 Sally 100 combined cap, `GetSoldier`'s all-base/all-30-army aggregation and synchronized dispatch-pool delta. Nine strict groups passed CI #1527 on SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3. The remaining gap is live turnEnd/process-9 ownership and supplying the full native input snapshot at the correct caller point.
