@@ -969,3 +969,8 @@ Implemented the original AddSoldier operation beyond the prior post-cap writer. 
 ## Engine implementation checkpoint — entered-state turnEnd reinforcement orchestration — CI #1553 passed — 2026-12-11
 
 `MapRouteRuntime::applyTurnEndReinforcementPass` now composes the gated entered-state Bomb / primary-HQ / Field-HQ portion of logical `turnEnd()`. It derives input from `StateDataRuntime`, computes one per-state architecture-specific amount, calls the native AddSoldier projection on the primary HQ and then an active Field HQ using that same amount, and commits Bomb/Field-HQ timer transitions. A staged copy makes the combined operation atomic when calculation, state data or AddSoldier validation fails. Four groups passed CI #1553 on exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native groups, 52 Python tests and SDL3 CTest 3/3; MapRouteRuntime has 97 groups. The live process-9/turnEnd caller, BombAnimation, Bombard and unconditional Fort/Gold-Mine callback dispatch remain unconnected.
+
+
+## Engine implementation checkpoint — native BASE_DATA positions and Bomb target resolution — CI #1560 passed — 2026-12-11
+
+The original MapData loader's deterministic BASE_DATA matrix/world positions are now represented by `BaseNativePosition` (+0x7C/+0x80 and +0x84/+0x88). `MapRouteRuntime::applyTurnEndReinforcementPass` resolves Bomb expiry target indices into native world points and returns ordered BombAnimation position requests; invalid indices fail atomically. Three new tests verify the 10×10 world mapping, target index 23 and invalid-target rejection. CI #1560 passed on exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3. The actual BombAnimation host operation is still external.
