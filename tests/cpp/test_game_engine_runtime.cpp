@@ -622,7 +622,7 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
     }
     RecordingEngineTurnEndHost host;
     const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0x03), 9, 10
+        static_cast<std::uint8_t>(0x03), 9
     };
 
     const auto result = runtime.runTurnEndFuncPass(false, script, host);
