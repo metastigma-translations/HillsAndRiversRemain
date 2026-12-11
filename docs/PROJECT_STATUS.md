@@ -2,13 +2,15 @@
 
 Last updated: 2026-12-11
 
-## Latest portable raw-state boundary — 2026-12-11
+## Latest portable runtime snapshots and logical turnEnd boundary — 2026-12-11
 
-`MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words). `NativeMapWorldSnapshot` composes these three arrays into one atomic import/export operation. Import stages the complete MapRouteRuntime, requires exactly 30 ARMY_DATA slots, restores STATE_DATA before BASE_DATA so STATE_DATA +0x64 counters remain authoritative, then commits only after all three tables pass. Export leaves caller output untouched unless all raw backings are available. Unknown bytes/words remain preserved. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
+`MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words). `NativeMapWorldSnapshot` composes these three arrays into one atomic import/export operation; STATE_DATA is restored before BASE_DATA so its +0x64 counters remain authoritative. Unknown bytes/words are preserved.
 
-CI #1658 passed on implementation source/test SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups (21 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
+`GameEngineRuntime` now owns a selected `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, +0xA744 countdown, BombItem raw fields and Sally raw fields. `runLogicalTurnEnd(slice,host)` reads these engine-owned fields and persists the +0xA7F8 increment. This is a selected-field projection, not the full native Game object or Script state.
 
-The composite image remains caller-driven and excludes live Game globals, Script and presentation state. The process-9 shell remains unregistered. The next bounded task is the caller-driven logical turnEnd() coordinator over the existing entered-state reinforcement/Bomb/Field-HQ and Fort/Gold-Mine operations.
+CI #1660 passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups (22 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
+
+Logical turnEnd remains caller-driven through injected sound/EventCheck, BombAnimation, Bombard and PopupSetIn services; GameApplication does not own the original native Game/Script objects and process 9 remains unregistered.
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
 
