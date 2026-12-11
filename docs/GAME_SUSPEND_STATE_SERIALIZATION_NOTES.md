@@ -472,7 +472,108 @@ The full block is `100 × 35 = 3500` vector elements = `0x36B0` bytes. It ends e
 
 Both slices restore the three five-word arrays (`+0x08`, `+0x8C`, `+0xA0`) and all listed scalar/array destinations. The raw in-memory BASE_DATA array is staged as `0x4650` bytes by suspendSave, but the outer suspend payload itself carries only the explicit 35-word projection. Fields at `+0x64..+0x88` are not preserved by this particular projection; do not assume the temporary `memcpy` makes them part of the save file.
 
-### Next bounded reverse-engineering task — outer payload element 3707 onward: ARMY_DATA snapshot
+### Next bounded reverse-engineering task — outer payload after ARMY_DATA: camera and Game auxiliary words
 
-Continue immediately after the 100-row BASE_DATA projection. Map all 30 ARMY_DATA records, source fields/order, count/stride, special normalization and the matching `suspendLoad()` restore into `Game +0x9D50`. Do not repeat the preceding BASE_DATA block (elements 207–3706); this is a distinct 30 × `0x38`-byte block and must remain separate from the BASE_DATA `0xB4`-byte row layout.
+After element 4126, continue with the following scalar pushes. First map the scale/scroll projection (the three floats derived from `Game +0xA644/+0xA648/+0xA64C` and the associated scale/camera state), then the `Game +0xA688` word and `Game +0xA88C` byte. Pair each with the exact `suspendLoad()` calculation/store or consumer, and preserve float-to-int truncation order and byte normalization. Do not repeat ARMY_DATA elements 3707–4126.
+
+
+## Outer payload elements 3707–4126 — complete ARMY_DATA snapshot
+
+**Status: Confirmed in both ARMv6 and ARMv7.** After BASE_DATA ends at element 3706, `suspendSave()` appends all 30 `ARMY_DATA` records into the same outer vector. Each record contributes fourteen 32-bit words (56 bytes), matching its in-memory `0x38` stride.
+
+### 7.1 Source staging and record layout
+
+`suspendSave()` first copies `0x690` bytes from `Game +0x9D50` into a temporary stack staging region at `sp +0x46DC`. This is a whole 30 × `0x38` byte ARMY_DATA copy; all fourteen words of each row are subsequently serialized in order.
+
+| Source word | `ARMY_DATA` offset | Save action |
+|---:|---:|---|
+| 0 | `+0x00` | `push_back` first word of row |
+| 1 | `+0x04` | `push_back` |
+| 2 | `+0x08` | `push_back` |
+| 3 | `+0x0C` | `push_back` |
+| 4 | `+0x10` | `push_back` |
+| 5 | `+0x14` | `push_back` |
+| 6 | `+0x18` | `push_back` |
+| 7 | `+0x1C` | `push_back` |
+| 8 | `+0x20` | `push_back` |
+| 9 | `+0x24` | `push_back` |
+| 10 | `+0x28` | `push_back` |
+| 11 | `+0x2C` | `push_back` |
+| 12 | `+0x30` | `push_back` |
+| 13 | `+0x34` | `push_back` |
+
+The outer vector order is the same as the in-memory word order. No field is omitted from the regular 14-word ARMY_DATA row projection.
+
+### 7.2 Outer vector positions
+
+The first ARMY_DATA word follows BASE_DATA element 3706:
+
+| Army row | Outer vector elements | Payload byte range | Source row |
+|---:|---:|---:|---|
+| 0 | 3707–3720 | `+0x39EC..+0x3A23` | `Game +0x9D50` |
+| 1 | 3721–3734 | `+0x3A24..+0x3A5B` | `Game +0x9D88` |
+| 29 | 4113–4126 | `+0x4044..+0x407B` | `Game +0xA3AC` |
+
+Total: `30 × 14 = 420` vector elements = `0x690` bytes. Element 4126 is the last army word. The next payload entry is element **4127**, byte offset `+0x407C`.
+
+### 7.3 ARMv7 / ARMv6 save sites
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Copy live ARMY_DATA `Game +0x9D50`, size `0x690`, to stack staging | `0x2BC68–0x2BC8C` | `0x2CBA8–0x2CBCC` |
+| Establish row loop start/end (`sp+0x46DC` to `sp+0x4D6C`) | `0x2C354–0x2C370` | `0x2D294–0x2D2B0` |
+| Push `+0x00` (shared loop head/tail) | `0x2C4CC` | `0x2D40C` |
+| Push `+0x04` | `0x2C398` | `0x2D2D8` |
+| Push `+0x08` | `0x2C3AC` | `0x2D2EC` |
+| Push `+0x0C` | `0x2C3C0` | `0x2D300` |
+| Push `+0x10` | `0x2C3D4` | `0x2D314` |
+| Push `+0x14` | `0x2C3E8` | `0x2D328` |
+| Push `+0x18` | `0x2C3FC` | `0x2D33C` |
+| Push `+0x1C` | `0x2C410` | `0x2D350` |
+| Push `+0x20` | `0x2C424` | `0x2D364` |
+| Push `+0x24` | `0x2C438` | `0x2D378` |
+| Push `+0x28` | `0x2C44C` | `0x2D38C` |
+| Push `+0x2C` | `0x2C460` | `0x2D3A0` |
+| Push `+0x30` | `0x2C474` | `0x2D3B4` |
+| Push `+0x34` | `0x2C488` | `0x2D3C8` |
+| Advance source row by `0x38` | `0x2C490–0x2C494` | `0x2D3CC–0x2D3D4` |
+| Compare against end of 30 staging rows | `0x2C498–0x2C4A4` | `0x2D3D8–0x2D3E4` |
+
+The first `+0x00` push occurs at the loop preamble for row 0; after the remaining thirteen pushes and the row-pointer increment, the tail pushes the next row's `+0x00` before branching back to the row body. This creates a continuous fourteen-word sequence per row.
+
+### 7.4 Conditional Sally normalization of the temporary saved copy
+
+After the 0x690-byte ARMY_DATA staging copy and before the outer ARMY row loop, `suspendSave()` checks byte `Game +0xA698`. If it is nonzero, the code resolves the provisional army index from `Game +0xABB8` and changes only the **temporary staged row**:
+
+- staged `ARMY_DATA +0x00 = -1`;
+- staged `ARMY_DATA +0x04 = -1`.
+
+The live Game-owned ARMY_DATA row is not overwritten by these two stores. The subsequent push loop therefore serializes those two words as -1 for the selected temporary Sally army; the other twelve words remain the staged source values. When `+0xA698 == 0`, this normalization branch is skipped.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Read Sally-active byte `Game +0xA698` | `0x2BC94–0x2BCA0` | `0x2CBD4–0x2CBE0` |
+| Resolve provisional index `Game +0xABB8` and staged ARMY row | `0x2BD20–0x2BD40` | `0x2CC78–0x2CC80` |
+| Write staged `+0x00 = -1` | `0x2BD44–0x2BD4C` | `0x2CC84–0x2CC8C` |
+| Resolve row again and write staged `+0x04 = -1` | `0x2BD54–0x2BD5C` | `0x2CC90–0x2CCA4` |
+
+This is a snapshot normalization, not an `ArmyInit()` or live deallocation. `Game +0xABB8` itself is not included in the scalar prefix; `ARMY_DATA_NOTES.md` separately records that the saved Sally row is normalized rather than resumed as an active provisional army.
+
+### 7.5 Restore into the live ARMY_DATA array
+
+`suspendLoad()` restores 30 rows to `[Game +0x9D50, Game +0xA3E0)`, using the same `0x38` row stride and all fourteen word offsets. For each row, it reads fourteen consecutive saved words from the payload and stores them to `+0x00,+0x04,...,+0x34`. There is no additional normalization on the restore side: the Sally `-1/-1` values described above are restored as the saved words.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Destination start `Game +0x9D50` / end `Game +0xA3E0` | `0x390F4–0x39100` | `0x3A2C4–0x3A2D0` |
+| Loop setup and saved-input cursor advance by `0x38` | `0x39104–0x3911C` | `0x3A2D4–0x3A2EC` |
+| Fourteen word loads/stores (`+0x00..+0x34`) | `0x39120–0x3918C` | `0x3A2F0–0x3A35C` |
+| Advance destination row by `0x38` | `0x39190` | `0x3A360` |
+| Loop branch | `0x39194` | `0x3A364` |
+
+All fourteen words are restored, including raw `+0x2C` and `+0x30`, and the two Sally-normalized words where applicable. `suspendLoad()` does not recreate a live Sally mode from `Game +0xABB8`; the active Sally gate/index lifecycle remains a separate Game scalar/path.
+
+### Next bounded reverse-engineering task — outer payload after ARMY_DATA: camera and Game auxiliary words
+
+After element 4126, continue with the following scalar pushes. First map the scale/scroll projection (the three floats derived from `Game +0xA644/+0xA648/+0xA64C` and the associated scale/camera state), then the `Game +0xA688` word and `Game +0xA88C` byte. Pair each with the exact `suspendLoad()` calculation/store or consumer, and preserve float-to-int truncation order and byte normalization. Do not repeat ARMY_DATA elements 3707–4126.
 
