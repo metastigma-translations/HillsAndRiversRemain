@@ -1632,3 +1632,8 @@ ARMv6/ARMv7 control flow confirms that `Game::createSaveData()` writes `Game +0x
 ## Closed reverse-engineering item — outer suspend map cursor word — 2026-12-11
 
 `Game::suspendSave()` appends literal 1, literal 0, then a direct pointer to `Game +0xA7E0` as vector element 2 / NSData byte offset `+0x08`. `suspendLoad()` reads `bytes[+0x08]` and stores it unchanged into `Game +0xA7E0` before `GameStart(true)`, so the subsequent `LoadMapData(true)` sees the saved current map/stage cursor. Paired ARMv7/ARMv6 reserve/push/source/store sites are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, outer Game scalar prefix section. This is distinct from compact StorySlot, whose `+1` is the next-stage cursor.
+
+
+## Outer suspend scalar prefix — elements 3–10 — 2026-12-11
+
+Paired ARMv6/ARMv7 `suspendSave()` and `suspendLoad()` now map the eight words following the saved `Game +0xA7E0` cursor: element3 `A844` process selector; element4 `A7EC` entered-state mask; element5 `A7F0` Free Map difficulty; element6 raw `A7F4`; element7 `A7E8` active STATE_DATA index; element8 `A7F8` displayed/logical turn counter; element9 raw `A7FC`; element10 `A850` entered-state/turn gate. `A844` restores before `GameStart(true)`; elements4–10 after it. `A7E4` is supplied by the `startResumeGame(int)` argument, not serialized. Exact push/read/store addresses and unknown-field cautions are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section “Adjacent outer Game scalar block”.
