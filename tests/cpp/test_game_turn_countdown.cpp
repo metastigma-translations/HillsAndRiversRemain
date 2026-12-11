@@ -258,7 +258,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     RecordingTurnEndFuncHost host;
     host.timerMutationTarget = &mapRuntime;
     const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0x03), 9, 10
+        static_cast<std::uint8_t>(0x03), 9
     };
     const auto result = game::runTurnEndFuncPass(
         mapRuntime, countdown, 0, false, script, host);
@@ -321,7 +321,7 @@ bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
     countdown.seedFromGameStart(true);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0x01), 1, std::nullopt
+        static_cast<std::uint8_t>(0x01), 1
     };
 
     const auto result = game::runTurnEndFuncPass(
@@ -342,7 +342,7 @@ bool testTurnEndFuncRejectsPotentialSpeedUpRefreshBeforeCountdownWithoutComplete
     countdown.seedFromGameStart(true);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
+        static_cast<std::uint8_t>(0), std::nullopt
     };
 
     const auto result = game::runTurnEndFuncPass(
