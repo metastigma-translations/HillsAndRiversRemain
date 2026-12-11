@@ -427,7 +427,7 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
 }
 
 struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
-    std::vector<std::string> calls;
+    mutable std::vector<std::string> calls;
     bool pendingBombEffects{false};
 
     void updateCharacter() override { calls.push_back("character"); }
@@ -474,7 +474,7 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
     const auto result = runtime.runGamePlayProcess9(false, script, host);
     return expect(result.status == engine::GamePlayProcess9Status::success
                       && result.computerUpdateCalled
-                      && result.turnEnd.logicalTurnEndRequested
+                      && result.turnEnd.logicalTurnEndExecuted
                       && result.turnEndReturnedForNetworkClient == false
                       && result.bomb.status == game::BombItemUpdateStatus::not_active,
                   "process-9 shell completes the local pass and reports component outcomes")
