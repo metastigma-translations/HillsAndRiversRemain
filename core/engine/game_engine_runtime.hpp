@@ -4,6 +4,7 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../game/turn_end_func_runtime.hpp"
 
 #include <array>
 #include <cstddef>
@@ -126,6 +127,32 @@ public:
     [[nodiscard]] const game::SallyModeRuntimeState&
     sallyModeRuntimeState() const noexcept {
         return sallyModeRuntimeState_;
+    }
+
+    [[nodiscard]] game::GameTurnCountdownRuntime&
+    turnEndCountdownRuntime() noexcept {
+        return turnEndCountdownRuntime_;
+    }
+    [[nodiscard]] const game::GameTurnCountdownRuntime&
+    turnEndCountdownRuntime() const noexcept {
+        return turnEndCountdownRuntime_;
+    }
+
+    // Runs the caller-driven TurnEndFunc coordinator against this engine's
+    // owned MapRouteRuntime and +0xA744 countdown. The host still owns logical
+    // turn-end, complete ARMY_DATA speed refresh, Script write/EventCheck and
+    // network send callbacks.
+    [[nodiscard]] game::TurnEndFuncPassResult runTurnEndFuncPass(
+        bool networkIsServer,
+        const game::TurnEndFuncScriptRawFields& scriptRaw,
+        game::TurnEndFuncHost& host) {
+        return game::runTurnEndFuncPass(
+            mapRuntime_,
+            turnEndCountdownRuntime_,
+            state_.dialogExceptionValue,
+            networkIsServer,
+            scriptRaw,
+            host);
     }
 
     // Native setProcess accepts 0..23, although GameScene's switch dispatches
@@ -278,6 +305,7 @@ private:
     game::MapRouteRuntime mapRuntime_;
     game::BombItemRuntimeState bombItemRuntimeState_{};
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
+    game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
