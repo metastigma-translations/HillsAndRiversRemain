@@ -596,6 +596,11 @@ struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
         calls.push_back("turn-end");
         return true;
     }
+    [[nodiscard]] std::optional<std::int32_t>
+    scriptTimerMaximum() const override {
+        ++timerMaximumReads;
+        return timerMaximum;
+    }
     void writeScriptTimerValue(std::int32_t value) override {
         calls.push_back("script-value-" + std::to_string(value));
     }
@@ -651,6 +656,8 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     std::array<game::BombAnimationPositionRequest,game::kStateCount> positions{};
     std::size_t positionCount{0};
     bool pendingBombEffects{false};
+    std::optional<std::int32_t> timerMaximum{10};
+    mutable std::size_t timerMaximumReads{0};
 
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
@@ -715,6 +722,8 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
     runtime.state().turnCountA7F8 = 7;
     runtime.state().stateLoopGateA850 = 0;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+    runtime.state().scriptTimerValueA714 = 9;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     runtime.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(0),
@@ -729,11 +738,8 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
         return false;
     }
     RecordingGamePlayProcess9Host host;
-    const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0x03), 9, 10
-    };
-
-    const auto result = runtime.runGamePlayProcess9(battle::NativeBattleSlice::armv6, false, script, host);
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
     return expect(result.status == engine::GamePlayProcess9Status::success
                       && result.computerUpdateCalled
                       && result.turnEnd.logicalTurnEndExecuted
@@ -742,6 +748,9 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
                       && result.logicalTurnEnd.turnCountBefore == 7
                       && result.logicalTurnEnd.turnCountAfter == 8
                       && runtime.state().turnCountA7F8 == std::optional<std::int32_t>{8}
+                      && runtime.state().scriptTimerValueA714 ==
+                         std::optional<std::int32_t>{10}
+                      && host.timerMaximumReads == 1
                       && result.turnEndReturnedForNetworkClient == false
                       && result.turnEnd.speedUpArmyRefreshResults[0].status ==
                          game::SpeedUpExpiryArmyRefreshStatus::success
@@ -764,9 +773,8 @@ bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
         -1
     });
     RecordingGamePlayProcess9Host host;
-    const game::TurnEndFuncScriptRawFields missingScript{};
-
-    const auto result = runtime.runGamePlayProcess9(battle::NativeBattleSlice::armv6, false, missingScript, host);
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
     return expect(result.status == engine::GamePlayProcess9Status::success
                       && !result.computerUpdateCalled
                       && result.turnEndReturnedForNetworkClient
@@ -782,9 +790,8 @@ bool testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs() {
     runtime.state().dialogExceptionValue = 0;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     RecordingGamePlayProcess9Host host;
-    const game::TurnEndFuncScriptRawFields missingScript{};
-
-    const auto result = runtime.runGamePlayProcess9(battle::NativeBattleSlice::armv6, false, missingScript, host);
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
     return expect(result.status == engine::GamePlayProcess9Status::turn_end_failed
                       && result.turnEnd.status ==
                          game::TurnEndFuncPassStatus::unknown_script_timer_flags,
@@ -804,12 +811,9 @@ bool testProcess9ShellStopsWhenLogicalTurnEndPreflightFails() {
     auto armySnapshot = emptyNativeArmySnapshot();
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot)) return false;
     RecordingGamePlayProcess9Host host;
-    const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
-    };
-
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
     const auto result = runtime.runGamePlayProcess9(
-        battle::NativeBattleSlice::armv6, false, script, host);
+        battle::NativeBattleSlice::armv6, false, host);
     return expect(result.status == engine::GamePlayProcess9Status::turn_end_failed
                       && result.logicalTurnEndCalled
                       && result.logicalTurnEnd.status ==
@@ -832,15 +836,13 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
     runtime.state().turnCountA7F8 = 0;
     runtime.state().stateLoopGateA850 = 0;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
             emptyNativeArmySnapshot())) return false;
     RecordingGamePlayProcess9Host host;
-    const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
-    };
-
-    const auto result = runtime.runGamePlayProcess9(battle::NativeBattleSlice::armv6, false, script, host);
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
     return expect(result.status == engine::GamePlayProcess9Status::bomb_stage_failed
                       && result.bomb.status ==
                          game::BombItemUpdateStatus::unknown_animation_flag,
@@ -851,6 +853,57 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
                       "lava", "war-info"},
                   "WarInfo still executes after Bomb data validation fails");
 }
+bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.state().turnCountA7F8 = 4;
+    runtime.state().stateLoopGateA850 = 0;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
+    runtime.state().scriptTimerValueA714.reset();
+    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+            emptyNativeArmySnapshot())) return false;
+    RecordingGamePlayProcess9Host host;
+    host.timerMaximum.reset();
+
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
+    return expect(result.status == engine::GamePlayProcess9Status::success
+                      && result.turnEnd.status == game::TurnEndFuncPassStatus::success
+                      && result.turnEnd.scriptTimer.status ==
+                         game::GameScriptTimerPassStatus::timer_off
+                      && !result.turnEnd.scriptTimer.eventCheckRequested
+                      && !runtime.state().scriptTimerValueA714.has_value()
+                      && host.timerMaximumReads == 0,
+                  "timer-off pass preserves unknown Script value and never asks for getTimerMax");
+}
+
+bool testProcess9CountUpRequiresNativeTimerMaximumBeforeCountdownMutation() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+    runtime.state().scriptTimerValueA714 = 9;
+    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+            emptyNativeArmySnapshot())) return false;
+    RecordingGamePlayProcess9Host host;
+    host.timerMaximum.reset();
+
+    const auto result = runtime.runGamePlayProcess9(
+        battle::NativeBattleSlice::armv6, false, host);
+    return expect(result.status == engine::GamePlayProcess9Status::turn_end_failed
+                      && result.turnEnd.status ==
+                         game::TurnEndFuncPassStatus::unknown_script_timer_maximum
+                      && runtime.turnEndCountdownRuntime().value() == 1
+                      && runtime.state().scriptTimerValueA714 ==
+                         std::optional<std::int32_t>{9}
+                      && host.timerMaximumReads == 1,
+                  "count-up timer without Script::getTimerMax result rejects before countdown and Game +0x14 write");
+}
+
 bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
     engine::GameEngineRuntime source(game::MapState{}, 30);
     source.state().gameSceneGateValue = 11;
@@ -859,6 +912,8 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
     source.state().turnCountA7F8 = -17;
     source.state().stateLoopGateA850 = -1;
     source.state().enteredStateMaskA7EC = 0xA5A50003u;
+    source.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+    source.state().scriptTimerValueA714 = 321;
     source.turnEndCountdownRuntime().restoreSuspendValue(-6);
     source.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(1),
@@ -880,8 +935,12 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
                       && roundTrip.game.processSelector == 9
                       && roundTrip.game.turnCountA7F8 == std::optional<std::int32_t>{-17}
                       && roundTrip.game.stateLoopGateA850 == std::optional<std::int32_t>{-1}
-                      && roundTrip.game.enteredStateMaskA7EC == std::optional<std::uint32_t>{0xA5A50003u},
-                  "selected raw Game fields, including the single shared +0xA7E4 value, round-trip")
+                      && roundTrip.game.enteredStateMaskA7EC == std::optional<std::uint32_t>{0xA5A50003u}
+                      && roundTrip.game.scriptTimerFlagsA710 ==
+                         std::optional<std::uint8_t>{0x03}
+                      && roundTrip.game.scriptTimerValueA714 ==
+                         std::optional<std::int32_t>{321},
+                  "selected Game globals include Script +0x0C/+0x10 timer raw fields and the shared +0xA7E4 selector")
         && expect(roundTrip.turnEndCountdownA744 == -6,
                   "Game +0xA744 is included alongside logical turnEnd globals")
         && expect(roundTrip.bombItem.animationFlag == std::optional<std::uint8_t>{1}
@@ -927,8 +986,10 @@ int main() {
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
         && testProcess9ShellStopsWhenLogicalTurnEndPreflightFails()
         && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
+        && testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum()
+        && testProcess9CountUpRequiresNativeTimerMaximumBeforeCountdownMutation()
         && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 23 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 25 GameEngineRuntime test groups\n";
 }
