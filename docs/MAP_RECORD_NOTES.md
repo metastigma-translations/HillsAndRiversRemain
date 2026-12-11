@@ -1110,23 +1110,87 @@ The exact English display is therefore:
 
 These are remaining amounts, not percentages of troops removed. In particular, BombS displays the literal value 1, not 100%.
 
-### Exact integer reduction in updateBombItem()
+### Exact reduction and ordered five-slot mutation in updateBombItem()
 
-The previous note described the tier-0 and tier-1 intermediates as ceil(n/2) and ceil(3n/4). That was incorrect: those are not the reduction quantities in the ARM code. For a nonnegative input n, the ARMv7 instructions at 0x16034..0x16060 calculate the amount to remove:
+The reduction seed is one signed 32-bit value, not the sum of all five BASE_DATA soldier slots:
 
-| Variant | Reduction d calculated by native code | Single-pool remainder before guards |
-|---|---:|---:|
-| Bomb (tier 0) | floor(n / 2) | ceil(n / 2) |
-| BombA (tier 1) | floor(3n / 4) | ceil(n / 4) |
-| BombS (tier 2) | n | 0 |
+```text
+n = BASE_DATA[target] soldier slot 0
+if Game.activeState == 0 and IsSallyBase(target):
+    n += ARMY_DATA[Game +0xABB8].soldierCount
+```
 
-ARMv6 has the same arithmetic and branch structure at 0x16B54..0x16B84.
+The Sally addition is only the temporary input to the variant arithmetic. The provisional army is not a sixth BASE_DATA soldier slot. ARMv7 performs this read/add at 0x15FD8..0x16014; ARMv6 at 0x16AF0..0x16B34.
 
-Here n is not the sum of all five BASE_DATA soldier slots. updateBombItem() starts with the target's first soldier slot, BASE_DATA +0x08. It adds the current ARMY_DATA soldier value only when the active state is 0 and IsSallyBase(target) is true (ARMv7 0x15FD8..0x16014).
+STATE_DATA +0x0C selects the initial shared removal amount. For ordinary nonnegative troop counts:
 
-The computed d is then used while the routine walks the target's five soldier slots at BASE_DATA +0x08..+0x18. It reduces those values with zero-floor handling, updates BASE_DATA +0x8C, and synchronizes the associated ARMY_DATA values. During this ordered pass, when the loop index reaches the target's owner state (slot 4 is mapped to neutral owner -1), the routine may clamp the shared reduction value to at most n-1 (ARMv7 0x16064..0x160A0). Because the routine uses one shared d and processes the five slots in order, do not model this as five independent operations of newSlot = floor(oldSlot * rate). The displayed fractions describe the intended effect; the actual integer mutation depends on the slot values, owner slot, and the Sally-base condition.
+| Variant | Item | Initial removal d |
+|---:|---|---:|
+| 0 | Bomb | floor(n / 2) |
+| 1 | BombA | floor(3n / 4) |
+| 2 | BombS | n |
+| other | unrecognized selector | 0 |
 
-For BombS, the nominal removal is n, but the owner-slot guard can reduce the shared amount to n-1 when that guard is reached. The safe conclusion is the documented UI target of one and the observed native clamp—not a blanket claim that every one of the five soldier slots always ends at exactly one.
+The implementation preserves the actual 32-bit ARM sequence, including the sign-bit adjustment before tier-0 ASR and the conditional +3 before tier-1 ASR. ARMv7 arithmetic is at 0x1601C..0x16060; ARMv6 is at 0x16B3C..0x16B84. The values above are removal amounts, not the display fraction remaining in the UI text.
+
+#### Ordered physical slots and owner clamp
+
+The routine then visits the five physical BASE_DATA soldier slots in order: 0, 1, 2, 3, 4. Slots 0..3 map to state indices 0..3; physical slot 4 maps to owner index -1 (neutral).
+
+There is one shared d for the entire walk. Immediately before a slot is changed, if that slot's mapped owner equals BASE_DATA +0x04, the shared value becomes:
+
+```text
+d = min(d, n - 1)
+```
+
+Earlier slots have already consumed the previous d. The clamped value is used by the owner slot and every later slot. ARMv7 owner mapping/clamp is 0x16064..0x160A0; ARMv6 is 0x16B84..0x16BC0.
+
+This is why the calculation is not five independent `newSlot = floor(oldSlot * rate)` operations. The exact result depends on the first slot, Bomb tier, Sally temporary addition, owner slot position, and the mutations that precede the owner slot.
+
+#### Game loss counters
+
+Two raw integers at Game +0xA808/+0xA80C are updated during this same five-slot loop. Their higher-level gameplay meaning remains unidentified; do not rename them score, reward, or casualty totals.
+
+- Game +0xA808 (array element 0) receives the current shared d on each of the five iterations when Game +0xA7E8 (active state) equals the STATE_DATA row currently being resolved.
+- Game +0xA80C (array element 1) receives d on the one iteration where the active state equals the current physical soldier slot (0..3).
+- Each addition is followed by a signed upper clamp at 99999. The values are raw 32-bit counters; they are not percentages and do not change the five soldier slots themselves.
+
+ARMv7 counter paths: +0xA808, 0x160A0..0x16100; +0xA80C, 0x16104..0x1616C. ARMv6: +0xA808, 0x16BC0..0x16C20; +0xA80C, 0x16C24..0x16C8C.
+
+#### Ordinary slot update versus the active Sally slot
+
+For an ordinary slot, including physical slot 4, native code performs direct 32-bit subtraction:
+
+```text
+soldier[i] -= d
+dispatchPool[i] -= d
+```
+
+There is no general zero-floor clamp. A result can become negative. ARMv7 common path is 0x16330..0x16350; ARMv6 is 0x16E50..0x16E70.
+
+Only when the current physical slot equals Game +0xA7E8 and `IsSallyBase(target)` is true does the special provisional-army branch replace that ordinary slot update:
+
+1. Compute `newGarrison = oldGarrison - d`.
+2. If the base owner equals the active state, clamp the garrison to at least 1 (the native comparison is <= 0). If the selected Sally base is owned by a different state on the same team, clamp the garrison to at least 0 (the native comparison is < 0).
+3. Subtract d from the provisional `ARMY_DATA +0x08` at Game +0xABB8 and clamp a negative result to zero.
+4. Write the new garrison to the active BASE_DATA soldier slot and write the new provisional army count to ARMY_DATA +0x08.
+5. Overwrite BASE_DATA +0x8C+4*activeState with `newGarrison + newProvisionalArmy`. This is a direct recomposition, not the ordinary dispatch-pool subtraction.
+6. If the provisional army count is now zero, call `ArmyInit(Game +0xABB8)` and then clear Game byte +0xA698. The raw +0xABB8 index is not cleared by this callsite and can remain stale. ArmyInit resets only ARMY_DATA +0x00=-1, +0x04=-1 and +0x08=0; it also clears Game +0xA800 only when that scalar equals the freed army index. BASE_DATA +0xA0 pending-send is not changed by this Bomb branch.
+
+ARMv7 active-slot/Sally branch: 0x16104..0x162B8; ArmyInit/flag clear: 0x16294..0x162B4. ARMv6 corresponding ranges: 0x16C24..0x16DD8 and 0x16DB4..0x16DD4.
+
+#### Battle-attacker marker, Bomb clear and outer gate
+
+After all five slots, the routine reads BASE_DATA +0x1C. If the marker is not -1, it indexes the same BASE_DATA soldier array at `+0x08 + 4*attackerState`; only when that soldier slot equals zero does it write -1 to +0x1C. This is a BASE_DATA slot check, **not** an ARMY_DATA lookup. ARMv7: 0x162C8..0x162EC; ARMv6: 0x16DE8..0x16E0C.
+
+The resolved STATE_DATA row is then cleared by writing -1 to +0x08 and zero to effect timer +0x3C[7]. The +0x0C variant word is retained. After all four STATE_DATA rows are processed, Game +0xA806 is cleared to zero. ARMv7 row clear/outer completion: 0x162F0..0x1632C; ARMv6: 0x16E10..0x16E4C.
+
+#### Entry and caller boundary
+
+The routine begins by checking Game +0xA806, calls `BombAnimation::update()`, and only proceeds when the animation collection's native queue/list gate is nonempty. If that gate is empty, the function returns without clearing +0xA806. ARMv7: 0x15F3C..0x15F64; ARMv6: 0x16A5C..0x16A84.
+
+The portable `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` implements the four-state resolver after the host has performed the BombAnimation update and supplies the resulting animation-list gate. It owns none of the BombAnimation resource loading, rendering or playback callback itself.
+
 
 
 
