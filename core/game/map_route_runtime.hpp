@@ -1,6 +1,7 @@
 #pragma once
 
 #include "army_route_reservations.hpp"
+#include "add_soldier_runtime.hpp"
 #include "army_movement_speed.hpp"
 #include "base_dispatch_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
@@ -613,6 +614,67 @@ public:
         return soldierUpdated && poolUpdated
             ? BaseSoldierUpdateStatus::success
             : BaseSoldierUpdateStatus::invalid_base_index;
+    }
+
+    // Full data/runtime projection of Scene::Game::AddSoldier(base,state,amount).
+    // The complete 30-row ARMY_DATA snapshot and raw Sally scalars are explicit
+    // inputs because MapRouteRuntime's route records are a partial projection.
+    // The native caller must provide every row, including empty owner==-1 rows.
+    [[nodiscard]] NativeAddSoldierResult applyNativeAddSoldier(
+        std::int32_t baseIndex,
+        std::int32_t stateIndex,
+        std::int32_t amount,
+        std::int32_t gameModeSelector,
+        const SallyModeRuntimeState& sallyMode,
+        const std::array<
+            AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>& armySnapshot) noexcept
+    {
+        AddSoldierSnapshot snapshot{};
+        for (std::size_t index = 0; index < kBaseCount; ++index) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(index));
+            if (base == nullptr) {
+                NativeAddSoldierResult failed{};
+                failed.status = NativeAddSoldierStatus::invalid_base_index;
+                failed.baseIndex = baseIndex;
+                failed.stateIndex = stateIndex;
+                failed.amount = amount;
+                return failed;
+            }
+            AddSoldierBaseRecordSnapshot& target = snapshot.bases[index];
+            target.occupied = base->occupied();
+            target.ownerStateIndex = base->ownerStateIndex;
+            target.soldierCounts = base->soldierCounts;
+        }
+        snapshot.armies = armySnapshot;
+
+        std::optional<std::int32_t> oldDispatchPool;
+        if (stateIndex != -1) {
+            oldDispatchPool = baseDispatchRuntime_.dispatchPool(
+                baseIndex, stateIndex);
+        }
+
+        const SallyModeRuntimeState::RawFields& rawSally =
+            sallyMode.rawFields();
+        NativeAddSoldierResult result = calculateNativeAddSoldier(
+            snapshot,
+            baseIndex,
+            stateIndex,
+            amount,
+            gameModeSelector,
+            rawSally.modeFlag,
+            rawSally.provisionalArmyIndex,
+            oldDispatchPool);
+        if (result.status != NativeAddSoldierStatus::success) {
+            return result;
+        }
+
+        const BaseSoldierUpdateStatus commit = applyAddSoldierFinalCount(
+            baseIndex, stateIndex, result.finalSoldierCount);
+        if (commit != BaseSoldierUpdateStatus::success) {
+            result.status = NativeAddSoldierStatus::commit_failed;
+        }
+        return result;
     }
 
     [[nodiscard]] const BaseDispatchRuntime& baseDispatchRuntime() const noexcept {

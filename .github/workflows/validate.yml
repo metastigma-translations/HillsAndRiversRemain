@@ -222,6 +222,13 @@ jobs:
           -o /tmp/test_turn_end_reinforcement
       - name: Run native turn-end reinforcement calculation tests
         run: /tmp/test_turn_end_reinforcement
+      - name: Build native AddSoldier runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_add_soldier_runtime.cpp
+          -o /tmp/test_add_soldier_runtime
+      - name: Run native AddSoldier runtime tests
+        run: /tmp/test_add_soldier_runtime
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
