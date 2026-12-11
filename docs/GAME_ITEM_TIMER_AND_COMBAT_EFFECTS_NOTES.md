@@ -116,3 +116,10 @@ The caller must skip this kernel when TurnEndFunc took the network-client early 
 The pure `GameTurnEffectTimerPass` returns `speedUpExpired[state]` when a positive STATE_DATA +0x3C[0] value reaches zero. The separate `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(state)` method performs the native follow-up scan: ARMY_DATA rows 0..29, same owner state, progress +0x1C >=0, then `SetArmySpeed(row,false)` in native row order with timer value zero. That reuses the already implemented GetUpParam/route geometry/proportional-progress code.
 
 The caller still owns the composition point between the timer pass and this refresh. The two helpers do not silently read/commit raw timer snapshots or update each other. Four new tests cover the scan and application path; CI #1520 passed on SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4` with 315 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## BASE_DATA constructor seeds for timed fields
+
+Both universal-binary constructors seed the two per-base timed fields to zero: ARMv7 `BASE_DATA::BASE_DATA()` stores zero to `+0x24` at `0x6B6C4` and Shield `+0x30` at `0x6B6D0`; ARMv6 stores zero to `+0x24` at `0x6CE78` and Shield `+0x30` at `0x6CE84`. `BaseRuntimeState` therefore models both constructor values as known zero. Suspend/raw restoration may overwrite them later.
+
+The shared +0x24 word is type-specific: Fort uses it as its five-logical-turn counter, Gold Mine as its three-logical-turn counter, and other callsites may use it for separate base-type effects. Do not mix it with `Game +0xA744` process-pass countdown or STATE_DATA item timers.
