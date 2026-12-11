@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-11
 
-## Latest portable runtime snapshots, process-9 composition and Script timer fields — 2026-12-11
+## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
 
-`GameEngineRuntime` owns selected Game globals including +0xA7F8/+0xA850/+0xA7EC, Bomb/Sally projections, and the embedded Script timer fields Game +0x10/+0x14. Its globals snapshot round-trips these optional fields. `runGamePlayProcess9(slice,...)` bridges the exact-zero TurnEndFunc callback to engine-owned `runLogicalTurnEnd()` and obtains `Script::getTimerMax()` only when required by active count-up mode.
+`GameEngineRuntime` owns selected Game/Script timer fields, and composes logical `turnEnd()` at the TurnEndFunc zero boundary. Native Mach-O disassembly now confirms `Script::getTimerMax()` is an unconditional ARMv6/ARMv7 literal return: `0x001340CA` (1,261,770), at getter addresses ARMv6 `0x6F24C` and ARMv7 `0x6DA50`.
 
-CI #1673 passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: 387 native groups (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEnd/countdown), Python 52/52, SDL3 CTest 3/3.
+Last CI baseline: run #1673 passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: 387 native groups, Python 52/52, SDL3 CTest 3/3. The next code checkpoint removes the external getter callback and adds constant/boundary tests.
 
-This composes portable operations but the complete native Script object/queue, `getTimerMax()` implementation, audio/animation/Bombard/Popup services and production process-9 host remain unconnected. Process 9 remains unregistered.**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
+The Script event queue/EventCtrl, audio/animation/Bombard/Popup services and production process-9 host remain unconnected. Process 9 stays unregistered.**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
 
 ## Hold item movement behavior
