@@ -1419,6 +1419,8 @@ GitHub Actions run [48770765235](https://github.com/metastigma-translations/Hill
 
 This closes only the post-lava operation boundary. No complete process-9 handler is registered, and no concrete live BombAnimation/Game snapshot/commit host is connected. Research baseline remains frozen at approximately 70%.
 
-## TurnEndFunc per-pass timer snapshot gap — confirmed by implementation inspection — 2026-12-11
+## TurnEndFunc per-pass timer snapshot adapter — implemented and CI verified — 2026-12-11
 
-The pure `advanceGameTurnEffectTimers()` transition already models STATE_DATA slots `+0x3C[0..4]` and BASE_DATA Shield duration `+0x30`, but the runtime owner could not yet capture/commit that snapshot: `StateDataRuntimeRecord` projected only Bomb slot 7 and Field-HQ slot 8, while `BaseRuntimeRecord` stored `shieldDuration30` without a getter. This is an adapter/projection gap, not missing native research. Next implementation adds the five per-pass STATE_DATA words to restore/export and exposes atomic MapRoute timer snapshot/commit. Speed-up expiry still requires a complete native ARMY_DATA view before it can claim army refresh is connected.
+Closed the runtime projection gap for the already-researched process-pass timers. `StateDataRuntime` now restores/exports STATE_DATA `+0x3C[0..4]`; `BaseRuntimeState` exposes BASE_DATA Shield `+0x30`; `MapRouteRuntime` captures the complete 4×5 timer and 100-base Shield snapshot and atomically commits the pure timer transition output. Two new groups passed CI run [48774645630](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48774645630) on SHA `32bff1652638c2072b6f7c75c210e5438da042da`: native 358 groups (MapRouteRuntime 107), Python 52/52, SDL3 CTest 3/3.
+
+The operation returns Speed-up expiry requests and Shield expiry base indices, but does not execute the live SetArmySpeed callback or presentation effects. A complete 30-row ARMY_DATA snapshot remains required before Speed-up army refresh can be wired and claimed complete. This is implementation of existing research; the frozen research estimate remains approximately 70%.
