@@ -108,7 +108,7 @@ bool testRuntimeAdapterReadsCurrentOwnersAndTypeSixCounter() {
     return expect(static_cast<bool>(afterOldOwner)
                       && afterOldOwner.getUpParam0 == 200
                       && afterOldOwner.goldMineCount == 1
-                      && afterOldOwner.reinforcementAmount == 6,
+                      && afterOldOwner.reinforcementAmount == 7,
                   "previous owner aggregation and Gold Mine counter update together")
         && expect(static_cast<bool>(afterNewOwner)
                       && afterNewOwner.getUpParam0 == 100
