@@ -359,9 +359,9 @@ A whole-text PC-relative materialized-address scan found exactly nine direct ref
 
 No additional direct StageMatrix address materialization or second direct writer was found. The eight readers pass `Game +0xA7E0` directly to `boost::array<Scene::Matrix,40>::operator[]`; the resulting pair then indexes the six static 11-element backing arrays in section 7.1. Indirect aliasing through an unobserved pointer is not asserted impossible, but no such additional path is evidenced by the retained executable. This closes the direct StageMatrix initialization and contents audit.
 
-### Next bounded reverse-engineering task — explain the 40 selector domains
+### Next bounded reverse-engineering task — StorySlot `+1` progression encoding
 
-The complete table is now known; the remaining question is semantic mapping, not table extraction. Trace every producer, save/restore source, and scene/mode consumer of `Game +0xA7E0` and correlate the observed selector values with Story stage indexes, Free Map IDs, Trial/Tutorial/Network modes, and any special scenario IDs. Keep this as a value-domain cross-reference: do not rename a selector or equate it with a map resource ID unless the producer-to-consumer path proves that relationship. Do not re-extract StageMatrix or its six backing arrays.
+The Game mode / map-index domain is now documented in section 8. The remaining unresolved persistence detail is intentionally narrow: `createSaveData()` writes `Game +0xA7E0 + 1` into `SaveData::StorySlot +0x04`, while `loadSaveData()` copies StorySlot `+0x364` directly back to `Game +0xA7E0` without subtracting one. Trace every caller and the exact Story transition/save timing to establish whether the stored value is a next-stage cursor, a one-based progress count, or another persistence convention. Preserve the observed asymmetry until the call lifecycle proves its meaning; do not normalize the values in the port or repeat the already established selector-domain census.
 
 Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All findings above are static ARMv6/ARMv7 evidence, not live-device coordinate captures.
 
@@ -410,3 +410,54 @@ The two integer arrays are exactly `[0,0,0,0,0,1247,1407,1567,1727,1877,2047]` a
 ARMv7 `boost::array<Scene::Matrix,40>::operator[]` is at `0x449C0`; ARMv6 is at `0x45CE0`. Both compare the requested index with 39, take the assertion path for an out-of-range value, and calculate the element address by shifting the index left three bits. Each record is therefore 8 bytes. The symbol-table address of the BSS object is ARMv7 `0x1062A8` and ARMv6 `0x1082A8`; the object occupies `40*8 = 0x140` bytes.
 
 The six read-only/value tables above are present as static image data. This does **not** prove the origin of the BSS StageMatrix pairs. Their population function and all 40 runtime pairs must still be traced separately. The getter contract only proves that a selected pair supplies a width index and a height index into the six static tables.
+
+## 8. `Game +0xA7E0` — map/stage index, distinct from the `+0xA7E4` mode selector
+
+**Status: launch-path value domains confirmed in ARMv6 and ARMv7.** `Game +0xA7E0` is the current map/stage index consumed by `Scene::StageMatrix::operator[]` and copied to `MapData +0x04`. The adjacent `Game +0xA7E4` is a different field: it selects the game-content mode and the `MapData::readPackData()` resource path. Do not name `+0xA7E0` as a universal resource selector.
+
+### 8.1 Producer and resource domains
+
+| `Game +0xA7E4` | Entry path | `Game +0xA7E0` assignment | Pack selection / meaning |
+|---:|---|---|---|
+| 0 | `startStoryGame()` | Initializes to 0; if an active StorySlot exists, `loadSaveData()` replaces it with StorySlot `+0x364` | `map.dat`, variable section index. Fresh Story uses zero-based stages 0–9 (resource sections 1–10). |
+| 1 | `startFreeGame(FreeModeData const&)` | Copies `FreeModeData +0x00`, then checks `<=39` | `freemap.dat`, variable section index; this value is the selected Free Map map ID/section index, 0–39. |
+| 2 | `startTutorial()` | Explicitly writes 0 | `map.dat`, fixed pack index 10. `+0xA7E0` remains the StageMatrix index, not the fixed resource index. |
+| 3 | `startEpilogue()` | Explicitly writes 0 | no-extension `MapInfo`, fixed pack index 11. `+0xA7E0` remains 0 for StageMatrix selection. |
+| 4 | No named launch writer found | No normal assignment source established | `MapData::readPackData()` retains a fixed `map.dat` pack index 12 branch, but no normal mode-entry path that writes selector 4 is established. Keep this branch unnamed/dormant. |
+| 5 | `startNetworkGame(FreeModeData const&)` | Copies `FreeModeData +0x00`, then checks `<=39` | `freemap.dat`, variable section index; network map selection uses the same 0–39 map-ID domain as Free Map. |
+
+The selector-to-resource mapping above is the `MapData::readPackData()` switch: selectors 0, 2 and 4 use `map.dat`; selectors 1 and 5 use `freemap.dat`; selector 3 uses `MapInfo`. Selectors 2–4 use fixed pack indexes 10, 11 and 12 respectively; selectors 0, 1 and 5 pass the current `MapData +0x04` value to the indexed pack reader. This separates the game mode (`+0xA7E4`) from the index stored in `+0xA7E0`.
+
+### 8.2 Paired writer and restore addresses
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `startStoryGame()` fresh `+0xA7E0=0` | `0x3A444` | `0x3B68C` |
+| `startTutorial()` `+0xA7E0=0` | `0x39C4C` | `0x3AE54` |
+| `startEpilogue()` `+0xA7E0=0` | `0x382D8` | `0x39478` |
+| `startFreeGame()` copies FreeModeData `+0x00` | `0x3A10C` | `0x3B334` |
+| `startNetworkGame()` copies FreeModeData `+0x00` | `0x39CA8` | `0x3AEB8` |
+| `loadSaveData()` StorySlot `+0x364` → `+0xA7E0` | `0x14AEC` | `0x1559C` |
+| Story `updateResult()` increments `+0xA7E0` | `0x38748` | `0x398F8` |
+| `suspendLoad()` restores from suspend bytes `+0x08` | `0x38AB4` | `0x39C84` |
+| `LoadMapData()` copies `+0xA7E0` to `MapData +0x04` | `0x37B60–0x37B7C` | `0x38C??` (field-copy path; see paired function trace) |
+
+`startFreeGame()` and `startNetworkGame()` both validate the map ID against 39 before proceeding. The same 40-entry limit matches the index range enforced by `Scene::StageMatrix::operator[]` (`index <= 39`). `startStoryGame()` initializes the map index to zero before the optional StorySlot restore. `startTutorial()` and `startEpilogue()` set the map index to zero independently of their nonzero `+0xA7E4` mode selectors.
+
+### 8.3 Story progress and save/load distinction
+
+Story mode uses `+0xA7E0` as the zero-based stage cursor. `updateResult()` checks for final stage index 9; when not final, it increments the field by one and calls `GameStart(false)`, which loads the next map. At index 9 it switches to the congratulation process instead of incrementing.
+
+`createSaveData()` does **not** copy the current value verbatim: it writes `Game +0xA7E0 + 1` into the StorySlot projection at `+0x04` (ARMv7 `0x14A40–0x14A48`; ARMv6 `0x154E0–0x154F0`). `loadSaveData()` later copies StorySlot `+0x364` directly into `Game +0xA7E0` (addresses above; V7 store `0x14AEC`, V6 store `0x1559C`). The one-based write / direct restore asymmetry is confirmed, but its source-level intent is not. Do not “fix” it by subtracting one without tracing when `createSaveData()` is called relative to the Story result/next-stage transition.
+
+`startResumeGame(int)` accepts only `+0xA7E4` selector arguments 0 or 1. It sets that mode selector and calls `suspendLoad()`. The suspend loader restores `+0xA7E0` from the saved byte buffer at offset `+0x08`; this is distinct from the ordinary StorySlot projection and from the active-state selector `+0xA7E8`. The exact outbound `suspendSave()` source expression for this first saved word is left open here; the inbound restore is directly confirmed.
+
+### 8.4 Consumers and special values
+
+- `Scene::StageMatrix::operator[]` receives `Game +0xA7E0` directly, without adding or subtracting one, and uses it as the 0–39 record index.
+- `LoadMapData()` copies `Game +0xA7E0` to temporary `MapData +0x04`; the subsequent `readPackData()` branch uses `Game +0xA7E4` to decide whether that index selects a variable pack section or whether a fixed pack entry is used.
+- For Story selector 0, `loadStageTexture()` indexes the ten-name `stage01.yas`…`stage10.yas` table directly with the stage cursor 0–9.
+- Script and map-presentation code contains direct equality/range tests against particular `+0xA7E0` values (including scenario-specific values such as 23 and 29–36). These are predicates on the same map/stage index, not a second hidden mode selector. Keep each special case attached to its proven consumer; do not infer a human-facing scenario name from the numeric ID alone.
+
+`Game +0xA7E8` is the active STATE_DATA index (0–3), not part of the map-ID domain. `Game +0xA7E4` is the mode/resource selector. These three neighboring words must remain distinct in the runtime model.
+
