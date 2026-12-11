@@ -644,3 +644,43 @@ The `A88C` save is byte-width (`LDRB`), but its load path deliberately treats th
 
 **Outer component boundary:** the next input cursor points at element 4132 / byte offset `+0x4090`. It is passed to `Script::setSuspendSaveData(int*)`; the Script vector is therefore the next component in the outer payload. Its internal word order is separately documented by the Script getter/setter analysis; the outer vector then continues with later component snapshots.
 
+
+## 9. Outer Script component — elements 4132–4203
+
+**Status: fixed component size and paired save/restore path confirmed in ARMv6 and ARMv7.** The Script component immediately follows the five Game-owned camera/auxiliary values in elements 4127–4131.
+
+| Boundary | Outer vector element | Byte offset from payload start |
+|---|---:|---:|
+| First Script word | 4132 | `0x4090` |
+| Last Script word | 4203 | `0x41AC` |
+| First word after Script component | 4204 | `0x41B0` |
+
+The Script component is exactly 72 int32 words (`0x120` bytes). Its local word layout is fully mapped in `docs/SCRIPT_SUSPEND_RESTORE_NOTES.md`, including the active/pending event indices, rewind cursor, raw Script member groups, signed byte, two float ×100 conversions, and all 16 event-queue slots. Do not equate `vector.reserve(100)` with 100 serialized words.
+
+### Save-side append
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendSave()` calls `Script::getSuspendSaveData()` | `0x2C5EC` | `0x2D52C` |
+| `ipl::copy` appends the Script vector to the outer `std::vector<int>` | `0x2C608` | `0x2D548` |
+
+The append uses a `std::back_insert_iterator`; therefore the first Script word is the next outer-vector element after 4131. The copied Script vector's runtime size is 72.
+
+### Restore-side pointer and size advance
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendLoad()` calls `Script::setSuspendSaveData(int*)` | `0x3926C` | `0x3A43C` |
+| Rebuilds a temporary Script vector with `getSuspendSaveData()` | `0x39278` | `0x3A448` |
+| Reads that vector's `size()` | `0x39280` | `0x3A450` |
+| Multiplies size by four and computes the next payload pointer | `0x39288–0x39294` | `0x3A458–0x3A460` |
+
+The getter after the setter is used to measure the restored Script component size and advance the outer pointer to element 4204. It does not reserve or clear the restored Script queue. The computed next pointer is then consumed by the process-specific component restore path.
+
+### Branch-dependent component immediately following Script
+
+- When the saved Game process is 18, the restore path handles the embedded Result component: `Result::setPreSuspendSaveData()` is called at ARMv7 `0x392D4` / ARMv6 `0x3A4A4`, followed by `toResultScene()`, then `Result::setSuspendSaveData()` at V7 `0x392EC` / V6 `0x3A4BC`.
+- For the other saved-process branches, the next component is `EventText::setSuspendSaveData()` at ARMv7 `0x3930C` / ARMv6 `0x3A4DC`; its returned size advances the pointer before `Game::setSuspendOverrideMapData()` at V7 `0x39320` / V6 `0x3A4EC`.
+
+These branch-specific Result/EventText and OverrideMap segments are the next outer-payload boundary. Their internal component formats and exact variable lengths are separate from the now-closed fixed 72-word Script block; do not re-open elements 0–4203.
+
