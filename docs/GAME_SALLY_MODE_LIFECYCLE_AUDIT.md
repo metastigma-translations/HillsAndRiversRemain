@@ -39,7 +39,7 @@ This is a transient player-selected source-base condition, not a permanent BASE_
 | Teleporter handoff | Successful `singleTapEndSelectItemBase()` destination flow | Transfers row ownership from Sally context to Teleporter resolution; later `teleportArmyArrival()` resolves it and calls ArmyInit | Copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC |
 | Zero troop amount during Bomb resolution | `updateBombItem()` checks the provisional army after Bomb effects; if `ARMY_DATA +0x08 == 0`, calls ArmyInit | Frees the empty provisional row | Clears +0xA698 |
 | Zero troop amount during Bombard processing | `BombardFunc()` checks the provisional army after the amount adjustment; if `ARMY_DATA +0x08 == 0`, calls ArmyInit | Frees the empty provisional row | Clears +0xA698 |
-| Source/base becomes battle destination during ownership change | `SetBaseUser()` reaches its `IsSallyBase(baseIndex)` branch; writes the base index to provisional row +0x14, calls `SetBattle(base, +0xABB8)` | Transfers the provisional row into the battle as the attacking army; no ArmyInit at this handoff | Clears +0xA698; later battle settlement owns the row lifecycle |
+| Source/base becomes battle destination during ownership change | `SetBaseUser()` reaches its `IsSallyBase(baseIndex)` branch; writes the base index to provisional row +0x14, calls `SetBattle(base, +0xABB8)` | `SetBattle` copies the army's owner/troop count into BASE_DATA battle state, starts the attack animation, then calls `ArmyInit(+0xABB8)` before returning | The caller clears +0xA698 immediately after `SetBattle` returns; +0xABB8 remains a stale scalar index |
 | Battle settlement after the Sally battle | `DamageCalculate()` completes its capture/settlement branch | Calls `ArmyInit(+0xABB8)` after updating the pending-send field | Clears +0xA698 and related transient Sally fields |
 | Betray/team-change special path | `BetrayFunc()` first checks `IsSallyBase(0)`; on the differing-team branch it merges provisional troops into the relevant base soldier slot, calls ArmyInit | Frees the provisional row after the merge | Clears +0xA698 |
 | Script sets base soldier amount | `Script::setBaseSoldierScript()` adjusts the provisional Sally amount against the scripted base amount; if the resulting provisional `+0x08` is zero it calls ArmyInit | Frees the now-empty provisional row | Clears +0xA698 |
@@ -95,3 +95,31 @@ The store sites and their surrounding control-flow blocks were compared in both 
 - Model zero-troop cleanup from Bomb, Bombard and script writes as ArmyInit plus flag clear.
 - Keep UIKit `touchCancel` separate from `cancelArmy()`; they have different side effects.
 - On suspend, normalize the provisional row in the serialized copy; do not restore an active Sally pointer/flag from the saved data.
+
+## 8. SetBattle consumes and frees the Sally provisional row synchronously
+
+The `SetBaseUser()` Sally branch is not a long-lived army transfer into a later battle-owned ARMY_DATA row. It calls `SetBattle(base, Game +0xABB8)`, and `SetBattle` consumes the row and frees it before returning:
+
+- ARMv7 `SetBattle` entry `0x2B240`; ARMv6 entry `0x2C168`.
+- The incoming army index is saved from the second argument at ARMv7 `0x2B264` / ARMv6 `0x2C18C` and used to resolve the 30-row ARMY_DATA record.
+- `SetBattle` reads the row owner (`+0x00`) and troop count (`+0x08`), writes the attacking-state marker to destination `BASE_DATA +0x1C`, adds the troop count to the attacker's BASE_DATA soldier slot, clears BASE_DATA `+0x20`, and debits the corresponding dispatch-pool slot `+0x8C`.
+- It creates/starts the attack animation, then calls `ArmyInit(armyIndex)`: ARMv7 `0x2B43C`; ARMv6 `0x2C364`. The argument is reloaded from the saved original second parameter (`sp+0x0C`), not inferred from a later Game field read.
+- The Sally caller `SetBaseUser` then clears byte `Game +0xA698`: ARMv7 `0x2D180`; ARMv6 `0x2E0F8`. The call and flag clear are adjacent in the caller's synchronous control flow.
+
+Therefore the Sally army is committed into BASE_DATA battle state and its ARMY_DATA row is freed inside `SetBattle`; it is not retained as a live ARMY_DATA battle participant. The scalar `Game +0xABB8` can remain stale after this sequence, but the row's owner/troop words have already been reset by ArmyInit and the Sally gate is cleared on return.
+
+### Other ArmyInit callers checked for the temporal Sally invariant
+
+A complete direct-call census of `ArmyInit(int)` in the supplied executable was compared in both slices. Besides the Sally-specific paths already listed in section 3, additional callers are:
+
+| Caller | ARMv7 call site | ARMv6 call site | Argument source / classification |
+|---|---:|---:|---|
+| `updateGameEnd()` | `0x12CE0–0x12D98` | `0x13720–0x137D8` | Explicitly resets army slots 0–29 during game-end transition; not a single Sally-index invalidation path. |
+| `ArmyVanish()` | `0x15C60` | `0x16774` | Frees the army index passed by its caller; its only direct callers in the inspected Game code are ArmyArrival route/relay branches. |
+| `SetBattle()` | `0x2B43C` | `0x2C364` | Frees the army index passed as argument 2 after its owner/troop count have been committed to BASE_DATA and animation state. This includes the explicit Sally SetBaseUser handoff. |
+| `ArmyArrival()` | `0x2CB0C` | `0x2DA84` | Frees the arriving/relaying army index after its soldier/dispatch transfer; normal movement completion path. |
+| `Script::expressionScript()` | `0x70738` | `0x71F64` | Loads `Game +0xA800` and passes that separate scalar to ArmyInit; it does not load `Game +0xABB8`. |
+
+`ArmyVanish` is reached from `ArmyArrival` branches after movement/relay processing; its index is the current moving row. `updateGameEnd` resets all 30 rows. The Script expression path uses `+0xA800`, which is a distinct Game field. No additional direct ArmyInit caller that independently reads `+0xABB8` was found in the complete symbol-call census.
+
+**Temporal conclusion (confirmed for direct calls):** every observed Sally-specific ArmyInit/free is paired with the corresponding Sally mode transition in the same synchronous operation or is a downstream cleanup after Sally is already inactive. The `SetBattle` case specifically frees the row before the caller clears +0xA698, but no interleaved callback occurs between those adjacent instructions in the native caller. This closes the direct-call temporal gap; unidentified indirect calls/aliases remain outside the direct-call census.
