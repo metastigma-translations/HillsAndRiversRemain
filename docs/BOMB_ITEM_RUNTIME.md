@@ -92,6 +92,26 @@ This method does not call `BombAnimation::update()`, load BombAnimation assets, 
 
 The current `turnEnd()` runtime remains separate: it decrements Bomb timer slot 7, produces Bomb target animation-position requests, and does not perform the later five-slot resolution pass.
 
+## GamePlay call-site placement — paired ARMv6/ARMv7 confirmation
+
+`Scene::Game::updateBombItem()` is called from the process-9 body `Scene::Game::updateGamePlay()`, not from the outer `Scene::Game::update()` dispatcher.
+
+The exact order around the call is identical in both slices:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| conditional `updateComputer()` call (skipped for mode selector 5) | `0x30DC0–0x30DC4` | `0x31DF0–0x31DF4` |
+| `TurnEndFunc()` | `0x30DCC` | `0x31DFC` |
+| `SetGameEnd()` | `0x30DD4` | `0x31E04` |
+| `BombardFunc()` | `0x30DDC` | `0x31E0C` |
+| `updateLavaAnimation()` | `0x30DE4` | `0x31E14` |
+| `updateBombItem()` | `0x30DEC` | `0x31E1C` |
+| following `WarInfo::update()` | `0x30DF8` | `0x31E28` |
+
+Inside `updateBombItem()`, the method first checks Game +0xA806. If nonzero, it calls `BombAnimation::update()` (ARMv7 `0x15F54`; ARMv6 `0x16A74`), then reads the animation collection/list gate (ARMv7 `0x15F58–0x15F64`; ARMv6 `0x16A78–0x16A84`). An empty collection returns before the STATE_DATA loop and leaves +0xA806 set.
+
+**Integration contract:** the process-9/GamePlay owner must invoke the portable animation-update + resolver operation after `updateLavaAnimation()` and before `WarInfo::update()`. Do not invoke it from the generic `GameEngineRuntime::update()` frame tail, and do not fold it into `TurnEndFunc()`; the native call is a distinct later operation in the same GamePlay pass. The portable engine currently has no registered process-9 body, so this call-site fact fixes placement but does not claim that the live callback is connected.
+
 ## Regression coverage
 
 The MapRouteRuntime test executable contains dedicated checks for:
