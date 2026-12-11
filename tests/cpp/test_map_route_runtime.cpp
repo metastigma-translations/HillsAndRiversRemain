@@ -20,6 +20,83 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
+    using namespace game::base_data_native_snapshot_detail;
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (std::size_t base = 0; base < game::kBaseCount; ++base) {
+        auto& raw = snapshot[base];
+        for (std::size_t byte = 0; byte < raw.size(); ++byte) {
+            raw[byte] = static_cast<std::uint8_t>(
+                (base * 17u + byte * 29u + 0x53u) & 0xFFu);
+        }
+
+        writeSignedByte(raw, kTypeIndexOffset,
+                        base == 0 ? 2 : (base == 1 ? 6 : -1));
+        writeSignedByte(raw, kOwnerStateIndexOffset,
+                        base == 0 ? 0 : (base == 1 ? 1 : -1));
+        for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+            writeInt32LE(raw,
+                kSoldierCountsOffset + slot * sizeof(std::int32_t),
+                static_cast<std::int32_t>(100 + base * 10 + slot));
+        }
+        writeInt32LE(raw, kBattleAttackerStateOffset,
+                     base == 0 ? 2 : -1);
+        writeInt32LE(raw, kRawBattleWordOffset,
+                     static_cast<std::int32_t>(0x12340000u + base));
+        writeInt32LE(raw, kTurnEndCounterOffset,
+                     static_cast<std::int32_t>(20 + base));
+        writeInt32LE(raw, kCannonTargetOffset,
+                     base == 0 ? 17 : -1);
+        writeInt32LE(raw, kShieldDurationOffset,
+                     static_cast<std::int32_t>(30 + base));
+
+        for (std::size_t direction = 0;
+             direction < game::kDirectionReservationCount; ++direction) {
+            const std::int32_t neighbor =
+                base == 0 && direction == 0 ? 1 : -1;
+            writeInt32LE(raw,
+                kNeighborLinksOffset + direction * sizeof(std::int32_t),
+                neighbor);
+            writeInt32LE(raw,
+                kPassabilityRulesOffset + direction * sizeof(std::int32_t),
+                static_cast<std::int32_t>(direction));
+            writeUInt32LE(raw,
+                kDirectionReservationMasksOffset
+                    + direction * sizeof(std::uint32_t),
+                static_cast<std::uint32_t>(1u << (direction % 4)));
+        }
+
+        for (std::size_t drop = 0; drop < 3; ++drop) {
+            writeInt32LE(raw,
+                kItemDropCodesOffset + drop * sizeof(std::int32_t),
+                static_cast<std::int32_t>(-3 + static_cast<std::int32_t>(drop)));
+            writeInt32LE(raw,
+                kItemDropThresholdsOffset + drop * sizeof(std::int32_t),
+                static_cast<std::int32_t>(40 + drop));
+        }
+
+        writeInt32LE(raw, kMatrixColumnOffset,
+                     static_cast<std::int32_t>(base % 10));
+        writeInt32LE(raw, kMatrixRowOffset,
+                     static_cast<std::int32_t>(base / 10));
+        writeFloat32LE(raw, kWorldXOffset,
+                       static_cast<float>((base % 10) * 160 + 240));
+        writeFloat32LE(raw, kWorldYOffset,
+                       static_cast<float>((base / 10) * 144 + 160));
+
+        for (std::size_t slot = 0; slot < game::kBaseDispatchSlotCount; ++slot) {
+            writeInt32LE(raw,
+                kDispatchPoolOffset + slot * sizeof(std::int32_t),
+                static_cast<std::int32_t>(500 + base * 10 + slot));
+            writeInt32LE(raw,
+                kPendingSendOffset + slot * sizeof(std::int32_t),
+                static_cast<std::int32_t>(700 + base * 10 + slot));
+        }
+    }
+    return snapshot;
+}
+
+
 bool testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder() {
     std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
     for (std::size_t index = 0; index < words.size(); ++index) {
@@ -4296,6 +4373,139 @@ bool testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData() {
                   "stationary and other-owner rows retain all fourteen raw words");
 }
 
+
+bool testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields() {
+    auto snapshot = makeNativeBaseDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!expect(runtime.restoreNativeBaseDataSnapshot(snapshot) ==
+                    game::NativeBaseDataSnapshotStatus::success
+                    && runtime.hasNativeBaseDataSnapshot(),
+                "all one hundred 0xB4 native BASE_DATA rows import")) {
+        return false;
+    }
+
+    const auto* base0 = runtime.baseRuntime().base(0);
+    const auto point = runtime.baseNativePosition(0);
+    if (!expect(base0 != nullptr && base0->baseTypeIndex == 2
+                    && base0->ownerStateIndex == 0
+                    && base0->soldierCounts ==
+                       std::array<std::int32_t, 5>{{100,101,102,103,104}}
+                    && base0->turnEndCounter24 == std::optional<std::int32_t>{20}
+                    && base0->shieldDuration30 == std::optional<std::int32_t>{30}
+                    && base0->battleAttackerStateIndex == std::optional<std::int32_t>{2}
+                    && base0->cannonTargetIndex28 == std::optional<std::int32_t>{17},
+                "native mutable BASE_DATA fields populate their existing projections")) {
+        return false;
+    }
+    if (!expect(point.has_value()
+                    && point->matrixColumn == 0
+                    && point->matrixRow == 0
+                    && point->worldX == 240.0F
+                    && point->worldY == 160.0F,
+                "native matrix/world positions are imported without recomputation")) {
+        return false;
+    }
+    if (!expect(runtime.map().bases[0].neighborBaseIndices[0] == 1
+                    && runtime.map().bases[0].passabilityRules[3] == 3
+                    && runtime.map().bases[0].itemDrops[0].rewardCode == -3
+                    && runtime.map().bases[0].itemDrops[2].rewardCode == -1
+                    && runtime.map().bases[0].itemDrops[2].threshold == 42,
+                "native neighbor, passability and item-drop words update map runtime inputs")) {
+        return false;
+    }
+    if (!expect(runtime.baseDispatchPool(0, 2) ==
+                    std::optional<std::int32_t>{502}
+                    && runtime.pendingBaseSendAmount(0, 2) ==
+                       std::optional<std::int32_t>{702}
+                    && runtime.isDirectionReserved(0, 2, 1) ==
+                       std::optional<bool>{true},
+                "native dispatch, pending-send and all four reservation masks import")) {
+        return false;
+    }
+
+    game::CompleteNativeBaseDataSnapshot exported{};
+    return expect(runtime.copyNativeBaseDataSnapshot(exported)
+                      && exported == snapshot,
+                  "an untouched native BASE_DATA image round-trips all 100 records byte-for-byte");
+}
+
+bool testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes() {
+    const auto snapshot = makeNativeBaseDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!runtime.restoreNativeBaseDataSnapshot(snapshot)) return false;
+
+    if (!expect(runtime.setBaseTypeIndex(0, 3)
+                    && runtime.setBaseOwnerStateIndex(0, 2)
+                    && runtime.setBaseSoldierSlot(0, 2, 777)
+                    && runtime.setBattleAttackerStateIndex(0, 1)
+                    && runtime.setRawBattleWord20(0, 0x12345678)
+                    && runtime.setBaseTurnEndCounter24(0, 321)
+                    && runtime.setBaseCannonTargetIndex28(0, 11)
+                    && runtime.setBaseShieldDuration30(0, 99)
+                    && runtime.setBaseDispatchPool(0, 2, 432)
+                    && runtime.setPendingBaseSendAmount(0, 2, 54)
+                    && runtime.clearCarryDirection(0, 2) ==
+                       game::ArmyRouteOperationStatus::success,
+                "runtime projection and nested dispatch/reservation writes succeed")) {
+        return false;
+    }
+
+    game::CompleteNativeBaseDataSnapshot exported{};
+    if (!expect(runtime.copyNativeBaseDataSnapshot(exported),
+                "complete native BASE_DATA image exports after runtime writes")) {
+        return false;
+    }
+
+    const auto& raw = exported[0];
+    using namespace game::base_data_native_snapshot_detail;
+    return expect(readSignedByte(raw, kTypeIndexOffset) == 3
+                      && readSignedByte(raw, kOwnerStateIndexOffset) == 2
+                      && readInt32LE(raw, kSoldierCountsOffset + 2 * 4) == 777
+                      && readInt32LE(raw, kBattleAttackerStateOffset) == 1
+                      && readInt32LE(raw, kRawBattleWordOffset) == 0x12345678
+                      && readInt32LE(raw, kTurnEndCounterOffset) == 321
+                      && readInt32LE(raw, kCannonTargetOffset) == 11
+                      && readInt32LE(raw, kShieldDurationOffset) == 99,
+                  "BaseRuntimeState writes overlay only their native BASE_DATA fields")
+        && expect(readUInt32LE(raw, kDirectionReservationMasksOffset + 2 * 4) == 0
+                      && readInt32LE(raw, kDispatchPoolOffset + 2 * 4) == 432
+                      && readInt32LE(raw, kPendingSendOffset + 2 * 4) == 54,
+                  "reservation and dispatch sub-runtimes overlay their exact native words")
+        && expect(raw[1] == snapshot[0][1]
+                      && raw[2] == snapshot[0][2]
+                      && raw[3] == snapshot[0][3]
+                      && std::equal(raw.begin() + 0x2C, raw.begin() + 0x30,
+                                    snapshot[0].begin() + 0x2C)
+                      && std::equal(raw.begin() + 0x31, raw.begin() + 0x34,
+                                    snapshot[0].begin() + 0x31)
+                      && std::equal(raw.begin() + 0x79, raw.begin() + 0x7C,
+                                    snapshot[0].begin() + 0x79),
+                  "opaque/padding bytes remain byte-identical across runtime mutations");
+}
+
+bool testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically() {
+    const auto snapshot = makeNativeBaseDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!runtime.restoreNativeBaseDataSnapshot(snapshot)) return false;
+
+    auto invalidNeighbor = snapshot;
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        invalidNeighbor[0],
+        game::base_data_native_snapshot_detail::kNeighborLinksOffset,
+        100);
+    const auto badLink = runtime.restoreNativeBaseDataSnapshot(invalidNeighbor);
+
+    game::CompleteNativeBaseDataSnapshot after{};
+    return expect(badLink ==
+                      game::NativeBaseDataSnapshotStatus::invalid_neighbor_index,
+                  "out-of-range native neighbor projection is rejected")
+        && expect(runtime.copyNativeBaseDataSnapshot(after)
+                      && after == snapshot
+                      && runtime.baseRuntime().base(0)->baseTypeIndex == 2,
+                  "invalid raw import leaves the existing live snapshot/runtime unchanged");
+}
+
+
 } // namespace
 
 int main() {
@@ -4414,9 +4624,12 @@ int main() {
         && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne()
         && testNativeArmyDataSnapshotImportsAndExportsAllThirtyFourteenWordRows()
         && testSpeedUpExpiryRequiresCompleteThirtyRowArmyDataImage()
-        && testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData();
+        && testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData()
+        && testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields()
+        && testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes()
+        && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 110 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 113 MapRouteRuntime test groups\n";
     return 0;
 }
