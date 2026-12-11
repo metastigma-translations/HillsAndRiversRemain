@@ -312,9 +312,11 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
                   && stateData.teamIndex(2) == std::optional<std::int32_t>{3}
                   && stateData.teamIndex(3) == std::optional<std::int32_t>{7},
                   "SetRegulation bit 0x04 seeds STATE_DATA +0x00 from prefix bytes 7..10")
-        && expect(!stateData.fieldHqBaseIndex(0).has_value()
-                  && !stateData.fieldHqDurationSlot8(0).has_value(),
-                  "map bootstrap does not invent the unseeded Field HQ runtime fields")
+        && expect(stateData.bombTargetBaseIndex(0) == std::optional<std::int32_t>{-1}
+                  && stateData.bombDurationSlot7(0) == std::optional<std::int32_t>{0}
+                  && stateData.fieldHqBaseIndex(0) == std::optional<std::int32_t>{-1}
+                  && stateData.fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0},
+                  "map bootstrap preserves native initState Bomb/Field-HQ targets and timer defaults")
         && expect(state2Type3Count == std::optional<std::int32_t>{1}
                   && runtime.baseRuntime().occupiedBaseCount() == 1,
                   "MapRouteRuntime builds the native owner/type base counters")
