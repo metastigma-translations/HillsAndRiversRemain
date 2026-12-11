@@ -1688,3 +1688,8 @@ Both ARMv6 and ARMv7 getFaceCoord low-name branches use the same seven offsets [
 ## Correction — ARMv6 face-table PC-relative address — 2026-12-12
 
 The earlier note incorrectly added the ARMv6 PC-relative displacement and reported 0x10493C. The ARM PC value at ADD 0x83A14 is 0x83A1C; adding literal 0x7CD20 gives 0x10073C. This is in ARMv6 __TEXT,__const and contains [0,5,10,15,24,29,34], matching ARMv7. The suspected cross-slice discrepancy did not exist. Rechecked the V6 high-name VFP sequence with an ARMv7-capable disassembler: it uses the same width/height and two-column grid math. The active handoff is corrected accordingly.
+
+
+## Closed reverse-engineering item — Event::Map name-ID dictionary — 2026-12-12
+
+Decoded `Event::Map::getNameId()` and all dictionary creators in ARMv6/ARMv7. The method uses `(mode,mapIndex)` to select a `vector<int>`: mode 0 has ten stage-specific Story vectors; mode 2 uses Tutorial `[-1,7]`; mode 3 forces Epilogue key `(3,0)` with `[-1,6]`; mode 1 shares a default vector for map indexes 0–8, uses a same-content entry for index 9, registers 19 dedicated map keys, and routes the remaining map indexes to fallback `(1,99)`. All vector values/lengths and the native bitmasks `0xBF` and `0x14007DE1` are recorded in `docs/EVENT_NAME_ID_MAPPING_NOTES.md`. Negative `field2` returns -1; nonnegative indexing has no native vector-length guard. The dictionary itself is closed and identical in both slices. Next is joining actual 66-section DAT EventData records with their runtime lookup tuple and validating field2 indexes, then applying the already-documented `getName` overrides.
