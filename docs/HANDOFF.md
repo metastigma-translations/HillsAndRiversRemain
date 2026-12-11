@@ -1894,7 +1894,7 @@ Five new groups passed CI [48775465701](https://github.com/metastigma-translatio
 
 **Still open:** coordinator callbacks are injected, not live-bound. The logical `turnEnd()` owner, complete 30-row ARMY_DATA SetArmySpeed refresh, full native sorted base/army network tail, actual sendTurnEnd host, and full process-9 body are not yet connected. The previously implemented post-lava Bomb stage remains a separate callable operation.
 
-**Next:** correct TurnEndFunc timer snapshot timing: preflight that the complete process-pass snapshot is available before mutating countdown, but recapture it after the logical `turnEnd()` callback and before decrementing per-pass timers. Add a regression where the callback changes STATE_DATA +0x3C[0..4] / Shield +0x30, proving the subsequent pass sees the post-turnEnd values. Then continue the live-host adapter boundary; do not register process 9 until actual callbacks/snapshots exist.
+**Next:** inspect and implement the smallest live host/state adapter that can supply Game globals, Script timer fields, STATE_DATA/BASE_DATA projections and all 30 ARMY_DATA rows to the tested process-9 shell. Start by mapping the existing `GamePlatformServices`/`GameEngineHost` ownership seams; do not register process 9 until the host can execute real Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo callbacks and commit live state. Any absent operation must remain an explicit blocker, not a no-op.
 
 ## Native-order process-9 shell — implemented and CI verified — 2026-12-11
 
@@ -1905,3 +1905,11 @@ Four new GameEngineRuntime groups cover local operation order, Network-client co
 **Not complete:** the shell is not registered in the GameScene process table. `GamePlayProcess9Host` implementations are still injected, not live-bound. `updateCharacter`/BattleFunc, AI, logical `turnEnd`, full 30-row ARMY_DATA speed refresh, full network sorted base+army/send tail, `SetGameEnd`, `BombardFunc`, BombAnimation resource/playback and live Game snapshot/commit remain open.
 
 **Next:** move the process-pass timer snapshot read to after the exact-zero logical `turnEnd()` callback (retaining a read-only preflight before countdown mutation), and test that timer/Shield changes produced by `turnEnd()` feed the immediately following process-pass timer loop.
+
+## TurnEndFunc post-turnEnd timer snapshot ordering — implemented and CI verified — 2026-12-11
+
+Corrected `runTurnEndFuncPass()` so the pre-countdown snapshot is read-only preflight only. On the exact-zero countdown path, the host logical `turnEnd()` runs first; then the coordinator captures fresh STATE_DATA `+0x3C[0..4]` and Shield `+0x30` values for the per-pass timer loop. The regression mutates Speed-up 1→5 and Shield 1→3 inside the turnEnd callback and proves the following pass stores 4 and 2, rather than decrementing the stale pre-turnEnd values.
+
+CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778833142) passed exact SHA `1786fc2c9dc01bf1cf14a0b47c79b9d5c6a66ca2`: 368 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Next:** map the existing engine/platform host service ownership and design the minimal live process-9 snapshot/commit adapter. Keep process 9 unregistered until each required callback and complete 30-row ARMY_DATA snapshot has a real implementation.
