@@ -327,11 +327,11 @@ CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRe
 
 GameEngineState now projects the two raw timer fields aliased to the embedded Script object: Game +0x10 = Script +0x0C (timer flags), and Game +0x14 = Script +0x10 (timer value). Both are optional/unknown by default and travel in GameEngineGlobalsSnapshot. They remain distinct from Game +0xA744 logical-turn countdown and Game +0xA7F8 displayed turn count.
 
-The process-9 shell no longer accepts `TurnEndFuncScriptRawFields` as a temporary caller argument. It constructs that input from the engine-owned +0x10/+0x14 values. When bit0 timer-on and bit1 count-up are both set, it asks the required host getter for the native `Script::getTimerMax()` result. This getter is not called for timer-off/count-down or for Network clients, whose TurnEndFunc entry guard returns first.
+The process-9 shell constructs `TurnEndFuncScriptRawFields` only from engine-owned +0x10/+0x14 values. The maximum is not supplied by a host: `core/game/game_script_timer_pass.hpp` owns `kNativeScriptTimerMaximum = 0x001340CA`, recovered from the paired ARMv6/ARMv7 getters below. The helper accepts only timer flags and the current value. `GamePlayProcess9Host` no longer exposes a `scriptTimerMaximum()` callback, and TurnEnd no longer has an `unknown_script_timer_maximum` failure state.
 
-When the timer is on, the portable transition validates the value (and maximum for count-up) before the countdown can mutate. At the tail, if EventCheck(5) is requested, TurnEndBridge stores the new Game +0x14 in engine state, calls the host write operation, then the coordinator invokes EventCheck(5,0,0,0). Timer-off leaves an unknown value unknown.
+When the timer is on, the portable transition validates the raw timer value before the countdown can mutate. At the tail, if EventCheck(5) is requested, TurnEndBridge stores the new Game +0x14 in engine state, calls the host write operation, then the coordinator invokes EventCheck(5,0,0,0). Timer-off leaves an unknown value unknown.
 
-CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: native 387 groups (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52, SDL3 CTest 3/3.
+CI run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: native 388 groups (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass 7), Python 52/52, SDL3 CTest 3/3.
 
 
 
@@ -346,6 +346,16 @@ The original universal Mach-O was extracted from the Library source archive and 
 
 Both literal words are byte-identical: `CA 40 13 00`, little-endian `int32 = 0x001340CA = 1,261,770`. The getter does not dereference `this`, inspect Script/Game fields, call another method or branch. It returns this constant unconditionally.
 
-The paired TurnEndFunc callers confirm it is used only on the count-up branch after incrementing Game +0x14 and before the signed `incremented > getTimerMax()` comparison: ARMv7 call at `0x2591C`; ARMv6 call at `0x26770`. The count-down branch bypasses the getter and clamps negative results at zero. Therefore the host-provided maximum is not an unowned dependency and can be removed from `GamePlayProcess9Host`; the timer helper should use the exact native constant.
+The paired TurnEndFunc callers confirm it is used only on the count-up branch after incrementing Game +0x14 and before the signed `incremented > getTimerMax()` comparison: ARMv7 call at `0x2591C`; ARMv6 call at `0x26770`. The count-down branch bypasses the getter and clamps negative results at zero. The runtime now implements this as `kNativeScriptTimerMaximum = 0x001340CA` in `game_script_timer_pass.hpp`; the host getter and optional maximum input have been removed.
 
 This closes the getter implementation and ARM slice parity question. It does not create a live Script object, event queue or EventCtrl owner.
+
+## 22. Native Script timer maximum is wired into the engine — implemented and CI verified
+
+`game_script_timer_pass.hpp` now defines `kNativeScriptTimerMaximum = 0x001340CA` (1,261,770) and `advanceGameScriptTimerPass()` takes only the raw flag byte and current timer value. The count-up branch increments with native signed 32-bit wrap, then clamps only when the incremented value is strictly greater than this constant; count-down still decrements and clamps at zero.
+
+`TurnEndFuncScriptRawFields` now contains only optional Script flags and value. The `unknown_script_timer_maximum` status and maximum preflight are removed. `GamePlayProcess9Host::scriptTimerMaximum()` is removed; Process9 no longer asks an injected service for a value already proven to be a native constant.
+
+Seven GameScriptTimerPass groups include the paired-slice literal parity and exact maximum boundary tests. GameEngineRuntime runs the count-up path for both ARMv6 and ARMv7 labels at `max-1` and `max`, checking that `max-1` increments to the maximum without clamp and `max` increments beyond it then clamps to the same maximum. CI [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Still open:** the live Script event queue and EventCtrl scheduling owner remain unconnected. The constant implementation does not register Process9 or claim a playable runtime.
