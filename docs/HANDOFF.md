@@ -37,13 +37,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` now maps vector elements 0–10. Elements0/1 are literals1/0; element2 is direct `Game +0xA7E0`; element3 `A844` process; element4 `A7EC` entered-state mask; element5 `A7F0` Free Map difficulty; element6 raw `A7F4`; element7 `A7E8` active state; element8 `A7F8` turn counter; element9 raw `A7FC`; element10 `A850` entered-state turn gate. `A844` restores before GameStart(true); elements4–10 after. `A7E4` is passed separately via `startResumeGame(int)`. Do not redo this prefix.
 
-### Latest closed suspend finding — outer payload elements 18–206
+### Latest closed suspend finding — outer BASE_DATA projection, elements 207–3706
 
-`GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, sections 4–5, maps elements 18–46 and 47–206 in ARMv6/ARMv7. Elements 18–46 restore Game A624, bool[4] A810, int[5] A814, A744, A82C, byte A828 (canonicalized), A84C, int[5] A830 and int[10] A854. Elements 47–206 are four 40-word STATE_DATA projections, including the leading +0x00 word, with 0xAC source/destination stride; source/restore order is paired and exact. Do not redo elements 0–206.
+`GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6, closes the next outer suspend block in ARMv6/ARMv7. Elements 207–3706 are 100 BASE_DATA rows × 35 words (140 bytes) each. The source rows are staged as 100 × 0xB4 bytes, but that full memcpy is not the final payload: each row serializes +0,+4,+8[5],+8C[5],+A0[5],+1C..+30 (six scalars),+34[4],+44[4],+54[4]. The third five-word array +0xA0 (pending-send) was explicitly found in both slices. Ten words +0x64..+0x88 are omitted. `suspendLoad()` restores the same selected projection with 0xB4 destination stride. Do not repeat elements 0–3706.
 
-### Next bounded reverse-engineering task — outer payload element 207 onward: BASE_DATA snapshot
+### Next bounded reverse-engineering task — outer payload element 3707 onward: ARMY_DATA snapshot
 
-Continue at the save block immediately after the four STATE_DATA records. Recover the exact 100-row BASE_DATA snapshot projection: each source field, per-row packed width/order, loop bounds/stride and any temporary normalization. Then pair the payload cursor in `suspendLoad()` with the matching restore into `Game +0x5700`. Keep ARMY_DATA as a separate subsequent block. Use the existing raw BASE_DATA field notes for meanings, but verify the suspend-specific projection in both ARM slices before importing any labels. Elements 0–206 are closed and must not be repeated.
+Continue at the separate 30-row ARMY_DATA save projection after BASE_DATA. Recover the exact 14-word source order per 0x38-byte row, any per-word conversion, outer vector indexes and matching `suspendLoad()` restoration into `Game +0x9D50`. Existing ARMY_DATA lifecycle notes cover field meanings but do not replace this exact outer-vector push/read census. Keep the 100-row BASE_DATA 0xB4 stride separate from the 30-row ARMY_DATA 0x38 stride; elements 0–3706 are closed.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
