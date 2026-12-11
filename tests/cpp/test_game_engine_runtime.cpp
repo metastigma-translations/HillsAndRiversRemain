@@ -590,6 +590,16 @@ bool testLogicalTurnEndRejectsIncompleteArmyBeforeAnyEntryCallback() {
                   "failed entered-state preflight performs no entry callbacks, counter increment or soldier write");
 }
 
+struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
+    std::vector<std::string> calls;
+    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
+    void writeScriptTimerValue(std::int32_t value) override {
+        calls.push_back("script-value-" + std::to_string(value));
+    }
+    void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
+    void sendTurnEnd() override { calls.push_back("send-turn-end"); }
+};
+
 bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
