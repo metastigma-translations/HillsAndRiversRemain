@@ -257,7 +257,7 @@ public:
         nativeRequest.timerFlags = state_.scriptTimerFlagsA710;
         nativeRequest.timerValue = state_.scriptTimerValueA714;
 
-        const auto result = runtime.eventCheck(
+        auto result = runtime.eventCheck(
             descriptors, nativeRequest, host);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
