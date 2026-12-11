@@ -3741,6 +3741,248 @@ bool testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites() {
                   "invalid Bomb point resolution leaves all state and soldier fields untouched");
 }
 
+
+bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
+    game::MapState map{};
+    for (const std::int32_t baseIndex : {10,11,12}) {
+        map.bases[static_cast<std::size_t>(baseIndex)].baseTypeIndex = 1;
+        map.bases[static_cast<std::size_t>(baseIndex)].ownerStateIndex = 2;
+    }
+    game::MapRouteRuntime runtime(std::move(map),30);
+    for (const std::int32_t baseIndex : {10,11,12}) {
+        if (!runtime.setBaseSoldierSlot(baseIndex,0,9)
+            || !runtime.setBaseSoldierSlot(baseIndex,1,30)
+            || !runtime.setBaseSoldierSlot(baseIndex,2,30)
+            || !runtime.setBaseSoldierSlot(baseIndex,3,30)
+            || !runtime.setBaseSoldierSlot(baseIndex,4,3)
+            || !runtime.setBaseDispatchPool(baseIndex,0,100)
+            || !runtime.setBaseDispatchPool(baseIndex,1,110)
+            || !runtime.setBaseDispatchPool(baseIndex,2,120)
+            || !runtime.setBaseDispatchPool(baseIndex,3,130)
+            || !runtime.setBaseDispatchPool(baseIndex,4,140)) return false;
+    }
+    if (!expect(runtime.stateDataRuntime().setBombTargetVariantAndDuration(0,10,0,-1)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(1,11,1,-1)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(2,12,2,-1),
+                "three expired Bomb variants are configured")) return false;
+
+    if (!expect(runtime.configureArmySlot(2,1,7),
+                "battle attacker army row configures")) return false;
+    const game::ArmyRouteState::RawWords emptyBattleArmy{{
+        1, -1, 0, 7, -1, -1, -1, 0, 0, 0, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(2,emptyBattleArmy)
+                    && runtime.setBattleAttackerStateIndex(12,2),
+                "target base is linked to an empty attacking ARMY_DATA row")) return false;
+
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({-1,static_cast<std::uint8_t>(0),3,-1,-1});
+    game::BombItemRuntimeState bomb{};
+    bomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{100,200}},
+        -1
+    });
+
+    const auto waiting = runtime.applyBombItemUpdateAfterAnimation(false,bomb,sally);
+    if (!expect(waiting.status == game::BombItemUpdateStatus::animation_not_ready
+                    && runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
+                       std::optional<std::int32_t>{10}
+                    && bomb.rawFields().animationFlag ==
+                       std::optional<std::uint8_t>{1},
+                "the animation-list gate preserves every Bomb field until ready")) return false;
+
+    const auto result = runtime.applyBombItemUpdateAfterAnimation(true,bomb,sally);
+    const auto rawCounters = bomb.rawFields().lossCounters;
+    const auto state2Base = runtime.baseRuntime().base(12);
+    const auto attackerArmy = runtime.armyRecordRawWords(2);
+    return expect(static_cast<bool>(result)
+                      && result.processedBombCount == 3
+                      && result.slotUpdates.size() == 15
+                      && result.animationFlagCleared,
+                  "one animation update resolves each of four states and five ordered slots")
+        && expect(result.slotUpdates[0].reduction == 4
+                      && result.slotUpdates[5].reduction == 6
+                      && result.slotUpdates[10].reduction == 9
+                      && result.slotUpdates[12].reduction == 8
+                      && result.slotUpdates[13].reduction == 8,
+                  "Bomb/BombA/BombS use floor(n/2), floor(3n/4), n; owner clamp changes the shared value in-place")
+        && expect(runtime.baseSoldierSlot(12,0) ==
+                       std::optional<std::int32_t>{0}
+                      && runtime.baseSoldierSlot(12,1) ==
+                       std::optional<std::int32_t>{21}
+                      && runtime.baseSoldierSlot(12,2) ==
+                       std::optional<std::int32_t>{22}
+                      && runtime.baseSoldierSlot(12,3) ==
+                       std::optional<std::int32_t>{22}
+                      && runtime.baseSoldierSlot(12,4) ==
+                       std::optional<std::int32_t>{-5},
+                  "the owner slot clamp is reached after slots 0 and 1; ordinary neutral slot keeps native negative subtraction")
+        && expect(runtime.baseDispatchPool(12,0) ==
+                       std::optional<std::int32_t>{91}
+                      && runtime.baseDispatchPool(12,1) ==
+                       std::optional<std::int32_t>{101}
+                      && runtime.baseDispatchPool(12,2) ==
+                       std::optional<std::int32_t>{112}
+                      && runtime.baseDispatchPool(12,3) ==
+                       std::optional<std::int32_t>{122}
+                      && runtime.baseDispatchPool(12,4) ==
+                       std::optional<std::int32_t>{132},
+                  "each ordered soldier reduction is mirrored to its matching +0x8C dispatch word")
+        && expect(rawCounters ==
+                       std::optional<std::array<std::int32_t,2>>{
+                           std::array<std::int32_t,2>{{100,218}}},
+                  "Game +0xA808/+0xA80C receive their separate active-state slot sums")
+        && expect(state2Base != nullptr
+                      && state2Base->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{-1}
+                      && attackerArmy.has_value()
+                      && (*attackerArmy)[2] == 0,
+                  "empty ARMY_DATA attacker clears only BASE_DATA +0x1C")
+        && expect(runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                      && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                       std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().bombVariantIndex(0) ==
+                       std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().bombVariantIndex(1) ==
+                       std::optional<std::int32_t>{1}
+                      && runtime.stateDataRuntime().bombVariantIndex(2) ==
+                       std::optional<std::int32_t>{2}
+                      && bomb.rawFields().animationFlag ==
+                       std::optional<std::uint8_t>{0},
+                  "resolution clears only target/timer, retains variant, and finally clears Game +0xA806");
+}
+
+bool testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit() {
+    game::MapState map{};
+    map.bases[15].baseTypeIndex = 1;
+    map.bases[15].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map),30);
+    if (!expect(runtime.configureArmySlot(5,0,-1),
+                "provisional Sally army accepts native source sentinel -1")) return false;
+
+    const game::ArmyRouteState::RawWords provisional{{
+        0, -1, 6, -1, 3, 4, 55, 66, 900, 12, 8, 77, 88, 1
+    }};
+    if (!expect(runtime.restoreArmyRecordRawWords(5,provisional)
+                    && runtime.setBaseSoldierSlot(15,0,10)
+                    && runtime.setBaseSoldierSlot(15,1,20)
+                    && runtime.setBaseSoldierSlot(15,2,30)
+                    && runtime.setBaseSoldierSlot(15,3,40)
+                    && runtime.setBaseSoldierSlot(15,4,5)
+                    && runtime.setBaseDispatchPool(15,0,50)
+                    && runtime.setBaseDispatchPool(15,1,60)
+                    && runtime.setBaseDispatchPool(15,2,70)
+                    && runtime.setBaseDispatchPool(15,3,80)
+                    && runtime.setBaseDispatchPool(15,4,10)
+                    && runtime.setPendingBaseSendAmount(15,0,13),
+                "Sally Bomb target, provisional row and five BASE_DATA slots are restored")) return false;
+    if (!expect(runtime.stateDataRuntime().setTeamIndex(0,6)
+                    && runtime.stateDataRuntime().setTeamIndex(2,6)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(0,15,0,-1),
+                "same-team Sally predicate and tier-0 Bomb state are configured")) return false;
+
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({15,static_cast<std::uint8_t>(1),0,5,-1});
+    game::BombItemRuntimeState bomb{};
+    bomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{1,2}},
+        5
+    });
+
+    const auto result = runtime.applyBombItemUpdateAfterAnimation(true,bomb,sally);
+    const auto armyWords = runtime.armyRecordRawWords(5);
+    const auto rawCounters = bomb.rawFields().lossCounters;
+    const auto sallyFields = sally.rawFields();
+    return expect(static_cast<bool>(result)
+                      && result.slotUpdates.size() == 5
+                      && result.slotUpdates[0].sallyPath
+                      && result.slotUpdates[0].reduction == 8
+                      && result.slotUpdates[0].newSoldiers == 2
+                      && result.slotUpdates[0].newSallyArmySoldiers ==
+                         std::optional<std::int32_t>{0}
+                      && result.slotUpdates[0].sallyArmyInitialized,
+                  "IsSallyBase adds army +0x08 to n, then the active slot reduces garrison and provisional army")
+        && expect(runtime.baseSoldierSlot(15,0) ==
+                       std::optional<std::int32_t>{2}
+                      && runtime.baseDispatchPool(15,0) ==
+                       std::optional<std::int32_t>{2}
+                      && runtime.pendingBaseSendAmount(15,0) ==
+                       std::optional<std::int32_t>{13},
+                  "Sally dispatch pool becomes new garrison plus surviving army while pending-send is untouched")
+        && expect(armyWords.has_value()
+                      && (*armyWords)[0] == -1
+                      && (*armyWords)[1] == -1
+                      && (*armyWords)[2] == 0
+                      && (*armyWords)[5] == 4
+                      && (*armyWords)[11] == 77,
+                  "ArmyInit resets only +0x00/+0x04/+0x08 and preserves trailing words")
+        && expect(sallyFields.modeFlag ==
+                       std::optional<std::uint8_t>{0}
+                      && sallyFields.provisionalArmyIndex ==
+                       std::optional<std::int32_t>{5}
+                      && bomb.rawFields().matchArmyIndex ==
+                       std::optional<std::int32_t>{-1},
+                  "zero provisional army clears +0xA698, keeps stale +0xABB8 and conditionally clears Game +0xA800")
+        && expect(rawCounters ==
+                       std::optional<std::array<std::int32_t,2>>{
+                           std::array<std::int32_t,2>{{41,10}}},
+                  "Sally pass separately accumulates active-state and active-slot loss counters")
+        && expect(runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
+                       std::optional<std::int32_t>{-1}
+                      && runtime.stateDataRuntime().bombDurationSlot7(0) ==
+                       std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().bombVariantIndex(0) ==
+                       std::optional<std::int32_t>{0},
+                  "Sally resolution clears target/timer but retains its item tier");
+}
+
+bool testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne() {
+    game::MapState map{};
+    map.bases[16].baseTypeIndex = 1;
+    map.bases[16].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map),30);
+    if (!expect(runtime.configureArmySlot(3,0,-1)
+                    && runtime.restoreArmyRecordRawWords(3,
+                        game::ArmyRouteState::RawWords{{
+                            0,-1,5,-1,-1,-1,-1,0,0,0,-1,-1,0,1
+                        }})
+                    && runtime.setBaseSoldierSlot(16,0,5)
+                    && runtime.setBaseDispatchPool(16,0,44)
+                    && runtime.stateDataRuntime().setTeamIndex(0,3)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(
+                        0,16,2,-1),
+                "active-owner Sally Base and BombS fixture are configured")) return false;
+
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({16,static_cast<std::uint8_t>(1),0,3,-1});
+    game::BombItemRuntimeState bomb{};
+    bomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{0,0}},
+        -1
+    });
+
+    const auto result = runtime.applyBombItemUpdateAfterAnimation(true,bomb,sally);
+    return expect(static_cast<bool>(result)
+                      && result.slotUpdates[0].sallyPath
+                      && result.slotUpdates[0].reduction == 9
+                      && result.slotUpdates[0].newSoldiers == 1
+                      && result.slotUpdates[0].newSallyArmySoldiers ==
+                         std::optional<std::int32_t>{0},
+                  "BombS owner clamp uses n-1, then same-owner Sally garrison has native minimum one")
+        && expect(runtime.baseSoldierSlot(16,0) ==
+                       std::optional<std::int32_t>{1}
+                      && runtime.baseDispatchPool(16,0) ==
+                       std::optional<std::int32_t>{1},
+                  "active owner's surviving garrison is one and dispatch pool is synchronized")
+        && expect(sally.rawFields().modeFlag ==
+                       std::optional<std::uint8_t>{0},
+                  "zero Sally army invokes ArmyInit and clears Sally mode");
+}
+
 } // namespace
 
 int main() {
@@ -3849,9 +4091,12 @@ int main() {
         && testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically()
         && testNativeBasePositionsMatchMapDataTenByTenMatrixFormula()
         && testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition()
-        && testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites();
+        && testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites()
+        && testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder()
+        && testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit()
+        && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 100 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 103 MapRouteRuntime test groups\n";
     return 0;
 }
