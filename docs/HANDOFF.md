@@ -1926,4 +1926,14 @@ Inspected the actual SDL and engine interfaces. `GamePlatformServices` only hand
 
 `ArmyRouteState::RawWords` is already a full native 14-word row. The problem is import coverage: `configureArmySlot()` rejects owner -1, `restoreArmyRecordRawWords()` only works on configured rows, and `refreshArmiesAfterSpeedUpExpires()` truncates to `min(slotCount,30)` and skips missing rows while returning success. It can silently treat an incomplete route vector as if no additional active ARMY_DATA rows exist.
 
-**Next:** add an explicit 30-row ARMY_DATA raw import/export API that preserves all 14 words, supports owner -1 empty rows, and proves completeness before the Speed-up refresh. Add atomic tests for exact round-trip, neutral rows, short arrays and unconfigured rows. Then replace the coordinator's external Speed-up callback with this complete runtime operation.
+**Completed:** `MapRouteRuntime` now imports/exports the complete 30×14-word native ARMY_DATA image, including neutral rows, and TurnEnd Speed-up expiry rejects incomplete/wrong-sized tables before scanning. CI [48780786172](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48780786172) passed exact SHA `ff57371641d6e6bd5d684a519350a6d43a01cd5d`: 371 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Next:** replace `TurnEndFuncHost::refreshArmySpeedAfterExpiry()` with direct `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` calls in `runTurnEndFuncPass()`. Preserve ascending state order, store each full result in the TurnEnd outcome, and return a distinct `army_speed_refresh_failed` status before Script/EventCheck/tail/send when the complete table is unavailable or any native SetArmySpeed row fails. Add complete empty-image fixtures to the TurnEnd/engine/process-9 tests; add explicit failure tests for incomplete army input.
+
+## Complete native ARMY_DATA import/export and strict Speed-up refresh — implemented and CI verified — 2026-12-11
+
+Added fixed `NativeArmyDataSnapshot` (`30 × 14` signed words) import/export to `MapRouteRuntime`. The import accepts owner -1 empty records; export and `hasCompleteNativeArmyDataSnapshot()` require all thirty known rows. `refreshArmiesAfterSpeedUpExpires()` now rejects short, oversized or partially unknown tables before scanning, and processes exact native rows 0..29 in order. The separate SetBaseUser raw-type-2 collector was kept on its existing contract to avoid changing that separate path.
+
+Three MapRouteRuntime groups verify full raw round-trip, incomplete/wrong-sized image rejection, and sequential matching-moving-row refresh. The SpeedUpExpiryArmyRefresh suite now uses complete native snapshots. CI run [48780786172](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48780786172) passed on exact SHA `ff57371641d6e6bd5d684a519350a6d43a01cd5d`: 371 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Next:** remove the injected Speed-up callback from TurnEndFuncHost and invoke `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` directly for each expired state, recording exact results and failing explicitly on incomplete raw army input or a SetArmySpeed error.
