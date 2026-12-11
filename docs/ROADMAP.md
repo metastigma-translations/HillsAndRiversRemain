@@ -588,3 +588,8 @@ The gated Bomb slot-7 and Field-HQ slot-8 timer transition in `turnEnd()` now ha
 ## Fort / Gold Mine logical-turn transforms — implemented and CI verified — 2026-12-11
 
 The shared BASE_DATA +0x24 counter now has its constructor-confirmed zero seed in BaseRuntimeState. `MapRouteRuntime::applyTurnEndFortAndGoldMine()` implements the unconditional Fort scan followed by the Gold Mine scan, including five-/three-turn thresholds and type-counter transfer. Five strict tests passed CI #1537 on SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3. The live turnEnd caller must still invoke it after Bombard and dispatch PopupSetIn/sound requests in native order.
+
+
+## Entered-state turnEnd reinforcement pass — implemented and CI verified — 2026-12-11
+
+The new `MapRouteRuntime::applyTurnEndReinforcementPass` composes the existing GetUpParam amount, native AddSoldier and Bomb/Field-HQ timer code. It processes only the supplied entered-state bits and Game +0xA850 gate, applies one calculated amount to a valid primary HQ and then an active Field HQ, and stages the combined writes atomically. Four strict groups passed CI #1553 on SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native groups, 52 Python tests and SDL3 CTest 3/3. Still open: real process-9 / turnEnd caller and Game-state owner, BombAnimation position/animation callback, Bombard, Fort/Gold-Mine call sequencing and UI/audio callbacks.
