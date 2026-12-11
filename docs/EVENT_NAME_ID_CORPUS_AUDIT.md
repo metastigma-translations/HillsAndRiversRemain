@@ -55,7 +55,7 @@ Validation result across those 839 records:
 - No nonnegative `field2` index is outside its selected name-ID vector.
 - The 711 remaining opcode-0 records are archive-only/unmapped by current selector evidence: 34 in `map.dat` sections 12–13, 325 in `trial_map.dat`, and 352 in `tgs2009_map.dat`.
 
-The one negative-index record is `freemap.dat`, one-based section 37 / Free Map ID 36, event 1, nested subrecord 29. Its file byte offset is `0x4A7A2`; command bytes are `00 7A 5B 02 1E 01 FF`. The signed byte at command `+6` is -1, so `getNameId()` returns -1 without accessing `(1,36)` vector storage.
+The one negative-index record is `freemap.dat`, one-based section 37 / Free Map ID 36, event 1, nested subrecord 29. Its file byte offset is `0x4A7E4`; command bytes are `00 7A 5B 02 1E 01 FF`. The signed byte at command `+6` is -1, so `getNameId()` returns -1 without accessing `(1,36)` vector storage.
 
 ### 2.1 Raw and post-override name-ID distributions
 
