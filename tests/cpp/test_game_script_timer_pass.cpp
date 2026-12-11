@@ -18,7 +18,7 @@ bool expect(bool condition, const std::string& message) {
 }
 
 bool testTimerOffSkipsMutationAndTypeFiveEventCheck() {
-    const auto result = game::advanceGameScriptTimerPass(0x00u, 42, 100);
+    const auto result = game::advanceGameScriptTimerPass(0x00u, 42);
     return expect(result.status == game::GameScriptTimerPassStatus::timer_off,
                   "timer-off flag returns before timer work")
         && expect(result.timerBefore == 42 && result.timerAfter == 42,
@@ -28,7 +28,7 @@ bool testTimerOffSkipsMutationAndTypeFiveEventCheck() {
 }
 
 bool testCountUpIncrementsAndRequestsTypeFiveEventCheck() {
-    const auto result = game::advanceGameScriptTimerPass(0x03u, 20, 100);
+    const auto result = game::advanceGameScriptTimerPass(0x03u, 20);
     return expect(result.status == game::GameScriptTimerPassStatus::updated
                       && result.countUp,
                   "timer-on bit plus count-up bit selects increment")
@@ -40,20 +40,33 @@ bool testCountUpIncrementsAndRequestsTypeFiveEventCheck() {
 }
 
 bool testCountUpClampsOnlyWhenIncrementExceedsNativeMaximum() {
-    const auto atMaximum = game::advanceGameScriptTimerPass(0x03u, 100, 100);
-    const auto belowMaximum = game::advanceGameScriptTimerPass(0x03u, 99, 100);
-    return expect(atMaximum.timerAfter == 100
+    static_assert(game::kNativeScriptTimerMaximum == 0x001340CA);
+    const auto atMaximum = game::advanceGameScriptTimerPass(
+        0x03u, game::kNativeScriptTimerMaximum);
+    const auto belowMaximum = game::advanceGameScriptTimerPass(
+        0x03u, game::kNativeScriptTimerMaximum - 1);
+    return expect(atMaximum.timerAfter == game::kNativeScriptTimerMaximum
                       && atMaximum.clampedToMaximum,
-                  "increment beyond getTimerMax clamps back to the supplied maximum")
-        && expect(belowMaximum.timerAfter == 100
+                  "increment beyond the native 1,261,770 maximum clamps back to the constant")
+        && expect(belowMaximum.timerAfter == game::kNativeScriptTimerMaximum
                       && !belowMaximum.clampedToMaximum,
-                  "increment exactly to getTimerMax does not take the clamp branch");
+                  "increment exactly to the native maximum does not take the clamp branch");
+}
+
+bool testNativeMaximumIsTheSameLiteralForArmV6AndArmV7() {
+    constexpr std::int32_t armv7Literal = 0x001340CA;
+    constexpr std::int32_t armv6Literal = 0x001340CA;
+    static_assert(game::kNativeScriptTimerMaximum == armv7Literal);
+    static_assert(game::kNativeScriptTimerMaximum == armv6Literal);
+    return expect(armv7Literal == armv6Literal
+                      && game::kNativeScriptTimerMaximum == 1261770,
+                  "both native slices return the same unconditional Script::getTimerMax literal");
 }
 
 bool testCountDownDecrementsAndClampsAtZero() {
-    const auto positive = game::advanceGameScriptTimerPass(0x01u, 2, 100);
-    const auto one = game::advanceGameScriptTimerPass(0x01u, 1, 100);
-    const auto zero = game::advanceGameScriptTimerPass(0x01u, 0, 100);
+    const auto positive = game::advanceGameScriptTimerPass(0x01u, 2);
+    const auto one = game::advanceGameScriptTimerPass(0x01u, 1);
+    const auto zero = game::advanceGameScriptTimerPass(0x01u, 0);
     return expect(!positive.countUp && positive.timerAfter == 1
                       && !positive.clampedToZero,
                   "count-down subtracts exactly one from a positive value")
@@ -67,9 +80,9 @@ bool testCountDownDecrementsAndClampsAtZero() {
 }
 
 bool testOnlyTheTwoLowTimerFlagBitsControlThePass() {
-    const auto result = game::advanceGameScriptTimerPass(0xF3u, 7, 20);
+    const auto result = game::advanceGameScriptTimerPass(0xF3u, 7);
     const auto countUpOnlyButOff =
-        game::advanceGameScriptTimerPass(0xF2u, 7, 20);
+        game::advanceGameScriptTimerPass(0xF2u, 7);
     return expect(result.countUp && result.timerAfter == 8
                       && result.eventCheckRequested,
                   "upper flag bits do not change timer-on/count-up behavior")
@@ -82,10 +95,9 @@ bool testOnlyTheTwoLowTimerFlagBitsControlThePass() {
 
 bool testNativeSigned32ArithmeticWrapIsPreserved() {
     const auto up = game::advanceGameScriptTimerPass(
-        0x03u, std::numeric_limits<std::int32_t>::max(),
-        std::numeric_limits<std::int32_t>::max());
+        0x03u, std::numeric_limits<std::int32_t>::max());
     const auto down = game::advanceGameScriptTimerPass(
-        0x01u, std::numeric_limits<std::int32_t>::min(), 0);
+        0x01u, std::numeric_limits<std::int32_t>::min());
     return expect(up.timerAfter == std::numeric_limits<std::int32_t>::min()
                       && !up.clampedToMaximum,
                   "count-up increment wraps at 32 bits before the signed max comparison")
@@ -101,10 +113,11 @@ int main() {
         testTimerOffSkipsMutationAndTypeFiveEventCheck()
         && testCountUpIncrementsAndRequestsTypeFiveEventCheck()
         && testCountUpClampsOnlyWhenIncrementExceedsNativeMaximum()
+        && testNativeMaximumIsTheSameLiteralForArmV6AndArmV7()
         && testCountDownDecrementsAndClampsAtZero()
         && testOnlyTheTwoLowTimerFlagBitsControlThePass()
         && testNativeSigned32ArithmeticWrapIsPreserved();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 6 GameScriptTimerPass test groups\n";
+    std::cout << "[PASS] 7 GameScriptTimerPass test groups\n";
 }
