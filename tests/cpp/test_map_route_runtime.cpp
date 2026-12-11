@@ -4656,6 +4656,53 @@ bool testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords() {
                   "AI/inventory/unused effect/item-use and trailing opaque words remain byte-identical");
 }
 
+bool testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords() {
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    std::array<game::AddSoldierArmyRecordSnapshot,
+               game::kAddSoldierArmyRecordCount> output{};
+    output[0].known = true;
+    output[0].ownerStateIndex = 3;
+    output[0].soldierCount = 77;
+    const auto unchanged = output;
+    std::optional<std::size_t> firstMissing{};
+
+    if (!expect(!runtime.copyAddSoldierArmySnapshot(output, &firstMissing)
+                    && firstMissing == std::optional<std::size_t>{0}
+                    && output[0].known == unchanged[0].known
+                    && output[0].ownerStateIndex == unchanged[0].ownerStateIndex
+                    && output[0].soldierCount == unchanged[0].soldierCount,
+                "unknown owned Army rows are reported without changing the caller output")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot raw{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : raw) row = emptyRow;
+    raw[0] = game::ArmyRouteState::RawWords{{
+        2, -1, 55, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 2
+    }};
+    raw[29] = game::ArmyRouteState::RawWords{{
+        -1, -1, 0, -1, -1, -1, -1, 0, 0, 0, -1, -1, 0, 1
+    }};
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(raw),
+                "complete raw Army table imports before AddSoldier projection")) return false;
+
+    firstMissing.reset();
+    if (!expect(runtime.copyAddSoldierArmySnapshot(output, &firstMissing)
+                    && !firstMissing.has_value(),
+                "all thirty owned Army rows produce a complete AddSoldier view")) {
+        return false;
+    }
+    for (const auto& army : output) {
+        if (!army.known) return false;
+    }
+    return expect(output[0].ownerStateIndex == 2
+                      && output[0].soldierCount == 55
+                      && output[29].ownerStateIndex == -1
+                      && output[29].soldierCount == 0,
+                  "AddSoldier owner/+0x08 inputs are projected from the same raw ARMY_DATA rows");
+}
+
 bool testNativeMapWorldSnapshotImportsAndExportsAllThreeTables() {
     game::NativeMapWorldSnapshot snapshot{};
     snapshot.baseData = makeNativeBaseDataSnapshot();
@@ -4889,11 +4936,12 @@ int main() {
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
         && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport()
+        && testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords()
         && testNativeMapWorldSnapshotImportsAndExportsAllThreeTables()
         && testNativeMapWorldSnapshotImportIsAtomicWhenBaseProjectionFails()
         && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 116 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 117 MapRouteRuntime test groups\n";
     return 0;
 }
