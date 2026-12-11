@@ -525,6 +525,26 @@ bool testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs() {
                   "failed TurnEndFunc preflight prevents later process-9 callbacks and countdown mutation");
 }
 
+bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogExceptionValue = 0;
+    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    RecordingGamePlayProcess9Host host;
+    const game::TurnEndFuncScriptRawFields script{
+        static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
+    };
+
+    const auto result = runtime.runGamePlayProcess9(false, script, host);
+    return expect(result.status == engine::GamePlayProcess9Status::bomb_stage_failed
+                      && result.bomb.status ==
+                         game::BombItemUpdateStatus::unknown_animation_flag,
+                  "an unknown Bomb animation flag makes the overall process-9 shell fail explicitly")
+        && expect(host.calls == std::vector<std::string>{
+                      "character", "computer", "turn-end", "set-game-end",
+                      "bombard", "lava", "war-info"},
+                  "WarInfo still executes after Bomb data validation fails");
+}
+
 } // namespace
 
 int main() {
@@ -545,8 +565,9 @@ int main() {
         && testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime()
         && testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
-        && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs();
+        && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
+        && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 17 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 18 GameEngineRuntime test groups\n";
 }
