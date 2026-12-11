@@ -4589,10 +4589,12 @@ bool testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords() {
                   "all four 0xAC records round-trip byte-for-byte, including opaque words")
         && expect(!stateData.hasSuspendRecord(0),
                   "full in-memory raw import does not synthesize a suspend record")
-        && expect(stateData.exportSuspendRecord(
-                      0, *static_cast<game::StateDataSuspendRecord*>(nullptr)) ==
-                      game::StateDataRuntimeStatus::suspend_record_unavailable,
-                  "the separate 40-word suspend adapter remains unavailable until its own restore");
+        && [&stateData]() {
+            game::StateDataSuspendRecord output{};
+            return expect(stateData.exportSuspendRecord(0, output) ==
+                              game::StateDataRuntimeStatus::suspend_record_unavailable,
+                          "the separate 40-word suspend adapter remains unavailable until its own restore");
+        }();
 }
 
 bool testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords() {
