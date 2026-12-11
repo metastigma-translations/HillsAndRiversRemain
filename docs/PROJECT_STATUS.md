@@ -959,3 +959,8 @@ Added an architecture-aware portable calculator for the `turnEnd()` primary-HQ r
 ## Engine implementation checkpoint — native AddSoldier algorithm — CI #1527 passed — 2026-12-11
 
 Implemented the original AddSoldier operation beyond the prior post-cap writer. The pure calculator includes the owner-dependent 1/0 floor, individual 999 cap, faction-wide GetSoldier 999 cap using all occupied BASE_DATA soldier slots plus all 30 matching ARMY_DATA rows, and selector-2 100 combined Sally cap in the native order. MapRouteRuntime commits the final soldier slot and matching +0x8C delta, leaving +0xA0 unchanged. Complete 30-row army data and raw Sally inputs are mandatory; missing values are rejected. Nine new groups passed CI #1527 on exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3. The live logical turnEnd caller is still unconnected.
+
+
+## Engine implementation checkpoint — Fort and Gold Mine turn-end transforms — CI #1537 passed — 2026-12-11
+
+`BaseRuntimeRecord` now retains the constructor-confirmed shared +0x24 timer (seed 0) and Shield +0x30 duration (seed 0). `MapRouteRuntime::applyTurnEndFortAndGoldMine()` applies Fort type5→type1 on the fifth logical turn-end and Gold Mine type6→type7 on the third, in native Fort-then-Gold-Mine pass order, with corresponding STATE_DATA type-counter transfers. It returns Fort popup/sound requests but does not execute those callbacks or the surrounding turnEnd dispatcher. Five new test groups passed CI #1537 on exact SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3.
