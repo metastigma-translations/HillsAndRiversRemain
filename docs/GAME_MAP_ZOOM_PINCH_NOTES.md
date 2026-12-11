@@ -289,9 +289,79 @@ The global `Scene::StageMatrix` object resides in BSS at ARMv7 `0x001062A8` / AR
 
 The six backing arrays indexed by the two matrix words have now been extracted from the original Mach-O. They are static image data, not BSS. All six arrays compare byte-for-byte identically between ARMv6 and ARMv7. Exact addresses and values are in section 7.1. The `Game +0xA7E0` value is passed directly to `StageMatrix.operator[]`; no conversion from Story stage or map ID has been established by these getters alone.
 
-### Next bounded reverse-engineering task — StageMatrix BSS population
+### 7.3 Global initializer and complete 40-record StageMatrix contents
 
-Find every direct and bulk writer for `Scene::StageMatrix` in both slices, identify the call path that fills it, recover all 40 runtime pairs, and map each `Game +0xA7E0` selection to the correct record. Check global constructors, Game/Scene initialization, and any resource/configuration loaders without assuming that a similarly named `CharacterMatrix` is the same table. The six static backing arrays below are already decoded; do not repeat their extraction.
+**Status: direct global initialization confirmed in both ARM slices; all 40 pairs recovered.** `Scene::StageMatrix` is not populated from `stage.dat`, a runtime map loader, or a GameScene initializer. It is filled by the program's global C++ initializer through the Mach-O `__mod_init_func` list.
+
+| Initialization step | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `__static_initialization_and_destruction_0(int,int)` entry | `0x4FAF4` | `0x50E18` |
+| Address materialization for `Scene::StageMatrix` | `0x4FECC–0x4FED8` | `0x511F0–0x511FC` |
+| First / last of the 80 sequential stores | `0x4FEEC` / `0x50028` | `0x51210` / `0x5134C` |
+| Global-init thunk `__GLOBAL__I__ZN12_GLOBAL__N_12_1E` | `0x50158` | `0x51480` |
+| `__mod_init_func` entry that contains the thunk pointer | `0xFF49C` | `0x10149C` |
+
+The global-init thunk passes `(1, 0xFFFF)` to `__static_initialization_and_destruction_0`; the body runs the initialization branch only for those values. It materializes the BSS base once and performs 80 consecutive `STR` instructions to offsets `0x00,0x04,...,0x13C`. There is no loop and no resource read in this store sequence. Each pair of adjacent words is one `Scene::Matrix` record: `+0x00 = width-table index`, `+0x04 = height-table index`.
+
+Complete contents, indexed by the value passed to `StageMatrix::operator[]` (the current `Game +0xA7E0` selector):
+
+| `Game +0xA7E0` index | Width index | Height index |
+|---:|---:|---:|
+| 0 | 5 | 5 |
+| 1 | 7 | 7 |
+| 2 | 5 | 5 |
+| 3 | 7 | 7 |
+| 4 | 7 | 7 |
+| 5 | 7 | 7 |
+| 6 | 7 | 7 |
+| 7 | 10 | 10 |
+| 8 | 10 | 10 |
+| 9 | 10 | 10 |
+| 10 | 7 | 7 |
+| 11 | 10 | 10 |
+| 12 | 10 | 10 |
+| 13 | 7 | 7 |
+| 14 | 7 | 7 |
+| 15 | 10 | 10 |
+| 16 | 7 | 7 |
+| 17 | 7 | 7 |
+| 18 | 10 | 10 |
+| 19 | 7 | 10 |
+| 20 | 5 | 5 |
+| 21 | 10 | 10 |
+| 22 | 10 | 10 |
+| 23 | 6 | 6 |
+| 24 | 10 | 7 |
+| 25 | 9 | 9 |
+| 26 | 7 | 7 |
+| 27 | 8 | 6 |
+| 28 | 10 | 10 |
+| 29 | 7 | 9 |
+| 30 | 5 | 9 |
+| 31 | 10 | 10 |
+| 32 | 7 | 7 |
+| 33 | 9 | 7 |
+| 34 | 7 | 10 |
+| 35 | 9 | 7 |
+| 36 | 5 | 10 |
+| 37 | 8 | 8 |
+| 38 | 9 | 10 |
+| 39 | 7 | 5 |
+
+The table is written as two 32-bit words per record. The ARMv6 and ARMv7 instruction sequences use the same register values and store offsets and therefore produce identical 40-pair tables.
+
+### 7.4 Direct reference/writer census
+
+A whole-text PC-relative materialized-address scan found exactly nine direct references to the `StageMatrix` BSS address in each slice:
+
+- eight readers: `getMobileStageHeight`, `getMobileStageWidth`, `getStageHeight`, `getStageWidth`, `getStageScrollOffsetMaxY`, `getStageScrollOffsetMaxX`, `getStageScrollMaxY`, and `getStageScrollMaxX`;
+- one global initializer: `__static_initialization_and_destruction_0`.
+
+No additional direct StageMatrix address materialization or second direct writer was found. The eight readers pass `Game +0xA7E0` directly to `boost::array<Scene::Matrix,40>::operator[]`; the resulting pair then indexes the six static 11-element backing arrays in section 7.1. Indirect aliasing through an unobserved pointer is not asserted impossible, but no such additional path is evidenced by the retained executable. This closes the direct StageMatrix initialization and contents audit.
+
+### Next bounded reverse-engineering task — explain the 40 selector domains
+
+The complete table is now known; the remaining question is semantic mapping, not table extraction. Trace every producer, save/restore source, and scene/mode consumer of `Game +0xA7E0` and correlate the observed selector values with Story stage indexes, Free Map IDs, Trial/Tutorial/Network modes, and any special scenario IDs. Keep this as a value-domain cross-reference: do not rename a selector or equate it with a map resource ID unless the producer-to-consumer path proves that relationship. Do not re-extract StageMatrix or its six backing arrays.
 
 Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. All findings above are static ARMv6/ARMv7 evidence, not live-device coordinate captures.
 
