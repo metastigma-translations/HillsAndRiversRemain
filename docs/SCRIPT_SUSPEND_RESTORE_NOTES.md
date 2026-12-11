@@ -362,7 +362,7 @@ Count check: `4 + 19 + 8 + 20 + 5 + 16 = 72` words. The final queue field is `Sc
 - append the five scalar/conversion entries 51–55;
 - append all 16 queue slots `+0xC8..+0x104`.
 
-The 19-word run uses direct `push_back` calls (ARMv7 `0x713BC–0x714DC`; ARMv6 `0x72BE4–0x72D04`). The eight-word run is direct (ARMv7 `0x71674–0x71754`; ARMv6 `0x72E90–0x72F80`). The 20-word area is copied in two fixed ten-word passes over `+0x78..+0xC4` (ARMv7 loop setup/body `0x714E4–0x7198C`; ARMv6 `0x72D10–0x731B8`). The five scalar entries use ARMv7 `0x71538–0x715CC` / ARMv6 `0x72D44–0x72DF8`. The 16 queue slots are copied in two fixed eight-slot passes (ARMv7 `0x715D8–0x71850` plus its paired continuation; ARMv6 `0x72E04–0x731B8`).
+The 19-word run uses direct `push_back` calls (ARMv7 `0x713BC–0x714DC`; ARMv6 `0x72BE4–0x72D04`). The eight-word run is direct (ARMv7 `0x71674–0x71754`; ARMv6 `0x72E90–0x72F80`). The 20-word area is copied in two fixed ten-word passes over `+0x78..+0xC4` (ARMv7 loop setup/body `0x714E4–0x7198C`; ARMv6 `0x72D10–0x731B8`). The five scalar entries use ARMv7 `0x71538–0x715CC` / ARMv6 `0x72D58–0x72DF8` (the first ARMv6 signed-byte load is at `0x72D64`). The 16 queue slots are copied in two fixed eight-slot passes (ARMv7 `0x715D8–0x71850` plus its paired continuation; ARMv6 `0x72E04–0x731B8`).
 
 The vector returned by the getter therefore has a stable size of 72; the value 100 passed to `reserve` is not part of the serialized format.
 
