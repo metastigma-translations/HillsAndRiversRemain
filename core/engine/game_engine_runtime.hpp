@@ -42,10 +42,8 @@ public:
     virtual void setGameEnd() = 0;
     virtual void bombardFunc() = 0;
 
-    // Remaining TurnEndFunc tail services. The maximum is supplied only when
-    // the raw Script timer is active and counts upward.
-    [[nodiscard]] virtual std::optional<std::int32_t>
-    scriptTimerMaximum() const = 0;
+    // Remaining TurnEndFunc tail services. Script::getTimerMax is a
+    // native constant in both slices and is implemented by the core timer helper.
     virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
@@ -391,20 +389,9 @@ public:
         // callback is bridged back into this engine's logical turnEnd owner;
         // every external sound/Script/BombAnimation/Bombard/Popup operation
         // remains a required pure-virtual GamePlayProcess9Host service.
-        std::optional<std::int32_t> scriptTimerMaximum;
-        const bool networkClientTurnEnd =
-            state_.dialogExceptionValue == game::kGameNetworkModeSelector &&
-            !networkIsServer;
-        if (!networkClientTurnEnd &&
-            state_.scriptTimerFlagsA710.has_value() &&
-            (*state_.scriptTimerFlagsA710 & game::kScriptTimerOnFlag) != 0 &&
-            (*state_.scriptTimerFlagsA710 & game::kScriptTimerCountUpFlag) != 0) {
-            scriptTimerMaximum = host.scriptTimerMaximum();
-        }
         const game::TurnEndFuncScriptRawFields scriptRaw{
             state_.scriptTimerFlagsA710,
-            state_.scriptTimerValueA714,
-            scriptTimerMaximum
+            state_.scriptTimerValueA714
         };
 
         class TurnEndBridge final : public game::TurnEndFuncHost {
