@@ -3637,20 +3637,17 @@ game::MapState makeTurnEndReinforcementPassMap() {
     return map;
 }
 
-std::array<game::AddSoldierArmyRecordSnapshot,
-           game::kAddSoldierArmyRecordCount> emptyTurnEndArmySnapshot() {
-    std::array<game::AddSoldierArmyRecordSnapshot,
-               game::kAddSoldierArmyRecordCount> armies{};
-    for (auto& army : armies) {
-        army.known = true;
-        army.ownerStateIndex = -1;
-        army.soldierCount = 0;
-    }
-    return armies;
+bool installEmptyNativeArmyData(game::MapRouteRuntime& runtime) {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return runtime.restoreNativeArmyDataSnapshot(snapshot);
 }
 
 bool testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder() {
     game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(installEmptyNativeArmyData(runtime),
+                "complete native army image installs for AddSoldier")) return false;
     if (!expect(runtime.setBaseSoldierSlot(0,0,20)
                     && runtime.setBaseDispatchPool(0,0,100)
                     && runtime.setPendingBaseSendAmount(0,0,7)
@@ -3663,10 +3660,9 @@ bool testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder() {
         return false;
     }
 
-    const auto armies = emptyTurnEndArmySnapshot();
     game::SallyModeRuntimeState sally{};
     const auto result = runtime.applyTurnEndReinforcementPass(
-        battle::NativeBattleSlice::armv6,-1,1,0,sally,armies);
+        battle::NativeBattleSlice::armv6,-1,1,0,sally);
     const auto* mainHq = runtime.baseRuntime().base(0);
     const auto* fieldHq = runtime.baseRuntime().base(2);
 
@@ -3704,6 +3700,8 @@ bool testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder() {
 
 bool testTurnEndReinforcementPassAppliesLastFieldHqTurnBeforeClearingTarget() {
     game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(), 30);
+    if (!expect(installEmptyNativeArmyData(runtime),
+                "complete native army image installs for final Field HQ turn")) return false;
     if (!expect(runtime.setBaseDispatchPool(0,0,50)
                     && runtime.setBaseDispatchPool(2,0,60)
                     && runtime.stateDataRuntime().setFieldHqTargetAndDuration(0,2,1),
@@ -3713,7 +3711,7 @@ bool testTurnEndReinforcementPassAppliesLastFieldHqTurnBeforeClearingTarget() {
 
     const auto result = runtime.applyTurnEndReinforcementPass(
         battle::NativeBattleSlice::armv6,-1,1,0,
-        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+        game::SallyModeRuntimeState{});
     return expect(static_cast<bool>(result)
                       && result.primaryHqApplied[0]
                       && result.fieldHqApplied[0]
@@ -3740,10 +3738,9 @@ bool testTurnEndReinforcementPassHonorsGameGateAndEnteredStateMask() {
         return false;
     }
 
-    const auto armies = emptyTurnEndArmySnapshot();
     game::SallyModeRuntimeState sally{};
     const auto gated = runtime.applyTurnEndReinforcementPass(
-        battle::NativeBattleSlice::armv6,0,1,0,sally,armies);
+        battle::NativeBattleSlice::armv6,0,1,0,sally);
     if (!expect(static_cast<bool>(gated) && !gated.enteredStateLoop
                     && runtime.baseSoldierSlot(0,0) ==
                        std::optional<std::int32_t>{0}
@@ -3754,7 +3751,7 @@ bool testTurnEndReinforcementPassHonorsGameGateAndEnteredStateMask() {
     }
 
     const auto noStates = runtime.applyTurnEndReinforcementPass(
-        battle::NativeBattleSlice::armv6,-1,0,0,sally,armies);
+        battle::NativeBattleSlice::armv6,-1,0,0,sally);
     return expect(static_cast<bool>(noStates) && noStates.enteredStateLoop
                       && noStates.timedEffects.fieldHqReinforcementCount == 0
                       && runtime.baseSoldierSlot(0,0) ==
@@ -3773,17 +3770,14 @@ bool testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically() {
                 "atomic failure fixture must be stored")) {
         return false;
     }
-    auto armies = emptyTurnEndArmySnapshot();
-    armies[29].known = false;
 
     const auto result = runtime.applyTurnEndReinforcementPass(
         battle::NativeBattleSlice::armv6,-1,1,0,
-        game::SallyModeRuntimeState{},armies);
+        game::SallyModeRuntimeState{});
     return expect(result.status ==
-                      game::TurnEndReinforcementPassStatus::primary_hq_add_soldier_failed
-                      && result.failedAddSoldier.status ==
-                         game::NativeAddSoldierStatus::incomplete_army_snapshot,
-                  "missing ARMY_DATA row is reported from the first primary AddSoldier")
+                      game::TurnEndReinforcementPassStatus::incomplete_army_snapshot
+                      && result.failedArmySlot == std::optional<std::size_t>{0},
+                  "AddSoldier refuses to run when the owned ARMY_DATA image has an unknown first row")
         && expect(runtime.baseSoldierSlot(0,0) ==
                          std::optional<std::int32_t>{12}
                       && runtime.baseDispatchPool(0,0) ==
@@ -3792,9 +3786,8 @@ bool testTurnEndReinforcementPassRejectsIncompleteArmySnapshotAtomically() {
                          std::optional<std::int32_t>{6}
                       && runtime.stateDataRuntime().bombDurationSlot7(0) ==
                          std::optional<std::int32_t>{1},
-                  "failed AddSoldier leaves soldier/pool/pending and Bomb timer unchanged");
+                  "unknown owned Army row leaves soldier/pool/pending and Bomb timer unchanged");
 }
-
 
 bool testNativeBasePositionsMatchMapDataTenByTenMatrixFormula() {
     game::MapRouteRuntime runtime(game::MapState{},0);
@@ -3825,15 +3818,16 @@ bool testNativeBasePositionsMatchMapDataTenByTenMatrixFormula() {
 
 bool testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition() {
     game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(),30);
-    if (!expect(runtime.setBaseDispatchPool(0,0,50)
+    if (!expect(installEmptyNativeArmyData(runtime)
+                    && runtime.setBaseDispatchPool(0,0,50)
                     && runtime.stateDataRuntime().setBombTargetAndDuration(0,23,1),
-                "Bomb point fixture must have a target and one remaining turn")) {
+                "Bomb point fixture must have army rows, target and one remaining turn")) {
         return false;
     }
 
     const auto result = runtime.applyTurnEndReinforcementPass(
         battle::NativeBattleSlice::armv6,-1,1,0,
-        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+        game::SallyModeRuntimeState{});
     return expect(static_cast<bool>(result)
                       && result.timedEffects.bombAnimationTargetCount == 1
                       && result.bombAnimationPositionCount == 1,
@@ -3849,17 +3843,18 @@ bool testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition() {
 
 bool testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites() {
     game::MapRouteRuntime runtime(makeTurnEndReinforcementPassMap(),30);
-    if (!expect(runtime.setBaseSoldierSlot(0,0,12)
+    if (!expect(installEmptyNativeArmyData(runtime)
+                    && runtime.setBaseSoldierSlot(0,0,12)
                     && runtime.setBaseDispatchPool(0,0,40)
                     && runtime.setPendingBaseSendAmount(0,0,6)
                     && runtime.stateDataRuntime().setBombTargetAndDuration(0,100,1),
-                "invalid Bomb target fixture must be stored")) {
+                "invalid Bomb target fixture has complete army rows and base data")) {
         return false;
     }
 
     const auto result = runtime.applyTurnEndReinforcementPass(
         battle::NativeBattleSlice::armv6,-1,1,0,
-        game::SallyModeRuntimeState{},emptyTurnEndArmySnapshot());
+        game::SallyModeRuntimeState{});
     return expect(result.status ==
                       game::TurnEndReinforcementPassStatus::invalid_bomb_target_base,
                   "BombAnimation target outside BASE_DATA is rejected safely")
@@ -3873,7 +3868,6 @@ bool testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites() {
                          std::optional<std::int32_t>{1},
                   "invalid Bomb point resolution leaves all state and soldier fields untouched");
 }
-
 
 bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
     game::MapState map{};
