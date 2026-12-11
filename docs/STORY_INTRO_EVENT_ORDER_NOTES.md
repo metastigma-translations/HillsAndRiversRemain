@@ -1032,3 +1032,7 @@ Thus, under the Apple Foundation line-range contract and the tested Corelibs beh
 The blank paragraphs are nonempty `\r\n` substrings, not empty NSString objects. The 11 two-space-only CRLF-delimited fragments comprise five substrings containing `  \r\n` and six final fragments containing only `  `; each is still one inner line in the Corelibs probe. Exact UIKit CGSize and pixel alpha for CRLF-only or whitespace-only substrings remain Open.
 
 **Evidence classification:** the 186 outer resource fragments and the one-range-per-fragment Corelibs result are Confirmed for the supplied resource and tested Swift Foundation 6.2 runtime. `Texture +0x34 == 1.0` for every target iOS line texture is Inferred from the documented Apple NSString contract and the native createTextTexture counter logic; no target iOS runtime capture is available.
+
+## StorySlot save timing cross-reference
+
+The Story result flow's `createSaveData()` timing is now decoded in [GAME_MAP_ZOOM_PINCH_NOTES.md](GAME_MAP_ZOOM_PINCH_NOTES.md), section 9. `Result::show()` writes the next-stage cursor before `Game::updateResult()` increments the live cursor after the fade; StorySlot restore is therefore direct and must not subtract one. The final Story index 9 is not saved.
