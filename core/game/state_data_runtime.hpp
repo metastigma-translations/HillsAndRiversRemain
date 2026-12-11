@@ -44,8 +44,9 @@ enum class StateDataRuntimeStatus {
     invalid_suspend_record
 };
 
-// Narrow four-state view of fields touched by the SetBaseUser / SetNewHead
-// continuation. All other STATE_DATA words and array elements remain opaque.
+// Narrow four-state projection of the STATE_DATA fields used by ownership,
+// head-selection and Bomb/Field-HQ item effects. All other words/array elements
+// remain opaque and are retained only through an exact packed suspend record.
 class StateDataRuntime {
 public:
     using Storage = std::array<StateDataRuntimeRecord,kStateCount>;
@@ -115,7 +116,7 @@ public:
         return record == nullptr ? std::nullopt : record->fieldHqDurationSlot8;
     }
 
-    // Restore one exact 40-word record from suspendLoad. The six projected
+    // Restore one exact 40-word record from suspendLoad. The seven projected
     // fields are seeded from their native offsets; the complete packed record
     // is retained so every other word can be copied back unchanged.
     [[nodiscard]] StateDataRuntimeStatus restoreSuspendRecord(
