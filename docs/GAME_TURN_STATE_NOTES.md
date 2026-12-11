@@ -333,3 +333,19 @@ When the timer is on, the portable transition validates the value (and maximum f
 
 CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: native 387 groups (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52, SDL3 CTest 3/3.
 
+
+
+## 21. Script::getTimerMax is a paired-slice constant
+
+The original universal Mach-O was extracted from the Library source archive and disassembled as separate ARMv6/ARMv7 thin slices. The `Script::getTimerMax() const` symbol is present in both:
+
+| Slice | Getter address | Instruction | Literal address |
+|---|---:|---|---:|
+| ARMv7 | `0x6DA50` | `ldr r0, [pc] ; bx lr` | `0x6DA58` |
+| ARMv6 | `0x6F24C` | `ldr r0, [pc] ; bx lr` | `0x6F254` |
+
+Both literal words are byte-identical: `CA 40 13 00`, little-endian `int32 = 0x001340CA = 1,261,770`. The getter does not dereference `this`, inspect Script/Game fields, call another method or branch. It returns this constant unconditionally.
+
+The paired TurnEndFunc callers confirm it is used only on the count-up branch after incrementing Game +0x14 and before the signed `incremented > getTimerMax()` comparison: ARMv7 call at `0x2591C`; ARMv6 call at `0x26770`. The count-down branch bypasses the getter and clamps negative results at zero. Therefore the host-provided maximum is not an unowned dependency and can be removed from `GamePlayProcess9Host`; the timer helper should use the exact native constant.
+
+This closes the getter implementation and ARM slice parity question. It does not create a live Script object, event queue or EventCtrl owner.
