@@ -984,12 +984,19 @@ struct RecordingGameEngineScriptEventHost final
     : script::ScriptEventPredicateHost {
     std::vector<std::optional<bool>> appearance{};
     mutable std::vector<std::size_t> appearanceCalls{};
+    mutable bool sawRawDescriptorBytes{false};
+    mutable bool sawAppearanceBytes{false};
     std::optional<bool> otherPredicate{true};
 
     [[nodiscard]] std::optional<bool> isEventAppearing(
         std::size_t eventIndex,
         const script::ScriptEventDescriptorState&) const override {
         appearanceCalls.push_back(eventIndex);
+        if (!descriptor.rawDescriptorBytes.has_value()) return std::nullopt;
+        sawRawDescriptorBytes = true;
+        sawAppearanceBytes =
+            (*descriptor.rawDescriptorBytes)[6] == 0 &&
+            (*descriptor.rawDescriptorBytes)[7] == 0;
         if (eventIndex >= appearance.size()) return std::nullopt;
         return appearance[eventIndex];
     }
@@ -1062,8 +1069,10 @@ bool testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor() {
     return expect(after->descriptorTable.descriptors.size() == 1
                       && after->descriptorTable.descriptors[0] == expected,
                   "one-shot +0x24 is committed while all other 29 raw descriptor bytes are preserved")
-        && expect(host.appearanceCalls == std::vector<std::size_t>{0},
-                  "the injected IsEventAppear receives the original native descriptor index");
+        && expect(host.appearanceCalls == std::vector<std::size_t>{0}
+                      && host.sawRawDescriptorBytes
+                      && host.sawAppearanceBytes,
+                  "injected IsEventAppear receives the original raw +0x06/+0x07 descriptor bytes");
 }
 
 bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
