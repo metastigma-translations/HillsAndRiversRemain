@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed Sally lifecycle correction — SetBattle row consumption
+### Latest closed touch-state research — gauge routing and repeat counter
 
-The existing `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` already contained the direct +0xA698 store census and exit matrix. A new paired-slice check corrected one row: the Sally `SetBaseUser()` branch calls `SetBattle(base,+0xABB8)`; `SetBattle` copies owner/troops into BASE_DATA battle state, starts the attack animation, calls `ArmyInit(+0xABB8)`, then returns; only then does the caller clear +0xA698. This is now documented in section 8 of the lifecycle audit. Do not redo the general Sally census.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` now documents the paired ARMv6/ARMv7 paths for `+0xA61C`, `+0xA6AC`, and `+0xA6C8`. `+0xA61C` prevents gauge drags from becoming map pans; signed `+0xA6AC` counts eligible `updateGamePlay()` passes and calls `longTapGauge()` on even post-increment values; `+0xA6C8` permits a negative repeat counter to rebase to zero. The latch comparison is specifically `selectedAmount == dispatchPool - 1` in both ownership branches, even though the non-active-owner clamp may allow the full pool. `touchEnd()` clears `+0xA6C8` only on its `+0xA681 == 0` branch; the nonzero branch clears `+0xA681` and exits. `longTapGauge()` updates the Sally pending amount, base garrison, and provisional army soldiers. ARMv7 reset sites are recorded; ARMv6 reset-store census and `+0xA6B0` semantic identity remain open.
 
-### Next bounded reverse-engineering task — transient touch-state words
+### Next bounded reverse-engineering task — adjacent repeat/gesture state
 
-Trace `Game +0xA61C` (byte), `Game +0xA6C8` (byte), and `Game +0xA6AC` (signed word) across ARMv6 and ARMv7. These fields are reset by constructor/retry/result paths and read/written by touchMove, touchEnd, touchGauge and updateGamePlay. Recover their exact state-machine roles, counter update/expiry conditions, and how the Sally cleanup paths reset them. Keep semantic names provisional until all readers and writers are classified. Do not revisit the already documented Sally flag/index census.
+Continue through `Game +0xA6CC` and `Game +0xA6D0`, beginning at the shared `updateGamePlay()` tail after the `+0xA6AC` parity callback (ARMv7 `0x30C78+`, ARMv6 `0x31CA8+`). Classify every reader, writer, sentinel, clamp, and reset in both slices, then map each branch back to touch/gesture entry points. Do not infer the meaning from the numeric values alone. Also close the ARMv6 constructor/retry reset-store gap for `+0xA61C/+0xA6C8` if the direct dataflow supports it; do not repeat the already completed functional trace.
 
 ### Checkpoint discipline
 
