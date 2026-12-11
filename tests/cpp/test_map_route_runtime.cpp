@@ -97,6 +97,22 @@ game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
     return snapshot;
 }
 
+game::NativeArmyDataSnapshot makeNativeArmyDataSnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    snapshot[0] = game::ArmyRouteState::RawWords{{
+        0, -1, 25, 0, 0, 1, 0, 120, 400, 20, -1, -1, 0, 0
+    }};
+    snapshot[7] = game::ArmyRouteState::RawWords{{
+        2, -1, 75, 12, 3, 23, 2, -1, 240, 33, 91, 92, 0x1234, 2
+    }};
+    snapshot[29] = game::ArmyRouteState::RawWords{{
+        -1, -1, 0, -1, -1, -1, -1, 0, 0, 0, -1, -1, 0, 1
+    }};
+    return snapshot;
+}
+
 game::NativeStateDataSnapshot makeNativeStateDataSnapshot() {
     using namespace game::state_data_native_snapshot_detail;
     game::NativeStateDataSnapshot snapshot{};
@@ -4646,6 +4662,95 @@ bool testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords() {
                   "AI/inventory/unused effect/item-use and trailing opaque words remain byte-identical");
 }
 
+bool testNativeMapWorldSnapshotImportsAndExportsAllThreeTables() {
+    game::NativeMapWorldSnapshot snapshot{};
+    snapshot.baseData = makeNativeBaseDataSnapshot();
+    snapshot.stateData = makeNativeStateDataSnapshot();
+    snapshot.armyData = makeNativeArmyDataSnapshot();
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto restored = runtime.restoreNativeMapWorldSnapshot(snapshot);
+    if (!expect(restored.status == game::NativeMapWorldSnapshotStatus::success
+                    && restored.stateDataStatus ==
+                       game::NativeStateDataSnapshotStatus::success
+                    && restored.baseDataStatus ==
+                       game::NativeBaseDataSnapshotStatus::success
+                    && runtime.hasNativeMapWorldSnapshot(),
+                "all three complete native map tables import as one coherent transaction")) {
+        return false;
+    }
+
+    game::NativeMapWorldSnapshot exported{};
+    return expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(exported))
+                      && exported.baseData == snapshot.baseData
+                      && exported.stateData == snapshot.stateData
+                      && exported.armyData == snapshot.armyData,
+                  "composite export round-trips BASE_DATA, STATE_DATA and all 30 ARMY_DATA rows");
+}
+
+bool testNativeMapWorldSnapshotImportIsAtomicWhenBaseProjectionFails() {
+    game::NativeMapWorldSnapshot original{};
+    original.baseData = makeNativeBaseDataSnapshot();
+    original.stateData = makeNativeStateDataSnapshot();
+    original.armyData = makeNativeArmyDataSnapshot();
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(static_cast<bool>(runtime.restoreNativeMapWorldSnapshot(original)),
+                "valid composite image installs before the rejection check")) return false;
+
+    game::NativeMapWorldSnapshot before{};
+    if (!expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(before)),
+                "pre-failure composite state exports")) return false;
+
+    auto invalid = original;
+    using namespace game::base_data_native_snapshot_detail;
+    writeInt32LE(invalid.baseData[0], kNeighborLinksOffset, 100);
+    const auto rejected = runtime.restoreNativeMapWorldSnapshot(invalid);
+
+    game::NativeMapWorldSnapshot after{};
+    return expect(rejected.status ==
+                      game::NativeMapWorldSnapshotStatus::base_data_restore_failed
+                      && rejected.baseDataStatus ==
+                         game::NativeBaseDataSnapshotStatus::invalid_neighbor_index,
+                  "an invalid BASE_DATA projection rejects the composite import")
+        && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
+                      && after.baseData == before.baseData
+                      && after.stateData == before.stateData
+                      && after.armyData == before.armyData,
+                  "STATE_DATA changes staged before the BASE_DATA error never leak into live state");
+}
+
+bool testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure() {
+    game::NativeMapWorldSnapshot snapshot{};
+    snapshot.baseData = makeNativeBaseDataSnapshot();
+    snapshot.stateData = makeNativeStateDataSnapshot();
+    snapshot.armyData = makeNativeArmyDataSnapshot();
+
+    game::MapRouteRuntime shortRuntime(game::MapState{}, 29);
+    const auto rejected = shortRuntime.restoreNativeMapWorldSnapshot(snapshot);
+    if (!expect(rejected.status ==
+                    game::NativeMapWorldSnapshotStatus::army_table_size_mismatch
+                    && !shortRuntime.hasNativeBaseDataSnapshot()
+                    && !shortRuntime.hasNativeStateDataSnapshot(),
+                "a runtime without exactly thirty ARMY_DATA slots rejects before importing any table")) {
+        return false;
+    }
+
+    game::NativeMapWorldSnapshot output{};
+    output.baseData = makeNativeBaseDataSnapshot();
+    output.stateData = makeNativeStateDataSnapshot();
+    output.armyData = makeNativeArmyDataSnapshot();
+    const auto unchanged = output;
+    const auto copyResult = shortRuntime.copyNativeMapWorldSnapshot(output);
+    return expect(copyResult.status ==
+                      game::NativeMapWorldSnapshotStatus::state_data_snapshot_unavailable,
+                  "composite copy identifies which raw table is not available")
+        && expect(output.baseData == unchanged.baseData
+                      && output.stateData == unchanged.stateData
+                      && output.armyData == unchanged.armyData,
+                  "failed composite export leaves caller output byte-identical");
+}
+
 bool testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport() {
     const auto stateSnapshot = makeNativeStateDataSnapshot();
     const auto baseSnapshot = makeNativeBaseDataSnapshot();
@@ -4789,7 +4894,10 @@ int main() {
         && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically()
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
-        && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport();
+        && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport()
+        && testNativeMapWorldSnapshotImportsAndExportsAllThreeTables()
+        && testNativeMapWorldSnapshotImportIsAtomicWhenBaseProjectionFails()
+        && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
     std::cout << "[PASS] 116 MapRouteRuntime test groups\n";
