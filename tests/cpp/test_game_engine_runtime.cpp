@@ -867,6 +867,11 @@ bool testProcess9ScriptTimerOffDoesNotRequireValueOrTimerMaximum() {
     runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
     runtime.state().scriptTimerValueA714.reset();
+    runtime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(0),
+        std::array<std::int32_t, 2>{{0, 0}},
+        -1
+    });
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
             emptyNativeArmySnapshot())) return false;
