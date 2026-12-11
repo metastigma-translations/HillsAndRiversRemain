@@ -266,7 +266,7 @@ The actual set sequence is ARMv7 0x22E04–0x22E18 and ARMv6 0x23C08–0x23C1C. 
 
 #### Suspend persistence and architecture comparison
 
-The full suspend snapshot preserves these fields as part of the 100 × 0xB4 BASE_DATA copy. This is necessary to restore outstanding route reservations together with the ARMY_DATA records. This does not imply that the separate ordinary StorySlot save path stores them.
+The outer suspend projection preserves BASE_DATA +0x54..+0x60 as four words in each of 100 rows. The live 100 × 0xB4 BASE_DATA block is first copied to a stack staging buffer, but the payload contains a selected 35-word-per-row projection (see `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6), not a raw 0xB4-byte copy. The separate ordinary StorySlot save path does not store these fields.
 
 | Method | ARMv6 | ARMv7 |
 |---|---:|---:|
@@ -334,7 +334,7 @@ The direct ARM disassembly references to `[BASE_DATA*, #0x2C]` in both slices re
 
 Other instructions that happen to address offset +0x2C belong to different pointer types or objects, including ARMY_DATA, STATE_DATA/inventory, MapData itself, graphics/animation structures, UI objects, and unrelated containers. They are not additional BASE_DATA flag consumers.
 
-The full 100×0xB4 suspend snapshot preserves the word as raw record data. Do not infer ordinary StorySlot persistence from this raw suspend copy. Keep +0x2C as a 32-bit bitfield in the portable model; preserve the full-word -1 assignment exactly, and do not normalize it to a boolean or replace it with a write to only bits 0/1.
+BASE_DATA +0x2C is included as one raw word in the 35-word-per-row outer suspend projection. The preceding 0x4650-byte full-array memcpy is only a stack staging copy; it does not mean every word of each 0xB4-byte row is present in the payload. Do not infer ordinary StorySlot persistence from this suspend projection. Keep +0x2C as a 32-bit bitfield in the portable model; preserve the full-word -1 assignment exactly, and do not normalize it to a boolean or replace it with a write to only bits 0/1.
 
 
 
@@ -413,7 +413,7 @@ One indexing edge case is visible in the native API: SetBaseUser validates owner
 
 #### Suspend persistence
 
-`suspendSave(bool)` first calls `teleportArmyArrival()`, then copies the complete BASE_DATA array into the suspend snapshot: 100 records × 0xB4 bytes = 0x4650 bytes. This includes all five soldier-count slots in every record. `suspendLoad()` restores the five-int run for each BASE_DATA entry using the native five-element range size and integer copy. This conclusion applies to the suspend save/load path; it does not establish what the separate ordinary StorySlot save path persists.
+`suspendSave(bool)` first calls `teleportArmyArrival()`, then copies the complete live BASE_DATA range (100 × 0xB4 = 0x4650 bytes) into a stack staging buffer. It subsequently serializes a selected **35-word projection per row**, not the complete raw 0xB4-byte records: +0x00, +0x04, +0x08[5], +0x8C[5], +0xA0[5], +0x1C..+0x30 (six words), +0x34[4], +0x44[4], and +0x54[4]. `suspendLoad()` restores exactly those destinations in the corresponding 100 rows. All five soldier slots, dispatch pool and pending-send arrays are included; other row words +0x64..+0x88 are not in this projection. The ARMv6/ARMv7 addresses and element indexes are recorded in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6.
 
 #### ARMv6 / ARMv7 entry points
 
@@ -471,7 +471,7 @@ These transitions explain why +0x8C can move independently of the current visibl
 
 #### Suspend persistence and ARM slice comparison
 
-The existing full suspend snapshot copies all 100 records × 0xB4 bytes. Therefore both arrays are included in suspendSave/suspendLoad, together with the other BASE_DATA fields. This does not establish the behavior of the distinct ordinary StorySlot save path.
+The suspend path stages 100 × 0xB4-byte BASE_DATA rows, then serializes a selected 35-word projection per row. Both five-element arrays at +0x8C (dispatch pool) and +0xA0 (pending-send) are included in that projection, as are the other explicitly listed fields. The ten words +0x64..+0x88 are not part of this serialized projection. See `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6.
 
 | Method | ARMv6 | ARMv7 |
 |---|---:|---:|
@@ -561,7 +561,7 @@ The word at BASE_DATA +0x20 remains **semantically unidentified**. The instructi
 | DamageCalculate — total-soldier branch | 0x2EA20 | 0x2F9CC | Conditional store of zero |
 | DamageCalculate — sally-base branch | 0x2EADC | 0x2FA88 | Store of zero on the branch where the source value is zero |
 | DamageCalculate — follow-up branch | 0x2EB5C | 0x2FB08 | Store of zero on the branch where the loaded source value is zero |
-| suspendSave raw BASE_DATA snapshot | 0x2BC54–0x2BC64 | 0x2CB90–0x2CBA4 | Passes Game +0x5700 and byte count 0x4650 (100 × 0xB4) to the copy helper; this includes +0x20 in each record |
+| suspendSave BASE_DATA staging copy | 0x2BC54–0x2BC64 | 0x2CB90–0x2CBA4 | Copies Game +0x5700 and 0x4650 bytes (100 × 0xB4) into a local staging buffer. The later outer payload loop serializes only 35 selected words per row, including +0x20; see `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6 |
 | suspendLoad restore | 0x38FF4 | 0x3A1C4 | Copies the saved record's +0x04 word into runtime BASE_DATA +0x20 |
 
 The apparent +0x20 reads in nearby battle routines are not reads from BASE_DATA:
@@ -574,7 +574,7 @@ No gameplay read from a confirmed BASE_DATA pointer +0x20 has been identified in
 
 #### Ordinary StorySlot persistence boundary
 
-The normal StorySlot path does not serialize the BASE_DATA array, so it does not persist BASE_DATA +0x20. This is separate from the full suspend snapshot above.
+The normal StorySlot path does not serialize the BASE_DATA array, so it does not persist BASE_DATA +0x20. The outer suspend projection does include +0x20 as one of its six scalar words per row; the full-size 0x4650 memcpy is intermediate staging, not a byte-for-byte saved record.
 
 `Scene::Game::createSaveData()` and `loadSaveData()` use a 72-byte staging StorySlot at `SaveData::Story +0x360`. The two routines transfer the following projected values:
 
@@ -602,7 +602,7 @@ The earlier interpretation of `createSaveData()` 0x14A70..0x14A80 and `loadSaveD
 
 Therefore, the proven persistence split for BASE_DATA +0x20 is:
 - ordinary StorySlot: not included;
-- suspend snapshot: included as part of the complete 100 × 0xB4 BASE_DATA copy.
+- suspend snapshot: included as one selected scalar in the 35-word-per-row BASE_DATA projection (the full 100 × 0xB4 copy is only staging).
 
 
 
@@ -649,7 +649,7 @@ Thus +0x28 is a pending selected target index, not a persistent target link or a
 
 #### Turn order and suspend persistence
 
-`Scene::Game::turnEnd()` calls `turnEndBombard()` (ARMv7 call site 0x1D9CC; ARMv6 0x1E66C). `BombardFunc()` is a separate update routine which consumes pending targets and handles the corresponding bombard/cannon effect. The full suspend snapshot copies all 100 records × 0xB4 bytes, so both +0x24 and +0x28 are preserved with each BASE_DATA record. This proves suspend persistence only; it does not establish how the ordinary StorySlot save path handles these fields.
+`Scene::Game::turnEnd()` calls `turnEndBombard()` (ARMv7 call site 0x1D9CC; ARMv6 0x1E66C). `BombardFunc()` is a separate update routine which consumes pending targets and handles the corresponding bombard/cannon effect. BASE_DATA +0x24 and +0x28 are both included as scalar words in the 35-word-per-row suspend projection and are restored by the corresponding scalar stores. The full 0xB4 row copy is only a staging copy, not the payload layout. This proves suspend persistence only; it does not establish how the ordinary StorySlot save path handles these fields.
 
 | Method | ARMv6 | ARMv7 |
 |---|---:|---:|
@@ -725,7 +725,7 @@ BattleFunc obtains the army's target BASE_DATA record and checks whether its +0x
 
 #### Suspend persistence and save-path boundary
 
-The full suspend snapshot stores all 100 BASE_DATA records as raw 0xB4-byte records (0x4650 bytes total). Therefore +0x30 is preserved by suspendSave/suspendLoad together with every other field in each record. This does not establish that the normal StorySlot save copies this runtime field; no such ordinary-save path is claimed here.
+BASE_DATA +0x30 is included as one scalar word in the 35-word-per-row suspend projection and restored by the matching scalar store. The preceding 100 × 0xB4 copy is only the staging buffer; the actual payload does not store every raw word in each row. This does not establish that the normal StorySlot save copies this runtime field; no such ordinary-save path is claimed here.
 
 The writer, presentation reader, decrement path, ownership reset, and BattleFunc consumer agree in the ARMv6/ARMv7 slices.
 
