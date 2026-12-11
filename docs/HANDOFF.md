@@ -13,16 +13,16 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 22 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
+- Native tests: 23 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified implementation source/test SHA: `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`.
-- GitHub Actions run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed on that exact SHA: 384 native groups total (22 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- Latest verified implementation source/test SHA: `a97deca5db88a24a14f28b4638388890b74b679b`.
+- GitHub Actions run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed on that exact SHA: 385 native groups total (23 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
 - `MapRouteRuntime` retains lossless import/export for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words), composed by `NativeMapWorldSnapshot` as one atomic map-world image. Unknown bytes/words remain preserved.
-- `GameEngineRuntime` now also owns a selected `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, countdown +0xA744, Bomb raw globals +0xA806/+0xA808/+0xA80C/+0xA800 and the current Sally raw projection. `copyNativeGameGlobals()` / `restoreNativeGameGlobals()` round-trip these exact projections. This is not a full byte image of the native Game object and does not include Script/presentation bytes.
-- `GameEngineRuntime::runLogicalTurnEnd(slice, host)` now consumes these engine-owned Game fields and commits the +0xA7F8 increment back into engine state; +0xA7E4 remains one canonical field shared with the outer dialog/process gate. External audio, Script/EventCheck, BombAnimation, Bombard and PopupSetIn services remain injected.
-- `GameEngineRuntime::runGamePlayProcess9()` remains a tested caller-driven shell and is intentionally not registered in the process table. No concrete native `Scene::Game`/Script owner or production SDL GamePlay host is connected.
+- `GameEngineRuntime` owns a selected `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, countdown +0xA744, Bomb raw globals and Sally raw projection. This is not a full byte image of Game or Script.
+- At the exact-zero TurnEndFunc boundary, `GameEngineRuntime::runGamePlayProcess9(slice,...)` now uses an internal `TurnEndBridge` to call engine-owned `runLogicalTurnEnd(slice,host)`. Logical turn failure returns `logical_turn_end_failed` before process-pass timer/Script/network tail work. Successful logical-turn ordering now precedes per-pass timers, Speed-up refresh, Script timer/EventCheck(5), countdown rollover/network send, then SetGameEnd/Bombard/Lava/Bomb/WarInfo.
+- The bridge reuses the process-9 host's pure-virtual `LogicalTurnEndHost` services; no sound, Script, BombAnimation, Bombard or PopupSetIn no-op services were added. Process 9 remains unregistered; SDL has no concrete native Game/Script host.
 
 ### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
 
@@ -30,7 +30,7 @@ Last updated: 2026-12-11
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** compose the engine-owned `runLogicalTurnEnd()` directly into the exact-zero callback inside `runGamePlayProcess9()` using an internal `TurnEndFuncHost` bridge. Propagate a failed logical-turn preflight before per-pass timer/Script tail work, and retain the actual `LogicalTurnEndHost` pure-virtual services for SE3/EventCheck, BombAnimation texture/positions/play, turnEndBombard and PopupSetIn. This composes the already tested portable operations; it still does not create concrete audio/Script/animation/Map-Bombard owners or register process 9. Do not add a production host or handler with empty-success stubs.
+**Next:** make the Script timer raw words engine-owned: add optional Game +0x10 (Script +0x0C flags) and Game +0x14 (Script +0x10 value) to `GameEngineState`/`GameEngineGlobalsSnapshot`; build `TurnEndFuncScriptRawFields` internally in the process-9 shell. Keep `Script::getTimerMax()` as a required host-provided optional result because its live owner is not connected. Commit Game +0x14 through the engine state and host write callback before EventCheck(5). Test round-trip, timer-off with unknown value, count-up requiring unknown max, and updated process-9 integration. Do not claim a live Script object or register process 9.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -1993,3 +1993,15 @@ CI #1658 [48789346378](https://github.com/metastigma-translations/HillsAndRivers
 A new GameEngineRuntime regression verifies the selected Game fields, countdown, Bomb and Sally optionals round-trip exactly. The three logical-turn tests now invoke the engine-owned overload and assert its persisted +0xA7F8 write. CI run [48792149649](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48792149649) passed exact source/test SHA `8061ae74381c1f8e5cb9d5c1f9000d19a085325e`: 384 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Boundary:** this is a selected-field projection and import/export API, not a byte image of the full Game object and not a concrete native Game/Script owner. `NativeMapWorldSnapshot` remains separate for BASE_DATA/STATE_DATA/ARMY_DATA; Script and presentation state remain external.
+
+## Process-9 exact-zero logical turnEnd composition — CI verified — 2026-12-11
+
+`GamePlayProcess9Host` now requires the existing `LogicalTurnEndHost` services in addition to the per-update GamePlay/Bomb services and TurnEndFunc Script/network tail callbacks. `GameEngineRuntime::runGamePlayProcess9(slice,...)` constructs a private `TurnEndBridge` implementing `TurnEndFuncHost`; on the exact-zero countdown callback it calls the engine-owned `runLogicalTurnEnd(slice, processHost)` and returns that logical result to the enclosing `GamePlayProcess9Result`.
+
+The successful native order is now composed in one engine-owned path: updateCharacter → updateComputer except selector 5 → TurnEndFunc decrement → logical turnEnd entry (SE3/EventCheck(4), +0xA7F8 increment, entered-state reinforcement/BombAnimation, turnEndBombard, Fort popup/SE15, Gold Mine) → process-pass timers and direct Speed-up SetArmySpeed → Script timer write/EventCheck(5) → countdown rollover / Network-server sorted refresh and send → SetGameEnd → per-update BombardFunc → Lava/BombAnimation/list/resolver → WarInfo.
+
+If logical turnEnd preflight fails, the bridge returns false. TurnEndFunc reports `logical_turn_end_failed` and stops before process-pass timers, Script/EventCheck(5), countdown tail/network send; process 9 also stops before SetGameEnd/Bombard/Lava. Network clients retain the early TurnEndFunc return while the enclosing GamePlay tail continues.
+
+One new GameEngineRuntime group covers logical-turn failure at the zero boundary; the 23 engine groups also cover successful full composition and Network-client continuation. CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact source/test SHA `a97deca5db88a24a14f28b4638388890b74b679b`: 385 native groups total, Python 52/52, SDL3 CTest 3/3.
+
+**Still open:** all logical-turn sound/Script/BombAnimation/turnEndBombard/PopupSetIn and outer Battle/AI/SetGameEnd/BombardFunc/WarInfo services remain injected pure virtuals. No native Game/Script object or production host is connected, and process 9 remains unregistered.
