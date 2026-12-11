@@ -3766,14 +3766,8 @@ bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
                     && runtime.stateDataRuntime().setBombTargetVariantAndDuration(2,12,2,-1),
                 "three expired Bomb variants are configured")) return false;
 
-    if (!expect(runtime.configureArmySlot(2,1,7),
-                "battle attacker army row configures")) return false;
-    const game::ArmyRouteState::RawWords emptyBattleArmy{{
-        1, -1, 0, 7, -1, -1, -1, 0, 0, 0, -1, -1, 0, 1
-    }};
-    if (!expect(runtime.restoreArmyRecordRawWords(2,emptyBattleArmy)
-                    && runtime.setBattleAttackerStateIndex(12,2),
-                "target base is linked to an empty attacking ARMY_DATA row")) return false;
+    if (!expect(runtime.setBattleAttackerStateIndex(12,2),
+                "target base stores a BASE_DATA attacker-state marker")) return false;
 
     game::SallyModeRuntimeState sally{};
     sally.restoreRawFields({-1,static_cast<std::uint8_t>(0),3,-1,-1});
@@ -3835,10 +3829,10 @@ bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
                   "Game +0xA808/+0xA80C receive their separate active-state slot sums")
         && expect(state2Base != nullptr
                       && state2Base->battleAttackerStateIndex ==
-                         std::optional<std::int32_t>{-1}
-                      && attackerArmy.has_value()
-                      && (*attackerArmy)[2] == 0,
-                  "empty ARMY_DATA attacker clears only BASE_DATA +0x1C")
+                         std::optional<std::int32_t>{2}
+                      && runtime.baseSoldierSlot(12,2) ==
+                         std::optional<std::int32_t>{22},
+                  "BASE_DATA +0x1C remains while its own attacker soldier slot is nonzero; no ARMY_DATA row is consulted")
         && expect(runtime.stateDataRuntime().bombTargetBaseIndex(0) ==
                        std::optional<std::int32_t>{-1}
                       && runtime.stateDataRuntime().bombDurationSlot7(0) ==
@@ -3938,6 +3932,57 @@ bool testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit() {
                        std::optional<std::int32_t>{0},
                   "Sally resolution clears target/timer but retains its item tier");
 }
+
+
+bool testBombItemRuntimeClearsBattleMarkerOnlyWhenItsBaseSoldierSlotIsZero() {
+    game::MapState map{};
+    map.bases[17].baseTypeIndex = 1;
+    map.bases[17].ownerStateIndex = 3;
+    game::MapRouteRuntime runtime(std::move(map),0);
+    if (!expect(runtime.setBaseSoldierSlot(17,0,8)
+                    && runtime.setBaseSoldierSlot(17,1,10)
+                    && runtime.setBaseSoldierSlot(17,2,9)
+                    && runtime.setBaseSoldierSlot(17,3,7)
+                    && runtime.setBaseSoldierSlot(17,4,5)
+                    && runtime.setBaseDispatchPool(17,0,80)
+                    && runtime.setBaseDispatchPool(17,1,100)
+                    && runtime.setBaseDispatchPool(17,2,90)
+                    && runtime.setBaseDispatchPool(17,3,70)
+                    && runtime.setBaseDispatchPool(17,4,50)
+                    && runtime.setBattleAttackerStateIndex(17,3)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(
+                        0,17,2,-1),
+                "BombS battle-marker fixture seeds the five BASE_DATA slots")) return false;
+
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({-1,static_cast<std::uint8_t>(0),1,-1,-1});
+    game::BombItemRuntimeState bomb{};
+    bomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{0,0}},
+        -1
+    });
+
+    const auto result = runtime.applyBombItemUpdateAfterAnimation(true,bomb,sally);
+    const auto* base = runtime.baseRuntime().base(17);
+    return expect(static_cast<bool>(result)
+                      && base != nullptr
+                      && runtime.baseSoldierSlot(17,3) ==
+                         std::optional<std::int32_t>{0}
+                      && base->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{-1},
+                  "after five slots, zero BASE_DATA[attackerState] clears +0x1C")
+        && expect(runtime.baseSoldierSlot(17,0) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.baseSoldierSlot(17,2) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.baseDispatchPool(17,3) ==
+                         std::optional<std::int32_t>{63},
+                  "the shared owner clamp applies before attacker slot 3, with matching dispatch reduction")
+        && expect(runtime.armySlotCount() == 0,
+                  "the +0x1C cleanup is independent of ARMY_DATA allocation or soldier count");
+}
+
 
 bool testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne() {
     game::MapState map{};
@@ -4097,6 +4142,6 @@ int main() {
         && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 103 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 104 MapRouteRuntime test groups\n";
     return 0;
 }
