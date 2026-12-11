@@ -1894,7 +1894,7 @@ Five new groups passed CI [48775465701](https://github.com/metastigma-translatio
 
 **Still open:** coordinator callbacks are injected, not live-bound. The logical `turnEnd()` owner, complete 30-row ARMY_DATA SetArmySpeed refresh, full native sorted base/army network tail, actual sendTurnEnd host, and full process-9 body are not yet connected. The previously implemented post-lava Bomb stage remains a separate callable operation.
 
-**Next:** inspect and implement the smallest live host/state adapter that can supply Game globals, Script timer fields, STATE_DATA/BASE_DATA projections and all 30 ARMY_DATA rows to the tested process-9 shell. Start by mapping the existing `GamePlatformServices`/`GameEngineHost` ownership seams; do not register process 9 until the host can execute real Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo callbacks and commit live state. Any absent operation must remain an explicit blocker, not a no-op.
+**Next:** audit the existing portable snapshot import/export surfaces (`MapState`, `BaseRuntimeState`, `StateDataRuntime`, `ArmyRouteState`, `SallyModeRuntimeState`) and define the minimum complete GamePlay snapshot/commit contract. Keep the platform event interface separate. Import/export must include all 30 ARMY_DATA raw rows and preserve opaque BASE_DATA/STATE_DATA words; do not treat unconfigured route slots or unknown raw fields as empty. Only after a complete contract exists should a Game-world adapter/host implementation be added.
 
 ## Native-order process-9 shell — implemented and CI verified — 2026-12-11
 
@@ -1913,3 +1913,11 @@ Corrected `runTurnEndFuncPass()` so the pre-countdown snapshot is read-only pref
 CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778833142) passed exact SHA `1786fc2c9dc01bf1cf14a0b47c79b9d5c6a66ca2`: 368 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Next:** map the existing engine/platform host service ownership and design the minimal live process-9 snapshot/commit adapter. Keep process 9 unregistered until each required callback and complete 30-row ARMY_DATA snapshot has a real implementation.
+
+## Live GamePlay host ownership boundary — confirmed — 2026-12-11
+
+Inspected the actual SDL and engine interfaces. `GamePlatformServices` only handles platform events, transient input cancellation and surface restoration. `GameApplicationHost` forwards those calls and runs ManagerRuntime. `GameApplication` owns the portable runtime/scene/manager/application but receives GameEngineHost and platform services by reference; it does not own a native Game model. `GameEngineScene` merely forwards update/draw.
+
+`GameEngineHost` only exposes flag animation, dialog, map texture, start animation, EventCtrl, Script-running state and scene draw. No live process-9 state snapshot or GamePlay callbacks are available. The previously added `GamePlayProcess9Host` therefore remains an injection contract, not a concrete SDL/Game host; process 9 must remain unregistered.
+
+**Next:** audit the portable MapState/BaseRuntimeState/StateDataRuntime/ArmyRouteState/SallyModeRuntimeState import/export APIs and identify what a complete lossless GamePlay snapshot requires, especially full ARMY_DATA[0..29] and opaque data preservation. Then define the separate Game-world bridge without expanding the SDL event-service interface.
