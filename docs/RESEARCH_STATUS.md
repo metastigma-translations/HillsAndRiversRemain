@@ -1448,3 +1448,9 @@ The process-9 shell remains caller-driven and is not registered in the GameScene
 The regression test changes Speed-up slot `[0]` from 1 to 5 and Shield `+0x30` from 1 to 3 inside the logical turn-end callback; the subsequent timer pass commits 4 and 2, while independent state/base expiry requests still fire. CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778833142) passed exact source/test SHA `1786fc2c9dc01bf1cf14a0b47c79b9d5c6a66ca2`: 368 native groups (GameEngineRuntime 18; TurnEndFunc/countdown 11; MapRouteRuntime 107), Python 52/52, SDL3 CTest 3/3.
 
 This closes the timer-snapshot ordering correction only. Live `turnEnd()`/GamePlay callbacks, complete ARMY_DATA and native host integration remain open; the research estimate remains frozen around 70%.
+
+## Live GamePlay host ownership boundary — confirmed by source inspection — 2026-12-11
+
+`GamePlatformServices` is only an SDL event/input-cancellation/surface-restoration interface. `GameApplicationHost` forwards those operations and advances `ManagerRuntime`. `GameApplication` owns the portable `GameEngineRuntime` and scene/manager/SDL wrappers but accepts `GameEngineHost`, `ManagerRuntimeHost` and `GamePlatformServices` from outside; there is no owned native Game object.
+
+`GameEngineHost` currently covers only flag animation, dialog, map texture, start animation, EventCtrl, Script-running state and current-scene draw. It cannot provide GamePlay/Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo callbacks or a live Game/STATE_DATA/BASE_DATA/ARMY_DATA snapshot/commit. Thus `GamePlayProcess9Host` remains an injectable contract; no real implementation can be bound from the current SDL host layer. This is a confirmed architecture boundary, not a code/test failure. Do not move game rules into `GamePlatformServices`.
