@@ -2014,7 +2014,7 @@ public:
             }
             for (std::size_t drop = 0; drop < 3; ++drop) {
                 const std::int32_t code = readInt32LE(
-                    raw, kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t));
+                    raw, kItemDropCodesOffset + drop * sizeof(std::int32_t));
                 if (code < -128 || code > 127) {
                     return NativeBaseDataSnapshotStatus::invalid_item_drop_code;
                 }
@@ -2071,7 +2071,7 @@ public:
             for (std::size_t drop = 0; drop < 3; ++drop) {
                 seed.itemDrops[drop].rewardCode = static_cast<std::int8_t>(
                     readInt32LE(raw,
-                        kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t)));
+                        kItemDropCodesOffset + drop * sizeof(std::int32_t)));
                 seed.itemDrops[drop].threshold = static_cast<std::uint8_t>(
                     readInt32LE(raw,
                         kItemDropThresholdsOffset + drop * sizeof(std::int32_t)));
@@ -2171,7 +2171,7 @@ public:
             }
             for (std::size_t drop = 0; drop < 3; ++drop) {
                 writeInt32LE(raw,
-                    kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t),
+                    kItemDropCodesOffset + drop * sizeof(std::int32_t),
                     seed.itemDrops[drop].rewardCode);
                 writeInt32LE(raw,
                     kItemDropThresholdsOffset + drop * sizeof(std::int32_t),
