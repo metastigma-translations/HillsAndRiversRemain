@@ -949,3 +949,8 @@ Added a pure snapshot transition for the gated Bomb and temporary Field-HQ timer
 ## Engine implementation checkpoint — logical turn Bomb / Field-HQ timers — CI #1522 passed — 2026-12-11
 
 Added a pure snapshot transition for the Bomb and Field-HQ timer block inside `turnEnd()`. It applies the +0xA850 gate and entered-state mask, changes Bomb slot 7 to -1 on expiry and returns valid Bomb target indices, and returns Field-HQ AddSoldier requests before decrementing slot 8 and clearing the target at expiry. Six strict tests passed CI #1522 on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests, SDL3 CTest 3/3. This is a logical-turn sub-operation, not a complete `turnEnd()` implementation or process-9 handler.
+
+
+## Engine implementation checkpoint — turn-end reinforcement calculation — CI #1525 passed — 2026-12-11
+
+Added an architecture-aware portable calculator for the `turnEnd()` primary-HQ reinforcement amount. `MapRouteRuntime` derives GetUpParam selector-0 input from the current 100 mutable BASE_DATA records and obtains Gold Mine count from the live type-6 state counter. It applies the exact signed-integer division order and preserves ARMv6/ARMv7 GetUpParam table differences. Four new test groups cover both profiles, the Gold Mine multiplier, owner transfer and invalid input rejection. CI #1525 passed on exact code/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests and SDL3 CTest 3/3. The helper returns the amount; native AddSoldier application, 999 cap/Sally adjustment and live turnEnd caller remain unimplemented.

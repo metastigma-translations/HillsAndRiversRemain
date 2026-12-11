@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `5521894f7c4141826c3d345950d60c7ba7c2c3c4`.
-- GitHub Actions CI #1522 passed on that exact SHA: 321 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The six new LogicalTurnTimedBaseEffects tests passed in the native job.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48662007797.
+- Latest verified implementation commit: `e83cd96386b116cd219995f1e4a4c04990abff7a`.
+- GitHub Actions CI #1525 passed on that exact SHA: 325 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The four new TurnEndReinforcementCalculation groups passed in the native job.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48680566137.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1781,3 +1781,20 @@ Six strict tests and a required native CI workflow step were added. CI #1522 pas
 ## Logical turn-end Bomb / Field-HQ timer substep — CI #1522 verified — 2026-12-11
 
 `LogicalTurnTimedBaseEffects` passed six strict native test groups in CI #1522 on exact code/test SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native C++ groups, 52 Python tests and SDL3 CTest 3/3. It represents the `Game +0xA850 == -1` and entered-state gates, Bomb slot-7 decrement/expiry sentinel/target collection, and Field-HQ slot-8 AddSoldier request/decrement/target clear. It does not execute the logical turn-end callback sequence or the Bombard/Fort/Gold-Mine processors. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48662007797.
+
+
+## Logical turn-end reinforcement calculation — implemented and CI #1525 verified — 2026-12-11
+
+Added `core/game/turn_end_reinforcement.hpp` and `MapRouteRuntime::calculateTurnEndReinforcement(stateIndex, slice)`. The runtime adapter snapshots the current 100 BASE_DATA type/owner pairs from mutable `BaseRuntimeState`, reads STATE_DATA base-type counter `[6]` from `StateBaseTypeCounters`, and calls the existing architecture-specific `battle::getUpParamForState(slice,state,0,records)` aggregator.
+
+The native integer operation order is retained exactly:
+
+`baseAmount = trunc_toward_zero(GetUpParam(state,0) / 100) + 3`
+
+`reinforcementAmount = trunc_toward_zero(baseAmount * (goldMineCount + 2) / 2)`
+
+ARMv6 and ARMv7 GetUpParam selector-0 tables are intentionally distinct. The regression fixture with two type-0 bases, one type-2 base and two type-6 Gold Mines produces ARMv6 GetUpParam 250 → base amount 5 → reinforcement 10; the ARMv7 table produces GetUpParam 3 → base amount 3 → reinforcement 6. The four test groups also cover the Gold Mine 0/1/2/3 multiplier sequence, updated aggregation after a Gold Mine changes owner, and safe rejection of invalid state/base type inputs.
+
+CI #1525 passed on exact source/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48680566137.
+
+Scope boundary: this helper calculates and returns the reinforcement amount only. It does not write the primary HQ soldier slot, apply AddSoldier's 999 cap/Sally Base adjustment, update dispatch-pool +0x8C through the AddSoldier call, or commit a Field-HQ request. `LogicalTurnTimedBaseEffects` can carry the calculated amount in its Field-HQ request, but the live `turnEnd()` caller and native AddSoldier adapter remain separate integration work.

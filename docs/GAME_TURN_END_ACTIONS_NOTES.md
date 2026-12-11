@@ -177,3 +177,27 @@ Six strict native test groups cover the +0xA850 gate, entered-state mask, Bomb e
 ## 9. Portable Bomb / Field-HQ logical-turn timer implementation — CI verified
 
 `LogicalTurnTimedBaseEffects` models the gated entered-state timer work separately from `TurnEndFunc`'s +0xA744 update-pass countdown and +0x3C[0..4]/Shield process-pass timers. CI #1522 passed on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. The helper returns Bomb target and Field-HQ AddSoldier requests; actual position lookup, reinforcement calculation/commit and animation remain caller operations.
+
+
+## 10. Portable primary-HQ reinforcement calculation
+
+`core/game/turn_end_reinforcement.hpp` and `MapRouteRuntime::calculateTurnEndReinforcement(stateIndex, slice)` now implement the arithmetic for the amount calculated once per entered state in `turnEnd()`.
+
+The runtime adapter builds the selector input from current mutable BASE_DATA projections (all 100 records, current owner and base type) and reads the current STATE_DATA type-6 counter from `StateBaseTypeCounters`. It then reuses `battle::getUpParamForState(..., selector=0, ...)`. The ARMv6 and ARMv7 selector-0 constant tables must remain separate; this is not the selector-1 battle-power path.
+
+The arithmetic preserves native signed division order:
+
+```
+baseAmount = trunc_toward_zero(GetUpParam(stateIndex, 0) / 100) + 3
+reinforcementAmount =
+    trunc_toward_zero(baseAmount * (activeGoldMineCount + 2) / 2)
+```
+
+Regression examples from the test fixture:
+- With ARMv6 selector-0 contributions totaling 250 and two active Gold Mines: `(250 / 100 + 3) * (2 + 2) / 2 = 10`.
+- With the same owned-base mix in the ARMv7 table, GetUpParam(0)=3: `(3 / 100 + 3) * (2 + 2) / 2 = 6`.
+- For a fixed ARMv6 base amount of 4, zero/one/two/three Gold Mines produce 4/6/8/10 respectively (1.0x/1.5x/2.0x/2.5x).
+
+The calculation is explicit about the selected binary slice and rejects state or base-type inputs outside the recovered GetUpParam table. Four strict native test groups cover both slice tables, the Gold Mine multiplier, mutable owner aggregation after a transfer, and invalid input handling. CI #1525 passed on exact SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+This is the amount calculation only. The caller still needs to apply it to a valid primary HQ and any active Field HQ through the native AddSoldier behavior, including the 999 cap/Sally Base adjustment and synchronized dispatch-pool update.

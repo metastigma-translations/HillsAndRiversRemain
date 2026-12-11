@@ -573,3 +573,8 @@ The gated four-state timer block in `turnEnd()` now has a pure portable projecti
 ## Logical turn Bomb / Field-HQ timer substep — verified — 2026-12-11
 
 The gated Bomb slot-7 and Field-HQ slot-8 timer transition in `turnEnd()` now has a pure portable contract with six strict test groups. CI #1522 passed: 321 native groups, 52 Python tests and SDL3 CTest 3/3 on SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`. The helper emits requests only; actual AddSoldier, BombAnimation, reinforcement calculation and the unconditional Bombard/Fort/Gold-Mine processors remain separate integration tasks.
+
+
+## Turn-end reinforcement amount calculator — verified — 2026-12-11
+
+`MapRouteRuntime::calculateTurnEndReinforcement(stateIndex,slice)` now connects live BaseRuntimeState owner/type rows and the STATE_DATA type-6 Gold Mine counter to the architecture-specific GetUpParam selector-0 aggregator. The integer formula and ARMv6/ARMv7 differences are tested in four native groups. CI #1525 passed on SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests, SDL3 CTest 3/3. This remains calculation-only: AddSoldier/999 cap/Sally adjustment and the live turnEnd caller still need integration.

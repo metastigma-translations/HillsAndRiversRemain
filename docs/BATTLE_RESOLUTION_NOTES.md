@@ -500,3 +500,12 @@ The plan keeps the first and zero-path second IsSallyBase predicates explicit ca
 Five integration groups verify exact ordering and argument payloads, including negative nonzero pending. CI #1427 passed 251 native groups and 52 Python tests for main SHA 2bdcde30ca3d5517f28876d73cf75e83ff1d7e2b.
 
 Next: apply the internal runtime writes for the Sally nonzero-pending branch after the caller has completed optional SetBaseUser(active); do not clear Game +0xABB8 and do not invent semantics for +0xA61C/+0xA6C8/+0xA6AC.
+
+
+## Turn-end reinforcement reuses the architecture-specific GetUpParam selector-0 aggregator
+
+The existing `getUpParamForState(slice,state,selector,bases)` helper now has a second consumer beyond battle calculations: `core/game/turn_end_reinforcement.hpp` calls it with selector 0 to reproduce the primary-HQ/Field-HQ reinforcement amount in `turnEnd()`.
+
+The selector-0 ARMv6 and ARMv7 tables remain separate, as required by the universal binary. A portable runtime adapter in `MapRouteRuntime` constructs the BASE_DATA type/owner input from current mutable runtime rows and reads the live owner type-6 count from `StateBaseTypeCounters`. It then applies the documented integer formula `(trunc(GetUpParam0/100)+3)*(goldMineCount+2)/2`, with signed division truncating toward zero.
+
+The four new `TurnEndReinforcementCalculation` groups validate both architecture tables, exact 50-percent Gold Mine increments, a Gold Mine ownership transfer, and invalid input rejection. CI #1525 passed on code/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The helper computes the amount only; it is not the AddSoldier implementation and does not commit BASE_DATA soldier/dispatch values.
