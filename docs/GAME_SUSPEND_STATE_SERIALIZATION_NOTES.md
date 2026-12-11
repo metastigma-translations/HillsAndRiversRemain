@@ -218,3 +218,53 @@ The third pushed integer is therefore written to the suspend vector at word inde
 The restore precedes `GameStart(true)`. Consequently the map initialization pass uses the restored cursor when `LoadMapData(true)` runs. This is the outer suspend path and is distinct from compact StorySlot persistence: StorySlot saves `currentStage + 1` before Result advances the live cursor, whereas the outer suspend vector saves the current `Game +0xA7E0` exactly.
 
 **Confirmed boundary:** this closes only the source and restore for outer suspend element 2 / byte offset `+0x08`. It does not assign meanings to the two preceding prefix words or following scalar words beyond the exact evidence recorded in their respective push sites. Continue their mapping from the subsequent `push_back` sequence rather than assuming a packed C++ struct.
+
+## Adjacent outer Game scalar block — vector elements 3–10
+
+**Status: source and restore mapping confirmed in ARMv6 and ARMv7.** This section continues immediately after the first three prefix words documented above. Vector element 2 is `Game +0xA7E0`; the following eight `push_back` calls preserve the ordered source/destination mapping below.
+
+| Vector element | NSData byte offset | Game field / source | ARMv7 `push_back` | ARMv6 `push_back` |
+|---:|---:|---|---:|---:|
+| 3 | `+0x0C` | `Game +0xA844` — process selector | `0x2BE00` | `0x2CD40` |
+| 4 | `+0x10` | `Game +0xA7EC` — entered-state mask | `0x2BE18` | `0x2CD58` |
+| 5 | `+0x14` | `Game +0xA7F0` — Free Map difficulty index | `0x2BE30` | `0x2CD70` |
+| 6 | `+0x18` | `Game +0xA7F4` — raw field; semantic name not established | `0x2BE48` | `0x2CD88` |
+| 7 | `+0x1C` | `Game +0xA7E8` — active STATE_DATA index | `0x2BE60` | `0x2CDA0` |
+| 8 | `+0x20` | `Game +0xA7F8` — logical/displayed turn count | `0x2BE78` | `0x2CDB8` |
+| 9 | `+0x24` | `Game +0xA7FC` — raw field; semantic name not established | `0x2BE90` | `0x2CDD0` |
+| 10 | `+0x28` | `Game +0xA850` — entered-state/logical-turn gate | `0x2BEA8` | `0x2CDE8` |
+
+The source addresses are direct member-address materializations, not temporary values whose meanings are inferred from adjacency. In both slices the source list after the initial `A7E0` word is ordered exactly as shown. Existing technical notes independently establish the known meanings of `A844`, `A7EC`, `A7F0`, `A7E8`, `A7F8`, and `A850`; `A7F4` and `A7FC` deliberately remain raw.
+
+### Restore order and initialization boundary
+
+`suspendLoad()` does not restore all these fields in one block. It restores `Game +0xA844` and clears `Game +0xA84C` **before** calling `GameStart(true)`. After that call returns it restores vector elements 4–10 in sequence:
+
+| Vector element | NSData source read | Game destination store | ARMv6 source/store |
+|---:|---:|---:|---:|
+| 3 (`A844`) | `bytes +0x0C`, `0x38ABC` | `Game +0xA844`, `0x38ACC` | `0x39C90` / `0x39C9C` |
+| 4 (`A7EC`) | `bytes +0x10`, `0x38AF0` | `Game +0xA7EC`, `0x38AF8` | `0x39CC0` / `0x39CC8` |
+| 5 (`A7F0`) | `bytes +0x14`, `0x38B04` | `Game +0xA7F0`, `0x38B08` | `0x39CD4` / `0x39CD8` |
+| 6 (`A7F4`) | `bytes +0x18`, `0x38B14` | `Game +0xA7F4`, `0x38B18` | `0x39CE4` / `0x39CE8` |
+| 7 (`A7E8`) | `bytes +0x1C`, `0x38B1C` | `Game +0xA7E8`, `0x38B28` | `0x39CEC` / `0x39CF8` |
+| 8 (`A7F8`) | `bytes +0x20`, `0x38B2C` | `Game +0xA7F8`, `0x38B30` | `0x39CFC` / `0x39D00` |
+| 9 (`A7FC`) | `bytes +0x24`, `0x38B34` | `Game +0xA7FC`, `0x38B3C` | `0x39D04` / `0x39D0C` |
+| 10 (`A850`) | `bytes +0x28`, `0x38B40` | `Game +0xA850`, `0x38B48` | `0x39D10` / `0x39D18` |
+
+The earlier cursor word `Game +0xA7E0` is restored from `bytes +0x08` before this block and before `GameStart(true)`. The process selector `A844` is also restored before `GameStart(true)`. The entered-state mask, difficulty, raw `A7F4`, active-state index, turn count, raw `A7FC`, and `A850` gate are restored only after GameStart has completed. This order is part of the native resume behavior; do not reorder the fields into a synthetic all-at-once Game struct restore.
+
+`Game +0xA7E4` is not present in this saved scalar sequence. `startResumeGame(int)` supplies that mode/resource selector as its argument and establishes it before entering `suspendLoad()`. Do not add a serialized `A7E4` word to this payload.
+
+### Confirmed names versus raw fields
+
+- `A844` is the process selector used by `GameScene` dispatch.
+- `A7EC` is the entered-state mask; the portable logical-turn coordinator already retains this as an optional Game field.
+- `A7F0` is the Free Map difficulty index 0–4.
+- `A7E8` is the active STATE_DATA/faction index.
+- `A7F8` is the displayed/logical turn counter, incremented by `turnEnd()`.
+- `A850` gates the entered-state portion of `turnEnd()` and is also compared against `A7E8` in the Tutorial fade-out path.
+- `A7F4` and `A7FC` are serialized and restored as raw 32-bit words. Their source-level meanings are still Open; no names are inferred from neighboring fields.
+
+### Next bounded task — continue after vector element 10
+
+Continue at the next `push_back` after `Game +0xA850` and map the subsequent manager-derived / conditionally normalized suspend values to their matching restore destinations. Start with the Manager `+0x3C` value and the branch derived from `Game +0xA87C`; then follow the next `Game +0xA884`, `+0xA800`, `+0xA804`, and the two `Game +0xA808` result counters only as far as their exact push/load pairing allows. Keep optional/normalized bytes distinct from raw Game words. Do not repeat vector elements 0–10.
