@@ -49,9 +49,10 @@ enum class StateDataRuntimeStatus {
     invalid_suspend_record
 };
 
-// Narrow four-state projection of the STATE_DATA fields used by ownership,
-// head-selection and Bomb/Field-HQ item effects. All other words/array elements
-// remain opaque and are retained only through an exact packed suspend record.
+// Narrow four-state projection of STATE_DATA fields used by ownership,
+// head-selection, process-pass timers +0x3C[0..4], and logical-turn Bomb/
+// Field-HQ timers +0x3C[7..8]. All other words/elements remain opaque and are
+// retained only through an exact packed suspend record.
 class StateDataRuntime {
 public:
     using Storage = std::array<StateDataRuntimeRecord,kStateCount>;
@@ -173,8 +174,8 @@ public:
     }
 
     // Export is deliberately unavailable for MapState-only records: the
-    // runtime does not know the other 36 packed words and must not invent them.
-    // For restored records, only the seven specifically projected values overlay.
+    // runtime does not know the unprojected packed words and must not invent them.
+    // For restored records, the seven scalar and five process-pass timer values overlay.
     [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
         std::int32_t stateIndex,
         StateDataSuspendRecord& output) const noexcept {
