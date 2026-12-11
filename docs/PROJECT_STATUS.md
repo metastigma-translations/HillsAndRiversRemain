@@ -2,17 +2,15 @@
 
 Last updated: 2026-12-11
 
-## Latest portable runtime snapshots and process-9 logical turnEnd boundary — 2026-12-11
+## Latest portable runtime snapshots, process-9 composition and Script timer fields — 2026-12-11
 
-`MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words), composed by `NativeMapWorldSnapshot` into one atomic map-world image. Unknown bytes/words remain preserved.
+`MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
 
-`GameEngineRuntime` owns selected Game globals and exposes `runLogicalTurnEnd(slice,host)`. It now invokes that coordinator internally at the exact-zero callback in `runGamePlayProcess9()` through a private `TurnEndBridge`; failure is propagated before TurnEndFunc's per-pass/Script/network tail.
+`GameEngineRuntime` owns selected Game globals including +0xA7F8/+0xA850/+0xA7EC, Bomb/Sally projections, and the embedded Script timer fields Game +0x10/+0x14. Its globals snapshot round-trips these optional fields. `runGamePlayProcess9(slice,...)` bridges the exact-zero TurnEndFunc callback to engine-owned `runLogicalTurnEnd()` and obtains `Script::getTimerMax()` only when required by active count-up mode.
 
-CI #1664 passed exact source/test SHA `a97deca5db88a24a14f28b4638388890b74b679b`: 385 native groups (23 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEnd/countdown), Python 52/52, SDL3 CTest 3/3.
+CI #1673 passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: 387 native groups (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEnd/countdown), Python 52/52, SDL3 CTest 3/3.
 
-This composes portable operations but still depends on injected pure-virtual GamePlay/LogicalTurnEnd services; there is no native Game/Script owner or registered production process 9.
-
-**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
+This composes portable operations but the complete native Script object/queue, `getTimerMax()` implementation, audio/animation/Bombard/Popup services and production process-9 host remain unconnected. Process 9 remains unregistered.**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
 
 ## Hold item movement behavior
