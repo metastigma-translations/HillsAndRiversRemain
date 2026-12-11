@@ -740,7 +740,10 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
     RecordingGamePlayProcess9Host host;
     const auto result = runtime.runGamePlayProcess9(
         battle::NativeBattleSlice::armv6, false, host);
-    return expect(result.status == engine::GamePlayProcess9Status::success
+    return expect(host.timerMaximumReads == 0
+                      && runtime.state().scriptTimerValueA714 ==
+                         std::optional<std::int32_t>{9}
+                      && result.status == engine::GamePlayProcess9Status::success
                       && result.computerUpdateCalled
                       && result.turnEnd.logicalTurnEndExecuted
                       && result.logicalTurnEndCalled
@@ -766,6 +769,8 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
 bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().dialogExceptionValue = game::kGameNetworkModeSelector;
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
+    runtime.state().scriptTimerValueA714 = 9;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     runtime.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(0),
