@@ -1894,7 +1894,7 @@ Five new groups passed CI [48775465701](https://github.com/metastigma-translatio
 
 **Still open:** coordinator callbacks are injected, not live-bound. The logical `turnEnd()` owner, complete 30-row ARMY_DATA SetArmySpeed refresh, full native sorted base/army network tail, actual sendTurnEnd host, and full process-9 body are not yet connected. The previously implemented post-lava Bomb stage remains a separate callable operation.
 
-**Next:** audit the existing portable snapshot import/export surfaces (`MapState`, `BaseRuntimeState`, `StateDataRuntime`, `ArmyRouteState`, `SallyModeRuntimeState`) and define the minimum complete GamePlay snapshot/commit contract. Keep the platform event interface separate. Import/export must include all 30 ARMY_DATA raw rows and preserve opaque BASE_DATA/STATE_DATA words; do not treat unconfigured route slots or unknown raw fields as empty. Only after a complete contract exists should a Game-world adapter/host implementation be added.
+**Next:** implement fixed-size 30-row ARMY_DATA raw import/export in `MapRouteRuntime`, including owner -1/empty rows; make `refreshArmiesAfterSpeedUpExpires()` reject any route vector that is shorter than 30 or has an unconfigured row instead of skipping it. Add strict tests for complete round-trip, neutral records, short table, and one missing row. Then wire the coordinator's Speed-up expiry to this complete runtime path rather than an injectable no-op callback. Preserve all fourteen raw words per row.
 
 ## Native-order process-9 shell — implemented and CI verified — 2026-12-11
 
@@ -1921,3 +1921,9 @@ Inspected the actual SDL and engine interfaces. `GamePlatformServices` only hand
 `GameEngineHost` only exposes flag animation, dialog, map texture, start animation, EventCtrl, Script-running state and scene draw. No live process-9 state snapshot or GamePlay callbacks are available. The previously added `GamePlayProcess9Host` therefore remains an injection contract, not a concrete SDL/Game host; process 9 must remain unregistered.
 
 **Next:** audit the portable MapState/BaseRuntimeState/StateDataRuntime/ArmyRouteState/SallyModeRuntimeState import/export APIs and identify what a complete lossless GamePlay snapshot requires, especially full ARMY_DATA[0..29] and opaque data preservation. Then define the separate Game-world bridge without expanding the SDL event-service interface.
+
+## Complete ARMY_DATA image requirement for TurnEndFunc Speed-up refresh — confirmed — 2026-12-11
+
+`ArmyRouteState::RawWords` is already a full native 14-word row. The problem is import coverage: `configureArmySlot()` rejects owner -1, `restoreArmyRecordRawWords()` only works on configured rows, and `refreshArmiesAfterSpeedUpExpires()` truncates to `min(slotCount,30)` and skips missing rows while returning success. It can silently treat an incomplete route vector as if no additional active ARMY_DATA rows exist.
+
+**Next:** add an explicit 30-row ARMY_DATA raw import/export API that preserves all 14 words, supports owner -1 empty rows, and proves completeness before the Speed-up refresh. Add atomic tests for exact round-trip, neutral rows, short arrays and unconfigured rows. Then replace the coordinator's external Speed-up callback with this complete runtime operation.
