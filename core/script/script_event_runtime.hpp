@@ -157,6 +157,9 @@ private:
 };
 
 struct ScriptEventDescriptorState {
+    // When loaded from MapEvent, keep the full native 30-byte record available
+    // to injected IsEventAppear and type-2/3 predicate implementations.
+    std::optional<ScriptEventDescriptorRaw> rawDescriptorBytes{};
     std::int8_t eventType{};                 // descriptor +1
     std::int8_t selector{};                  // descriptor +18
     std::optional<std::int8_t> signedByte19{};      // type-4 selector 0
@@ -214,6 +217,7 @@ inline void writeSignedBigEndian16(
 [[nodiscard]] inline ScriptEventDescriptorState decodeScriptEventDescriptor(
     const ScriptEventDescriptorRaw& raw) noexcept {
     ScriptEventDescriptorState descriptor{};
+    descriptor.rawDescriptorBytes = raw;
     descriptor.eventType = script_event_descriptor_detail::readSignedByte(raw, 1);
     descriptor.selector = script_event_descriptor_detail::readSignedByte(raw, 18);
     descriptor.signedByte19 = script_event_descriptor_detail::readSignedByte(raw, 19);
