@@ -5,6 +5,7 @@
 
 #include "../game/map_route_runtime.hpp"
 #include "../game/turn_end_func_runtime.hpp"
+#include "../game/logical_turn_end_runtime.hpp"
 
 #include <array>
 #include <cstddef>
@@ -183,6 +184,23 @@ public:
             state_.dialogExceptionValue,
             networkIsServer,
             scriptRaw,
+            host);
+    }
+
+    // Caller-driven logical turnEnd() over this engine's owned map/Bomb/Sally
+    // projections. Raw Game globals and external presentation/Script services
+    // remain explicit inputs and pure-virtual host operations.
+    [[nodiscard]] game::LogicalTurnEndResult runLogicalTurnEnd(
+        game::LogicalTurnEndGameFields& gameFields,
+        battle::NativeBattleSlice slice,
+        game::LogicalTurnEndHost& host)
+    {
+        return game::runLogicalTurnEnd(
+            mapRuntime_,
+            gameFields,
+            bombItemRuntimeState_,
+            sallyModeRuntimeState_,
+            slice,
             host);
     }
 
