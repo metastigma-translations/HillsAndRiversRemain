@@ -351,3 +351,8 @@ This resolves the semantic identity and ordering of the two CGPoint values. It d
 ## Sally lifecycle cross-reference
 
 The complete ARMv6/ARMv7 lifecycle audit is in [GAME_SALLY_MODE_LIFECYCLE_AUDIT.md](GAME_SALLY_MODE_LIFECYCLE_AUDIT.md). In particular, do not treat UIKit `touchCancel` as the explicit game-level `cancelArmy()` rollback: map processes 9 and 15 return without restoring the dispatch pool, zeroing the pending send, freeing the provisional army or clearing `Game +0xA698`.
+
+
+## Touch-gauge state cross-reference
+
+The gauge drag / longTapGauge routing state is now separately documented in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md). Keep this note's UIKit point-pair and process-dispatch findings separate from the Game-local `+0xA61C/+0xA6AC/+0xA6C8` state machine; do not re-derive those fields from the UIKit forwarding layer.
