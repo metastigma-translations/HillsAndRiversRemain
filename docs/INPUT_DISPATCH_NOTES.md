@@ -356,3 +356,8 @@ The complete ARMv6/ARMv7 lifecycle audit is in [GAME_SALLY_MODE_LIFECYCLE_AUDIT.
 ## Touch-gauge state cross-reference
 
 The gauge drag / longTapGauge routing state is now separately documented in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md). Keep this note's UIKit point-pair and process-dispatch findings separate from the Game-local `+0xA61C/+0xA6AC/+0xA6C8` state machine; do not re-derive those fields from the UIKit forwarding layer.
+
+
+## Gauge animation state cross-reference
+
+`Game +0xA6CC/+0xA6D0` are documented in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md), section 8. The fields drive a paired gauge-frame / active-Sally character-count animation; they are not UIKit touch coordinates or input-state flags. Preserve the separation between UIKit forwarding and the Game-local animation phase.
