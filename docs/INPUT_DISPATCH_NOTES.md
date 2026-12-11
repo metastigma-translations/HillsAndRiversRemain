@@ -371,3 +371,8 @@ The gauge drag / longTapGauge routing state is now separately documented in [GAM
 ## Map zoom and pinch cross-reference
 
 The exact two-touch pinch gate, quadrant test, scale formula, midpoint anchor, double-tap zoom animation, camera-anchor fields and scroll bounds are documented in [GAME_MAP_ZOOM_PINCH_NOTES.md](GAME_MAP_ZOOM_PINCH_NOTES.md). This supplements the UIKit point-pair evidence above; it does not duplicate or replace that input-path trace.
+
+
+## Camera coordinate transform cross-reference
+
+The exact camera mapping from EAGLView-local points through `toWorldPoint()` / `toLocalPoint()`, pinch focus, `worldToViewPos()`, normalized scroll, and scroll bounds is documented in [GAME_MAP_ZOOM_PINCH_NOTES.md](GAME_MAP_ZOOM_PINCH_NOTES.md), sections 6–7. The two point transforms are intentionally not treated as algebraic inverses. The remaining unknown is the BSS-backed `Scene::Matrix` record population and its four backing tables.
