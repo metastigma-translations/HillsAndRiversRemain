@@ -30,6 +30,11 @@ struct StateDataRuntimeRecord {
     std::optional<std::int32_t> bombDurationSlot7{0};
     std::optional<std::int32_t> fieldHqBaseIndex{-1};
     std::optional<std::int32_t> fieldHqDurationSlot8{0};
+    // STATE_DATA +0x3C[0..4]: process-pass Speed-up/Battle/Offense/Defense/Hold timers.
+    // These are independent of logical-turn Bomb slot 7 and Field-HQ slot 8.
+    std::array<std::optional<std::int32_t>, 5> processPassEffectCounters{{
+        0, 0, 0, 0, 0
+    }};
 };
 
 enum class StateDataRuntimeStatus {
@@ -116,6 +121,15 @@ public:
         return record == nullptr ? std::nullopt : record->fieldHqDurationSlot8;
     }
 
+    [[nodiscard]] std::optional<std::int32_t> processPassEffectCounter(
+        std::int32_t stateIndex, std::size_t slot) const noexcept {
+        const auto* record = state(stateIndex);
+        if (record == nullptr || slot >= record->processPassEffectCounters.size()) {
+            return std::nullopt;
+        }
+        return record->processPassEffectCounters[slot];
+    }
+
     // Restore one exact 40-word record from suspendLoad. The seven projected
     // fields are seeded from their native offsets; the complete packed record
     // is retained so every other word can be copied back unchanged.
@@ -132,6 +146,12 @@ public:
         record->bombDurationSlot7 = packedRecord.valueAtNativeOffset(0x3C + 7 * sizeof(std::int32_t));
         record->fieldHqBaseIndex = packedRecord.fieldHqBaseIndex();
         record->fieldHqDurationSlot8 = packedRecord.fieldHqDurationSlot8();
+        for (std::size_t slot = 0;
+             slot < record->processPassEffectCounters.size(); ++slot) {
+            record->processPassEffectCounters[slot] =
+                packedRecord.valueAtNativeOffset(
+                    0x3C + slot * sizeof(std::int32_t));
+        }
         suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
         return StateDataRuntimeStatus::success;
     }
@@ -173,6 +193,9 @@ public:
             !record->fieldHqDurationSlot8.has_value()) {
             return StateDataRuntimeStatus::unknown_field;
         }
+        for (const auto& counter : record->processPassEffectCounters) {
+            if (!counter.has_value()) return StateDataRuntimeStatus::unknown_field;
+        }
 
         StateDataSuspendRecord next = *saved;
         (void)next.setValueAtNativeOffset(0x00, *record->teamIndex);
@@ -183,6 +206,12 @@ public:
         (void)next.setValueAtNativeOffset(0x10, *record->fieldHqBaseIndex);
         (void)next.setValueAtNativeOffset(0x3C + 8 * sizeof(std::int32_t),
                                           *record->fieldHqDurationSlot8);
+        for (std::size_t slot = 0;
+             slot < record->processPassEffectCounters.size(); ++slot) {
+            (void)next.setValueAtNativeOffset(
+                0x3C + slot * sizeof(std::int32_t),
+                *record->processPassEffectCounters[slot]);
+        }
         output = next;
         return StateDataRuntimeStatus::success;
     }
@@ -338,6 +367,19 @@ public:
         auto* record = mutableState(stateIndex);
         if (record == nullptr) return false;
         record->fieldHqDurationSlot8 = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setProcessPassEffectCounter(
+        std::int32_t stateIndex,
+        std::size_t slot,
+        std::int32_t value) noexcept {
+        auto* record = mutableState(stateIndex);
+        if (record == nullptr ||
+            slot >= record->processPassEffectCounters.size()) {
+            return false;
+        }
+        record->processPassEffectCounters[slot] = value;
         return true;
     }
 
