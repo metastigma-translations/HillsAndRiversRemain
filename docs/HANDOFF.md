@@ -1874,4 +1874,14 @@ GitHub Actions run [48770765235](https://github.com/metastigma-translations/Hill
 
 **Still open:** this stage is callable by a future process-9 handler but is not itself registered as a complete process 9. There is no concrete GamePlayPostLavaHost for the live Game/BombAnimation objects and no live snapshot/commit path yet. The broader updateGamePlay body and preceding TurnEndFunc/SetGameEnd/Bombard sequence are not claimed implemented.
 
-**Next:** close the TurnEndFunc process-pass timer snapshot gap: project STATE_DATA `+0x3C[0..4]`, expose BASE_DATA Shield `+0x30`, and add MapRoute snapshot/commit tests. Then continue the caller-driven TurnEndFunc sequence; Speed-up army refresh must remain gated on a complete ARMY_DATA snapshot.
+**Next:** compose the already-tested `GameTurnCountdownRuntime` with the newly available `MapRouteRuntime` process-pass timer snapshot and Script timer pass in a bounded `TurnEndFunc` coordinator. Preserve the native order (logical `turnEnd()` on exact zero before per-pass timers; Script timer/EventCheck tail; -7→400 rollover; server sorted-data/send tail). Keep Speed-up SetArmySpeed requests explicit until a complete 30-row ARMY_DATA snapshot is available.
+
+## TurnEndFunc process-pass timer snapshot — implemented and CI verified — 2026-12-11
+
+`StateDataRuntime` projects and suspend-restores/exports STATE_DATA +0x3C[0..4]; `BaseRuntimeState` exposes BASE_DATA Shield +0x30. `MapRouteRuntime` now provides `captureProcessPassTimerSnapshot()` and an atomic `commitProcessPassTimerSnapshot()` over all 20 state counters and 100 base Shield words. Bomb/Field-HQ logical-turn slots 7/8 remain independent and untouched.
+
+Two strict MapRouteRuntime groups verify signed restore/export, slot bounds, full snapshot capture, pure decrement, Shield expiry outputs and commit isolation. CI run [48774645630](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48774645630) passed exact source/test SHA `32bff1652638c2072b6f7c75c210e5438da042da`: 358 native groups total, including MapRouteRuntime 107; Python 52/52; SDL3 CTest 3/3.
+
+**Still open:** the bridge only returns Speed-up expiry and Shield expiry information from the pure transition. It does not invoke SetArmySpeed. The route projection can have unconfigured ARMY_DATA rows, so it is not a complete 30-row snapshot.
+
+**Next:** implement the ordered TurnEndFunc coordinator around GameTurnCountdownRuntime, process-pass timer capture/commit, GameScriptTimerPass and explicit host callbacks. Keep the missing complete ARMY_DATA adapter and live turnEnd/Bombard callbacks visible; do not imply process 9 is complete.
