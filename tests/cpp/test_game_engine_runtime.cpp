@@ -18,6 +18,13 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+game::NativeArmyDataSnapshot emptyNativeArmySnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return snapshot;
+}
+
 struct RecordingHost final : engine::GameEngineHost {
     mutable std::vector<std::string> calls;
     bool dialogActive{false};
@@ -386,9 +393,6 @@ bool testPostLavaBombStageRunsWarInfoWhenAnimationFlagIsUnknown() {
 struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
     std::vector<std::string> calls;
     void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
-    void refreshArmySpeedAfterExpiry(std::int32_t) override {
-        calls.push_back("speed-refresh");
-    }
     void writeScriptTimerValue(std::int32_t value) override {
         calls.push_back("script-value-" + std::to_string(value));
     }
@@ -397,12 +401,18 @@ struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
 };
 
 bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
-    if (!expect(runtime.mapRuntime().stateDataRuntime()
-                    .setProcessPassEffectCounter(0, 0, 1),
-                "engine-owned MapRoute timer input initializes")) {
+    auto armySnapshot = emptyNativeArmySnapshot();
+    armySnapshot[0] = game::ArmyRouteState::RawWords{{
+        0, -1, 17, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 0
+    }};
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot)
+                    && runtime.mapRuntime().stateDataRuntime()
+                           .setProcessPassEffectCounter(0, 0, 1),
+                "engine-owned MapRoute timer and complete army image initialize")) {
         return false;
     }
     RecordingEngineTurnEndHost host;
@@ -411,49 +421,31 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
     };
 
     const auto result = runtime.runTurnEndFuncPass(false, script, host);
+    const auto refreshedArmy = runtime.mapRuntime().armyRecordRawWords(0);
     return expect(result.status == game::TurnEndFuncPassStatus::success
                       && result.logicalTurnEndExecuted
+                      && result.speedUpArmyRefreshResults[0].status ==
+                         game::SpeedUpExpiryArmyRefreshStatus::success
+                      && result.speedUpArmyRefreshResults[0].candidateCount == 1
+                      && result.speedUpArmyRefreshResults[0].appliedCount == 1
                       && runtime.turnEndCountdownRuntime().value() == 0
                       && runtime.mapRuntime().stateDataRuntime()
                              .processPassEffectCounter(0, 0) ==
                          std::optional<std::int32_t>{0},
-                  "GameEngineRuntime owns the countdown and commits timers on its own MapRouteRuntime")
-        && expect(host.calls.size() == 4
+                  "GameEngineRuntime owns countdown, timer commit and direct Army refresh on its own MapRouteRuntime")
+        && expect(refreshedArmy.has_value()
+                      && (*refreshedArmy)[8] > armySnapshot[0][8],
+                  "direct expiry integration mutates the selected native ARMY_DATA row")
+        && expect(host.calls.size() == 3
                       && host.calls[0] == "turn-end"
-                      && host.calls[1] == "speed-refresh"
-                      && host.calls[2] == "script-value-10"
-                      && host.calls[3] == "event-check-5",
-                  "engine facade preserves TurnEndFunc host callback order");
+                      && host.calls[1] == "script-value-10"
+                      && host.calls[2] == "event-check-5",
+                  "engine facade no longer delegates SetArmySpeed to a host no-op callback");
 }
 
-struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
-    mutable std::vector<std::string> calls;
-    bool pendingBombEffects{false};
-
-    void updateCharacter() override { calls.push_back("character"); }
-    void updateComputer() override { calls.push_back("computer"); }
-    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
-    void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) override {
-        calls.push_back("speed-refresh-" + std::to_string(stateIndex));
-    }
-    void writeScriptTimerValue(std::int32_t value) override {
-        calls.push_back("script-value-" + std::to_string(value));
-    }
-    void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
-    void sendTurnEnd() override { calls.push_back("send-turn-end"); }
-    void setGameEnd() override { calls.push_back("set-game-end"); }
-    void bombardFunc() override { calls.push_back("bombard"); }
-    void updateLavaAnimation() override { calls.push_back("lava"); }
-    void updateBombAnimation() override { calls.push_back("bomb-animation"); }
-    bool bombAnimationHasPendingEffects() const override {
-        calls.push_back("bomb-list");
-        return pendingBombEffects;
-    }
-    void updateWarInfo() override { calls.push_back("war-info"); }
-};
-
 bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
     runtime.bombItemRuntimeState().restoreRawFields({
@@ -461,9 +453,11 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
         std::array<std::int32_t, 2>{{0, 0}},
         -1
     });
-    if (!expect(runtime.mapRuntime().stateDataRuntime()
-                    .setProcessPassEffectCounter(0, 0, 1),
-                "process-9 fixture sets one expiring Speed-up counter")) {
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+                    emptyNativeArmySnapshot())
+                    && runtime.mapRuntime().stateDataRuntime()
+                           .setProcessPassEffectCounter(0, 0, 1),
+                "process-9 fixture imports the complete army image and one expiring Speed-up counter")) {
         return false;
     }
     RecordingGamePlayProcess9Host host;
@@ -476,13 +470,14 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
                       && result.computerUpdateCalled
                       && result.turnEnd.logicalTurnEndExecuted
                       && result.turnEndReturnedForNetworkClient == false
+                      && result.turnEnd.speedUpArmyRefreshResults[0].status ==
+                         game::SpeedUpExpiryArmyRefreshStatus::success
                       && result.bomb.status == game::BombItemUpdateStatus::not_active,
-                  "process-9 shell completes the local pass and reports component outcomes")
+                  "process-9 shell completes the local pass with native Army refresh")
         && expect(host.calls == std::vector<std::string>{
-                      "character", "computer", "turn-end", "speed-refresh-0",
-                      "script-value-10", "event-check-5", "set-game-end",
-                      "bombard", "lava", "war-info"},
-                  "process-9 shell preserves Battle/AI/TurnEnd/SetGameEnd/Bombard/Lava/Bomb/WarInfo order");
+                      "character", "computer", "turn-end", "script-value-10",
+                      "event-check-5", "set-game-end", "bombard", "lava", "war-info"},
+                  "process-9 shell preserves native order without a fake Speed-up host callback");
 }
 
 bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
@@ -526,9 +521,12 @@ bool testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs() {
 }
 
 bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess() {
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
     runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+            emptyNativeArmySnapshot())) return false;
     RecordingGamePlayProcess9Host host;
     const game::TurnEndFuncScriptRawFields script{
         static_cast<std::uint8_t>(0), std::nullopt, std::nullopt
@@ -544,7 +542,6 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
                       "bombard", "lava", "war-info"},
                   "WarInfo still executes after Bomb data validation fails");
 }
-
 } // namespace
 
 int main() {
