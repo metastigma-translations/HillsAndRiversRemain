@@ -596,11 +596,6 @@ struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
         calls.push_back("turn-end");
         return true;
     }
-    [[nodiscard]] std::optional<std::int32_t>
-    scriptTimerMaximum() const override {
-        ++timerMaximumReads;
-        return timerMaximum;
-    }
     void writeScriptTimerValue(std::int32_t value) override {
         calls.push_back("script-value-" + std::to_string(value));
     }
@@ -659,6 +654,11 @@ struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
     std::optional<std::int32_t> timerMaximum{10};
     mutable std::size_t timerMaximumReads{0};
 
+    [[nodiscard]] std::optional<std::int32_t>
+    scriptTimerMaximum() const override {
+        ++timerMaximumReads;
+        return timerMaximum;
+    }
     void updateCharacter() override { calls.push_back("character"); }
     void updateComputer() override { calls.push_back("computer"); }
     void setGameEnd() override { calls.push_back("set-game-end"); }
