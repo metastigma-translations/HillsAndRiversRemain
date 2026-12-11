@@ -112,6 +112,22 @@ Inside `updateBombItem()`, the method first checks Game +0xA806. If nonzero, it 
 
 **Integration contract:** the process-9/GamePlay owner must invoke the portable animation-update + resolver operation after `updateLavaAnimation()` and before `WarInfo::update()`. Do not invoke it from the generic `GameEngineRuntime::update()` frame tail, and do not fold it into `TurnEndFunc()`; the native call is a distinct later operation in the same GamePlay pass. The portable engine currently has no registered process-9 body, so this call-site fact fixes placement but does not claim that the live callback is connected.
 
+## GamePlay post-lava host stage — CI verified
+
+`GameEngineRuntime` now owns `BombItemRuntimeState` and `SallyModeRuntimeState` alongside its `MapRouteRuntime`, and exposes `runGamePlayPostLavaStage(GamePlayPostLavaHost&)`.
+
+The stage executes the native local order:
+
+1. `updateLavaAnimation()`.
+2. Read Game +0xA806. If unknown, report `unknown_animation_flag`; if zero, skip BombAnimation update and resolution.
+3. When nonzero, call `BombAnimation::update()`, then ask the host whether the animation collection/list is nonempty.
+4. Pass that gate and the owned Bomb/Sally projections into `MapRouteRuntime::applyBombItemUpdateAfterAnimation()`.
+5. Always call the following `WarInfo::update()` after the Bomb branch, including when +0xA806 is zero or the animation list is empty.
+
+Four additional `GameEngineRuntime` test groups cover inactive +0xA806, the empty-list early return, successful five-slot resolution before WarInfo, and unknown raw +0xA806. GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on source/test SHA `8fb4271aef247f5acc197e564bdf78b552fc74c7`: 356 native C++ test groups total (13 GameEngineRuntime groups; 105 MapRouteRuntime groups), Python 52/52, SDL3 CTest 3/3.
+
+**Remaining boundary:** this is the exact post-lava stage, not the complete process-9 handler. The production process-9 handler is still absent; a concrete `GamePlayPostLavaHost` implementation and live Game snapshot/commit adapter still need to be supplied by the actual game owner. Do not mark the native callback as live-connected.
+
 ## Regression coverage
 
 The MapRouteRuntime test executable contains dedicated checks for:
