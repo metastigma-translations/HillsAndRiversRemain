@@ -1424,3 +1424,11 @@ This closes only the post-lava operation boundary. No complete process-9 handler
 Closed the runtime projection gap for the already-researched process-pass timers. `StateDataRuntime` now restores/exports STATE_DATA `+0x3C[0..4]`; `BaseRuntimeState` exposes BASE_DATA Shield `+0x30`; `MapRouteRuntime` captures the complete 4×5 timer and 100-base Shield snapshot and atomically commits the pure timer transition output. Two new groups passed CI run [48774645630](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48774645630) on SHA `32bff1652638c2072b6f7c75c210e5438da042da`: native 358 groups (MapRouteRuntime 107), Python 52/52, SDL3 CTest 3/3.
 
 The operation returns Speed-up expiry requests and Shield expiry base indices, but does not execute the live SetArmySpeed callback or presentation effects. A complete 30-row ARMY_DATA snapshot remains required before Speed-up army refresh can be wired and claimed complete. This is implementation of existing research; the frozen research estimate remains approximately 70%.
+
+## Portable TurnEndFunc pass coordinator — CI verified — 2026-12-11
+
+Added `GameTurnCountdownRuntime::beginPass()/finishPass()` to preserve the native separation between +0xA744 decrement and its tail-only -7→400 rollover. Added `core/game/turn_end_func_runtime.hpp::runTurnEndFuncPass()` to compose the network-client guard, exact-zero logical-turn callback, owned per-pass STATE_DATA/Shield timer snapshot transition, ordered Speed-up refresh requests, Script timer write-before-EventCheck(5), rollover tail and Network-server zero-boundary SortedBaseData/send callback.
+
+Five strict coordinator/countdown groups passed CI run [48775465701](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48775465701) on source/test SHA `1dc71d8cfd508678e3d6b847ea0e1c45cf3e0073`: 363 native groups total, MapRouteRuntime 107, TurnEndFunc/countdown 11; Python 52/52; SDL3 CTest 3/3.
+
+This is a caller-driven operation coordinator only. The live process-9 handler is not registered; the host logical `turnEnd()` implementation and complete 30-row ARMY_DATA SetArmySpeed refresh remain external; the Network tail currently refreshes portable SortedBaseData but does not yet claim the full native sorted base/army/send bridge. Research-only estimate remains frozen at approximately 70%.
