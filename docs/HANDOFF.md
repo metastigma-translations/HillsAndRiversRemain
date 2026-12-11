@@ -13,14 +13,14 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 18 GameScriptTimerPass/ScriptEventRuntime groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest fully verified SDL3 CTest remains 3/3 from the preceding green checkpoint.
+- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 18 GameScriptTimerPass/ScriptEventRuntime groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest CI #48802413009 passed SDL3 CTest 3/3.
 
-### Latest implementation checkpoint — native/Python verified, SDL3 pending
+### Latest fully verified implementation checkpoint
 
 - Latest code/test SHA: `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`.
-- GitHub Actions workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009): native progression passed **399 groups** (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass/ScriptEventRuntime 18), Python passed **52/52**. SDL3 build/CTest was still in progress when this handoff update was written; do not treat this as the full green baseline yet.
+- GitHub Actions workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed all jobs on exact source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: **399 native groups** (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass/ScriptEventRuntime 18), Python **52/52**, SDL3 CTest **3/3**.
 - `core/script/script_event_runtime.hpp` now models the confirmed active + 16-entry pending queue, first-free ReserveScript path, FIFO promotion, index-zero EventCheck search, type-4 selectors 0/1, and type-5 one-shot/interval descriptor mutation. Queue-full fallback, type-2/3 predicates, IsEventAppear, hasWinner and EventCtrl execution remain explicit injected/open boundaries.
-- The last fully green full-workflow baseline before this ScriptEventRuntime increment remains run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
+- The preceding full-workflow baseline was run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
 ### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
 
 `NativeMapWorldSnapshot` composes all three complete native map-owned tables. `restoreNativeMapWorldSnapshot()` stages a copy of MapRouteRuntime, checks that the runtime has exactly 30 ARMY_DATA rows, restores STATE_DATA before BASE_DATA so +0x64 counters remain authoritative, then restores ARMY_DATA and commits only after every step succeeds. A failed component leaves the live runtime unchanged.
@@ -2025,7 +2025,7 @@ The caller sites use the getter only after the count-up `+1` and before the sign
 
 Added `core/script/script_event_runtime.hpp` and eleven new native test cases. The projection preserves Script active event +0x108, the sixteen pending indices +0xC8..+0x104, the confirmed ReserveScript idle/first-free branches, and ScriptFuncEnd queue-head promotion. EventCheck starts at descriptor index zero, applies injected IsEventAppear, matches signed +1/+18, executes the implemented type-4 selectors and type-5 timer descriptor logic, then gates reservation on injected hasWinner. Types 2/3 stay injected; EventCtrl does not execute here.
 
-The full native Script test target passed 18 groups. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) reports 399 native groups and Python 52/52; SDL3 build/CTest was still pending at this checkpoint. The last fully green overall workflow remains #48800023379 on SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`.
+The full native Script test target passed 18 groups. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed all jobs on exact source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: 399 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Still open:** the module is not yet in GameEngineRuntime's owned Script snapshot. The descriptor list/raw backing is injected, as are IsEventAppear, type-2/3 predicates, hasWinner and EventCtrl/ScriptFunc. Queue-full fallback remains unimplemented and explicit.
 
