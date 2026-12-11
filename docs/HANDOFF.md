@@ -17,10 +17,10 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `99ac4a9e45bbda44d2f309f0325515b6e853d21b`.
-- GitHub Actions CI #1553 passed on that exact SHA: 344 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` now has 97 groups, including four entered-state turnEnd reinforcement orchestration tests.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48691914790.
-- The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
+- Latest verified implementation commit: `a30506a189fea26118b1767dbd13244b65fdf66b`.
+- GitHub Actions CI #1560 passed on that exact SHA: 347 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` now has 100 groups, including native base-position and Bomb target-resolution tests.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48693014353.
+- The current `main` also contains documentation for the StateData defaults and suspend overlay, AddSoldier, Fort/Gold-Mine turns, entered-state reinforcement orchestration, and native BASE_DATA world positions. Documentation-only commits do not change the tested source.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
 
@@ -1830,3 +1830,14 @@ Added `MapRouteRuntime::applyTurnEndReinforcementPass(slice, gameA850, enteredSt
 Bomb expiry returns target-index requests for the later BombAnimation position collection; it does not play animation. The helper does not execute `turnEnd()` entry sound/EventCheck/turn counter, Bombard, Fort/Gold-Mine post-processors, PopupSetIn/sound, or SortedBaseData refresh. The live process-9 handler/caller is still not connected, so this is the entered-state orchestration boundary, not a complete `turnEnd()` dispatcher.
 
 Four new strict native groups cover primary plus Field-HQ application with one shared amount, final Field-HQ turn before clear, Game gate/entered-state mask behavior, and atomic failure on incomplete ARMY_DATA. CI #1553 passed exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native C++ groups, 52 Python tests and SDL3 CTest 3/3. `MapRouteRuntime` suite: 97 groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48691914790.
+
+
+## BASE_DATA native world positions and BombAnimation target resolution — implemented and CI #1560 verified — 2026-12-11
+
+Direct ARMv6/ARMv7 disassembly closes the missing coordinate source. `MapData::indexToMatrix(index)` returns `column=index%10`, `row=index/10` for the native 100-entry array (ARMv7 `0x6B7FC`, ARMv6 `0x6CFC0`; reciprocal-division constant `0x66666667`). `MapData::LoadMapData` stores these matrix coordinates into BASE_DATA +0x7C/+0x80 and derives world floats: `+0x84 = float(column*160+240)`, `+0x88 = float(row*144+160)`. It assigns all 100 records, including unoccupied slots.
+
+`BaseRuntimeState` now retains the exact matrix/world position in `BaseNativePosition`; `MapRouteRuntime::baseNativePosition(index)` exposes it. On Bomb slot-7 expiry, `applyTurnEndReinforcementPass` resolves each non--1 target index to the native +0x84/+0x88 world point and returns `bombAnimationPositions` in state/target order. Invalid target indices fail before the staged runtime is committed. It still does not call `BombAnimation::play()` or load textures; those are presentation callbacks.
+
+Three strict tests cover grid corners (0, 9, 10, 99), a real Bomb target resolution (index 23 → `(720,448)`), and atomic rejection of an invalid Bomb index. CI #1560 passed exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3; MapRouteRuntime has 100 groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48693014353.
+
+The position and timer outputs are ready for a host-side BombAnimation operation. The live process-9/turnEnd owner, BombAnimation resource/setup/play, turnEnd entry callbacks, Bombard and Fort/Gold-Mine dispatch remain separate integration work.
