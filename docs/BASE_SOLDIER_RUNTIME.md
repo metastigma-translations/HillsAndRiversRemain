@@ -1,6 +1,6 @@
 # BASE_DATA soldier-slot runtime projection
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Five native slots
 
@@ -26,9 +26,20 @@ The documented AddSoldier writer computes the slot at +0x08+4*state and updates 
 
 An owner/state index of -1 returns `ignored_neutral_slot` without modifying slot 4 or the dispatch pool. Slot 4 remains available through the raw soldier-slot getter/setter for the other native paths that write neutral counts directly.
 
-## Deliberate limits
+## Full native AddSoldier algorithm — implemented
 
-This is not the complete native AddSoldier algorithm. The native 999 cap and Sally Base adjustment path determine the final count and are not implemented here; callers supply the already-computed final value. This projection does not add ownership checks or an availability clamp. It also does not model cancellation, gauge selection, ArmyArrival merge, SetBattle, or battle casualty updates.
+`core/game/add_soldier_runtime.hpp` now implements the cap and mode-specific calculation in `calculateNativeAddSoldier(...)`; `MapRouteRuntime::applyNativeAddSoldier(...)` connects it to the owned BASE_DATA soldier slots and dispatch pools. The earlier `applyAddSoldierFinalCount(base,state,final)` remains the lower-level post-cap writer and is still useful when another caller already supplies the native final count.
+
+Native order:
+1. A state index of -1 returns without changing neutral slot 4 or the dispatch pool.
+2. Add the amount to the requested faction slot. If the base owner equals that state, enforce a minimum of 1; otherwise enforce a minimum of 0. Then cap this base's slot at 999.
+3. Evaluate `GetSoldier(state)` after the initial write. It sums the requested faction soldier slot from every occupied BASE_DATA row, irrespective of base owner, and adds +0x08 from every ARMY_DATA row whose +0x00 owner matches the state. If the result is greater than 999, subtract the excess from the current base slot.
+4. If Game +0xA7E4 equals 2, read Game +0xA698. When nonzero, include the provisional army's +0x08 count selected by Game +0xABB8; otherwise its contribution is zero. If current base soldiers plus this army count exceeds 100, replace the current base slot with `100 - armySoldiers`. This 100 cap is after the faction-wide 999 cap and is applied in selector-2 mode even when the Sally flag is zero.
+5. Update the dispatch pool by the same delta applied to the soldier slot. Do not modify pending-send +0xA0.
+
+The portable calculator requires a complete 30-row ARMY_DATA snapshot and explicit Sally inputs; unknown army rows are rejected rather than treated as empty. `MapRouteRuntime::applyNativeAddSoldier` commits only after calculation succeeds. Nine strict native test groups passed CI #1527 on code/test SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48682145591.
+
+Still separate: cancel/gauge selection, ArmyArrival merge, SetBattle and battle casualty updates keep their own native call paths and are not folded into AddSoldier.
 
 
 ## ArmyArrival merge/stop data write
@@ -57,3 +68,15 @@ The selected base/state and army slot are explicit parameters because the origin
 `MapRouteRuntime::applyTouchGaugeSelection(base,activeState,armySlot,requested)` models the integer partition after the UI has selected a quantity. It clamps the request to zero or above and to the dispatch pool. When the selected base owner equals the active state, the maximum is pool minus one (except an empty pool, which selects zero); otherwise the full pool is selectable.
 
 The resulting selected amount is written to ARMY_DATA +0x08 and the matching BASE_DATA +0xA0 pending amount. The soldier slot receives pool minus selection. The +0x8C dispatch pool itself is unchanged. CGPoint hit testing, slider geometry and display rendering remain outside this method.
+
+
+## AddSoldier disassembly checkpoint — ARMv6/ARMv7 parity
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::Game::AddSoldier(int,int,int)` | `0x13E9C–0x14080` | `0x13454–0x13638` |
+| `Scene::Game::GetSoldier(int) const` | `0x13B24–0x13E98` | `0x130DC–0x13450` |
+
+Both universal-binary slices agree on the operation order described above. `GetSoldier` scans 100 BASE_DATA rows and skips only +0x00 == -1; for each remaining row it reads the requested state's slot even when the base belongs to a different owner. It then scans all 30 ARMY_DATA rows and adds +0x08 whenever +0x00 matches the requested state. It does not filter army rows by movement progress. The selector-2 branch uses Game +0xA7E4, Sally flag +0xA698 and provisional army index +0xABB8; this is not the separate `IsSallyBase` team/selected-base predicate.
+
+The complete portable transition is tested by `tests/cpp/test_add_soldier_runtime.cpp`; CI #1527 passed with nine new test groups on exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`.
