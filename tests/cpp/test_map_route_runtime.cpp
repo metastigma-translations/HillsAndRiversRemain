@@ -1,5 +1,6 @@
 #include "../../core/game/map_route_runtime.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -4417,7 +4418,7 @@ bool testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields() {
                     std::optional<std::int32_t>{502}
                     && runtime.pendingBaseSendAmount(0, 2) ==
                        std::optional<std::int32_t>{702}
-                    && runtime.isDirectionReserved(0, 2, 1) ==
+                    && runtime.isDirectionReserved(0, 2, 2) ==
                        std::optional<bool>{true},
                 "native dispatch, pending-send and all four reservation masks import")) {
         return false;
@@ -4432,7 +4433,8 @@ bool testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields() {
 bool testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes() {
     const auto snapshot = makeNativeBaseDataSnapshot();
     game::MapRouteRuntime runtime(game::MapState{}, 0);
-    if (!runtime.restoreNativeBaseDataSnapshot(snapshot)) return false;
+    if (runtime.restoreNativeBaseDataSnapshot(snapshot) !=
+        game::NativeBaseDataSnapshotStatus::success) return false;
 
     if (!expect(runtime.setBaseTypeIndex(0, 3)
                     && runtime.setBaseOwnerStateIndex(0, 2)
