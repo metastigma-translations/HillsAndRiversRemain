@@ -361,3 +361,8 @@ The gauge drag / longTapGauge routing state is now separately documented in [GAM
 ## Gauge animation state cross-reference
 
 `Game +0xA6CC/+0xA6D0` are documented in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md), section 8. The fields drive a paired gauge-frame / active-Sally character-count animation; they are not UIKit touch coordinates or input-state flags. Preserve the separation between UIKit forwarding and the Game-local animation phase.
+
+
+## Repeat multiplier state cross-reference
+
+`Game +0xA6B0` is consumed by `Scene::Game::longTapGauge()` as the raw multiplier in the repeat troop increment formula. The two architecture-specific reads and the exact formula/provenance gap are in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md), section 9. The UIKit forwarding layer does not supply or derive this value.
