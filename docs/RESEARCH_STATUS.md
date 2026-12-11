@@ -1409,3 +1409,12 @@ This completes the portable five-slot resolver and its regression coverage, not 
 Paired disassembly confirms the exact GamePlay insertion point for the portable Bomb resolver: `updateLavaAnimation()` → `updateBombItem()` → `WarInfo::update()` in both ARMv7 (`0x30DE4 / 0x30DEC / 0x30DF8`) and ARMv6 (`0x31E14 / 0x31E1C / 0x31E28`). Inside `updateBombItem()`, the native method checks Game +0xA806, calls `BombAnimation::update()`, then checks the animation collection/list before resolving STATE_DATA. An empty list returns while retaining +0xA806. The technical record is `docs/BOMB_ITEM_RUNTIME.md`.
 
 This closes the native call-site placement only. The portable `GameEngineRuntime` still has no process-9 handler, and `GameEngineHost` has no BombAnimation update/list service or live Game snapshot contract. No live integration is claimed; implementation must place the operation inside the process-9 body at the sequence above. Research-only baseline remains frozen at approximately 70%.
+
+
+## GamePlay post-lava Bomb stage — CI verified — 2026-12-11
+
+`GameEngineRuntime::runGamePlayPostLavaStage()` now composes the paired-architecture-confirmed `updateLavaAnimation()` → conditional `BombAnimation::update()` / native queue gate → `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` → `WarInfo::update()` sequence. `GameEngineRuntime` owns the explicit Bomb and Sally raw-state projections used by this stage. Four new test groups cover inactive flag, empty queue, successful resolution and unknown flag behavior.
+
+GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on exact source/test SHA `8fb4271aef247f5acc197e564bdf78b552fc74c7`: 356 native C++ groups total (13 GameEngineRuntime; 105 MapRouteRuntime), Python 52/52 and SDL3 CTest 3/3.
+
+This closes only the post-lava operation boundary. No complete process-9 handler is registered, and no concrete live BombAnimation/Game snapshot/commit host is connected. Research baseline remains frozen at approximately 70%.
