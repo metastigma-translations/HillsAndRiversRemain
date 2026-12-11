@@ -2601,19 +2601,22 @@ bool testSetBaseUserPhaseTwoRejectsUnknownStateDataBeforeMutation() {
                 static_cast<std::int32_t>(stateIndex),
                 static_cast<std::int32_t>(stateIndex))) return false;
     }
-    const auto unknownFieldHq = runtime.applySetBaseUserTransitionAfterNotifications(
+    const auto initializedFieldHq = runtime.applySetBaseUserTransitionAfterNotifications(
         prepared,true,2,2,0x0f,soldiers,timers,sally);
-    return expect(unknownFieldHq.status ==
-                      game::SetBaseUserTransitionApplyStatus::unknown_previous_owner_field_hq,
-                  "phase two refuses absent STATE_DATA +0x10 instead of assuming -1")
-        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 0
+    return expect(static_cast<bool>(initializedFieldHq)
+                      && initializedFieldHq.previousOwnerFieldHqTargetBaseIndex == -1
+                      && initializedFieldHq.fieldHq.status ==
+                         game::PreviousOwnerFieldHqCleanupStatus::not_targeted_base
+                      && !initializedFieldHq.fieldHq.request.has_value(),
+                  "phase two accepts initState's -1 Field-HQ sentinel without fabricating a cleanup request")
+        && expect(runtime.baseRuntime().base(8)->ownerStateIndex == 2
                       && runtime.baseRuntime().base(9)->cannonTargetIndex28 ==
                          std::optional<std::int32_t>{8}
                       && runtime.stateBaseTypeCounter(0,2) ==
-                         std::optional<std::int32_t>{1}
+                         std::optional<std::int32_t>{0}
                       && runtime.stateBaseTypeCounter(2,2) ==
-                         std::optional<std::int32_t>{0},
-                  "unknown StateData fields leave Cannon, owner and count untouched");
+                         std::optional<std::int32_t>{1},
+                  "initialized Field-HQ sentinel allows the native ownership/counter transition");
 }
 
 bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
