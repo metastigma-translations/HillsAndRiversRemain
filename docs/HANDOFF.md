@@ -13,16 +13,16 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
+- Native tests: 25 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 7 GameScriptTimerPass groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified implementation source/test SHA: `20594733b4d1d68607c30402cc1779be05779755`.
-- GitHub Actions run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed on that exact SHA: 387 native groups total (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- Latest verified implementation source/test SHA: `4da96e1ecdd136f24dcdb67fb0375424810c6c64`.
+- GitHub Actions run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed on that exact SHA: 388 native groups total (25 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown; 7 GameScriptTimerPass), Python 52/52 and SDL3 CTest 3/3.
 - `MapRouteRuntime` retains lossless import/export for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words), composed by `NativeMapWorldSnapshot` as one atomic map-world image. Unknown bytes/words remain preserved.
 - `GameEngineRuntime` owns selected Game/embedded-Script fields through `GameEngineGlobalsSnapshot`: Game +0xABC0/+0xA7E4/+0xA844, optional +0xA7F8/+0xA850/+0xA7EC, Script timer flags Game +0x10/Script +0x0C, Script timer value Game +0x14/Script +0x10, countdown +0xA744, Bomb raw globals and Sally raw projection. It is not a full byte image of Game or Script.
 - At the exact-zero TurnEndFunc boundary, `GameEngineRuntime::runGamePlayProcess9(slice,...)` uses an internal `TurnEndBridge` to call engine-owned `runLogicalTurnEnd(slice,host)`. Logical turn failure returns `logical_turn_end_failed` before process-pass timer/Script/network tail work.
-- Process-9 builds its Script timer raw input from engine-owned +0x10/+0x14. `Script::getTimerMax()` is queried through a required optional host result only for timer-on/count-up. The updated +0x14 is committed to engine state and then to the host before EventCheck(5). Timer-off does not require the raw value or maximum; Network clients do not query the maximum.
+- Process-9 builds its Script timer raw input from engine-owned +0x10/+0x14. `Script::getTimerMax()` is implemented as `kNativeScriptTimerMaximum = 0x001340CA` in the core timer helper; there is no host getter or optional maximum input. Count-up is tested at/beyond 1,261,770 in both slice-labelled paths. The updated +0x14 is committed to engine state and then to the host before EventCheck(5); timer-off still preserves an unknown raw value.
 
 ### Current bounded implementation — complete map-world snapshot and native AddSoldier ownership
 
@@ -30,7 +30,7 @@ Last updated: 2026-12-11
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** remove the now-proven `Script::getTimerMax()` host callback and use `kNativeScriptTimerMaximum = 0x001340CA` directly in the engine-owned process-9 Script timer path. Add native-constant parity tests and verify count-up at/beyond 1,261,770 in both slice-labelled paths. Then continue the unowned Script event queue/EventCtrl and production host boundary; do not register process 9.
+**Next:** implement the smallest portable Script EventCheck/queue owner that can be built from already confirmed native descriptor/queue semantics in `docs/MAP_EVENT_NOTES.md`. First inspect the existing event-flag and map-event runtime modules to avoid duplicating them; model only confirmed reservation/one-shot descriptor state, keep EventCtrl execution and Script object/resource/audio services injected, and add strict ordering/queue-capacity tests. Do not register Process9 until the actual Script queue and required host services have concrete owners.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
