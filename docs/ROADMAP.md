@@ -593,3 +593,8 @@ The shared BASE_DATA +0x24 counter now has its constructor-confirmed zero seed i
 ## Entered-state turnEnd reinforcement pass — implemented and CI verified — 2026-12-11
 
 The new `MapRouteRuntime::applyTurnEndReinforcementPass` composes the existing GetUpParam amount, native AddSoldier and Bomb/Field-HQ timer code. It processes only the supplied entered-state bits and Game +0xA850 gate, applies one calculated amount to a valid primary HQ and then an active Field HQ, and stages the combined writes atomically. Four strict groups passed CI #1553 on SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native groups, 52 Python tests and SDL3 CTest 3/3. Still open: real process-9 / turnEnd caller and Game-state owner, BombAnimation position/animation callback, Bombard, Fort/Gold-Mine call sequencing and UI/audio callbacks.
+
+
+## Native BASE_DATA coordinate projection and Bomb expiry points — implemented and CI verified — 2026-12-11
+
+`BaseRuntimeState` now stores the 10×10 `MapData::indexToMatrix` result and native +0x84/+0x88 float coordinates. Bomb slot-7 expiry target indices are resolved to real native world points by the entered-state turnEnd pass. Three strict groups passed CI #1560 on SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3. The host still needs to load/configure/play BombAnimation and update Game +0xA806.
