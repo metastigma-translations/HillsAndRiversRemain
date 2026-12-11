@@ -13,6 +13,7 @@
 #include "turn_end_reinforcement.hpp"
 #include "turn_end_reinforcement_runtime.hpp"
 #include "turn_end_special_bases.hpp"
+#include "game_turn_effect_timers.hpp"
 
 #include <array>
 #include <cstddef>
@@ -832,6 +833,57 @@ public:
     [[nodiscard]] bool setBaseShieldDuration30(
         std::int32_t baseIndex, std::int32_t rawValue) noexcept {
         return baseRuntime_.setShieldDuration30(baseIndex, rawValue);
+    }
+
+    // Capture/commit the process-pass timer portion of TurnEndFunc().
+    // Bomb/Field-HQ logical-turn slots 7/8 and unused slots 5/6/9 are
+    // deliberately outside this projection and remain untouched.
+    [[nodiscard]] std::optional<GameTurnEffectTimerPassSnapshot>
+    captureProcessPassTimerSnapshot() const noexcept {
+        GameTurnEffectTimerPassSnapshot snapshot{};
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            for (std::size_t slot = 0;
+                 slot < kGameTurnPerPassEffectCounterCount; ++slot) {
+                const auto value = stateDataRuntime_.processPassEffectCounter(
+                    static_cast<std::int32_t>(state), slot);
+                if (!value.has_value()) return std::nullopt;
+                snapshot.stateEffectCounters[state][slot] = *value;
+            }
+        }
+        for (std::size_t base = 0; base < kBaseCount; ++base) {
+            const auto value = baseRuntime_.shieldDuration30(
+                static_cast<std::int32_t>(base));
+            if (!value.has_value()) return std::nullopt;
+            snapshot.baseShieldDurations[base] = *value;
+        }
+        return snapshot;
+    }
+
+    // Commit the timer helper's complete next snapshot atomically. The five
+    // per-pass counters and all 100 Shield words are covered; slots 5/6/7/8/9
+    // in the STATE_DATA effect array are not written by this operation.
+    [[nodiscard]] bool commitProcessPassTimerSnapshot(
+        const GameTurnEffectTimerPassSnapshot& snapshot) noexcept {
+        MapRouteRuntime staged = *this;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            for (std::size_t slot = 0;
+                 slot < kGameTurnPerPassEffectCounterCount; ++slot) {
+                if (!staged.stateDataRuntime_.setProcessPassEffectCounter(
+                        static_cast<std::int32_t>(state), slot,
+                        snapshot.stateEffectCounters[state][slot])) {
+                    return false;
+                }
+            }
+        }
+        for (std::size_t base = 0; base < kBaseCount; ++base) {
+            if (!staged.baseRuntime_.setShieldDuration30(
+                    static_cast<std::int32_t>(base),
+                    snapshot.baseShieldDurations[base])) {
+                return false;
+            }
+        }
+        *this = std::move(staged);
+        return true;
     }
 
     [[nodiscard]] bool setBaseCannonTargetIndex28(
