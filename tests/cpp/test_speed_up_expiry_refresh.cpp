@@ -12,14 +12,18 @@ namespace {
 bool expect(bool condition, const std::string& message) {
     if (!condition) {
         std::cerr << "[FAIL] " << message << '\n';
-        return false;
     }
-    return true;
+    return condition;
 }
 
-bool configureMovingArmy(
-    game::MapRouteRuntime& runtime,
-    std::size_t slot,
+game::NativeArmyDataSnapshot emptyNativeArmySnapshot() {
+    game::NativeArmyDataSnapshot snapshot{};
+    const auto emptyRow = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot) row = emptyRow;
+    return snapshot;
+}
+
+game::ArmyRouteState::RawWords makeArmyRow(
     std::int32_t owner,
     std::int32_t source,
     std::int32_t target,
@@ -27,12 +31,22 @@ bool configureMovingArmy(
     std::int32_t progressLimit,
     std::int32_t direction = 0,
     std::int32_t chain = 0) {
-    if (!runtime.configureArmySlot(slot, owner, source)) return false;
-    game::ArmyRouteState::RawWords words{{
-        owner, -1, 25, source, direction, target, chain,
-        progress, progressLimit, 50, -1, -1, 0, owner
-    }};
-    return runtime.restoreArmyRecordRawWords(slot, words);
+    auto words = game::ArmyRouteState{}.rawWords();
+    words[0] = owner;
+    words[1] = -1;
+    words[2] = 25;
+    words[3] = source;
+    words[4] = direction;
+    words[5] = target;
+    words[6] = chain;
+    words[7] = progress;
+    words[8] = progressLimit;
+    words[9] = 50;
+    words[10] = -1;
+    words[11] = -1;
+    words[12] = 0;
+    words[13] = owner >= 0 ? owner : 1;
+    return words;
 }
 
 bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
@@ -41,12 +55,14 @@ bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
     map.bases[0].ownerStateIndex = 0;
     map.bases[1].baseTypeIndex = 2;
     map.bases[1].ownerStateIndex = 0;
-    game::MapRouteRuntime runtime(std::move(map), 4);
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
 
-    if (!expect(configureMovingArmy(runtime, 0, 0, 0, 11, 100, 300)
-                    && configureMovingArmy(runtime, 1, 1, 2, 13, 100, 300)
-                    && configureMovingArmy(runtime, 2, 0, 3, 14, -1, 300),
-                "moving, other-owner and inactive army rows must configure")) {
+    auto snapshot = emptyNativeArmySnapshot();
+    snapshot[0] = makeArmyRow(0, 0, 11, 100, 300);
+    snapshot[1] = makeArmyRow(1, 2, 13, 100, 300);
+    snapshot[2] = makeArmyRow(0, 3, 14, -1, 300);
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "complete 30-row army image imports moving, other-owner and inactive records")) {
         return false;
     }
 
@@ -75,7 +91,7 @@ bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
                       && refreshed.candidateCount == 1
                       && refreshed.appliedCount == 1
                       && !refreshed.failedArmySlot.has_value(),
-                  "expiry visits only configured moving rows owned by the expired faction")
+                  "expiry visits only the expired owner's moving rows in the complete native image")
         && expect(refreshed.updates[0].effectiveSpeedParameter == 300,
                   "expiry recalculates using GetUpParam(owner,2) without the +200 bonus")
         && expect(refreshedArmy != nullptr
@@ -90,63 +106,64 @@ bool testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies() {
                   "an inactive army row with negative progress is skipped");
 }
 
-bool testExpiryScansOnlyTheNativeThirtyArmyRows() {
-    game::MapState map{};
-    game::MapRouteRuntime runtime(std::move(map), 31);
-    if (!expect(configureMovingArmy(runtime, 30, 0, 0, 1, 40, 200),
-                "fixture can configure a row beyond native ARMY_DATA[0..29]")) {
-        return false;
-    }
-    const auto before = runtime.armyRecordRawWords(30);
-    const auto result = runtime.refreshArmiesAfterSpeedUpExpires(0);
-    const auto after = runtime.armyRecordRawWords(30);
-    return expect(static_cast<bool>(result)
-                      && result.candidateCount == 0
-                      && result.appliedCount == 0,
-                  "the expiry scan is capped at native ARMY_DATA rows 0..29")
-        && expect(before == after,
-                  "rows beyond the native 30-record table are not modified");
+bool testExpiryRejectsAnyIncompleteOrWrongSizedArmyTable() {
+    game::MapRouteRuntime shortRuntime(game::MapState{}, 29);
+    const auto shortResult = shortRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    if (!expect(shortResult.status ==
+                    game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot,
+                "29 rows cannot stand in for native ARMY_DATA[0..29]")) return false;
+
+    game::MapRouteRuntime extraRuntime(game::MapState{}, 31);
+    const auto extraResult = extraRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    if (!expect(extraResult.status ==
+                    game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot,
+                "31-row route capacity is not accepted as the exact native 30-row image")) return false;
+
+    game::MapRouteRuntime partialRuntime(game::MapState{}, 30);
+    const auto partialResult = partialRuntime.refreshArmiesAfterSpeedUpExpires(0);
+    return expect(partialResult.status ==
+                      game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot
+                      && partialResult.failedArmySlot == std::optional<std::size_t>{0},
+                  "one unknown optional row is reported rather than silently skipped as empty");
 }
 
-bool testInvalidStateIsRejectedAndNoCandidatesIsASuccessfulNoOp() {
-    game::MapState map{};
-    game::MapRouteRuntime runtime(std::move(map), 2);
-    const auto invalid = runtime.refreshArmiesAfterSpeedUpExpires(-1);
-    const auto empty = runtime.refreshArmiesAfterSpeedUpExpires(2);
-    return expect(invalid.status ==
-                      game::SpeedUpExpiryArmyRefreshStatus::invalid_state_index,
-                  "state indices outside 0..3 are rejected")
-        && expect(empty.status == game::SpeedUpExpiryArmyRefreshStatus::success
-                      && empty.candidateCount == 0
-                      && empty.appliedCount == 0,
-                  "valid state with no allocated moving armies is a successful no-op");
+bool testValidEmptyThirtyRowImageIsASuccessfulNoOp() {
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto snapshot = emptyNativeArmySnapshot();
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "known owner -1 records are imported for every native row")) return false;
+    const auto result = runtime.refreshArmiesAfterSpeedUpExpires(2);
+    game::NativeArmyDataSnapshot exported{};
+    return expect(result.status == game::SpeedUpExpiryArmyRefreshStatus::success
+                      && result.candidateCount == 0
+                      && result.appliedCount == 0,
+                  "complete empty native table is a valid no-candidate no-op")
+        && expect(runtime.copyNativeArmyDataSnapshot(exported)
+                      && exported == snapshot,
+                  "empty rows preserve every raw word through import/export");
 }
 
 bool testNativeSequentialRefreshReportsTheFirstInvalidCandidate() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 2;
     map.bases[0].ownerStateIndex = 0;
-    game::MapRouteRuntime runtime(std::move(map), 2);
-    if (!expect(configureMovingArmy(runtime, 0, 0, 0, 11, 100, 300)
-                    && configureMovingArmy(runtime, 1, 0, 1, 12, 100, 300,
-                                           0, 4),
-                "valid and invalid-chain army candidates must configure")) {
-        return false;
-    }
+    game::MapRouteRuntime runtime(std::move(map), game::kNativeArmyDataRecordCount);
+    auto snapshot = emptyNativeArmySnapshot();
+    snapshot[0] = makeArmyRow(0, 0, 11, 100, 300);
+    snapshot[1] = makeArmyRow(0, 1, 12, 100, 300, 0, 4);
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(snapshot),
+                "valid and invalid-chain candidates are imported with all 30 rows")) return false;
 
     const auto firstBefore = runtime.armyRecordRawWords(0);
     const auto secondBefore = runtime.armyRecordRawWords(1);
     if (!expect(firstBefore.has_value() && secondBefore.has_value(),
-                "both raw army records must be readable")) {
-        return false;
-    }
+                "both raw army records must be readable")) return false;
     auto highBonus = *firstBefore;
     highBonus[8] = 300;
     highBonus[7] = 100;
     if (!expect(runtime.restoreArmyRecordRawWords(0, highBonus),
-                "first candidate must have valid old route thresholds")) {
-        return false;
-    }
+                "first candidate must have valid old route thresholds")) return false;
+
     const auto result = runtime.refreshArmiesAfterSpeedUpExpires(0);
     const auto firstAfter = runtime.armyRecordRawWords(0);
     const auto secondAfter = runtime.armyRecordRawWords(1);
@@ -155,12 +172,11 @@ bool testNativeSequentialRefreshReportsTheFirstInvalidCandidate() {
                       && result.candidateCount == 2
                       && result.appliedCount == 1
                       && result.failedArmySlot == std::optional<std::size_t>{1},
-                  "the failed second SetArmySpeed call reports the exact slot and prior completion")
-        && expect(firstAfter.has_value()
-                      && (*firstAfter)[8] != highBonus[8],
-                  "the preceding native-equivalent SetArmySpeed call remains applied")
+                  "failed second SetArmySpeed call reports the exact slot and prior completion")
+        && expect(firstAfter.has_value() && (*firstAfter)[8] != highBonus[8],
+                  "preceding native-equivalent SetArmySpeed call remains applied")
         && expect(secondAfter == secondBefore,
-                  "the invalid second row is not partially mutated");
+                  "invalid second row is not partially mutated");
 }
 
 } // namespace
@@ -168,8 +184,8 @@ bool testNativeSequentialRefreshReportsTheFirstInvalidCandidate() {
 int main() {
     const bool passed =
         testExpiryRecalculatesOnlyTheExpiredOwnersMovingArmies()
-        && testExpiryScansOnlyTheNativeThirtyArmyRows()
-        && testInvalidStateIsRejectedAndNoCandidatesIsASuccessfulNoOp()
+        && testExpiryRejectsAnyIncompleteOrWrongSizedArmyTable()
+        && testValidEmptyThirtyRowImageIsASuccessfulNoOp()
         && testNativeSequentialRefreshReportsTheFirstInvalidCandidate();
     if (!passed) return 1;
     std::cout << "[PASS] 4 SpeedUpExpiryArmyRefresh test groups\n";
