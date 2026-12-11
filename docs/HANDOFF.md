@@ -41,9 +41,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 7, closes the 30-row ARMY_DATA block in ARMv6/ARMv7. Each row contributes all fourteen words `+0x00..+0x34`, stride `0x38`; payload elements are 3707–4126 (420 words, `0x690` bytes). `suspendLoad()` restores all fourteen words to the same 30 rows at `Game +0x9D50`. One save-side exception: when Sally byte `+0xA698` is active, only the temporary saved copy of the `+0xABB8` selected row has `+0x00/+0x04` replaced with -1; the live row is not mutated. Do not repeat elements 0–4126.
 
-### Next bounded reverse-engineering task — outer payload element 4127 onward: camera / Game auxiliary projection
+### Latest closed suspend finding — camera/auxiliary elements 4127–4131
 
-Continue after ARMY_DATA. Trace the following camera scalar pushes and restore operations, beginning with float-derived entries from `Game +0xA644`, `+0xA648`, and `+0xA64C`, then `+0xA688` and byte `+0xA88C`. Recover each vector index, exact arithmetic/conversion, raw source width and matching restore consumer/store in both ARM slices. Preserve VFP float→signed-int conversion order; do not infer units or names from the scaled values alone. Elements 0–4126 are closed.
+`GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 8, maps all five fields in both ARM slices. A644/A648/A64C are stored as signed `VCVT.S32.F32(value*100)` words and restored as float32(word)/100; A688 is copied raw; A88C is byte-saved and normalized to 0/1 on restore. `setScrollLimit(restored A644)` runs after the three camera floats and A688 are restored. The Script-owned component vector begins at outer element 4132 / byte +0x4090. Do not repeat elements 0–4131.
+
+### Next bounded reverse-engineering task — Script component outer-vector segment beginning at element 4132
+
+Pair `Script::getSuspendSaveData()` and its returned `std::vector<int>` with the outer `ipl::copy` append at ARMv7 `0x2C608` / ARMv6 `0x2D548`. Establish exact vector length, first/last outer elements, and the saved input pointer passed to `Script::setSuspendSaveData()` at V7 `0x3926C` / V6 `0x3A43C`. Then continue the outer append order through Result, EventText, and any remaining component getters/setters, preserving variable vector sizes and branch-specific restore. The internal Script fields already mapped in `MAP_EVENT_NOTES.md` can be reused, but the outer offsets/order are the task; elements 0–4131 are closed.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
