@@ -1190,6 +1190,38 @@ bool testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState() {
 }
 
 
+bool testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().turnCountA7F8 = 5;
+    runtime.state().stateLoopGateA850 = -1;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {true};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+    request.hasWinner = true; // deliberately conflicts with engine +0xA850
+    request.turnCount = 99;   // deliberately conflicts with engine +0xA7F8
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                      && result.matchedEventIndex == std::optional<std::size_t>{0},
+                  "type-four selector one matches using engine-owned displayed turn count")
+        && expect(after.has_value() && after->queue.activeEventIndex == 0,
+                  "engine +0xA850 == -1 supplies hasWinner=false despite caller's conflicting value")
+        && expect(host.sawRawDescriptorBytes,
+                  "the predicate host receives the complete loaded native descriptor");
+}
+
+
 } // namespace
 
 int main() {
@@ -1222,8 +1254,9 @@ int main() {
         && testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor()
         && testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals()
         && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()
-        && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState();
+        && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState()
+        && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 29 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 30 GameEngineRuntime test groups\n";
 }
