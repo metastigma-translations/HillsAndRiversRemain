@@ -90,7 +90,7 @@ The store sites and their surrounding control-flow blocks were compared in both 
 ## 7. Implementation rules for the portable model
 
 - Represent the Sally flag and the provisional army index as separate state. The index may be stale after the flag is cleared.
-- Model successful `troop()` and Teleporter/`SetBattle` paths as transfers, not frees.
+- Model successful `troop()` as a transfer into ordinary movement; model Teleporter as a transfer into +0xABBC resolution; model the Sally `SetBattle` path as a synchronous commit into BASE_DATA followed by `ArmyInit(+0xABB8)` before the caller clears +0xA698.
 - Model `cancelArmy()` as a true rollback with soldier/dispatch/pending restoration.
 - Model zero-troop cleanup from Bomb, Bombard and script writes as ArmyInit plus flag clear.
 - Keep UIKit `touchCancel` separate from `cancelArmy()`; they have different side effects.
