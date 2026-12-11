@@ -2145,13 +2145,7 @@ The exact call order is `addEventText(byte[+3], byte[+1], signed(byte[+6]), byte
 
 ### Confirmed downstream consumers
 
-- `Scene::EventText::change(const EventData&)` at 0x8467C copies EventData field 0 to EventText +0x30 and field 1 to +0x34.
-- Field 1 is passed to `Scene::EventText::getMessage(int)` at 0x828F4. That method calls `Event::Map::getMessageId(mapX, mapY, field1)`, then resolves the resulting message text.
-- Field 2 is passed to `Event::Map::getNameId(mapX, mapY, field2)` during the name-selection path. `Scene::EventText::getName(int,int)` also uses this field to resolve a name for the current map position.
-- All four raw fields are copied to EventText +0x1D8..+0x1E4 for later dialogue processing.
-- The handler resets Script +0x110 to 0 and increments Script +0x10C (nested command index) by one after queuing the dialogue event.
-
-The binary confirms that field 1 is a message lookup key and field 2 participates in name lookup. It does not yet establish stable semantic names for fields 0 and 3, or all special cases in the name-selection path. These should remain positional fields in a portable implementation until further callers or script examples prove their roles.
+The complete four-word `Scene::EventText::EventData` field map, two direct producers, lifecycle and ARMv6/ARMv7 address table are now documented in [EVENT_TEXT_DATA_LIFECYCLE_NOTES.md](EVENT_TEXT_DATA_LIFECYCLE_NOTES.md). In summary: field 0 selects left/right/message rendering; field 1 selects message text and participates as the secondary selector in map-specific name overrides; field 2 is the primary `getNameId` selector and name/portrait texture-cache key; field 3 feeds the face-atlas sub-rectangle calculation for name IDs <=6. The crucial call order is `getName(field2, field1)`. Keep this EventData separate from the DAT event descriptor and nested command record. The raw suspend copy remains four words per record as documented in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 10.
 
 
 
@@ -2471,3 +2465,8 @@ The complete native Script integer snapshot is a fixed 72-word vector, not just 
 ## Outer suspend EventText / Result / OverrideMap cross-reference
 
 The branch after the Script 72-word component is process-dependent: saved process 18 carries a four-word Result component only; non-18 branches carry a variable EventText block followed by two count-prefixed OverrideMap coordinate streams. The exact 16-byte EventData/four-word record format, 8-byte OverrideMapChip pair format, branch predicates, outer offsets and ARMv6/ARMv7 getter/setter addresses are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 10. The four EventData words remain semantically raw here; `Scene::EventText::EventData` is a different object from the DAT event-descriptor/command corpus described in this file. Do not merge the two formats.
+
+
+## EventText record lifecycle cross-reference
+
+`Scene::EventText::EventData` is a 16-byte four-int presentation record. Its producers, complete traced field roles, map-specific name overrides, face-coordinate call, vector lifecycle and ARMv6/ARMv7 method addresses are in [EVENT_TEXT_DATA_LIFECYCLE_NOTES.md](EVENT_TEXT_DATA_LIFECYCLE_NOTES.md). Do not confuse these records with the separate 30-byte DAT descriptors and their nested command strings.
