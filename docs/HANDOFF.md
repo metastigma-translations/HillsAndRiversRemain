@@ -1928,7 +1928,9 @@ Inspected the actual SDL and engine interfaces. `GamePlatformServices` only hand
 
 **Completed:** `MapRouteRuntime` now imports/exports the complete 30×14-word native ARMY_DATA image, including neutral rows, and TurnEnd Speed-up expiry rejects incomplete/wrong-sized tables before scanning. CI [48780786172](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48780786172) passed exact SHA `ff57371641d6e6bd5d684a519350a6d43a01cd5d`: 371 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** replace `TurnEndFuncHost::refreshArmySpeedAfterExpiry()` with direct `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` calls in `runTurnEndFuncPass()`. Preserve ascending state order, store each full result in the TurnEnd outcome, and return a distinct `army_speed_refresh_failed` status before Script/EventCheck/tail/send when the complete table is unavailable or any native SetArmySpeed row fails. Add complete empty-image fixtures to the TurnEnd/engine/process-9 tests; add explicit failure tests for incomplete army input.
+**Completed:** `runTurnEndFuncPass()` now calls `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` directly for each expired state in ascending order, stores all per-state results, and preflights a complete 30-row image before countdown mutation when required. Missing Army data or a native SetArmySpeed row failure returns `army_speed_refresh_failed`; there is no injectable Speed-up callback.
+
+**Next:** define the lossless live Game-world snapshot bridge for the full native BASE_DATA and STATE_DATA arrays. Current `BaseRuntimeState` / `StateDataRuntime` are field projections, not complete raw records; preserve unmodeled words during import/commit. Map the exact ownership boundary into a separate GameWorld host rather than the SDL platform event service. Keep process 9 unregistered until live Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo owners and raw Game/Script/Army/Base/State data can be supplied and committed.
 
 ## Complete native ARMY_DATA import/export and strict Speed-up refresh — implemented and CI verified — 2026-12-11
 
@@ -1936,4 +1938,16 @@ Added fixed `NativeArmyDataSnapshot` (`30 × 14` signed words) import/export to 
 
 Three MapRouteRuntime groups verify full raw round-trip, incomplete/wrong-sized image rejection, and sequential matching-moving-row refresh. The SpeedUpExpiryArmyRefresh suite now uses complete native snapshots. CI run [48780786172](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48780786172) passed on exact SHA `ff57371641d6e6bd5d684a519350a6d43a01cd5d`: 371 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** remove the injected Speed-up callback from TurnEndFuncHost and invoke `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` directly for each expired state, recording exact results and failing explicitly on incomplete raw army input or a SetArmySpeed error.
+**Completed:** `runTurnEndFuncPass()` now calls `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires()` directly for each expired state in ascending order, stores all per-state results, and preflights a complete 30-row image before countdown mutation when required. Missing Army data or a native SetArmySpeed row failure returns `army_speed_refresh_failed`; there is no injectable Speed-up callback.
+
+**Next:** define the lossless live Game-world snapshot bridge for the full native BASE_DATA and STATE_DATA arrays. Current `BaseRuntimeState` / `StateDataRuntime` are field projections, not complete raw records; preserve unmodeled words during import/commit. Map the exact ownership boundary into a separate GameWorld host rather than the SDL platform event service. Keep process 9 unregistered until live Battle/AI/turnEnd/SetGameEnd/Bombard/BombAnimation/WarInfo owners and raw Game/Script/Army/Base/State data can be supplied and committed.
+
+## Direct TurnEnd Speed-up Army refresh — implemented and CI verified — 2026-12-11
+
+Removed `TurnEndFuncHost::refreshArmySpeedAfterExpiry()`. `runTurnEndFuncPass()` calls `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(state)` directly in ascending state order, storing the full `SpeedUpExpiryArmyRefreshResult` per state. It preflights complete 30-row raw ARMY_DATA whenever a Speed-up may expire or the current pass enters logical `turnEnd()`. An incomplete image returns `army_speed_refresh_failed` before countdown mutation or turnEnd; any native row-level SetArmySpeed failure also returns that status with exact result/failed row.
+
+The coordinator fixture proves a matching moving Army row's progress threshold is changed; engine and process-9 fixtures prove no Speed-up host callback is used; another test proves incomplete Army input is rejected before countdown/timer writes. CI [48781646168](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48781646168) passed exact SHA `a090ba8b414fc583923ab094ba34853c60189468`: 372 native groups (GameEngineRuntime 18; MapRouteRuntime 110; TurnEnd/countdown 12; SpeedUpExpiryArmyRefresh 4), Python 52/52, SDL3 CTest 3/3.
+
+**Still open:** this only updates the portable `ArmyRouteState` image. A live Game owner must still import the actual 30 native ARMY_DATA rows. Likewise full native BASE_DATA/STATE_DATA raw records are not yet owned by the portable runtime, and the complete GamePlay host remains injected/unregistered.
+
+**Next:** implement the lossless live Game-world snapshot bridge for full BASE_DATA and STATE_DATA raw records while preserving opaque words; then connect actual Game/Script/Army/Base/State import and commit to the caller-driven process-9 shell without moving game logic into SDL platform services.
