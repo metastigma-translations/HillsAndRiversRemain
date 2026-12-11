@@ -481,6 +481,35 @@ using NativeArmyDataSnapshot = std::array<
 // Full in-memory native BASE_DATA image: 100 records × 0xB4 bytes.
 using CompleteNativeBaseDataSnapshot = NativeBaseDataSnapshot;
 
+// Coherent raw image of the three native map-owned tables. This intentionally
+// excludes Game globals, Script state and animation/presentation objects.
+struct NativeMapWorldSnapshot {
+    CompleteNativeBaseDataSnapshot baseData{};
+    NativeStateDataSnapshot stateData{};
+    NativeArmyDataSnapshot armyData{};
+};
+
+enum class NativeMapWorldSnapshotStatus {
+    success,
+    army_table_size_mismatch,
+    state_data_restore_failed,
+    base_data_restore_failed,
+    army_data_restore_failed,
+    state_data_snapshot_unavailable,
+    base_data_snapshot_unavailable,
+    army_data_snapshot_unavailable
+};
+
+struct NativeMapWorldSnapshotResult {
+    NativeMapWorldSnapshotStatus status{NativeMapWorldSnapshotStatus::state_data_restore_failed};
+    NativeStateDataSnapshotStatus stateDataStatus{NativeStateDataSnapshotStatus::success};
+    NativeBaseDataSnapshotStatus baseDataStatus{NativeBaseDataSnapshotStatus::success};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeMapWorldSnapshotStatus::success;
+    }
+};
+
 class MapRouteRuntime {
 private:
     struct PreparedBaseOwnershipTransition {
@@ -1991,6 +2020,12 @@ public:
         return nativeBaseDataSnapshotAvailable_;
     }
 
+    [[nodiscard]] bool hasNativeMapWorldSnapshot() const noexcept {
+        return nativeBaseDataSnapshotAvailable_
+            && stateDataRuntime_.hasNativeRecordSnapshot()
+            && hasCompleteNativeArmyDataSnapshot();
+    }
+
     [[nodiscard]] bool hasNativeStateDataSnapshot() const noexcept {
         return stateDataRuntime_.hasNativeRecordSnapshot();
     }
@@ -2264,6 +2299,73 @@ public:
 
         output = staged;
         return true;
+    }
+
+    // Import the three caller-supplied native tables as one transaction.
+    // STATE_DATA is restored before BASE_DATA so its +0x64 type counters remain
+    // authoritative when the BASE_DATA import rebuilds other map projections.
+    // No Game globals, Script bytes or presentation objects are implied here.
+    [[nodiscard]] NativeMapWorldSnapshotResult restoreNativeMapWorldSnapshot(
+        const NativeMapWorldSnapshot& snapshot) noexcept
+    {
+        NativeMapWorldSnapshotResult result{};
+        if (armyRoutes_.size() != kNativeArmyDataRecordCount) {
+            result.status = NativeMapWorldSnapshotStatus::army_table_size_mismatch;
+            return result;
+        }
+
+        MapRouteRuntime staged = *this;
+        result.stateDataStatus =
+            staged.restoreNativeStateDataSnapshot(snapshot.stateData);
+        if (result.stateDataStatus != NativeStateDataSnapshotStatus::success) {
+            result.status = NativeMapWorldSnapshotStatus::state_data_restore_failed;
+            return result;
+        }
+
+        result.baseDataStatus =
+            staged.restoreNativeBaseDataSnapshot(snapshot.baseData);
+        if (result.baseDataStatus != NativeBaseDataSnapshotStatus::success) {
+            result.status = NativeMapWorldSnapshotStatus::base_data_restore_failed;
+            return result;
+        }
+
+        if (!staged.restoreNativeArmyDataSnapshot(snapshot.armyData)) {
+            result.status = NativeMapWorldSnapshotStatus::army_data_restore_failed;
+            return result;
+        }
+
+        *this = std::move(staged);
+        result.status = NativeMapWorldSnapshotStatus::success;
+        return result;
+    }
+
+    // Copy commits the caller's output only when all three complete raw
+    // tables are available. Each component copy itself preserves opaque words.
+    [[nodiscard]] NativeMapWorldSnapshotResult copyNativeMapWorldSnapshot(
+        NativeMapWorldSnapshot& output) const noexcept
+    {
+        NativeMapWorldSnapshotResult result{};
+        NativeMapWorldSnapshot staged{};
+
+        if (!copyNativeStateDataSnapshot(staged.stateData)) {
+            result.status =
+                NativeMapWorldSnapshotStatus::state_data_snapshot_unavailable;
+            return result;
+        }
+        if (!copyNativeBaseDataSnapshot(staged.baseData)) {
+            result.status =
+                NativeMapWorldSnapshotStatus::base_data_snapshot_unavailable;
+            return result;
+        }
+        if (!copyNativeArmyDataSnapshot(staged.armyData)) {
+            result.status =
+                NativeMapWorldSnapshotStatus::army_data_snapshot_unavailable;
+            return result;
+        }
+
+        output = std::move(staged);
+        result.status = NativeMapWorldSnapshotStatus::success;
+        return result;
     }
 
     // Import/export the complete native ARMY_DATA[0..29] table. Unlike
