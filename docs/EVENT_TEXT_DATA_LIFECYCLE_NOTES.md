@@ -6,7 +6,7 @@ Last updated: 2026-12-12
 
 This note covers the four 32-bit words in each 16-byte `Scene::EventData` record held by `Scene::EventText` at object offset `+0x04`. The complete raw-word suspend encoding is already documented in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 10; this note does not repeat that serialization layout.
 
-**Confirmed in ARMv6 and ARMv7:** the two record producers, the complete `add → change → render/text lookup` path, field-specific consumers, seek-bar selection, update/skip separation, and vector cleanup. Field roles below are behavioral labels, not recovered source member names. The fourth field's portrait-atlas sub-coordinate mapping and the full producer value domain remain open.
+**Confirmed in ARMv6 and ARMv7:** the two record producers, the complete `add → change → render/text lookup` path, all registered `Event::Map::getNameId` vectors and their mode/map key routing, field-specific consumers, seek-bar selection, update/skip separation, and vector cleanup. Field roles below are behavioral labels, not recovered source member names. The remaining producer-domain work is to join the actual 66-section DAT EventData records with their runtime state/general ID and validate each nonnegative `field2` against the selected vector.
 
 ## 1. Record representation and lifecycle
 
@@ -182,3 +182,8 @@ Opcode 0 field 3 is direct unsigned cmd[4]. The 1,550 supplied command strings p
 Opcode 1 field 3 is cmd[6 + STATE_DATA[state].generalId] + generalOffset[generalId]. The 605 resulting command strings have length 13. Conditional field-3 domains for general IDs 0–6 are tabulated in that census. In tgs2009_map.dat section 13, the loaded general IDs [0,10,9,8] cause six opcode-1 commands to compute dynamic indexes 16, 15, and 14, beyond the 13-byte command strings; this native read is not bounds-checked by the handler.
 
 EventData.field2 is not itself the final nameId: Event::Map::getNameId(mode,mapIndex,field2) supplies that result. The raw command census cannot prove which records resolve to low or high name IDs. The actual field-3/nameId pairs therefore remain mode/map-lookup dependent.
+
+
+## 9. Mode/map name-ID lookup cross-reference
+
+All registered `Event::Map::getNameId(mode,mapIndex,field2)` vectors, exact values/lengths, mode-1 map-index masks, Story/Tutorial/Epilogue/Free Map keys, and ARMv6/ARMv7 creator addresses are documented in [EVENT_NAME_ID_MAPPING_NOTES.md](EVENT_NAME_ID_MAPPING_NOTES.md). The function returns -1 immediately for negative `field2`; for nonnegative values it indexes the selected vector without a native vector-length check. The raw lookup result is still followed by the map-specific overrides in section 4 of this note. The remaining open work is a complete join of actual EventData records from the 66 terminating map sections to their runtime `(mode,mapIndex,state.generalId)` lookup keys and `field2` indexes.
