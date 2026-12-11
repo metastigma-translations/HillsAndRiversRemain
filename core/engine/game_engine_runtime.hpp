@@ -31,14 +31,21 @@ public:
 // Host seam for the confirmed outer process-9 GamePlay call order. This is
 // deliberately not registered automatically: every callback must be bound
 // to the actual Game/presentation owner before process 9 can report success.
-class GamePlayProcess9Host : public game::TurnEndFuncHost,
+class GamePlayProcess9Host : public game::LogicalTurnEndHost,
                              public GamePlayPostLavaHost {
 public:
     ~GamePlayProcess9Host() override = default;
+
+    // Outer GamePlay operations.
     virtual void updateCharacter() = 0;
     virtual void updateComputer() = 0;
     virtual void setGameEnd() = 0;
     virtual void bombardFunc() = 0;
+
+    // Remaining TurnEndFunc tail services.
+    virtual void writeScriptTimerValue(std::int32_t value) = 0;
+    virtual void eventCheckTimerTypeFive() = 0;
+    virtual void sendTurnEnd() = 0;
 };
 
 enum class GamePlayProcess9Status {
@@ -50,7 +57,9 @@ enum class GamePlayProcess9Status {
 struct GamePlayProcess9Result {
     GamePlayProcess9Status status{GamePlayProcess9Status::turn_end_failed};
     game::TurnEndFuncPassResult turnEnd{};
+    game::LogicalTurnEndResult logicalTurnEnd{};
     game::BombItemUpdateResult bomb{};
+    bool logicalTurnEndCalled{false};
     bool computerUpdateCalled{false};
     bool turnEndReturnedForNetworkClient{false};
 
@@ -355,6 +364,7 @@ public:
     // TurnEndFunc's Network-client early return does not abort updateGamePlay:
     // SetGameEnd/Bombard/Lava/Bomb/WarInfo continue afterward.
     [[nodiscard]] GamePlayProcess9Result runGamePlayProcess9(
+        battle::NativeBattleSlice slice,
         bool networkIsServer,
         const game::TurnEndFuncScriptRawFields& scriptRaw,
         GamePlayProcess9Host& host)
@@ -369,7 +379,49 @@ public:
             result.computerUpdateCalled = true;
         }
 
-        result.turnEnd = runTurnEndFuncPass(networkIsServer, scriptRaw, host);
+        // TurnEndFunc owns the countdown and per-pass timer tail. Its exact-zero
+        // callback is bridged back into this engine's logical turnEnd owner;
+        // every external sound/Script/BombAnimation/Bombard/Popup operation
+        // remains a required pure-virtual GamePlayProcess9Host service.
+        class TurnEndBridge final : public game::TurnEndFuncHost {
+        public:
+            TurnEndBridge(
+                GameEngineRuntime& runtime,
+                battle::NativeBattleSlice nativeSlice,
+                GamePlayProcess9Host& processHost,
+                GamePlayProcess9Result& processResult) noexcept
+                : runtime_(runtime),
+                  nativeSlice_(nativeSlice),
+                  processHost_(processHost),
+                  processResult_(processResult) {}
+
+            [[nodiscard]] bool executeLogicalTurnEnd() override {
+                processResult_.logicalTurnEndCalled = true;
+                processResult_.logicalTurnEnd =
+                    runtime_.runLogicalTurnEnd(nativeSlice_, processHost_);
+                return static_cast<bool>(processResult_.logicalTurnEnd);
+            }
+
+            void writeScriptTimerValue(std::int32_t value) override {
+                processHost_.writeScriptTimerValue(value);
+            }
+
+            void eventCheckTimerTypeFive() override {
+                processHost_.eventCheckTimerTypeFive();
+            }
+
+            void sendTurnEnd() override {
+                processHost_.sendTurnEnd();
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+            battle::NativeBattleSlice nativeSlice_;
+            GamePlayProcess9Host& processHost_;
+            GamePlayProcess9Result& processResult_;
+        } turnEndHost(*this, slice, host, result);
+
+        result.turnEnd = runTurnEndFuncPass(networkIsServer, scriptRaw, turnEndHost);
         if (result.turnEnd.status ==
             game::TurnEndFuncPassStatus::skipped_network_client) {
             result.turnEndReturnedForNetworkClient = true;
