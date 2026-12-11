@@ -310,3 +310,83 @@ Element 15 is initially appended as a zero-extended integer representation of th
 - Elements 16 and 17 preserve both words of `Game +0xA808` in array order. Their previously established accumulator meaning is recorded in `BATTLE_RESOLUTION_NOTES.md`; this section establishes only the suspend-vector mapping and exact restore.
 - The ARMv6 and ARMv7 save order and corresponding restore destinations agree. Continue at element 18; do not redo elements 0–17.
 
+
+## Outer Game payload elements 18–46 — scalar fields and Game arrays
+
+**Status: Confirmed in both ARMv6 and ARMv7.** These entries follow `Game +0xA808[1]` (element 17) and precede the four packed `STATE_DATA` records (elements 47–206). All payload offsets below are byte offsets in the appended `std::vector<int>` / resulting NSData bytes.
+
+### Save order and source fields
+
+| Vector element(s) | Payload byte offset(s) | Source | ARMv7 save | ARMv6 save |
+|---:|---:|---|---:|---:|
+| 18 | `+0x48` | raw `Game +0xA624` | `push_back` `0x2BFC0` | `0x2CF00` |
+| 19–22 | `+0x4C..+0x58` | `Game +0xA810`, `boost::array<bool,4>` | `ipl::copy` `0x2BFD8` | `0x2CF18` |
+| 23–27 | `+0x5C..+0x6C` | `Game +0xA814`, `boost::array<int,5>` | `ipl::copy` `0x2BFF0` | `0x2CF30` |
+| 28 | `+0x70` | raw `Game +0xA744` | `push_back` `0x2C008` | `0x2CF48` |
+| 29 | `+0x74` | raw `Game +0xA82C` | `push_back` `0x2C020` | `0x2CF60` |
+| 30 | `+0x78` | zero-extended byte read from `Game +0xA828` | `LDRB` `0x2C034`, `push_back` `0x2C048` | `LDRB` `0x2CF7C`, `push_back` `0x2CF88` |
+| 31 | `+0x7C` | raw `Game +0xA84C` | `push_back` `0x2C060` | `0x2CFA0` |
+| 32–36 | `+0x80..+0x90` | `Game +0xA830`, `boost::array<int,5>` | `ipl::copy` `0x2C078` | `0x2CFB8` |
+| 37–46 | `+0x94..+0xB8` | `Game +0xA854`, `boost::array<int,10>` | `ipl::copy` `0x2C090` | `0x2CFD0` |
+
+### Restore destinations and conversion rules
+
+| Vector element(s) | Payload source | Restore destination / behavior | ARMv7 restore | ARMv6 restore |
+|---:|---|---|---:|---:|
+| 18 | `bytes +0x48` | `Game +0xA624` | `0x38C08` | `0x39DD8` |
+| 19–22 | `bytes +0x4C..+0x58` | `Game +0xA810[4]`; saved int words are converted to `bool` by `std::__copy<int*,bool*>` | `0x38C28` | `0x39DF8` |
+| 23–27 | `bytes +0x5C..+0x6C` | `Game +0xA814[5]` | `0x38C68` | `0x39E38` |
+| 28 | `bytes +0x70` | `Game +0xA744` | `0x38C90` | `0x39E60` |
+| 29 | `bytes +0x74` | `Game +0xA82C` | `0x38C9C` | `0x39E6C` |
+| 30 | `bytes +0x78` | nonzero→1 / zero→0, then `STRB Game +0xA828` | test/byte store `0x38CA8–0x38CB0` | `0x39E78–0x39E80` |
+| 31 | `bytes +0x7C` | `Game +0xA84C` | `0x38CC8` | `0x39E98` |
+| 32–36 | `bytes +0x80..+0x90` | `Game +0xA830[5]` | `std::__copy` `0x38CE4` | `0x39EB8` |
+| 37–46 | `bytes +0x94..+0xB8` | `Game +0xA854[10]` | `std::__copy` `0x38D2C` | `0x39EFC` |
+
+The `A810` block is stored as four 32-bit integers in the outer vector because `std::vector<int>` is the serializer's element type; the native restore copies those words into a bool array, so any nonzero word becomes `true`. `A828` is a distinct byte-width field: save reads it with `LDRB`, appends its zero-extended value, and restore canonicalizes it to 0/1 before `STRB`. Do not widen either destination in the runtime model.
+
+`A624`, `A744`, `A82C`, `A84C`, `A830[5]`, and `A854[10]` are copied/restored without arithmetic in this range. Preserve the raw integer/array values; this note does not assign new source-level semantic names to A624/A828/A84C/A830/A854 merely from their adjacency.
+
+## Outer Game payload elements 47–206 — four packed STATE_DATA records
+
+**Status: Confirmed in both ARMv6 and ARMv7.** Immediately after element 46, the serializer appends the four `STATE_DATA` records beginning at `Game +0x5450`. The first appended word of each record is `STATE_DATA +0x00`; the remainder is emitted by the same per-record loop. Each record contributes 40 signed 32-bit words (160 bytes) and the source pointer advances by the in-memory stride `0xAC`.
+
+| State record | Outer vector elements | Payload byte range | Source record |
+|---:|---:|---:|---|
+| 0 | 47–86 | `+0xBC..+0x15B` | `Game +0x5450` |
+| 1 | 87–126 | `+0x15C..+0x1FB` | `Game +0x54FC` |
+| 2 | 127–166 | `+0x1FC..+0x29B` | `Game +0x55A8` |
+| 3 | 167–206 | `+0x29C..+0x33B` | `Game +0x5654` |
+
+The exact per-record packed order is already specified in the first section of this note: `+0x00`, `+0x04`, `+0x08`, `+0x0C`, `+0x10`, `+0x14`, `+0x24`, `+0x28[5]`, `+0x3C[10]`, `+0x64[8]`, `+0x84[10]`. The three source words at `+0x18..+0x20` are omitted. For outer-vector indexing, the first packed word (`+0x00`) is emitted at the loop-entry push site before the remaining six scalar/array groups.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| State loop compares current source pointer with end `Game +0x5700` | `0x2C198–0x2C1A4` | `0x2D0D8–0x2D0E4` |
+| First packed `STATE_DATA +0x00` word push (per record) | `0x2C1CC` | `0x2D108` |
+| Scalar pushes `+0x04,+0x08,+0x0C,+0x10,+0x14,+0x24` | `0x2C0D4–0x2C138` | `0x2D014–0x2D078` |
+| Copy `+0x28[5]` | `0x2C14C` | `0x2D08C` |
+| Copy `+0x3C[10]` | `0x2C160` | `0x2D0A0` |
+| Copy `+0x64[8]` | `0x2C174` | `0x2D0B4` |
+| Copy `+0x84[10]` | `0x2C188` | `0x2D0C8` |
+| Advance source record by `0xAC` | `0x2C190` | `0x2D0D0` |
+
+`suspendLoad()` restores this same 160-word-per-record block after `GameStart(true)`. The input cursor for record 0 begins at outer payload byte `+0x33C` (vector element 207) and the destination loop begins at `Game +0x5450`:
+
+| Restore operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| First record loop / compare against end `Game +0x5700` | `0x38D64–0x38D70` | `0x39F34–0x39F40` |
+| Restore `STATE_DATA +0x00` | `0x38D78–0x38D80` | `0x39F48–0x39F50` |
+| Restore scalar words `+0x04..+0x24` | `0x38D84–0x38DB8` | `0x39F54–0x39F88` |
+| Restore `+0x28[5]` | `0x38DD0–0x38DE0` | `0x39F9C–0x39FC0` |
+| Restore `+0x3C[10]` | `0x38E08–0x38E1C` | `0x39FD0–0x39FEC` |
+| Restore `+0x64[8]` | `0x38E4C–0x38E60` | `0x3A00C–0x3A030` |
+| Restore `+0x84[10]` | `0x38E90–0x38EA4` | `0x3A060–0x3A074` |
+| Advance destination record by `0xAC` | `0x38EB8` | `0x3A088` |
+
+Thus outer elements 47–206 are the exact four-StateData block, not a separately framed nested object. Its first payload byte is `+0xBC`, immediately after outer element 46; the following payload element is 207 / byte offset `+0x33C`. This closes the Game scalar/array prefix and packed STATE_DATA portion through element 206.
+
+### Next bounded reverse-engineering task — outer payload element 207 onward: BASE_DATA snapshot
+
+The next save code initializes a per-record loop over the copied 100-row BASE_DATA snapshot. Trace that loop's exact field projection, per-row packed word count, all 100 records, and the matching `suspendLoad()` reconstruction into `Game +0x5700`. The following ARMY_DATA snapshot is a separate subsequent block; do not merge it with BASE_DATA. Elements 0–206 and the four 40-word STATE_DATA records are complete and must not be re-extracted.
+
