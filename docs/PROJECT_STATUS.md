@@ -1042,3 +1042,8 @@ All 30 ARMY_DATA records are now mapped in the outer suspend vector in ARMv6/ARM
 ## Outer suspend camera auxiliary projection — 2026-12-11
 
 The five Game-owned entries after ARMY_DATA are now mapped in both ARM slices: vector elements 4127–4129 are A644/A648/A64C saved as signed integer hundredths then restored as float32/100; element 4130 is raw A688; element 4131 is byte A88C with nonzero→1/zero→0 restore. `setScrollLimit(restored A644)` runs after camera restoration. The Script component vector is appended starting at element 4132. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 8.
+
+
+## EventText / EventData field lifecycle — 2026-12-12
+
+The four 32-bit fields of each `Scene::EventText::EventData` record are now traced through both ARM slices. Field 0 selects rendering route; field 1 is the message key and secondary map-specific name override selector; field 2 is the primary name lookup/cache key; field 3 controls the portrait sub-rectangle for low name IDs. The exact `getName(field2,field1)` order, the two direct Script producer paths, text-page versus record lifecycle, and vector clear boundary are documented in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`. The suspend copy continues to preserve the four words raw. The low-ID face-atlas table and field-3 producer value domain remain open.
