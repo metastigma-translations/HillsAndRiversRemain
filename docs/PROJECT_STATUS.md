@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-11
 
+## Latest portable raw-state boundary — 2026-12-11
+
+`MapRouteRuntime` now has a lossless raw snapshot bridge for the full native BASE_DATA array (100 × `0xB4` bytes), including import/export overlay of its currently decoded runtime fields while preserving unknown bytes. CI #1650 passed on source/test SHA `acb530e957ae758d3aacde485efa17f64aee51e7`: 375 native groups, Python 52/52, SDL3 CTest 3/3. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md`.
+
+The bridge remains caller-driven: it does not own or attach to a live native Game object. The next bounded raw-state task is the complete four-record STATE_DATA in-memory image (`4 × 0xAC` bytes), distinct from the existing 40-word suspend format. The process-9 shell remains unregistered until the actual Game/Script/Battle/AI/turnEnd and presentation/state owners are supplied.
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
 
