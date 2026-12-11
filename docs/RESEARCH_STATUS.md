@@ -1418,3 +1418,7 @@ This closes the native call-site placement only. The portable `GameEngineRuntime
 GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on exact source/test SHA `8fb4271aef247f5acc197e564bdf78b552fc74c7`: 356 native C++ groups total (13 GameEngineRuntime; 105 MapRouteRuntime), Python 52/52 and SDL3 CTest 3/3.
 
 This closes only the post-lava operation boundary. No complete process-9 handler is registered, and no concrete live BombAnimation/Game snapshot/commit host is connected. Research baseline remains frozen at approximately 70%.
+
+## TurnEndFunc per-pass timer snapshot gap — confirmed by implementation inspection — 2026-12-11
+
+The pure `advanceGameTurnEffectTimers()` transition already models STATE_DATA slots `+0x3C[0..4]` and BASE_DATA Shield duration `+0x30`, but the runtime owner could not yet capture/commit that snapshot: `StateDataRuntimeRecord` projected only Bomb slot 7 and Field-HQ slot 8, while `BaseRuntimeRecord` stored `shieldDuration30` without a getter. This is an adapter/projection gap, not missing native research. Next implementation adds the five per-pass STATE_DATA words to restore/export and exposes atomic MapRoute timer snapshot/commit. Speed-up expiry still requires a complete native ARMY_DATA view before it can claim army refresh is connected.
