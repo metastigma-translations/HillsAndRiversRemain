@@ -2461,3 +2461,8 @@ Queue capacity is exactly 16. The normal path activates immediately when +0x108 
 
 Native CI step `Run native Game Script timer tests` passed with 18 Script timer/EventCheck test groups on source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009). The complete workflow passed: 399 native groups, Python 52/52 and SDL3 CTest 3/3. All three GitHub Actions jobs concluded success.
 
+
+
+## Script suspend component cross-reference
+
+The complete native Script integer snapshot is a fixed 72-word vector, not just the first four active/pending event fields. The exact field offsets, signed-byte and float ×100 conversions, all 16 queue slots, setter restoration map, and outer payload location (elements 4132–4203) are documented in `docs/SCRIPT_SUSPEND_RESTORE_NOTES.md` and `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 9. The event command parser, dispatch opcode table and EventCtrl scheduling analysis in this file remain unchanged; do not infer semantics for raw Script field groups solely from their presence in the suspend snapshot.
