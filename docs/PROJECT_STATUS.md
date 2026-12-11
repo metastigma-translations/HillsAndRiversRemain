@@ -1003,3 +1003,7 @@ The remaining production gap is ownership: raw Game fields still arrive from the
 `core/script/script_event_runtime.hpp` now models the confirmed 16-entry Script queue/active event, ReserveScript idle and first-free paths, ScriptFuncEnd queue-head promotion, and the EventCheck index-zero search/reservation gate. Type-4 selectors 0/1 and type-5 one-shot/interval timer descriptor state are implemented; types 2/3, IsEventAppear, hasWinner, queue-full fallback and EventCtrl remain injected/open.
 
 All three jobs in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed on SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: 399 native groups, Python 52/52 and SDL3 CTest 3/3. This module is not yet wired to live Game/MapData Script descriptors and does not make Process9 registerable.
+
+## Story save cursor semantics — 2026-12-11
+
+`Game::createSaveData()` writes `Game +0xA7E0 + 1` into StorySlot `+0x04` before the Result-stage transition increments the live cursor. `Game::updateResult()` performs that increment only after Result fade completion, and `loadSaveData()` restores the stored next-stage cursor directly. The final Story index 9 is not saved. This is now traced through both direct `createSaveData()` callers and both ARM slices in `docs/GAME_MAP_ZOOM_PINCH_NOTES.md`, section 9. Do not subtract one during StorySlot restore.
