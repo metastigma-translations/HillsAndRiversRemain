@@ -1841,3 +1841,24 @@ Direct ARMv6/ARMv7 disassembly closes the missing coordinate source. `MapData::i
 Three strict tests cover grid corners (0, 9, 10, 99), a real Bomb target resolution (index 23 → `(720,448)`), and atomic rejection of an invalid Bomb index. CI #1560 passed exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3; MapRouteRuntime has 100 groups. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48693014353.
 
 The position and timer outputs are ready for a host-side BombAnimation operation. The live process-9/turnEnd owner, BombAnimation resource/setup/play, turnEnd entry callbacks, Bombard and Fort/Gold-Mine dispatch remain separate integration work.
+
+
+## Current implementation checkpoint — Bomb item resolver — CI verified — 2026-12-11
+
+**Source/test baseline:** `ae8f952ae8eb06f0336c9e62012e17c3973dc829` (the latest compiled source/test SHA in this checkpoint). Follow-up commit `1c36c77f581392bc6da4137ab24f2e6e0ba4c9e0` only clarifies STATE_DATA comments. Current branch: `main`.
+
+**Verified CI:** run [48739221077](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48739221077), conclusion success. Python 52/52; native C++ 351 checks across the executable suites; MapRouteRuntime 104 groups; SDL3 CTest 3/3.
+
+**What is now implemented**
+- `StateDataRuntime` preserves Bomb variant STATE_DATA +0x0C through suspend restore/export; target +0x08 and timer slot 7 remain distinct.
+- `BombItemRuntimeState` explicitly carries Game +0xA806, raw +0xA808/+0xA80C counters and ArmyInit's Game +0xA800 match field.
+- `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` implements the ordered four-state/five-slot update from paired ARMv6/ARMv7 disassembly: tier arithmetic, Sally temporary-army input, shared reduction/owner clamp, counters, ordinary direct slot/pool subtraction, the special active Sally slot, ArmyInit cleanup, the BASE_DATA +0x1C attacker-slot check, Bomb target/timer clearing and final A806 reset.
+- The BASE_DATA +0x1C cleanup reads that base's soldier slot at +0x08 + 4*attackerState. It does not inspect ARMY_DATA. Do not regress this distinction.
+- Ordinary slots have no universal zero floor; Sally garrison branches alone have their two native lower-bound rules.
+
+**Host/integration boundary — still open**
+- The method does not call `BombAnimation::update()`, load resources or play the animation. The caller must update BombAnimation and supply the native queue/list gate.
+- No live `Scene::Game::update()` callback is connected to this new resolver yet; Game globals and the provisional ARMY_DATA row must be supplied by the host.
+- The existing `turnEnd()` runtime remains separate: timer expiry and target-position collection are implemented, but they are not the subsequent Bomb five-slot resolution.
+
+**Next:** connect the new resolver at the proven post-BombAnimation point in the Game update owner, using an explicit live snapshot/commit of Game globals, STATE_DATA, BASE_DATA and ARMY_DATA. Keep the queue/list gate and callback order explicit; do not merge it into the turnEnd() countdown pass.
