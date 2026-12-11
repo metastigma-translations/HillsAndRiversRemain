@@ -91,9 +91,26 @@ struct GameEngineState {
     // Raw Game +0xABC0 gate: Game::update enters GameScene only when > 15.
     std::int32_t gameSceneGateValue{16};
     // Raw Game +0xA7E4 value: updateDialog's nonzero return is bypassed only at 5.
+    // This single field is also the logical turnEnd AddSoldier mode selector.
     std::int32_t dialogExceptionValue{0};
     // Raw Game +0xA844 process selector.
     std::int32_t processSelector{0};
+
+    // Additional native Game globals consumed by TurnEndFunc/turnEnd().
+    // Keep unavailable values optional; never fabricate a zero default.
+    std::optional<std::int32_t> turnCountA7F8{};       // Game +0xA7F8
+    std::optional<std::int32_t> stateLoopGateA850{};   // Game +0xA850
+    std::optional<std::uint32_t> enteredStateMaskA7EC{}; // Game +0xA7EC
+};
+
+// Lossless snapshot of the selected Game-owned fields currently represented
+// by the portable engine. This is not a byte image of the whole native Game
+// object; map-owned BASE/STATE/ARMY tables have their separate composite type.
+struct GameEngineGlobalsSnapshot {
+    GameEngineState game{};
+    std::int32_t turnEndCountdownA744{0};
+    game::BombItemRuntimeRawFields bombItem{};
+    game::SallyModeRawFields sallyMode{};
 };
 
 struct SceneUpdateResult {
@@ -161,6 +178,24 @@ public:
         return sallyModeRuntimeState_;
     }
 
+    [[nodiscard]] GameEngineGlobalsSnapshot copyNativeGameGlobals() const noexcept {
+        return {
+            state_,
+            turnEndCountdownRuntime_.value(),
+            bombItemRuntimeState_.rawFields(),
+            sallyModeRuntimeState_.rawFields()
+        };
+    }
+
+    void restoreNativeGameGlobals(
+        const GameEngineGlobalsSnapshot& snapshot) noexcept {
+        state_ = snapshot.game;
+        turnEndCountdownRuntime_.restoreSuspendValue(
+            snapshot.turnEndCountdownA744);
+        bombItemRuntimeState_.restoreRawFields(snapshot.bombItem);
+        sallyModeRuntimeState_.restoreRawFields(snapshot.sallyMode);
+    }
+
     [[nodiscard]] game::GameTurnCountdownRuntime&
     turnEndCountdownRuntime() noexcept {
         return turnEndCountdownRuntime_;
@@ -187,21 +222,30 @@ public:
             host);
     }
 
-    // Caller-driven logical turnEnd() over this engine's owned map/Bomb/Sally
-    // projections. Raw Game globals and external presentation/Script services
-    // remain explicit inputs and pure-virtual host operations.
+    // Run logical turnEnd() from this engine's owned Game globals, map tables,
+    // Bomb and Sally projections. The external host supplies only real Script,
+    // audio, BombAnimation, Bombard and PopupSetIn services.
     [[nodiscard]] game::LogicalTurnEndResult runLogicalTurnEnd(
-        game::LogicalTurnEndGameFields& gameFields,
         battle::NativeBattleSlice slice,
         game::LogicalTurnEndHost& host)
     {
-        return game::runLogicalTurnEnd(
+        game::LogicalTurnEndGameFields gameFields{
+            state_.turnCountA7F8,
+            state_.stateLoopGateA850,
+            state_.enteredStateMaskA7EC,
+            state_.dialogExceptionValue
+        };
+        auto result = game::runLogicalTurnEnd(
             mapRuntime_,
             gameFields,
             bombItemRuntimeState_,
             sallyModeRuntimeState_,
             slice,
             host);
+        // turnEnd() increments +0xA7F8 before the unconditional Bombard/Fort/
+        // Gold-Mine tail. Preserve that write even if a later host phase fails.
+        state_.turnCountA7F8 = gameFields.turnCountA7F8;
+        return result;
     }
 
     // Native setProcess accepts 0..23, although GameScene's switch dispatches
