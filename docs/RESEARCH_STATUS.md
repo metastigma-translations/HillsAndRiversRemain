@@ -1548,6 +1548,6 @@ Added `core/script/script_event_runtime.hpp` as a small portable Script scheduli
 
 Queue-full returns `queue_full_fallback_required` with no queue overwrite because the native Tutorial/fallback branch is not ported. Unknown appearance/predicate/winner/timer/descriptor inputs also return explicit statuses rather than being treated as false/empty.
 
-Eleven new ScriptEventRuntime cases were added to the existing native Script timer target. The test binary passed 18 groups total. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) reports native progression success at 399 groups and Python 52/52. At the time this note was written, SDL3 build/CTest was still in progress; the full workflow is not yet recorded green.
+Eleven new ScriptEventRuntime cases were added to the existing native Script timer target. The test binary passed 18 groups total. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) passed all three jobs on exact source/test SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8`: native 399 groups, Python 52/52 and SDL3 CTest 3/3.
 
 The module is not yet owned by GameEngineRuntime or included in the live Script/MapEvent snapshot. Process 9 remains unregistered; research-only progress remains frozen around 70%.
