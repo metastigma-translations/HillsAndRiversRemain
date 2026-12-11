@@ -1384,3 +1384,12 @@ After the global 999 cap, `AddSoldier` checks Game +0xA7E4 for selector 2. In th
 The final dispatch-pool write at BASE_DATA +0x8C+4*state is the old pool plus the delta between the final and original soldier slot. Pending-send +0xA0 is not touched by this method. The native `state==-1` branch returns before this write.
 
 Portable implementation: `core/game/add_soldier_runtime.hpp`, `MapRouteRuntime::applyNativeAddSoldier`, and `tests/cpp/test_add_soldier_runtime.cpp`. CI #1527 passed exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## BASE_DATA constructor writes for +0x24 and +0x30 — ARMv6/ARMv7
+
+The original `BASE_DATA::BASE_DATA()` constructor initializes both fields to zero on every base row. ARMv7: `0x6B6C4` stores zero to `+0x24`; `0x6B6D0` stores zero to `+0x30`. ARMv6: `0x6CE78` stores zero to `+0x24`; `0x6CE84` stores zero to `+0x30`. The +0x24 member is one shared storage word reused by distinct base-type-specific logical turn-end processors; its semantic interpretation is supplied by the current base type/callsite, not by a universal wall-clock timer. `+0x30` is the Shield duration.
+
+Portable state: `BaseRuntimeRecord::turnEndCounter24` and `shieldDuration30` both seed to zero. SetBaseUser's observed reset still writes +0x24 only when the old base is raw type 5 and clears +0x30 for every occupied base. A restored raw +0x24 can be applied through `setBaseTurnEndCounter24`.
+
+`MapRouteRuntime::applyTurnEndFortAndGoldMine()` reuses +0x24 in the native order: owned type-5 rows increment and convert to type 1 on post-increment `>4`; owned type-6 rows increment and convert to type 7 on post-increment `>2`. Counter transfers are recorded in the corresponding state's type counters. CI #1537 passed with five new strict transition tests (339 native groups total).
