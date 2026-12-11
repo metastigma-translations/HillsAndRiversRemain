@@ -33,9 +33,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `Game::suspendSave()` stores literal 1, literal 0, then the current `Game +0xA7E0` directly as vector element 2 / NSData byte offset `+0x08`. `suspendLoad()` restores that exact word before `GameStart(true)`. Paired ARMv6/ARMv7 addresses and vector order are in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. Do not conflate this with StorySlot, which deliberately stores the next-stage cursor (`current + 1`).
 
-### Next bounded reverse-engineering task — adjacent outer suspend scalars
+### Latest closed suspend finding — outer Game scalar words 0–10
 
-Continue the `suspendSave()` `push_back` sequence immediately after the confirmed `Game +0xA7E0` element 2 and pair each following vector word with its exact `suspendLoad()` read and destination. Recover the ordered field map for the next contiguous Game scalar block, especially mode selector `Game +0xA7E4`, active STATE_DATA selector `+0xA7E8`, and process/transition state. Keep literals, normalized bytes, pointers, and copied arrays separate; only name a slot when the writer and restore target agree. Do not re-open the confirmed first three vector elements or the StorySlot `+1` path.
+`GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` now maps vector elements 0–10. Elements0/1 are literals1/0; element2 is direct `Game +0xA7E0`; element3 `A844` process; element4 `A7EC` entered-state mask; element5 `A7F0` Free Map difficulty; element6 raw `A7F4`; element7 `A7E8` active state; element8 `A7F8` turn counter; element9 raw `A7FC`; element10 `A850` entered-state turn gate. `A844` restores before GameStart(true); elements4–10 after. `A7E4` is passed separately via `startResumeGame(int)`. Do not redo this prefix.
+
+### Next bounded reverse-engineering task — outer suspend elements 11 onward
+
+Continue at the push following `Game +0xA850`. Map the Manager `+0x3C` source value, the branch-generated/normalized field based on `Game +0xA87C`, and the following `Game +0xA884`, `+0xA800`, `+0xA804`, and `+0xA808[0..1]` values to their exact vector indexes and `suspendLoad()` reads/stores. Preserve conditional semantics and byte normalization; distinguish a Game raw word from a Manager-owned value. Existing Timer/turn/Bomb notes can be reused for semantic labels, but verify the exact outer vector order and restore destinations before writing them.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
