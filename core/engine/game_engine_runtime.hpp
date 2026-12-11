@@ -111,12 +111,14 @@ struct GameEngineState {
     // Additional native Game globals consumed by TurnEndFunc/turnEnd().
     // Keep unavailable values optional; never fabricate a zero default.
     std::optional<std::int32_t> turnCountA7F8{};       // Game +0xA7F8
+    // Also supplies hasWinner(): native hasWinner() is true exactly when
+    // Game +0xA850 is not -1.
     std::optional<std::int32_t> stateLoopGateA850{};   // Game +0xA850
     std::optional<std::uint32_t> enteredStateMaskA7EC{}; // Game +0xA7EC
 
     // Script subobject is embedded at Game +0x04, so these fields are also
-    // directly addressable as Game +0x10/+0x14. Timer maximum remains the
-    // native Script::getTimerMax() result supplied by its real owner.
+    // directly addressable as Game +0x10/+0x14. getTimerMax is the native
+    // paired-slice constant owned by game_script_timer_pass.hpp.
     std::optional<std::uint8_t> scriptTimerFlagsA710{}; // Script +0x0C
     std::optional<std::int32_t> scriptTimerValueA714{}; // Script +0x10
 };
