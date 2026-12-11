@@ -14,6 +14,9 @@
 namespace hills_and_rivers::script {
 
 inline constexpr std::size_t kNativeScriptEventQueueCapacity = 16;
+inline constexpr std::size_t kNativeScriptEventDescriptorBytes = 30;
+using ScriptEventDescriptorRaw =
+    std::array<std::uint8_t, kNativeScriptEventDescriptorBytes>;
 inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
 inline constexpr std::int32_t kScriptTimerCountUpTerminalBoundary = 0xA44B;
 inline constexpr std::int16_t kScriptExtraEventAlwaysMatchTurn = 0x270F;
@@ -163,6 +166,99 @@ struct ScriptEventDescriptorState {
     std::optional<std::int8_t> timerFired24{};      // descriptor +24
 };
 
+struct ScriptEventDescriptorTableSnapshot {
+    // LoadMapEvent copies exactly 30 bytes per descriptor; the following signed
+    // BE16 nested-command count and command strings are separate resources.
+    // Keeping raw bytes here preserves every field not yet projected.
+    std::vector<ScriptEventDescriptorRaw> descriptors{};
+};
+
+struct ScriptEventRuntimeSnapshot {
+    ScriptEventQueueSnapshot queue{};
+    ScriptEventDescriptorTableSnapshot descriptorTable{};
+};
+
+namespace script_event_descriptor_detail {
+
+[[nodiscard]] inline std::int8_t readSignedByte(
+    const ScriptEventDescriptorRaw& raw,
+    std::size_t offset) noexcept {
+    std::int8_t value = 0;
+    std::memcpy(&value, &raw[offset], sizeof(value));
+    return value;
+}
+
+[[nodiscard]] inline std::int16_t readSignedBigEndian16(
+    const ScriptEventDescriptorRaw& raw,
+    std::size_t offset) noexcept {
+    const std::uint16_t bits = static_cast<std::uint16_t>(
+        (static_cast<std::uint16_t>(raw[offset]) << 8u) |
+        static_cast<std::uint16_t>(raw[offset + 1]));
+    std::int16_t value = 0;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+inline void writeSignedBigEndian16(
+    ScriptEventDescriptorRaw& raw,
+    std::size_t offset,
+    std::int16_t value) noexcept {
+    std::uint16_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    raw[offset] = static_cast<std::uint8_t>(bits >> 8u);
+    raw[offset + 1] = static_cast<std::uint8_t>(bits & 0xFFu);
+}
+
+} // namespace script_event_descriptor_detail
+
+[[nodiscard]] inline ScriptEventDescriptorState decodeScriptEventDescriptor(
+    const ScriptEventDescriptorRaw& raw) noexcept {
+    ScriptEventDescriptorState descriptor{};
+    descriptor.eventType = script_event_descriptor_detail::readSignedByte(raw, 1);
+    descriptor.selector = script_event_descriptor_detail::readSignedByte(raw, 18);
+    descriptor.signedByte19 = script_event_descriptor_detail::readSignedByte(raw, 19);
+    descriptor.signedWord19 =
+        script_event_descriptor_detail::readSignedBigEndian16(raw, 19);
+    descriptor.intervalEnabled21 =
+        script_event_descriptor_detail::readSignedByte(raw, 21);
+    descriptor.timerTarget22 =
+        script_event_descriptor_detail::readSignedBigEndian16(raw, 22);
+    descriptor.timerFired24 =
+        script_event_descriptor_detail::readSignedByte(raw, 24);
+    return descriptor;
+}
+
+[[nodiscard]] inline std::vector<ScriptEventDescriptorState>
+decodeScriptEventDescriptorTable(
+    const ScriptEventDescriptorTableSnapshot& snapshot) {
+    std::vector<ScriptEventDescriptorState> decoded;
+    decoded.reserve(snapshot.descriptors.size());
+    for (const auto& raw : snapshot.descriptors) {
+        decoded.push_back(decodeScriptEventDescriptor(raw));
+    }
+    return decoded;
+}
+
+// EventCheck/CheckTimerEvent only writes the interval target BE16 at +22 and
+// the one-shot/fired byte at +24. All other descriptor bytes remain opaque.
+[[nodiscard]] inline bool commitScriptEventDescriptorTable(
+    ScriptEventDescriptorTableSnapshot& snapshot,
+    const std::vector<ScriptEventDescriptorState>& descriptors) noexcept {
+    if (snapshot.descriptors.size() != descriptors.size()) return false;
+    for (std::size_t index = 0; index < descriptors.size(); ++index) {
+        auto& raw = snapshot.descriptors[index];
+        if (descriptors[index].timerTarget22.has_value()) {
+            script_event_descriptor_detail::writeSignedBigEndian16(
+                raw, 22, *descriptors[index].timerTarget22);
+        }
+        if (descriptors[index].timerFired24.has_value()) {
+            raw[24] = static_cast<std::uint8_t>(
+                *descriptors[index].timerFired24);
+        }
+    }
+    return true;
+}
+
 struct ScriptEventCheckRequest {
     std::int32_t eventType{};
     std::int32_t descriptorSelector{}; // signed descriptor +18
@@ -202,7 +298,8 @@ enum class ScriptEventCheckStatus {
     unknown_winner_state,
     unknown_timer_state,
     incomplete_timer_descriptor,
-    unsupported_event_type
+    unsupported_event_type,
+    script_snapshot_unavailable
 };
 
 struct ScriptEventCheckResult {
