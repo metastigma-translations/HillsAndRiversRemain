@@ -13,13 +13,13 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 9 GameEngineRuntime groups and 7 ManagerRuntime groups. SDL3 CTest: event-routing plus game-application-host.
+- Native tests: 18 GameEngineRuntime groups, 7 ManagerRuntime groups, 11 TurnEndFunc/countdown groups, and the existing per-system regression suites. Latest SDL3 CTest: event-routing plus game-application-host, 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified implementation source/test commit: `8fb4271aef247f5acc197e564bdf78b552fc74c7`.
-- GitHub Actions run [48770765235](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48770765235) passed on that exact SHA: 356 native C++ groups, 52 Python tests and SDL3 CTest 3/3. `GameEngineRuntime` now has 13 groups; `MapRouteRuntime` has 105 groups.
-- The latest portable increment is the exact GamePlay post-lava Bomb stage. It does not complete or register the process-9 handler.
+- Latest verified source/test commit: `4a82088766eec0f1fda92dc87cfef78323471e70`.
+- GitHub Actions run [48778371256](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778371256) passed on that exact SHA: 368 native groups total (18 GameEngineRuntime; 107 MapRouteRuntime; 11 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- `GameEngineRuntime::runGamePlayProcess9()` is now a tested caller-driven shell over the confirmed updateCharacter → updateComputer → TurnEndFunc → SetGameEnd → Bombard → Lava/Bomb/WarInfo ordering. It is intentionally not registered in the process table; native owners and live state adapters remain open.
 - The current `main` also contains documentation for the StateData defaults and suspend overlay, AddSoldier, Fort/Gold-Mine turns, entered-state reinforcement orchestration, and native BASE_DATA world positions. Documentation-only commits do not change the tested source.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1894,4 +1894,14 @@ Five new groups passed CI [48775465701](https://github.com/metastigma-translatio
 
 **Still open:** coordinator callbacks are injected, not live-bound. The logical `turnEnd()` owner, complete 30-row ARMY_DATA SetArmySpeed refresh, full native sorted base/army network tail, actual sendTurnEnd host, and full process-9 body are not yet connected. The previously implemented post-lava Bomb stage remains a separate callable operation.
 
-**Next:** expose the coordinator through `GameEngineRuntime` and prepare a process-9 host shell that sequences existing operations without treating missing callbacks as success.
+**Next:** correct TurnEndFunc timer snapshot timing: preflight that the complete process-pass snapshot is available before mutating countdown, but recapture it after the logical `turnEnd()` callback and before decrementing per-pass timers. Add a regression where the callback changes STATE_DATA +0x3C[0..4] / Shield +0x30, proving the subsequent pass sees the post-turnEnd values. Then continue the live-host adapter boundary; do not register process 9 until actual callbacks/snapshots exist.
+
+## Native-order process-9 shell — implemented and CI verified — 2026-12-11
+
+Added `GamePlayProcess9Host`, `GamePlayProcess9Result` and `GameEngineRuntime::runGamePlayProcess9()`. It sequences `updateCharacter()` → conditional `updateComputer()` (skipped for selector 5) → engine-owned TurnEndFunc coordinator → `SetGameEnd()` → per-update `BombardFunc()` → post-lava Lava/Bomb/WarInfo stage. A Network client whose TurnEndFunc returns at its native entry guard continues through the enclosing GamePlay tail. Unknown required TurnEnd inputs and unknown/incomplete Bomb inputs are explicit failures; the Bomb method's following WarInfo update still executes.
+
+Four new GameEngineRuntime groups cover local operation order, Network-client continuation, TurnEnd input failure without later callbacks, and Bomb input failure without false success. CI run [48778371256](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778371256) passed exact source/test SHA `4a82088766eec0f1fda92dc87cfef78323471e70`: native 368 groups total (GameEngineRuntime 18; MapRouteRuntime 107; TurnEndFunc/countdown 11), Python 52/52, SDL3 CTest 3/3.
+
+**Not complete:** the shell is not registered in the GameScene process table. `GamePlayProcess9Host` implementations are still injected, not live-bound. `updateCharacter`/BattleFunc, AI, logical `turnEnd`, full 30-row ARMY_DATA speed refresh, full network sorted base+army/send tail, `SetGameEnd`, `BombardFunc`, BombAnimation resource/playback and live Game snapshot/commit remain open.
+
+**Next:** move the process-pass timer snapshot read to after the exact-zero logical `turnEnd()` callback (retaining a read-only preflight before countdown mutation), and test that timer/Shield changes produced by `turnEnd()` feed the immediately following process-pass timer loop.
