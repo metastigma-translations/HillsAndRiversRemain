@@ -962,6 +962,13 @@ bool testSetBaseUserOwnerTransitionResetsShieldAndFortCounter() {
     map.bases[12].baseTypeIndex = 2;
     map.bases[12].ownerStateIndex = 1;
     game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseTurnEndCounter24(11, 17)
+                    && runtime.setBaseTurnEndCounter24(12, 23)
+                    && runtime.setBaseShieldDuration30(11, 7)
+                    && runtime.setBaseShieldDuration30(12, 9),
+                "raw Fort/ordinary +0x24 and Shield values can be restored")) {
+        return false;
+    }
 
     const auto fortTransition = runtime.setBaseUserOwnerTransition(11, 2);
     const auto ordinaryTransition = runtime.setBaseUserOwnerTransition(12, 3);
@@ -973,16 +980,17 @@ bool testSetBaseUserOwnerTransitionResetsShieldAndFortCounter() {
                          game::BaseOwnershipTransitionStatus::success,
                   "SetBaseUser per-base reset transitions succeed")
         && expect(fort != nullptr
-                      && fort->type5TurnCounter24 ==
+                      && fort->turnEndCounter24 ==
                          std::optional<std::int32_t>{0}
                       && fort->shieldDuration30 ==
                          std::optional<std::int32_t>{0},
                   "raw type 5 clears +0x24 and every occupied base clears +0x30")
         && expect(ordinary != nullptr
-                      && !ordinary->type5TurnCounter24.has_value()
+                      && ordinary->turnEndCounter24 ==
+                         std::optional<std::int32_t>{23}
                       && ordinary->shieldDuration30 ==
                          std::optional<std::int32_t>{0},
-                  "non-type-5 base does not write +0x24 but still clears Shield +0x30");
+                  "non-type-5 base preserves +0x24 while SetBaseUser clears Shield +0x30");
 }
 
 bool testSetBaseUserOwnerTransitionWithSallyOrdersHandoffBeforeOldCounterDebit() {
@@ -3269,6 +3277,142 @@ bool testRuntimeCarryCleanupClearsWholeDirectionWord() {
                   "carry cleanup leaves other direction words unchanged");
 }
 
+
+bool testBaseDataConstructorSeedsTurnEndCounterAndShieldToZero() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 5;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const auto* fort = runtime.baseRuntime().base(0);
+    const auto* goldMine = runtime.baseRuntime().base(1);
+    return expect(fort != nullptr
+                      && fort->turnEndCounter24 == std::optional<std::int32_t>{0}
+                      && fort->shieldDuration30 == std::optional<std::int32_t>{0},
+                  "BASE_DATA constructor seeds Fort +0x24 and Shield +0x30 to zero")
+        && expect(goldMine != nullptr
+                      && goldMine->turnEndCounter24 == std::optional<std::int32_t>{0}
+                      && goldMine->shieldDuration30 == std::optional<std::int32_t>{0},
+                  "same constructor seeds Gold Mine +0x24 and Shield +0x30 to zero");
+}
+
+bool testFortTurnsIntoTypeOneOnFifthLogicalTurnEnd() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 5;
+    map.bases[11].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    for (int turn = 0; turn < 4; ++turn) {
+        const auto result = runtime.applyTurnEndFortAndGoldMine();
+        if (!expect(static_cast<bool>(result)
+                        && result.fortTransformCount == 0,
+                    "Fort remains type 5 during the first four logical turn ends")) {
+            return false;
+        }
+    }
+    const auto fifth = runtime.applyTurnEndFortAndGoldMine();
+    const auto* fort = runtime.baseRuntime().base(11);
+    return expect(static_cast<bool>(fifth)
+                      && fifth.fortTransformCount == 1
+                      && fifth.fortTransformedBaseIndices[0] == 11
+                      && fifth.fortPopupSetInRequestCount == 1
+                      && fifth.fortSoundEffect15RequestCount == 1,
+                  "fifth Fort turn returns one PopupSetIn and sound-15 request")
+        && expect(fort != nullptr
+                      && fort->baseTypeIndex == 1
+                      && fort->turnEndCounter24 == std::optional<std::int32_t>{5},
+                  "Fort base changes to type 1 with its incremented +0x24 retained")
+        && expect(runtime.stateBaseTypeCounter(0,5) == std::optional<std::int32_t>{0}
+                      && runtime.stateBaseTypeCounter(0,1) ==
+                         std::optional<std::int32_t>{1},
+                  "owner type counters transfer from 5 to 1");
+}
+
+bool testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd() {
+    game::MapState map{};
+    map.bases[23].baseTypeIndex = 6;
+    map.bases[23].ownerStateIndex = 2;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+
+    for (int turn = 0; turn < 2; ++turn) {
+        const auto result = runtime.applyTurnEndFortAndGoldMine();
+        if (!expect(static_cast<bool>(result)
+                        && result.goldMineTransformCount == 0,
+                    "Gold Mine remains type 6 during the first two logical turn ends")) {
+            return false;
+        }
+    }
+    const auto third = runtime.applyTurnEndFortAndGoldMine();
+    const auto* mine = runtime.baseRuntime().base(23);
+    return expect(static_cast<bool>(third)
+                      && third.goldMineTransformCount == 1
+                      && third.goldMineTransformedBaseIndices[0] == 23
+                      && third.fortPopupSetInRequestCount == 0
+                      && third.fortSoundEffect15RequestCount == 0,
+                  "third Gold Mine turn returns its type-7 conversion without Fort effects")
+        && expect(mine != nullptr
+                      && mine->baseTypeIndex == 7
+                      && mine->turnEndCounter24 == std::optional<std::int32_t>{3},
+                  "Gold Mine base changes to type 7 with its incremented +0x24 retained")
+        && expect(runtime.stateBaseTypeCounter(2,6) == std::optional<std::int32_t>{0}
+                      && runtime.stateBaseTypeCounter(2,7) ==
+                         std::optional<std::int32_t>{1},
+                  "owner type counters transfer from 6 to 7");
+}
+
+bool testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 5;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = -1;
+    map.bases[2].baseTypeIndex = 4;
+    map.bases[2].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseTurnEndCounter24(0, 4)
+                    && runtime.setBaseTurnEndCounter24(1, 2)
+                    && runtime.setBaseTurnEndCounter24(2, 8),
+                "special-base counters can be restored independently")) {
+        return false;
+    }
+
+    const auto result = runtime.applyTurnEndFortAndGoldMine();
+    const auto* fort = runtime.baseRuntime().base(0);
+    const auto* unownedMine = runtime.baseRuntime().base(1);
+    const auto* other = runtime.baseRuntime().base(2);
+    return expect(static_cast<bool>(result)
+                      && result.fortTransformCount == 1
+                      && result.goldMineTransformCount == 0,
+                  "only the owned Fort is processed on this logical turn end")
+        && expect(fort != nullptr && fort->baseTypeIndex == 1
+                      && fort->turnEndCounter24 == std::optional<std::int32_t>{5},
+                  "Fort at counter four converts at the next increment")
+        && expect(unownedMine != nullptr && unownedMine->baseTypeIndex == 6
+                      && unownedMine->turnEndCounter24 == std::optional<std::int32_t>{2},
+                  "unowned Gold Mine is skipped without increment")
+        && expect(other != nullptr && other->baseTypeIndex == 4
+                      && other->turnEndCounter24 == std::optional<std::int32_t>{8},
+                  "other base types do not consume their shared +0x24 word");
+}
+
+bool testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 5;
+    map.bases[0].ownerStateIndex = 9;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    const auto before = runtime.baseRuntime().base(0)->turnEndCounter24;
+    const auto result = runtime.applyTurnEndFortAndGoldMine();
+    const auto* fort = runtime.baseRuntime().base(0);
+    return expect(result.status ==
+                      game::TurnEndSpecialBaseTransitionStatus::invalid_owner_state,
+                  "owned Fort with out-of-range owner is rejected safely")
+        && expect(fort != nullptr
+                      && fort->baseTypeIndex == 5
+                      && fort->turnEndCounter24 == before,
+                  "preflight failure leaves all base/runtime counters unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -3364,9 +3508,14 @@ int main() {
         && testRuntimeContinueRelayIsExplicitAndOwnerScoped()
         && testRuntimeRejectsUnconfiguredOrMissingArmySlots()
         && testRuntimeRouteFailureLeavesArmyAndMasksUntouched()
-        && testRuntimeCarryCleanupClearsWholeDirectionWord();
+        && testRuntimeCarryCleanupClearsWholeDirectionWord()
+        && testBaseDataConstructorSeedsTurnEndCounterAndShieldToZero()
+        && testFortTurnsIntoTypeOneOnFifthLogicalTurnEnd()
+        && testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd()
+        && testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows()
+        && testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 87 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 92 MapRouteRuntime test groups\n";
     return 0;
 }

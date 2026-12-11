@@ -22,12 +22,12 @@ struct BaseRuntimeRecord {
     std::int8_t baseTypeIndex{-1};
     std::int8_t ownerStateIndex{-1};
     std::array<std::int32_t, kBaseSoldierSlotCount> soldierCounts{};
-    // BASE_DATA +0x24 is type-specific; SetBaseUser's confirmed raw-type-5
-    // branch resets it. Other initial values remain unknown.
-    std::optional<std::int32_t> type5TurnCounter24{};
-    // BASE_DATA +0x30 Shield duration; initial value remains unknown until a
-    // runtime writer supplies it or SetBaseUser clears it.
-    std::optional<std::int32_t> shieldDuration30{};
+    // BASE_DATA constructor writes zero to +0x24 and +0x30 in both ARM slices.
+    // +0x24 is reused by Fort/Gold-Mine turn-end counters; suspend restore can
+    // replace this constructor seed through setTurnEndCounter24().
+    std::optional<std::int32_t> turnEndCounter24{0};
+    // BASE_DATA +0x30 Shield duration; constructor seed is also exactly zero.
+    std::optional<std::int32_t> shieldDuration30{0};
     // BASE_DATA +0x28 is the selected target for raw-type-4 Cannon records.
     // It remains unknown until an explicit raw/runtime writer supplies it.
     std::optional<std::int32_t> cannonTargetIndex28{};
@@ -78,6 +78,24 @@ public:
             return false;
         }
         bases_[static_cast<std::size_t>(index)].ownerStateIndex = value;
+        return true;
+    }
+
+    [[nodiscard]] bool setTurnEndCounter24(
+        std::int32_t index, std::int32_t rawValue) noexcept {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        bases_[static_cast<std::size_t>(index)].turnEndCounter24 = rawValue;
+        return true;
+    }
+
+    [[nodiscard]] bool setShieldDuration30(
+        std::int32_t index, std::int32_t rawValue) noexcept {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        bases_[static_cast<std::size_t>(index)].shieldDuration30 = rawValue;
         return true;
     }
 
@@ -133,7 +151,7 @@ public:
         BaseRuntimeRecord& record = bases_[static_cast<std::size_t>(index)];
         if (!record.occupied()) return false;
         if (record.baseTypeIndex == 5) {
-            record.type5TurnCounter24 = 0;
+            record.turnEndCounter24 = 0;
         }
         record.shieldDuration30 = 0;
         return true;

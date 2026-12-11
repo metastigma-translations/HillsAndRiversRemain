@@ -10,6 +10,7 @@
 #include "state_base_type_counters.hpp"
 #include "state_data_runtime.hpp"
 #include "turn_end_reinforcement.hpp"
+#include "turn_end_special_bases.hpp"
 
 #include <array>
 #include <cstddef>
@@ -816,6 +817,16 @@ public:
         return baseRuntime_.setOwnerStateIndex(baseIndex, value);
     }
 
+    [[nodiscard]] bool setBaseTurnEndCounter24(
+        std::int32_t baseIndex, std::int32_t rawValue) noexcept {
+        return baseRuntime_.setTurnEndCounter24(baseIndex, rawValue);
+    }
+
+    [[nodiscard]] bool setBaseShieldDuration30(
+        std::int32_t baseIndex, std::int32_t rawValue) noexcept {
+        return baseRuntime_.setShieldDuration30(baseIndex, rawValue);
+    }
+
     [[nodiscard]] bool setBaseCannonTargetIndex28(
         std::int32_t baseIndex, std::int32_t targetBaseIndex) noexcept {
         return baseRuntime_.setCannonTargetIndex28(baseIndex, targetBaseIndex);
@@ -1125,6 +1136,128 @@ public:
 
         return calculateTurnEndReinforcementAmount(
             slice, stateIndex, ownerRecords, *goldMineCount);
+    }
+
+    // Native unconditional post-state order: turnEndFort() scans all
+    // BASE_DATA rows first, then turnEndGoldMine() scans all rows. This method
+    // commits the type/counter transfers but returns popup/sound requests for
+    // the engine layer; Bombard, PopupSetIn and playSe remain caller work.
+    [[nodiscard]] TurnEndSpecialBaseTransitionResult
+    applyTurnEndFortAndGoldMine() noexcept
+    {
+        TurnEndSpecialBaseTransitionResult result{};
+        result.fortTransformedBaseIndices.fill(-1);
+        result.goldMineTransformedBaseIndices.fill(-1);
+
+        // Preflight all eligible rows and their state counters before mutation.
+        // The BASE_DATA constructor seeds +0x24 to zero; suspend/raw restoration
+        // may replace it, and an unavailable restored word must not be guessed.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied()) continue;
+            if (base->baseTypeIndex != 5 && base->baseTypeIndex != 6) continue;
+            if (base->ownerStateIndex == -1) continue;
+
+            const std::int32_t owner = base->ownerStateIndex;
+            if (owner < 0 || owner >= static_cast<std::int32_t>(kStateCount)) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::invalid_owner_state;
+                return result;
+            }
+            if (!base->turnEndCounter24.has_value()) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::missing_turn_counter24;
+                return result;
+            }
+            const std::int32_t sourceType = base->baseTypeIndex;
+            const std::int32_t targetType = sourceType == 5 ? 1 : 7;
+            if (!stateBaseTypeCounters_.value(owner, sourceType).has_value() ||
+                !stateBaseTypeCounters_.value(owner, targetType).has_value()) {
+                result.status =
+                    TurnEndSpecialBaseTransitionStatus::missing_state_type_counter;
+                return result;
+            }
+        }
+
+        // turnEndFort(): increment +0x24 and convert type 5 only when >4.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied() ||
+                base->baseTypeIndex != 5 || base->ownerStateIndex == -1) {
+                continue;
+            }
+            const std::int32_t owner = base->ownerStateIndex;
+            const std::int32_t nextCounter =
+                turn_end_special_base_detail::addOneNativeInt32(
+                    *base->turnEndCounter24);
+            (void)baseRuntime_.setTurnEndCounter24(
+                static_cast<std::int32_t>(baseIndex), nextCounter);
+
+            if (nextCounter > 4) {
+                const std::int32_t oldFortCount =
+                    *stateBaseTypeCounters_.value(owner, 5);
+                const std::int32_t newCastleCount =
+                    *stateBaseTypeCounters_.value(owner, 1);
+                (void)baseRuntime_.setBaseTypeIndex(
+                    static_cast<std::int32_t>(baseIndex), 1);
+                (void)stateBaseTypeCounters_.setValue(
+                    owner, 5,
+                    turn_end_special_base_detail::subtractNativeInt32(
+                        oldFortCount, 1));
+                (void)stateBaseTypeCounters_.setValue(
+                    owner, 1,
+                    turn_end_special_base_detail::addNativeInt32(
+                        newCastleCount, 1));
+                result.fortTransformedBaseIndices[
+                    result.fortTransformCount++] =
+                        static_cast<std::int32_t>(baseIndex);
+            }
+        }
+
+        result.fortPopupSetInRequestCount = result.fortTransformCount;
+        result.fortSoundEffect15RequestCount = result.fortTransformCount;
+
+        // turnEndGoldMine(): after all Fort rows, increment +0x24 and convert
+        // type 6 to type 7 only when the incremented value is >2.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* base =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr || !base->occupied() ||
+                base->baseTypeIndex != 6 || base->ownerStateIndex == -1) {
+                continue;
+            }
+            const std::int32_t owner = base->ownerStateIndex;
+            const std::int32_t nextCounter =
+                turn_end_special_base_detail::addOneNativeInt32(
+                    *base->turnEndCounter24);
+            (void)baseRuntime_.setTurnEndCounter24(
+                static_cast<std::int32_t>(baseIndex), nextCounter);
+
+            if (nextCounter > 2) {
+                const std::int32_t oldGoldMineCount =
+                    *stateBaseTypeCounters_.value(owner, 6);
+                const std::int32_t newTypeSevenCount =
+                    *stateBaseTypeCounters_.value(owner, 7);
+                (void)baseRuntime_.setBaseTypeIndex(
+                    static_cast<std::int32_t>(baseIndex), 7);
+                (void)stateBaseTypeCounters_.setValue(
+                    owner, 6,
+                    turn_end_special_base_detail::subtractNativeInt32(
+                        oldGoldMineCount, 1));
+                (void)stateBaseTypeCounters_.setValue(
+                    owner, 7,
+                    turn_end_special_base_detail::addNativeInt32(
+                        newTypeSevenCount, 1));
+                result.goldMineTransformedBaseIndices[
+                    result.goldMineTransformCount++] =
+                        static_cast<std::int32_t>(baseIndex);
+            }
+        }
+
+        result.status = TurnEndSpecialBaseTransitionStatus::success;
+        return result;
     }
 
     [[nodiscard]] const StateBaseTypeCounters& stateBaseTypeCounters() const noexcept {
