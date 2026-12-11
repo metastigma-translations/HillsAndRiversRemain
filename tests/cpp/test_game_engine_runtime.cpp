@@ -471,13 +471,14 @@ bool testLogicalTurnEndComposesEntryEnteredStateBombAnimationAndSpecialBases() {
     runtime.sallyModeRuntimeState().restoreRawFields({
         -1, static_cast<std::uint8_t>(0), 0, -1, -1
     });
+    runtime.state().turnCountA7F8 = 7;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
+    runtime.state().dialogExceptionValue = 0;
 
-    game::LogicalTurnEndGameFields gameFields{
-        7, -1, std::uint32_t{1}, 0
-    };
     RecordingLogicalTurnEndHost host;
     const auto result = runtime.runLogicalTurnEnd(
-        gameFields, battle::NativeBattleSlice::armv6, host);
+        battle::NativeBattleSlice::armv6, host);
 
     const auto* fort = runtime.mapRuntime().baseRuntime().base(11);
     const auto* goldMine = runtime.mapRuntime().baseRuntime().base(23);
@@ -485,8 +486,8 @@ bool testLogicalTurnEndComposesEntryEnteredStateBombAnimationAndSpecialBases() {
     return expect(result.status == game::LogicalTurnEndStatus::success
                       && result.turnCountBefore == 7
                       && result.turnCountAfter == 8
-                      && gameFields.turnCountA7F8 == std::optional<std::int32_t>{8},
-                  "turnEnd plays entry sequence and increments Game +0xA7F8 exactly once")
+                      && runtime.state().turnCountA7F8 == std::optional<std::int32_t>{8},
+                  "engine-owned Game +0xA7F8 increments exactly once after entry EventCheck")
         && expect(result.enteredStatePass.enteredStateLoop
                       && result.enteredStatePass.bombAnimationPositionCount == 1
                       && result.enteredStatePass.primaryHqApplied[0]
@@ -497,7 +498,7 @@ bool testLogicalTurnEndComposesEntryEnteredStateBombAnimationAndSpecialBases() {
                              .fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0}
                       && runtime.mapRuntime().stateDataRuntime()
                              .fieldHqBaseIndex(0) == std::optional<std::int32_t>{-1},
-                  "entered-state pass expires Bomb and applies the final Field-HQ reinforcement before clearing")
+                  "entered-state pass expires Bomb and applies final Field-HQ reinforcement before clearing")
         && expect(result.bombAnimationStarted
                       && bombFields.animationFlag == std::optional<std::uint8_t>{1}
                       && host.positionCount == 1
@@ -514,7 +515,7 @@ bool testLogicalTurnEndComposesEntryEnteredStateBombAnimationAndSpecialBases() {
                       && fort->turnEndCounter24 == std::optional<std::int32_t>{5}
                       && result.fortPhase.fortTransformCount == 1
                       && result.goldMinePhase.goldMineTransformCount == 1,
-                  "Fort conversion completes before its PopupSetIn/sound callback and Gold Mine conversion")
+                  "Fort conversion completes before its PopupSetIn/sound callback and Gold Mine")
         && expect(goldMine != nullptr && goldMine->baseTypeIndex == 7
                       && goldMine->turnEndCounter24 == std::optional<std::int32_t>{3},
                   "Gold Mine transforms in the final unconditional phase")
@@ -522,7 +523,7 @@ bool testLogicalTurnEndComposesEntryEnteredStateBombAnimationAndSpecialBases() {
                          std::optional<std::int32_t>{10}
                       && runtime.mapRuntime().baseSoldierSlot(1, 0) >
                          std::optional<std::int32_t>{5},
-                  "the same entered-state reinforcement amount reaches primary and Field HQ");
+                  "same entered-state reinforcement amount reaches primary and Field HQ");
 }
 
 bool testLogicalTurnEndRunsBombardAndSpecialBasesWhenStateGateIsClosed() {
@@ -535,13 +536,14 @@ bool testLogicalTurnEndRunsBombardAndSpecialBasesWhenStateGateIsClosed() {
     if (!expect(runtime.mapRuntime().setBaseTurnEndCounter24(11, 4)
                     && runtime.mapRuntime().setBaseTurnEndCounter24(23, 2),
                 "closed-gate fixture restores special-base counters")) return false;
+    runtime.state().turnCountA7F8 = -3;
+    runtime.state().stateLoopGateA850 = 0;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
+    runtime.state().dialogExceptionValue = 0;
 
-    game::LogicalTurnEndGameFields gameFields{
-        -3, 0, std::uint32_t{1}, 0
-    };
     RecordingLogicalTurnEndHost host;
     const auto result = runtime.runLogicalTurnEnd(
-        gameFields, battle::NativeBattleSlice::armv7, host);
+        battle::NativeBattleSlice::armv7, host);
     const auto* fort = runtime.mapRuntime().baseRuntime().base(11);
     const auto* goldMine = runtime.mapRuntime().baseRuntime().base(23);
 
@@ -549,8 +551,9 @@ bool testLogicalTurnEndRunsBombardAndSpecialBasesWhenStateGateIsClosed() {
                       && !result.enteredStatePass.enteredStateLoop
                       && !result.bombAnimationStarted
                       && result.turnCountBefore == -3
-                      && result.turnCountAfter == -2,
-                  "Game +0xA850 != -1 skips only the entered-state/BombAnimation block")
+                      && result.turnCountAfter == -2
+                      && runtime.state().turnCountA7F8 == std::optional<std::int32_t>{-2},
+                  "A850 closed skips entered-state effects but engine-owned A7F8 still increments")
         && expect(host.calls == std::vector<std::string>{
                       "sound-3", "event-4-1-0-0", "bombard",
                       "popup-1--1--1", "sound-15"},
@@ -566,35 +569,26 @@ bool testLogicalTurnEndRejectsIncompleteArmyBeforeAnyEntryCallback() {
     map.bases[0].baseTypeIndex = 0;
     map.bases[0].ownerStateIndex = 0;
     engine::GameEngineRuntime runtime(std::move(map), 30);
-    game::LogicalTurnEndGameFields gameFields{
-        21, -1, std::uint32_t{1}, 0
-    };
+    runtime.state().turnCountA7F8 = 21;
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
+    runtime.state().dialogExceptionValue = 0;
     RecordingLogicalTurnEndHost host;
 
     const auto result = runtime.runLogicalTurnEnd(
-        gameFields, battle::NativeBattleSlice::armv6, host);
+        battle::NativeBattleSlice::armv6, host);
     return expect(result.status == game::LogicalTurnEndStatus::entered_state_pass_failed
                       && result.enteredStatePass.status ==
                          game::TurnEndReinforcementPassStatus::incomplete_army_snapshot
                       && result.enteredStatePass.failedArmySlot ==
                          std::optional<std::size_t>{0},
                   "primary-HQ AddSoldier rejects an unknown owned Army table")
-        && expect(gameFields.turnCountA7F8 == std::optional<std::int32_t>{21}
+        && expect(runtime.state().turnCountA7F8 == std::optional<std::int32_t>{21}
                       && host.calls.empty()
                       && runtime.mapRuntime().baseSoldierSlot(0, 0) ==
                          std::optional<std::int32_t>{0},
                   "failed entered-state preflight performs no entry callbacks, counter increment or soldier write");
 }
-
-struct RecordingEngineTurnEndHost final : game::TurnEndFuncHost {
-    std::vector<std::string> calls;
-    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
-    void writeScriptTimerValue(std::int32_t value) override {
-        calls.push_back("script-value-" + std::to_string(value));
-    }
-    void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
-    void sendTurnEnd() override { calls.push_back("send-turn-end"); }
-};
 
 bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
     engine::GameEngineRuntime runtime(
@@ -761,6 +755,56 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
                       "bombard", "lava", "war-info"},
                   "WarInfo still executes after Bomb data validation fails");
 }
+bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
+    engine::GameEngineRuntime source(game::MapState{}, 30);
+    source.state().gameSceneGateValue = 11;
+    source.state().dialogExceptionValue = game::kGameNetworkModeSelector;
+    source.state().processSelector = 9;
+    source.state().turnCountA7F8 = -17;
+    source.state().stateLoopGateA850 = -1;
+    source.state().enteredStateMaskA7EC = 0xA5A50003u;
+    source.turnEndCountdownRuntime().restoreSuspendValue(-6);
+    source.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t, 2>{{123, 456}},
+        27
+    });
+    source.sallyModeRuntimeState().restoreRawFields({
+        14, static_cast<std::uint8_t>(1), 2, 6, 8,
+        static_cast<std::uint8_t>(0xA1), static_cast<std::uint8_t>(0xB2), -33
+    });
+
+    const auto captured = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 30);
+    restored.restoreNativeGameGlobals(captured);
+    const auto roundTrip = restored.copyNativeGameGlobals();
+
+    return expect(roundTrip.game.gameSceneGateValue == 11
+                      && roundTrip.game.dialogExceptionValue == game::kGameNetworkModeSelector
+                      && roundTrip.game.processSelector == 9
+                      && roundTrip.game.turnCountA7F8 == std::optional<std::int32_t>{-17}
+                      && roundTrip.game.stateLoopGateA850 == std::optional<std::int32_t>{-1}
+                      && roundTrip.game.enteredStateMaskA7EC == std::optional<std::uint32_t>{0xA5A50003u},
+                  "selected raw Game fields, including the single shared +0xA7E4 value, round-trip")
+        && expect(roundTrip.turnEndCountdownA744 == -6,
+                  "Game +0xA744 is included alongside logical turnEnd globals")
+        && expect(roundTrip.bombItem.animationFlag == std::optional<std::uint8_t>{1}
+                      && roundTrip.bombItem.lossCounters ==
+                         std::optional<std::array<std::int32_t, 2>>{{123, 456}}
+                      && roundTrip.bombItem.matchArmyIndex == std::optional<std::int32_t>{27},
+                  "Bomb Game globals +0xA806/+0xA808/+0xA80C/+0xA800 round-trip without defaults")
+        && expect(roundTrip.sallyMode.selectedBaseIndex == std::optional<std::int32_t>{14}
+                      && roundTrip.sallyMode.modeFlag == std::optional<std::uint8_t>{1}
+                      && roundTrip.sallyMode.activeStateIndex == std::optional<std::int32_t>{2}
+                      && roundTrip.sallyMode.provisionalArmyIndex == std::optional<std::int32_t>{6}
+                      && roundTrip.sallyMode.teleporterArmyIndex == std::optional<std::int32_t>{8}
+                      && roundTrip.sallyMode.rawByteA61C == std::optional<std::uint8_t>{0xA1}
+                      && roundTrip.sallyMode.rawByteA6C8 == std::optional<std::uint8_t>{0xB2}
+                      && roundTrip.sallyMode.rawWordA6AC == std::optional<std::int32_t>{-33},
+                  "selected Sally Game globals retain all optional/raw fields");
+}
+
+
 } // namespace
 
 int main() {
@@ -785,8 +829,9 @@ int main() {
         && testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder()
         && testProcess9ShellContinuesAfterNetworkClientTurnEndReturn()
         && testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs()
-        && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess();
+        && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
+        && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 21 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 22 GameEngineRuntime test groups\n";
 }
