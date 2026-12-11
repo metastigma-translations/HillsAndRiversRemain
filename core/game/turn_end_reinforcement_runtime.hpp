@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace hills_and_rivers::game {
 
@@ -18,6 +19,7 @@ enum class TurnEndReinforcementPassStatus {
     unknown_state_data,
     reinforcement_calculation_failed,
     invalid_primary_head_base,
+    incomplete_army_snapshot,
     primary_hq_add_soldier_failed,
     invalid_field_hq_target_base,
     invalid_bomb_target_base,
@@ -44,6 +46,7 @@ struct TurnEndReinforcementPassResult {
     std::array<BombAnimationPositionRequest,kStateCount> bombAnimationPositions{};
     std::size_t bombAnimationPositionCount{0};
     std::int32_t failedState{-1};
+    std::optional<std::size_t> failedArmySlot{};
     NativeAddSoldierResult failedAddSoldier{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
