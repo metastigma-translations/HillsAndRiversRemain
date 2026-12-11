@@ -1642,3 +1642,8 @@ Paired ARMv6/ARMv7 `suspendSave()` and `suspendLoad()` now map the eight words f
 ## Closed reverse-engineering item — outer suspend scalar elements 11–17 — 2026-12-11
 
 Compared the next seven `suspendSave()` pushes and `suspendLoad()` reads/stores in both ARM slices. Element 11 (payload +0x2C) is `Manager::instance()->+0x3C`; it is restored as a local BGM argument passed through `Game::playBgm(int)`, with process-8 (`A844==8`) override to literal 3. Element 12 (payload +0x30) is a projection of Game `+0xA87C`: exactly raw 4 or 5 becomes saved 4, otherwise 0; that normalized word is restored to A87C. Element 13 (+0x34) is raw Game +0xA884; element 14 (+0x38) raw Game +0xA800; element 15 (+0x3C) is a zero-extended LDRB of Game +0xA804 and restores by nonzero→1/zero→0 with STRB; elements 16/17 (+0x40/+0x44) are Game +0xA808[0]/[1]. Exact V7/V6 push, read, and restore addresses are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 3. This closes elements 11–17; continue at element 18.
+
+
+## Closed reverse-engineering item — outer suspend elements 18–206 — 2026-12-11
+
+Paired ARMv6/ARMv7 traces now map elements 18–46 and the four packed STATE_DATA records at elements 47–206. Elements 18–46 are Game A624; bool[4] A810; int[5] A814; A744; A82C; byte A828; A84C; int[5] A830; int[10] A854. Restore converts the A810 int words to bools and canonicalizes A828 to 0/1. Elements 47–206 contain four 40-word STATE_DATA projections at Game +0x5450/+0x54FC/+0x55A8/+0x5654, advancing by 0xAC. Exact source/push/copy/read/store addresses and payload byte ranges are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, sections 4–5. The next unexamined payload begins at element 207 / byte +0x33C with the per-record BASE_DATA snapshot.
