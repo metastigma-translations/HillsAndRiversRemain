@@ -1367,3 +1367,8 @@ Added `LogicalTurnTimedBaseEffects` from previously documented ARMv6/ARMv7 `turn
 ## Portable logical turn Bomb / Field-HQ timer transition — CI verified — 2026-12-11
 
 Added a separate implementation of the ARMv6/ARMv7 `turnEnd()` Bomb/Field-HQ duration block. CI #1522 passed on exact SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of previously researched behavior, not new reverse-engineering coverage; the frozen research estimate remains approximately 70%. Actual event/audio/army/special-base callbacks and complete process 9 remain unimplemented.
+
+
+## Portable native AddSoldier algorithm and commit — CI verified — 2026-12-11
+
+Added the complete AddSoldier value transition from the original ARMv6/ARMv7 bodies. It reproduces owner-dependent minimum, per-base 999 cap, faction-wide GetSoldier total (all occupied BASE_DATA rows and all 30 owner-matching ARMY_DATA rows), then mode-2 100 combined Sally cap using Game +0xA698/+0xABB8, followed by the +0x8C delta write. Nine strict tests passed CI #1527 on exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native C++ groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of already-researched behavior, not new binary coverage; research estimate remains frozen at approximately 70%. The live turnEnd caller remains unimplemented.
