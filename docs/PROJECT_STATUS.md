@@ -1055,3 +1055,8 @@ The native nested Script strings are marker + payload; the signed payload-length
 ## EventData name-ID lookup checkpoint — 2026-12-12
 
 The original ARMv6/ARMv7 `Event::Map::getNameId()` dictionary is now decoded in `docs/EVENT_NAME_ID_MAPPING_NOTES.md`: all Story, Tutorial, Epilogue and Free Map/Network vectors, key selection and fallback predicates are recorded. The next research item is the corpus join between all actual opcode-0/opcode-1 records in the 66 terminating DAT sections and their runtime mode/map/state/generalId lookup keys; this remains a research task and is not claimed complete.
+
+
+## EventData name-ID corpus checkpoint — 2026-12-12
+
+`docs/EVENT_NAME_ID_CORPUS_AUDIT.md` joins all actual opcode-0/opcode-1 records in the terminating DAT corpus to the current resource-selector evidence and the native name-ID vectors. It resolves all 839 opcode-0 records in Story/Tutorial/Free Map domains (838 indexed lookups plus one negative `field2` no-name sentinel), with zero nonnegative out-of-range indexes; it classifies 711 archive-only/unmapped opcode-0 records. Of the 597 Free Map opcode-1 records, 24 in Free Map ID32 are fully resolved from header-seeded general IDs 6/4 and the other 573 are expressed in terms of user-selected FreeModeData general IDs. Eight TGS archive records are kept separate, including the six native out-of-string dynamic accesses. Network selector5 is not silently aliased to mode1; its EventText/name lookup path remains open.
