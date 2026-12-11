@@ -443,6 +443,29 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
                   "engine facade no longer delegates SetArmySpeed to a host no-op callback");
 }
 
+struct RecordingGamePlayProcess9Host final : engine::GamePlayProcess9Host {
+    mutable std::vector<std::string> calls;
+    bool pendingBombEffects{false};
+
+    void updateCharacter() override { calls.push_back("character"); }
+    void updateComputer() override { calls.push_back("computer"); }
+    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
+    void writeScriptTimerValue(std::int32_t value) override {
+        calls.push_back("script-value-" + std::to_string(value));
+    }
+    void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
+    void sendTurnEnd() override { calls.push_back("send-turn-end"); }
+    void setGameEnd() override { calls.push_back("set-game-end"); }
+    void bombardFunc() override { calls.push_back("bombard"); }
+    void updateLavaAnimation() override { calls.push_back("lava"); }
+    void updateBombAnimation() override { calls.push_back("bomb-animation"); }
+    bool bombAnimationHasPendingEffects() const override {
+        calls.push_back("bomb-list");
+        return pendingBombEffects;
+    }
+    void updateWarInfo() override { calls.push_back("war-info"); }
+};
+
 bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
