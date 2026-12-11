@@ -49,9 +49,14 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 10, closes the variable tail after Script. Process 18 stores/restores only four Result words at outer elements 4204–4207 and skips EventText/OverrideMap. All non-18 branches store EventText (`W=4N`, component length `W+1`) followed by two count-prefixed OverrideMap coordinate streams (`2+W1+W2` words). `EventData` is 16 bytes/four raw words; `OverrideMapChip` is 8 bytes/two ints in this path. Restore replays map edits and uses `mapFill` for selector 29 and the multi-argument rewrite for selector 23. The exact branch and address map is recorded in section 10. Do not revisit the Script 72-word component or this tail layout.
 
-### Next bounded reverse-engineering task — `Scene::EventText::EventData` field semantics
+### Latest closed EventText record lifecycle — four fields and two producers
 
-Trace the complete lifecycle of the four words in each 16-byte `Scene::EventData` record stored by `EventText +0x04`: find all constructors, producers, mutation sites, render/dispatch consumers, and cleanup paths in ARMv6 and ARMv7. The suspend getter/setter only proves the four raw words are copied in order; it does not reveal what they mean. Reuse section 10's record stride and ordering, but do not assign field names until independent readers and writers agree. Keep the four values raw in the port until this lifecycle is proven. Distinguish this `Scene::EventText::EventData` vector from the DAT event-descriptor/command corpus.
+`docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` closes the 16-byte `EventData` lifecycle in both ARM slices. Field 0 selects left/right/message rendering; field 1 is the message lookup key plus secondary selector for special name overrides; field 2 is the `getNameId`/texture-cache key; field 3 feeds the face-coordinate sub-rectangle helper for low name IDs. The exact call order is `getName(field2,field1)`. Opcode 0 and opcode 1 are the only direct `Game::addEventText` producers. Seek-bar selection, text update, skip, and end are distinguished so that only `end()` clears the vector logically. Suspend still round-trips the four raw words unchanged.
+
+### Next bounded reverse-engineering task — EventText face-atlas table and producer value domains
+
+Decode the static table consumed by `getFaceCoord()` for `nameId <= 6`, including all raw entries, float constants, and the precise effect of EventData field 3. Then enumerate actual field-3 and name-ID values emitted by both opcode 0 and opcode 1 across the 66 terminating DAT sections, preserving the signedness and dynamic `generalId` indexing of opcode 1. Cross-check the result against the `getNameId`/texture cache and both ARM slices. Do not reopen the now-closed four-word lifecycle or the outer suspend vector; the only remaining target here is the low-ID portrait-atlas mapping and its real producer domain.
+
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
