@@ -265,3 +265,13 @@ The host must commit the returned Script timer value before/through the explicit
 
 Five new strict groups cover the split decrement/tail rollover, zero-boundary ordering, Speed-up and Shield timer transitions, Script timer write-before-EventCheck, Network-client no-op, Network-server tail send, and atomic rejection of unknown Script inputs. CI run [48775465701](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48775465701) passed on exact source/test SHA `1dc71d8cfd508678e3d6b847ea0e1c45cf3e0073`: 363 native C++ groups total (MapRouteRuntime 107; TurnEndFunc/countdown 11), Python 52/52 and SDL3 CTest 3/3.
 
+
+
+## 16. TurnEndFunc timer snapshot is taken after logical turnEnd — CI verified
+
+`runTurnEndFuncPass()` now performs a read-only preflight of the complete process-pass snapshot before decrementing Game +0xA744, so an unavailable timer input does not leave the countdown partially advanced. If the post-decrement value is exactly zero, the host `turnEnd()` operation runs next. Only after that callback does the coordinator capture STATE_DATA `+0x3C[0..4]` and BASE_DATA Shield `+0x30` for the process-pass decrement/expiry loop.
+
+This matters because `turnEnd()` may change runtime state that is consumed by the immediately following per-pass work. The regression host mutates STATE_DATA slot `[0]` from 1 to 5 and Shield duration from 1 to 3 inside `executeLogicalTurnEnd()`; the subsequent timer pass must therefore commit 4 and 2, respectively. Independent state/base timer expiries are checked in the same fixture.
+
+CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778833142) passed exact source/test SHA `1786fc2c9dc01bf1cf14a0b47c79b9d5c6a66ca2`: 368 native groups (GameEngineRuntime 18; TurnEndFunc/countdown 11; MapRouteRuntime 107), Python 52/52, SDL3 CTest 3/3.
+
