@@ -6,6 +6,7 @@
 #include "../game/map_route_runtime.hpp"
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
+#include "../script/script_event_runtime.hpp"
 
 #include <array>
 #include <cstddef>
@@ -120,14 +121,15 @@ struct GameEngineState {
     std::optional<std::int32_t> scriptTimerValueA714{}; // Script +0x10
 };
 
-// Snapshot of the selected Game and embedded Script timer fields currently
-// represented by the portable engine. It is not a byte image of either native
-// object; map-owned BASE/STATE/ARMY tables use their separate composite type.
+// Snapshot of the selected Game globals and the bounded embedded-Script
+// projection owned by the portable engine. It is not a byte image of either
+// native object; map-owned BASE/STATE/ARMY tables use their separate composite type.
 struct GameEngineGlobalsSnapshot {
     GameEngineState game{};
     std::int32_t turnEndCountdownA744{0};
     game::BombItemRuntimeRawFields bombItem{};
     game::SallyModeRawFields sallyMode{};
+    std::optional<script::ScriptEventRuntimeSnapshot> scriptEvents{};
 };
 
 struct SceneUpdateResult {
@@ -195,22 +197,74 @@ public:
         return sallyModeRuntimeState_;
     }
 
-    [[nodiscard]] GameEngineGlobalsSnapshot copyNativeGameGlobals() const noexcept {
+    [[nodiscard]] GameEngineGlobalsSnapshot copyNativeGameGlobals() const {
         return {
             state_,
             turnEndCountdownRuntime_.value(),
             bombItemRuntimeState_.rawFields(),
-            sallyModeRuntimeState_.rawFields()
+            sallyModeRuntimeState_.rawFields(),
+            scriptEventSnapshot_
         };
     }
 
     void restoreNativeGameGlobals(
-        const GameEngineGlobalsSnapshot& snapshot) noexcept {
+        const GameEngineGlobalsSnapshot& snapshot) {
         state_ = snapshot.game;
         turnEndCountdownRuntime_.restoreSuspendValue(
             snapshot.turnEndCountdownA744);
         bombItemRuntimeState_.restoreRawFields(snapshot.bombItem);
         sallyModeRuntimeState_.restoreRawFields(snapshot.sallyMode);
+        scriptEventSnapshot_ = snapshot.scriptEvents;
+    }
+
+    // The Script snapshot is deliberately bounded: it contains the exact
+    // 16-slot reservation state and the loaded 30-byte event descriptors,
+    // not the full embedded Script object or nested command/resource vectors.
+    void restoreNativeScriptEventSnapshot(
+        const script::ScriptEventRuntimeSnapshot& snapshot) {
+        scriptEventSnapshot_ = snapshot;
+    }
+
+    [[nodiscard]] std::optional<script::ScriptEventRuntimeSnapshot>
+    copyNativeScriptEventSnapshot() const {
+        return scriptEventSnapshot_;
+    }
+
+    // EventCheck's Game-owned inputs come from this engine's existing raw
+    // globals. IsEventAppear and type-2/3 predicates remain required host calls.
+    [[nodiscard]] script::ScriptEventCheckResult runScriptEventCheck(
+        const script::ScriptEventCheckRequest& request,
+        const script::ScriptEventPredicateHost& host) {
+        script::ScriptEventCheckResult unavailable{};
+        if (!scriptEventSnapshot_.has_value()) {
+            unavailable.status =
+                script::ScriptEventCheckStatus::script_snapshot_unavailable;
+            return unavailable;
+        }
+
+        auto descriptors = script::decodeScriptEventDescriptorTable(
+            scriptEventSnapshot_->descriptorTable);
+        script::ScriptEventRuntime runtime{};
+        runtime.queue().restoreState(scriptEventSnapshot_->queue);
+
+        script::ScriptEventCheckRequest nativeRequest = request;
+        nativeRequest.hasWinner = state_.stateLoopGateA850.has_value()
+            ? std::optional<bool>{*state_.stateLoopGateA850 != -1}
+            : std::nullopt;
+        nativeRequest.turnCount = state_.turnCountA7F8;
+        nativeRequest.timerFlags = state_.scriptTimerFlagsA710;
+        nativeRequest.timerValue = state_.scriptTimerValueA714;
+
+        const auto result = runtime.eventCheck(
+            descriptors, nativeRequest, host);
+
+        // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
+        // hasWinner/ReserveScript gate. Commit those bytes even for winner or
+        // queue-full outcomes, while retaining every other raw descriptor byte.
+        (void)script::commitScriptEventDescriptorTable(
+            scriptEventSnapshot_->descriptorTable, descriptors);
+        scriptEventSnapshot_->queue = runtime.queue().copyState();
+        return result;
     }
 
     [[nodiscard]] game::GameTurnCountdownRuntime&
@@ -513,6 +567,7 @@ private:
     game::BombItemRuntimeState bombItemRuntimeState_{};
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
+    std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
