@@ -1364,3 +1364,23 @@ For the 15×15 first section, the control byte is at 0x91F and the first payload
 - freemap.dat: control 0x0C -> mode 0 with 12 prefix bytes; first payload BE16 0x0006.
 
 This explains why the earlier calculation that treated 0x920 as the mode byte produced incorrect mode classifications and cursor bounds. Preserve the actual control byte separately from the first payload word in all parsers and reports.
+
+
+## Scene::Game::AddSoldier and GetSoldier — direct ARMv6/ARMv7 body comparison
+
+The original universal Mach-O was re-extracted from the supplied archive and its ARMv6 and ARMv7 symbol bodies were compared. Both slices implement the same order and branch semantics:
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::Game::AddSoldier(int,int,int)` | `0x13E9C–0x14080` | `0x13454–0x13638` |
+| `Scene::Game::GetSoldier(int) const` | `0x13B24–0x13E98` | `0x130DC–0x13450` |
+
+`AddSoldier(base,state,amount)` first returns unchanged for state `-1`. Otherwise it loads BASE_DATA +0x08+4*state, adds `amount`, applies the state-dependent floor (1 when BASE_DATA +0x04 equals `state`, otherwise 0), and clamps the individual base slot to 999 before storing it. It then calls `GetSoldier(state)` and compares the resulting total against 999. If the total is greater, it subtracts exactly the excess from the current base's slot.
+
+`GetSoldier(state)` scans BASE_DATA indices 0..99, skips only rows with raw base type +0x00 equal to -1, and sums that state's soldier slot from every remaining base; this is not filtered by BASE_DATA owner. For state indices 0..3 it then scans all ARMY_DATA records 0..29 and adds +0x08 for every row whose +0x00 owner matches the requested state. No progress/movement filter is applied to that army sum. The faction-wide cap is therefore based on garrisons plus all allocated army troop counts.
+
+After the global 999 cap, `AddSoldier` checks Game +0xA7E4 for selector 2. In this branch it reads Game +0xA698. If nonzero, the provisional ARMY_DATA +0x08 value at Game +0xABB8 is included; if zero, the army contribution is zero. If the base's resulting soldier slot plus this value exceeds 100, the base slot is replaced by `100 - armySoldiers`. This check belongs to selector-2 mode and is not gated by `SallyModeRuntimeState::isSallyBase`; the Sally byte only determines the provisional-army contribution. The 100 combined cap follows the faction-wide 999 correction.
+
+The final dispatch-pool write at BASE_DATA +0x8C+4*state is the old pool plus the delta between the final and original soldier slot. Pending-send +0xA0 is not touched by this method. The native `state==-1` branch returns before this write.
+
+Portable implementation: `core/game/add_soldier_runtime.hpp`, `MapRouteRuntime::applyNativeAddSoldier`, and `tests/cpp/test_add_soldier_runtime.cpp`. CI #1527 passed exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native groups, 52 Python tests and SDL3 CTest 3/3.
