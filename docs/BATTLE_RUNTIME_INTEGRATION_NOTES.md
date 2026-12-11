@@ -26,7 +26,7 @@ Add a caller-driven, one-base adapter that:
 
 ## Explicit non-goals
 
-This adapter must not claim to implement full DamageCalculate. It does not choose attacker/defender anchors, compute N or ratings, consume MT draws, schedule the native RNG stream, update the unresolved Game +0xA808 active-state accumulator, decide battle termination, invoke ArmyInit, or perform capture/Script/EventCheck side effects. These remain separate integration work.
+This adapter must not claim to implement full DamageCalculate. It does not choose attacker/defender anchors, compute N or ratings, consume MT draws, schedule the native RNG stream, update the now-decoded Game +0xA808 result accumulators (opposing-loss credit and active-state casualties; see `docs/BATTLE_RESOLUTION_NOTES.md`, section 18), decide battle termination, invoke ArmyInit, or perform capture/Script/EventCheck side effects. These remain separate integration work.
 
 The separate 160-word STATE_DATA suspend adapter remains caller-cursor-only until an actual outer suspend-vector owner is introduced.
 
@@ -61,7 +61,7 @@ The function reads current MapRouteRuntime base type/owner and five battle-base 
 
 Four additional test groups exercise both slice profiles, shared N/coalition denominators, the Sally bonus's N-only contribution, the exact 2N engine draw order, invalid-input preflight, and non-mutation. CI #1418 passed 236 native groups and 52 Python tests; test_battle_runtime reports 9 integration groups.
 
-It is not full DamageCalculate/Game integration: it does not own native game flags, derive the Sally predicate, capture the time-based Game MT state/call chronology, apply casualties, update Game +0xA808, schedule animations or perform Sally/capture/ItemDrop/EventCheck/ArmyInit side effects.
+It is not full DamageCalculate/Game integration: it does not own native game flags, derive the Sally predicate, capture the time-based Game MT state/call chronology, apply casualties, update the now-decoded Game +0xA808 result counters, schedule animations or perform Sally/capture/ItemDrop/EventCheck/ArmyInit side effects.
 
 ## Next implementation contract — atomic application of both sides
 
