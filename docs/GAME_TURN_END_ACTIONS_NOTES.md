@@ -213,3 +213,16 @@ The `turnEnd()` caller is not yet implemented. It must calculate the per-state r
 ## 12. Fort / Gold Mine logical-turn runtime transition — CI verified
 
 `MapRouteRuntime::applyTurnEndFortAndGoldMine()` now implements the two unconditional post-state timer scans in native order: all owned raw-type-5 Fort rows first, then all owned raw-type-6 Gold Mine rows. Both use the shared `BASE_DATA +0x24` word, whose constructor seed is zero in both ARM slices. Fort converts when the incremented value is >4 (fifth logical turn-end); Gold Mine converts when the incremented value is >2 (third logical turn-end). The runtime updates type counters 5→1 and 6→7 and returns Fort PopupSetIn/sound-15 request counts. It deliberately does not execute Bombard, UI/audio callbacks or refresh sorted data. CI #1537 passed on SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+
+## 13. Entered-state reinforcement runtime composition — CI #1553 verified
+
+`MapRouteRuntime::applyTurnEndReinforcementPass(...)` now connects the previously separate calculation, AddSoldier and Bomb/Field-HQ timer projections for the four-state entered-state loop.
+
+Inputs remain explicit where their owning Game/runtime layer is not yet implemented: native-binary slice, raw Game +0xA850, entered-state mask +0xA7EC, Game mode selector +0xA7E4, raw Sally fields and a complete 30-row ARMY_DATA owner/+0x08 snapshot. The method reads Bomb/Field-HQ targets and durations plus primary head indices from the owned `StateDataRuntime`.
+
+For each entered state, native order is retained: Bomb slot 7 decrement/expiry marker first; calculate the primary-HQ reinforcement amount once using the current GetUpParam selector-0 and owned Gold Mine count; call `AddSoldier` for a valid primary HQ; if Field-HQ slot 8 is positive, call `AddSoldier` for its +0x10 target using the same amount; then decrement slot 8 and clear +0x10 to -1 when the new value is zero. The method applies the same AddSoldier cap/Sally/dispatch-pool behavior to both destinations. All state and soldier changes are staged in a copied MapRouteRuntime and committed only after the complete entered-state pass succeeds.
+
+Four strict tests validate the shared amount to both HQs, the last Field-HQ turn being applied before clear, both Game gate and entered-state mask, and atomic rejection when an ARMY_DATA row is unknown. CI #1553 passed exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native groups, 52 Python tests and SDL3 CTest 3/3.
+
+Scope remains bounded: Bomb target-index requests are returned for later position lookup/BombAnimation; the method does not execute BombAnimation, turnEnd entry sound/EventCheck/turn-count work, `turnEndBombard()`, Fort/Gold Mine calls, PopupSetIn/sound requests or SortedBaseData refresh. No live process-9 / `turnEnd()` caller has been attached yet.
