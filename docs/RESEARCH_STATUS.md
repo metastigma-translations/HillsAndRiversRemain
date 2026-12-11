@@ -16,6 +16,7 @@ Last updated: 2026-12-11
 - Story Result → next-map → type-0 initialization → Introduction → stage animation → deferred type-1 release ordering is documented in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. This was previously written into the repository by the assistant in commit `6569d48`; it is assistant-authored research, not a user-provided finding.
 - ARMv6/ARMv7 process-18 Result restore and Script scheduling are documented. The earlier claims that process18 suppresses EventCtrl and that Script overlays draw over Result were corrected: GameScene calls EventCtrl in process18, while Game::draw's process18 branch bypasses Script::DrawEventCtrl.
 - The former unknown `Game +0xA808` two-int accumulator is decoded in both ARM slices: element `[0]` accumulates opposing-loss credit limited by the active state's proportional casualty share; element `[1]` accumulates active-state battle losses. `calcSoldierPoint()`, `toResultScene()`, `sendTurnEnd()`, `GameStart(false)` reset and both per-round saturation paths are mapped in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
+- The Sally lifecycle audit's remaining direct-call temporal question is now closed: `SetBaseUser()` passes +0xABB8 to `SetBattle()`, which transfers the row's owner/troops into BASE_DATA and calls `ArmyInit()` before returning; the caller then clears +0xA698. The complete direct `ArmyInit` call census also classifies game-end reset, ArmyVanish/ArmyArrival, SetBattle, and Script's separate +0xA800 path. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 8.
 - Current source/test baseline `edc87f6531b031bf906022fbb5edbcf1dc8eb424` passed GitHub Actions run [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827): 404 native test groups, Python 52/52, and SDL3 CTest 3/3. These isolated/runtime components are not a complete game simulation.
 
 ## Completed: Story IntroductionText and Story transition research
@@ -1567,3 +1568,7 @@ B = Game +0xA808[1]
 `toResultScene()` adds this value to the time score before deriving the result grade/medal. `sendTurnEnd()` serializes both values in index order. Full paired-slice addresses and limitations are in `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
 
 This closes the field semantics and scoring use; it does not claim that portable BattleRuntime updates these Game-level counters or that the full DamageCalculate/Game loop is complete. The research-only baseline remains frozen at approximately 70%.
+
+## Newly closed paired-slice check — Sally SetBattle ArmyInit ordering — 2026-12-11
+
+ARMv6/ARMv7 disassembly confirms that the Sally `SetBaseUser()` branch passes `Game +0xABB8` as `SetBattle` argument 2. `SetBattle` commits the provisional row's owner/troop count into BASE_DATA battle state, starts the attack animation, and calls `ArmyInit(argument2)` before returning. `SetBaseUser()` clears `Game +0xA698` immediately after the call. Additional direct ArmyInit callers are classified in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 8; Script's expression path uses separate `Game +0xA800`, not +0xABB8.
