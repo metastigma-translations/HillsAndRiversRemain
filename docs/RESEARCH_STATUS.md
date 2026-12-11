@@ -1493,3 +1493,11 @@ This composes only the portable map-owned tables. Live Game globals, Script stat
 One new MapRouteRuntime group covers the exact projection/unknown-row behavior; all entered-state pass tests now import the 30×14 raw rows into the runtime rather than creating duplicate AddSoldier input. CI #1655 [48787519194](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48787519194) passed exact SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups, Python 52/52, SDL3 CTest 3/3.
 
 The logical turnEnd() top-level coordinator is still open; entry sound/EventCheck, BombAnimation, Bombard and Fort popup/sound remain explicit host operations. Reverse-engineering estimate remains frozen around 70%.
+
+## Logical turnEnd composition — caller-driven coordinator — CI #1658 verified — 2026-12-11
+
+`core/game/logical_turn_end_runtime.hpp` and `GameEngineRuntime::runLogicalTurnEnd()` now compose the confirmed logical turn boundary over the owned portable map runtime. Game +0xA7F8/+0xA850/+0xA7EC/+0xA7E4 are explicit inputs. The coordinator preflights the entered-state pass and both special-base phases, then executes SE3 → EventCheck(4,1,0,0) → +A7F8 increment → staged Bomb/primary-HQ/Field-HQ updates → optional BombAnimation texture/positions/play and Game +0xA806 write → unconditional Bombard → Fort and per-Fort PopupSetIn/sound15 callbacks → Gold Mine.
+
+The pure-virtual `LogicalTurnEndHost` keeps sound, Script/EventCheck, BombAnimation, Bombard and PopupSetIn as real required host services rather than silent defaults. Three integration tests verify the complete sequence, unconditional special-base tail when +0xA850 closes the entered-state loop, and atomic preflight rejection for incomplete Army data. CI #1658 [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed exact SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups, Python 52/52, SDL3 CTest 3/3.
+
+This is a portable caller-driven logical turnEnd coordinator, not a live Game/Script/animation owner. It is not registered in process 9. Actual EventCheck/Script queue, audio, BombAnimation, Bombard and PopupSetIn services remain external; the rest of the process-9 path (BattleFunc, AI, SetGameEnd, WarInfo) is still open. Research-only estimate stays frozen around 70%.
