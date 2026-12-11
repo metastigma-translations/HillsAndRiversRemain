@@ -679,8 +679,116 @@ The getter after the setter is used to measure the restored Script component siz
 
 ### Branch-dependent component immediately following Script
 
-- When the saved Game process is 18, the restore path handles the embedded Result component: `Result::setPreSuspendSaveData()` is called at ARMv7 `0x392D4` / ARMv6 `0x3A4A4`, followed by `toResultScene()`, then `Result::setSuspendSaveData()` at V7 `0x392EC` / V6 `0x3A4BC`.
-- For the other saved-process branches, the next component is `EventText::setSuspendSaveData()` at ARMv7 `0x3930C` / ARMv6 `0x3A4DC`; its returned size advances the pointer before `Game::setSuspendOverrideMapData()` at V7 `0x39320` / V6 `0x3A4EC`.
+These are **mutually exclusive** restore branches selected by saved `Game +0xA844`:
 
-These branch-specific Result/EventText and OverrideMap segments are the next outer-payload boundary. Their internal component formats and exact variable lengths are separate from the now-closed fixed 72-word Script block; do not re-open elements 0–4203.
+- **Process 18:** restores the embedded Result component only. The loader calls `Result::setPreSuspendSaveData()` at ARMv7 `0x392D4` / ARMv6 `0x3A4A4`, calls `toResultScene()`, then calls `Result::setSuspendSaveData()` at V7 `0x392EC` / V6 `0x3A4BC`. It branches around both EventText and OverrideMap restoration.
+- **Non-18 process branch:** calls `EventText::setSuspendSaveData()` at ARMv7 `0x3930C` / ARMv6 `0x3A4DC`; the returned component length advances the input pointer; then `Game::setSuspendOverrideMapData()` is called at V7 `0x39320` / V6 `0x3A4F0`, followed by `updateSortedBaseData()` at V7 `0x39328` / V6 `0x3A4F8`. This branch does not restore the Result component.
 
+The exact branch split, component layouts, dynamic pointer formula and paired save/restore addresses are closed in section 10. Process 18 does not serialize EventText/OverrideMap in this component tail; non-18 branches do not serialize Result.
+
+
+
+
+## 10. Mutually exclusive Result / EventText suspend tail and OverrideMap replay
+
+**Status: component layouts, outer order and branch conditions confirmed in ARMv6 and ARMv7.** The branch selector is saved `Game +0xA844`. Process 18 stores/restores a compact Result component. The non-18 branch stores/restores EventText followed by OverrideMap. Result and EventText/OverrideMap do not coexist in one suspend-vector instance.
+
+### 10.1 Save-side branch split
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Read process selector `Game +0xA844` / compare with 18 | `0x2C61C–0x2C624` | `0x2D558–0x2D564` |
+| Result getter, process 18 only | `0x2C658` | `0x2D598` |
+| Append Result vector with `ipl::copy` | `0x2C674` | `0x2D5B4` |
+| EventText getter, non-18 only | `0x2C6AC` | `0x2D5EC` |
+| Append EventText vector | `0x2C6C8` | `0x2D608` |
+| OverrideMap getter, non-18 only | `0x2C6EC` | `0x2D62C` |
+| Append OverrideMap vector | `0x2C724` | `0x2D664` |
+
+The Result branch copies its temporary vector and skips the EventText/OverrideMap branch. The non-18 branch appends EventText first and OverrideMap second. The common NSData packaging is outside these three component formats.
+
+### 10.2 Process-18 Result component — exactly four words
+
+`Scene::Result::getSuspendSaveData()` reserves capacity 5 but pushes exactly four int32 words. The vector length is 4, not 5:
+
+| Local Result word | Source | Encoding |
+|---:|---|---|
+| 0 | `Result +0xC74` | raw int32 pre-suspend value |
+| 1 | `Result +0xC94` | byte widened to int32 |
+| 2 | `Result +0xC8B` | byte widened to int32 |
+| 3 | `Result +0xC9C` | byte widened to int32 |
+
+Function entries: getter ARMv7 `0x52AE0` / ARMv6 `0x53E4C`; `setPreSuspendSaveData(int*)` V7 `0x5018C` / V6 `0x514B8`; `setSuspendSaveData(int*)` V7 `0x50198` / V6 `0x514C4`.
+
+The loader restores word 0 to `+0xC74` **before** calling `Game::toResultScene()`. It then passes the remaining three words (`input + 1`) to `setSuspendSaveData()`:
+
+- word 1 is normalized to boolean and stored at `+0xC94`;
+- word 2, when nonzero, sets bytes `+0xC80`, `+0xC88`, and `+0xC89` to 1; the zero branch does not clear these three bytes;
+- word 3 is normalized to boolean and stored at `+0xC9C`.
+
+This Result component starts at outer element **4204** (byte `0x41B0`) and occupies elements **4204–4207** (bytes `0x41B0–0x41BF`). It is present only for process 18. After this four-word component the Result branch bypasses EventText and OverrideMap.
+
+Restore sites: process-18 check V7 `0x392AC–0x392B4` / V6 `0x3A478–0x3A484`; pre-suspend setter V7 `0x392D4` / V6 `0x3A4A4`; `toResultScene()` V7 `0x392DC` / V6 `0x3A4AC`; remaining three Result words to setter V7 `0x392EC` / V6 `0x3A4BC`.
+
+### 10.3 Non-18 EventText component — count-prefixed four-word records
+
+`Scene::EventText` owns a `std::vector<Scene::EventData>` at `EventText +0x04`. Each `EventData` occupies 16 bytes and the suspend getter serializes its four int32 words in address order (`+0x00`, `+0x04`, `+0x08`, `+0x0C`). Their gameplay/UI meanings remain raw/unclassified here; this is a lossless field-layout statement, not semantic naming.
+
+Let `N` be the number of EventData records. The getter returns:
+
+```text
+W = 4 * N
+EventTextBlock = [ W,
+                   record[0].word[0..3],
+                   record[1].word[0..3],
+                   ... ]
+component_length = W + 1
+```
+
+`getSuspendSaveData()` uses `reserve(100)` only as capacity. It inserts the number of following int32 words (`W`) at the front; it does not reserve or emit a 100-word fixed block. Function entries: getter ARMv7 `0x83218` / ARMv6 `0x84B00`; setter ARMv7 `0x83DF8` / ARMv6 `0x85700`.
+
+The setter reads `W`, computes the record count with the native signed ceiling expression `(W + 3) / 4`, resizes the EventData vector, restores four words per 16-byte record, and returns `W + 1` as the component length. For valid getter-produced snapshots, `W` is always divisible by four and the count is exactly `N`. Do not assign semantics to the four EventData words without a separate consumer/writer trace.
+
+Save getter/append: V7 `0x2C6AC` / `0x2C6C8`; V6 `0x2D5EC` / `0x2D608`. Restore setter: V7 `0x3930C`; V6 `0x3A4DC`. The caller advances the outer pointer by the returned length multiplied by four: V7 `0x39310–0x39318`; V6 `0x3A4E0–0x3A4E8`.
+
+For non-18 processes the EventText block begins at outer element **4204** (byte `0x41B0`). Its first word is `W`; the next component therefore begins at element `4205 + W` and byte offset `0x41B4 + 4*W`. Since `W=4*N`, this is element `4205 + 4*N`, byte offset `0x41B4 + 16*N`.
+
+### 10.4 OverrideMap component — two count-prefixed coordinate streams
+
+`Game::getSuspendOverrideMapData()` serializes two Game-owned `std::vector<Scene::OverrideMapChip>` containers, located at Game `+0xA3E0` and `+0xA3EC`. The native pointer-difference calculation shifts by three (`>> 3`) and the setter advances one record by 8 bytes: `OverrideMapChip` is therefore an 8-byte/two-int record in this path, not a 40-byte record.
+
+Each container becomes a self-delimiting sub-block:
+
+```text
+subBlock = [ wordCount, x0, y0, x1, y1, ... ]
+wordCount = 2 * recordCount
+```
+
+The complete OverrideMap component is:
+
+```text
+OverrideMapBlock = [ firstWordCount, firstVector x/y pairs,
+                     secondWordCount, secondVector x/y pairs ]
+component_length = 2 + firstWordCount + secondWordCount
+```
+
+The pair values are the two int32 words of each 8-byte record. No additional fields are serialized by this component. Getter entries: ARMv7 `0x18884` / ARMv6 `0x194B4`; setter entries: V7 `0x36C2C` / V6 `0x37D40`.
+
+The setter clears the prior logical vector lengths and replays each saved pair through the native map-edit functions. Its branch behavior is keyed by `Game +0xA7E0`:
+
+- selector 23 uses the multi-argument `mapReWrite(int,int,int,bool)` overload;
+- selector 29 calls `mapFill(x,y)` and then `mapReWrite(x,y)`;
+- other values use `mapReWrite(x,y)`.
+
+Preserve the two independent count headers and the selector-specific replay. The code does not establish human-facing names for the coordinate pair beyond their use as arguments to these native map-edit operations.
+
+Save getter/append: V7 `0x2C6EC` / `0x2C724`; V6 `0x2D62C` / `0x2D664`. Restore setter: V7 `0x39320`; V6 `0x3A4F0`. The non-18 restore path then calls `updateSortedBaseData()` (V7 `0x39328` / V6 `0x3A4F8`). The OverrideMap component is the last Game-owned integer-vector component on this branch before common suspend packaging/continuation.
+
+### 10.5 Outer-position formulas
+
+| Saved process | First component after Script | Outer range | Next component / behavior |
+|---|---|---|---|
+| 18 | Result, fixed length 4 | elements `4204–4207`, bytes `0x41B0–0x41BF` | EventText and OverrideMap are skipped |
+| non-18 | EventText, length `W+1` | starts at element `4204`, byte `0x41B0` | OverrideMap starts at element `4205+W`, byte `0x41B4+4W` |
+
+For non-18, if `W1` and `W2` are the two OverrideMap word counts, the OverrideMap length is `2+W1+W2`; the outer cursor after it is `4207+W+W1+W2`. All counts here are counts of int32 words, not record counts.
