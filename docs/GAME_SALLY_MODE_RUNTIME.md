@@ -1,6 +1,6 @@
 # Game Sally Mode scalar runtime projection
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Modeled scalars
 
@@ -60,3 +60,10 @@ This is not the ordinary ArmyArrival route path: the provisional Sally record ha
 ## Ordered SetBaseUser composition
 
 Use `MapRouteRuntime::setBaseUserOwnerTransitionWithSally` to preserve the native placement of the Sally branch. It applies the common per-base resets, increments the new owner's raw-type counter, writes BASE_DATA +0x04, invokes `handoffSallySelectedBaseToBattle` when the previous owner is not -1, then decrements the previous owner's counter. The result reports the common ownership status and, separately, the Sally branch status. A declined Sally guard does not cancel the ownership transfer.
+
+
+## AddSoldier mode-2 provisional-army cap
+
+`Scene::Game::AddSoldier` has a separate selector-2 branch at Game +0xA7E4. It reads Game +0xA698; when nonzero it loads the provisional ARMY_DATA row selected by Game +0xABB8 and adds its +0x08 troop count to the current base's resulting garrison. If this combined amount exceeds 100, it replaces the base garrison with `100 - provisionalArmySoldiers`. When Game +0xA698 is zero, the provisional contribution is zero, but the selector-2 100 cap still runs.
+
+This path is distinct from `SallyModeRuntimeState::isSallyBase`, which is a team/selected-base predicate used by SetBaseUser's Sally handoff. AddSoldier does not call that predicate in the observed mode-2 branch. The portable calculator therefore takes the raw mode selector, Sally byte and provisional army index explicitly; it requires those values only where the native branch reads them. See `docs/MAP_RECORD_NOTES.md` for paired ARMv6/ARMv7 routine ranges.
