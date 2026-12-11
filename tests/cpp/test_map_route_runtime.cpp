@@ -4399,10 +4399,10 @@ bool testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields() {
         return false;
     }
     if (!expect(point.has_value()
-                    && point->matrixColumn == 0
-                    && point->matrixRow == 0
-                    && point->worldX == 240.0F
-                    && point->worldY == 160.0F,
+                    && point->matrixColumn7C == 0
+                    && point->matrixRow80 == 0
+                    && point->worldX84 == 240.0F
+                    && point->worldY88 == 160.0F,
                 "native matrix/world positions are imported without recomputation")) {
         return false;
     }
