@@ -13,6 +13,18 @@
 
 namespace hills_and_rivers::engine {
 
+// Narrow host seam for the confirmed process-9 sequence after TurnEndFunc,
+// SetGameEnd and BombardFunc. The caller invokes this stage at the native
+// updateLavaAnimation -> updateBombItem -> WarInfo::update insertion point.
+class GamePlayPostLavaHost {
+public:
+    virtual ~GamePlayPostLavaHost() = default;
+    virtual void updateLavaAnimation() = 0;
+    virtual void updateBombAnimation() = 0;
+    virtual bool bombAnimationHasPendingEffects() const = 0;
+    virtual void updateWarInfo() = 0;
+};
+
 inline constexpr std::int32_t kNativeProcessDispatchLast = 22;
 inline constexpr std::int32_t kNativeSetProcessLast = 23;
 inline constexpr std::size_t kNativeProcessDispatchCount =
@@ -97,6 +109,23 @@ public:
     }
     [[nodiscard]] const game::MapRouteRuntime& mapRuntime() const noexcept {
         return mapRuntime_;
+    }
+
+    // Raw Game globals used by the post-lava Bomb item stage. A live Game
+    // adapter must hydrate/commit these projections from its owning snapshot.
+    [[nodiscard]] game::BombItemRuntimeState& bombItemRuntimeState() noexcept {
+        return bombItemRuntimeState_;
+    }
+    [[nodiscard]] const game::BombItemRuntimeState&
+    bombItemRuntimeState() const noexcept {
+        return bombItemRuntimeState_;
+    }
+    [[nodiscard]] game::SallyModeRuntimeState& sallyModeRuntimeState() noexcept {
+        return sallyModeRuntimeState_;
+    }
+    [[nodiscard]] const game::SallyModeRuntimeState&
+    sallyModeRuntimeState() const noexcept {
+        return sallyModeRuntimeState_;
     }
 
     // Native setProcess accepts 0..23, although GameScene's switch dispatches
@@ -196,6 +225,40 @@ public:
                 ProcessHandlerStatus::failed};
     }
 
+    // Executes only the confirmed post-lava slice of updateGamePlay(). The
+    // process-9 owner remains responsible for the preceding TurnEndFunc,
+    // SetGameEnd and BombardFunc calls and for invoking this stage at the
+    // exact native point before WarInfo::update().
+    [[nodiscard]] game::BombItemUpdateResult runGamePlayPostLavaStage(
+        GamePlayPostLavaHost& host)
+    {
+        host.updateLavaAnimation();
+
+        game::BombItemUpdateResult result{};
+        const auto animationFlag =
+            bombItemRuntimeState_.rawFields().animationFlag;
+        if (!animationFlag.has_value()) {
+            result.status = game::BombItemUpdateStatus::unknown_animation_flag;
+        } else if (*animationFlag == 0) {
+            result.status = game::BombItemUpdateStatus::not_active;
+        } else {
+            // Native updateBombItem() owns this ordering: update the
+            // animation, inspect its pending list, then resolve troop state.
+            host.updateBombAnimation();
+            const bool animationHasPendingEffects =
+                host.bombAnimationHasPendingEffects();
+            result = mapRuntime_.applyBombItemUpdateAfterAnimation(
+                animationHasPendingEffects,
+                bombItemRuntimeState_,
+                sallyModeRuntimeState_);
+        }
+
+        // WarInfo::update() follows updateBombItem() even when its native
+        // Game +0xA806 gate is zero or its animation list is still empty.
+        host.updateWarInfo();
+        return result;
+    }
+
     // Native drawView calls Manager::update before Manager::draw. Drawing
     // still happens when the GameScene pass is blocked by a dialog or script.
     void draw(GameEngineHost& host) {
@@ -213,6 +276,8 @@ public:
 private:
     GameEngineState state_{};
     game::MapRouteRuntime mapRuntime_;
+    game::BombItemRuntimeState bombItemRuntimeState_{};
+    game::SallyModeRuntimeState sallyModeRuntimeState_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
