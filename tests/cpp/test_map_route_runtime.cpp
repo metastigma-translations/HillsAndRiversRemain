@@ -97,6 +97,46 @@ game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
     return snapshot;
 }
 
+game::NativeStateDataSnapshot makeNativeStateDataSnapshot() {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        auto& raw = snapshot[state];
+        for (std::size_t byte = 0; byte < raw.size(); ++byte) {
+            raw[byte] = static_cast<std::uint8_t>(
+                (state * 31u + byte * 13u + 0x6Bu) & 0xFFu);
+        }
+
+        writeInt32LE(raw, kTeamIndexOffset,
+                     static_cast<std::int32_t>(10 + state));
+        writeInt32LE(raw, kMainHeadBaseIndexOffset,
+                     state == 0 ? -1 : static_cast<std::int32_t>(20 + state));
+        writeInt32LE(raw, kBombTargetBaseIndexOffset,
+                     state == 1 ? 17 : -1);
+        writeInt32LE(raw, kBombVariantOffset,
+                     static_cast<std::int32_t>(state % 3));
+        writeInt32LE(raw, kFieldHqBaseIndexOffset,
+                     state == 2 ? 31 : -1);
+
+        for (std::size_t slot = 0; slot < kEffectCounterCount; ++slot) {
+            writeInt32LE(raw,
+                kEffectCountersOffset + slot * sizeof(std::int32_t),
+                static_cast<std::int32_t>(500 + state * 20 + slot));
+        }
+        for (std::size_t counter = 0; counter < kBaseTypeCounterCount; ++counter) {
+            writeInt32LE(raw,
+                kBaseTypeCountersOffset + counter * sizeof(std::int32_t),
+                static_cast<std::int32_t>(1000 + state * 20 + counter));
+        }
+        for (std::size_t counter = 0; counter < kItemUseCounterCount; ++counter) {
+            writeInt32LE(raw,
+                kItemUseCountersOffset + counter * sizeof(std::int32_t),
+                static_cast<std::int32_t>(2000 + state * 20 + counter));
+        }
+    }
+    return snapshot;
+}
+
 
 bool testStateDataRuntimeSuspendBlockRestoresAndOverlaysFourStatesInOrder() {
     std::array<std::int32_t,game::kStateDataSuspendBlockWordCount> words{};
@@ -4509,6 +4549,120 @@ bool testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically() {
 }
 
 
+
+bool testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords() {
+    const auto snapshot = makeNativeStateDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!expect(runtime.restoreNativeStateDataSnapshot(snapshot) ==
+                    game::NativeStateDataSnapshotStatus::success
+                    && runtime.hasNativeStateDataSnapshot(),
+                "all four complete 0xAC in-memory STATE_DATA records import")) {
+        return false;
+    }
+
+    const auto& stateData = runtime.stateDataRuntime();
+    if (!expect(stateData.teamIndex(0) == std::optional<std::int32_t>{10}
+                    && stateData.mainHeadBaseIndex(0) == std::optional<std::int32_t>{-1}
+                    && stateData.bombTargetBaseIndex(1) == std::optional<std::int32_t>{17}
+                    && stateData.bombVariantIndex(2) == std::optional<std::int32_t>{2}
+                    && stateData.fieldHqBaseIndex(2) == std::optional<std::int32_t>{31}
+                    && stateData.processPassEffectCounter(3, 4) ==
+                       std::optional<std::int32_t>{564}
+                    && stateData.bombDurationSlot7(1) ==
+                       std::optional<std::int32_t>{527}
+                    && stateData.fieldHqDurationSlot8(2) ==
+                       std::optional<std::int32_t>{548},
+                "team/head/Bomb/Field-HQ and process/logical-turn timer fields decode from native offsets")) {
+        return false;
+    }
+    if (!expect(runtime.stateBaseTypeCounter(0, 0) ==
+                    std::optional<std::int32_t>{1000}
+                    && runtime.stateBaseTypeCounter(3, 7) ==
+                       std::optional<std::int32_t>{1067},
+                "all eight STATE_DATA +0x64 base-type counters import per state")) {
+        return false;
+    }
+
+    game::NativeStateDataSnapshot exported{};
+    return expect(runtime.copyNativeStateDataSnapshot(exported)
+                      && exported == snapshot,
+                  "all four 0xAC records round-trip byte-for-byte, including opaque words")
+        && expect(!stateData.hasSuspendRecord(0),
+                  "full in-memory raw import does not synthesize a suspend record")
+        && expect(stateData.exportSuspendRecord(
+                      0, *static_cast<game::StateDataSuspendRecord*>(nullptr)) ==
+                      game::StateDataRuntimeStatus::suspend_record_unavailable,
+                  "the separate 40-word suspend adapter remains unavailable until its own restore");
+}
+
+bool testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords() {
+    const auto snapshot = makeNativeStateDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (runtime.restoreNativeStateDataSnapshot(snapshot) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+
+    if (!expect(runtime.stateDataRuntime().setTeamIndex(0, 77)
+                    && runtime.stateDataRuntime().setMainHeadBaseIndex(0, 14)
+                    && runtime.stateDataRuntime().setBombTargetVariantAndDuration(0, 19, 2, 4)
+                    && runtime.stateDataRuntime().setFieldHqTargetAndDuration(0, 29, 6)
+                    && runtime.stateDataRuntime().setProcessPassEffectCounter(0, 3, -7)
+                    && runtime.stateDataRuntime().setBombDurationSlot7(0, 12)
+                    && runtime.setStateBaseTypeCounter(0, 6, 321),
+                "known STATE_DATA projections and type counters accept runtime writes")) {
+        return false;
+    }
+
+    game::NativeStateDataSnapshot exported{};
+    if (!expect(runtime.copyNativeStateDataSnapshot(exported),
+                "complete four-record STATE_DATA snapshot exports after writes")) {
+        return false;
+    }
+
+    const auto& raw = exported[0];
+    const auto& original = snapshot[0];
+    using namespace game::state_data_native_snapshot_detail;
+    return expect(readInt32LE(raw, kTeamIndexOffset) == 77
+                      && readInt32LE(raw, kMainHeadBaseIndexOffset) == 14
+                      && readInt32LE(raw, kBombTargetBaseIndexOffset) == 19
+                      && readInt32LE(raw, kBombVariantOffset) == 2
+                      && readInt32LE(raw, kFieldHqBaseIndexOffset) == 29
+                      && readInt32LE(raw, kEffectCountersOffset + 3 * 4) == -7
+                      && readInt32LE(raw, kEffectCountersOffset + 7 * 4) == 12
+                      && readInt32LE(raw, kEffectCountersOffset + 8 * 4) == 6
+                      && readInt32LE(raw, kBaseTypeCountersOffset + 6 * 4) == 321,
+                  "known scalar/effect/base-type projections overlay exact native words")
+        && expect(std::equal(raw.begin() + 0x14, raw.begin() + 0x3C,
+                             original.begin() + 0x14)
+                      && readInt32LE(raw, kEffectCountersOffset + 5 * 4) ==
+                         readInt32LE(original, kEffectCountersOffset + 5 * 4)
+                      && readInt32LE(raw, kEffectCountersOffset + 6 * 4) ==
+                         readInt32LE(original, kEffectCountersOffset + 6 * 4)
+                      && readInt32LE(raw, kEffectCountersOffset + 9 * 4) ==
+                         readInt32LE(original, kEffectCountersOffset + 9 * 4)
+                      && std::equal(raw.begin() + 0x84, raw.end(),
+                                    original.begin() + 0x84),
+                  "AI/inventory/unused effect/item-use and trailing opaque words remain byte-identical");
+}
+
+bool testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport() {
+    const auto stateSnapshot = makeNativeStateDataSnapshot();
+    const auto baseSnapshot = makeNativeBaseDataSnapshot();
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (runtime.restoreNativeStateDataSnapshot(stateSnapshot) !=
+        game::NativeStateDataSnapshotStatus::success) return false;
+    if (runtime.restoreNativeBaseDataSnapshot(baseSnapshot) !=
+        game::NativeBaseDataSnapshotStatus::success) return false;
+
+    game::NativeStateDataSnapshot exported{};
+    return expect(runtime.stateBaseTypeCounter(2, 7) ==
+                      std::optional<std::int32_t>{1047},
+                  "BASE_DATA import must not reconstruct/overwrite already imported STATE_DATA type counters")
+        && expect(runtime.copyNativeStateDataSnapshot(exported)
+                      && exported[2] == stateSnapshot[2],
+                  "the raw STATE_DATA +0x64 words remain authoritative after a later BASE_DATA import");
+}
+
+
 } // namespace
 
 int main() {
@@ -4630,9 +4784,12 @@ int main() {
         && testSpeedUpExpiryRefreshesOnlyMatchingMovingRowsFromCompleteArmyData()
         && testNativeBaseDataSnapshotRoundTripsAndOverlaysOwnedRuntimeFields()
         && testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes()
-        && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically();
+        && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically()
+        && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
+        && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
+        && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 113 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 116 MapRouteRuntime test groups\n";
     return 0;
 }
