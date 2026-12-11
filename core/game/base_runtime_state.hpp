@@ -87,6 +87,19 @@ public:
         return &bases_[static_cast<std::size_t>(index)];
     }
 
+    // Import one already-decoded native BASE_DATA record. This is intentionally
+    // a raw restore operation: native signed words and optional projection
+    // values are preserved as supplied, without gameplay validation/clamping.
+    [[nodiscard]] bool restoreNativeRecord(
+        std::int32_t index,
+        const BaseRuntimeRecord& record) noexcept {
+        if (index < 0 || index >= static_cast<std::int32_t>(kBaseCount)) {
+            return false;
+        }
+        bases_[static_cast<std::size_t>(index)] = record;
+        return true;
+    }
+
     [[nodiscard]] std::optional<BaseNativePosition> nativePosition84_88(
         std::int32_t index) const noexcept {
         const BaseRuntimeRecord* record = base(index);
