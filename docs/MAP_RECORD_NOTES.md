@@ -1393,3 +1393,29 @@ The original `BASE_DATA::BASE_DATA()` constructor initializes both fields to zer
 Portable state: `BaseRuntimeRecord::turnEndCounter24` and `shieldDuration30` both seed to zero. SetBaseUser's observed reset still writes +0x24 only when the old base is raw type 5 and clears +0x30 for every occupied base. A restored raw +0x24 can be applied through `setBaseTurnEndCounter24`.
 
 `MapRouteRuntime::applyTurnEndFortAndGoldMine()` reuses +0x24 in the native order: owned type-5 rows increment and convert to type 1 on post-increment `>4`; owned type-6 rows increment and convert to type 7 on post-increment `>2`. Counter transfers are recorded in the corresponding state's type counters. CI #1537 passed with five new strict transition tests (339 native groups total).
+
+## BASE_DATA matrix and world positions +0x7C..+0x88 — ARMv6/ARMv7
+
+The missing +0x84/+0x88 source is calculated by `MapData::LoadMapData`; these floats are not bytes in the 14-byte on-disk BASE_DATA record and are not read from the skipped map-section spans.
+
+`MapData::indexToMatrix(index)` divides the zero-based BASE_DATA index by 10 using the reciprocal constant `0x66666667`, returning:
+
+```
+column = index % 10       // BASE_DATA +0x7C
+row    = index / 10       // BASE_DATA +0x80
+```
+
+Paired function entries: ARMv7 `indexToMatrix` `0x6B7FC` (constant at `0x6B828`); ARMv6 `0x6CFC0` (constant at `0x6CFEC`). In both slices `LoadMapData` walks all 100 BASE_DATA rows and stores the returned column/row before computing the world point.
+
+The coordinate arithmetic is:
+
+```
+BASE_DATA +0x84 = float(column * 160 + 240)
+BASE_DATA +0x88 = float(row * 144 + 160)
+```
+
+ARMv7 `LoadMapData`: `indexToMatrix` call `0x6C8B4`, matrix stores `0x6C8C4/0x6C8C8`, world-X float store `0x6C920`, world-Y float store `0x6C93C`. ARMv6: call `0x6E078`, matrix stores `0x6E088/0x6E08C`, world-X float store `0x6E0F4`, world-Y float store `0x6E100`. The ARMv6 VFP instructions are decoded with VFP2 enabled: `VCVT.F32.S32` followed by `VSTR` to `[base,#132]` and `[base,#136]`; the arithmetic preceding conversion matches ARMv7.
+
+All 100 records receive these points regardless of occupancy, because the index-to-matrix/point pass is not guarded by the base-type sentinel. Representative coordinates: index 0 `(240,160)`, 9 `(1680,160)`, 10 `(240,304)`, 23 `(720,448)`, 99 `(1680,1456)`. These are exact integer-valued float coordinates.
+
+Portable projection: `BaseNativePosition` in `BaseRuntimeState`; `MapRouteRuntime::baseNativePosition(index)`. Bomb slot-7 expiry now resolves its collected non--1 base indices into these native world points in `TurnEndReinforcementPassResult::bombAnimationPositions`. The presentation layer still owns BombAnimation resource loading and `play()`.
