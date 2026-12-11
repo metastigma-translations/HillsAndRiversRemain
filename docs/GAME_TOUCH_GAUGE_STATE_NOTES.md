@@ -98,6 +98,68 @@ No direct `+0xA6AC` scalar initialization is present in those ARMv7 reset blocks
 
 Original universal executable: `Hills and Rivers Remain` archive / Mach-O SHA evidence remains recorded in `docs/SOURCE_MATERIALS.md`. This note records static instruction evidence only; it is not a live-device capture.
 
-## 7. Next adjacent open fields
+## 7. Closed follow-up — `Game +0xA6CC` phase and `Game +0xA6D0` direction
 
-The same `updateGamePlay()` region continues into `Game +0xA6CC` and `Game +0xA6D0` after the repeat-counter gate. Their increment, clamp, sentinel, and process interactions are a separate bounded follow-up. Also open: complete ARMv6 reset-store mapping for `+0xA61C/+0xA6C8`, and the semantic name/value source of `+0xA6B0`.
+These two fields are one gauge-animation phase oscillator. Full paired-slice behavior, rendering consumers and reset addresses are documented in section 8. `+0xA6CC` remains in the inclusive range 0..4; `+0xA6D0` is constrained by a native assertion to `+1` or `-1`. The update cadence is gated by `(Game +0xA690 & 3) == 0`.
+
+**Next bounded field:** `Game +0xA6B0`, read by `longTapGauge()` as a signed multiplier in the repeat-amount formula. Recover its exact arithmetic role, every writer/default/restore source, and the equivalent ARMv6/ARMv7 addresses. Do not assign a semantic name before tracing all accesses.
+
+## 8. Gauge animation oscillator — `Game +0xA6CC` and `Game +0xA6D0`
+
+**Status: Confirmed in both ARMv6 and ARMv7.** The two words are a paired visual phase state used by the gauge animation and the Sally active-state character-count drawing. They do not alter army movement, soldier allocation, or the longTapGauge repeat threshold.
+
+### 8.1 State and transition
+
+- `Game +0xA6CC` is the current integer phase, constrained by the update logic to 0..4.
+- `Game +0xA6D0` is the signed direction selector. The native assertion accepts exactly `+1` or `-1`.
+- The oscillator advances only when `(Game +0xA690 & 3) == 0`; on other `updateGamePlay()` calls, both words are left unchanged.
+
+When `+0xA6D0 == +1`, the code increments `+0xA6CC`. If the result exceeds 4, it clamps the stored phase to 4 and changes direction to -1. When `+0xA6D0 == -1`, it decrements the phase. If the result is below zero, it resets the phase to the low two bits read from `+0xA690` (which are zero at this gated point) and changes direction to +1.
+
+The resulting steady cycle at eligible oscillator ticks is `0 → 1 → 2 → 3 → 4 → 4 → 3 → 2 → 1 → 0 → 0 → ...`. The repeated 4 and 0 values are real consequences of the clamp/underflow-and-reset branches; do not simplify this into a five-step wraparound or a four-state modulo counter.
+
+An earlier branch in the same updateGamePlay tail can independently set `+0xA6CC = 0`: when the `+0xA6C8` repeat latch is clear and `+0xA6AC` remains negative, the gauge repeat path is bypassed and the phase is zeroed. This does not itself change `+0xA6D0`.
+
+### 8.2 Rendering consumers
+
+`drawGaugeFrame(float,float,float,float) const` reads `+0xA6CC`, forms `32*phase - 2*phase` (= `30*phase`), converts that integer to float, and passes it as the source coordinate to `Texture::uv()` for the gauge-frame texture at Game `+0x5448`. Thus the phase selects successive 30-unit strips in the gauge-frame texture.
+
+`drawCharacterCount() const` also reads `+0xA6CC` while Sally mode is active. It draws the selected base's pending-send number through `NumberTexture::draw()` and incorporates `phase/10 * 6` into the floating draw-scale argument. This is a second presentation consumer of the same phase, not another independent counter.
+
+Paired reader addresses:
+
+| Consumer | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `drawGaugeFrame()` reads `+0xA6CC` | `0x16D6C–0x16D90` | literal-backed load `0x178E8–0x178FC` (pool word at `0x1796C`) |
+| `drawCharacterCount()` reads `+0xA6CC` | `0x26F04–0x26F24` | literal-backed load `0x27D90–0x27DA4` (pool word at `0x27E10`) |
+
+`drawGaugeFrame()` symbol entries are ARMv7 `0x16D5C` and ARMv6 `0x178D8`. `drawCharacterCount()` entries are ARMv7 `0x26DF0` and ARMv6 `0x27C80`.
+
+### 8.3 Update and direction addresses
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `updateGamePlay()` entry | `0x30B2C` | `0x31B5C` |
+| Read/assert `+0xA6D0 ∈ {+1,-1}` | `0x30C78–0x30CA8` | `0x31CA8–0x31CDC` |
+| `+0xA690 & 3` cadence gate | `0x30CAC–0x30CB8` | `0x31CDC–0x31CE8` |
+| Up-count, clamp at 4, direction→-1 | `0x30CC4–0x30CE4` | `0x31CF4–0x31D14` |
+| Down-count, underflow reset, direction→+1 | `0x30CEC–0x30D10` | `0x31D1C–0x31D40` |
+| Prior negative-repeat branch zeros `+0xA6CC` | `0x30D14–0x30D1C` | `0x31D44–0x31D4C` |
+
+The `+0xA6D0` read and write are in the same oscillator routine. ARMv6 addresses use literal-pool offsets: `0x31EF8` resolves to `+0xA6D0`; `0x31F10` resolves to `+0xA6CC`. ARMv7 materializes the offsets directly with `movw`.
+
+### 8.4 Constructor, retry and GameOver reset
+
+Both slices initialize the oscillator to phase zero and positive direction in the Game constructor and again in `retryGameStart()`:
+
+| Reset | ARMv7 | ARMv6 | Stored values |
+|---|---:|---:|---|
+| Game constructor | `0x33968–0x339A4` | `0x34A50–0x34A90` | `+0xA6CC=0`, `+0xA6D0=1` |
+| `retryGameStart()` | `0x381A4–0x381E0` | `0x39324–0x39358` | `+0xA6CC=0`, `+0xA6D0=1` |
+
+The GameOver restart route delegates to `retryGameStart()` in both slices, so it inherits the same reset rather than introducing a third independent field writer. No other direct writer to `+0xA6D0` was found in the retained Game code. The exact offsets are assigned by the address-building instructions in the reset blocks; do not confuse adjacent `+0xA61C/+0xA6C8` byte stores with the separate 32-bit `+0xA6CC/+0xA6D0` words.
+
+### 8.5 Timing boundary
+
+`Game::update()` increments `Game +0xA690` once per Game update callback; the documented update chain is render callback → Manager update → Scene::Game update. The oscillator itself advances only when the low two bits of that counter equal zero while process-9 `updateGamePlay()` reaches this code. This proves an update-pass cadence gate, not a wall-clock duration or a guaranteed number of milliseconds per visual phase. Do not convert the phase cycle into seconds.
+
