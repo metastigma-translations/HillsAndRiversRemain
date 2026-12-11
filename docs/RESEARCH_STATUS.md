@@ -1382,3 +1382,8 @@ Direct constructor inspection confirmed BASE_DATA +0x24 and Shield +0x30 seed to
 ## Portable entered-state turnEnd reinforcement orchestration — CI verified — 2026-12-11
 
 The already-researched entered-state portion of `turnEnd()` is now connected in a caller-driven runtime method: Bomb slot-7 timer, per-state reinforcement calculation, primary-HQ AddSoldier, active Field-HQ AddSoldier with the same amount, and Field-HQ expiry clear. It consumes explicit native slice/Game mode/entered-state/Sally inputs and a complete 30-row ARMY_DATA snapshot; it does not infer a complete Game owner from route-only projections. Four strict groups passed CI #1553 on exact SHA `99ac4a9e45bbda44d2f309f0325515b6e853d21b`: 344 native C++ groups, 52 Python tests, SDL3 CTest 3/3. This is implementation of already-researched behavior, not new binary coverage; research estimate remains frozen at approximately 70%. The live process-9/turnEnd caller and non-entered-state callbacks remain open.
+
+
+## Portable BASE_DATA world-coordinate and Bomb point projection — CI verified — 2026-12-11
+
+A direct ARMv6/ARMv7 disassembly comparison closed the source of BASE_DATA +0x84/+0x88: MapData::indexToMatrix maps index to a 10×10 column/row grid, and LoadMapData calculates the world floats from that grid. `BaseRuntimeState` retains those values for every record; Bomb expiry now resolves target indices to world-position requests. Three strict groups passed CI #1560 on exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of already-researched behavior, not a new binary-coverage percentage change; reverse-engineering estimate remains frozen around 70%. BombAnimation playback remains open.
