@@ -512,7 +512,7 @@ The first ARMY_DATA word follows BASE_DATA element 3706:
 |---:|---:|---:|---|
 | 0 | 3707–3720 | `+0x39EC..+0x3A23` | `Game +0x9D50` |
 | 1 | 3721–3734 | `+0x3A24..+0x3A5B` | `Game +0x9D88` |
-| 29 | 4113–4126 | `+0x4044..+0x407B` | `Game +0xA3AC` |
+| 29 | 4113–4126 | `+0x4044..+0x407B` | `Game +0xA3A8` |
 
 Total: `30 × 14 = 420` vector elements = `0x690` bytes. Element 4126 is the last army word. The next payload entry is element **4127**, byte offset `+0x407C`.
 
