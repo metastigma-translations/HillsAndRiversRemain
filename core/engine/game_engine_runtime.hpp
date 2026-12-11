@@ -122,9 +122,9 @@ struct GameEngineState {
     std::optional<std::int32_t> scriptTimerValueA714{}; // Script +0x10
 };
 
-// Lossless snapshot of the selected Game-owned fields currently represented
-// by the portable engine. This is not a byte image of the whole native Game
-// object; map-owned BASE/STATE/ARMY tables have their separate composite type.
+// Snapshot of the selected Game and embedded Script timer fields currently
+// represented by the portable engine. It is not a byte image of either native
+// object; map-owned BASE/STATE/ARMY tables use their separate composite type.
 struct GameEngineGlobalsSnapshot {
     GameEngineState game{};
     std::int32_t turnEndCountdownA744{0};
@@ -392,7 +392,11 @@ public:
         // every external sound/Script/BombAnimation/Bombard/Popup operation
         // remains a required pure-virtual GamePlayProcess9Host service.
         std::optional<std::int32_t> scriptTimerMaximum;
-        if (state_.scriptTimerFlagsA710.has_value() &&
+        const bool networkClientTurnEnd =
+            state_.dialogExceptionValue == game::kGameNetworkModeSelector &&
+            !networkIsServer;
+        if (!networkClientTurnEnd &&
+            state_.scriptTimerFlagsA710.has_value() &&
             (*state_.scriptTimerFlagsA710 & game::kScriptTimerOnFlag) != 0 &&
             (*state_.scriptTimerFlagsA710 & game::kScriptTimerCountUpFlag) != 0) {
             scriptTimerMaximum = host.scriptTimerMaximum();
