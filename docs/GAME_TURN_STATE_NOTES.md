@@ -321,3 +321,15 @@ When logical turnEnd succeeds, its required operations still come from the proce
 
 CI run [48793335732](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48793335732) passed exact source/test SHA `a97deca5db88a24a14f28b4638388890b74b679b`: native 385 groups (GameEngineRuntime 23; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52, SDL3 CTest 3/3.
 
+
+
+## 20. Engine-owned Script timer fields +0x10/+0x14
+
+GameEngineState now projects the two raw timer fields aliased to the embedded Script object: Game +0x10 = Script +0x0C (timer flags), and Game +0x14 = Script +0x10 (timer value). Both are optional/unknown by default and travel in GameEngineGlobalsSnapshot. They remain distinct from Game +0xA744 logical-turn countdown and Game +0xA7F8 displayed turn count.
+
+The process-9 shell no longer accepts `TurnEndFuncScriptRawFields` as a temporary caller argument. It constructs that input from the engine-owned +0x10/+0x14 values. When bit0 timer-on and bit1 count-up are both set, it asks the required host getter for the native `Script::getTimerMax()` result. This getter is not called for timer-off/count-down or for Network clients, whose TurnEndFunc entry guard returns first.
+
+When the timer is on, the portable transition validates the value (and maximum for count-up) before the countdown can mutate. At the tail, if EventCheck(5) is requested, TurnEndBridge stores the new Game +0x14 in engine state, calls the host write operation, then the coordinator invokes EventCheck(5,0,0,0). Timer-off leaves an unknown value unknown.
+
+CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: native 387 groups (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12), Python 52/52, SDL3 CTest 3/3.
+
