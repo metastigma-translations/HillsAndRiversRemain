@@ -8,7 +8,7 @@ Last updated: 2026-12-11
 
 `GameEngineRuntime` owns selected Game/Script timer fields, and composes logical `turnEnd()` at the TurnEndFunc zero boundary. Native Mach-O disassembly now confirms `Script::getTimerMax()` is an unconditional ARMv6/ARMv7 literal return: `0x001340CA` (1,261,770), at getter addresses ARMv6 `0x6F24C` and ARMv7 `0x6DA50`.
 
-Latest CI baseline: run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3. The paired-slice Script timer maximum is now wired into the core helper and no longer requires a Process9 host callback.
+Latest full-green CI baseline: run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3. New ScriptEventRuntime checkpoint SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` has passed the native progression job (399 groups) and Python (52/52); SDL3 job #48802413009 remains pending.
 
 The Script event queue/EventCtrl, audio/animation/Bombard/Popup services and production process-9 host remain unconnected. Process 9 stays unregistered.**Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
 
@@ -995,3 +995,9 @@ The next bounded task is a caller-driven logical `turnEnd()` coordinator over th
 `GameEngineRuntime::runLogicalTurnEnd()` now exposes the new caller-driven coordinator. It preserves SE3/EventCheck/+A7F8 entry order, conditional entered-state reinforcement and BombAnimation, and unconditional Bombard/Fort callbacks/Gold-Mine tail. The coordinator uses explicit host methods for external sound, Script/EventCheck, BombAnimation, Bombard and PopupSetIn and rejects missing input before entry side effects. CI #1658 passed with 383 native groups, Python 52/52 and SDL3 CTest 3/3.
 
 The remaining production gap is ownership: raw Game fields still arrive from the caller, Script/audio/BombAnimation/Bombard/Popup services are injected, and no actual Game/Script owner registers this method at the `TurnEndFunc → turnEnd()` callsite. Do not register process 9 until all process-9 operations are backed by their actual owners.
+
+## Script EventCheck/queue portable projection — first native checkpoint — 2026-12-11
+
+`core/script/script_event_runtime.hpp` now models the confirmed 16-entry Script queue/active event, ReserveScript idle and first-free paths, ScriptFuncEnd queue-head promotion, and the EventCheck index-zero search/reservation gate. Type-4 selectors 0/1 and type-5 one-shot/interval timer descriptor state are implemented; types 2/3, IsEventAppear, hasWinner, queue-full fallback and EventCtrl remain injected/open.
+
+Native progression passed 399 groups and Python 52/52 on SHA `bee1b6f631d228a0c0f1ff4301743f97f7509bc8` in workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009). SDL3 job was still in progress at this status checkpoint. This module is not yet wired to live Game/MapData Script descriptors and does not make Process9 registerable.
