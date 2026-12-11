@@ -11,6 +11,7 @@
 #include "sorted_base_data.hpp"
 #include "state_base_type_counters.hpp"
 #include "state_data_runtime.hpp"
+#include "state_data_native_snapshot.hpp"
 #include "turn_end_reinforcement.hpp"
 #include "turn_end_reinforcement_runtime.hpp"
 #include "turn_end_special_bases.hpp"
@@ -38,6 +39,11 @@ enum class NativeBaseDataSnapshotStatus {
     invalid_item_drop_code,
     invalid_item_drop_threshold,
     sorted_base_refresh_failed
+};
+
+enum class NativeStateDataSnapshotStatus {
+    success,
+    state_data_projection_failed
 };
 
 enum class BaseOwnershipTransitionStatus {
@@ -1985,6 +1991,67 @@ public:
         return nativeBaseDataSnapshotAvailable_;
     }
 
+    [[nodiscard]] bool hasNativeStateDataSnapshot() const noexcept {
+        return stateDataRuntime_.hasNativeRecordSnapshot();
+    }
+
+    // Import all four complete 0xAC STATE_DATA records. The eight base-type
+    // counters at +0x64..+0x83 are owned by StateBaseTypeCounters and are
+    // synchronized from the same raw image. This full in-memory format is
+    // independent of the 40-word suspend-vector codec.
+    [[nodiscard]] NativeStateDataSnapshotStatus restoreNativeStateDataSnapshot(
+        const NativeStateDataSnapshot& snapshot) noexcept {
+        MapRouteRuntime staged = *this;
+        if (!staged.stateDataRuntime_.restoreNativeRecordSnapshot(snapshot)) {
+            return NativeStateDataSnapshotStatus::state_data_projection_failed;
+        }
+
+        using namespace state_data_native_snapshot_detail;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            for (std::size_t counter = 0;
+                 counter < kStateBaseTypeCounterCount; ++counter) {
+                const std::int32_t value = readInt32LE(
+                    snapshot[state],
+                    kBaseTypeCountersOffset + counter * sizeof(std::int32_t));
+                if (!staged.stateBaseTypeCounters_.setValue(
+                        static_cast<std::int32_t>(state),
+                        static_cast<std::int32_t>(counter), value)) {
+                    return NativeStateDataSnapshotStatus::state_data_projection_failed;
+                }
+            }
+        }
+
+        *this = std::move(staged);
+        return NativeStateDataSnapshotStatus::success;
+    }
+
+    // Export starts from the original four raw records, overlays StateDataRuntime
+    // scalar/effect projections and then overlays the eight state-owned base
+    // type counters. All AI, inventory, unused effect, item-use and unknown
+    // words remain byte-identical.
+    [[nodiscard]] bool copyNativeStateDataSnapshot(
+        NativeStateDataSnapshot& output) const noexcept {
+        using namespace state_data_native_snapshot_detail;
+        NativeStateDataSnapshot staged{};
+        if (!stateDataRuntime_.copyNativeRecordSnapshot(staged)) return false;
+
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            for (std::size_t counter = 0;
+                 counter < kStateBaseTypeCounterCount; ++counter) {
+                const auto value = stateBaseTypeCounters_.value(
+                    static_cast<std::int32_t>(state),
+                    static_cast<std::int32_t>(counter));
+                if (!value.has_value()) return false;
+                writeInt32LE(staged[state],
+                    kBaseTypeCountersOffset + counter * sizeof(std::int32_t),
+                    *value);
+            }
+        }
+
+        output = staged;
+        return true;
+    }
+
     // Import all 100 native BASE_DATA records. Only fields already represented
     // by the portable model are decoded; all other bytes remain in the backing
     // image. Static links/rules/item-drop projections are refreshed from this
@@ -2103,8 +2170,12 @@ public:
             }
         }
 
-        // Rebuild state-owned type counts from the imported BASE_DATA image.
-        staged.stateBaseTypeCounters_ = StateBaseTypeCounters(staged.map_);
+        // When no full STATE_DATA raw image has been imported, BASE_DATA
+        // supplies the constructor/map-load type counts. If a complete live
+        // STATE_DATA image already exists, preserve its own +0x64 words.
+        if (!staged.stateDataRuntime_.hasNativeRecordSnapshot()) {
+            staged.stateBaseTypeCounters_ = StateBaseTypeCounters(staged.map_);
+        }
         if (staged.sortedBaseData_.update(staged.baseRuntime_) !=
             SortedBaseDataUpdateStatus::success) {
             return NativeBaseDataSnapshotStatus::sorted_base_refresh_failed;
