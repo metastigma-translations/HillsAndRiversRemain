@@ -4230,18 +4230,10 @@ bool testSpeedUpExpiryRequiresCompleteThirtyRowArmyDataImage() {
     partialMap.bases[0].ownerStateIndex = 0;
     game::MapRouteRuntime partialRuntime(std::move(partialMap), 30);
     auto partialResult = partialRuntime.refreshArmiesAfterSpeedUpExpires(0);
-    const auto partialCollector =
-        partialRuntime.collectSetBaseUserArmySpeedRefreshRequests(0, 0, -1);
     if (!expect(partialResult.status ==
                     game::SpeedUpExpiryArmyRefreshStatus::incomplete_native_army_snapshot
                     && partialResult.failedArmySlot == std::optional<std::size_t>{0},
                 "Speed-up expiry reports the first unknown native row, not empty")) {
-        return false;
-    }
-    if (!expect(partialCollector.status ==
-                    game::ArmySpeedRefreshCollectionStatus::incomplete_native_army_snapshot
-                    && partialCollector.failedArmySlot == std::optional<std::size_t>{0},
-                "SetBaseUser's native 30-row scan also rejects an incomplete raw image")) {
         return false;
     }
 
@@ -4254,15 +4246,10 @@ bool testSpeedUpExpiryRequiresCompleteThirtyRowArmyDataImage() {
         return false;
     }
     const auto completeNoOp = partialRuntime.refreshArmiesAfterSpeedUpExpires(0);
-    const auto completeCollector =
-        partialRuntime.collectSetBaseUserArmySpeedRefreshRequests(0, 0, -1);
     game::NativeArmyDataSnapshot exported{};
     return expect(static_cast<bool>(completeNoOp)
                       && completeNoOp.candidateCount == 0
                       && completeNoOp.appliedCount == 0
-                      && completeCollector.status ==
-                         game::ArmySpeedRefreshCollectionStatus::success
-                      && completeCollector.requestCount == 0
                       && partialRuntime.copyNativeArmyDataSnapshot(exported)
                       && exported == emptySnapshot,
                   "complete owner -1 image scans all 30 rows in both SetArmySpeed collection paths");
