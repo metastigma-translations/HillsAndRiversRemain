@@ -180,7 +180,14 @@ bool testRolloverThresholdAndNativeSignedWrapAreExact() {
 
 struct RecordingTurnEndFuncHost final : game::TurnEndFuncHost {
     std::vector<std::string> calls;
-    void executeLogicalTurnEnd() override { calls.push_back("turn-end"); }
+    game::MapRouteRuntime* timerMutationTarget{nullptr};
+    void executeLogicalTurnEnd() override {
+        calls.push_back("turn-end");
+        if (timerMutationTarget == nullptr) return;
+        (void)timerMutationTarget->stateDataRuntime()
+            .setProcessPassEffectCounter(0, 0, 5);
+        (void)timerMutationTarget->setBaseShieldDuration30(0, 3);
+    }
     void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) override {
         calls.push_back("speed-refresh-" + std::to_string(stateIndex));
     }
@@ -227,7 +234,9 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     game::MapRouteRuntime mapRuntime(std::move(map), 0);
     if (!expect(mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)
                     && mapRuntime.stateDataRuntime().setProcessPassEffectCounter(1, 4, 3)
-                    && mapRuntime.setBaseShieldDuration30(0, 1),
+                    && mapRuntime.stateDataRuntime().setProcessPassEffectCounter(2, 0, 1)
+                    && mapRuntime.setBaseShieldDuration30(0, 1)
+                    && mapRuntime.setBaseShieldDuration30(17, 1),
                 "TurnEndFunc coordinator timer fixture initializes")) {
         return false;
     }
@@ -235,6 +244,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     game::GameTurnCountdownRuntime countdown;
     countdown.seedFromGameStart(true);
     RecordingTurnEndFuncHost host;
+    host.timerMutationTarget = &mapRuntime;
     const game::TurnEndFuncScriptRawFields script{
         static_cast<std::uint8_t>(0x03), 9, 10
     };
@@ -244,13 +254,15 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     return expect(result.status == game::TurnEndFuncPassStatus::success
                       && result.countdown.logicalTurnEndRequested
                       && result.logicalTurnEndExecuted
-                      && result.processTimers.speedUpExpired[0]
+                      && !result.processTimers.speedUpExpired[0]
+                      && result.processTimers.speedUpExpired[2]
                       && result.expiredShieldCount == 1
+                      && result.expiredShieldBaseIndices[0] == 17
                       && result.scriptTimer.eventCheckRequested
                       && result.scriptTimerValueAfter == std::optional<std::int32_t>{10}
                       && countdown.value() == 0,
                   "zero countdown, timer transition, Script timer and local tail complete")
-        && expect(callsAre(host, {"turn-end", "speed-refresh-0", "script-value-10", "event-check-5"}),
+        && expect(callsAre(host, {"turn-end", "speed-refresh-2", "script-value-10", "event-check-5"}),
                   "logical turn-end precedes Speed-up refresh, followed by Script EventCheck")
         && expect(mapRuntime.stateDataRuntime().processPassEffectCounter(0, 0) ==
                        std::optional<std::int32_t>{0}
@@ -258,7 +270,11 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
                          std::optional<std::int32_t>{2}
                       && mapRuntime.baseRuntime().shieldDuration30(0) ==
                          std::optional<std::int32_t>{0},
-                  "coordinator commits per-pass counters and Shield state to MapRouteRuntime");
+                      && mapRuntime.baseRuntime().shieldDuration30(0) ==
+                         std::optional<std::int32_t>{2}
+                      && mapRuntime.baseRuntime().shieldDuration30(17) ==
+                         std::optional<std::int32_t>{0},
+                  "per-pass timer pass recaptures StateData/Shield after logical turnEnd mutations");
 }
 
 bool testTurnEndFuncNetworkClientReturnsBeforeAnyRequiredInputs() {
