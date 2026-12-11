@@ -139,3 +139,24 @@ The explicit wait command is a verified example. Its handler advances the comman
 ScriptFunc also has explicit early-return gates for states 0, 18, 24, 36 and a wait-helper path for 28/29. State 18 is gated by byte +0xB48. Their broader meanings are not assigned here. The command dispatch jump table spans opcode bytes 0–42; named command handlers and still-unassigned entries are documented in MAP_EVENT_NOTES.md. When the per-event command limit loaded through +0xB20 is reached, ScriptFunc calls ScriptFuncEnd, which clears the active state and promotes the first queued event if present.
 
 Therefore an active event can pause process 9 for a variable number of GameScene updates: several synchronous commands may run in one EventCtrl call, while waits and asynchronous command handlers keep isRun() true across subsequent calls. No concrete event duration is claimed without a real nonzero event record.
+
+
+## 7. Portable process-9 composition checkpoint — CI verified
+
+`GameEngineRuntime::runGamePlayProcess9()` is a caller-driven host shell over the already-tested operation blocks. `GamePlayProcess9Host` requires explicit callbacks for `updateCharacter()`, `updateComputer()`, logical `turnEnd()`/Speed-up/Script/network operations, `SetGameEnd()`, `BombardFunc()`, `updateLavaAnimation()`, `BombAnimation::update()` plus its collection/list gate, and `WarInfo::update()`.
+
+The shell preserves the native `updateGamePlay()` sequence:
+
+1. `updateCharacter()` — host boundary for the preceding BattleFunc/AttackAnimation work.
+2. `updateComputer()` unless Game +0xA7E4 mode selector is 5.
+3. `TurnEndFunc()` through `runTurnEndFuncPass()`.
+4. `SetGameEnd()`.
+5. The separate per-update `BombardFunc()`.
+6. `updateLavaAnimation()` → conditional BombAnimation update/list gate and portable five-slot resolver → `WarInfo::update()`.
+
+A Network client returns early from `TurnEndFunc()` but does not abort the enclosing GamePlay method; the shell continues with `SetGameEnd`, `BombardFunc`, Lava, Bomb-item and WarInfo stages. Unknown required TurnEnd or Bomb inputs produce explicit failure dispositions rather than false success. The Bomb substage still invokes `WarInfo::update()` after its native early-return or validation result.
+
+**Integration boundary:** this shell is not registered in `GameEngineRuntime`'s process-handler table and is not a live `Scene::Game::updateGamePlay()` implementation. The host callbacks remain injected; no production Game/STATE_DATA/BASE_DATA/ARMY_DATA snapshot-and-commit adapter exists. In particular, Speed-up expiry still requires a complete 30-row ARMY_DATA view; the network tail still needs native sorted base+army refresh and the real send operation; the logical `turnEnd()` body, battle/AI routines, SetGameEnd, BombardFunc and BombAnimation presentation services are not implemented as live owners.
+
+CI run [48778371256](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778371256) passed on exact source/test SHA `4a82088766eec0f1fda92dc87cfef78323471e70`: 368 native C++ test groups total, including 18 GameEngineRuntime groups and 107 MapRouteRuntime groups; Python 52/52; SDL3 CTest 3/3.
+
