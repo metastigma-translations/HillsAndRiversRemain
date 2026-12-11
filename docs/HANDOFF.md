@@ -23,12 +23,11 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 
 ### Latest closed input and camera research — gauge, pinch and world/local transforms
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–6 now record paired ARMv6/ARMv7 pinch, double-tap zoom, camera focus anchoring, world-to-view interpolation, local/world point transforms, normalized scroll position, and scroll clamping. The formulas show that `toLocalPoint()` and `toWorldPoint()` are not mutual inverses. The `Scene::Matrix` record shape and getter index contract are confirmed, but the BSS table's 40 records and backing-table population are not.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–7 record the pinch/zoom paths, the complete camera coordinate formulas, and all six static 11-entry backing arrays (two integer stage-size arrays and four float scroll/offset arrays), byte-identical in ARMv6/ARMv7. `Scene::StageMatrix` is a distinct 40-entry, 8-byte-record BSS object (`0x1062A8` ARMv7 / `0x1082A8` ARMv6); its actual runtime record values and population path remain open.
 
-### Next bounded reverse-engineering task — `Scene::Matrix` and backing table population
+### Next bounded reverse-engineering task — `Scene::StageMatrix` BSS population
 
-Find the BSS-backed `boost::array<Scene::Matrix,40>` initializer/writer in ARMv6 and ARMv7, and all four 11-entry backing tables used by stage width/height and scroll maxima/offsets. Recover every matrix record's two indices, every backing table's values, the exact population/resource source, and how scenario IDs map to record indexes. Census all direct writers and any bulk copy/fill path; do not assume table index equals Story stage or map ID. Record the full table and paired writer evidence before moving the camera formulas into portable runtime.
-
+Trace all writes and bulk-copy destinations covering `Scene::StageMatrix` at `0x1062A8` (ARMv7) / `0x1082A8` (ARMv6). Identify the exact call path that populates the 40 records, recover each width-index/height-index pair, and map how Story, Free Map, Trial, Tutorial, and other selectors choose a record. The six backing arrays and all 66 static values are already extracted in `GAME_MAP_ZOOM_PINCH_NOTES.md`, section 7.1; do not repeat their extraction. Do not treat the CharacterMatrix symbol as equivalent without proof, and do not infer a record index directly from a map ID.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
