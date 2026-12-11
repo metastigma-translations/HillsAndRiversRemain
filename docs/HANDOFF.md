@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed touch-state research — gauge routing and repeat counter
+### Latest closed touch-state research — gauge routing, repeat counter, and animation oscillator
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` now documents the paired ARMv6/ARMv7 paths for `+0xA61C`, `+0xA6AC`, and `+0xA6C8`. `+0xA61C` prevents gauge drags from becoming map pans; signed `+0xA6AC` counts eligible `updateGamePlay()` passes and calls `longTapGauge()` on even post-increment values; `+0xA6C8` permits a negative repeat counter to rebase to zero. The latch comparison is specifically `selectedAmount == dispatchPool - 1` in both ownership branches, even though the non-active-owner clamp may allow the full pool. `touchEnd()` clears `+0xA6C8` only on its `+0xA681 == 0` branch; the nonzero branch clears `+0xA681` and exits. `longTapGauge()` updates the Sally pending amount, base garrison, and provisional army soldiers. ARMv7 reset sites are recorded; ARMv6 reset-store census and `+0xA6B0` semantic identity remain open.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–8 now cover `+0xA61C`, `+0xA6AC`, `+0xA6C8`, `+0xA6CC`, and `+0xA6D0` in both ARM slices. The phase/direction oscillator and its rendering consumers, cadence gate, constructor/retry resets and GameOver restart delegation are recorded. The repeated-endpoint cycle is `0,1,2,3,4,4,3,2,1,0,0`.
 
-### Next bounded reverse-engineering task — adjacent repeat/gesture state
+### Next bounded reverse-engineering task — `Game +0xA6B0` multiplier
 
-Continue through `Game +0xA6CC` and `Game +0xA6D0`, beginning at the shared `updateGamePlay()` tail after the `+0xA6AC` parity callback (ARMv7 `0x30C78+`, ARMv6 `0x31CA8+`). Classify every reader, writer, sentinel, clamp, and reset in both slices, then map each branch back to touch/gesture entry points. Do not infer the meaning from the numeric values alone. Also close the ARMv6 constructor/retry reset-store gap for `+0xA61C/+0xA6C8` if the direct dataflow supports it; do not repeat the already completed functional trace.
+Trace the signed multiplier read by `longTapGauge()` at ARMv7 `0x117B8` and `0x1184C` and its ARMv6 equivalents. Recover the exact multiply/divide/order and clamp branches in the selected troop repeat amount; census every direct/indirect writer, constructor/reset seed, and suspend/network serialization path for `+0xA6B0`. Distinguish the raw field from the formula that consumes it. Do not re-analyze the now-closed `+0xA61C/+0xA6AC/+0xA6C8/+0xA6CC/+0xA6D0` logic.
 
 ### Checkpoint discipline
 
