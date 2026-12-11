@@ -13,12 +13,12 @@ Last updated: 2026-12-11
 - `core/engine/game_engine_scene.hpp`: adapts GameEngineRuntime to the ManagedScene interface while keeping update and draw separate.
 - `platform/sdl3/sdl3_application.hpp/.cpp`: SDL3 window, event routing and app lifecycle adapter.
 - `platform/sdl3/game_application_host.hpp`: forwards platform/lifecycle events to GamePlatformServices and invokes ManagerRuntime::runFrame() once per SDL host frame. The active GameEngineScene separately dispatches GameEngineRuntime update and draw.
-- Native tests: 18 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 113 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
+- Native tests: 21 GameEngineRuntime groups, 7 ManagerRuntime groups, 12 TurnEndFunc/countdown groups, 118 MapRouteRuntime groups, plus the existing per-system regression suites. Latest SDL3 CTest: 3/3.
 
 ### Latest verified checkpoint
 
-- Latest verified implementation source/test SHA: `0f639ef8265417385069ff59e15c51e1dd4c4b1d`.
-- GitHub Actions run [48787519194](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48787519194) passed on that exact SHA: 379 native groups total (18 GameEngineRuntime; 117 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
+- Latest verified implementation source/test SHA: `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`.
+- GitHub Actions run [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed on that exact SHA: 383 native groups total (21 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52 and SDL3 CTest 3/3.
 - `MapRouteRuntime` has lossless import/export for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes) and ARMY_DATA (30 × 14 int32 words), plus a staged composite operation that imports/exports all three as one coherent map-world snapshot. Unknown bytes/words remain preserved. Details: `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
 - The STATE_DATA raw bridge is distinct from the 40-word suspend adapter; raw import does not fabricate a suspend record. `NativeMapWorldSnapshot` likewise does not include Game globals or Script state.
 - `GameEngineRuntime::runGamePlayProcess9()` remains a tested caller-driven shell and is intentionally not registered in the process table. The raw images are not attached to a live `Scene::Game` object or production host.
@@ -29,7 +29,7 @@ Last updated: 2026-12-11
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** add a caller-driven logical `turnEnd()` coordinator over the now-owned MapRouteRuntime operations. Preserve the exact entry sequence (sound 3 → EventCheck(4,1,0,0) → increment Game +0xA7F8), conditional entered-state reinforcement/Bomb/Field-HQ pass, BombAnimation handoff, then unconditional Bombard → Fort (PopupSetIn + sound 15 per transformed Fort) → Gold Mine. Split Fort and Gold-Mine runtime execution if needed so callbacks remain interleaved at their native callsite. Keep all host/presentation callbacks explicit; process 9 stays unregistered.
+**Next:** bind `runLogicalTurnEnd()` to an actual Game/Script owner. First implement or connect real sound/EventCheck, BombAnimation texture/position/play, Bombard and PopupSetIn services plus a raw Game globals snapshot/commit for +A7F8/+A850/+A7EC/+A7E4/+A806. Then connect the coordinator at the proven `turnEnd()` callsite inside a genuine process-9 handler only after BattleFunc, updateComputer, TurnEndFunc, SetGameEnd, BombardFunc and WarInfo owners are all present. Keep the current caller-driven API unregistered; no Game/Script or animation stubs.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -1972,3 +1972,13 @@ Three regression groups cover byte-for-byte 100-record round-trip, projection ov
 The new regression proves exact active/empty row projection and failure on unknown data. Existing entered-state fixtures now import their complete raw ARMY_DATA image. CI #1655 passed exact SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Next:** compose logical `turnEnd()` in a separate caller-driven coordinator, including entry sound/EventCheck/turn counter, entered-state reinforcement and BombAnimation request, then unconditional Bombard/Fort/Gold-Mine operations. Preserve the native interleaving of Fort popup/sound before the Gold Mine scan.
+
+## Caller-driven logical turnEnd coordinator — implemented and CI verified — 2026-12-11
+
+Added `core/game/logical_turn_end_runtime.hpp::runLogicalTurnEnd()` and `GameEngineRuntime::runLogicalTurnEnd()`. The coordinator takes raw Game +A7F8/+A850/+A7EC/+A7E4 values explicitly, stages the entered-state reinforcement/Bomb/Field-HQ operation, validates Fort/Gold-Mine prerequisites and then preserves the recovered call order: SE3 → EventCheck(4,1,0,0) → +A7F8 increment → entered-state commit → conditional BombAnimation texture/positions/play and +A806=1 → unconditional Bombard → Fort conversion with per-Fort PopupSetIn/sound15 → Gold Mine conversion.
+
+All external sound, EventCheck, BombAnimation, Bombard and PopupSetIn actions are pure virtual `LogicalTurnEndHost` operations. The coordinator rejects unknown Game globals, incomplete AddSoldier ARMY_DATA, invalid Bomb targets or invalid Fort/Gold Mine inputs before entry side effects. Three new GameEngineRuntime groups test the full sequence, the closed entered-state gate with unconditional tail, and no-side-effect rejection on incomplete Army input.
+
+CI #1658 [48789346378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48789346378) passed exact implementation SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups, Python 52/52, SDL3 CTest 3/3.
+
+**Not complete:** the coordinator is caller-driven and not attached to a live Game/Script owner or registered in process 9. Native sound playback, real EventCheck/Script queue, BombAnimation resource/object, Bombard implementation and PopupSetIn service remain external. The full process-9 owner also still requires real BattleFunc, updateComputer, SetGameEnd and WarInfo implementations.
