@@ -3789,7 +3789,6 @@ bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
     const auto result = runtime.applyBombItemUpdateAfterAnimation(true,bomb,sally);
     const auto rawCounters = bomb.rawFields().lossCounters;
     const auto state2Base = runtime.baseRuntime().base(12);
-    const auto attackerArmy = runtime.armyRecordRawWords(2);
     return expect(static_cast<bool>(result)
                       && result.processedBombCount == 3
                       && result.slotUpdates.size() == 15
