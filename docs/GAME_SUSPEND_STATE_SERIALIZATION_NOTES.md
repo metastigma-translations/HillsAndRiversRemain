@@ -386,7 +386,93 @@ The exact per-record packed order is already specified in the first section of t
 
 Thus outer elements 47–206 are the exact four-StateData block, not a separately framed nested object. Its first payload byte is `+0xBC`, immediately after outer element 46; the following payload element is 207 / byte offset `+0x33C`. This closes the Game scalar/array prefix and packed STATE_DATA portion through element 206.
 
-### Next bounded reverse-engineering task — outer payload element 207 onward: BASE_DATA snapshot
+### Next bounded reverse-engineering task — outer payload element 3707 onward: ARMY_DATA snapshot
 
-The next save code initializes a per-record loop over the copied 100-row BASE_DATA snapshot. Trace that loop's exact field projection, per-row packed word count, all 100 records, and the matching `suspendLoad()` reconstruction into `Game +0x5700`. The following ARMY_DATA snapshot is a separate subsequent block; do not merge it with BASE_DATA. Elements 0–206 and the four 40-word STATE_DATA records are complete and must not be re-extracted.
+Continue immediately after the 100-row BASE_DATA projection. Map all 30 ARMY_DATA records, source fields/order, count/stride, special normalization and the matching `suspendLoad()` restore into `Game +0x9D50`. Do not repeat the preceding BASE_DATA block (elements 207–3706); this is a distinct 30 × 0x38-byte block and must remain separate from the BASE_DATA 0xB4-byte row layout.
+
+
+## Outer payload elements 207–3706 — 100-row BASE_DATA suspend projection
+
+**Status: Confirmed in both ARMv6 and ARMv7.** After the four STATE_DATA records (element 206), `suspendSave()` serializes 100 BASE_DATA rows into the same outer `std::vector<int>`. The in-memory row stride is `0xB4` bytes (45 words), but the serialized projection is **35 words per row**, not a raw `0xB4`-byte record copy.
+
+### 6.1 Per-row field order
+
+The projection for each BASE_DATA row is exactly:
+
+| Row word range | BASE_DATA source offset | Count | Notes |
+|---:|---|---:|---|
+| 0 | `+0x00` | 1 | raw word |
+| 1 | `+0x04` | 1 | raw word |
+| 2–6 | `+0x08[5]` (`+0x08..+0x18`) | 5 | five soldier-count slots |
+| 7–11 | `+0x8C[5]` (`+0x8C..+0x9C`) | 5 | five dispatch-pool values |
+| 12–16 | `+0xA0[5]` (`+0xA0..+0xB0`) | 5 | five pending-send values; this third five-word array must not be omitted |
+| 17–22 | `+0x1C,+0x20,+0x24,+0x28,+0x2C,+0x30` | 6 | six raw scalar words |
+| 23–26 | `+0x34[4]` (`+0x34..+0x40`) | 4 | four words |
+| 27–30 | `+0x44[4]` (`+0x44..+0x50`) | 4 | four words |
+| 31–34 | `+0x54[4]` (`+0x54..+0x60`) | 4 | four directional reservation-mask words |
+
+Total: `2 + 5 + 5 + 5 + 6 + 4 + 4 + 4 = 35` signed 32-bit words (140 bytes) per BASE_DATA record. The original row is 45 words (`0xB4` bytes), so the ten words at `+0x64..+0x88` are **not** included in this outer suspend projection. Do not describe the serialized BASE_DATA payload as 100 complete raw `0xB4` records.
+
+### 6.2 Save-side staging and loop
+
+`suspendSave()` first copies the contiguous live BASE_DATA region `[Game +0x5700, Game +0x9D50)` (100 × `0xB4` = `0x4650` bytes) into a stack staging buffer. That full-sized `memcpy` is an intermediate source snapshot; it is **not** the final byte count or layout of the serialized BASE_DATA portion. The following loop projects 35 selected words from each staged row into the outer vector.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Full BASE_DATA staging copy from `Game +0x5700`, size `0x4650` | `0x2BC54–0x2BC64` | `0x2CB90–0x2CBA4` |
+| Set projection loop start/end (`sp+0x140` through `sp+0x140+0x4650`) | `0x2C1D4–0x2C1EC` | `0x2D114–0x2D128` |
+| First word `BASE_DATA +0x00` push site (reused for each row) | `0x2C34C` | `0x2D28C` |
+| `+0x04` push | `0x2C218` | `0x2D158` |
+| `+0x08[5]` copy | `0x2C22C` | `0x2D16C` |
+| `+0x8C[5]` copy | `0x2C240` | `0x2D180` |
+| `+0xA0[5]` copy | `0x2C254` | `0x2D194` |
+| `+0x1C` push | `0x2C268` | `0x2D1A8` |
+| `+0x20` push | `0x2C27C` | `0x2D1BC` |
+| `+0x24` push | `0x2C290` | `0x2D1D0` |
+| `+0x28` push | `0x2C2A4` | `0x2D1E4` |
+| `+0x2C` push | `0x2C2B8` | `0x2D1F8` |
+| `+0x30` push | `0x2C2CC` | `0x2D20C` |
+| `+0x34[4]` copy | `0x2C2E0` | `0x2D220` |
+| `+0x44[4]` copy | `0x2C2F4` | `0x2D234` |
+| `+0x54[4]` copy | `0x2C308` | `0x2D248` |
+| Advance source row by `0xB4` | `0x2C310–0x2C314` | `0x2D250–0x2D254` |
+| Compare against 100-row end pointer | `0x2C318–0x2C324` | `0x2D258–0x2D264` |
+
+The row loop uses a contiguous staging source with start `sp+0x140`, end `sp+0x140+0x4650`, and `0xB4` source stride. It appends each row's `+0x00` word at the common loop push site, then the remaining 34 words in the field order above. ARMv6 and ARMv7 have the same row projection and counts.
+
+### 6.3 Outer vector positions
+
+Element 207 begins at NSData payload byte offset `+0x33C`, immediately after the 160-word STATE_DATA block. Each BASE_DATA row appends 35 words:
+
+| BASE_DATA row | Outer vector elements | Payload byte range | Source row |
+|---:|---:|---:|---|
+| 0 | 207–241 | `+0x33C..+0x3C7` | `Game +0x5700` |
+| 1 | 242–276 | `+0x3C8..+0x453` | `Game +0x57B4` |
+| 99 | 3672–3706 | `+0x395C..+0x39EB` | `Game +0x9C9C` |
+
+The full block is `100 × 35 = 3500` vector elements = `0x36B0` bytes. It ends exclusively at byte offset `+0x39EC`; therefore the next outer vector entry is **element 3707**, byte offset `+0x39EC`.
+
+### 6.4 Restore-side row projection
+
+`suspendLoad()` restores the BASE_DATA projection after map initialization and after the STATE_DATA loop. The destination range is `[Game +0x5700, Game +0x9D50)`, with 100 rows and `0xB4` bytes per destination row. For every row it consumes the same 35-word sequence and writes the selected destinations; the ten words `+0x64..+0x88` are not read from this BASE_DATA payload block or overwritten by this row projection.
+
+| Restore operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Set destination start `Game +0x5700` / end `Game +0x9D50` | `0x38ED8–0x38EF0` | `0x3A09C–0x3A0C0` |
+| Row-loop compare | `0x38EF4–0x39000` | `0x3A0C4–0x3A0D0` |
+| `+0x00` / `+0x04` scalar stores | `0x38F04–0x38F1C` | `0x3A0D4–0x3A0EC` |
+| `+0x08[5]` copy | `0x38F44` | `0x3A114` |
+| `+0x8C[5]` copy | `0x38F88` | `0x3A158` |
+| `+0xA0[5]` copy | `0x38FCC` | `0x3A19C` |
+| `+0x1C,+0x20,+0x24,+0x28,+0x2C,+0x30` scalar stores | `0x38FEC–0x3901C` | `0x3A1BC–0x3A1EC` |
+| `+0x34[4]` copy | `0x39044` | `0x3A214` |
+| `+0x44[4]` copy | `0x39088` | `0x3A258` |
+| `+0x54[4]` copy | `0x390CC` | `0x3A29C` |
+| Advance destination row by `0xB4` / next payload row cursor | `0x390E0–0x390F0` | `0x3A2B0–0x3A2C0` |
+
+Both slices restore the three five-word arrays (`+0x08`, `+0x8C`, `+0xA0`) and all listed scalar/array destinations. The raw in-memory BASE_DATA array is staged as `0x4650` bytes by suspendSave, but the outer suspend payload itself carries only the explicit 35-word projection. Fields at `+0x64..+0x88` are not preserved by this particular projection; do not assume the temporary `memcpy` makes them part of the save file.
+
+### Next bounded reverse-engineering task — outer payload element 3707 onward: ARMY_DATA snapshot
+
+Continue immediately after the 100-row BASE_DATA projection. Map all 30 ARMY_DATA records, source fields/order, count/stride, special normalization and the matching `suspendLoad()` restore into `Game +0x9D50`. Do not repeat the preceding BASE_DATA block (elements 207–3706); this is a distinct 30 × `0x38`-byte block and must remain separate from the BASE_DATA `0xB4`-byte row layout.
 
