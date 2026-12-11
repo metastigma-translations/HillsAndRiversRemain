@@ -2540,9 +2540,11 @@ bool testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional() {
                 "the four signed map head-base seeds initialize STATE_DATA +0x04")) {
         return false;
     }
-    if (!expect(!stateData.fieldHqBaseIndex(0).has_value()
-                    && !stateData.fieldHqDurationSlot8(0).has_value(),
-                "unseeded Field-HQ target and +0x3C[8] remain unknown")) {
+    if (!expect(stateData.bombTargetBaseIndex(0) == std::optional<std::int32_t>{-1}
+                    && stateData.bombDurationSlot7(0) == std::optional<std::int32_t>{0}
+                    && stateData.fieldHqBaseIndex(0) == std::optional<std::int32_t>{-1}
+                    && stateData.fieldHqDurationSlot8(0) == std::optional<std::int32_t>{0},
+                "Game::initState and STATE_DATA constructor seed Bomb/Field-HQ targets and timers")) {
         return false;
     }
 
@@ -2655,12 +2657,12 @@ bool testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap() {
                   "packed indices for +0x08, +0x24, +0x3C[7], +0x3C[8] are 2,6,19,20");
 }
 
-bool testBombFieldsRemainUnknownWithoutSuspendAndCanBeSetExplicitly() {
+bool testBombFieldsUseNativeInitDefaultsAndCanBeOverlaid() {
     game::MapState map{};
     game::StateDataRuntime runtime{map};
-    if (!expect(!runtime.bombTargetBaseIndex(0).has_value()
-                    && !runtime.bombDurationSlot7(0).has_value(),
-                "MapState-only runtime does not fabricate Bomb target or duration")) {
+    if (!expect(runtime.bombTargetBaseIndex(0) == std::optional<std::int32_t>{-1}
+                    && runtime.bombDurationSlot7(0) == std::optional<std::int32_t>{0},
+                "Game::initState and STATE_DATA constructor provide exact Bomb defaults")) {
         return false;
     }
     if (!expect(runtime.setBombTargetAndDuration(0, 27, 3)
@@ -3504,7 +3506,7 @@ int main() {
         && testStateDataRuntimeSeedsOnlyProvenFieldsAndKeepsUnknownsOptional()
         && testSuspendLoadRestoredStateDataOverridesGameStartMapSeeds()
         && testStateDataSuspendRecordMapsNativeOffsetsAndOmittedGap()
-        && testBombFieldsRemainUnknownWithoutSuspendAndCanBeSetExplicitly()
+        && testBombFieldsUseNativeInitDefaultsAndCanBeOverlaid()
         && testStateDataRuntimeSuspendRoundTripPreservesAllOpaqueWords()
         && testStateDataRuntimeDoesNotSynthesizeSuspendRecordFromMapSeeds()
         && testStateDataRuntimeSuspendAdapterRejectsInvalidRowsAndLengthsAtomically()

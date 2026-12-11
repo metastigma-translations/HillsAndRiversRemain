@@ -20,13 +20,13 @@ struct StateDataRuntimeRecord {
     std::optional<std::int32_t> teamIndex{};
     // STATE_DATA +0x04. The map section always provides one signed byte per state.
     std::optional<std::int32_t> mainHeadBaseIndex{};
-    // Bomb +0x08 target and +0x3C[7] duration have no MapState seed here;
-    // they become known from a full suspend restore or explicit native writes.
-    std::optional<std::int32_t> bombTargetBaseIndex{};
-    std::optional<std::int32_t> bombDurationSlot7{};
-    // STATE_DATA +0x10 and +0x3C[8] have no MapState seed in this projection.
-    std::optional<std::int32_t> fieldHqBaseIndex{};
-    std::optional<std::int32_t> fieldHqDurationSlot8{};
+    // Game::initState(int) writes Bomb +0x08 and Field-HQ +0x10 to -1.
+    // STATE_DATA construction zeros the +0x3C effect array; slots [7]/[8]
+    // therefore begin at zero. Suspend restore overlays the saved raw words.
+    std::optional<std::int32_t> bombTargetBaseIndex{-1};
+    std::optional<std::int32_t> bombDurationSlot7{0};
+    std::optional<std::int32_t> fieldHqBaseIndex{-1};
+    std::optional<std::int32_t> fieldHqDurationSlot8{0};
 };
 
 enum class StateDataRuntimeStatus {
@@ -66,8 +66,8 @@ public:
                     static_cast<std::int32_t>(map.rawPrefix[7 + stateIndex]);
             }
         }
-        // +0x10 and +0x3C[8] deliberately remain nullopt: neither is supplied
-        // by the currently modeled Free Map state seed.
+        // Bomb and Field-HQ target/duration defaults come from StateData
+        // construction plus Game::initState(int); suspend restore can override.
     }
 
     [[nodiscard]] std::optional<std::int32_t> teamIndex(
@@ -143,7 +143,7 @@ public:
 
     // Export is deliberately unavailable for MapState-only records: the
     // runtime does not know the other 36 packed words and must not invent them.
-    // For restored records, only the four projected values are overlaid.
+    // For restored records, only the six specifically projected values overlay.
     [[nodiscard]] StateDataRuntimeStatus exportSuspendRecord(
         std::int32_t stateIndex,
         StateDataSuspendRecord& output) const noexcept {
