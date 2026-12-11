@@ -418,10 +418,11 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
                              .processPassEffectCounter(0, 0) ==
                          std::optional<std::int32_t>{0},
                   "GameEngineRuntime owns the countdown and commits timers on its own MapRouteRuntime")
-        && expect(host.calls.size() == 3
+        && expect(host.calls.size() == 4
                       && host.calls[0] == "turn-end"
-                      && host.calls[1] == "script-value-10"
-                      && host.calls[2] == "event-check-5",
+                      && host.calls[1] == "speed-refresh"
+                      && host.calls[2] == "script-value-10"
+                      && host.calls[3] == "event-check-5",
                   "engine facade preserves TurnEndFunc host callback order");
 }
 
