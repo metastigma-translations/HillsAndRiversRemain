@@ -17,9 +17,9 @@ Last updated: 2026-12-11
 
 ### Latest verified checkpoint
 
-- Latest verified implementation commit: `e83cd96386b116cd219995f1e4a4c04990abff7a`.
-- GitHub Actions CI #1525 passed on that exact SHA: 325 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The four new TurnEndReinforcementCalculation groups passed in the native job.
-- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48680566137.
+- Latest verified implementation commit: `77ea73b3abcba6736cdcfe925a117b0c1783210f`.
+- GitHub Actions CI #1527 passed on that exact SHA: 334 native C++ test groups, 52 Python tests and SDL3 CTest 3/3. The nine new NativeAddSoldier groups passed under strict `-Wall -Wextra -Werror -pedantic` compilation.
+- Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48682145591.
 - The current `main` also contains the follow-up documentation commits through `b54bdac44a7a8294dddb37e7c0e1d5c5f2db3645`. Those docs do not change the tested source; their own Actions validations are checked separately.
 
 ### Current bounded implementation — compose SDL with the outer ManagerRuntime
@@ -1798,3 +1798,16 @@ ARMv6 and ARMv7 GetUpParam selector-0 tables are intentionally distinct. The reg
 CI #1525 passed on exact source/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48680566137.
 
 Scope boundary: this helper calculates and returns the reinforcement amount only. It does not write the primary HQ soldier slot, apply AddSoldier's 999 cap/Sally Base adjustment, update dispatch-pool +0x8C through the AddSoldier call, or commit a Field-HQ request. `LogicalTurnTimedBaseEffects` can carry the calculated amount in its Field-HQ request, but the live `turnEnd()` caller and native AddSoldier adapter remain separate integration work.
+
+
+## Native AddSoldier algorithm and MapRouteRuntime adapter — implemented and CI #1527 verified — 2026-12-11
+
+The supplied original universal Mach-O was rechecked from `Hills and Rivers Remain.zip` (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`). ARMv6 and ARMv7 bodies agree: `Scene::Game::AddSoldier(int,int,int)` at ARMv6 `0x13E9C–0x14080`, ARMv7 `0x13454–0x13638`; `GetSoldier(int) const` at ARMv6 `0x13B24–0x13E98`, ARMv7 `0x130DC–0x13450`.
+
+Added `core/game/add_soldier_runtime.hpp`, the pure `calculateNativeAddSoldier(...)` transition, and `MapRouteRuntime::applyNativeAddSoldier(...)`. It preserves native operation order: owner-dependent floor (1 on the state's own base, otherwise 0), per-base cap 999, faction-wide `GetSoldier(state)` cap 999 using every occupied BASE_DATA row's matching soldier slot plus all 30 owner-matching ARMY_DATA +0x08 values, followed in Game mode selector 2 by the combined base+Sally-army cap of 100. A nonzero Game +0xA698 flag adds the provisional row at Game +0xABB8; a zero flag contributes no army soldiers. Finally, the same delta applied to BASE_DATA +0x08+4*state is added to +0x8C. Pending-send +0xA0 is unchanged. State -1 returns before mutation.
+
+The runtime deliberately requires all 30 ARMY_DATA rows as an explicit caller snapshot; an unknown row is an error, never assumed empty. It reads the Sally flag and provisional index from `SallyModeRuntimeState`, stages the calculator result, then commits the already-calculated final slot/pool through the existing state writer. It does not silently treat the partially configured route vector as a complete native ARMY_DATA table.
+
+Nine native test groups cover the owner floor, neutral no-op, per-base cap, faction-wide GetSoldier 999 cap, Sally selector/flag behavior and cap ordering, incomplete snapshot rejection, final BASE_DATA/+0x8C commit, preserved +0xA0, and signed 32-bit arithmetic. CI #1527 passed on exact source/test SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native C++ groups, 52 Python tests and SDL3 CTest 3/3. Run: https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48682145591.
+
+Remaining integration boundary: the live logical `turnEnd()` caller must supply the complete ARMY_DATA snapshot and call this API for a valid primary HQ and any active Field-HQ request at the native point. The portable engine still does not claim a complete process-9/turnEnd dispatcher or playable game.
