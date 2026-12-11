@@ -42,8 +42,8 @@ public:
     virtual void setGameEnd() = 0;
     virtual void bombardFunc() = 0;
 
-    // Remaining TurnEndFunc tail services. Script::getTimerMax is a
-    // native constant in both slices and is implemented by the core timer helper.
+    // Remaining TurnEndFunc tail services. Script::getTimerMax is the
+    // native ARMv6/ARMv7 constant implemented by the core timer helper.
     virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
