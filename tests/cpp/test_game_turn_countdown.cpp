@@ -184,6 +184,9 @@ struct RecordingTurnEndFuncHost final : game::TurnEndFuncHost {
     void refreshArmySpeedAfterExpiry(std::int32_t stateIndex) override {
         calls.push_back("speed-refresh-" + std::to_string(stateIndex));
     }
+    void writeScriptTimerValue(std::int32_t value) override {
+        calls.push_back("script-value-" + std::to_string(value));
+    }
     void eventCheckTimerTypeFive() override { calls.push_back("event-check-5"); }
     void sendTurnEnd() override { calls.push_back("send-turn-end"); }
 };
@@ -247,7 +250,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
                       && result.scriptTimerValueAfter == std::optional<std::int32_t>{10}
                       && countdown.value() == 0,
                   "zero countdown, timer transition, Script timer and local tail complete")
-        && expect(callsAre(host, {"turn-end", "speed-refresh-0", "event-check-5"}),
+        && expect(callsAre(host, {"turn-end", "speed-refresh-0", "script-value-10", "event-check-5"}),
                   "logical turn-end precedes Speed-up refresh, followed by Script EventCheck")
         && expect(mapRuntime.stateDataRuntime().processPassEffectCounter(0, 0) ==
                        std::optional<std::int32_t>{0}
@@ -279,7 +282,7 @@ bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
     countdown.seedFromGameStart(true);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields script{
-        static_cast<std::uint8_t>(0x01), std::nullopt, std::nullopt
+        static_cast<std::uint8_t>(0x01), 1, std::nullopt
     };
 
     const auto result = game::runTurnEndFuncPass(
@@ -289,7 +292,7 @@ bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
                       && result.networkTurnEndSent
                       && mapRuntime.sortedBaseDataInitialized(),
                   "network server zero pass refreshes SortedBaseData and requests send")
-        && expect(callsAre(host, {"turn-end", "event-check-5", "send-turn-end"}),
+        && expect(callsAre(host, {"turn-end", "script-value-0", "event-check-5", "send-turn-end"}),
                   "network send occurs after logical turn-end, timer poll and tail refresh");
 }
 
