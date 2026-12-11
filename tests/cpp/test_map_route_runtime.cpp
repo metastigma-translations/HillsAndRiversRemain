@@ -4139,6 +4139,7 @@ int main() {
         && testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites()
         && testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder()
         && testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit()
+        && testBombItemRuntimeClearsBattleMarkerOnlyWhenItsBaseSoldierSlotIsZero()
         && testBombItemRuntimeKeepsActiveOwnerGarrisonAtLeastOne();
 
     if (!passed) return 1;
