@@ -6,7 +6,7 @@ Last updated: 2026-12-11
 
 `MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words). `NativeMapWorldSnapshot` composes these three arrays into one atomic import/export operation. Import stages the complete MapRouteRuntime, requires exactly 30 ARMY_DATA slots, restores STATE_DATA before BASE_DATA so STATE_DATA +0x64 counters remain authoritative, then commits only after all three tables pass. Export leaves caller output untouched unless all raw backings are available. Unknown bytes/words remain preserved. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
 
-CI #1653 passed on implementation source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups (18 GameEngineRuntime; 116 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
+CI #1655 passed on implementation source/test SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups (18 GameEngineRuntime; 117 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
 
 The composite image remains caller-driven and excludes live Game globals, Script and presentation state. The process-9 shell remains unregistered. The next bounded task is the caller-driven logical turnEnd() coordinator over the existing entered-state reinforcement/Bomb/Field-HQ and Fort/Gold-Mine operations.
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
@@ -981,3 +981,10 @@ Implemented the original AddSoldier operation beyond the prior post-cap writer. 
 ## Engine implementation checkpoint — native BASE_DATA positions and Bomb target resolution — CI #1560 passed — 2026-12-11
 
 The original MapData loader's deterministic BASE_DATA matrix/world positions are now represented by `BaseNativePosition` (+0x7C/+0x80 and +0x84/+0x88). `MapRouteRuntime::applyTurnEndReinforcementPass` resolves Bomb expiry target indices into native world points and returns ordered BombAnimation position requests; invalid indices fail atomically. Three new tests verify the 10×10 world mapping, target index 23 and invalid-target rejection. CI #1560 passed on exact SHA `a30506a189fea26118b1767dbd13244b65fdf66b`: 347 native groups, 52 Python tests and SDL3 CTest 3/3. The actual BombAnimation host operation is still external.
+
+
+## Logical turnEnd integration — next implementation boundary
+
+`MapRouteRuntime::applyTurnEndReinforcementPass()` now derives its AddSoldier owner/+0x08 input directly from the owned 30-row ARMY_DATA table; no parallel external army snapshot is accepted. CI #1655 passed on SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d` with 379 native groups, Python 52/52 and SDL3 CTest 3/3.
+
+The next bounded task is a caller-driven logical `turnEnd()` coordinator over the current runtime primitives. It must preserve sound3/EventCheck(4,1,0,0)/+A7F8 entry order; conditional entered-state reinforcement/Bomb/Field-HQ and BombAnimation; and unconditional Bombard→Fort callbacks (PopupSetIn+sound15 at each Fort conversion) → GoldMine. This coordinator is not a process-9 handler and does not provide missing Battle/AI/SetGameEnd/WarInfo owners.
