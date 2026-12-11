@@ -241,3 +241,15 @@ The effect timer projection and Script timer tail projection are independently c
 ## 13. Logical turn Bomb / Field-HQ timer helper — CI verified
 
 The new `LogicalTurnTimedBaseEffects` helper represents the state loop inside `turnEnd()` under the exact `Game +0xA850 == -1` gate and the `Game +0xA7EC` entered-state mask. It is intentionally separate from the per-update +0xA744 countdown and timer pass. CI #1522 passed on code/test SHA `5521894f7c4141826c3d345950d60c7ba7c2c3c4`: 321 native groups, 52 Python tests and SDL3 CTest 3/3. It only returns BombAnimation target IDs and Field-HQ AddSoldier requests; it does not execute the callbacks or the final special-base processors.
+
+
+## 14. Portable process-pass timer snapshot and suspend projection — CI verified
+
+`StateDataRuntimeRecord` now projects the five per-update counters in `STATE_DATA +0x3C[0..4]` separately from logical-turn Bomb slot 7 and Field-HQ slot 8. The packed suspend mapping is direct: native offsets `0x3C, 0x40, 0x44, 0x48, 0x4C` map to STATE_DATA suspend vector words 12..16. Restore imports these five signed words; export overlays their live values while preserving every unprojected word.
+
+`BaseRuntimeState::shieldDuration30(index)` exposes BASE_DATA `+0x30`, whose constructor value is zero. `MapRouteRuntime::captureProcessPassTimerSnapshot()` reads all 20 STATE_DATA pass counters and all 100 Shield words; `commitProcessPassTimerSnapshot()` stages and commits the five counters per state plus every Shield word atomically. The operation intentionally does not write logical-turn slots 7/8 or unused slots 5/6/9.
+
+The pure `advanceGameTurnEffectTimers()` transition can now be applied against the owned MapRoute state: it reports exact Speed-up 1→0 state expiries and expired Shield base indices; this snapshot bridge does not itself call SetArmySpeed or dispatch visual/audio effects. Speed-up army refresh still requires a complete native 30-row ARMY_DATA projection; the existing route-only vector may contain unconfigured rows and cannot be treated as proof that those native rows are empty.
+
+Two new MapRouteRuntime groups verify suspend restore/export of `+0x3C[0..4]`, full 4×5 plus 100-base snapshot/commit, nonpositive timer preservation, and separation from Bomb/Field-HQ slots 7/8. CI run [48774645630](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48774645630) passed on exact source/test SHA `32bff1652638c2072b6f7c75c210e5438da042da`: 358 native C++ groups total (`MapRouteRuntime` 107), Python 52/52, SDL3 CTest 3/3.
+
