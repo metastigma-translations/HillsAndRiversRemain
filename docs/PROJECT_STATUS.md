@@ -6,7 +6,7 @@ Last updated: 2026-12-11
 
 `MapRouteRuntime` has lossless raw snapshot bridges for BASE_DATA (100 × 0xB4 bytes), STATE_DATA (4 × 0xAC bytes), and ARMY_DATA (30 × 14 int32 words). `NativeMapWorldSnapshot` composes these three arrays into one atomic import/export operation. Import stages the complete MapRouteRuntime, requires exactly 30 ARMY_DATA slots, restores STATE_DATA before BASE_DATA so STATE_DATA +0x64 counters remain authoritative, then commits only after all three tables pass. Export leaves caller output untouched unless all raw backings are available. Unknown bytes/words remain preserved. See `docs/BASE_DATA_NATIVE_SNAPSHOT.md` and `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
 
-CI #1655 passed on implementation source/test SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups (18 GameEngineRuntime; 117 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
+CI #1658 passed on implementation source/test SHA `68b4e5226f287aef00cb4664dfc7bc5dd86fb2a9`: 383 native groups (21 GameEngineRuntime; 118 MapRouteRuntime; 12 TurnEndFunc/countdown), Python 52/52, SDL3 CTest 3/3.
 
 The composite image remains caller-driven and excludes live Game globals, Script and presentation state. The process-9 shell remains unregistered. The next bounded task is the caller-driven logical turnEnd() coordinator over the existing entered-state reinforcement/Bomb/Field-HQ and Fort/Gold-Mine operations.
 **Canonical game model:** [docs/GAMEPLAY_OVERVIEW.md](GAMEPLAY_OVERVIEW.md) records the project owner's description: a tower-defense-style strategy layer with a JRPG story, built around bases connected by roads, troop dispatches, battles at bases, ownership changes, base progression, infantry-to-cavalry progression, and scenario effects such as bridges and gold veins. This is the high-level model for interpreting future reverse-engineering; it is separate from native-code evidence for exact formulas.
@@ -988,3 +988,9 @@ The original MapData loader's deterministic BASE_DATA matrix/world positions are
 `MapRouteRuntime::applyTurnEndReinforcementPass()` now derives its AddSoldier owner/+0x08 input directly from the owned 30-row ARMY_DATA table; no parallel external army snapshot is accepted. CI #1655 passed on SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d` with 379 native groups, Python 52/52 and SDL3 CTest 3/3.
 
 The next bounded task is a caller-driven logical `turnEnd()` coordinator over the current runtime primitives. It must preserve sound3/EventCheck(4,1,0,0)/+A7F8 entry order; conditional entered-state reinforcement/Bomb/Field-HQ and BombAnimation; and unconditional Bombard→Fort callbacks (PopupSetIn+sound15 at each Fort conversion) → GoldMine. This coordinator is not a process-9 handler and does not provide missing Battle/AI/SetGameEnd/WarInfo owners.
+
+## Logical turnEnd coordinator — implementation checkpoint
+
+`GameEngineRuntime::runLogicalTurnEnd()` now exposes the new caller-driven coordinator. It preserves SE3/EventCheck/+A7F8 entry order, conditional entered-state reinforcement and BombAnimation, and unconditional Bombard/Fort callbacks/Gold-Mine tail. The coordinator uses explicit host methods for external sound, Script/EventCheck, BombAnimation, Bombard and PopupSetIn and rejects missing input before entry side effects. CI #1658 passed with 383 native groups, Python 52/52 and SDL3 CTest 3/3.
+
+The remaining production gap is ownership: raw Game fields still arrive from the caller, Script/audio/BombAnimation/Bombard/Popup services are injected, and no actual Game/Script owner registers this method at the `TurnEndFunc → turnEnd()` callsite. Do not register process 9 until all process-9 operations are backed by their actual owners.
