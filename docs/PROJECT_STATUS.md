@@ -1022,3 +1022,8 @@ The outer Game suspend vector now has an ARMv6/ARMv7 mapping for elements 0–10
 ## Outer suspend payload prefix expansion — 2026-12-11
 
 The exact Game suspend payload mapping is now verified through vector element 17 in ARMv6/ARMv7. After elements 0–10, the next entries are: 11 Manager +0x3C BGM source; 12 normalized Game +0xA87C 4/0 projection; 13 raw Game +0xA884; 14 raw Game +0xA800; 15 Game +0xA804 byte normalized on restore; 16/17 Game +0xA808[0]/[1]. Manager element 11 is consumed as a BGM argument via Game::playBgm rather than copied directly back into Manager; process 8 may replace it with literal 3. Exact addresses and branch rules are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 3. Next open range begins at element 18.
+
+
+## Outer suspend payload mapping through STATE_DATA — 2026-12-11
+
+`Game::suspendSave()` / `suspendLoad()` now have exact paired ARMv6/ARMv7 outer-vector mapping through element 206. Elements 18–46 contain the remaining Game scalars and arrays; elements 47–206 are four packed 40-word STATE_DATA records (160 words total) restored to Game +0x5450..+0x5700 with source stride 0xAC. The A810 int→bool and A828 byte normalization rules are preserved. Full address tables are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, sections 4–5. The next outstanding payload block starts at element 207 with the 100-row BASE_DATA projection.
