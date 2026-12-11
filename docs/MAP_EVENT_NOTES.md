@@ -2182,15 +2182,32 @@ The 66 sections that terminate the native cursor walk contain 605 opcode-1 comma
 - tgs2009_map.dat: 8;
 - map.dat and trial_map.dat: none.
 
-Every observed string is 14 bytes including the opcode marker. In the 605 records:
-- byte +1 is always 12;
-- byte +3 is 31 in 177 records and 169 in 428;
-- byte +4 selects STATE_DATA indices 0, 1, 2, and 3 (221, 137, 125, and 122 records respectively);
-- byte +5 is not read by this handler;
-- byte +2 is not read by this handler;
-- the values at +6..+13 are data for the dynamic [+6 + generalId] read, but the handler does not read them as a fixed eight-byte array.
+**Correction: the command string is 13 bytes, not 14.** The stored nested subrecord has a 14-byte wire extent for these records: marker byte, signed-length byte, and 12 payload bytes. Script::LoadMapEvent constructs the std::string as marker + payload; it does not include the length byte. Therefore command-string offsets must be measured from that 13-byte resulting string, not from the raw nested subrecord. tools/inspect_map_events.py correctly models this as marker + payload; no parser change is required.
 
-The corpus census does not establish a universal range for generalId: that value comes from initialized runtime STATE_DATA, and the handler performs no local bounds check on the calculated string index or the static-table index. A portable implementation must validate the state index, generalId, and dynamic string index before indexing, while retaining the native raw values and making this safety boundary explicit. Do not silently clamp or infer a fallback ID.
+The 605 opcode-1 resulting command strings have these confirmed distributions:
+- length: 13 bytes for all 605;
+- command byte +1: 11:57, 26:164, 41:32, 61:132, 75:132, 121:64, 138:24;
+- command byte +3: 0 in 428 records, 1 in 177 records;
+- command byte +4 (selected STATE_DATA index): 0:221, 1:137, 2:125, 3:122;
+- command byte +2 is not read by this handler; +5 is also not read by this handler.
+
+The resulting field-3 expression is the native dynamic lookup: cmd[6 + generalId] + generalOffset[generalId]. The 12-word generalOffset table is [0,5,10,15,24,29,34,20,21,22,23,22] (ARMv7 base 0xFE614, ARMv6 base 0x100614). Conditional field-3 results across the 605 command strings, if generalId is the row index shown, are:
+
+| generalId | Dynamic command byte | Added offset | Resulting EventData field 3 values (frequency) |
+|---:|---|---:|---|
+| 0 | cmd[6] | 0 | 0:58, 1:132, 2:375, 4:40 |
+| 1 | cmd[7] | 5 | 5:58, 6:132, 7:375, 9:40 |
+| 2 | cmd[8] | 10 | 10:1, 11:189, 12:252, 13:163 |
+| 3 | cmd[9] | 15 | 15:190, 17:335, 19:80 |
+| 4 | cmd[10] | 24 | 24:1, 25:189, 26:415 |
+| 5 | cmd[11] | 29 | 29:1, 30:189, 31:415 |
+| 6 | cmd[12] | 34 | 34:133, 35:189, 36:283 |
+
+This table is conditional on the runtime STATE_DATA[state].+0x14 value; it must not be interpreted as every row being used for every command. In the supplied tgs2009_map.dat section 13, the section's SetRegulation bit 0x02 seeds state general IDs [0,10,9,8], and the eight opcode-1 commands select state indices 0–3 twice each. Thus the six records for states 1–3 calculate indexes cmd[16], cmd[15], and cmd[14] from a 13-byte string, outside its logical length. The native handler has no local bounds check here. Preserve this as a real native data/code mismatch; do not silently clamp, pad, or invent bytes to make the read valid.
+
+For opcode 0, field 3 is the unsigned command byte +4. Across 1,550 opcode-0 records its observed domain and histogram are: {0:573, 1:25, 2:93, 3:31, 4:66, 5:67, 6:6, 7:16, 8:4, 9:5, 10:48, 11:19, 12:11, 15:57, 16:1, 17:53, 18:9, 19:15, 20:154, 21:33, 22:13, 23:32, 24:24, 25:12, 26:20, 29:18, 30:16, 31:12, 34:32, 35:18, 36:67}.
+
+The corpus does not prove which getNameId() values each record produces: that result comes from the mode/map-specific Event::Map lookup, not directly from field 2 or generalId. The low-ID getFaceCoord() path therefore cannot yet be filtered down to actually used entries from this raw command census. Keep the two producer paths and signedness distinct, validate state/general ID/dynamic index before indexing in any portable code, and do not assign player-facing meanings to the numeric values.
 
 ## Command argument layout — opcode 2 (sentenceScript)
 
