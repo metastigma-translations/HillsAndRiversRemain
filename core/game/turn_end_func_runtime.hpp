@@ -30,6 +30,7 @@ enum class TurnEndFuncPassStatus {
     unknown_script_timer_maximum,
     process_timer_snapshot_unavailable,
     process_timer_commit_failed,
+    logical_turn_end_failed,
     army_speed_refresh_failed,
     sorted_base_refresh_failed
 };
@@ -58,7 +59,7 @@ struct TurnEndFuncPassResult {
 class TurnEndFuncHost {
 public:
     virtual ~TurnEndFuncHost() = default;
-    virtual void executeLogicalTurnEnd() = 0;
+    [[nodiscard]] virtual bool executeLogicalTurnEnd() = 0;
     virtual void writeScriptTimerValue(std::int32_t value) = 0;
     virtual void eventCheckTimerTypeFive() = 0;
     virtual void sendTurnEnd() = 0;
@@ -144,7 +145,10 @@ public:
 
     // Native callsite is before the process-pass timer loops.
     if (result.countdown.logicalTurnEndRequested) {
-        host.executeLogicalTurnEnd();
+        if (!host.executeLogicalTurnEnd()) {
+            result.status = TurnEndFuncPassStatus::logical_turn_end_failed;
+            return result;
+        }
         result.logicalTurnEndExecuted = true;
     }
 
