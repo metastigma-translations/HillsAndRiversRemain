@@ -66,3 +66,18 @@ CI run [48784984056](https://github.com/metastigma-translations/HillsAndRiversRe
 ## Integration boundary
 
 This is a lossless, caller-driven snapshot bridge. It does not attach to or capture a live Scene::Game object, implement the native Game/Script owner, or register process 9. BASE_DATA, STATE_DATA and ARMY_DATA snapshots must still be supplied by a real owner. The remaining composition step is to make the three independently importable raw tables one atomic map-world snapshot operation, without pretending that this supplies the still-unmodeled Game globals, Script object or presentation services.
+
+
+## Atomic map-world snapshot composition
+
+`NativeMapWorldSnapshot` in core/game/map_route_runtime.hpp now combines the complete BASE_DATA, STATE_DATA and ARMY_DATA images. `MapRouteRuntime::restoreNativeMapWorldSnapshot()` imports them through a staged copy of the complete runtime. It requires exactly 30 ARMY_DATA slots before starting, then imports STATE_DATA, BASE_DATA and ARMY_DATA in that order. Importing STATE_DATA first is deliberate: its eight +0x64 type counters remain authoritative when the subsequent BASE_DATA import rebuilds the other base projections.
+
+If any component fails, the staged runtime is discarded and the live MapRouteRuntime remains unchanged. The composite result preserves the component STATE_DATA/BASE_DATA failure status. `copyNativeMapWorldSnapshot()` builds a separate output image and assigns it to the caller only after all three component exports succeed; a missing raw backing cannot partially overwrite caller output. `hasNativeMapWorldSnapshot()` reports whether all three complete tables are present.
+
+Three additional MapRouteRuntime groups verify: (1) exact round-trip of all three raw tables, (2) rollback when an invalid BASE_DATA neighbor is rejected after STATE_DATA has already been staged, and (3) rejection when the runtime does not have exactly 30 army slots plus unchanged output on failed export.
+
+CI run [48785991697](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48785991697) passed on exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native C++ test groups total, including 116 MapRouteRuntime groups, 18 GameEngineRuntime groups and 12 TurnEndFunc/countdown groups; Python 52/52; SDL3 CTest 3/3.
+
+## Updated integration boundary
+
+The three native map-owned arrays can now be transferred as one atomic raw image, but this still does not attach a live Scene::Game object, import Game globals or Script object state, provide BombAnimation/Bombard/audio/UI services, or register process 9. The next implementation boundary is the logical turnEnd() coordinator: compose the already-tested entered-state reinforcement/Bomb/Field-HQ pass and unconditional Fort/Gold-Mine transitions in their confirmed native order, while keeping sound, EventCheck, BombAnimation and Bombard as explicit host operations.
