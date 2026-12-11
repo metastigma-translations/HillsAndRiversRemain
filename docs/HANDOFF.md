@@ -1874,7 +1874,7 @@ GitHub Actions run [48770765235](https://github.com/metastigma-translations/Hill
 
 **Still open:** this stage is callable by a future process-9 handler but is not itself registered as a complete process 9. There is no concrete GamePlayPostLavaHost for the live Game/BombAnimation objects and no live snapshot/commit path yet. The broader updateGamePlay body and preceding TurnEndFunc/SetGameEnd/Bombard sequence are not claimed implemented.
 
-**Next:** compose the already-tested `GameTurnCountdownRuntime` with the newly available `MapRouteRuntime` process-pass timer snapshot and Script timer pass in a bounded `TurnEndFunc` coordinator. Preserve the native order (logical `turnEnd()` on exact zero before per-pass timers; Script timer/EventCheck tail; -7→400 rollover; server sorted-data/send tail). Keep Speed-up SetArmySpeed requests explicit until a complete 30-row ARMY_DATA snapshot is available.
+**Next:** attach `TurnEndFuncRuntime` to `GameEngineRuntime` as the engine-owned countdown/pass state, then compose it with the post-lava Bomb stage inside a process-9 owner shell without registering a false-success partial handler. Keep `turnEnd()`'s host callback, the complete 30-row ARMY_DATA Speed-up refresh, full network sorted base/army refresh and send, preceding SetGameEnd/Bombard calls, and live Game/BombAnimation snapshot/commit as explicit open host boundaries.
 
 ## TurnEndFunc process-pass timer snapshot — implemented and CI verified — 2026-12-11
 
@@ -1885,3 +1885,13 @@ Two strict MapRouteRuntime groups verify signed restore/export, slot bounds, ful
 **Still open:** the bridge only returns Speed-up expiry and Shield expiry information from the pure transition. It does not invoke SetArmySpeed. The route projection can have unconfigured ARMY_DATA rows, so it is not a complete 30-row snapshot.
 
 **Next:** implement the ordered TurnEndFunc coordinator around GameTurnCountdownRuntime, process-pass timer capture/commit, GameScriptTimerPass and explicit host callbacks. Keep the missing complete ARMY_DATA adapter and live turnEnd/Bombard callbacks visible; do not imply process 9 is complete.
+
+## TurnEndFunc pass coordinator — implemented and CI verified — 2026-12-11
+
+Added `core/game/turn_end_func_runtime.hpp::runTurnEndFuncPass()` and split `GameTurnCountdownRuntime` into native-order `beginPass()` / `finishPass()` phases. The coordinator handles Network-client early return, exact-zero logical-turn callback, complete per-pass state/Shield timer snapshot commit, ordered Speed-up expiry host requests, Script timer write followed by EventCheck(5), tail rollover and Network-server zero-boundary SortedBaseData/send callbacks.
+
+Five new groups passed CI [48775465701](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48775465701) on exact source/test SHA `1dc71d8cfd508678e3d6b847ea0e1c45cf3e0073`: 363 native groups total (MapRouteRuntime 107; TurnEndFunc/countdown 11), Python 52/52, SDL3 CTest 3/3.
+
+**Still open:** coordinator callbacks are injected, not live-bound. The logical `turnEnd()` owner, complete 30-row ARMY_DATA SetArmySpeed refresh, full native sorted base/army network tail, actual sendTurnEnd host, and full process-9 body are not yet connected. The previously implemented post-lava Bomb stage remains a separate callable operation.
+
+**Next:** expose the coordinator through `GameEngineRuntime` and prepare a process-9 host shell that sequences existing operations without treating missing callbacks as success.
