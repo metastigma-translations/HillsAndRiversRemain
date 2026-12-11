@@ -1845,16 +1845,16 @@ The position and timer outputs are ready for a host-side BombAnimation operation
 
 ## Current implementation checkpoint — Bomb item resolver — CI verified — 2026-12-11
 
-**Source/test baseline:** `ae8f952ae8eb06f0336c9e62012e17c3973dc829` (the latest compiled source/test SHA in this checkpoint). Follow-up commit `1c36c77f581392bc6da4137ab24f2e6e0ba4c9e0` only clarifies STATE_DATA comments. Current branch: `main`.
+**Source/test baseline:** `6b0173ce05e8044a082efdf592d32b3f8ba3e8a2`. Current branch: `main`.
 
-**Verified CI:** run [48739221077](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48739221077), conclusion success. Python 52/52; native C++ 351 checks across the executable suites; MapRouteRuntime 104 groups; SDL3 CTest 3/3.
+**Verified CI:** run [48739795849](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48739795849), conclusion success. Python 52/52; native C++ 352 checks across the executable suites; MapRouteRuntime 105 groups; SDL3 CTest 3/3.
 
 **What is now implemented**
 - `StateDataRuntime` preserves Bomb variant STATE_DATA +0x0C through suspend restore/export; target +0x08 and timer slot 7 remain distinct.
 - `BombItemRuntimeState` explicitly carries Game +0xA806, raw +0xA808/+0xA80C counters and ArmyInit's Game +0xA800 match field.
 - `MapRouteRuntime::applyBombItemUpdateAfterAnimation()` implements the ordered four-state/five-slot update from paired ARMv6/ARMv7 disassembly: tier arithmetic, Sally temporary-army input, shared reduction/owner clamp, counters, ordinary direct slot/pool subtraction, the special active Sally slot, ArmyInit cleanup, the BASE_DATA +0x1C attacker-slot check, Bomb target/timer clearing and final A806 reset.
 - The BASE_DATA +0x1C cleanup reads that base's soldier slot at +0x08 + 4*attackerState. It does not inspect ARMY_DATA. Do not regress this distinction.
-- Ordinary slots have no universal zero floor; Sally garrison branches alone have their two native lower-bound rules.
+- Ordinary slots have no universal zero floor; Sally garrison branches alone have their two native lower-bound rules. Tests cover both the allied-owner zero floor and active-owner minimum-one case, plus saturation of both raw counters at 99999.
 
 **Host/integration boundary — still open**
 - The method does not call `BombAnimation::update()`, load resources or play the animation. The caller must update BombAnimation and supply the native queue/list gate.
