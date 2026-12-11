@@ -172,3 +172,49 @@ Consequently, the map initialization values are only the initial state. The save
 - +0x3C[8] Field-HQ duration.
 
 The two fields that MapState did not seed (+0x10 and +0x3C[8]) therefore become known from the saved suspend record. Saved values also replace MapState-derived +0x00/+0x04 values. The portable precedence is: construct StateDataRuntime from MapState first, then call `restoreSuspendBlockFromWords` at the current suspend cursor. A regression test covers all four states and verifies the restored values supersede map seeds while the complete 160-word snapshot remains bit-exact.
+
+## Outer Game scalar prefix — `Game +0xA7E0` at suspend-vector element 2
+
+**Status: Confirmed in both ARMv6 and ARMv7.** The third integer appended by `Scene::Game::suspendSave(bool)` is a direct reference to `Game +0xA7E0`. `suspendLoad()` reads the third 32-bit word of the NSData byte buffer (byte offset `+0x08`) and stores it directly back to the same Game field. No arithmetic or mode-dependent conversion occurs.
+
+### Save order and exact source
+
+`suspendSave()` constructs a local `std::vector<int>` at `sp + 19712 + 156` and reserves capacity before appending the prefix. The first three `push_back` operations are:
+
+| Vector element | Byte offset in payload | Value/source | ARMv7 push call | ARMv6 push call |
+|---:|---:|---|---:|---:|
+| 0 | `+0x00` | literal `1`, staged at local `sp+19712+204` | `0x2BDB0` | `0x2CCF0` |
+| 1 | `+0x04` | literal `0`, staged at local `sp+19712+200` | `0x2BDD0` | `0x2CD10` |
+| 2 | `+0x08` | direct pointer to `Game +0xA7E0` | `0x2BDE8` | `0x2CD28` |
+
+The local scalar stores are explicit:
+
+- ARMv7: `mov r1,#1` / store local word at `0x2BDA8`; `mov r9,#0` / store local word at `0x2BDC8`.
+- ARMv6: `mov r1,#1` / store local word at `0x2CCE4`; `mov r9,#0` / store local word at `0x2CD04`.
+
+For element 2, both slices build the source address as `Game + 0xA700 + 0xE0` immediately before `push_back`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Load Game pointer | `0x2BDD4` | `0x2CD14` |
+| Add `0xA700` | `0x2BDE0` | `0x2CD20` |
+| Add `0xE0` → `Game +0xA7E0` | `0x2BDE4` | `0x2CD24` |
+| `push_back(Game +0xA7E0)` | `0x2BDE8` | `0x2CD28` |
+
+The third pushed integer is therefore written to the suspend vector at word index 2, which becomes NSData byte offset `2 * sizeof(int32) = 0x08`. This is a direct source expression, not a value inferred from the later load.
+
+### Load and restore order
+
+`suspendLoad()` obtains `NSData.bytes`, reads the word at byte offset `+0x08`, and writes it to `Game +0xA7E0` without modification:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendLoad()` entry | `0x389E8` | `0x39BB8` |
+| Read payload word at `bytes +0x08` | `0x38AA8` | `0x39C78` |
+| Store to `Game +0xA7E0` | `0x38AB4` | `0x39C84` |
+| Set `GameStart(true)` argument | `0x38ADC` | `0x39CAC` |
+| Call `GameStart(true)` | `0x38AE0` | `0x39CB0` |
+
+The restore precedes `GameStart(true)`. Consequently the map initialization pass uses the restored cursor when `LoadMapData(true)` runs. This is the outer suspend path and is distinct from compact StorySlot persistence: StorySlot saves `currentStage + 1` before Result advances the live cursor, whereas the outer suspend vector saves the current `Game +0xA7E0` exactly.
+
+**Confirmed boundary:** this closes only the source and restore for outer suspend element 2 / byte offset `+0x08`. It does not assign meanings to the two preceding prefix words or following scalar words beyond the exact evidence recorded in their respective push sites. Continue their mapping from the subsequent `push_back` sequence rather than assuming a packed C++ struct.
