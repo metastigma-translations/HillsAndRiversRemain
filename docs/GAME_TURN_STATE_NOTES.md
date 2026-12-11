@@ -253,3 +253,15 @@ The pure `advanceGameTurnEffectTimers()` transition can now be applied against t
 
 Two new MapRouteRuntime groups verify suspend restore/export of `+0x3C[0..4]`, full 4×5 plus 100-base snapshot/commit, nonpositive timer preservation, and separation from Bomb/Field-HQ slots 7/8. CI run [48774645630](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48774645630) passed on exact source/test SHA `32bff1652638c2072b6f7c75c210e5438da042da`: 358 native C++ groups total (`MapRouteRuntime` 107), Python 52/52, SDL3 CTest 3/3.
 
+
+
+## 15. Caller-driven TurnEndFunc pass coordinator — CI verified
+
+`GameTurnCountdownRuntime` now exposes `beginPass()` and `finishPass()` in addition to the convenience `advancePass()`. This separates the native +0xA744 decrement from its tail-only `<= -7 → 400` rollover so `turnEnd()` and the per-pass work can run between them.
+
+`core/game/turn_end_func_runtime.hpp` adds `runTurnEndFuncPass()`. Its confirmed callback sequence is: Network-client early return; preflight Script timer and process-timer inputs; decrement +0xA744; invoke the host logical `turnEnd()` callback only when the decremented value is exactly zero; apply/commit the STATE_DATA +0x3C[0..4] and BASE_DATA +0x30 timer transition; request per-state Speed-up refresh in ascending state order; update Script +0x14 when timer-on and then invoke EventCheck(5,0,0,0); apply the -7 rollover at the tail; on the Network server zero pass, refresh the owned SortedBaseData and invoke the host `sendTurnEnd()` callback.
+
+The host must commit the returned Script timer value before/through the explicit `writeScriptTimerValue()` operation, supply the real logical-turn callback, implement Speed-up SetArmySpeed against all 30 ARMY_DATA records, and provide the network send operation. This coordinator does not invent these native owners and is not registered as process 9. The documented native tail says sorted base/army data is refreshed before `sendTurnEnd()`; the current portable bridge owns SortedBaseData refresh only, so the remaining live sort/send adapter is still open.
+
+Five new strict groups cover the split decrement/tail rollover, zero-boundary ordering, Speed-up and Shield timer transitions, Script timer write-before-EventCheck, Network-client no-op, Network-server tail send, and atomic rejection of unknown Script inputs. CI run [48775465701](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48775465701) passed on exact source/test SHA `1dc71d8cfd508678e3d6b847ea0e1c45cf3e0073`: 363 native C++ groups total (MapRouteRuntime 107; TurnEndFunc/countdown 11), Python 52/52 and SDL3 CTest 3/3.
+
