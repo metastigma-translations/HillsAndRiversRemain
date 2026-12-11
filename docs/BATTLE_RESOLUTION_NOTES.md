@@ -227,7 +227,7 @@ active_state_share = floor(temp_soldiers[active_state] * side_casualties / side_
 
 in local stack slot `sp+0xA0`. The numerator comes from the same five-slot temporary array used for N; when the earlier Sally predicate adds the active army, that contribution is present in this slot. This is a separate active-state share calculation: it does not select the partners that receive proportional loss shares and is not an additional BASE_DATA soldier slot to debit.
 
-The check and calculation are at ARMv7 0x2E460–0x2E4C0 and ARMv6 0x2F40C–0x2F46C. Later, the local value is compared with a separate accumulator and feeds an update to an element of the two-int array at `Game +0xA808` (ARMv7 0x2EDD4–0x2EE0C; ARMv6 0x2FD7C–0x2FDB8). The name and gameplay meaning of that later aggregate remain unidentified; it should not be labelled a score or reward without further evidence.
+The check and calculation are at ARMv7 0x2E460–0x2E4C0 and ARMv6 0x2F40C–0x2F46C. The downstream two-int `Game +0xA808` accumulator and its result-score use are now resolved in section 18; element `[0]` is not an unrestricted enemy-kill count.
 
 The casualty count for a side is allocated across the faction slots that form that side's coalition at this base. For an included union partner, the native proportional share is calculated with integer arithmetic:
 
@@ -402,7 +402,7 @@ The stateful loss applier receives the two masks as inputs, but `resolveCasualty
 
 Important random-state boundary: the Game-owned Common::Rand object is seeded by its own static initializer through `time(0)`; this is not the Random.mm-local object. The six per-translation-unit objects and the separate GameOver stack-local generator are documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md). The fixed seed 5489 is only a reproducible test-engine seed. Exact Game-local state after startup and the chronological sequence of guarded calls remain unmodeled, so the existing tests are not a full replay fixture.
 
-Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, the downstream semantic identity of the `Game +0xA808` aggregate, and the complete `DamageCalculate` or Game state machine. nineteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
+Not implemented by this layer: Sally settlement/ownership side effects, ItemDrop/EventCheck, animation gates, updating the now-decoded `Game +0xA808` result counters, and the complete `DamageCalculate` or Game state machine. Nineteen tests cover confirmed primitives; they do not amount to a portable combat simulator.
 
 ## 11. ARMv6 / ARMv7 entry points
 
@@ -441,7 +441,7 @@ The caller supplies the already-resolved battle base, side anchor, entered-state
 - applies the tested loss kernel to a staged state copy;
 - commits only changed soldier and dispatch values, preserving all pending-send values.
 
-The adapter keeps neutral slot four separate and preserves the native minimum-one fallback. It rejects missing team indices instead of assuming faction index equals team index. It does not choose attacker/defender, compute N/ratings/chances, consume Game RNG, update the unknown active-state +0xA808 aggregate, or perform Sally settlement/capture side effects.
+The adapter keeps neutral slot four separate and preserves the native minimum-one fallback. It rejects missing team indices instead of assuming faction index equals team index. It does not choose attacker/defender, compute N/ratings/chances, consume Game RNG, update the now-decoded Game-level `+0xA808` result counters (see section 18), or perform Sally settlement/capture side effects.
 
 Five integration groups are in `tests/cpp/test_battle_runtime.cpp`. CI #1415 passed 232 native test groups and 52 Python tests. The two-sided DamageCalculate calculation remains the next bounded implementation step.
 
@@ -509,3 +509,56 @@ The existing `getUpParamForState(slice,state,selector,bases)` helper now has a s
 The selector-0 ARMv6 and ARMv7 tables remain separate, as required by the universal binary. A portable runtime adapter in `MapRouteRuntime` constructs the BASE_DATA type/owner input from current mutable runtime rows and reads the live owner type-6 count from `StateBaseTypeCounters`. It then applies the documented integer formula `(trunc(GetUpParam0/100)+3)*(goldMineCount+2)/2`, with signed division truncating toward zero.
 
 The four new `TurnEndReinforcementCalculation` groups validate both architecture tables, exact 50-percent Gold Mine increments, a Gold Mine ownership transfer, and invalid input rejection. CI #1525 passed on code/test SHA `e83cd96386b116cd219995f1e4a4c04990abff7a`: 325 native C++ groups, 52 Python tests and SDL3 CTest 3/3. The helper computes the amount only; it is not the AddSoldier implementation and does not commit BASE_DATA soldier/dispatch values.
+
+## 18. Game +0xA808 soldier-result accumulators
+
+**Status: Confirmed in both ARMv6 and ARMv7 slices.** This closes the downstream identity that section 6 previously left unknown. These values are not raw enemy-kill counts and are not an additional BASE_DATA soldier array.
+
+`Game +0xA808` is a `boost::array<int,2>`:
+
+- element `[0]` is accumulated opposing-loss credit for the active state;
+- element `[1]` is the active state's accumulated own battle losses.
+
+### Native update in DamageCalculate
+
+The active-state proportional share is the existing local `sp+0xA0` calculation described in section 6. After both sides' losses have been applied, native code builds `sp+0xA4` as the losses in slots outside the active state's coalition: the neutral fifth slot, plus faction slots 0–3 whose state is neither the active state nor allied to it (`!IsUnion(activeState, slot)`). Each included contribution is the pre-round temporary soldier value minus the post-round BASE_DATA soldier value.
+
+The two counters are updated independently and saturated at 99,999:
+
+```text
+opposing_loss_credit = min(opposing_coalition_losses, active_state_share)
+element[0] = min(element[0] + opposing_loss_credit, 99999)
+
+active_state_losses = pre_round_temp_soldiers[activeState]
+                      - post_round_BASE_DATA_soldiers[activeState]
+                      - (Sally active ? ARMY_DATA[Game+0xABB8].soldiers : 0)
+element[1] = min(element[1] + active_state_losses, 99999)
+```
+
+The Sally subtraction reads the temporary army row's `ARMY_DATA +0x08` soldier count. It prevents surviving temporary Sally-army soldiers from being mistaken for BASE_DATA casualties. `active_state_share` is `floor(temp_soldiers[activeState] * side_casualties / side_total)`, computed only when the active state belongs to that side and the side total is positive. Thus element `[0]` credits only opposing losses that can be paired with the active state's proportional casualty share; it is not the full enemy casualty count. Element `[1]` separately accumulates active-state losses, excluding surviving temporary Sally-army soldiers from the post-round BASE_DATA difference.
+
+### Result calculation and serialization
+
+`calcSoldierPoint()` reads `[0]` as the numerator and `[1]` as the denominator. The ARM instructions form `40 * element[0]` and `10 * element[1]`; the denominator is replaced by 10 when it is below 10. Signed integer division truncates toward zero, one is added, and only the upper bound is clamped to 10:
+
+```text
+soldier_point = min(1 + trunc0(40 * element[0] / max(10 * element[1], 10)), 10)
+```
+
+For normal nonnegative counters this is equivalently `min(1 + trunc0(4 * element[0] / max(element[1], 1)), 10)`. The function itself has no lower clamp. `toResultScene()` adds `calcSoldierPoint()` to `calcTimePoint()` before deriving the result grade/medal value. `sendTurnEnd()` appends both array elements, in index order, to its outgoing `vector<int>`.
+
+### Paired-slice address map
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `calcSoldierPoint()` | `0xF608–0xF698` | `0xFFD4–0x10064` |
+| Active-state share stored at `sp+0xA0` | `0x2E460–0x2E4C0` | `0x2F40C–0x2F46C` |
+| `DamageCalculate()` writes element `[0]` | `0x2EDAC–0x2EE0C` | `0x2FD58–0x2FDB8` |
+| `DamageCalculate()` writes element `[1]` | `0x2EE10–0x2EEA0` | `0x2FDBC–0x2FE4C` |
+| `GameStart(false)` zeroes both elements | `0x37FA4–0x37FD4` | `0x390F8–0x39128` |
+| `toResultScene()` calls/reads result inputs | `0x34BF8–0x34C70` | `0x35CE4–0x35D60` |
+| `sendTurnEnd()` appends both elements | `0xCAC60–0xCAC94` | `0xCC828–0xCC85C` |
+
+The formulas and control flow agree across the universal executable slices. Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+
+**Port boundary:** the source-level meaning is now resolved, but the existing portable battle calculation/application adapters still do not own or update these Game-level result counters. Full-state captured battle fixtures and exact live Game-local MT state/replay remain separate open requirements.
