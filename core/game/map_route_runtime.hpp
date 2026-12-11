@@ -1539,6 +1539,359 @@ public:
             map_, baseRuntime_, baseIndex, ownerStateIndex, counter);
     }
 
+    // Called after BombAnimation::update(). The boolean is the native
+    // post-update animation-list gate: updateBombItem() leaves +0xA806 set
+    // when the animation list has no pending item to resolve.
+    //
+    // This is the complete four-STATE_DATA updateBombItem pass. It preserves
+    // the native ordered five-slot walk, one shared reduction value, owner
+    // clamp, Game +0xA808/+0xA80C bookkeeping, Sally provisional-army writes,
+    // ArmyInit partial reset, battle-attacker cleanup, and Bomb-field clears.
+    // All participating state is staged so unknown inputs cannot half-apply.
+    [[nodiscard]] BombItemUpdateResult applyBombItemUpdateAfterAnimation(
+        bool animationHasPendingEffects,
+        BombItemRuntimeState& bombState,
+        SallyModeRuntimeState& sallyMode)
+    {
+        BombItemUpdateResult result{};
+        const auto initialBombFields = bombState.rawFields();
+        if (!initialBombFields.animationFlag.has_value()) {
+            result.status = BombItemUpdateStatus::unknown_animation_flag;
+            return result;
+        }
+        if (*initialBombFields.animationFlag == 0) {
+            result.status = BombItemUpdateStatus::not_active;
+            return result;
+        }
+        if (!animationHasPendingEffects) {
+            result.status = BombItemUpdateStatus::animation_not_ready;
+            return result;
+        }
+
+        MapRouteRuntime staged = *this;
+        BombItemRuntimeState stagedBomb = bombState;
+        SallyModeRuntimeState stagedSally = sallyMode;
+        const auto activeStateValue = stagedSally.rawFields().activeStateIndex;
+        if (!activeStateValue.has_value()) {
+            result.status = BombItemUpdateStatus::unknown_active_state;
+            return result;
+        }
+        const std::int32_t activeState = *activeStateValue;
+
+        // Native IsSallyBase() is only consulted on the active-state slots
+        // described below. Keep its missing team-index inputs distinct from a
+        // proven false predicate; never substitute faction index for team ID.
+        const auto isSallyBase = [&](std::int32_t baseIndex,
+                                     std::int32_t baseOwner) -> std::optional<bool> {
+            const SallyModeRuntimeState::RawFields& raw = stagedSally.rawFields();
+            if (!raw.modeFlag.has_value()) return std::nullopt;
+            if (*raw.modeFlag == 0) return false;
+            if (!raw.selectedBaseIndex.has_value()) return std::nullopt;
+            if (*raw.selectedBaseIndex != baseIndex) return false;
+            if (baseOwner == -1) return false;
+            if (!raw.activeStateIndex.has_value()) return std::nullopt;
+
+            const auto ownerTeam = staged.stateDataRuntime_.teamIndex(baseOwner);
+            const auto activeTeam =
+                staged.stateDataRuntime_.teamIndex(*raw.activeStateIndex);
+            if (!ownerTeam.has_value() || !activeTeam.has_value()) {
+                return std::nullopt;
+            }
+            return stagedSally.isSallyBase(
+                baseIndex, baseOwner, *ownerTeam, *activeTeam);
+        };
+
+        const auto provisionalArmy = [&]() -> std::optional<std::size_t> {
+            const auto index =
+                stagedSally.rawFields().provisionalArmyIndex;
+            if (!index.has_value() || *index < 0 ||
+                static_cast<std::size_t>(*index) >= staged.armyRoutes_.size() ||
+                !staged.armyRoutes_[static_cast<std::size_t>(*index)].has_value()) {
+                return std::nullopt;
+            }
+            return static_cast<std::size_t>(*index);
+        };
+
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            const std::int32_t stateIndex = static_cast<std::int32_t>(state);
+            const auto targetValue =
+                staged.stateDataRuntime_.bombTargetBaseIndex(stateIndex);
+            if (!targetValue.has_value()) {
+                result.status = BombItemUpdateStatus::unknown_state_data;
+                return result;
+            }
+            if (*targetValue == -1) continue;
+
+            const auto durationValue =
+                staged.stateDataRuntime_.bombDurationSlot7(stateIndex);
+            if (!durationValue.has_value()) {
+                result.status = BombItemUpdateStatus::unknown_state_data;
+                return result;
+            }
+            if (*durationValue != -1) continue;
+
+            const auto variantValue =
+                staged.stateDataRuntime_.bombVariantIndex(stateIndex);
+            if (!variantValue.has_value()) {
+                result.status = BombItemUpdateStatus::unknown_state_data;
+                return result;
+            }
+
+            const std::int32_t targetBaseIndex = *targetValue;
+            const BaseRuntimeRecord* initialBase =
+                staged.baseRuntime_.base(targetBaseIndex);
+            if (initialBase == nullptr) {
+                result.status = BombItemUpdateStatus::invalid_target_base;
+                return result;
+            }
+            const auto firstSoldierSlot =
+                staged.baseRuntime_.soldierSlot(targetBaseIndex, 0);
+            if (!firstSoldierSlot.has_value()) {
+                result.status = BombItemUpdateStatus::unknown_base_soldier_slot;
+                return result;
+            }
+
+            std::int32_t reductionSeed = *firstSoldierSlot;
+            // The initial +0x08 soldier slot includes the provisional Sally
+            // army only for active state 0 and a true IsSallyBase(target).
+            if (activeState == 0) {
+                const auto sally = isSallyBase(
+                    targetBaseIndex, initialBase->ownerStateIndex);
+                if (!sally.has_value()) {
+                    result.status = BombItemUpdateStatus::unknown_sally_state;
+                    return result;
+                }
+                if (*sally) {
+                    const auto armyIndex = provisionalArmy();
+                    if (!armyIndex.has_value()) {
+                        result.status = BombItemUpdateStatus::invalid_sally_army;
+                        return result;
+                    }
+                    reductionSeed = bomb_item_detail::addNativeInt32(
+                        reductionSeed,
+                        staged.armyRoutes_[*armyIndex]->soldierCount);
+                }
+            }
+
+            // STATE_DATA +0x0C selects the exact native reduction arithmetic:
+            // floor(n/2), floor(3n/4), or n. The calculation is in 32-bit
+            // ARM words; unknown selectors leave the initialized reduction 0.
+            std::int32_t sharedReduction =
+                bomb_item_detail::initialReduction(
+                    reductionSeed, *variantValue);
+            result.targetBaseByState[state] = targetBaseIndex;
+            ++result.processedBombCount;
+
+            // updateBombItem walks physical BASE_DATA slots 0,1,2,3,neutral
+            // in that order. When the current slot is the owner slot, it
+            // clamps the one shared reduction to n-1; subsequent slots see
+            // the clamped value, earlier slots have already consumed the old
+            // value. This order is observable and intentionally not batched.
+            for (std::int32_t slot = 0; slot < 5; ++slot) {
+                const BaseRuntimeRecord* currentBase =
+                    staged.baseRuntime_.base(targetBaseIndex);
+                if (currentBase == nullptr) {
+                    result.status = BombItemUpdateStatus::invalid_target_base;
+                    return result;
+                }
+                const std::int32_t slotOwner = slot == 4 ? -1 : slot;
+                if (slotOwner == currentBase->ownerStateIndex) {
+                    const std::int32_t ownerMaximum =
+                        bomb_item_detail::subtractNativeInt32(reductionSeed, 1);
+                    if (ownerMaximum <= sharedReduction) {
+                        sharedReduction = ownerMaximum;
+                    }
+                }
+
+                // Game +0xA808 is updated once per slot when the Bomb-owning
+                // STATE_DATA row is the active state. It is an aggregate raw
+                // counter, not a percent or per-slot soldier value.
+                if (activeState == stateIndex) {
+                    auto fields = stagedBomb.rawFields();
+                    if (!fields.lossCounters.has_value()) {
+                        result.status = BombItemUpdateStatus::unknown_loss_counters;
+                        return result;
+                    }
+                    (*fields.lossCounters)[0] =
+                        bomb_item_detail::saturatingCounterAdd(
+                            (*fields.lossCounters)[0], sharedReduction);
+                    stagedBomb.restoreRawFields(fields);
+                }
+
+                const auto oldSoldiersValue =
+                    staged.baseRuntime_.soldierSlot(targetBaseIndex, slot);
+                if (!oldSoldiersValue.has_value()) {
+                    result.status = BombItemUpdateStatus::unknown_base_soldier_slot;
+                    return result;
+                }
+                const auto oldDispatchValue =
+                    staged.baseDispatchRuntime_.dispatchPool(
+                        targetBaseIndex, slot);
+                if (!oldDispatchValue.has_value()) {
+                    result.status = BombItemUpdateStatus::unknown_dispatch_pool;
+                    return result;
+                }
+
+                BombItemSlotUpdate update{};
+                update.stateIndex = stateIndex;
+                update.baseIndex = targetBaseIndex;
+                update.soldierSlot = slot;
+                update.reduction = sharedReduction;
+                update.oldSoldiers = *oldSoldiersValue;
+                update.oldDispatchPool = *oldDispatchValue;
+
+                // Only the active state's physical slot reaches the second
+                // counter and IsSallyBase branch. The other four ordinary
+                // slots use direct native subtraction without a zero floor.
+                if (activeState == slot) {
+                    auto fields = stagedBomb.rawFields();
+                    if (!fields.lossCounters.has_value()) {
+                        result.status = BombItemUpdateStatus::unknown_loss_counters;
+                        return result;
+                    }
+                    (*fields.lossCounters)[1] =
+                        bomb_item_detail::saturatingCounterAdd(
+                            (*fields.lossCounters)[1], sharedReduction);
+                    stagedBomb.restoreRawFields(fields);
+
+                    const auto sally = isSallyBase(
+                        targetBaseIndex, currentBase->ownerStateIndex);
+                    if (!sally.has_value()) {
+                        result.status = BombItemUpdateStatus::unknown_sally_state;
+                        return result;
+                    }
+
+                    if (*sally) {
+                        const auto armyIndex = provisionalArmy();
+                        if (!armyIndex.has_value()) {
+                            result.status = BombItemUpdateStatus::invalid_sally_army;
+                            return result;
+                        }
+
+                        ArmyRouteState& army = *staged.armyRoutes_[*armyIndex];
+                        const std::int32_t garrisonAfter =
+                            bomb_item_detail::subtractNativeInt32(
+                                *oldSoldiersValue, sharedReduction);
+                        // Native owner==active state keeps at least one; an
+                        // allied owner follows the separate zero-floor branch.
+                        const bool sameOwner =
+                            currentBase->ownerStateIndex == activeState;
+                        const std::int32_t nextGarrison = sameOwner
+                            ? bomb_item_detail::clampLowerBound(garrisonAfter, 1)
+                            : bomb_item_detail::clampLowerBound(garrisonAfter, 0);
+
+                        const std::int32_t armyBefore = army.soldierCount;
+                        const std::int32_t armyAfterRaw =
+                            bomb_item_detail::subtractNativeInt32(
+                                armyBefore, sharedReduction);
+                        const std::int32_t nextArmy =
+                            bomb_item_detail::clampLowerBound(armyAfterRaw, 0);
+
+                        (void)staged.baseRuntime_.setSoldierSlot(
+                            targetBaseIndex, slot, nextGarrison);
+                        army.soldierCount = nextArmy;
+                        const std::int32_t nextDispatch =
+                            bomb_item_detail::addNativeInt32(nextGarrison, nextArmy);
+                        (void)staged.baseDispatchRuntime_.setDispatchPool(
+                            targetBaseIndex, activeState, nextDispatch);
+
+                        update.sallyPath = true;
+                        update.newSoldiers = nextGarrison;
+                        update.newDispatchPool = nextDispatch;
+                        update.oldSallyArmySoldiers = armyBefore;
+                        update.newSallyArmySoldiers = nextArmy;
+
+                        if (nextArmy == 0) {
+                            auto gameFields = stagedBomb.rawFields();
+                            if (!gameFields.matchArmyIndex.has_value()) {
+                                result.status =
+                                    BombItemUpdateStatus::unknown_match_army_index;
+                                return result;
+                            }
+                            army.applyArmyInitPartialReset();
+                            if (*gameFields.matchArmyIndex ==
+                                static_cast<std::int32_t>(*armyIndex)) {
+                                gameFields.matchArmyIndex = -1;
+                                stagedBomb.restoreRawFields(gameFields);
+                            }
+                            stagedSally.setModeFlag(0);
+                            update.sallyArmyInitialized = true;
+                            result.armyInitIndices.push_back(
+                                static_cast<std::int32_t>(*armyIndex));
+                        }
+
+                        result.slotUpdates.push_back(update);
+                        continue;
+                    }
+                }
+
+                // Native common path: subtract the shared amount directly
+                // from the soldier and dispatch words. There is no max(0)
+                // on these ordinary slots.
+                const std::int32_t nextSoldiers =
+                    bomb_item_detail::subtractNativeInt32(
+                        *oldSoldiersValue, sharedReduction);
+                const std::int32_t nextDispatch =
+                    bomb_item_detail::subtractNativeInt32(
+                        *oldDispatchValue, sharedReduction);
+                (void)staged.baseRuntime_.setSoldierSlot(
+                    targetBaseIndex, slot, nextSoldiers);
+                (void)staged.baseDispatchRuntime_.setDispatchPool(
+                    targetBaseIndex, slot, nextDispatch);
+                update.newSoldiers = nextSoldiers;
+                update.newDispatchPool = nextDispatch;
+                result.slotUpdates.push_back(update);
+            }
+
+            // After all five slots, updateBombItem checks the active battle
+            // attacker. If its linked ARMY_DATA row is empty, the attacker
+            // marker is reset; the army itself is not initialized here.
+            const BaseRuntimeRecord* afterSlots =
+                staged.baseRuntime_.base(targetBaseIndex);
+            if (afterSlots == nullptr ||
+                !afterSlots->battleAttackerStateIndex.has_value()) {
+                result.status = BombItemUpdateStatus::unknown_battle_attacker;
+                return result;
+            }
+            const std::int32_t attackerIndex =
+                *afterSlots->battleAttackerStateIndex;
+            if (attackerIndex != -1) {
+                if (attackerIndex < 0 ||
+                    static_cast<std::size_t>(attackerIndex) >=
+                        staged.armyRoutes_.size() ||
+                    !staged.armyRoutes_[static_cast<std::size_t>(attackerIndex)]
+                         .has_value()) {
+                    result.status = BombItemUpdateStatus::invalid_battle_army;
+                    return result;
+                }
+                if (staged.armyRoutes_[static_cast<std::size_t>(attackerIndex)]
+                        ->soldierCount == 0) {
+                    (void)staged.baseRuntime_.setBattleAttackerStateIndex(
+                        targetBaseIndex, -1);
+                }
+            }
+
+            if (!staged.stateDataRuntime_.setBombTargetBaseIndex(
+                    stateIndex, -1) ||
+                !staged.stateDataRuntime_.setBombDurationSlot7(
+                    stateIndex, 0)) {
+                result.status = BombItemUpdateStatus::unknown_state_data;
+                return result;
+            }
+        }
+
+        auto finalBombFields = stagedBomb.rawFields();
+        finalBombFields.animationFlag = 0;
+        stagedBomb.restoreRawFields(finalBombFields);
+
+        *this = std::move(staged);
+        sallyMode = std::move(stagedSally);
+        bombState = std::move(stagedBomb);
+        result.status = BombItemUpdateStatus::success;
+        result.animationFlagCleared = true;
+        return result;
+    }
+
     [[nodiscard]] std::size_t armySlotCount() const noexcept {
         return armyRoutes_.size();
     }
