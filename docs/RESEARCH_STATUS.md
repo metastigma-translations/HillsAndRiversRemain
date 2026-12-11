@@ -1485,3 +1485,11 @@ The three raw data tables (BASE_DATA, STATE_DATA and ARMY_DATA) are still caller
 Three new MapRouteRuntime groups verify composite byte round-trip, rollback after a BASE_DATA validation error, and strict army-row count/output-preservation behavior. CI #1653 passed exact SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups total, Python 52/52 and SDL3 CTest 3/3.
 
 This composes only the portable map-owned tables. Live Game globals, Script state, sound/EventCheck, BombAnimation/Bombard and other native host services remain external; process 9 is still unregistered. Next bounded implementation: compose the already-tested entered-state reinforcement/Bomb/Field-HQ work and Fort/Gold-Mine transitions into a caller-driven logical turnEnd() coordinator that preserves the confirmed native order.
+
+## TurnEnd AddSoldier consumes the owned ARMY_DATA projection — CI verified — 2026-12-11
+
+`MapRouteRuntime::copyAddSoldierArmySnapshot()` converts its complete owned 30-row ARMY_DATA table into the AddSoldier owner/+0x08 view. The conversion retains empty owner -1 rows, rejects any unconfigured slot, and only writes output on full success. `applyTurnEndReinforcementPass()` now builds this view internally when primary or Field-HQ AddSoldier will execute; the second caller-owned army list has been removed. Missing data fails as `incomplete_army_snapshot` before any pass mutation.
+
+One new MapRouteRuntime group covers the exact projection/unknown-row behavior; all entered-state pass tests now import the 30×14 raw rows into the runtime rather than creating duplicate AddSoldier input. CI #1655 [48787519194](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48787519194) passed exact SHA `0f639ef8265417385069ff59e15c51e1dd4c4b1d`: 379 native groups, Python 52/52, SDL3 CTest 3/3.
+
+The logical turnEnd() top-level coordinator is still open; entry sound/EventCheck, BombAnimation, Bombard and Fort popup/sound remain explicit host operations. Reverse-engineering estimate remains frozen around 70%.
