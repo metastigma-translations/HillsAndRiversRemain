@@ -1012,3 +1012,8 @@ All three jobs in workflow [48802413009](https://github.com/metastigma-translati
 ## Outer suspend map cursor — 2026-12-11
 
 The first Game cursor scalar in the outer suspend vector is mapped in ARMv6/ARMv7: vector elements 0 and 1 are literals 1 and 0; element 2 is a direct `Game +0xA7E0` push and therefore occupies NSData byte offset `+0x08`. `suspendLoad()` restores that same word into `Game +0xA7E0` before `GameStart(true)`. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
+
+
+## Outer suspend scalar prefix — 2026-12-11
+
+The outer Game suspend vector now has an ARMv6/ARMv7 mapping for elements 0–10. It stores `Game +0xA7E0` directly at element2 / byte offset `+0x08`, then saves A844/A7EC/A7F0/A7F4/A7E8/A7F8/A7FC/A850 in elements3–10. `A844` restores before `GameStart(true)`; the remaining saved fields restore after. `A7E4` is passed by `startResumeGame(int)` rather than serialized. Exact addresses and raw-field caveats are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
