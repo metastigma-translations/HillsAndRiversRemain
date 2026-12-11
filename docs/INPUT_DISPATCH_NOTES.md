@@ -366,3 +366,8 @@ The gauge drag / longTapGauge routing state is now separately documented in [GAM
 ## Repeat multiplier state cross-reference
 
 `Game +0xA6B0` is consumed by `Scene::Game::longTapGauge()` as the raw multiplier in the repeat troop increment formula. The two architecture-specific reads and the exact formula/provenance gap are in [GAME_TOUCH_GAUGE_STATE_NOTES.md](GAME_TOUCH_GAUGE_STATE_NOTES.md), section 9. The UIKit forwarding layer does not supply or derive this value.
+
+
+## Map zoom and pinch cross-reference
+
+The exact two-touch pinch gate, quadrant test, scale formula, midpoint anchor, double-tap zoom animation, camera-anchor fields and scroll bounds are documented in [GAME_MAP_ZOOM_PINCH_NOTES.md](GAME_MAP_ZOOM_PINCH_NOTES.md). This supplements the UIKit point-pair evidence above; it does not duplicate or replace that input-path trace.
