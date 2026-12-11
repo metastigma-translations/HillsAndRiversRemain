@@ -1372,3 +1372,8 @@ Added a separate implementation of the ARMv6/ARMv7 `turnEnd()` Bomb/Field-HQ dur
 ## Portable native AddSoldier algorithm and commit — CI verified — 2026-12-11
 
 Added the complete AddSoldier value transition from the original ARMv6/ARMv7 bodies. It reproduces owner-dependent minimum, per-base 999 cap, faction-wide GetSoldier total (all occupied BASE_DATA rows and all 30 owner-matching ARMY_DATA rows), then mode-2 100 combined Sally cap using Game +0xA698/+0xABB8, followed by the +0x8C delta write. Nine strict tests passed CI #1527 on exact SHA `77ea73b3abcba6736cdcfe925a117b0c1783210f`: 334 native C++ groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of already-researched behavior, not new binary coverage; research estimate remains frozen at approximately 70%. The live turnEnd caller remains unimplemented.
+
+
+## Portable Fort / Gold Mine logical-turn runtime — CI verified — 2026-12-11
+
+Direct constructor inspection confirmed BASE_DATA +0x24 and Shield +0x30 seed to zero in ARMv6 and ARMv7. The existing BaseRuntimeState unknown Fort-only +0x24 projection is now generalized to a raw type-specific turn-end counter, and `MapRouteRuntime::applyTurnEndFortAndGoldMine()` implements owned Fort 5→1 (>4 after increment) followed by Gold Mine 6→7 (>2 after increment), with state counter transfers. Five strict groups passed CI #1537 on exact SHA `478ed1c02b62453a3dfa5c516c5432e357737af6`: 339 native groups, 52 Python tests and SDL3 CTest 3/3. This is implementation of already researched behavior, not a new binary discovery; the frozen research estimate remains approximately 70%. The live turnEnd caller and PopupSetIn/sound dispatch remain open.
