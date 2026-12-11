@@ -98,6 +98,7 @@ The MapRouteRuntime test executable contains dedicated checks for:
 - all three Bomb variants and shared owner-clamp order;
 - direct ordinary slot subtraction, including a negative neutral slot;
 - +0xA808/+0xA80C accumulation;
-- Sally temporary-army addition, owner-specific garrison clamp, dispatch recomposition, ArmyInit partial reset, +0xA800 conditional clear and +0xA698 clear while preserving +0xABB8;
+- Sally temporary-army addition, both owner-specific garrison bounds (allied-owner zero floor and active-owner minimum one), dispatch recomposition, ArmyInit partial reset, +0xA800 conditional clear and +0xA698 clear while preserving +0xABB8;
+- +0xA808/+0xA80C accumulation and saturation at 99999;
 - BASE_DATA +0x1C cleanup based on the corresponding BASE_DATA soldier slot, independently of ARMY_DATA;
 - queue-gate early return, Bomb target/timer clear, retained variant and final +0xA806 clear.
