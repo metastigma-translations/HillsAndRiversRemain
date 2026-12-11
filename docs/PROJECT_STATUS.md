@@ -1027,3 +1027,8 @@ The exact Game suspend payload mapping is now verified through vector element 17
 ## Outer suspend payload mapping through STATE_DATA — 2026-12-11
 
 `Game::suspendSave()` / `suspendLoad()` now have exact paired ARMv6/ARMv7 outer-vector mapping through element 206. Elements 18–46 contain the remaining Game scalars and arrays; elements 47–206 are four packed 40-word STATE_DATA records (160 words total) restored to Game +0x5450..+0x5700 with source stride 0xAC. The A810 int→bool and A828 byte normalization rules are preserved. Full address tables are in `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, sections 4–5. The next outstanding payload block starts at element 207 with the 100-row BASE_DATA projection.
+
+
+## Outer suspend BASE_DATA projection — 2026-12-11
+
+The 100-row BASE_DATA suspend payload has been mapped in ARMv6/ARMv7. A 100 × 0xB4 memcpy from Game+0x5700 is an intermediate stack staging copy; the actual outer vector stores 35 words per row (140 bytes): +0/+4, +8[5], +8C[5], +A0[5], +1C..+30 (six words), +34[4], +44[4], +54[4]. The third array at +0xA0 is pending-send and is included. Ten words +0x64..+0x88 are omitted. Elements 207–3706 cover all 100 rows; restore writes the same projection to Game+0x5700..+0x9D50 using 0xB4 row stride. See `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 6. The next payload block starts at element 3707 and contains ARMY_DATA.
