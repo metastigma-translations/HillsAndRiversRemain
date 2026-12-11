@@ -1541,3 +1541,13 @@ The paired ARMv6/ARMv7 getter result `0x001340CA` is now implemented as `kNative
 Tests verify the shared literal and the strict count-up boundary at 1,261,770 in both slice-labelled Process9 paths. CI run [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups (GameEngineRuntime 25; MapRouteRuntime 118; TurnEnd/countdown 12; GameScriptTimerPass 7), Python 52/52, SDL3 CTest 3/3.
 
 The live Script event queue/EventCtrl and production GamePlay host remain open. No research percentage or playability claim changes.
+
+## Portable Script EventCheck/queue owner — native and Python jobs verified — 2026-12-11
+
+Added `core/script/script_event_runtime.hpp` as a small portable Script scheduling projection. It models the active-event field and 16-entry queue, idle ReserveScript activation, first-free insertion, queue[0] promotion/shift on active completion, and the confirmed ScriptStackClear field set. It also implements the EventCheck index-zero scan, injected IsEventAppear and hasWinner gates, type-4 selectors 0/1, and type-5 one-shot/interval timer descriptor mutation. Event types 2/3 remain explicit host predicates; EventCtrl and Script command/resource execution are not claimed.
+
+Queue-full returns `queue_full_fallback_required` with no queue overwrite because the native Tutorial/fallback branch is not ported. Unknown appearance/predicate/winner/timer/descriptor inputs also return explicit statuses rather than being treated as false/empty.
+
+Eleven new ScriptEventRuntime cases were added to the existing native Script timer target. The test binary passed 18 groups total. Workflow [48802413009](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48802413009) reports native progression success at 399 groups and Python 52/52. At the time this note was written, SDL3 build/CTest was still in progress; the full workflow is not yet recorded green.
+
+The module is not yet owned by GameEngineRuntime or included in the live Script/MapEvent snapshot. Process 9 remains unregistered; research-only progress remains frozen around 70%.
