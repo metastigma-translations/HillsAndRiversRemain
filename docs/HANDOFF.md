@@ -30,7 +30,7 @@ Last updated: 2026-12-11
 
 `copyNativeMapWorldSnapshot()` stages all three exports and writes the caller output only after every raw backing is available. `hasNativeMapWorldSnapshot()` is true only when all three complete tables are retained. Three new test groups cover full byte round-trip, rollback after an invalid BASE_DATA projection, wrong ARMY_DATA table size and unchanged output on failed copy. CI #1653 passed exact source/test SHA `c8a842625c58316d56b75fba21258433252b2d13`: 378 native groups, Python 52/52, SDL3 CTest 3/3.
 
-**Next:** trace `Script::getTimerMax()` itself in ARMv6/ARMv7 and identify every input/branch that produces its return value. If all inputs are represented in engine/map state, implement the exact portable helper and remove the maximum callback from `GamePlayProcess9Host`; otherwise keep the current required optional host result and record the precise unowned dependency. Add paired-slice parity tests for the recovered formula. Do not guess the maximum or fabricate a default. Process 9 remains unregistered until the concrete Script/EventCheck and presentation services have owners.
+**Next:** remove the now-proven `Script::getTimerMax()` host callback and use `kNativeScriptTimerMaximum = 0x001340CA` directly in the engine-owned process-9 Script timer path. Add native-constant parity tests and verify count-up at/beyond 1,261,770 in both slice-labelled paths. Then continue the unowned Script event queue/EventCtrl and production host boundary; do not register process 9.
 
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
 
@@ -2017,3 +2017,9 @@ When the Script timer requests EventCheck(5), the TurnEndBridge writes the new G
 Two new GameEngineRuntime groups cover timer-off unknown value/no maximum and count-up rejection when `getTimerMax()` is unknown. The globals round-trip test now includes +0x10/+0x14. CI run [48794965566](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48794965566) passed exact source/test SHA `20594733b4d1d68607c30402cc1779be05779755`: 387 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Still open:** the real Script object/owner is not connected. `Script::getTimerMax()` remains an injected optional value; Script event queue and EventCtrl scheduling are outside this selected timer field projection.
+
+## Script::getTimerMax — exact native constant recovered — 2026-12-11
+
+Extracted the original universal Mach-O from the existing Library archive and resolved `Script::getTimerMax() const` in both slices. ARMv7 getter `0x6DA50` loads literal `0x6DA58`; ARMv6 getter `0x6F24C` loads literal `0x6F254`. Both are the same unconditional `ldr r0,[pc]; bx lr` body and both literal pools contain `CA 40 13 00` = `0x001340CA` = 1,261,770. No `this` field is read and there is no dynamic input.
+
+The caller sites use the getter only after the count-up `+1` and before the signed maximum comparison (ARMv7 `0x2591C`, ARMv6 `0x26770`). The count-down branch bypasses it. This closes the missing formula/input question; next remove the host maximum callback and use the exact constant in the process-9 timer path with boundary/parity tests.
