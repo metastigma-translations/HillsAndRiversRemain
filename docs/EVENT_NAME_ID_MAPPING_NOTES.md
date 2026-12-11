@@ -75,9 +75,9 @@ These are ten distinct Story vectors. Do not reuse the Story0 vector for other s
 
 `getNameId()` forces mode 3 to key `(3,0)`, regardless of the passed `mapIndex`. Tutorial uses the ordinary non-mode-1 key `(2,0)`.
 
-## 4. Free Map / Network vectors — mode 1
+## 4. Free Map vectors — mode 1
 
-Free Map and Network use the same mode-1 name-ID dictionary. Their resource selector is handled separately by the outer map loader; this section describes only the name-ID lookup.
+These vectors are registered for **Free Map selector 1**. They are not automatically shared by Network selector 5. `Game::addEventText()` forwards the current Game mode selector and map/stage index unchanged to `EventText::show()`; the EventText path in turn passes the stored mode to `Event::Map::getNameId()`. The constructor registers no `(5,mapIndex)` name-ID keys. Therefore the mode-1 vectors below must not be used to claim Network name resolution. Whether Network gameplay reaches EventText, and if so what lookup domain it uses, remains a separate open question.
 
 ### 4.1 Shared 12-entry vector
 
@@ -165,3 +165,10 @@ The three tables that use stack-built vectors were reconstructed from their cons
 - This note recovers every registered lookup vector, but it does not yet claim every actual command in the 66 terminating DAT map sections was paired with its runtime mode/map/state and successful vector index. That join is the next task.
 
 Original universal executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. Numeric mappings are static ARMv6/ARMv7 evidence; human-facing character names are not inferred.
+
+## 7. Network selector 5 — deliberately not aliased to Free Map
+
+`Game::startNetworkGame()` sets `Game +0xA7E4 = 5` and loads the selected `freemap.dat` section, but this resource reuse does not change the mode selector passed into EventText. `Game::addEventText()` is the adapter that forwards mode/mapIndex to `EventText::show()` (ARMv7 `0x146C4`, ARMv6 `0x15164`); `EventText::show()` stores those values, and `getNameId()` receives the stored mode unchanged.
+
+The `Event::Map` constructor registers Story mode 0, Tutorial mode 2, Epilogue mode 3, and Free Map mode 1 keys. It has no registered mode-5 keys. Thus the current executable does not provide evidence that Network should be normalized to mode 1. Preserve this distinction until the Network EventText caller path or a separate mode-5 table is proven. The 597 Free Map opcode-1 DAT records below are resolved/symbolically analyzed under selector 1 only; they are not claimed resolved for selector 5.
+
