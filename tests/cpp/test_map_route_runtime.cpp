@@ -3564,6 +3564,60 @@ bool testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd() {
                   "owner type counters transfer from 6 to 7");
 }
 
+bool testTurnEndFortAndGoldMinePhasesCanBeInterleavedWithNativeCallbacks() {
+    game::MapState map{};
+    map.bases[11].baseTypeIndex = 5;
+    map.bases[11].ownerStateIndex = 0;
+    map.bases[23].baseTypeIndex = 6;
+    map.bases[23].ownerStateIndex = 0;
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.setBaseTurnEndCounter24(11, 4)
+                    && runtime.setBaseTurnEndCounter24(23, 2),
+                "Fort and Gold Mine threshold counters initialize")) {
+        return false;
+    }
+
+    const auto fort = runtime.applyTurnEndFort();
+    const auto* fortAfter = runtime.baseRuntime().base(11);
+    const auto* mineBefore = runtime.baseRuntime().base(23);
+    if (!expect(static_cast<bool>(fort)
+                    && fort.fortTransformCount == 1
+                    && fort.fortTransformedBaseIndices[0] == 11
+                    && fort.fortPopupSetInRequestCount == 1
+                    && fort.fortSoundEffect15RequestCount == 1,
+                "Fort phase returns its popup/sound requests before Gold Mine phase")) {
+        return false;
+    }
+    if (!expect(fortAfter != nullptr && fortAfter->baseTypeIndex == 1
+                    && mineBefore != nullptr && mineBefore->baseTypeIndex == 6
+                    && mineBefore->turnEndCounter24 ==
+                       std::optional<std::int32_t>{2},
+                "Fort phase changes type 5 while leaving every Gold Mine untouched")) {
+        return false;
+    }
+
+    const auto goldMine = runtime.applyTurnEndGoldMine();
+    const auto* mineAfter = runtime.baseRuntime().base(23);
+    return expect(static_cast<bool>(goldMine)
+                      && goldMine.fortTransformCount == 0
+                      && goldMine.goldMineTransformCount == 1
+                      && goldMine.goldMineTransformedBaseIndices[0] == 23,
+                  "Gold Mine phase runs as a separate subsequent native scan")
+        && expect(mineAfter != nullptr && mineAfter->baseTypeIndex == 7
+                      && mineAfter->turnEndCounter24 ==
+                         std::optional<std::int32_t>{3},
+                  "Gold Mine converts only during its own post-Fort phase")
+        && expect(runtime.stateBaseTypeCounter(0,5) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.stateBaseTypeCounter(0,1) ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.stateBaseTypeCounter(0,6) ==
+                         std::optional<std::int32_t>{0}
+                      && runtime.stateBaseTypeCounter(0,7) ==
+                         std::optional<std::int32_t>{1},
+                  "each separate phase transfers its matching owner type counter");
+}
+
 bool testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows() {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 5;
@@ -4913,6 +4967,7 @@ int main() {
         && testMapRouteCapturesAndCommitsCompleteProcessPassTimerSnapshot()
         && testFortTurnsIntoTypeOneOnFifthLogicalTurnEnd()
         && testGoldMineTurnsIntoTypeSevenOnThirdLogicalTurnEnd()
+        && testTurnEndFortAndGoldMinePhasesCanBeInterleavedWithNativeCallbacks()
         && testTurnEndSpecialBasesIgnoreUnownedAndNonmatchingRows()
         && testTurnEndSpecialBasePreflightRejectsInvalidOwnerWithoutMutation()
         && testTurnEndReinforcementPassAppliesPrimaryFieldHqAndBombInNativeOrder()
@@ -4942,6 +4997,6 @@ int main() {
         && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 117 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 118 MapRouteRuntime test groups\n";
     return 0;
 }
