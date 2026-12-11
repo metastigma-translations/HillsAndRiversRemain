@@ -979,6 +979,208 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
 }
 
 
+
+struct RecordingGameEngineScriptEventHost final
+    : script::ScriptEventPredicateHost {
+    std::vector<std::optional<bool>> appearance{};
+    mutable std::vector<std::size_t> appearanceCalls{};
+    std::optional<bool> otherPredicate{true};
+
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t eventIndex,
+        const script::ScriptEventDescriptorState&) const override {
+        appearanceCalls.push_back(eventIndex);
+        if (eventIndex >= appearance.size()) return std::nullopt;
+        return appearance[eventIndex];
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState&,
+        const script::ScriptEventCheckRequest&) const override {
+        return otherPredicate;
+    }
+};
+
+script::ScriptEventDescriptorRaw makeNativeTimerEventDescriptor(
+    std::int8_t eventType,
+    std::int8_t selector,
+    std::int16_t timerTarget,
+    std::int8_t fired) {
+    script::ScriptEventDescriptorRaw raw{};
+    raw.fill(0xA5);
+    raw[1] = static_cast<std::uint8_t>(eventType);
+    raw[6] = 0;
+    raw[7] = 0;
+    raw[18] = static_cast<std::uint8_t>(selector);
+    raw[19] = 0;
+    raw[20] = 2;
+    raw[21] = 0;
+    const auto targetBits = static_cast<std::uint16_t>(timerTarget);
+    raw[22] = static_cast<std::uint8_t>(targetBits >> 8u);
+    raw[23] = static_cast<std::uint8_t>(targetBits & 0xFFu);
+    raw[24] = static_cast<std::uint8_t>(fired);
+    return raw;
+}
+
+bool testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
+    runtime.state().scriptTimerValueA714 = 0;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    const auto original =
+        makeNativeTimerEventDescriptor(5, 0, 0, 0);
+    snapshot.descriptorTable.descriptors.push_back(original);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {true};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 5;
+    request.descriptorSelector = 0;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                    && result.matchedEventIndex == std::optional<std::size_t>{0}
+                    && result.timerDescriptorMutated,
+                "engine EventCheck reserves the first passing descriptor")) {
+        return false;
+    }
+    if (!expect(after.has_value()
+                    && after->queue.activeEventIndex == 0
+                    && after->queue.commandCursor == std::optional<std::int32_t>{0},
+                "the engine owns the same active queue state that EventCheck mutates")) {
+        return false;
+    }
+
+    auto expected = original;
+    expected[24] = 1;
+    return expect(after->descriptorTable.descriptors.size() == 1
+                      && after->descriptorTable.descriptors[0] == expected,
+                  "one-shot +0x24 is committed while all other 29 raw descriptor bytes are preserved")
+        && expect(host.appearanceCalls == std::vector<std::size_t>{0},
+                  "the injected IsEventAppear receives the original native descriptor index");
+}
+
+bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 7;
+    snapshot.queue.pendingEventIndices[0] = 9;
+    snapshot.queue.pendingEventIndices[1] = 11;
+    snapshot.queue.commandCursor = 4;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.deferredStartIndex = 13;
+    auto first = makeNativeTimerEventDescriptor(5, 2, 0x1234, 1);
+    auto second = makeNativeTimerEventDescriptor(4, 1, 0x270F, 0);
+    second[0] = 0x10;
+    second[29] = 0xFE;
+    snapshot.descriptorTable.descriptors = {first, second};
+    source.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto globals = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(globals);
+    const auto copied = restored.copyNativeScriptEventSnapshot();
+    return expect(copied.has_value()
+                      && copied->queue.activeEventIndex == 7
+                      && copied->queue.pendingEventIndices[0] == 9
+                      && copied->queue.pendingEventIndices[1] == 11
+                      && copied->queue.commandCursor == std::optional<std::int32_t>{4}
+                      && copied->queue.operationState == 18
+                      && copied->queue.deferredStartIndex == 13,
+                  "GameEngineGlobalsSnapshot preserves the complete bounded Script queue state")
+        && expect(copied->descriptorTable.descriptors ==
+                      snapshot.descriptorTable.descriptors,
+                  "GameEngineGlobalsSnapshot preserves every raw byte of each 30-byte loaded descriptor");
+}
+
+bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
+    auto makeRuntime = []() {
+        engine::GameEngineRuntime runtime(game::MapState{}, 0);
+        runtime.state().stateLoopGateA850 = -1;
+        runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
+        runtime.state().scriptTimerValueA714 = 0;
+        script::ScriptEventRuntimeSnapshot snapshot{};
+        snapshot.queue.activeEventIndex = 22;
+        for (std::size_t slot = 0;
+             slot < snapshot.queue.pendingEventIndices.size(); ++slot) {
+            snapshot.queue.pendingEventIndices[slot] =
+                static_cast<std::int32_t>(100 + slot);
+        }
+        snapshot.descriptorTable.descriptors.push_back(
+            makeNativeTimerEventDescriptor(5, 0, 0, 0));
+        runtime.restoreNativeScriptEventSnapshot(snapshot);
+        return runtime;
+    };
+
+    auto runtime = makeRuntime();
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {true};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 5;
+    request.descriptorSelector = 0;
+
+    // Game +0xA850 != -1 is the native winner-present condition.
+    runtime.state().stateLoopGateA850 = 0;
+    const auto winner = runtime.runScriptEventCheck(request, host);
+    auto after = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(winner.status == script::ScriptEventCheckStatus::winner_present
+                    && after.has_value()
+                    && after->descriptorTable.descriptors[0][24] == 1
+                    && after->queue.activeEventIndex == 22,
+                "one-shot descriptor mutation is retained even when hasWinner suppresses reservation")) {
+        return false;
+    }
+
+    runtime = makeRuntime();
+    runtime.state().stateLoopGateA850 = -1;
+    const auto full = runtime.runScriptEventCheck(request, host);
+    after = runtime.copyNativeScriptEventSnapshot();
+    return expect(full.status ==
+                      script::ScriptEventCheckStatus::queue_full_fallback_required
+                      && after.has_value()
+                      && after->descriptorTable.descriptors[0][24] == 1,
+                  "one-shot mutation is committed before the unimplemented full-queue fallback")
+        && expect(after->queue.activeEventIndex == 22
+                      && after->queue.pendingEventIndices[0] == 100
+                      && after->queue.pendingEventIndices.back() == 115,
+                  "a full native queue is unchanged and no pending event is overwritten");
+}
+
+bool testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    RecordingGameEngineScriptEventHost host;
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 0;
+    const auto noSnapshot = runtime.runScriptEventCheck(request, host);
+    if (!expect(noSnapshot.status ==
+                    script::ScriptEventCheckStatus::script_snapshot_unavailable,
+                "EventCheck cannot invent a loaded descriptor list")) {
+        return false;
+    }
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.descriptorTable.descriptors.push_back(
+        makeNativeTimerEventDescriptor(4, 0, 0, 0));
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().stateLoopGateA850.reset();
+    host.appearance = {true};
+    const auto noWinnerState = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(noWinnerState.status ==
+                      script::ScriptEventCheckStatus::unknown_winner_state
+                      && after.has_value()
+                      && after->queue.activeEventIndex == -1,
+                  "missing Game +0xA850 does not default hasWinner to false or activate an event");
+}
+
+
 } // namespace
 
 int main() {
@@ -1007,8 +1209,12 @@ int main() {
         && testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
         && testProcess9ScriptTimerOffDoesNotRequireTheScriptTimerValue()
         && testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues()
-        && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields();
+        && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields()
+        && testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor()
+        && testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals()
+        && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()
+        && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 25 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 29 GameEngineRuntime test groups\n";
 }
