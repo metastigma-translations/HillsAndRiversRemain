@@ -1,6 +1,7 @@
 #pragma once
 
 #include "army_route_reservations.hpp"
+#include "base_data_native_snapshot.hpp"
 #include "add_soldier_runtime.hpp"
 #include "army_movement_speed.hpp"
 #include "base_dispatch_runtime.hpp"
@@ -28,6 +29,15 @@ enum class ArmyArrivalMergeStatus {
     success,
     invalid_target_base,
     invalid_owner_state
+};
+
+enum class NativeBaseDataSnapshotStatus {
+    success,
+    invalid_neighbor_index,
+    invalid_passability_rule,
+    invalid_item_drop_code,
+    invalid_item_drop_threshold,
+    sorted_base_refresh_failed
 };
 
 enum class BaseOwnershipTransitionStatus {
@@ -461,6 +471,9 @@ struct TroopSendCommitResult {
 // and per-base outgoing-direction reservations. This is not a full Game model.
 using NativeArmyDataSnapshot = std::array<
     ArmyRouteState::RawWords, kNativeArmyDataRecordCount>;
+
+// Full in-memory native BASE_DATA image: 100 records × 0xB4 bytes.
+using CompleteNativeBaseDataSnapshot = NativeBaseDataSnapshot;
 
 class MapRouteRuntime {
 private:
@@ -1966,6 +1979,220 @@ public:
 
     [[nodiscard]] std::size_t armySlotCount() const noexcept {
         return armyRoutes_.size();
+    }
+
+    [[nodiscard]] bool hasNativeBaseDataSnapshot() const noexcept {
+        return nativeBaseDataSnapshotAvailable_;
+    }
+
+    // Import all 100 native BASE_DATA records. Only fields already represented
+    // by the portable model are decoded; all other bytes remain in the backing
+    // image. Static links/rules/item-drop projections are refreshed from this
+    // image so the runtime uses the same data it will later export.
+    [[nodiscard]] NativeBaseDataSnapshotStatus restoreNativeBaseDataSnapshot(
+        const CompleteNativeBaseDataSnapshot& snapshot) noexcept
+    {
+        using namespace base_data_native_snapshot_detail;
+        MapRouteRuntime staged = *this;
+
+        // Validate every narrowed projection before mutating the staged copy.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const NativeBaseDataRecord& raw = snapshot[baseIndex];
+            for (std::size_t direction = 0;
+                 direction < kDirectionReservationCount; ++direction) {
+                const std::int32_t neighbor = readInt32LE(
+                    raw, kNeighborLinksOffset + direction * sizeof(std::int32_t));
+                if (neighbor < -1 ||
+                    neighbor >= static_cast<std::int32_t>(kBaseCount)) {
+                    return NativeBaseDataSnapshotStatus::invalid_neighbor_index;
+                }
+                const std::int32_t rule = readInt32LE(
+                    raw, kPassabilityRulesOffset + direction * sizeof(std::int32_t));
+                if (rule < 0 || rule > 3) {
+                    return NativeBaseDataSnapshotStatus::invalid_passability_rule;
+                }
+            }
+            for (std::size_t drop = 0; drop < 3; ++drop) {
+                const std::int32_t code = readInt32LE(
+                    raw, kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t));
+                if (code < -128 || code > 127) {
+                    return NativeBaseDataSnapshotStatus::invalid_item_drop_code;
+                }
+                const std::int32_t threshold = readInt32LE(
+                    raw, kItemDropThresholdsOffset + drop * sizeof(std::int32_t));
+                if (threshold < 0 || threshold > 255) {
+                    return NativeBaseDataSnapshotStatus::invalid_item_drop_threshold;
+                }
+            }
+        }
+
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const NativeBaseDataRecord& raw = snapshot[baseIndex];
+            BaseRuntimeRecord projection{};
+            projection.baseTypeIndex = readSignedByte(raw, kTypeIndexOffset);
+            projection.ownerStateIndex = readSignedByte(raw, kOwnerStateIndexOffset);
+            for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+                projection.soldierCounts[slot] = readInt32LE(
+                    raw, kSoldierCountsOffset + slot * sizeof(std::int32_t));
+            }
+            projection.battleAttackerStateIndex =
+                readInt32LE(raw, kBattleAttackerStateOffset);
+            projection.rawBattleWord20 =
+                readInt32LE(raw, kRawBattleWordOffset);
+            projection.turnEndCounter24 =
+                readInt32LE(raw, kTurnEndCounterOffset);
+            projection.cannonTargetIndex28 =
+                readInt32LE(raw, kCannonTargetOffset);
+            projection.shieldDuration30 =
+                readInt32LE(raw, kShieldDurationOffset);
+            projection.nativePosition84_88 = BaseNativePosition{
+                readInt32LE(raw, kMatrixColumnOffset),
+                readInt32LE(raw, kMatrixRowOffset),
+                readFloat32LE(raw, kWorldXOffset),
+                readFloat32LE(raw, kWorldYOffset)
+            };
+            if (!staged.baseRuntime_.restoreNativeRecord(
+                    static_cast<std::int32_t>(baseIndex), projection)) {
+                return NativeBaseDataSnapshotStatus::sorted_base_refresh_failed;
+            }
+
+            resources::BaseDataSeed& seed = staged.map_.bases[baseIndex];
+            seed.baseTypeIndex = projection.baseTypeIndex;
+            seed.ownerStateIndex = projection.ownerStateIndex;
+            for (std::size_t direction = 0;
+                 direction < kDirectionReservationCount; ++direction) {
+                seed.neighborBaseIndices[direction] = static_cast<std::int8_t>(
+                    readInt32LE(raw,
+                        kNeighborLinksOffset + direction * sizeof(std::int32_t)));
+                seed.passabilityRules[direction] = static_cast<std::uint8_t>(
+                    readInt32LE(raw,
+                        kPassabilityRulesOffset + direction * sizeof(std::int32_t)));
+            }
+            for (std::size_t drop = 0; drop < 3; ++drop) {
+                seed.itemDrops[drop].rewardCode = static_cast<std::int8_t>(
+                    readInt32LE(raw,
+                        kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t)));
+                seed.itemDrops[drop].threshold = static_cast<std::uint8_t>(
+                    readInt32LE(raw,
+                        kItemDropThresholdsOffset + drop * sizeof(std::int32_t)));
+            }
+
+            for (std::size_t direction = 0;
+                 direction < kDirectionReservationCount; ++direction) {
+                const std::uint32_t mask = readUInt32LE(
+                    raw, kDirectionReservationMasksOffset
+                        + direction * sizeof(std::uint32_t));
+                auto masks = staged.reservations_[baseIndex].rawMasks();
+                masks[direction] = mask;
+                staged.reservations_[baseIndex].restoreRawMasks(masks);
+            }
+
+            for (std::size_t slot = 0; slot < kBaseDispatchSlotCount; ++slot) {
+                const std::int32_t dispatchPool = readInt32LE(
+                    raw, kDispatchPoolOffset + slot * sizeof(std::int32_t));
+                const std::int32_t pending = readInt32LE(
+                    raw, kPendingSendOffset + slot * sizeof(std::int32_t));
+                if (!staged.baseDispatchRuntime_.setDispatchPool(
+                        static_cast<std::int32_t>(baseIndex),
+                        static_cast<std::int32_t>(slot), dispatchPool)
+                    || !staged.baseDispatchRuntime_.setPendingSendAmount(
+                        static_cast<std::int32_t>(baseIndex),
+                        static_cast<std::int32_t>(slot), pending)) {
+                    return NativeBaseDataSnapshotStatus::sorted_base_refresh_failed;
+                }
+            }
+        }
+
+        // Rebuild state-owned type counts from the imported BASE_DATA image.
+        staged.stateBaseTypeCounters_ = StateBaseTypeCounters(staged.map_);
+        if (staged.sortedBaseData_.update(staged.baseRuntime_) !=
+            SortedBaseDataUpdateStatus::success) {
+            return NativeBaseDataSnapshotStatus::sorted_base_refresh_failed;
+        }
+
+        staged.nativeBaseDataSnapshot_ = snapshot;
+        staged.nativeBaseDataSnapshotAvailable_ = true;
+        *this = std::move(staged);
+        return NativeBaseDataSnapshotStatus::success;
+    }
+
+    // Export begins with the untouched raw image, then overlays every field
+    // owned by BaseRuntimeState, MapState's decoded static BASE_DATA projection,
+    // the four reservation masks, and BaseDispatchRuntime's ten amount words.
+    // Unknown/padding bytes are never synthesized or cleared.
+    [[nodiscard]] bool copyNativeBaseDataSnapshot(
+        CompleteNativeBaseDataSnapshot& output) const noexcept
+    {
+        using namespace base_data_native_snapshot_detail;
+        if (!nativeBaseDataSnapshotAvailable_) return false;
+        CompleteNativeBaseDataSnapshot staged = nativeBaseDataSnapshot_;
+
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* projection =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (projection == nullptr ||
+                !projection->turnEndCounter24.has_value() ||
+                !projection->shieldDuration30.has_value() ||
+                !projection->cannonTargetIndex28.has_value() ||
+                !projection->battleAttackerStateIndex.has_value() ||
+                !projection->rawBattleWord20.has_value() ||
+                !projection->nativePosition84_88.has_value()) {
+                return false;
+            }
+
+            NativeBaseDataRecord& raw = staged[baseIndex];
+            writeSignedByte(raw, kTypeIndexOffset, projection->baseTypeIndex);
+            writeSignedByte(raw, kOwnerStateIndexOffset, projection->ownerStateIndex);
+            for (std::size_t slot = 0; slot < kBaseSoldierSlotCount; ++slot) {
+                writeInt32LE(raw,
+                    kSoldierCountsOffset + slot * sizeof(std::int32_t),
+                    projection->soldierCounts[slot]);
+            }
+            writeInt32LE(raw, kBattleAttackerStateOffset,
+                         *projection->battleAttackerStateIndex);
+            writeInt32LE(raw, kRawBattleWordOffset, *projection->rawBattleWord20);
+            writeInt32LE(raw, kTurnEndCounterOffset, *projection->turnEndCounter24);
+            writeInt32LE(raw, kCannonTargetOffset, *projection->cannonTargetIndex28);
+            writeInt32LE(raw, kShieldDurationOffset, *projection->shieldDuration30);
+
+            const resources::BaseDataSeed& seed = map_.bases[baseIndex];
+            for (std::size_t direction = 0;
+                 direction < kDirectionReservationCount; ++direction) {
+                writeInt32LE(raw,
+                    kNeighborLinksOffset + direction * sizeof(std::int32_t),
+                    seed.neighborBaseIndices[direction]);
+                writeInt32LE(raw,
+                    kPassabilityRulesOffset + direction * sizeof(std::int32_t),
+                    seed.passabilityRules[direction]);
+                writeUInt32LE(raw,
+                    kDirectionReservationMasksOffset
+                        + direction * sizeof(std::uint32_t),
+                    reservations_[baseIndex].rawMasks()[direction]);
+            }
+            for (std::size_t drop = 0; drop < 3; ++drop) {
+                writeInt32LE(raw,
+                    kItemDropCodesOffset + drop * 2 * sizeof(std::int32_t),
+                    seed.itemDrops[drop].rewardCode);
+                writeInt32LE(raw,
+                    kItemDropThresholdsOffset + drop * sizeof(std::int32_t),
+                    seed.itemDrops[drop].threshold);
+            }
+
+            const auto* dispatch = baseDispatchRuntime_.base(
+                static_cast<std::int32_t>(baseIndex));
+            if (dispatch == nullptr) return false;
+            for (std::size_t slot = 0; slot < kBaseDispatchSlotCount; ++slot) {
+                writeInt32LE(raw,
+                    kDispatchPoolOffset + slot * sizeof(std::int32_t),
+                    dispatch->dispatchPool[slot]);
+                writeInt32LE(raw,
+                    kPendingSendOffset + slot * sizeof(std::int32_t),
+                    dispatch->pendingSendAmount[slot]);
+            }
+        }
+
+        output = staged;
+        return true;
     }
 
     // Import/export the complete native ARMY_DATA[0..29] table. Unlike
@@ -3712,6 +3939,8 @@ private:
     StateBaseTypeCounters stateBaseTypeCounters_{};
     BaseDirectionReservationTable reservations_{};
     std::vector<std::optional<ArmyRouteState>> armyRoutes_{};
+    CompleteNativeBaseDataSnapshot nativeBaseDataSnapshot_{};
+    bool nativeBaseDataSnapshotAvailable_{false};
 };
 
 } // namespace hills_and_rivers::game
