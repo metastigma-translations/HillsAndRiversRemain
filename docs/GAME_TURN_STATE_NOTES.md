@@ -275,3 +275,12 @@ This matters because `turnEnd()` may change runtime state that is consumed by th
 
 CI run [48778833142](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48778833142) passed exact source/test SHA `1786fc2c9dc01bf1cf14a0b47c79b9d5c6a66ca2`: 368 native groups (GameEngineRuntime 18; TurnEndFunc/countdown 11; MapRouteRuntime 107), Python 52/52, SDL3 CTest 3/3.
 
+
+
+## 17. Speed-up army refresh requires a complete native 30-row ARMY_DATA image
+
+`ArmyRouteState::RawWords` is the complete native fourteen-word ARMY_DATA row (`+0x00..+0x34`). However, the current `MapRouteRuntime` imports rows only by `configureArmySlot()`, which rejects owner `-1`, and the one-row `restoreArmyRecordRawWords()` requires the slot to have already been configured. Empty native records therefore cannot be imported through the current API.
+
+`refreshArmiesAfterSpeedUpExpires()` currently scans `min(armyRoutes_.size(), 30)` and silently skips unconfigured optionals. It can therefore return success after examining fewer than all 30 native rows. This is not proof of a complete ARMY_DATA scan; it is a partial route-vector helper and must not be used as the production TurnEndFunc SetArmySpeed path.
+
+Next implementation: add an explicit fixed-size 30-row raw import/export API that accepts owner `-1` rows and retains every one of the fourteen words; expose an all-30-rows-known predicate; require that complete image before Speed-up expiry refresh; test short vectors, unconfigured rows, neutral rows and exact raw round-trip.
