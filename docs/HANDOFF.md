@@ -21,13 +21,13 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) succeeded on that exact SHA: **404 native test groups**, Python **52/52**, SDL3 CTest **3/3**.
 - This is a green portable-runtime baseline, not a claim that the desktop game is playable.
 
-### Latest closed input and camera research — gauge, pinch and world/local transforms
+### Latest closed input and camera research — gauge, pinch and complete camera matrix
 
-`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–7 record the pinch/zoom paths, the complete camera coordinate formulas, and all six static 11-entry backing arrays (two integer stage-size arrays and four float scroll/offset arrays), byte-identical in ARMv6/ARMv7. `Scene::StageMatrix` is a distinct 40-entry, 8-byte-record BSS object (`0x1062A8` ARMv7 / `0x1082A8` ARMv6); its actual runtime record values and population path remain open.
+`docs/GAME_TOUCH_GAUGE_STATE_NOTES.md` sections 1–9 close the paired gauge routing/repeat mechanics. `docs/GAME_MAP_ZOOM_PINCH_NOTES.md` sections 1–7 now record pinch/zoom, all camera coordinate formulas, six static backing arrays, and the complete `Scene::StageMatrix` initialization and contents. `Scene::StageMatrix` is a 40-entry BSS object, populated by the registered global C++ initializer; all 40 `(widthIndex,heightIndex)` pairs are recorded. The six static backing arrays and the 40-record initialization are byte-identical in ARMv6/ARMv7.
 
-### Next bounded reverse-engineering task — `Scene::StageMatrix` BSS population
+### Next bounded reverse-engineering task — `Game +0xA7E0` selector-domain cross-reference
 
-Trace all writes and bulk-copy destinations covering `Scene::StageMatrix` at `0x1062A8` (ARMv7) / `0x1082A8` (ARMv6). Identify the exact call path that populates the 40 records, recover each width-index/height-index pair, and map how Story, Free Map, Trial, Tutorial, and other selectors choose a record. The six backing arrays and all 66 static values are already extracted in `GAME_MAP_ZOOM_PINCH_NOTES.md`, section 7.1; do not repeat their extraction. Do not treat the CharacterMatrix symbol as equivalent without proof, and do not infer a record index directly from a map ID.
+Trace every producer, save/restore source, and scene/mode consumer of `Game +0xA7E0`. Correlate actual values 0–39 with Story stage indexes, Free Map IDs, Trial/Tutorial/Network mode selectors, and special scenario IDs. Use producer→storage→consumer evidence; do not assume map resource ID and StageMatrix index are interchangeable. The StageMatrix initializer, all 40 pairs, and all six backing arrays are complete and must not be re-extracted.
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
