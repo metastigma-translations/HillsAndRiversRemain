@@ -2,9 +2,32 @@
 
 Last updated: 2026-12-12
 
-## Active workstream — close remaining native gameplay reverse-engineering gaps
+## Active workstream — portable GameEngine / Script event integration
 
-**This is the only active workstream.** Continue static reverse-engineering of the original ARMv6/ARMv7 gameplay code. Do not start another runtime integration layer until a concrete native rule has been recovered, compared across both slices, documented and its next boundary stated. Renderer/GL reverse-engineering remains paused unless a specific gameplay blocker requires it.
+**This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
+
+### Verified code/test baseline
+
+- Last verified source/test baseline: `edc87f6531b031bf906022fbb5edbcf1dc8eb424`.
+- CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) passed that exact SHA: 404 native test groups, Python 52/52, SDL3 CTest 3/3.
+- Current `main` is `da5821d381c24b8edf740d15a6d55f4f50dd320d`; commits after the source/test baseline are documentation checkpoints and do not change the CI claim.
+
+### Latest Script implementation already present in code
+
+`core/script/script_event_runtime.hpp` now models the 16-slot active/pending queue, raw 30-byte event descriptors, type-4/type-5 timer predicates, and lossless timer-field commit. `core/engine/game_engine_runtime.hpp` owns an optional `ScriptEventRuntimeSnapshot`, includes it in `GameEngineGlobalsSnapshot`, exposes restore/copy methods, and commits descriptor +0x22/+0x24 mutations after `runScriptEventCheck()`. The previous handoff instruction to add this bounded engine-owned snapshot is therefore completed in the current source tree; do not repeat it.
+
+### Next bounded implementation task — Free Map event-data → Script snapshot bridge
+
+Implement the C++ Free Map event-directory/payload reader that consumes the already-owned `MapState.bytesAfterControl` and produces the raw 30-byte descriptor table required by `ScriptEventRuntimeSnapshot`. Preserve the nested command records as opaque raw data; do not implement command dispatch, `EventCtrl`, `ScriptFunc`, rendering, audio, or the injected IsEventAppear/type-2/type-3 predicates in this step.
+
+Use the existing checked native-format models `tools/inspect_map_event_directory.py`, `tools/inspect_map_events.py`, and `docs/MAP_EVENT_NOTES.md` as the oracle. Preserve the native mode-3/control-7-or-11 non-advancing case as an explicit parse error rather than repairing it. Add synthetic truncation/signed-length tests and compare all 40 real `freemap.dat` sections against the Python inspector before wiring the descriptor table into the GameApplication bootstrap.
+
+### Parked reverse-engineering findings — not the active workstream
+
+- The `TeamConfig::createGenerals()` candidate list and the subsequent Piece → `FreeModeData +0x10` → `STATE_DATA +0x14` → conditional `SetRegulation` overwrite are documented in `FREE_MODE_GENERAL_SELECTION_NOTES.md`. This is a closed research checkpoint, separate from the active portable Script bridge.
+- Network selector 5 is statically shown in both ARM slices to reach `Game::addEventText` / EventText through GameScene → EventCtrl → ScriptFunc when an opcode 0/1 message is dispatched. Both Event::Map dictionaries lack mode-5 keys and request `(5,mapId)` directly. This proves a missing-key lookup hazard, not a live runtime exception or that every online map dispatches a message. See `EVENT_NAME_ID_MAPPING_NOTES.md` section 7 and `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` section 11.
+- The previous handoff called Network/EventText reachability an open research gate. That statement is withdrawn: static reachability is now confirmed. Live map-specific triggering and runtime capture remain unverified and are parked.
+- The `initFixGenerals()` static-pointer guard and duplicate Piece-slot/UI mutation questions remain Open in their technical note; they are not active unless they block an implementation requirement.
 
 ### Latest closed reverse-engineering item — Game +0xA808
 
@@ -65,34 +88,10 @@ EVENT_TEXT_DATA_LIFECYCLE_NOTES.md, section 8, records the matching ARMv6/ARMv7 
 
 `docs/EVENT_NAME_ID_CORPUS_AUDIT.md` closes the data join wherever runtime inputs are proven. All 839 opcode-0 records in the active Story/Tutorial/Free Map resource domains are joined to actual name-ID vectors and post-lookup overrides; one negative field2 returns -1 and no nonnegative index is out of range. Of 597 Free Map opcode-1 records, 24 in actual Free Map ID32 are fully resolved by section-seeded general IDs 6/4. The other 573 carry exact formulas but depend on the user's `FreeModeData +0x10` selected general IDs. Eight TGS opcode-1 records are archive-only and retain the six documented out-of-string accesses. Important correction: Network selector5 is not Free Map mode1; no mode5 name-ID vector is registered.
 
-### Latest partial TeamConfig result — available general-choice list
+## Verified implementation history and foundations
 
-The current binary-analysis checkpoint closes the candidate list produced by `TeamConfig::createGenerals()`:
+The material below is retained as implementation/evidence history. Embedded historical “Next” labels are not active instructions unless explicitly promoted in the active workstream above. Never repeat a completed research or implementation checkpoint without new contradictory evidence.
 
-- IDs `0` and `1` are always present.
-- IDs `2, 9, 3, 10, 4, 5, 6` are appended only when `SaveData::Stage::isUsableCharacter(id)` returns true.
-- This is the list available to the selection UI. It is **not** proof of the four selected values ultimately written to `FreeModeData +0x10`.
-
-The exact evidence boundary and source hashes are in `docs/FREE_MODE_GENERAL_SELECTION_NOTES.md`. Do not repeat this `createGenerals()` result unless new contradictory evidence appears. The paired instruction offsets/raw excerpts still need to be transcribed into the technical note; do not invent them.
-
-### Next bounded reverse-engineering task — selected Piece slots, fixed generals, and gameStart writes
-
-Continue from the selection list into the actual selected values:
-
-1. Trace the selected `Piece` slots and their ordering.
-2. Trace `TeamConfig::initFixGenerals()` and `FixCondition::getGenerals(mapId)`, including map-specific fixed-general overrides.
-3. Prove the call order and precedence between fixed-general values and the `SetRegulation` section override controlled by bit `0x02`.
-4. Trace `TeamConfig::gameStart()` through the concrete writes/copies to `FreeModeData +0x10`; record the four resulting values and order for each proven case.
-
-After this bounded data-flow proof, close the separate Network selector-`5` gate: determine whether it can reach `Game::addEventText` / `EventText::show` while running `freemap.dat` scripts, and locate the actual name-ID source if it can. No mode-`5` name-ID vector is currently registered.
-
-The existing 839 opcode-0 records, all 24 section-33 seeded opcode-1 rows, and 573 symbolic FreeModeData expressions are already documented. Do not repeat the DAT parser or dictionary extraction.
-
-### Checkpoint discipline
-
-At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.
-
-## Implementation context — previously verified foundation (not the active workstream)
 
 The material below is retained as implementation/evidence history. Embedded historical “Next” labels are not active instructions unless explicitly promoted above. Never repeat a completed research or implementation checkpoint without new contradictory evidence.
 ### Top-level GameApplication owner — implemented and CI-verified on the preceding code checkpoint
@@ -2098,15 +2097,3 @@ The full native Script test target passed 18 groups. Workflow [48802413009](http
 **Still open:** the module is not yet in GameEngineRuntime's owned Script snapshot. The descriptor list/raw backing is injected, as are IsEventAppear, type-2/3 predicates, hasWinner and EventCtrl/ScriptFunc. Queue-full fallback remains unimplemented and explicit.
 
 **Next:** add the loaded Script descriptor list and mutable timer-event fields to a bounded GameEngine-owned Script snapshot/commit layer, keeping unimplemented predicates and EventCtrl as injected services.
-
-## Free Map general selection — Piece → FreeModeData → runtime override — 2026-12-12
-
-**Closed in ARMv6 and ARMv7:** TeamConfig::gameStart() converts the four Scene::Piece slot assignments (+0x0C) and general IDs (+0x08) into FreeModeData +0x10. The FreeModeData constructor sets all four words to -1. initFixGenerals() inserts map-specific fixed Pieces only in indexes/slots 1–3 from FixCondition::getGenerals(), when its optional result is present and its separate static-pointer guard is non-null. getTeams() returns [0,1,2,3]. The full map 29–36 table is in FREE_MODE_GENERAL_SELECTION_NOTES.md.
-
-Scene::Game::startFreeGame() copies those four IDs to Game::STATE_DATA[0..3] +0x14; selector-1 initState(int) preserves the field. Later the temporary MapData state copy is parsed and copied back to Game. When section byte 0 is '1', MapData::LoadMapData() calls SetRegulation(); when section flag byte +0x0B has bit 0x02, section bytes +0x03..+0x06 overwrite the four **runtime** STATE_DATA +0x14 IDs. This has precedence over the Piece selection for runtime gameplay but does not mutate FreeModeData +0x10. Special case: map ID 24 plus TeamConfig +0x234 == 2 swaps Piece slot labels 1 and 2 before the four-word copy.
-
-**Do not repeat:** createGenerals() candidate-list analysis, the Piece→FreeModeData copy, the fixed-general table, or the two-gate SetRegulation precedence. See FREE_MODE_GENERAL_SELECTION_NOTES.md for exact ARM addresses and branch evidence.
-
-**Network selector 5 — static path now closed:** ARMv6/ARMv7 GameScene → EventCtrl → ScriptFunc → opcode 0/1 message handlers → Game::addEventText → EventText::show/add/change. The selector/map are forwarded unchanged. Both Event::Map dictionaries have no mode-5 creator/key, while getMessageId() and getNameId() request (5,mapId) through unordered_map::at(); EventText::show() starts with getMessage(100), before a user EventData record is rendered. Exact addresses and limits: EVENT_NAME_ID_MAPPING_NOTES.md section 7 and EVENT_TEXT_DATA_LIFECYCLE_NOTES.md section 11. This is static missing-key evidence, not a live network crash capture. Do not repeat this call graph or alias selector 5 to mode 1.
-
-**Next exact task:** determine whether the real Network maps/online flow dispatch opcode 0/1 records under selector 5, and (where practical) validate the missing-key behavior in a runtime capture. Separate that from the still-open initFixGenerals() static-pointer guard and UI duplicate-slot resolution; pursue those only if needed for a concrete gameplay requirement.
