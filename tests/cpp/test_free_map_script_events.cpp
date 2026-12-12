@@ -466,7 +466,7 @@ bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 99;
     snapshot.queue.commandCursor = 123;
-    for (std::size_t index = 0; index < 17; ++index) {
+    for (std::size_t index = 0; index < 18; ++index) {
         auto type0 = script::ScriptEventDescriptorRaw{};
         type0[1] = 0;
         type0[6] = 1;
@@ -474,7 +474,7 @@ bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
     }
     const auto original = snapshot;
     ScriptEventInitPredicateHost host(
-        std::vector<std::optional<bool>>(17, std::optional<bool>{true}));
+        std::vector<std::optional<bool>>(18, std::optional<bool>{true}));
 
     const auto initialized =
         script::initializeFreeMapScriptEvents(snapshot, &host);
@@ -485,7 +485,7 @@ bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
                       && snapshot.queue.commandCursor == original.queue.commandCursor
                       && snapshot.descriptorTable.descriptors ==
                           original.descriptorTable.descriptors
-                      && host.calls.size() == 17,
+                      && host.calls.size() == 18,
                   "queue-full failure leaves the caller snapshot untouched after all appearance checks");
 }
 
