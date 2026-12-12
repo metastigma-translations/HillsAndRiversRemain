@@ -3938,6 +3938,45 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
     const auto* base20 = runtime.mapRuntime().baseRuntime().base(20);
     const auto* base21 = runtime.mapRuntime().baseRuntime().base(21);
 
+    const bool bothRequestsMatch =
+        projections.size() == 2u &&
+        projections[0].battleHandoffRequests ==
+            std::vector<game::BetrayBattleHandoffRequest>{{0, 20, 2, 33}} &&
+        projections[1].battleHandoffRequests ==
+            std::vector<game::BetrayBattleHandoffRequest>{{0, 21, 3, 24}};
+    if (!bothRequestsMatch) {
+        std::cerr << "[DEBUG] selector-3 retained projections: count="
+                  << projections.size() << '\\n';
+        for (std::size_t i = 0; i < projections.size(); ++i) {
+            const auto& item = projections[i];
+            std::cerr << "[DEBUG] projection[" << i << "] status="
+                      << static_cast<int>(item.status)
+                      << " state=" << item.stateIndex
+                      << " old=" << item.oldTeamIndex
+                      << " new=" << item.newTeamIndex
+                      << " betray=" << item.betrayFuncInvoked
+                      << " allocated=" << item.allocatedArmySlots.size()
+                      << " battle=" << item.battleHandoffRequests.size()
+                      << " route=" << item.routeAnimationRequests.size()
+                      << " erase=" << item.attackAnimationEraseRequests.size()
+                      << '\\n';
+            for (const auto& request : item.battleHandoffRequests) {
+                std::cerr << "[DEBUG] battle army=" << request.armySlot
+                          << " base=" << request.baseIndex
+                          << " state=" << request.attackerStateIndex
+                          << " soldiers=" << request.soldierCount << '\\n';
+            }
+        }
+        if (base20 != nullptr) {
+            std::cerr << "[DEBUG] base20 attacker="
+                      << base20->battleAttackerStateIndex.value_or(-99) << '\\n';
+        }
+        if (base21 != nullptr) {
+            std::cerr << "[DEBUG] base21 attacker="
+                      << base21->battleAttackerStateIndex.value_or(-99) << '\\n';
+        }
+    }
+
     return expect(result.has_value()
                       && result->status ==
                           script::ScriptEventControllerStatus::completed
@@ -3948,10 +3987,7 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
                       && static_cast<bool>(projections[0])
                       && static_cast<bool>(projections[1]),
                   "GameEngine retains both successful Betray projections instead of only the last")
-        && expect(projections[0].battleHandoffRequests ==
-                      std::vector<game::BetrayBattleHandoffRequest>{{0, 20, 2, 33}}
-                      && projections[1].battleHandoffRequests ==
-                      std::vector<game::BetrayBattleHandoffRequest>{{0, 21, 3, 24}},
+        && expect(bothRequestsMatch,
                   "both SetBattle requests survive in command order for the future presentation host")
         && expect(runtime.mapRuntime().stateDataRuntime().teamIndex(1) ==
                       std::optional<std::int32_t>{0}
