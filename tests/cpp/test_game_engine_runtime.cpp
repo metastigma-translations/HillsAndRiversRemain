@@ -1514,6 +1514,7 @@ bool testEngineScriptEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFi
 
     engine::GameEngineRuntime trueRuntime(game::MapState{}, 0);
     trueRuntime.state().stateLoopGateA850 = -1;
+    trueRuntime.state().turnCountA7F8 = 5;
     trueRuntime.state().enteredStateMaskA7EC = 0x07u;
     trueRuntime.state().ruinStateFlagsA810 =
         std::array<bool, 4>{{false, true, false, true}};
@@ -1533,6 +1534,7 @@ bool testEngineScriptEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFi
 
     engine::GameEngineRuntime falseRuntime(game::MapState{}, 0);
     falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().turnCountA7F8 = 5;
     falseRuntime.state().enteredStateMaskA7EC = 0x03u;
     falseRuntime.state().ruinStateFlagsA810 =
         std::array<bool, 4>{{true, true, false, false}};
