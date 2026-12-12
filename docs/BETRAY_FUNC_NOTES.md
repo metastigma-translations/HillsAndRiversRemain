@@ -151,3 +151,21 @@ The current portable result is a data projection. It does **not** by itself exec
 
 Do not claim full animation or battle presentation parity from BASE_DATA/ARMY_DATA writes. The next bounded investigation is only the existing GameEngine/GamePlay host and platform adapter for concrete owners of those effects; do not invent callback signatures or add a second runtime store.
 
+
+## Production presentation-owner boundary — confirmed Open — 2026-12-12
+
+Current `GameEngineHost` (`core/engine/game_engine_runtime.hpp`) is an abstract dependency for EventCtrl/script services, optional initial Game snapshots and scene drawing. `GamePlayProcess9Host` is also abstract; `updateCharacter()` is a single opaque service described as including the native BattleFunc/AttackAnimation work. There is no separate API for `AttackAnimationList::contain/erase_key`, `SetArmyAnim`, or `SetBattle`.
+
+`GameEngineScene` only forwards update/draw. `GameApplication` receives a GameEngineHost and platform services by reference. SDL3 services handle platform events, transient input cancellation and surface restoration, not native Game presentation. Concrete derived hosts currently exist only as recording fakes under `tests/cpp`; no production Game/Scene implementation or binding layer exists in the tree. Therefore the returned route/battle/erase requests cannot be executed here. BASE_DATA +0x1C marker cleanup is not an AttackAnimationList erase.
+
+Do not add speculative callbacks. The external integration input needed is the actual Game/Scene source or a binding layer that owns the Game object and presentation lists.
+
+### Next portable regression coverage — GetFreeArmy exhaustion
+
+The production-independent next step is to exercise the already-implemented `GetFreeArmy() == -1` branches directly:
+- Branch A `createRouteArmy`: with all 30 ARMY_DATA rows occupied, preserve the positive foreign BASE_DATA garrison and dispatch pool; return success with no allocated row or route-animation request.
+- Branch B `createBattleArmy`: with all 30 rows occupied, preserve the entered foreign garrison and dispatch pool; return success with no battle handoff or ArmyInit.
+- In both paths, the selector's final STATE_DATA team write remains part of the outer caller contract.
+
+These are untested branch fallbacks in the current portable projection and do not claim anything about native presentation execution.
+

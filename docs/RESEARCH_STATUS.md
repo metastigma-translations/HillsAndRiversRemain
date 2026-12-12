@@ -10,11 +10,13 @@ Last updated: 2026-12-12
 
 ## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
 
-This is implementation progress, not a change to the frozen research estimate. On exact `main` SHA `ec0e6ad81a9b5dbefe66be93103ef91d078125a5`, CI [#2321](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998255974) passed native progression, Python and SDL3. Native logs report 129 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
+On code/test SHA `ec0e6ad81a9b5dbefe66be93103ef91d078125a5`, exact-SHA CI #2321 passed native progression, Python and SDL3 (129 MapRouteRuntime, 28 expressionScript command, 79 GameEngineRuntime groups). The documentation-only `main` checkpoint `6f487bd8d550aaf413cdf4bcf436af676ba0e8ed` was independently verified by CI #2322, all jobs success.
 
-Selector 3 now reaches `GameEngineRuntime::runNativeEventCtrl` through the dedicated runtime host. The optional Game +0xA7EC mask remains optional/unknown when absent; canonical data owners are reused; every Betray result is retained in command order across a synchronous EventCtrl pass. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
+Selector 3 reaches GameEngine EventCtrl through its dedicated runtime host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
 
-The remaining implementation boundary is presentation: no current host consumes the returned `SetArmyAnim`, real `SetBattle` or `AttackAnimationList::erase_key` requests. Exact next action is recorded in `docs/HANDOFF.md`. This does not imply a playable-port percentage or change the research-only ~70% baseline.
+The presentation boundary is confirmed Open in the current repository: GameEngine/GamePlay hosts are abstract, SDL3 owns only platform services, and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not equate returned requests with executed effects or invent callbacks. The next supported portable task is to test Branch A and Branch B when all 30 ARMY_DATA rows are occupied and GetFreeArmy returns -1.
+
+This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 
 ## Confirmed
 

@@ -291,3 +291,14 @@ Both Sally branches are now covered end-to-end through their distinct native seq
 - nonzero pending: first SetBaseUser and Sally handoff, phase-three/sorted refresh, exact pending transfer into soldier/dispatch (negative raw value included), partial ArmyInit and state cleanup, with ordinary capture callbacks and second SetBaseUser explicitly absent.
 
 Live engine callback execution is still not implemented because no production game-loop/Scene::Game source or binding owner exists in this repository. Do not reinterpret the portable test acknowledgement booleans as proof of engine dispatch.
+
+## Selector-3 presentation owner recheck — confirmed Open — 2026-12-12
+
+A follow-up inspection for selector-3 effects confirms the existing game-loop callback boundary recorded above remains unchanged. In the current production tree:
+- `GameEngineHost` is an injected abstract interface; it provides EventCtrl/script services, optional initial data snapshots and scene drawing, but no AttackAnimationList, SetArmyAnim or SetBattle entry points.
+- `GamePlayProcess9Host::updateCharacter()` is one abstract call for the native BattleFunc/AttackAnimation portion, not an exposed sub-operation or concrete owner.
+- `GameEngineScene` only forwards update/draw; `GameApplication` receives the host by reference; SDL3 platform services handle platform events/input/surface rather than native game presentation.
+- Concrete GameEngine/GamePlay implementations are recording fakes in `tests/cpp`; no production Scene::Game/Game binding or animation-list owner is present.
+
+Therefore the selector-3 request objects are portable projections only. Do not synthesize a portable presentation dispatcher or equate BASE_DATA +0x1C marker clearing with AttackAnimationList::erase_key. Actual Game/Scene source or its binding layer is required before this boundary can be integrated.
+
