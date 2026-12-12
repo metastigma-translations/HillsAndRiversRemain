@@ -533,6 +533,8 @@ public:
         const auto itemInventories =
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
         script::ScriptExpressionVariableInputs expressionVariables{};
+        expressionVariables.scriptSubstitutionSlots =
+            scriptEventSnapshot_->scriptSubstitutionSlots;
         expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
         expressionVariables.scriptTimerValueA714 =
             state_.scriptTimerValueA714;
