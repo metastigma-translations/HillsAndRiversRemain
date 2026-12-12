@@ -67,7 +67,16 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // below so bootstrap and runtime EventCheck read the same inventory.
     const auto initialStateDataSnapshot =
         gameHost.scriptInitialStateDataSnapshot();
+    const auto initialArmyDataSnapshot =
+        gameHost.scriptInitialArmyDataSnapshot();
     game::MapRouteRuntime initialMapRoute(copied.state, armySlotCount);
+    if (initialArmyDataSnapshot.has_value() &&
+        !initialMapRoute.restoreNativeArmyDataSnapshot(
+            *initialArmyDataSnapshot)) {
+        result.error =
+            GameApplicationCreateError::native_army_data_snapshot_restore_failed;
+        return result;
+    }
     if (initialStateDataSnapshot.has_value()) {
         result.stateDataSnapshotStatus =
             initialMapRoute.restoreNativeStateDataSnapshot(
@@ -99,11 +108,16 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         gameHost.scriptInitialTurnCountA7F8();
     initialExpressionVariables.neutralBaseCount =
         initialMapRoute.neutralBaseCount();
+    initialExpressionVariables.soldierCountByExpressionArgument[0] =
+        initialMapRoute.nativeGetSoldierCount(-1);
     for (std::size_t stateIndex = 0;
          stateIndex < game::kStateCount;
          ++stateIndex) {
         initialExpressionVariables.baseCountByState[stateIndex] =
             initialMapRoute.baseCountForState(
+                static_cast<std::int32_t>(stateIndex));
+        initialExpressionVariables.soldierCountByExpressionArgument[stateIndex + 1u] =
+            initialMapRoute.nativeGetSoldierCount(
                 static_cast<std::int32_t>(stateIndex));
         initialExpressionVariables.teamIndexByState[stateIndex] =
             initialStateData.teamIndex(static_cast<std::int32_t>(stateIndex));
@@ -166,6 +180,13 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
                 GameApplicationCreateError::native_state_data_snapshot_restore_failed;
             return result;
         }
+    }
+    if (initialArmyDataSnapshot.has_value() &&
+        !application->gameRuntime().mapRuntime().restoreNativeArmyDataSnapshot(
+            *initialArmyDataSnapshot)) {
+        result.error =
+            GameApplicationCreateError::native_army_data_snapshot_restore_failed;
+        return result;
     }
     // This factory creates the native Free Map mode, whose Game +0xA7E4
     // selector is exactly 1; the generic GameEngineRuntime default remains
