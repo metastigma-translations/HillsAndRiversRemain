@@ -883,6 +883,60 @@ bool testEventDataInitConditionType1FalseSuppressesCandidate() {
                   "a native false result is not misreported as an unknown host predicate");
 }
 
+bool testEventDataInitUsesKnownType6SlotForConditionalType0() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.scriptSubstitutionSlots[4] = -42;
+    auto descriptor = script::ScriptEventDescriptorRaw{};
+    descriptor[1] = 0;
+    descriptor[6] = 1;
+    descriptor[7] = 0;
+    descriptor[8] = 6;
+    descriptor[9] = 0;
+    descriptor[10] = 4;
+    descriptor[11] = 0; // equality.
+    descriptor[12] = 0; // immediate second operand.
+    descriptor[14] = 0xFF;
+    descriptor[15] = 0xFF;
+    descriptor[16] = 0xFF;
+    descriptor[17] = 0xD6; // -42.
+    snapshot.descriptorTable.descriptors.push_back(descriptor);
+    ScriptEventInitPredicateHost host({std::nullopt});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && snapshot.queue.activeEventIndex == 0,
+                  "Free Map EventDataInit resolves type-6 slot 4 and reserves the matching type-0 event")
+        && expect(host.calls.empty(),
+                  "known Script +0x78 value is authoritative and bypasses the external appearance host");
+}
+
+bool testEventDataInitKeepsUnknownType6SlotOnHostFallback() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto descriptor = script::ScriptEventDescriptorRaw{};
+    descriptor[1] = 0;
+    descriptor[6] = 1;
+    descriptor[7] = 0;
+    descriptor[8] = 6;
+    descriptor[9] = 0;
+    descriptor[10] = 4; // untouched Script slot.
+    descriptor[11] = 0;
+    descriptor[12] = 0;
+    descriptor[17] = 42;
+    snapshot.descriptorTable.descriptors.push_back(descriptor);
+    ScriptEventInitPredicateHost host({true});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && snapshot.queue.activeEventIndex == 0,
+                  "unknown Script +0x78 slot can still be resolved by the injected native predicate host")
+        && expect(host.calls == std::vector<std::size_t>{0},
+                  "unknown type-6 state invokes the appearance host exactly once");
+}
+
 bool testEventDataInitConditionalFalseSkipsBothEventTypes() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -1356,6 +1410,8 @@ int main() {
         && testEventDataInitConditionType0ExpressionResolvesBaseVariableForImmediateReservation()
         && testEventDataInitConditionType0ExpressionSupportsSecondGeneralLookupAndDeferredStart()
         && testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback()
+        && testEventDataInitUsesKnownType6SlotForConditionalType0()
+        && testEventDataInitKeepsUnknownType6SlotOnHostFallback()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
@@ -1373,6 +1429,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
