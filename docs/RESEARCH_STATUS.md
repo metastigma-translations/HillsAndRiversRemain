@@ -2047,3 +2047,20 @@ Tests:
 Exact-SHA CI [#2301](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48976379968) passed `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 all succeeded.
 
 Next bounded Script expression work: audit the remaining outer selectors 3 and 4. Native branch notes identify selector 3 as conditional `Game::BetrayFunc(stateIndex, value)` plus a STATE_DATA write, and selector 4 as a STATE_DATA +0x14 write. Confirm both exact ARMv6/ARMv7 field semantics and caller state owner before implementing.
+
+
+
+## Script::expressionScript selector 3 — paired BetrayFunc trace — 2026-12-12
+
+The current active implementation work is selector 3, not selector 4. The full paired-slice behavior is documented in `docs/BETRAY_FUNC_NOTES.md`.
+
+Confirmed from the original universal Mach-O:
+- `Scene::Game::BetrayFunc(int,int)` is ARMv7 `0x2B4C8–0x2BAC0` and ARMv6 `0x2C3F4–0x2C9BC`.
+- The selector-3 caller accepts unsigned RHS 0..3, reads the selected STATE_DATA +0x00, calls BetrayFunc only when old value differs, and then always performs the caller's final +0x00 store. ARMv7 call `0x70530`, common final store `0x707EC); ARMv6 call `0x71D60`, common final store `0x71FDC`.
+- BetrayFunc temporarily writes the requested team into the selected STATE_DATA row while processing occupied bases, then restores its entry value. The permanent store belongs to the outer selector-3 caller.
+- BetrayFunc branches on BASE_DATA +0x1C. With an active attacker it may clear an attack marker/animation entry and convert hostile garrisons into unreserved armies routed from the first occupied neighboring base toward the current base. With no current attacker it uses Game +0xA7EC entered-state bits and invokes SetBattle for qualifying garrisons.
+- The Sally-selected-base provisional-army transfer is a third side effect inside the per-base loop and uses existing Game +0xABB8/+0xA698 state.
+
+Correction to previous shorthand: do not model BetrayFunc as only a STATE_DATA team setter or as one unconditional “send all foreign garrisons” loop. It has two different BASE_DATA +0x1C branches, temporary team writes, and distinct route versus SetBattle effects. Selector 4 is already implemented on main and covered by the exact-SHA #2305 run; no second selector-4 host is needed.
+
+Open implementation edges: the complete AttackAnimationList erase adapter, SetArmyMove animation callback, and equivalence of the existing SetBattle data helper at this temporary-team callsite. Preserve the entered-state mask as optional and do not assume zero when absent.
