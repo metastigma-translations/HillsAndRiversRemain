@@ -1643,6 +1643,7 @@ bool testEngineScriptEventCheckCategoryZeroUsesOwnedScriptTimerValue() {
 
     engine::GameEngineRuntime trueRuntime(game::MapState{}, 0);
     trueRuntime.state().stateLoopGateA850 = -1;
+    trueRuntime.state().turnCountA7F8 = 5;
     trueRuntime.state().scriptTimerValueA714 = 90;
     trueRuntime.restoreNativeScriptEventSnapshot(
         makeEngineCategoryZeroEvent(0, 2, 3, 1));
@@ -1660,6 +1661,7 @@ bool testEngineScriptEventCheckCategoryZeroUsesOwnedScriptTimerValue() {
 
     engine::GameEngineRuntime falseRuntime(game::MapState{}, 0);
     falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().turnCountA7F8 = 5;
     falseRuntime.state().scriptTimerValueA714 = 30;
     falseRuntime.restoreNativeScriptEventSnapshot(
         makeEngineCategoryZeroEvent(0, 2, 3, 1));
@@ -1675,6 +1677,7 @@ bool testEngineScriptEventCheckCategoryZeroUsesOwnedScriptTimerValue() {
 
     engine::GameEngineRuntime unknownRuntime(game::MapState{}, 0);
     unknownRuntime.state().stateLoopGateA850 = -1;
+    unknownRuntime.state().turnCountA7F8 = 5;
     unknownRuntime.state().scriptTimerValueA714.reset();
     unknownRuntime.restoreNativeScriptEventSnapshot(
         makeEngineCategoryZeroEvent(0, 2, 3, 1));
