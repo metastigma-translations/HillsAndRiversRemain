@@ -1060,3 +1060,12 @@ The original ARMv6/ARMv7 `Event::Map::getNameId()` dictionary is now decoded in 
 ## EventData name-ID corpus checkpoint — 2026-12-12
 
 `docs/EVENT_NAME_ID_CORPUS_AUDIT.md` joins all actual opcode-0/opcode-1 records in the terminating DAT corpus to the current resource-selector evidence and the native name-ID vectors. It resolves all 839 opcode-0 records in Story/Tutorial/Free Map domains (838 indexed lookups plus one negative `field2` no-name sentinel), with zero nonnegative out-of-range indexes; it classifies 711 archive-only/unmapped opcode-0 records. Of the 597 Free Map opcode-1 records, 24 in Free Map ID32 are fully resolved from header-seeded general IDs 6/4 and the other 573 are expressed in terms of user-selected FreeModeData general IDs. Eight TGS archive records are kept separate, including the six native out-of-string dynamic accesses. Network selector5 is not silently aliased to mode1; its EventText/name lookup path remains open.
+
+
+## Engine implementation checkpoint — conditional EventDataInit appearance — CI #2017 — 2026-12-12
+
+The portable EventDataInit implementation now honors native IsEventAppear for type-0/type-1 records with nonzero descriptor +6 through the existing optional GameEngineHost Script predicate seam. A +6==0 record is unconditional true; a nonzero condition with true reserves/writes the deferred slot as appropriate, false skips it, and missing/unknown predicate outcomes fail explicitly without partial snapshot mutation. GameApplication::createFromFreeMapFile() passes the host service into bootstrap.
+
+Five new native tests cover type-0/type-1 true, false suppression, unknown/failure atomicity and queue capacity; two GameApplication integration tests cover the supplied host and unknown-predicate failure. GitHub Actions [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native-progression-tests, python-tests and sdl3-platform-build all success. Native logs include 28 Free Map Script event test groups and 40 GameEngineRuntime groups.
+
+This is not a full ConditionCheck implementation: the semantics of the condition expression and its Game/STATE_DATA-backed dependencies remain external. Research-only progress stays frozen at approximately 70%; no playable-port claim is made.
