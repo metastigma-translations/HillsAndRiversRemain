@@ -16,7 +16,7 @@ The only direct call to `TurnEndFunc()` in the retained ARMv6/ARMv7 slices is fr
 - ARMv7: call at `0x30DCC`;
 - ARMv6: call at `0x31DFC`.
 
-That call is reached whenever any native `updateGamePlay()` route is admitted. The normal route is GameScene process 9; in selector 5, `updateItemSelect`, `updateItemUsed`, `updateItemEffect`, and `updateSelectItemBase` also call `updateGamePlay()` before their local item-screen update. All routes remain subject to the outer GameScene dialog/script gates. Therefore +0xA744 advances in **TurnEndFunc invocations**, not only process-9 passes and not on every UIKit callback unconditionally. See `GAME_UPDATE_DISPATCH_NOTES.md`, section 12.
+That call is reached whenever any native `updateGamePlay()` route is admitted. The normal route is GameScene process 9; in selector 5, `updateItemSelect`, `updateItemUsed`, `updateItemEffect`, and `updateSelectItemBase` also call `updateGamePlay()` before their local item-screen update. All routes remain subject to the outer GameScene dialog/script gates. Therefore +0xA744 advances in **TurnEndFunc invocations**, not only process-9 passes and not on every UIKit callback unconditionally. See `GAME_UPDATE_DISPATCH_NOTES.md`, section 12. The five recovered direct GamePlay call edges are mutually exclusive alternatives within one process dispatch; together with the one Manager update/scene virtual call per drawView, they bound the mapped direct route to at most one GamePlay/TurnEndFunc entry per delivered timer callback. The callback may produce zero such entries, and a Network client may return from TurnEndFunc before decrement. See `GAME_UPDATE_DISPATCH_NOTES.md`, section 13.
 
 ## 2. Initialization and persistence
 

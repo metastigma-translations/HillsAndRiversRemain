@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified presentation-callee timer census checkpoint — 2026-12-13
+## Latest verified callback admission-bound checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `bf5a5689af3cd2a5197d76be9d13a68088a0ee09`; exact-SHA CI [#2382](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035348039) completed successfully for native C++, Python and SDL3.
+Current main before this documentation checkpoint: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the exact-SHA run for this checkpoint.
 
-Section 17 of `GAME_TURN_STATE_NOTES.md` audits BaseSelectInfo::show, GameOver::show, Ending::show and Congraturation::show in both slices. Their direct writes are all receiver-relative presentation fields or a copy of the Congraturation-owned ten-int array; no stores target the tracked Game timer fields, STATE_DATA timer array or BASE_DATA Shield duration. The Congraturation rank helper only reads its own copied ten-word array.
+Sections 12–17 classify post-suspend timer rewrites, all explicit saved-process branches, and the four named presentation callees. New section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` establishes the static upper bound: one delivered EAGLView timer callback reaches zero or one GamePlay/TurnEndFunc entry in the five recovered direct routes. A configured 1/30-second NSTimer does not establish 30 actual updates per second; OS delivery/jitter remain runtime-open.
 
-Next bounded task: trace the native EAGLView → Manager → GameScene callback path only far enough to distinguish a delivered callback from an eligible Game::updateGamePlay/TurnEndFunc pass. Do not turn configured NSTimer interval into assumed callback cadence; runtime delivery evidence remains open.
+Next bounded task: complete the touch callback → Manager/current Scene forwarding call census, limited to whether an input wrapper can synchronously call GamePlay or only changes state consumed by a later admitted update. Actual callback interleaving remains runtime-open.
 
 ## Current research coverage — re-evaluated 2026-12-12
 

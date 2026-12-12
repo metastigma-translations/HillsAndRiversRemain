@@ -2,15 +2,16 @@
 
 ## Saved-process timer write census — all explicit routes and presentation callees classified
 
-- Starting main: `bf5a5689af3cd2a5197d76be9d13a68088a0ee09`; exact-SHA CI [#2382](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035348039) completed successfully for native C++, Python and SDL3.
+- Starting main: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the exact-SHA run for this checkpoint.
 - Native ARMv6/ARMv7 section 12 in `GAME_TURN_STATE_NOTES.md` records the full false-only `GameStart` reset block. After successful `LoadMapData`, it overwrites saved vector elements 6, 8–10, 14, 16–17, 19–28; `GameStart(true)` skips the whole block and failed LoadMapData returns before it.
 - After suspend vector restoration, saved process 0 and processes 2–4 always call the false path; process 1 does so only for nonzero mode plus a failed stage-range/mask check. The reset therefore replaces both `Game +0xA744` and displayed turn `Game +0xA7F8`, plus raw and array fields listed in section 12. Process 18 does not use this false-reset branch.
 - The outer scalar serialization note now cross-links the override matrix so raw restore mapping is not confused with final post-resume values.
 
-## Active workstream — process-pass timing / runtime cadence boundary
+## Static callback admission chain closed — runtime cadence remains unmeasured
 
-- Sections 12–17 classify all explicit suspend restore process routes and the named presentation callees: none of the BaseSelectInfo, GameOver, Ending or Congraturation show bodies writes the tracked Game/STATE_DATA/BASE_DATA timer fields. Their direct stores are receiver-relative presentation state.
-- **Next bounded task:** trace the native EAGLView → Manager → GameScene callback path only far enough to distinguish a delivered callback from an eligible Game::updateGamePlay/TurnEndFunc pass. Keep callback frequency and wall-clock interval separate: a configured NSTimer interval is not proof every callback is delivered on schedule. Do not claim a runtime cadence without an observed session.
+- Sections 12–17 classify all explicit suspend restore process routes and the named presentation callees. None of the BaseSelectInfo, GameOver, Ending or Congraturation show bodies writes the tracked Game/STATE_DATA/BASE_DATA timer fields; their direct stores are receiver-relative presentation state.
+- New section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` bounds the five recovered direct GamePlay edges: one delivered EAGLView timer callback can produce zero or one direct GamePlay/TurnEndFunc entry in these routes. The callback may be suppressed by Manager/GameScene gates; the configured NSTimer interval is nominal, not observed delivery.
+- **Next bounded task:** complete the input-side half of the same timing boundary by tracing the UIKit/EAGLView touch callback → Manager/current Scene forwarding chain only to identify whether any input wrapper can synchronously trigger GamePlay, or only mutates state for a later admitted update. Do not infer callback ordering or wall-clock interleaving. If no direct synchronous GamePlay edge exists, record the negative call census and leave actual input/timer interleaving explicitly runtime-open.
 - Game-local MT live seed/state capture and exact battle replay remain open; no deterministic native capture has yet been obtained.
 - For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 

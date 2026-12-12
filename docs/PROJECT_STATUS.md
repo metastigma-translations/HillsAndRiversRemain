@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified presentation-callee timer census checkpoint — 2026-12-13
+## Latest verified callback admission-bound checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `bf5a5689af3cd2a5197d76be9d13a68088a0ee09`; exact-SHA CI [#2382](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035348039) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the run associated with this SHA.
 
-Section 17 closes the four named presentation-callee bodies. Their stores remain within the presentation objects and Congraturation-owned score input; no writes to the Game/STATE_DATA/BASE_DATA timer fields from sections 12–15 were identified.
+The static callback chain is bounded in `GAME_UPDATE_DISPATCH_NOTES.md`, section 13: at most one recovered direct GamePlay/TurnEndFunc entry per delivered timer callback, and often zero due to the independent admission gates. The 30 Hz NSTimer setting is nominal configuration only; actual runtime callback delivery is not measured.
 
-Next bounded audit: native EAGLView → Manager → GameScene callback delivery versus actual GamePlay/TurnEndFunc eligibility, keeping configured NSTimer interval distinct from observed callback cadence.
+Next bounded audit: touch callback forwarding through EAGLView/Manager/current Scene, restricted to direct synchronous GamePlay calls versus state mutation for a later update.
 
 ## Current project progress
 

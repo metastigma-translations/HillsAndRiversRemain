@@ -242,3 +242,20 @@ All five routes remain behind the common GameScene admission gates. Selector 5 b
 In selector 5, `updateGamePlay()` therefore runs before the local item UI update for processes 12–16, not just for process 9. The GamePlay body still skips `updateComputer()` for selector 5; `TurnEndFunc()` has its own Network client/server early gate, but a client early return from TurnEndFunc does not abort the enclosing GamePlay method's later stages. Game RNG draws and +0xA744 advancement must therefore be counted per admitted GamePlay invocation, not inferred from the process number alone.
 
 No direct `updateGamePlay()` call originates in the UIKit touch wrappers in the retained reference census. Touch callbacks may change selection or process-driving state, but their delivery is separate from the timer/update route; no device callback interleaving or actual frame cadence is measured here.
+
+
+## 13. Per-callback upper bound — zero or one admitted GamePlay/TurnEndFunc pass in the recovered direct routes
+
+The paired ARMv6/ARMv7 call graph establishes the following **static upper bound** for one delivered \`-[EAGLView updateView]\` timer callback:
+
+1. If EAGLView's animationTimer property is null, \`updateView\` returns without calling \`drawView\`. Otherwise it sends \`drawView\` once.
+2. One \`drawView\` invocation calls \`Manager::update()\` once, followed by \`Manager::draw()\` once (section 1).
+3. One \`Manager::update()\` invokes the current scene's virtual update slot at vtable offset +0x08 once, unless Manager byte \`+0x40\` suppresses the update.
+4. One Game scene virtual update reaches \`Game::update()\`; it enters \`GameScene()\` only when signed \`Game +0xABC0 > 15\`.
+5. One \`GameScene()\` invocation applies the dialog/process-8/Script gates and selects a single process-table arm. For the five recovered direct GamePlay edges (section 12), the selected arm can be either process 9's switch tail or exactly one of the selector-5 item-screen handlers for processes 12–16. These alternatives are mutually exclusive within that one process dispatch; the call-site census contains five direct edges per slice, not five sequential calls.
+
+Therefore, **within the retained direct-call routes**, one delivered EAGLView timer callback can reach zero or one \`Game::updateGamePlay()\` invocation. Each such GamePlay invocation has one direct \`TurnEndFunc()\` call (ARMv7 \`0x30DCC\`; ARMv6 \`0x31DFC\`). The corresponding TurnEndFunc entry can still return before decrementing \`Game +0xA744\` when selector 5 identifies a Network client.
+
+This is an upper bound derived from the recovered call graph, not a measured frequency and not proof that every possible indirect/reentrant callback path outside the enumerated direct edges is absent. The native NSTimer is configured to repeat at 1/30 second; actual callback delivery, jitter, missed/coalesced callbacks, main-run-loop stalls and app suspension have not been measured. Thus the defensible statement is **0..1 recovered GamePlay/TurnEndFunc entries per delivered timer callback**, not 30 actual simulation passes per second.
+
+UIKit touch callbacks remain a separate route. They may change the next process/selection state but do not directly call GamePlay in the retained reference census; no exact ordering/interleaving between touch delivery and timer delivery is claimed.
