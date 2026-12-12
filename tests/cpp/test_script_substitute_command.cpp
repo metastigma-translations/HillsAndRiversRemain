@@ -20,6 +20,27 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+class RecordingTextSink final : public script::ScriptEventTextSink {
+public:
+    void setSkipable(bool) override {}
+    void addEventText(const script::ScriptEventTextArguments&) override {}
+};
+
+class RecordingFallback final : public script::ScriptCommandExecutionHost {
+public:
+    std::size_t calls{0};
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t,
+        std::uint8_t,
+        const std::vector<std::uint8_t>&,
+        script::ScriptEventRuntimeSnapshot&) override {
+        ++calls;
+        return 0;
+    }
+};
+
 script::ScriptSubstituteInputs makeInputs() {
     script::ScriptSubstituteInputs inputs{};
     inputs.baseSoldierCounts[7] = {
