@@ -109,6 +109,8 @@ struct GameEngineState {
     std::int32_t dialogExceptionValue{0};
     // Raw Game +0xA844 process selector.
     std::int32_t processSelector{0};
+    // Raw Game +0xA7E0 map/stage index, seeded from the owned MapState.
+    std::optional<std::int32_t> mapIndexA7E0{};
 
     // Additional native Game globals consumed by TurnEndFunc/turnEnd().
     // Keep unavailable values optional; never fabricate a zero default.
@@ -178,7 +180,7 @@ public:
     virtual void drawCurrentScene() = 0;
 };
 
-class GameEngineRuntime {
+class GameEngineRuntime : public script::ScriptEventTextSink {
 public:
     using ProcessHandler =
         std::function<ProcessHandlerStatus(GameEngineRuntime&, GameEngineHost&)>;
@@ -186,7 +188,13 @@ public:
     explicit GameEngineRuntime(
         game::MapState initialMap = game::MapState{},
         std::size_t armySlotCount = 0)
-        : mapRuntime_(std::move(initialMap), armySlotCount) {}
+        : mapRuntime_(std::move(initialMap), armySlotCount) {
+        const std::size_t mapIndex = mapRuntime_.map().actualMapId;
+        if (mapIndex <= static_cast<std::size_t>(
+                std::numeric_limits<std::int32_t>::max())) {
+            state_.mapIndexA7E0 = static_cast<std::int32_t>(mapIndex);
+        }
+    }
 
     [[nodiscard]] GameEngineState& state() noexcept { return state_; }
     [[nodiscard]] const GameEngineState& state() const noexcept { return state_; }
@@ -223,6 +231,24 @@ public:
     }
     [[nodiscard]] const script::ScriptEventTextRuntime& eventTextRuntime() const noexcept {
         return eventTextRuntime_;
+    }
+
+    // Game::addEventText(int,int,int,int): only the first message in a dialog
+    // scene calls EventText::show(mode,map) and switches process to 7. The
+    // ScriptEventTextCommandHost imports Script::isSkipable before this append.
+    void setSkipable(bool skipable) override {
+        eventTextRuntime_.setSkipable(skipable);
+    }
+    void addEventText(
+        const script::ScriptEventTextArguments& arguments) override {
+        if (state_.processSelector != 7) {
+            if (state_.mapIndexA7E0.has_value()) {
+                eventTextRuntime_.show(
+                    state_.dialogExceptionValue, *state_.mapIndexA7E0);
+            }
+            state_.processSelector = 7;
+        }
+        eventTextRuntime_.addEventText(arguments);
     }
 
     [[nodiscard]] GameEngineGlobalsSnapshot copyNativeGameGlobals() const {
@@ -350,7 +376,7 @@ public:
         };
 
         script::ScriptEventTextCommandRouter router(
-            state_.stateGeneralIdsA14, eventTextRuntime_, commandHost);
+            state_.stateGeneralIdsA14, *this, commandHost);
         EngineEventCtrlServices engineServices(*this, services);
         return script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
