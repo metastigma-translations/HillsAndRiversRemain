@@ -201,6 +201,13 @@ jobs:
           -o /tmp/test_native_event_flags
       - name: Run native event flag tests
         run: /tmp/test_native_event_flags
+      - name: Build Script EventFlag command tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_flag_command.cpp
+          -o /tmp/test_script_event_flag_command
+      - name: Run Script EventFlag command tests
+        run: /tmp/test_script_event_flag_command
       - name: Build native EventText name-ID lookup tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
