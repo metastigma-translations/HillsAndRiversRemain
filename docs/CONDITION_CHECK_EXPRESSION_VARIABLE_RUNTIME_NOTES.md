@@ -353,3 +353,10 @@ Strict tests: 7 `Script type-6 substitution reader/suspend` groups, covering fre
 GitHub Actions [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact main SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 43 Free Map Script test groups, 7 type-6 reader/suspend groups, and 63 GameEngineRuntime groups.
 
 This checkpoint implements the type-6 reader and restore projection only. Neither expressionScript action-6 writes nor opcode-5 substituteScript writes are connected yet. Fresh untouched slots remain unknown, and the concrete opcode-5 BASE_DATA/Sally/ARMY_DATA producer still requires an authoritative Game owner.
+
+
+## expressionScript action selector 6 — writer implementation — 2026-12-12
+
+The native Script +0x78 writer is now connected for expressionScript outer action selector 6. Its command host resolves the immediate or variable RHS using the shared GetExpressionVariable resolver, refreshes type-6 inputs from the current Script snapshot, and applies the native operation to one optional slot. Add/subtract preserve 32-bit wrap and require a known prior value; assignment can establish an unknown slot. Operation 3 requires a dedicated Script-local raw MT host for positive bounds and uses the exact Common::Random shift/modulo transform.
+
+See `docs/SCRIPT_EXPRESSION_ACTION6_RUNTIME_NOTES.md` for the full command/RNG contract and CI evidence. Opcode 5 remains a separate unimplemented writer.
