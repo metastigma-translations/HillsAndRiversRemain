@@ -42,6 +42,11 @@ struct ScriptEventQueueSnapshot {
     std::optional<std::int32_t> waitRemainder114{};
 };
 
+[[nodiscard]] inline bool isScriptSkipable(
+    const ScriptEventQueueSnapshot& snapshot) noexcept {
+    return snapshot.skipTarget11C != -1;
+}
+
 enum class ScriptEventQueueStatus {
     activated,
     queued,
