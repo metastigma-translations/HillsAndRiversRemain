@@ -6,26 +6,25 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — conditional EventDataInit complete
+### Verified implementation checkpoint — EventDataInit and EventCheck appearance gates
 
-- Verified source/test main SHA: 4d039c5aa828506db90d05ee28c0961c2d63efba.
-- GitHub Actions [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
-- initializeFreeMapScriptEvents() now accepts the existing tri-state ScriptEventPredicateHost. Type 0/1 with descriptor +6==0 remains unconditional true and does not require the host. For nonzero +6, true follows the existing immediate/deferred path; false suppresses the event; absent host and nullopt return distinct errors. The candidate snapshot makes both unknown and queue-full failures atomic.
-- GameEngineHost::scriptEventPredicateHost() is the optional service seam. GameApplication::createFromFreeMapFile() wires it into EventDataInit. Test coverage includes both EventDataInit type branches, false, unknown, missing host, queue-full, raw descriptor preservation, and GameApplication true/unknown bootstrap integration.
-- CI logs explicitly report 28 Free Map Script loader/init/ScriptFunc/skip groups and 40 GameEngineRuntime groups. The opcode-1 integration fixture's dynamic byte was also corrected to the actual native index cmd[6 + generalId]; the runtime formula was not changed.
-- This remains a portable implementation checkpoint, not a fully implemented ConditionCheck or playable game. The research-only estimate remains frozen at approximately 70%.
+- Current verified source/test main SHA: b903d8250b6fd526bc0948bfaf9832f9c3cee17a.
+- GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
+- EventDataInit type-0/type-1 now uses the existing tri-state ScriptEventPredicateHost for nonzero descriptor +6. +6==0 is unconditional true without a host call; true preserves immediate/deferred behavior, false skips, missing host/nullopt fail explicitly, and failures are atomic. GameApplication passes the optional service from GameEngineHost.
+- ScriptEventRuntime::eventCheck() now follows the same native IsEventAppear fast path using retained raw descriptor +6. A zero byte succeeds without consulting the host; nonzero conditions use the injected tri-state result; synthetic descriptors without a raw byte image keep the host-driven path.
+- CI logs report 28 Free Map Script loader/init/ScriptFunc/skip groups and 43 GameEngineRuntime groups. The engine test suite covers raw-zero bypass (including false/nullopt host responses), conditional host behavior, and the synthetic no-raw fallback.
+- This is portable runtime integration, not a complete ConditionCheck or playable game. Research-only progress remains frozen at approximately 70%.
 
-### Next bounded implementation task — native IsEventAppear fast path in EventCheck
+### Next bounded implementation task — EventText name-ID lookup
 
-Native evidence in docs/MAP_EVENT_NOTES.md establishes that Script::IsEventAppear reads descriptor +6 first and returns true immediately when it is zero; only nonzero +6 reads the condition fields and calls ConditionCheck.
+The native evidence and corpus join are already documented in docs/EVENT_NAME_ID_MAPPING_NOTES.md, docs/EVENT_NAME_ID_CORPUS_AUDIT.md, and docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md. Implement the lookup projection over that verified data instead of reopening the DAT/ARM analysis.
 
-1. In ScriptEventRuntime::eventCheck(), use retained rawDescriptorBytes[6] when present. If it is zero, treat appearance as true without invoking ScriptEventPredicateHost::isEventAppearing().
-2. If raw bytes are present and +6 is nonzero, preserve the current injected tri-state call and explicit unknown-result behavior.
-3. For synthetic descriptor states without raw bytes, retain the current host call; do not assume the fast-path condition.
-4. Add tests proving +6==0 bypasses a host returning false/nullopt, nonzero +6 still invokes the host, and no-raw-byte synthetic inputs preserve legacy behavior. Cover the engine-owned EventCheck route as well as the core runtime where appropriate.
-5. Commit the first confirmed behavior, run the exact GitHub Actions workflow, update this handoff, and continue automatically.
-
-This is deliberately narrower than implementing all six ConditionCheck types. Expression-variable resolution and Game/STATE_DATA/EventFlag dependencies remain outside the current evidence-backed step.
+1. Extract the exact mode/map-keyed integer vectors and key-routing rules from EVENT_NAME_ID_MAPPING_NOTES.md into a typed portable EventNameId lookup module.
+2. Model the native lookup result distinctly: found name ID, explicit unregistered key, and the negative field2 no-name sentinel. Do not convert a missing key into a zero/default ID.
+3. Preserve the observed getNameId(field2, field1) order and Free Map map-specific override routing. Use the corpus audit as fixtures; do not reparse or rename the 839 already joined opcode-0 records.
+4. Keep Network selector 5 explicitly unregistered. Do not alias it to Free Map selector 1 or invent a vector.
+5. Add strict tests for each implemented mode/map route, overrides, sentinel, and missing keys. If any vector is not fully available in the checked-in note, leave that key explicit-unavailable and switch to another self-contained task rather than guess.
+6. Commit the first completed lookup slice, verify exact-SHA CI, update this handoff, and continue automatically.
 
 ### Parked reverse-engineering findings — not the active workstream
 
