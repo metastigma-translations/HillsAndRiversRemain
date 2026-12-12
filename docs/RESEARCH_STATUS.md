@@ -34,7 +34,7 @@ Last updated: 2026-12-12
 ## Current narrow checkpoint — Free Map general-choice list (2026-12-12)
 
 - `TeamConfig::createGenerals()` builds the available-general candidate list from StorySave eligibility: IDs `0` and `1` are unconditional; IDs `2, 9, 3, 10, 4, 5, 6` are appended only when `SaveData::Stage::isUsableCharacter(id)` is true. This is the available list only, not proof of the four selected IDs stored at `FreeModeData +0x10`. See [FREE_MODE_GENERAL_SELECTION_NOTES.md](FREE_MODE_GENERAL_SELECTION_NOTES.md).
-- Open continuation: map the selected `Piece` slots, `initFixGenerals()`, `FixCondition::getGenerals(mapId)`, the `SetRegulation` bit-`0x02` override order, and the actual `gameStart()` writes. Network selector `5` → EventText reachability remains a separate open gate.
+- Free Map general selection and Network selector-5 EventText reachability were subsequently closed as static ARMv6/ARMv7 research checkpoints on 2026-12-12; see `FREE_MODE_GENERAL_SELECTION_NOTES.md`, `EVENT_NAME_ID_MAPPING_NOTES.md` section 7, and `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` section 11. Only live Network triggering/runtime capture and the conditional Piece guard/UI mutation questions remain Open and parked; they are not the active implementation workstream.
 - The research-only baseline remains frozen at approximately 70%; this partial finding does not change it.
 
 ## Completed: Story IntroductionText and Story transition research
@@ -1714,7 +1714,7 @@ Closed the selection-to-runtime data flow in both ARMv6 and ARMv7. TeamConfig::g
 
 The selected IDs pass through Scene::Game::startFreeGame() into Game::STATE_DATA[0..3] +0x14. Free-mode initState(int) preserves those words. Later Scene::Game::LoadMapData() copies STATE_DATA into temporary MapData state, calls MapData::LoadMapData(), then copies state back. If section byte 0 is ASCII '1', SetRegulation() is called; if the section flag byte +0x0B also has bit 0x02, its bytes +0x03..+0x06 overwrite all four runtime general IDs. This override changes Game STATE_DATA, not the original FreeModeData array. ARMv6/ARMv7 instruction spans and the special map-24 slot swap are recorded in the technical note.
 
-Remaining: identify the initFixGenerals() global-pointer guard and verify UI mutation/duplicate-slot precedence only if needed. The Network selector-5 → GameScene/EventCtrl → messageScript/generalMessageScript → Game::addEventText → EventText path is now statically proven in both ARM slices. Both Event::Map dictionaries lack mode-5 keys, and their lookup functions request (5,mapId) directly; live event triggering/exception capture remains open. Do not redo the candidate list, Piece copy, or SetRegulation dataflow.
+Parked Open items: identify the initFixGenerals() static-pointer guard and verify Piece UI mutation/duplicate-slot behavior only if a concrete implementation dependency appears. Network selector-5 EventText reachability and both missing mode-5 dictionary keys are statically confirmed in both ARM slices; only live Network map/session triggering and runtime exception capture remain unverified. These are not active tasks. Do not redo the candidate list, Piece copy, SetRegulation dataflow, or Network EventText call graph.
 
 ## Network selector 5 — EventText reachability and missing lookup keys — 2026-12-12
 
