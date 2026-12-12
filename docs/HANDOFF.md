@@ -6,25 +6,28 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — EventDataInit and EventCheck appearance gates
+### Verified implementation checkpoint — EventText name-ID runtime integration
 
-- Current verified source/test main SHA: b903d8250b6fd526bc0948bfaf9832f9c3cee17a.
-- GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
-- EventDataInit type-0/type-1 now uses the existing tri-state ScriptEventPredicateHost for nonzero descriptor +6. +6==0 is unconditional true without a host call; true preserves immediate/deferred behavior, false skips, missing host/nullopt fail explicitly, and failures are atomic. GameApplication passes the optional service from GameEngineHost.
-- ScriptEventRuntime::eventCheck() now follows the same native IsEventAppear fast path using retained raw descriptor +6. A zero byte succeeds without consulting the host; nonzero conditions use the injected tri-state result; synthetic descriptors without a raw byte image keep the host-driven path.
-- CI logs report 28 Free Map Script loader/init/ScriptFunc/skip groups and 43 GameEngineRuntime groups. The engine test suite covers raw-zero bypass (including false/nullopt host responses), conditional host behavior, and the synthetic no-raw fallback.
-- This is portable runtime integration, not a complete ConditionCheck or playable game. Research-only progress remains frozen at approximately 70%.
+- Verified source/test main SHA: `3b4b833659e71e77950473383daae93340b1ff93`.
+- GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
+- The prior EventDataInit conditional appearance and Script EventCheck raw +6 fast-path implementations remain present and are covered by the same native progression workflow.
+- `core/events/event_name_id_lookup.hpp` contains the exact registered Story 0–9, Tutorial, Epilogue and Free Map integer vectors, both mode-1 native bit masks, the two extended Free Map vector lengths, native forced key `(3,0)`, fallback `(1,99)`, and all five exact EventText name overrides.
+- `ScriptEventTextRuntime::resolveNameIdAt()` and `resolveCurrentNameId()` integrate the pure dictionary projection with owned EventData and seek-bar selection. Raw four-word records and suspend snapshot layout remain unchanged. Raw ID and final overridden ID stay separately observable.
+- Selector 5 remains explicit unregistered `(5,mapId)`; no selector-1 alias or invented vector exists.
+- CI native logs: 7 EventText name-ID lookup groups, 13 Script EventText runtime tests, and 43 GameEngineRuntime groups. Python and SDL3 platform jobs also succeeded.
+- This is numeric name-ID logic only. The independent `Event::Data/getMessageId()` dictionary, localized text, face textures and dialogue rendering remain unimplemented. Research-only estimate is still frozen at approximately 70%.
 
-### Next bounded implementation task — EventText name-ID lookup
+### Next bounded implementation task — EventText face-coordinate projection
 
-The native evidence and corpus join are already documented in docs/EVENT_NAME_ID_MAPPING_NOTES.md, docs/EVENT_NAME_ID_CORPUS_AUDIT.md, and docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md. Implement the lookup projection over that verified data instead of reopening the DAT/ARM analysis.
+Native formulas are already documented in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` section 8 and cross-checked in both ARMv6 and ARMv7:
 
-1. Extract the exact mode/map-keyed integer vectors and key-routing rules from EVENT_NAME_ID_MAPPING_NOTES.md into a typed portable EventNameId lookup module.
-2. Model the native lookup result distinctly: found name ID, explicit unregistered key, and the negative field2 no-name sentinel. Do not convert a missing key into a zero/default ID.
-3. Preserve the observed getNameId(field2, field1) order and Free Map map-specific override routing. Use the corpus audit as fixtures; do not reparse or rename the 839 already joined opcode-0 records.
-4. Keep Network selector 5 explicitly unregistered. Do not alias it to Free Map selector 1 or invent a vector.
-5. Add strict tests for each implemented mode/map route, overrides, sentinel, and missing keys. If any vector is not fully available in the checked-in note, leave that key explicit-unavailable and switch to another self-contained task rather than guess.
-6. Commit the first completed lookup slice, verify exact-SHA CI, update this handoff, and continue automatically.
+1. Add a typed portable `getFaceCoord(field3,nameId)` projection with the exact seven low-ID offsets `[0,5,10,15,24,29,34]`.
+2. Preserve C/C++ signed division and remainder semantics for low-ID negative deltas; do not use floor division or positive modulo.
+3. For name IDs greater than 6, use `delta = nameId - 7` and ignore field3. Return the native binary32 width/height constants `0x3EFDFEFE` and `0x3E940000`.
+4. Integrate the derived face rectangle with EventText record resolution only when the numeric name ID is available; preserve the distinction between no-name sentinel and unregistered dictionary key.
+5. Add strict tests for IDs 0–6, negative low-ID deltas, high-ID grid positions, exact float bit patterns, and the engine-owned current-record/seek-bar route. Do not invent face texture or localization behavior.
+6. Do not implement the separate `getMessageId()` dictionary from incomplete evidence. The checked-in notes prove that it is a separate Event::Data table and document missing Network keys, but they do not contain the complete set of message vectors/records. Keep that task parked until the full data is proven or switch to another self-contained task.
+7. Commit the first confirmed face-coordinate slice, verify exact-SHA CI, update this handoff, and continue automatically.
 
 ### Parked reverse-engineering findings — not the active workstream
 
