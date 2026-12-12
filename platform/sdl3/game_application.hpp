@@ -4,6 +4,7 @@
 #include "../../core/engine/game_engine_scene.hpp"
 #include "../../core/game/map_state.hpp"
 #include "../../core/resources/free_map_scenario.hpp"
+#include "../../core/script/free_map_event_loader.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@ enum class GameApplicationCreateError {
     none,
     resource_load_failed,
     map_state_copy_failed,
+    script_event_data_parse_failed,
     game_scene_registration_failed
 };
 
@@ -109,6 +111,8 @@ struct GameApplicationCreateResult {
     resources::FreeMapScenarioError scenarioError{
         resources::FreeMapScenarioError::not_loaded};
     game::MapStateCopyError mapStateError{game::MapStateCopyError::invalid_map_id};
+    script::ScriptEventMapLoadError scriptEventError{
+        script::ScriptEventMapLoadError::empty_directory_tail};
     std::unique_ptr<GameApplication> application{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
