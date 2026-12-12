@@ -71,11 +71,24 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // native four-row STATE_DATA image when the application/save adapter has
     // one. The same raw image is installed into the long-lived MapRouteRuntime
     // below so bootstrap and runtime EventCheck read the same inventory.
+    const auto initialBaseDataSnapshot =
+        gameHost.scriptInitialBaseDataSnapshot();
     const auto initialStateDataSnapshot =
         gameHost.scriptInitialStateDataSnapshot();
     const auto initialArmyDataSnapshot =
         gameHost.scriptInitialArmyDataSnapshot();
     game::MapRouteRuntime initialMapRoute(copied.state, armySlotCount);
+    if (initialBaseDataSnapshot.has_value()) {
+        result.baseDataSnapshotStatus =
+            initialMapRoute.restoreNativeBaseDataSnapshot(
+                *initialBaseDataSnapshot);
+        if (result.baseDataSnapshotStatus !=
+            game::NativeBaseDataSnapshotStatus::success) {
+            result.error =
+                GameApplicationCreateError::native_base_data_snapshot_restore_failed;
+            return result;
+        }
+    }
     if (initialArmyDataSnapshot.has_value() &&
         !initialMapRoute.restoreNativeArmyDataSnapshot(
             *initialArmyDataSnapshot)) {
@@ -189,6 +202,17 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             game::NativeStateDataSnapshotStatus::success) {
             result.error =
                 GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
+    }
+    if (initialBaseDataSnapshot.has_value()) {
+        result.baseDataSnapshotStatus =
+            application->gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
+                *initialBaseDataSnapshot);
+        if (result.baseDataSnapshotStatus !=
+            game::NativeBaseDataSnapshotStatus::success) {
+            result.error =
+                GameApplicationCreateError::native_base_data_snapshot_restore_failed;
             return result;
         }
     }
