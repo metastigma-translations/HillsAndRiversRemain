@@ -7,6 +7,7 @@
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
+#include "../script/script_event_controller.hpp"
 
 #include <array>
 #include <cstddef>
@@ -257,6 +258,24 @@ public:
             return std::nullopt;
         }
         return script::runScriptFuncStep(*scriptEventSnapshot_, host);
+    }
+
+    // Coordinates the native ScriptFunc → MessageFunc → conditional
+    // SelectFunc → Shake/MapScroll/Effect/Fade/Tone EventCtrl sequence against
+    // the engine-owned Script snapshot. Individual command/update effects stay
+    // injected services.
+    [[nodiscard]] std::optional<script::ScriptEventControllerResult>
+    runNativeEventCtrl(
+        script::ScriptCommandExecutionHost& commandHost,
+        script::ScriptEventControllerServices& services,
+        std::size_t maxSynchronousSteps =
+            script::kDefaultScriptFuncSynchronousStepBudget) {
+        if (!scriptEventSnapshot_.has_value()) {
+            return std::nullopt;
+        }
+        return script::runScriptEventController(
+            *scriptEventSnapshot_, commandHost, services,
+            maxSynchronousSteps);
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
