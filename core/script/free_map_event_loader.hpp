@@ -112,21 +112,30 @@ struct ScriptEventMapInitResult {
             // Nonzero conditions use the same tri-state host contract as EventCheck.
             bool appears = descriptor[6] == 0u;
             if (!appears) {
-                if (appearanceHost == nullptr) {
-                    result.error =
-                        ScriptEventMapInitError::conditional_appearance_requires_native_predicate;
-                    return result;
+                // ConditionCheck category 1 is fully owned by Script's
+                // EventFlag arrays. Other condition categories remain
+                // delegated to the application/native predicate host.
+                const std::optional<bool> nativeFlagCondition =
+                    evaluateConditionCheckType1(descriptor, candidate.eventFlags);
+                if (nativeFlagCondition.has_value()) {
+                    appears = *nativeFlagCondition;
+                } else {
+                    if (appearanceHost == nullptr) {
+                        result.error =
+                            ScriptEventMapInitError::conditional_appearance_requires_native_predicate;
+                        return result;
+                    }
+                    const ScriptEventDescriptorState decoded =
+                        decodeScriptEventDescriptor(descriptor);
+                    const std::optional<bool> appearance =
+                        appearanceHost->isEventAppearing(index, decoded);
+                    if (!appearance.has_value()) {
+                        result.error =
+                            ScriptEventMapInitError::unknown_appearance_result;
+                        return result;
+                    }
+                    appears = *appearance;
                 }
-                const ScriptEventDescriptorState decoded =
-                    decodeScriptEventDescriptor(descriptor);
-                const std::optional<bool> appearance =
-                    appearanceHost->isEventAppearing(index, decoded);
-                if (!appearance.has_value()) {
-                    result.error =
-                        ScriptEventMapInitError::unknown_appearance_result;
-                    return result;
-                }
-                appears = *appearance;
             }
             if (!appears) {
                 // A false appearance predicate suppresses both immediate
