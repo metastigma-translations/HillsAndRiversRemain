@@ -30,6 +30,47 @@ script::ScriptEventDescriptorRaw makeCondition2(
     return descriptor;
 }
 
+void writeBe16(
+    script::ScriptEventDescriptorRaw& descriptor,
+    std::size_t offset,
+    std::int32_t value) {
+    const auto bits = static_cast<std::uint16_t>(value);
+    descriptor[offset] = static_cast<std::uint8_t>(bits >> 8u);
+    descriptor[offset + 1u] = static_cast<std::uint8_t>(bits & 0xFFu);
+}
+
+void writeBe32(
+    script::ScriptEventDescriptorRaw& descriptor,
+    std::size_t offset,
+    std::int32_t value) {
+    const auto bits = static_cast<std::uint32_t>(value);
+    descriptor[offset] = static_cast<std::uint8_t>(bits >> 24u);
+    descriptor[offset + 1u] = static_cast<std::uint8_t>((bits >> 16u) & 0xFFu);
+    descriptor[offset + 2u] = static_cast<std::uint8_t>((bits >> 8u) & 0xFFu);
+    descriptor[offset + 3u] = static_cast<std::uint8_t>(bits & 0xFFu);
+}
+
+script::ScriptEventDescriptorRaw makeCondition0(
+    std::int32_t firstType,
+    std::int32_t firstArgument,
+    std::int32_t operation,
+    std::int32_t secondImmediate,
+    std::int32_t secondVariableEnabled = 0,
+    std::int32_t secondType = 0,
+    std::int32_t secondArgument = 0) {
+    script::ScriptEventDescriptorRaw descriptor{};
+    descriptor[6] = 1;
+    descriptor[7] = 0;
+    descriptor[8] = static_cast<std::uint8_t>(firstType);
+    writeBe16(descriptor, 9, firstArgument);
+    descriptor[11] = static_cast<std::uint8_t>(operation);
+    descriptor[12] = static_cast<std::uint8_t>(secondVariableEnabled);
+    descriptor[13] = static_cast<std::uint8_t>(secondType);
+    writeBe32(descriptor, 14,
+              secondVariableEnabled == 1 ? secondArgument : secondImmediate);
+    return descriptor;
+}
+
 script::ScriptEventDescriptorRaw makeCondition1(
     std::int32_t bitIndex,
     std::uint8_t group,
@@ -43,6 +84,159 @@ script::ScriptEventDescriptorRaw makeCondition1(
     descriptor[10] = static_cast<std::uint8_t>(
         (group & 0x7Fu) | (expectedSet ? 0x80u : 0u));
     return descriptor;
+}
+
+bool testCondition0ResolverUsesConfirmedGameAndMapRouteOwners() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.turnCountA7F8 = 19;
+    inputs.neutralBaseCount = -2;
+    inputs.baseCountByState = {{
+        std::optional<std::int32_t>{2},
+        std::optional<std::int32_t>{3},
+        std::optional<std::int32_t>{5},
+        std::optional<std::int32_t>{7}
+    }};
+    inputs.teamIndexByState = {{
+        std::optional<std::int32_t>{10},
+        std::optional<std::int32_t>{20},
+        std::optional<std::int32_t>{30},
+        std::optional<std::int32_t>{40}
+    }};
+    inputs.generalIndexByState = {{
+        std::optional<std::int32_t>{100},
+        std::optional<std::int32_t>{200},
+        std::optional<std::int32_t>{300},
+        std::optional<std::int32_t>{400}
+    }};
+
+    return expect(script::resolveScriptExpressionVariable(0, 1, inputs) ==
+                      std::optional<std::int32_t>{19},
+                  "expression type 0 argument 1 reads Game::getTurnCount")
+        && expect(script::resolveScriptExpressionVariable(1, 0, inputs) ==
+                      std::optional<std::int32_t>{-2}
+                      && script::resolveScriptExpressionVariable(1, 4, inputs) ==
+                      std::optional<std::int32_t>{7},
+                  "expression type 1 reads neutral and per-state GetBaseNum sources")
+        && expect(script::resolveScriptExpressionVariable(3, 2, inputs) ==
+                      std::optional<std::int32_t>{30}
+                      && script::resolveScriptExpressionVariable(4, 0, inputs) ==
+                      std::optional<std::int32_t>{100},
+                  "expression types 3 and 4 read STATE_DATA team/general IDs")
+        && expect(script::resolveScriptExpressionVariable(1, 5, inputs) ==
+                      std::optional<std::int32_t>{0}
+                      && script::resolveScriptExpressionVariable(7, 0, inputs) ==
+                      std::optional<std::int32_t>{0},
+                  "documented unsupported expression selectors return native zero");
+}
+
+bool testCondition0ImplementsAllSixSignedComparators() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.baseCountByState[1] = 5;
+
+    const std::array<script::ScriptEventDescriptorRaw, 6> descriptors{{
+        makeCondition0(1, 2, 0, 5),
+        makeCondition0(1, 2, 1, 4),
+        makeCondition0(1, 2, 2, 6),
+        makeCondition0(1, 2, 3, 4),
+        makeCondition0(1, 2, 4, 5),
+        makeCondition0(1, 2, 5, 5)
+    }};
+    for (std::size_t operation = 0; operation < descriptors.size(); ++operation) {
+        const auto result =
+            script::evaluateConditionCheckType0(descriptors[operation], &inputs);
+        if (!expect(result == std::optional<bool>{true},
+                    "category-0 comparator " + std::to_string(operation) +
+                        " implements its native signed relation")) {
+            return false;
+        }
+    }
+
+    const auto notEqualFalse = script::evaluateConditionCheckType0(
+        makeCondition0(1, 2, 1, 5), &inputs);
+    const auto lessFalse = script::evaluateConditionCheckType0(
+        makeCondition0(1, 2, 2, 4), &inputs);
+    return expect(notEqualFalse == std::optional<bool>{false}
+                      && lessFalse == std::optional<bool>{false},
+                  "category-0 comparisons also preserve false outcomes");
+}
+
+bool testCondition0SecondVariableLookupRequiresByteExactlyOne() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.teamIndexByState[1] = 20;
+    inputs.generalIndexByState[0] = 100;
+
+    const auto resolvedRight = script::evaluateConditionCheckType0(
+        makeCondition0(3, 1, 2, 0, 1, 4, 0), &inputs);
+    const auto immediateRight = script::evaluateConditionCheckType0(
+        makeCondition0(3, 1, 3, 10, 2, 6, 0), &inputs);
+    const auto missingSecondVariable = script::evaluateConditionCheckType0(
+        makeCondition0(3, 1, 2, 0, 1, 6, 0), &inputs);
+
+    return expect(resolvedRight == std::optional<bool>{true},
+                  "byte +12 == 1 resolves the second type-4 variable")
+        && expect(immediateRight == std::optional<bool>{true},
+                  "byte +12 == 2 does not resolve type 6 and instead compares the immediate signed BE32")
+        && expect(!missingSecondVariable.has_value(),
+                  "an unavailable second variable stays unknown rather than becoming zero");
+}
+
+bool testCondition0ReadsSignedBE16AndBE32Operands() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.turnCountA7F8 = -5;
+    const auto signedImmediate = script::evaluateConditionCheckType0(
+        makeCondition0(0, 1, 3, -6), &inputs);
+    const auto signedFirstArgument = script::evaluateConditionCheckType0(
+        makeCondition0(1, 0, 2, -4), &inputs);
+    inputs.neutralBaseCount = -5;
+    const auto negativeFirstValue = script::evaluateConditionCheckType0(
+        makeCondition0(1, 0, 2, -4), &inputs);
+
+    return expect(signedImmediate == std::optional<bool>{true},
+                  "the second immediate operand is decoded as signed big-endian int32")
+        && expect(!signedFirstArgument.has_value(),
+                  "missing neutral-base input is not silently decoded as zero")
+        && expect(negativeFirstValue == std::optional<bool>{true},
+                  "the first signed BE16 resolver operand and signed values are preserved");
+}
+
+bool testCondition0KnownButUnavailableOwnersDelegateToPredicateHost() {
+    script::ScriptExpressionVariableInputs inputs{};
+    const auto aliveCount = script::evaluateConditionCheckType0(
+        makeCondition0(0, 0, 0, 0), &inputs);
+    const auto gamePlusTen = script::evaluateConditionCheckType0(
+        makeCondition0(0, 2, 0, 0), &inputs);
+    const auto soldierCount = script::evaluateConditionCheckType0(
+        makeCondition0(2, 0, 0, 0), &inputs);
+    const auto eventArmy = script::evaluateConditionCheckType0(
+        makeCondition0(5, 0, 0, 0), &inputs);
+    const auto scriptArray = script::evaluateConditionCheckType0(
+        makeCondition0(6, 0, 0, 0), &inputs);
+
+    return expect(!aliveCount.has_value()
+                      && !gamePlusTen.has_value()
+                      && !soldierCount.has_value()
+                      && !eventArmy.has_value()
+                      && !scriptArray.has_value(),
+                  "unowned expression variables remain explicit unknowns for whole-predicate host fallback");
+}
+
+bool testCondition0RequiresItsRawGateAndValidOperator() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.turnCountA7F8 = 1;
+    auto unconditional = makeCondition0(0, 1, 0, 1);
+    unconditional[6] = 0;
+    auto wrongCategory = makeCondition0(0, 1, 0, 1);
+    wrongCategory[7] = 1;
+    const auto invalidOperation = script::evaluateConditionCheckType0(
+        makeCondition0(0, 1, 6, 1), &inputs);
+
+    return expect(!script::evaluateConditionCheckType0(
+                      unconditional, &inputs).has_value()
+                      && !script::evaluateConditionCheckType0(
+                          wrongCategory, &inputs).has_value(),
+                  "GetExpressionVariable is called only for nonzero +6 category-0 descriptors")
+        && expect(!invalidOperation.has_value(),
+                  "unrecognized comparison operations remain delegated rather than guessed");
 }
 
 bool testCondition2CountsExactItemsInOneStateInventory() {
@@ -535,7 +729,13 @@ bool testNonCategoryOneAndUnconditionalDescriptorsDelegate() {
 
 int main() {
     const bool passed =
-        testCondition2CountsExactItemsInOneStateInventory()
+        testCondition0ResolverUsesConfirmedGameAndMapRouteOwners()
+        && testCondition0ImplementsAllSixSignedComparators()
+        && testCondition0SecondVariableLookupRequiresByteExactlyOne()
+        && testCondition0ReadsSignedBE16AndBE32Operands()
+        && testCondition0KnownButUnavailableOwnersDelegateToPredicateHost()
+        && testCondition0RequiresItsRawGateAndValidOperator()
+        && testCondition2CountsExactItemsInOneStateInventory()
         && testCondition2GlobalSelectorAggregatesAllFourStates()
         && testCondition2UsesStrictGreaterThanAndKnownEmptyInventory()
         && testCondition2MissingOrInvalidInventoryInputsRemainUnavailable()
@@ -557,5 +757,5 @@ int main() {
         && testCondition3RequiresItsRawAppearanceGateAndNumericCategory()
         && testNonCategoryOneAndUnconditionalDescriptorsDelegate();
     if (!passed) return 1;
-    std::cout << "[PASS] 21 Script ConditionCheck predicate groups\n";
+    std::cout << "[PASS] 27 Script ConditionCheck predicate groups\n";
 }
