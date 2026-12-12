@@ -320,6 +320,150 @@ struct ScriptEventDescriptorTableSnapshot {
     return count > threshold;
 }
 
+// Read-only sources currently present in GameEngineRuntime/MapRouteRuntime.
+// Missing values remain unavailable; the resolver does not invent the
+// unowned alive-state, Game +0x10, event-army, or Script +0x78 values.
+struct ScriptExpressionVariableInputs {
+    std::optional<std::int32_t> turnCountA7F8{};
+    std::optional<std::int32_t> neutralBaseCount{};
+    std::array<std::optional<std::int32_t>, 4> baseCountByState{};
+    std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
+    std::array<std::optional<std::int32_t>, 4> generalIndexByState{};
+};
+
+namespace script_event_expression_detail {
+
+[[nodiscard]] inline std::int32_t readSignedByte(
+    std::uint8_t value) noexcept {
+    return value < 0x80u
+        ? static_cast<std::int32_t>(value)
+        : static_cast<std::int32_t>(value) - 0x100;
+}
+
+[[nodiscard]] inline std::int32_t readSignedBigEndian16(
+    const ScriptEventDescriptorRaw& descriptor,
+    std::size_t offset) noexcept {
+    const std::uint16_t bits = static_cast<std::uint16_t>(
+        (static_cast<std::uint16_t>(descriptor[offset]) << 8u) |
+        static_cast<std::uint16_t>(descriptor[offset + 1u]));
+    return bits < 0x8000u
+        ? static_cast<std::int32_t>(bits)
+        : static_cast<std::int32_t>(bits) - 0x10000;
+}
+
+[[nodiscard]] inline std::int32_t readSignedBigEndian32(
+    const ScriptEventDescriptorRaw& descriptor,
+    std::size_t offset) noexcept {
+    const std::uint32_t bits =
+        (static_cast<std::uint32_t>(descriptor[offset]) << 24u) |
+        (static_cast<std::uint32_t>(descriptor[offset + 1u]) << 16u) |
+        (static_cast<std::uint32_t>(descriptor[offset + 2u]) << 8u) |
+        static_cast<std::uint32_t>(descriptor[offset + 3u]);
+    return bits < 0x80000000u
+        ? static_cast<std::int32_t>(bits)
+        : static_cast<std::int32_t>(
+              static_cast<std::int64_t>(bits) - 0x100000000LL);
+}
+
+} // namespace script_event_expression_detail
+
+// Mirrors the proven selector branches in Script::GetExpressionVariable.
+// A numeric zero is returned for documented unsupported type/argument pairs;
+// nullopt means that this valid source is not owned by the current runtime yet.
+[[nodiscard]] inline std::optional<std::int32_t>
+resolveScriptExpressionVariable(
+    std::int32_t type,
+    std::int32_t argument,
+    const ScriptExpressionVariableInputs& inputs) noexcept {
+    switch (type) {
+    case 0:
+        if (argument == 1) return inputs.turnCountA7F8;
+        if (argument == 0 || argument == 2) return std::nullopt;
+        return std::int32_t{0};
+    case 1:
+        if (argument == 0) return inputs.neutralBaseCount;
+        if (argument >= 1 && argument <= 4) {
+            return inputs.baseCountByState[
+                static_cast<std::size_t>(argument - 1)];
+        }
+        return std::int32_t{0};
+    case 2:
+        // Expression type 2 calls Game::getSoldierCount(), which is not yet
+        // proven equivalent to either GetSoldier() or GetBaseSoldier().
+        if (argument >= 0 && argument <= 4) return std::nullopt;
+        return std::int32_t{0};
+    case 3:
+        if (argument >= 0 && argument < 4) {
+            return inputs.teamIndexByState[static_cast<std::size_t>(argument)];
+        }
+        return std::nullopt;
+    case 4:
+        if (argument >= 0 && argument < 4) {
+            return inputs.generalIndexByState[static_cast<std::size_t>(argument)];
+        }
+        return std::nullopt;
+    case 5:
+        // The current event-army object is not yet part of GameEngineState.
+        if (argument >= 0 && argument <= 2) return std::nullopt;
+        return std::int32_t{0};
+    case 6:
+        // Script +0x78 has native writers, but its 20 words are not yet owned
+        // by ScriptEventRuntimeSnapshot.
+        if (argument >= 0 && argument < 20) return std::nullopt;
+        return std::int32_t{0};
+    default:
+        return std::int32_t{0};
+    }
+}
+
+// Native ConditionCheck category 0: two signed expression values are compared
+// using the signed operator byte. Descriptor +12 enables the second variable
+// lookup only when its signed value is exactly 1; otherwise +14..+17 is an
+// immediate signed BE32 value.
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType0(
+    const ScriptEventDescriptorRaw& descriptor,
+    const ScriptExpressionVariableInputs* inputs) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 0u || inputs == nullptr) {
+        return std::nullopt;
+    }
+
+    const std::int32_t firstType =
+        script_event_expression_detail::readSignedByte(descriptor[8]);
+    const std::int32_t firstArgument =
+        script_event_expression_detail::readSignedBigEndian16(descriptor, 9);
+    const auto firstValue = resolveScriptExpressionVariable(
+        firstType, firstArgument, *inputs);
+    if (!firstValue.has_value()) return std::nullopt;
+
+    const std::int32_t operation =
+        script_event_expression_detail::readSignedByte(descriptor[11]);
+    if (operation < 0 || operation > 5) return std::nullopt;
+
+    std::optional<std::int32_t> secondValue{};
+    if (script_event_expression_detail::readSignedByte(descriptor[12]) == 1) {
+        const std::int32_t secondType =
+            script_event_expression_detail::readSignedByte(descriptor[13]);
+        const std::int32_t secondArgument =
+            script_event_expression_detail::readSignedBigEndian32(descriptor, 14);
+        secondValue = resolveScriptExpressionVariable(
+            secondType, secondArgument, *inputs);
+        if (!secondValue.has_value()) return std::nullopt;
+    } else {
+        secondValue =
+            script_event_expression_detail::readSignedBigEndian32(descriptor, 14);
+    }
+
+    switch (operation) {
+    case 0: return *firstValue == *secondValue;
+    case 1: return *firstValue != *secondValue;
+    case 2: return *firstValue < *secondValue;
+    case 3: return *firstValue > *secondValue;
+    case 4: return *firstValue <= *secondValue;
+    case 5: return *firstValue >= *secondValue;
+    default: return std::nullopt;
+    }
+}
+
 // IsEventAppear passes descriptor +7 == 5 to ConditionCheck for the
 // Game::isEntryState(index) branch. The payload is two unsigned bytes:
  // +8 selects a bit in the Game +0xA7EC mask; +9 is compared directly to
