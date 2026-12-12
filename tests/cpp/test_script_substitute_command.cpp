@@ -74,7 +74,8 @@ std::vector<std::uint8_t> substituteCommand(
 }
 
 bool testSelectorsZeroThroughThreeReadTheirMatchingSignedBaseWord() {
-    const auto inputs = makeInputs();
+    auto inputs = makeInputs();
+    inputs.sallyModeFlag = 0; // Isolate the BASE_DATA selector read from Sally addition.
     for (std::int32_t selector = 0; selector < 4; ++selector) {
         script::ScriptEventRuntimeSnapshot snapshot{};
         snapshot.queue.commandCursor = 0;
