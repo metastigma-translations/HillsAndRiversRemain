@@ -113,6 +113,106 @@ game::NativeArmyDataSnapshot makeNativeArmyDataSnapshot() {
     return snapshot;
 }
 
+game::NativeMapWorldSnapshot makeBetrayWorldSnapshot() {
+    using namespace game::base_data_native_snapshot_detail;
+    using namespace game::state_data_native_snapshot_detail;
+
+    game::NativeMapWorldSnapshot snapshot{};
+    snapshot.baseData = makeNativeBaseDataSnapshot();
+    snapshot.stateData = makeNativeStateDataSnapshot();
+    snapshot.armyData = game::NativeArmyDataSnapshot{};
+    const auto emptyArmy = game::ArmyRouteState{}.rawWords();
+    for (auto& row : snapshot.armyData) row = emptyArmy;
+
+    for (std::size_t base = 0; base < game::kBaseCount; ++base) {
+        auto& raw = snapshot.baseData[base];
+        writeSignedByte(raw, kTypeIndexOffset, -1);
+        writeSignedByte(raw, kOwnerStateIndexOffset, -1);
+        writeInt32LE(raw, kBattleAttackerStateOffset, -1);
+        writeInt32LE(raw, kRawBattleWordOffset, 0);
+        for (std::size_t slot = 0; slot < game::kBaseSoldierSlotCount; ++slot) {
+            writeInt32LE(raw,
+                kSoldierCountsOffset + slot * sizeof(std::int32_t), 0);
+        }
+        for (std::size_t direction = 0;
+             direction < game::kDirectionReservationCount; ++direction) {
+            writeInt32LE(raw,
+                kNeighborLinksOffset + direction * sizeof(std::int32_t), -1);
+            writeUInt32LE(raw,
+                kDirectionReservationMasksOffset
+                    + direction * sizeof(std::uint32_t), 0u);
+        }
+        for (std::size_t slot = 0; slot < game::kBaseDispatchSlotCount; ++slot) {
+            writeInt32LE(raw,
+                kDispatchPoolOffset + slot * sizeof(std::int32_t), 100);
+            writeInt32LE(raw,
+                kPendingSendOffset + slot * sizeof(std::int32_t), 77);
+        }
+    }
+
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(snapshot.stateData[state], kTeamIndexOffset,
+                     static_cast<std::int32_t>(state));
+        writeInt32LE(snapshot.stateData[state], kEffectCountersOffset, 0);
+    }
+    return snapshot;
+}
+
+void setBetrayOccupiedBase(
+    game::NativeMapWorldSnapshot& snapshot,
+    std::int32_t baseIndex,
+    std::int32_t ownerState,
+    std::int32_t attackerState = -1) {
+    using namespace game::base_data_native_snapshot_detail;
+    auto& raw = snapshot.baseData[static_cast<std::size_t>(baseIndex)];
+    writeSignedByte(raw, kTypeIndexOffset, 1);
+    writeSignedByte(raw, kOwnerStateIndexOffset,
+                    static_cast<std::int8_t>(ownerState));
+    writeInt32LE(raw, kBattleAttackerStateOffset, attackerState);
+}
+
+void setBetrayNeighbor(
+    game::NativeMapWorldSnapshot& snapshot,
+    std::int32_t baseIndex,
+    std::int32_t direction,
+    std::int32_t neighbor) {
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        snapshot.baseData[static_cast<std::size_t>(baseIndex)],
+        game::base_data_native_snapshot_detail::kNeighborLinksOffset
+            + static_cast<std::size_t>(direction) * sizeof(std::int32_t),
+        neighbor);
+}
+
+void setBetraySoldiers(
+    game::NativeMapWorldSnapshot& snapshot,
+    std::int32_t baseIndex,
+    std::int32_t stateIndex,
+    std::int32_t count) {
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        snapshot.baseData[static_cast<std::size_t>(baseIndex)],
+        game::base_data_native_snapshot_detail::kSoldierCountsOffset
+            + static_cast<std::size_t>(stateIndex) * sizeof(std::int32_t),
+        count);
+}
+
+void setBetrayDispatchPool(
+    game::NativeMapWorldSnapshot& snapshot,
+    std::int32_t baseIndex,
+    std::int32_t stateIndex,
+    std::int32_t value) {
+    game::base_data_native_snapshot_detail::writeInt32LE(
+        snapshot.baseData[static_cast<std::size_t>(baseIndex)],
+        game::base_data_native_snapshot_detail::kDispatchPoolOffset
+            + static_cast<std::size_t>(stateIndex) * sizeof(std::int32_t),
+        value);
+}
+
+bool installBetrayWorld(
+    game::MapRouteRuntime& runtime,
+    const game::NativeMapWorldSnapshot& snapshot) {
+    return static_cast<bool>(runtime.restoreNativeMapWorldSnapshot(snapshot));
+}
+
 game::NativeStateDataSnapshot makeNativeStateDataSnapshot() {
     using namespace game::state_data_native_snapshot_detail;
     game::NativeStateDataSnapshot snapshot{};
@@ -5122,6 +5222,259 @@ bool testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport() {
 }
 
 
+bool testExpressionSelector3ChangedTeamRoutesForeignGarrisonFromFirstOccupiedNeighbor() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 5, 2, 0);
+    setBetrayOccupiedBase(snapshot, 6, 1, -1);
+    setBetrayOccupiedBase(snapshot, 7, 1, -1);
+    setBetrayNeighbor(snapshot, 5, 0, 6);
+    setBetrayNeighbor(snapshot, 5, 1, 7);
+    setBetrayNeighbor(snapshot, 6, 2, 5);
+    setBetraySoldiers(snapshot, 5, 1, 30);
+    setBetrayDispatchPool(snapshot, 5, 1, 55);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "selector-3 Branch A imports the complete native map world")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        5, std::uint8_t{0}, 0, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        0, 2, std::uint32_t{0x0F}, sally, std::int32_t{-1});
+    const game::ArmyRouteState* army = runtime.armyRoute(0);
+    const auto* target = runtime.baseRuntime().base(5);
+    const auto* source = runtime.baseRuntime().base(6);
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots ==
+                         std::vector<std::size_t>{0}
+                      && result.routeAnimationRequests.size() == 1
+                      && result.routeAnimationRequests[0].sourceBaseIndex == 6
+                      && result.routeAnimationRequests[0].targetBaseIndex == 5
+                      && result.routeAnimationRequests[0].direction == 2,
+                  "Branch A chooses the first occupied neighbor, then uses reverse GetChain(neighbor,current)")
+        && expect(result.attackAnimationEraseRequests ==
+                      std::vector<std::int32_t>{5}
+                      && target != nullptr
+                      && target->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{-1},
+                  "friendly existing attack marker is cleared and returned as an AttackAnimation erase request")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == 1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 30
+                      && army->sourceBaseIndex == 6
+                      && army->direction == 2
+                      && army->nextBaseIndex == 5
+                      && army->chainIndex == 2
+                      && army->movementProgress.rawValue() ==
+                         army->movementProgress.progressLimit() - 1,
+                  "new army stores the neighbor as source, current base as target, and native +0x1C progress")
+        && expect(target->soldierCounts[1] == 0
+                      && runtime.baseDispatchPool(5, 1) ==
+                         std::optional<std::int32_t>{0}
+                      && source != nullptr
+                      && runtime.isDirectionReserved(6, 2, 1) ==
+                         std::optional<bool>{false}
+                      && runtime.stateDataRuntime().teamIndex(0) ==
+                         std::optional<std::int32_t>{2},
+                  "garrison and dispatch pool are debited, no reservation is added, and selector caller's final team write persists");
+}
+
+bool testExpressionSelector3BranchAAllocatesWithoutRouteWhenNoOccupiedNeighbor() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 10, 2, 0);
+    setBetraySoldiers(snapshot, 10, 1, 12);
+    setBetrayDispatchPool(snapshot, 10, 1, 40);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "unrouted Branch A imports all native tables")) return false;
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        10, std::uint8_t{0}, 0, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        0, 2, std::uint32_t{0x0F}, sally, std::nullopt);
+    const auto* army = runtime.armyRoute(0);
+    const auto* base = runtime.baseRuntime().base(10);
+    return expect(static_cast<bool>(result)
+                      && result.allocatedArmySlots ==
+                         std::vector<std::size_t>{0}
+                      && result.routeAnimationRequests.empty()
+                      && army != nullptr
+                      && army->ownerStateIndex == 1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 12
+                      && army->sourceBaseIndex == -1
+                      && base != nullptr
+                      && base->soldierCounts[1] == 0
+                      && runtime.baseDispatchPool(10, 1) ==
+                         std::optional<std::int32_t>{0},
+                  "GetFreeArmy allocation and garrison debit remain when no occupied neighbor exists; no route fields are fabricated");
+}
+
+bool testExpressionSelector3BranchBUsesEnteredStateAndSetBattleDataHandoff() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 20, 1, -1);
+    setBetraySoldiers(snapshot, 20, 2, 33);
+    setBetrayDispatchPool(snapshot, 20, 2, 90);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Branch B imports the full state/base/army world")) return false;
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::uint32_t{0x04}, sally, std::int32_t{7});
+    const auto* base = runtime.baseRuntime().base(20);
+    const auto* army = runtime.armyRoute(0);
+    return expect(static_cast<bool>(result)
+                      && result.allocatedArmySlots ==
+                         std::vector<std::size_t>{0}
+                      && result.battleHandoffRequests ==
+                         std::vector<game::BetrayBattleHandoffRequest>{
+                            {0, 20, 2, 33}}
+                      && result.armyInitIndices ==
+                         std::vector<std::size_t>{0},
+                  "no-attacker Branch B selects the entered foreign state, calls SetBattle data handoff, and ArmyInit")
+        && expect(base != nullptr
+                      && base->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{2}
+                      && base->soldierCounts[2] == 33
+                      && base->rawBattleWord20 == std::optional<std::int32_t>{0}
+                      && runtime.baseDispatchPool(20, 2) ==
+                         std::optional<std::int32_t>{-33},
+                  "SetBattle data fields reflect the prior zero then native dispatch subtraction")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == -1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 0
+                      && army->nextBaseIndex == 20
+                      && result.matchArmyIndexA800After ==
+                         std::optional<std::int32_t>{7},
+                  "SetBattle's ArmyInit preserves trailing army words and leaves a nonmatching Game +0xA800 selector unchanged");
+}
+
+bool testExpressionSelector3BranchBOwnerOtherThanTargetDoesNotRequireEnteredMask() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 21, 0, -1);
+    setBetraySoldiers(snapshot, 21, 1, 24);
+    setBetrayDispatchPool(snapshot, 21, 1, 70);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "non-owner Branch B imports the complete native world")) return false;
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::nullopt, sally, std::nullopt);
+    const auto* base = runtime.baseRuntime().base(21);
+    return expect(static_cast<bool>(result)
+                      && result.battleHandoffRequests.size() == 1
+                      && result.battleHandoffRequests[0].baseIndex == 21
+                      && result.battleHandoffRequests[0].attackerStateIndex == 1
+                      && base != nullptr
+                      && base->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{1}
+                      && base->soldierCounts[1] == 24
+                      && runtime.baseDispatchPool(21, 1) ==
+                         std::optional<std::int32_t>{-24},
+                  "Branch B with another base owner creates only the changed state's battle army and needs no Game +0xA7EC mask");
+}
+
+bool testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 30, 0, -1);
+    setBetraySoldiers(snapshot, 30, 1, 20);
+    setBetrayDispatchPool(snapshot, 30, 1, 65);
+    snapshot.armyData[7] = game::ArmyRouteState::RawWords{{
+        1, 0, 12, 4, 0, 5, 0, 11, 40, 4, 88, 89, 90, 1
+    }};
+    game::state_data_native_snapshot_detail::writeInt32LE(
+        snapshot.stateData[1],
+        game::state_data_native_snapshot_detail::kTeamIndexOffset, 0);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Sally branch imports provisional ARMY_DATA and all map owners")) return false;
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        30, std::uint8_t{1}, 1, 7, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 2, std::uint32_t{0x0F}, sally, std::int32_t{7});
+    const auto* base = runtime.baseRuntime().base(30);
+    const auto* provisional = runtime.armyRoute(7);
+    const auto* battleArmy = runtime.armyRoute(0);
+    return expect(static_cast<bool>(result)
+                      && result.sallyArmyTransferred
+                      && result.armyInitIndices ==
+                         (std::vector<std::size_t>{7, 0})
+                      && sally.rawFields().modeFlag ==
+                         std::optional<std::uint8_t>{0}
+                      && result.matchArmyIndexA800After ==
+                         std::optional<std::int32_t>{-1},
+                  "Sally provisional ArmyInit clears mode and the matching canonical Game +0xA800 selector before the next army allocation")
+        && expect(provisional != nullptr
+                      && provisional->ownerStateIndex == -1
+                      && provisional->sourceOwnerAffiliation == -1
+                      && provisional->soldierCount == 0
+                      && provisional->sourceBaseIndex == 4
+                      && base != nullptr
+                      && base->soldierCounts[1] == 32,
+                  "Sally provisional soldiers are merged into the active state's base slot and only +0x00/+0x04/+0x08 are reset")
+        && expect(battleArmy != nullptr
+                      && battleArmy->ownerStateIndex == -1
+                      && battleArmy->nextBaseIndex == 30
+                      && base->battleAttackerStateIndex ==
+                         std::optional<std::int32_t>{1}
+                      && runtime.baseDispatchPool(30, 1) ==
+                         std::optional<std::int32_t>{-32},
+                  "the subsequent no-attacker path independently calls SetBattle for the changed state's merged garrison");
+}
+
+bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 40, 1, -1);
+    setBetraySoldiers(snapshot, 40, 2, 18);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "entered-mask failure fixture imports all native tables")) return false;
+    game::NativeMapWorldSnapshot before{};
+    if (!expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(before)),
+                "pre-failure map world exports")) return false;
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto rejected = runtime.applyExpressionSelector3(
+        1, 0, std::nullopt, sally, std::nullopt);
+    game::NativeMapWorldSnapshot after{};
+    return expect(rejected.status ==
+                      game::ExpressionAction3Status::entered_state_mask_unavailable,
+                  "owner-equals-target Branch B refuses to assume a missing Game +0xA7EC mask is zero")
+        && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
+                      && after.baseData == before.baseData
+                      && after.stateData == before.stateData
+                      && after.armyData == before.armyData,
+                  "missing entered-state input leaves BASE_DATA, STATE_DATA and all ARMY_DATA rows unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -5256,9 +5609,16 @@ int main() {
         && testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords()
         && testNativeMapWorldSnapshotImportsAndExportsAllThreeTables()
         && testNativeMapWorldSnapshotImportIsAtomicWhenBaseProjectionFails()
-        && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
+        && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure()
+
+        && testExpressionSelector3ChangedTeamRoutesForeignGarrisonFromFirstOccupiedNeighbor()
+        && testExpressionSelector3BranchAAllocatesWithoutRouteWhenNoOccupiedNeighbor()
+        && testExpressionSelector3BranchBUsesEnteredStateAndSetBattleDataHandoff()
+        && testExpressionSelector3BranchBOwnerOtherThanTargetDoesNotRequireEnteredMask()
+        && testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized()
+        && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 123 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 129 MapRouteRuntime test groups\n";
     return 0;
 }

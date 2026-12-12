@@ -510,6 +510,70 @@ struct NativeMapWorldSnapshotResult {
     }
 };
 
+
+enum class ExpressionAction3Status {
+    success,
+    invalid_state_index,
+    invalid_team_index,
+    state_team_index_unavailable,
+    stale_state_team_index,
+    native_map_world_snapshot_unavailable,
+    sally_state_unavailable,
+    invalid_sally_active_state,
+    invalid_base_owner_state,
+    unknown_battle_attacker,
+    unknown_base_soldier_slot,
+    unknown_dispatch_pool,
+    entered_state_mask_unavailable,
+    provisional_sally_army_unavailable,
+    army_record_unavailable,
+    army_record_write_failed,
+    base_record_write_failed,
+    unreserved_route_setup_failed,
+    army_speed_timer_unavailable,
+    army_speed_calculation_failed,
+    battle_handoff_failed
+};
+
+struct BetrayRouteAnimationRequest {
+    std::size_t armySlot{0};
+    std::int32_t sourceBaseIndex{-1};
+    std::int32_t targetBaseIndex{-1};
+    std::int32_t direction{-1};
+};
+
+struct BetrayBattleHandoffRequest {
+    std::size_t armySlot{0};
+    std::int32_t baseIndex{-1};
+    std::int32_t attackerStateIndex{-1};
+    std::int32_t soldierCount{0};
+};
+
+struct BetrayFuncResult {
+    ExpressionAction3Status status{ExpressionAction3Status::invalid_state_index};
+    std::int32_t stateIndex{-1};
+    std::int32_t oldTeamIndex{-1};
+    std::int32_t newTeamIndex{-1};
+    bool betrayFuncInvoked{false};
+    bool sallyArmyTransferred{false};
+    std::vector<std::size_t> allocatedArmySlots{};
+    std::vector<std::size_t> armyInitIndices{};
+    std::vector<std::size_t> unroutedArmySlots{};
+    std::vector<BetrayRouteAnimationRequest> routeAnimationRequests{};
+    std::vector<BetrayBattleHandoffRequest> battleHandoffRequests{};
+    // These are host-side requests: the raw marker is cleared by this runtime,
+    // but AttackAnimationList::erase_key remains a presentation-owner effect.
+    std::vector<std::int32_t> attackAnimationEraseRequests{};
+    // ArmyInit clears Game +0xA800 only when it names this row. Keep that
+    // canonical Game scalar outside MapRouteRuntime and return its staged value.
+    std::optional<std::int32_t> matchArmyIndexA800After{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ExpressionAction3Status::success;
+    }
+};
+
+
 class MapRouteRuntime {
 private:
     struct PreparedBaseOwnershipTransition {
@@ -2180,6 +2244,597 @@ public:
         return nativeBaseDataSnapshotAvailable_
             && stateDataRuntime_.hasNativeRecordSnapshot()
             && hasCompleteNativeArmyDataSnapshot();
+    }
+
+    // Full data projection of expressionScript outer selector 3 and its
+    // conditional BetrayFunc call. BetrayFunc's temporary STATE_DATA +0x00
+    // writes are restored before the selector's final persistent store.
+    // The result exposes, but does not execute, AttackAnimationList and
+    // SetArmyAnim presentation callbacks.
+    [[nodiscard]] BetrayFuncResult applyExpressionSelector3(
+        std::int32_t stateIndex,
+        std::int32_t newTeamIndex,
+        std::optional<std::uint32_t> enteredStateMaskA7EC,
+        SallyModeRuntimeState& sallyMode,
+        std::optional<std::int32_t> matchArmyIndexA800 = std::nullopt)
+    {
+        BetrayFuncResult result{};
+        result.stateIndex = stateIndex;
+        result.newTeamIndex = newTeamIndex;
+        result.matchArmyIndexA800After = matchArmyIndexA800;
+
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = ExpressionAction3Status::invalid_state_index;
+            return result;
+        }
+        if (newTeamIndex < 0 ||
+            newTeamIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = ExpressionAction3Status::invalid_team_index;
+            return result;
+        }
+
+        StateDataRuntime::TeamIndexArray initialTeams{};
+        if (!stateDataRuntime_.copyTeamIndexByState(initialTeams)) {
+            result.status =
+                ExpressionAction3Status::state_team_index_unavailable;
+            return result;
+        }
+        const std::int32_t oldTeamIndex =
+            initialTeams[static_cast<std::size_t>(stateIndex)];
+        result.oldTeamIndex = oldTeamIndex;
+
+        // Native selector 3 always reaches its final +0x00 store. Only the
+        // changed-value branch calls BetrayFunc and needs the complete world.
+        if (oldTeamIndex == newTeamIndex) {
+            MapRouteRuntime staged = *this;
+            if (!staged.stateDataRuntime_.setTeamIndex(
+                    stateIndex, newTeamIndex)) {
+                result.status =
+                    ExpressionAction3Status::state_team_index_unavailable;
+                return result;
+            }
+            *this = std::move(staged);
+            result.status = ExpressionAction3Status::success;
+            return result;
+        }
+
+        if (!hasNativeMapWorldSnapshot()) {
+            result.status =
+                ExpressionAction3Status::native_map_world_snapshot_unavailable;
+            return result;
+        }
+
+        const SallyModeRuntimeState::RawFields initialSally =
+            sallyMode.rawFields();
+        if (!initialSally.modeFlag.has_value() ||
+            (*initialSally.modeFlag != 0u &&
+             (!initialSally.selectedBaseIndex.has_value() ||
+              !initialSally.activeStateIndex.has_value()))) {
+            result.status = ExpressionAction3Status::sally_state_unavailable;
+            return result;
+        }
+        if (initialSally.activeStateIndex.has_value() &&
+            *initialSally.activeStateIndex >=
+                static_cast<std::int32_t>(kStateCount)) {
+            result.status = ExpressionAction3Status::invalid_sally_active_state;
+            return result;
+        }
+
+        MapRouteRuntime staged = *this;
+        SallyModeRuntimeState stagedSally = sallyMode;
+        result.betrayFuncInvoked = true;
+
+        const auto teamForState = [&staged](std::int32_t candidateState)
+            -> std::optional<std::int32_t> {
+            if (candidateState < 0 ||
+                candidateState >= static_cast<std::int32_t>(kStateCount)) {
+                return std::nullopt;
+            }
+            return staged.stateDataRuntime_.teamIndex(candidateState);
+        };
+
+        const auto findFreeArmy = [&staged]()
+            -> std::optional<std::size_t> {
+            for (std::size_t armySlot = 0;
+                 armySlot < kNativeArmyDataRecordCount;
+                 ++armySlot) {
+                const ArmyRouteState* army = staged.armyRoute(armySlot);
+                if (army == nullptr) return std::nullopt;
+                if (army->ownerStateIndex == -1) return armySlot;
+            }
+            return std::nullopt;
+        };
+
+        const auto commitArmyInit = [&staged, &result](
+            std::size_t armySlot,
+            std::optional<std::int32_t>& eventArmyIndex) -> bool {
+            if (!staged.applyArmyInitPartialReset(armySlot)) return false;
+            result.armyInitIndices.push_back(armySlot);
+            if (eventArmyIndex.has_value() &&
+                *eventArmyIndex == static_cast<std::int32_t>(armySlot)) {
+                eventArmyIndex = -1;
+            }
+            return true;
+        };
+
+        const auto createRouteArmy = [&staged, &result, &findFreeArmy,
+                                      &teamForState](
+            std::int32_t baseIndex,
+            std::int32_t soldierState,
+            std::int32_t soldierCount) -> bool {
+            const auto freeSlot = findFreeArmy();
+            // GetFreeArmy() returns -1 when every row is occupied. Native
+            // BetrayFunc leaves this garrison untouched in that case.
+            if (!freeSlot.has_value()) {
+                for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+                    if (staged.armyRoute(slot) == nullptr) {
+                        result.status =
+                            ExpressionAction3Status::army_record_unavailable;
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            auto words = staged.armyRecordRawWords(*freeSlot);
+            if (!words.has_value()) {
+                result.status = ExpressionAction3Status::army_record_unavailable;
+                return false;
+            }
+            (*words)[0] = soldierState;
+            (*words)[1] = -1;
+            (*words)[2] = soldierCount;
+            if (!staged.restoreArmyRecordRawWords(*freeSlot, *words) ||
+                !staged.baseRuntime_.setSoldierSlot(baseIndex, soldierState, 0) ||
+                !staged.baseDispatchRuntime_.setDispatchPool(
+                    baseIndex, soldierState, 0)) {
+                result.status =
+                    ExpressionAction3Status::base_record_write_failed;
+                return false;
+            }
+            result.allocatedArmySlots.push_back(*freeSlot);
+
+            // The first occupied neighbor of the current base is the source
+            // of the new army. GetChain is then called in reverse order:
+            // GetChain(neighbor,currentBase), not GetChain(current,neighbor).
+            std::optional<std::int32_t> firstOccupiedNeighbor;
+            for (std::int32_t direction = 0;
+                 direction < static_cast<std::int32_t>(kDirectionReservationCount);
+                 ++direction) {
+                const std::int32_t neighbor =
+                    staged.map_.bases[static_cast<std::size_t>(baseIndex)]
+                        .neighborBaseIndices[static_cast<std::size_t>(direction)];
+                if (neighbor == -1) continue;
+                const BaseRuntimeRecord* neighborBase =
+                    staged.baseRuntime_.base(neighbor);
+                if (neighborBase != nullptr && neighborBase->occupied()) {
+                    firstOccupiedNeighbor = neighbor;
+                    break;
+                }
+            }
+
+            // With no occupied neighbor, native code leaves the newly
+            // allocated row at its first three writes. It does not write +0x0C
+            // or call SetArmyMove.
+            if (!firstOccupiedNeighbor.has_value()) return true;
+
+            words = staged.armyRecordRawWords(*freeSlot);
+            if (!words.has_value()) {
+                result.status = ExpressionAction3Status::army_record_unavailable;
+                return false;
+            }
+            (*words)[3] = *firstOccupiedNeighbor;
+            if (!staged.restoreArmyRecordRawWords(*freeSlot, *words)) {
+                result.status = ExpressionAction3Status::army_record_write_failed;
+                return false;
+            }
+
+            const ChainDirectionResult chain =
+                staged.findChainDirection(*firstOccupiedNeighbor, baseIndex);
+            if (chain.status == ChainDirectionStatus::found &&
+                chain.direction.has_value()) {
+                const auto route = staged.startUnreservedRouteSegment(
+                    *freeSlot, static_cast<std::int32_t>(*chain.direction));
+                if (!route.has_value() ||
+                    route->status != ArmyRouteOperationStatus::success ||
+                    !staged.setArmyChainIndex(
+                        *freeSlot, static_cast<std::int32_t>(*chain.direction))) {
+                    result.status =
+                        ExpressionAction3Status::unreserved_route_setup_failed;
+                    return false;
+                }
+
+                const auto speedTimer =
+                    staged.stateDataRuntime_.processPassEffectCounter(
+                        soldierState, 0u);
+                if (!speedTimer.has_value()) {
+                    result.status =
+                        ExpressionAction3Status::army_speed_timer_unavailable;
+                    return false;
+                }
+                const ArmySpeedCalculationResult speed =
+                    staged.updateArmySpeed(*freeSlot, *speedTimer, true);
+                if (!speed) {
+                    result.status =
+                        ExpressionAction3Status::army_speed_calculation_failed;
+                    return false;
+                }
+
+                result.routeAnimationRequests.push_back(
+                    BetrayRouteAnimationRequest{
+                        *freeSlot,
+                        *firstOccupiedNeighbor,
+                        baseIndex,
+                        static_cast<std::int32_t>(*chain.direction)
+                    });
+            }
+
+            // This store follows SetArmyMove even when GetChain returns -1.
+            // In that case SetArmyMove has no route mutation, but the native
+            // caller still overwrites +0x1C with the retained +0x20 minus one.
+            words = staged.armyRecordRawWords(*freeSlot);
+            if (!words.has_value()) {
+                result.status = ExpressionAction3Status::army_record_unavailable;
+                return false;
+            }
+            (*words)[7] = detail::subtractNativeInt32((*words)[8], 1);
+            if (!staged.restoreArmyRecordRawWords(*freeSlot, *words)) {
+                result.status = ExpressionAction3Status::army_record_write_failed;
+                return false;
+            }
+            return true;
+        };
+
+        const auto createBattleArmy = [&staged, &result, &findFreeArmy,
+                                       &commitArmyInit, newTeamIndex,
+                                       oldTeamIndex, stateIndex](
+            std::int32_t baseIndex,
+            std::int32_t armyOwnerState,
+            std::int32_t soldierCount,
+            std::optional<std::int32_t>& eventArmyIndex) -> bool {
+            const auto freeSlot = findFreeArmy();
+            if (!freeSlot.has_value()) {
+                for (std::size_t slot = 0; slot < kNativeArmyDataRecordCount; ++slot) {
+                    if (staged.armyRoute(slot) == nullptr) {
+                        result.status =
+                            ExpressionAction3Status::army_record_unavailable;
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            auto words = staged.armyRecordRawWords(*freeSlot);
+            if (!words.has_value()) {
+                result.status = ExpressionAction3Status::army_record_unavailable;
+                return false;
+            }
+            (*words)[0] = armyOwnerState;
+            (*words)[2] = soldierCount;
+            (*words)[5] = baseIndex;
+            // Native Branch B does not write ARMY_DATA +0x04 before SetBattle.
+            // Preserve that raw word exactly instead of forcing the Branch-A -1.
+            if (!staged.restoreArmyRecordRawWords(*freeSlot, *words) ||
+                !staged.baseRuntime_.setSoldierSlot(
+                    baseIndex, armyOwnerState, 0) ||
+                !staged.baseDispatchRuntime_.setDispatchPool(
+                    baseIndex, armyOwnerState, 0)) {
+                result.status =
+                    ExpressionAction3Status::base_record_write_failed;
+                return false;
+            }
+            result.allocatedArmySlots.push_back(*freeSlot);
+
+            if (!staged.stateDataRuntime_.setTeamIndex(
+                    stateIndex, newTeamIndex)) {
+                result.status =
+                    ExpressionAction3Status::state_team_index_unavailable;
+                return false;
+            }
+            const auto battle = staged.handoffArmyToBattle(*freeSlot);
+            if (!staged.stateDataRuntime_.setTeamIndex(
+                    stateIndex, oldTeamIndex)) {
+                result.status =
+                    ExpressionAction3Status::state_team_index_unavailable;
+                return false;
+            }
+            if (!battle.has_value() ||
+                *battle != ArmyBattleHandoffStatus::success) {
+                result.status = ExpressionAction3Status::battle_handoff_failed;
+                return false;
+            }
+            if (!commitArmyInit(*freeSlot, eventArmyIndex)) {
+                result.status =
+                    ExpressionAction3Status::army_record_write_failed;
+                return false;
+            }
+            result.battleHandoffRequests.push_back(
+                BetrayBattleHandoffRequest{
+                    *freeSlot, baseIndex, armyOwnerState, soldierCount
+                });
+            return true;
+        };
+
+        std::optional<std::int32_t> eventArmyIndex = matchArmyIndexA800;
+
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const std::int32_t baseIndex32 =
+                static_cast<std::int32_t>(baseIndex);
+            const BaseRuntimeRecord* base =
+                staged.baseRuntime_.base(baseIndex32);
+            if (base == nullptr) {
+                result.status =
+                    ExpressionAction3Status::native_map_world_snapshot_unavailable;
+                return result;
+            }
+            if (!base->occupied()) continue;
+
+            const std::int32_t baseOwner =
+                static_cast<std::int32_t>(base->ownerStateIndex);
+            if (baseOwner < -1 ||
+                baseOwner >= static_cast<std::int32_t>(kStateCount)) {
+                result.status =
+                    ExpressionAction3Status::invalid_base_owner_state;
+                return result;
+            }
+
+            // IsSallyBase is evaluated before BetrayFunc's temporary team
+            // write, using the pre-transition team indexes.
+            const auto& sallyFields = stagedSally.rawFields();
+            if (*sallyFields.modeFlag != 0u &&
+                baseOwner != -1 &&
+                sallyFields.selectedBaseIndex ==
+                    std::optional<std::int32_t>{baseIndex32}) {
+                const std::int32_t activeState = *sallyFields.activeStateIndex;
+                if (activeState >= 0) {
+                    if (activeState >= static_cast<std::int32_t>(kStateCount)) {
+                        result.status =
+                            ExpressionAction3Status::invalid_sally_active_state;
+                        return result;
+                    }
+                    const auto baseTeamBefore = teamForState(baseOwner);
+                    const auto activeTeamBefore = teamForState(activeState);
+                    if (!baseTeamBefore.has_value() ||
+                        !activeTeamBefore.has_value()) {
+                        result.status =
+                            ExpressionAction3Status::state_team_index_unavailable;
+                        return result;
+                    }
+                    if (stagedSally.isSallyBase(
+                            baseIndex32, baseOwner,
+                            *baseTeamBefore, *activeTeamBefore)) {
+                        if (!staged.stateDataRuntime_.setTeamIndex(
+                                stateIndex, newTeamIndex)) {
+                            result.status =
+                                ExpressionAction3Status::state_team_index_unavailable;
+                            return result;
+                        }
+                        const auto baseTeamAfter = teamForState(baseOwner);
+                        const auto activeTeamAfter = teamForState(activeState);
+                        if (!baseTeamAfter.has_value() ||
+                            !activeTeamAfter.has_value()) {
+                            result.status =
+                                ExpressionAction3Status::state_team_index_unavailable;
+                            return result;
+                        }
+                        if (*baseTeamAfter != *activeTeamAfter) {
+                            const auto provisional =
+                                stagedSally.rawFields().provisionalArmyIndex;
+                            if (!provisional.has_value() || *provisional < 0 ||
+                                *provisional >=
+                                    static_cast<std::int32_t>(kNativeArmyDataRecordCount) ||
+                                staged.armyRoute(
+                                    static_cast<std::size_t>(*provisional)) == nullptr) {
+                                result.status =
+                                    ExpressionAction3Status::provisional_sally_army_unavailable;
+                                return result;
+                            }
+                            const ArmyRouteState* provisionalArmy =
+                                staged.armyRoute(
+                                    static_cast<std::size_t>(*provisional));
+                            const auto oldGarrison =
+                                staged.baseRuntime_.soldierSlot(
+                                    baseIndex32, activeState);
+                            if (provisionalArmy == nullptr ||
+                                !oldGarrison.has_value()) {
+                                result.status =
+                                    ExpressionAction3Status::unknown_base_soldier_slot;
+                                return result;
+                            }
+                            const std::int32_t mergedGarrison =
+                                detail::addNativeInt32(
+                                    *oldGarrison, provisionalArmy->soldierCount);
+                            if (!staged.baseRuntime_.setSoldierSlot(
+                                    baseIndex32, activeState, mergedGarrison) ||
+                                !commitArmyInit(
+                                    static_cast<std::size_t>(*provisional),
+                                    eventArmyIndex) ||
+                                !stagedSally.clearModeFlagAfterManualSend()) {
+                                result.status =
+                                    ExpressionAction3Status::provisional_sally_army_unavailable;
+                                return result;
+                            }
+                            result.sallyArmyTransferred = true;
+                        }
+                        if (!staged.stateDataRuntime_.setTeamIndex(
+                                stateIndex, oldTeamIndex)) {
+                            result.status =
+                                ExpressionAction3Status::state_team_index_unavailable;
+                            return result;
+                        }
+                    }
+                }
+            }
+
+            const auto* currentBase =
+                staged.baseRuntime_.base(baseIndex32);
+            if (currentBase == nullptr ||
+                !currentBase->battleAttackerStateIndex.has_value()) {
+                result.status =
+                    ExpressionAction3Status::unknown_battle_attacker;
+                return result;
+            }
+            const std::int32_t attackerState =
+                *currentBase->battleAttackerStateIndex;
+
+            if (attackerState != -1) {
+                if (attackerState < 0 ||
+                    attackerState >= static_cast<std::int32_t>(kStateCount)) {
+                    result.status =
+                        ExpressionAction3Status::unknown_battle_attacker;
+                    return result;
+                }
+                if (baseOwner != -1) {
+                    const auto ownerTeam = teamForState(baseOwner);
+                    if (!ownerTeam.has_value()) {
+                        result.status =
+                            ExpressionAction3Status::state_team_index_unavailable;
+                        return result;
+                    }
+                    if ((baseOwner == stateIndex ||
+                         attackerState == stateIndex) &&
+                        *ownerTeam == newTeamIndex) {
+                        if (!staged.baseRuntime_.setBattleAttackerStateIndex(
+                                baseIndex32, -1)) {
+                            result.status =
+                                ExpressionAction3Status::base_record_write_failed;
+                            return result;
+                        }
+                        result.attackAnimationEraseRequests.push_back(baseIndex32);
+                    }
+                }
+
+                // Existing-attacker path: migrate every positive, non-union
+                // garrison slot in STATE_DATA order 0..3.
+                if (!staged.stateDataRuntime_.setTeamIndex(
+                        stateIndex, newTeamIndex)) {
+                    result.status =
+                        ExpressionAction3Status::state_team_index_unavailable;
+                    return result;
+                }
+                if (baseOwner == -1) {
+                    // Native would index STATE_DATA[-1] for a positive slot;
+                    // refuse to emulate that out-of-bounds read.
+                    for (std::int32_t soldierState = 0;
+                         soldierState < static_cast<std::int32_t>(kStateCount);
+                         ++soldierState) {
+                        const auto soldiers = staged.baseRuntime_.soldierSlot(
+                            baseIndex32, soldierState);
+                        if (!soldiers.has_value()) {
+                            result.status =
+                                ExpressionAction3Status::unknown_base_soldier_slot;
+                            return result;
+                        }
+                        if (*soldiers > 0) {
+                            result.status =
+                                ExpressionAction3Status::invalid_base_owner_state;
+                            return result;
+                        }
+                    }
+                } else {
+                    const auto baseOwnerTeam = teamForState(baseOwner);
+                    if (!baseOwnerTeam.has_value()) {
+                        result.status =
+                            ExpressionAction3Status::state_team_index_unavailable;
+                        return result;
+                    }
+                    for (std::int32_t soldierState = 0;
+                         soldierState < static_cast<std::int32_t>(kStateCount);
+                         ++soldierState) {
+                        const auto soldiers = staged.baseRuntime_.soldierSlot(
+                            baseIndex32, soldierState);
+                        if (!soldiers.has_value()) {
+                            result.status =
+                                ExpressionAction3Status::unknown_base_soldier_slot;
+                            return result;
+                        }
+                        if (*soldiers <= 0) continue;
+                        const auto soldierTeam = teamForState(soldierState);
+                        if (!soldierTeam.has_value()) {
+                            result.status =
+                                ExpressionAction3Status::state_team_index_unavailable;
+                            return result;
+                        }
+                        if (*soldierTeam == *baseOwnerTeam) continue;
+                        if (!createRouteArmy(
+                                baseIndex32, soldierState, *soldiers)) {
+                            return result;
+                        }
+                    }
+                }
+                if (!staged.stateDataRuntime_.setTeamIndex(
+                        stateIndex, oldTeamIndex)) {
+                    result.status =
+                        ExpressionAction3Status::state_team_index_unavailable;
+                    return result;
+                }
+                continue;
+            }
+
+            // No current attacker: SetBattle path. If the base owner is the
+            // changed state, only entered foreign states are considered.
+            if (baseOwner == stateIndex) {
+                if (!enteredStateMaskA7EC.has_value()) {
+                    result.status =
+                        ExpressionAction3Status::entered_state_mask_unavailable;
+                    return result;
+                }
+                for (std::int32_t candidateState = 0;
+                     candidateState < static_cast<std::int32_t>(kStateCount);
+                     ++candidateState) {
+                    if (candidateState == stateIndex ||
+                        ((*enteredStateMaskA7EC &
+                          (std::uint32_t{1} <<
+                           static_cast<std::uint32_t>(candidateState))) == 0u)) {
+                        continue;
+                    }
+                    const auto candidateTeam = teamForState(candidateState);
+                    const auto soldiers = staged.baseRuntime_.soldierSlot(
+                        baseIndex32, candidateState);
+                    if (!candidateTeam.has_value() || !soldiers.has_value()) {
+                        result.status =
+                            ExpressionAction3Status::unknown_base_soldier_slot;
+                        return result;
+                    }
+                    if (*candidateTeam == newTeamIndex || *soldiers <= 0) continue;
+                    if (!createBattleArmy(
+                            baseIndex32, candidateState, *soldiers,
+                            eventArmyIndex)) {
+                        return result;
+                    }
+                }
+            } else {
+                const auto soldiers =
+                    staged.baseRuntime_.soldierSlot(baseIndex32, stateIndex);
+                if (!soldiers.has_value()) {
+                    result.status =
+                        ExpressionAction3Status::unknown_base_soldier_slot;
+                    return result;
+                }
+                if (*soldiers > 0 &&
+                    !createBattleArmy(
+                        baseIndex32, stateIndex, *soldiers,
+                        eventArmyIndex)) {
+                    return result;
+                }
+            }
+        }
+
+        // This is the outer expressionScript selector's final store. The
+        // helper above always restores the original +0x00 after temporary
+        // BetrayFunc writes, and only this final assignment persists newTeam.
+        if (!staged.stateDataRuntime_.setTeamIndex(
+                stateIndex, newTeamIndex)) {
+            result.status = ExpressionAction3Status::state_team_index_unavailable;
+            return result;
+        }
+
+        *this = std::move(staged);
+        sallyMode = stagedSally;
+        result.matchArmyIndexA800After = eventArmyIndex;
+        result.status = ExpressionAction3Status::success;
+        return result;
     }
 
     [[nodiscard]] bool hasNativeStateDataSnapshot() const noexcept {
