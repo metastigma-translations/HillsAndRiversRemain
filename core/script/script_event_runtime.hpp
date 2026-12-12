@@ -1202,7 +1202,8 @@ public:
         std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
         const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
         const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr,
-        const game::StateDataItemInventorySnapshot* itemInventories = nullptr) noexcept {
+        const game::StateDataItemInventorySnapshot* itemInventories = nullptr,
+        const ScriptExpressionVariableInputs* expressionVariables = nullptr) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -1223,7 +1224,9 @@ public:
             if (unconditionalAppearance) {
                 appears = true;
             } else if (descriptor.rawDescriptorBytes.has_value()) {
-                if (eventFlags != nullptr) {
+                appears = evaluateConditionCheckType0(
+                    *descriptor.rawDescriptorBytes, expressionVariables);
+                if (!appears.has_value() && eventFlags != nullptr) {
                     appears = evaluateConditionCheckType1(
                         *descriptor.rawDescriptorBytes, *eventFlags);
                 }
