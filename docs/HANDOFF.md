@@ -1,17 +1,17 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally lifecycle audit — Game constructor ABB8 default classified
+## Verified constructor/reset and Game-local RNG checkpoint
 
-- Starting main: `5c19ff98fe9d071f3996d540a718e48e062495b4`; exact-SHA CI #2368 is the exact-SHA run for the preceding Game-constructor checkpoint.
-- Sections 27–33 remain closed: the Sally callers, GameSceneInit flag reset, Game C2 scalar defaults, full ARMY_DATA constructor profile and thirty-row construction are documented.
-- New section 33 records the complete ARMY_DATA C2 default profile (14 words) and confirms that Game constructs exactly 30 rows at `Game +0x9D50`, stride `0x38`, extent `0x690`, in three batches of ten.
-- New section 34 records `ArmyInit`: only row +0x00/+0x04 are set to -1 and +0x08 to zero; only the separate `Game +0xA800` scalar can also be conditionally cleared. `+0xABB8` and `+0xA698` remain untouched; words +0x0C..+0x34 and reservation masks are not reset.
+- Constructor/reset audit sections 31–34 are recorded: GameSceneInit clears only A698 after initBase/WarInfo::init; Game C2 defaults ABB8/ABBC to -1; Game constructs thirty full ARMY_DATA records; ArmyInit later performs only the three-word partial reset and conditional A800 clear.
+- Current main before this checkpoint: `a79702210d79d0b4dbac4dd8adb8f5c128d3ece6`; exact-SHA CI #2370 is running for this SHA.
+- RNG section 10 states the reproducibility boundary: MT engine/algorithm and seed/start/retry/resume gates are statically mapped, but no native LLDB seed/state fixture exists; no exact original-battle replay is claimed.
+- Portable `NativeMt19937` now accepts and emits the raw little-endian `0x1384`-byte native object block. Two regression groups test raw import/export across bank boundaries and transactional rejection.
 
-## Active workstream — constructor/reset boundary closed
+## Active workstream — Game process/input gates
 
-- Sections 9–34, including the full Game/ARMY_DATA construction defaults and ArmyInit partial reset, are closed; do not repeat them.
-- **Next bounded task: Game-local RNG runtime reproducibility boundary**. Start from `BATTLE_RNG_STREAM_NOTES.md` section 9: inspect the remaining statically verifiable seed/state continuity and `GameStart`/retry/resume draw gates. The original LLDB seed/state dump has not been performed; distinguish statically proven capture prerequisites from any runtime evidence. Do not claim an observed seed or exact battle replay without a real native capture.
-- For each confirmed fact, update the relevant RNG note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify exact-SHA CI, then continue automatically.
+- **Next bounded task:** classify which process/input states admit another `updateGamePlay()` pass and which Script/dialog/suspend transitions defer or suppress it. Start from the GameScene/Manager/EAGLView touch and update path already mapped; do not infer actual callback frequency from the nominal NSTimer interval.
+- Preserve the runtime-capture blocker explicitly: live LLDB capture still requires the original app/process. Do not fabricate a seed or mark the replay complete.
+- For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, and continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

@@ -1,6 +1,6 @@
 # Native battle RNG stream map
 
-Status: the RNG object ownership and direct call-site grouping have been traced from the supplied universal Mach-O executable in both ARMv6 and ARMv7. Exact battle replay is not yet implemented: all call-site guards, runtime bounds and chronological ordering still need to be modeled.
+Status: the Game-local engine, its seed receiver, all 20 Game direct call sites, per-update major-call order, start/retry/resume gates and two-bank memory layout are statically mapped in both ARMv6 and ARMv7. The native MT engine and battle arithmetic are implemented and tested. Exact replay of an original battle is still blocked on a live seed/state capture and any remaining external input/frame-cadence decisions; static mapping alone is not a captured native run.
 
 ## 1. Random operator contract
 
@@ -291,3 +291,23 @@ The complete Free Map start source, other selector paths and resume ordering are
 Do not reopen the Game +0xA82C vector-index/resume lifecycle or the Game +0xA7E4 selector-4 writer audit: those have separate dedicated findings in `docs/GAME_A82C_INITIALIZATION_NOTES.md` sections 6.1 and 8–9.
 
 Do not merge the translation-unit streams, assume that separate `time(0)` calls produce different values, or replace the native `(output >> 4) % n` mapping.
+
+
+## 10. Replay boundary and raw native snapshot handoff
+
+The statically verifiable boundary is now explicit:
+
+| Capability | Evidence / result | Remaining limitation |
+|---|---|---|
+| MT19937 recurrence and two-bank twist | `NativeMt19937` matches `std::mt19937` for 20,000 draws and at all 624/1,248-word bank boundaries. | This validates the algorithm, not a game's actual time-derived seed. |
+| Native object memory shape | Snapshot is exactly `0x1384` bytes: Bank A `0x0000..0x09BF`, Bank B `0x09C0..0x137F`, cursor at `0x1380`. | No live process dump has been captured. |
+| Replay from a known engine state | Snapshot import/export accepts the raw little-endian `0x1384` block and validates its cursor transactionally. | It requires a real native dump at a known battle boundary. |
+| Game draw transform | Native bound gate and `(output >> 4) % n` are mapped; `n<=0` consumes no output and `n>0` consumes exactly one. | Call bounds/branches after a chosen boundary must still be replayed. |
+| Game startup/retry/resume | `GameStart`, `retryGameStart` and `startResumeGame` do not reseed the static Game stream. `LoadMapData` may consume conditional `SetComputerBase` draws in state order. | Exact draw prefix depends on map candidates, entered-state bits and the stream's prior process history. |
+| Suspend/save | The static BSS RNG is not part of Game-owned suspend vectors or Story staging; in-process resume does not restore/reseed it. | A process restart creates a new time-seeded stream; this is not portable deterministic continuation. |
+
+**What can be reproduced now:** any deterministic MT continuation for which a valid seed or complete native snapshot is supplied, together with the sequence of positive bounds. The battle trial helper's algorithmic draw count is already tested. **What cannot yet be claimed:** an exact original battle replay, because there is no LLDB-captured runtime seed/state and the full process history/frame/input conditions before that boundary are not a fixture.
+
+`NativeMt19937::restoreFromLittleEndianBytes()` accepts the raw LLDB memory block; `writeLittleEndianBytes()` emits the same native little-endian layout for byte comparison. Regression tests cover cursor positions 0, 623, 624, 625, 1247, 1248 and later-bank boundaries, as well as short/null dumps and invalid cursor rejection. The synthetic seed 5489 remains only a deterministic algorithm fixture.
+
+The next static subtask is to classify which Game process/input states admit another `updateGamePlay()` pass and which suspend/script/dialog paths defer or suppress it. The live draw cadence remains outside static proof: `NSTimer` is configured at a nominal 30 Hz, but delivery jitter and callback scheduling require runtime observation. Do not equate timer configuration to measured update frequency.

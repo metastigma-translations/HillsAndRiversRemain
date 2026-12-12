@@ -76,6 +76,80 @@ bool testSnapshotRestoreAtBankBoundaries() {
     return true;
 }
 
+bool testLittleEndianDumpRoundTripAtBankBoundaries() {
+    constexpr std::array<std::size_t, 8> checkpoints{{
+        0, 623, 624, 625, 1247, 1248, 1249, 2496
+    }};
+    for (const std::size_t checkpoint : checkpoints) {
+        NativeMt19937 source(5489U);
+        std::mt19937 reference(5489U);
+        for (std::size_t i = 0; i < checkpoint; ++i) {
+            if (!expect(source() == reference(),
+                        "raw dump source matches reference before capture")) {
+                return false;
+            }
+        }
+
+        std::array<std::uint8_t, kNativeMt19937SnapshotByteCount> dump{};
+        if (!expect(source.writeLittleEndianBytes(dump.data(), dump.size()),
+                    "native-size raw state dump exports")) {
+            return false;
+        }
+
+        NativeMt19937 resumed(1U);
+        if (!expect(resumed.restoreFromLittleEndianBytes(dump.data(), dump.size()),
+                    "native-size little-endian state dump restores")) {
+            return false;
+        }
+        std::array<std::uint8_t, kNativeMt19937SnapshotByteCount> roundTrip{};
+        if (!expect(resumed.writeLittleEndianBytes(roundTrip.data(), roundTrip.size())
+                        && roundTrip == dump,
+                    "raw byte dump survives import/export exactly")) {
+            return false;
+        }
+
+        for (std::size_t i = 0; i < 32; ++i) {
+            if (!expect(resumed() == reference(),
+                        "imported raw dump continues exact MT stream")) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool testLittleEndianDumpValidationIsTransactional() {
+    NativeMt19937 engine(5489U);
+    for (int i = 0; i < 17; ++i) {
+        (void)engine();
+    }
+    const auto before = engine.snapshot();
+    std::array<std::uint8_t, kNativeMt19937SnapshotByteCount> dump{};
+    if (!expect(!engine.restoreFromLittleEndianBytes(nullptr, dump.size()),
+                "null native dump is rejected")) {
+        return false;
+    }
+    if (!expect(!engine.restoreFromLittleEndianBytes(dump.data(), dump.size() - 1),
+                "short native dump is rejected")) {
+        return false;
+    }
+    if (!expect(!engine.writeLittleEndianBytes(dump.data(), dump.size() - 1),
+                "short output buffer is rejected")) {
+        return false;
+    }
+
+    dump.fill(0);
+    dump[0x1380] = 0xE1; // 1249, invalid absolute cursor.
+    dump[0x1381] = 0x04;
+    if (!expect(!engine.restoreFromLittleEndianBytes(dump.data(), dump.size()),
+                "raw dump cursor above 1248 is rejected")) {
+        return false;
+    }
+    const auto after = engine.snapshot();
+    return expect(after.index == before.index && after.words == before.words,
+                  "failed raw dump import leaves the previous state untouched");
+}
+
 bool testSnapshotIndexValidationIsTransactional() {
     NativeMt19937 engine(5489U);
     for (int i = 0; i < 7; ++i) {
@@ -130,10 +204,12 @@ int main() {
         testGoldenSequence()
         && testLongSequenceAgainstStandard()
         && testSnapshotRestoreAtBankBoundaries()
+        && testLittleEndianDumpRoundTripAtBankBoundaries()
+        && testLittleEndianDumpValidationIsTransactional()
         && testSnapshotIndexValidationIsTransactional()
         && testBattleTrialHelpersAcceptNativeEngine()
         && testReseedingAfterUseRegeneratesTheActiveBank();
     if (!passed) return 1;
-    std::cout << "[PASS] 6 native MT19937 tests\n";
+    std::cout << "[PASS] 8 native MT19937 tests\n";
     return 0;
 }
