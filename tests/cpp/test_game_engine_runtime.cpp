@@ -1422,6 +1422,61 @@ public:
     void drawCurrentScene() override { calls.push_back("draw"); }
 };
 
+
+bool testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().dialogExceptionValue = 1;
+    runtime.state().mapIndexA7E0 = 32;
+    runtime.state().stateGeneralIdsA14 = {{
+        std::optional<std::int32_t>{6},
+        std::optional<std::int32_t>{4},
+        std::optional<std::int32_t>{2},
+        std::optional<std::int32_t>{3}
+    }};
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+
+    script::ScriptEventNestedCommandRaw generalMessage{};
+    generalMessage.markerByte = 1;
+    generalMessage.signedPayloadLength = 12;
+    generalMessage.payloadBytes = {
+        21, 0, 4, 2, 0, 0, 0, 0, 20, 0, 0, 0
+    };
+    generalMessage.rawWireBytes = {
+        1, 12, 21, 0, 4, 2, 0, 0, 0, 0, 20, 0, 0, 0
+    };
+    snapshot.nestedCommandsByEvent.push_back({generalMessage});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto record = runtime.eventTextRuntime().record(0);
+    return expect(result.has_value() && static_cast<bool>(*result)
+                      && result->lastScriptStep ==
+                          script::ScriptFuncStepStatus::command_handler_yielded,
+                  "opcode 1 is dispatched by the engine's EventCtrl coordinator and yields")
+        && expect(record ==
+                      std::optional<script::NativeEventDataRecord>{
+                          script::NativeEventDataRecord{{4, 23, 3, 30}}},
+                  "generalMessageScript reads selected STATE_DATA general 2 and builds native EventData [4,23,3,30]")
+        && expect(runtime.eventTextRuntime().modeSelector() == 1
+                      && runtime.eventTextRuntime().mapIndex() == 32
+                      && !runtime.eventTextRuntime().skipable(),
+                  "opcode 1 opens the Free Map dialog with the selected map and imports the current non-skipable flag")
+        && expect(after.has_value()
+                      && after->queue.operationState == 0
+                      && after->queue.commandCursor == 1
+                      && after->queue.activeEventIndex == 0,
+                  "generalMessageScript resets operation state, increments its own cursor and leaves the event active");
+}
+
 bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -1660,9 +1715,10 @@ int main() {
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
+        && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 39 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 40 GameEngineRuntime test groups\n";
 }
