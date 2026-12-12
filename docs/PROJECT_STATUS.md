@@ -1223,3 +1223,12 @@ GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRivers
 The #2206–#2210 failures were confined to the alive-state test fixture. It was corrected to create forty descriptors inside the one Free Map section actually selected by the factory; no production resource-selection behavior was changed. Full run/failure history is in `docs/HANDOFF.md`.
 
 Remaining category-0 candidates (Game +0x10/30, current event army, Script +0x78) are not assumed resolved. Continue only when writers, owner lifecycle and suspend semantics are proven. The frozen research-only estimate remains around 70%; this is not a playable-port claim.
+
+
+## ConditionCheck type-0 argument 2 — Script timer value — CI #2221 — 2026-12-12
+
+Corrected the native GetExpressionVariable source to signed Script +0x10 divided by 30. The current engine already owns this word as optional `scriptTimerValueA714`; it is now passed into the shared expression resolver for both runtime EventCheck and Free Map bootstrap via a new optional GameEngineHost initial-value getter. The same optional value is retained in the long-lived engine state. A missing source remains unknown, while signed division truncates toward zero.
+
+GitHub Actions [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact main SHA `488d308212d50de6632c1ea9c8bab5ee91729087`: native progression, Python and SDL3 jobs all succeeded; SDL3 CTest 3/3. Native logs report 41 Free Map Script groups, 27 ConditionCheck groups and 61 GameEngineRuntime groups. The exact ARMv6/ARMv7 pointer/offset evidence is now in `docs/MAP_EVENT_NOTES.md`.
+
+Next owner audit: GetExpressionVariable type 6's 20 signed words at Script +0x78. Inspect constructor/reset/suspend state and all opcode-5/expression-action-6 writers before adding an owned snapshot; don't initialize unknown words to zero.
