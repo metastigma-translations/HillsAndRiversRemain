@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified callback admission-bound checkpoint — 2026-12-13
+## Latest verified input/update synchronous-action boundary — 2026-12-13
 
-Current main before this documentation checkpoint: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the run associated with this SHA.
+Current verified main before this documentation checkpoint: `23d3bfe0cc5614254b1124792de65df90bf022cb`; exact-SHA CI [#2384](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035840643) passed native C++, Python and SDL3.
 
-The static callback chain is bounded in `GAME_UPDATE_DISPATCH_NOTES.md`, section 13: at most one recovered direct GamePlay/TurnEndFunc entry per delivered timer callback, and often zero due to the independent admission gates. The 30 Hz NSTimer setting is nominal configuration only; actual runtime callback delivery is not measured.
+The static touch trace confirms no direct GamePlay/TurnEndFunc calls from the UIKit touch wrappers, but also records synchronous Sally route commitment through touchEnd → singleTapEnd → troop → SetArmyMove. Thus the absence of a GamePlay pulse does not mean all touch-driven gameplay effects wait for a later frame.
 
-Next bounded audit: touch callback forwarding through EAGLView/Manager/current Scene, restricted to direct synchronous GamePlay calls versus state mutation for a later update.
+Next bounded audit: check the synchronous touch action's direct callees for Game-local RNG draws; runtime timer/touch interleaving remains unmeasured.
 
 ## Current project progress
 

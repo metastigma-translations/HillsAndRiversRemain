@@ -2,18 +2,18 @@
 
 ## Saved-process timer write census — all explicit routes and presentation callees classified
 
-- Starting main: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the exact-SHA run for this checkpoint.
+- Starting main: `23d3bfe0cc5614254b1124792de65df90bf022cb`; exact-SHA CI [#2384](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035840643) completed successfully for native C++, Python and SDL3.
 - Native ARMv6/ARMv7 section 12 in `GAME_TURN_STATE_NOTES.md` records the full false-only `GameStart` reset block. After successful `LoadMapData`, it overwrites saved vector elements 6, 8–10, 14, 16–17, 19–28; `GameStart(true)` skips the whole block and failed LoadMapData returns before it.
 - After suspend vector restoration, saved process 0 and processes 2–4 always call the false path; process 1 does so only for nonzero mode plus a failed stage-range/mask check. The reset therefore replaces both `Game +0xA744` and displayed turn `Game +0xA7F8`, plus raw and array fields listed in section 12. Process 18 does not use this false-reset branch.
 - The outer scalar serialization note now cross-links the override matrix so raw restore mapping is not confused with final post-resume values.
 
-## Static callback admission chain closed — runtime cadence remains unmeasured
+## Static input/update boundary closed — runtime interleaving remains unmeasured
 
-- Sections 12–17 classify all explicit suspend restore process routes and the named presentation callees. None of the BaseSelectInfo, GameOver, Ending or Congraturation show bodies writes the tracked Game/STATE_DATA/BASE_DATA timer fields; their direct stores are receiver-relative presentation state.
-- New section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` bounds the five recovered direct GamePlay edges: one delivered EAGLView timer callback can produce zero or one direct GamePlay/TurnEndFunc entry in these routes. The callback may be suppressed by Manager/GameScene gates; the configured NSTimer interval is nominal, not observed delivery.
-- **Next bounded task:** complete the input-side half of the same timing boundary by tracing the UIKit/EAGLView touch callback → Manager/current Scene forwarding chain only to identify whether any input wrapper can synchronously trigger GamePlay, or only mutates state for a later admitted update. Do not infer callback ordering or wall-clock interleaving. If no direct synchronous GamePlay edge exists, record the negative call census and leave actual input/timer interleaving explicitly runtime-open.
-- Game-local MT live seed/state capture and exact battle replay remain open; no deterministic native capture has yet been obtained.
-- For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
+- Sections 12–17 close the saved-process timer overwrite census. Section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` bounds the five recovered direct GamePlay edges to 0..1 per delivered EAGLView timer callback; actual timer delivery remains unmeasured.
+- The input-side census is now closed in `INPUT_DISPATCH_NOTES.md`, section 12. No touch wrapper/Manager/Game-touch method directly calls GamePlay or TurnEndFunc. But active Sally touchEnd can synchronously commit a route via singleTapEnd → troop → SetArmyMove before the input callback returns. Ordinary single taps/long-press counters can be deferred to a later admitted GamePlay pass.
+- **Next bounded task:** continue the static Game-local MT stream analysis by tracing which Game-local Random callsites, if any, can be reached from these synchronous touch-triggered actions and their direct callees. Keep Script/MapData/TeamConfig streams separate. If the mapped touch action tree contains no Game-local draw edge, record the negative census and then stop static cadence work: actual NSTimer/touch interleaving requires an original app running under LLDB/device instrumentation, which has not been captured.
+- Native Game RNG live seed/state capture and exact battle replay remain open; no deterministic original runtime capture has been obtained.
+- For each confirmed fact, update the RNG/input note, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

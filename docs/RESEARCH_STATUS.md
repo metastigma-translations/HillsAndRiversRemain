@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified callback admission-bound checkpoint — 2026-12-13
+## Latest verified input/update synchronous-action boundary — 2026-12-13
 
-Current main before this documentation checkpoint: `b49346a895438396b0644cfb3f7ed9460100356a`; exact-SHA CI #2383 is the exact-SHA run for this checkpoint.
+Current main before this documentation checkpoint: `23d3bfe0cc5614254b1124792de65df90bf022cb`; exact-SHA CI [#2384](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035840643) completed successfully for native C++, Python and SDL3.
 
-Sections 12–17 classify post-suspend timer rewrites, all explicit saved-process branches, and the four named presentation callees. New section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` establishes the static upper bound: one delivered EAGLView timer callback reaches zero or one GamePlay/TurnEndFunc entry in the five recovered direct routes. A configured 1/30-second NSTimer does not establish 30 actual updates per second; OS delivery/jitter remain runtime-open.
+The static input/update distinction is now recorded in `INPUT_DISPATCH_NOTES.md`, section 12. No UIKit/Manager/Game-touch wrapper directly calls GamePlay or TurnEndFunc, but Sally touchEnd can synchronously call singleTapEnd → troop → SetArmyMove and commit an army route. Normal pending taps and long-press counters are still processed from admitted GamePlay updates. The per-callback 0..1 GamePlay upper bound in `GAME_UPDATE_DISPATCH_NOTES.md`, section 13, remains unchanged.
 
-Next bounded task: complete the touch callback → Manager/current Scene forwarding call census, limited to whether an input wrapper can synchronously call GamePlay or only changes state consumed by a later admitted update. Actual callback interleaving remains runtime-open.
+Next bounded task: census whether the synchronous touch-triggered command path reaches any Game-local RNG callsite; if none, the remaining exact callback interleaving question requires live original-app instrumentation and stays runtime-open.
 
 ## Current research coverage — re-evaluated 2026-12-12
 

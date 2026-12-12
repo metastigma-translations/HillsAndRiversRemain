@@ -209,9 +209,9 @@ The gates are sequential: passing the dialog exception does not bypass process 8
 
 ### Input callbacks versus simulation passes
 
-UIKit/EAGLView touch delivery follows a separate callback route through Manager and the scene's touch handlers. The existing input map identifies process-specific map gestures (including processes 9 and 15) and child-control handling (process 16). These callbacks update selection, gauge, gesture or command state; no direct call from the touch callback chain to `Game::updateGamePlay()` is established. The changed state is consumed by a later admitted GamePlay pass—normally process 9, or processes 12–16 when selector 5 is active—if and when all admission gates allow one.
+UIKit/EAGLView touch delivery follows a separate callback route through Manager and the scene's touch handlers. The retained touch-wrapper/Manager/Game-touch call census contains no direct call to `Game::updateGamePlay()` or `TurnEndFunc()`. However, not all input effects are deferred: when Sally/manual-send mode is active, process-9/15 `touchEnd()` synchronously calls `singleTapEnd()`, which can validate and commit a troop route via `troop()` → `SetArmyMove()` in that same input callback; see `INPUT_DISPATCH_NOTES.md`, section 12. Ordinary single-tap and long-press counters can instead be consumed/advanced by a later admitted GamePlay pass. Child-control handlers also receive their own process-specific event callbacks.
 
-Do not infer that a touch event itself advances the simulation, nor that an admitted frame update must immediately follow a touch. Callback interleaving and real delivery timing require runtime observation.
+Do not infer that a touch event itself produces a GamePlay/TurnEndFunc pulse, nor that an admitted timer update must immediately follow a touch. Input callbacks can execute synchronous action handlers without entering the GamePlay update body. Callback interleaving and real delivery timing require runtime observation.
 
 ### RNG consequences and limits
 
@@ -258,4 +258,4 @@ Therefore, **within the retained direct-call routes**, one delivered EAGLView ti
 
 This is an upper bound derived from the recovered call graph, not a measured frequency and not proof that every possible indirect/reentrant callback path outside the enumerated direct edges is absent. The native NSTimer is configured to repeat at 1/30 second; actual callback delivery, jitter, missed/coalesced callbacks, main-run-loop stalls and app suspension have not been measured. Thus the defensible statement is **0..1 recovered GamePlay/TurnEndFunc entries per delivered timer callback**, not 30 actual simulation passes per second.
 
-UIKit touch callbacks remain a separate route. They may change the next process/selection state but do not directly call GamePlay in the retained reference census; no exact ordering/interleaving between touch delivery and timer delivery is claimed.
+UIKit touch callbacks remain a separate route. They do not directly call GamePlay in the retained reference census, but some actions (notably Sally `touchEnd` → `singleTapEnd` → `troop` → `SetArmyMove`) commit synchronously. This is not a GamePlay/TurnEndFunc pass and does not change the 0..1 timer-callback upper bound above. No exact ordering/interleaving between touch delivery and timer delivery is claimed.
