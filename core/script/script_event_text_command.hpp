@@ -490,6 +490,8 @@ public:
     lastExpressionAction6Error() const noexcept {
         if (expressionAction6Host_ == nullptr ||
             expressionAction6Host_->lastError() ==
+                ScriptExpressionAction6Error::none ||
+            expressionAction6Host_->lastError() ==
                 ScriptExpressionAction6Error::not_handled) {
             return std::nullopt;
         }
