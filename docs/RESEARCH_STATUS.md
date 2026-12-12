@@ -1794,3 +1794,12 @@ The built-in ConditionCheck category-1 predicate is complete and verified. Scrip
 CI [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`; native, Python and SDL3 jobs all succeeded. New coverage includes all three EventFlag groups, upper valid boundaries, invalid addresses, and engine/EventDataInit paths.
 
 Next bounded implementation is ConditionCheck category 5 using Game +0xA7EC, whose optional raw mask is already represented in GameEngineState. Categories 2 and 4 need separate inventory/STATE_DATA integration and are not assumed complete. Research-only estimate stays frozen around 70%.
+
+
+## ConditionCheck category 5 — implementation checkpoint — 2026-12-12
+
+The built-in ConditionCheck category-5 path now reads the optional Game +0xA7EC 32-bit entry mask for descriptor bit indexes 0..31 and compares the selected 0/1 bit with descriptor +9. It is wired to EventDataInit and runtime EventCheck through the optional GameEngineHost getter and GameEngineState. Missing masks and out-of-range indexes remain injected-host paths; no default mask or undefined shift behavior is assumed.
+
+CI [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native, Python and SDL3 all success. New coverage includes category-5 helper, EventDataInit, GameApplication factory and GameEngineRuntime.
+
+Next bounded implementation: ConditionCheck category 4 using the existing MapRouteRuntime-owned StateDataRuntime mainHeadBaseIndex field. Research-only estimate stays frozen around 70%.
