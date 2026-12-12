@@ -500,6 +500,63 @@ bool testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
                   "all category-1 EventFlag checks are read-only across all 25 Script words");
 }
 
+bool testEventDataInitConditionType3UsesBaseAndStateOwnerRecords() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    script::ScriptEventBasePredicateInputs bases{};
+    script::ScriptEventMainHeadBaseIndices heads{};
+
+    // Empty base 6 retains raw owner 2; subtype 0 must compare it without
+    // an occupied-base gate. Base 8 is empty; base 9 is occupied.
+    bases.ownerStateIndices[6] = 2;
+    bases.baseTypeIndices[6] = -1;
+    bases.baseTypeIndices[8] = -1;
+    bases.baseTypeIndices[9] = 3;
+    heads[1] = 7;
+
+    auto makeDescriptor = [](std::uint8_t eventType,
+                             std::uint8_t baseIndex,
+                             std::uint8_t subtype,
+                             std::uint8_t ownerOrState) {
+        auto descriptor = script::ScriptEventDescriptorRaw{};
+        descriptor[1] = eventType;
+        descriptor[6] = 1;
+        descriptor[7] = subtype;
+        descriptor[8] = baseIndex;
+        descriptor[9] = subtype;
+        descriptor[10] = ownerOrState;
+        return descriptor;
+    };
+    snapshot.descriptorTable.descriptors = {
+        makeDescriptor(0, 6, 0, 3),   // raw owner 2 == 3-1 -> immediate.
+        makeDescriptor(1, 7, 1, 1),   // StateData[1].head == 7 -> deferred.
+        makeDescriptor(0, 8, 2, 1),   // baseType -1 -> empty -> immediate.
+        makeDescriptor(0, 9, 2, 1),   // baseType 3 -> nonempty -> false.
+        makeDescriptor(0, 255, 0xFF, 0), // unknown subtype -> native true.
+        makeDescriptor(0, 100, 0, 1)  // outside BASE_DATA[100] -> host.
+    };
+
+    ScriptEventInitPredicateHost host({
+        std::nullopt, std::nullopt, std::nullopt,
+        std::nullopt, std::nullopt, true
+    });
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, &heads, &bases);
+
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 6
+                      && initialized.immediateReservations == 4
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.pendingEventIndices[0] == 2
+                      && snapshot.queue.pendingEventIndices[1] == 4
+                      && snapshot.queue.pendingEventIndices[2] == 5
+                      && snapshot.queue.pendingEventIndices[3] == -1
+                      && snapshot.queue.deferredStartIndex == 1,
+                  "EventDataInit applies category-3 subtype 0/1/2, preserves native default true, and schedules type-0/type-1 correctly")
+        && expect(host.calls == std::vector<std::size_t>{5},
+                  "only the BASE_DATA index outside 0..99 delegates to the injected predicate host");
+}
+
 bool testEventDataInitConditionType4UsesInitialStateDataForBothEventTypes() {
     script::ScriptEventRuntimeSnapshot snapshot{};
 
@@ -1076,6 +1133,7 @@ int main() {
         && testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation()
         && testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot()
         && testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
+        && testEventDataInitConditionType3UsesBaseAndStateOwnerRecords()
         && testEventDataInitConditionType4UsesInitialStateDataForBothEventTypes()
         && testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
@@ -1095,6 +1153,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 34 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 35 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
