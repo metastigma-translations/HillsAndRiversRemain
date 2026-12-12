@@ -1911,3 +1911,12 @@ The Script-owned twenty-word array at +0x78..+0xC4 is now projected as twenty op
 CI [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a`: native, Python and SDL3 jobs all succeeded. Native logs confirm 7 new type-6 reader/suspend groups, 43 Free Map Script groups and 63 GameEngineRuntime groups.
 
 The native writer paths are known but not yet connected: expressionScript action 6 is next; opcode 5 still needs the authoritative BASE_DATA/Sally/event-army producer inputs. Research-only percentage remains frozen around 70%.
+
+
+## expressionScript action-6 writer — implementation checkpoint — 2026-12-12
+
+Action selector 6 is implemented through Script EventCtrl with optional-slot semantics, signed immediate/variable RHS decoding, defined 32-bit add/subtract wrap, and native assign/add/subtract operations. Randomized operation 3 requires the dedicated Script-local Common::Rand host and matches its one-output `(output >> 4) % bound` transform; non-positive bounds consume no output. Positive-bound missing RNG does not mutate Script state/cursor. Other expressionScript action selectors remain on fallback.
+
+CI [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) passed exact SHA `6dbb079cddd060d96b72c385f1fe82e21c99477a`; native progression, Python, SDL3 jobs all succeeded. The native suite reports 14 command groups and 66 GameEngineRuntime groups.
+
+Next implementation boundary is opcode5 BASE_DATA soldier-count read and Sally provisional-army addition, subject to owner completeness. Research-only estimate remains frozen around 70%.
