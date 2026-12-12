@@ -176,9 +176,49 @@ struct ScriptEventDescriptorTableSnapshot {
     std::vector<ScriptEventDescriptorRaw> descriptors{};
 };
 
+struct ScriptEventNestedCommandRaw {
+    std::uint8_t markerByte{0};
+    std::int8_t signedPayloadLength{0};
+    std::vector<std::uint8_t> payloadBytes{};
+    // Exact marker/length/payload wire bytes, retained for lossless inspection.
+    std::vector<std::uint8_t> rawWireBytes{};
+
+    // Native std::string construction excludes the signed-length byte and
+    // stores markerByte followed by payloadBytes.
+    [[nodiscard]] std::vector<std::uint8_t> nativeStringBytes() const {
+        std::vector<std::uint8_t> result;
+        result.reserve(payloadBytes.size() + 1u);
+        result.push_back(markerByte);
+        result.insert(result.end(), payloadBytes.begin(), payloadBytes.end());
+        return result;
+    }
+};
+
+struct ScriptEventDirectoryMetadata {
+    std::uint8_t rawControlByte{0};
+    std::uint8_t modeSelector{0};
+    std::size_t prefixEntryCount{0};
+    std::size_t prefixGroupWidth{0};
+    std::size_t prefixEndOffset{0};
+    std::size_t cursorTableEndOffset{0};
+    std::size_t eventCountOffset{0};
+    std::size_t sectionEventCountOffset{0};
+    std::size_t eventPayloadEndOffset{0};
+    std::size_t trailingBytes{0};
+    std::uint8_t eventCount{0};
+};
+
 struct ScriptEventRuntimeSnapshot {
     ScriptEventQueueSnapshot queue{};
     ScriptEventDescriptorTableSnapshot descriptorTable{};
+    // One nested command vector per loaded 30-byte event descriptor.
+    std::vector<std::vector<ScriptEventNestedCommandRaw>> nestedCommandsByEvent{};
+    // The full post-control-byte region and each length-prefixed mode entry are
+    // retained so currently uninterpreted directory bytes are never discarded.
+    std::vector<std::uint8_t> rawMapEventDirectoryBytes{};
+    std::vector<std::vector<std::uint8_t>> rawPrefixEntries{};
+    std::uint8_t rawMapEventControlByte{0};
+    ScriptEventDirectoryMetadata eventDirectoryMetadata{};
 };
 
 namespace script_event_descriptor_detail {
