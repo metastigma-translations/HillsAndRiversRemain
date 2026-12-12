@@ -211,6 +211,7 @@ bool testEventDataInitReservesAndMutatesNativeDescriptorTypes() {
     snapshot.queue.activeEventIndex = 99;
     snapshot.queue.operationState = 18;
     snapshot.queue.deferredStartIndex = 77;
+    snapshot.queue.skipTarget11C = 99;
     snapshot.queue.pendingEventIndices[0] = 88;
 
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -252,6 +253,7 @@ bool testEventDataInitReservesAndMutatesNativeDescriptorTypes() {
                       && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
                       && snapshot.queue.deferredStartIndex == 2
                       && snapshot.queue.operationState == -1
+                      && snapshot.queue.skipTarget11C == -1
                       && snapshot.queue.pendingEventIndices[0] == -1,
                   "type 0 reserves immediately and the last passing type 1 wins the single deferred slot")
         && expect(snapshot.descriptorTable.descriptors[3][18] == 0
@@ -263,6 +265,23 @@ bool testEventDataInitReservesAndMutatesNativeDescriptorTypes() {
                       && snapshot.descriptorTable.descriptors[4][23] == 0x34
                       && snapshot.descriptorTable.descriptors[4][24] == 0,
                   "type 5 moves +18 to +21, copies BE16 +19..20 to +22..23 and clears +24");
+}
+
+bool testReserveScriptActivationClearsSkipTargetOnly() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.skipTarget11C = 9;
+    snapshot.queue.deferredStartIndex = 12;
+    script::ScriptEventQueueRuntime queue{};
+    queue.restoreState(snapshot.queue);
+    const auto reserved = queue.reserveScript(4);
+    const auto state = queue.copyState();
+    return expect(static_cast<bool>(reserved)
+                      && state.activeEventIndex == 4
+                      && state.commandCursor == std::optional<std::int32_t>{0}
+                      && state.skipTarget11C == -1,
+                  "idle ReserveScript initializes command cursor and clears the skip target")
+        && expect(state.deferredStartIndex == 12,
+                  "ReserveScript activation does not clear unrelated deferred +0x118 state");
 }
 
 bool testReserveScriptActivationPreservesEarlierDeferredTypeOne() {
@@ -571,6 +590,7 @@ int main() {
         && testRejectsTruncatedDescriptorAndNegativeNestedCount()
         && testRejectsTruncatedAndNegativeNestedCommands()
         && testEventDataInitReservesAndMutatesNativeDescriptorTypes()
+        && testReserveScriptActivationClearsSkipTargetOnly()
         && testReserveScriptActivationPreservesEarlierDeferredTypeOne()
         && testEventDataInitPreservesUntouchedCommandCursor()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
@@ -582,6 +602,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 18 Free Map Script event loader/init/ScriptFunc test groups\n";
+    std::cout << "[PASS] 19 Free Map Script event loader/init/ScriptFunc test groups\n";
     return 0;
 }
