@@ -8,7 +8,7 @@
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
 #include "../script/script_event_controller.hpp"
-#include "../script/script_event_text_runtime.hpp""
+#include "../script/script_event_text_runtime.hpp"
 
 #include <array>
 #include <cstddef>
