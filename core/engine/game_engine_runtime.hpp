@@ -604,8 +604,84 @@ public:
             sentenceEndingHost);
         script::ScriptEventFlagCommandHost flagCommandHost(
             flagPersistenceHost);
-        const script::ScriptExpressionVariableInputs expressionInputs =
+        script::ScriptExpressionVariableInputs expressionInputs =
             currentScriptExpressionVariableInputs();
+
+        class EngineExpressionAction5RuntimeHost final
+            : public script::ScriptExpressionAction5RuntimeHost {
+        public:
+            explicit EngineExpressionAction5RuntimeHost(
+                GameEngineRuntime& runtime) noexcept
+                : runtime_(runtime) {}
+
+            [[nodiscard]] std::optional<std::int32_t>
+            currentEventArmyIndex() const noexcept override {
+                return runtime_.bombItemRuntimeState().rawFields().matchArmyIndex;
+            }
+
+            [[nodiscard]] std::optional<script::ScriptExpressionAction5ArmyWords>
+            armyRecordRawWords(std::size_t armyIndex) const noexcept override {
+                return runtime_.mapRuntime().armyRecordRawWords(armyIndex);
+            }
+
+            [[nodiscard]] std::optional<std::int32_t>
+            nativeGetSoldierCount(std::int32_t ownerStateIndex) const noexcept override {
+                return runtime_.mapRuntime().nativeGetSoldierCount(ownerStateIndex);
+            }
+
+            [[nodiscard]] bool commitArmyMutation(
+                std::size_t armyIndex,
+                const script::ScriptExpressionAction5ArmyWords& words,
+                bool initializeArmy) noexcept override {
+                if (armyIndex >= game::kNativeArmyDataRecordCount ||
+                    runtime_.bombItemRuntimeState().rawFields().matchArmyIndex !=
+                        static_cast<std::int32_t>(armyIndex) ||
+                    runtime_.mapRuntime().armyRoute(armyIndex) == nullptr) {
+                    return false;
+                }
+
+                // Validate the full reservation key before writing the row.
+                // completeRouteSegment then has no remaining failure branch:
+                // it clears only the selected source/direction/owner bit.
+                if (initializeArmy &&
+                    (words[0] < 0 ||
+                     words[0] >= static_cast<std::int32_t>(game::kStateCount) ||
+                     words[3] < 0 ||
+                     words[3] >= static_cast<std::int32_t>(game::kBaseCount) ||
+                     words[4] < 0 ||
+                     words[4] >= static_cast<std::int32_t>(
+                         game::kDirectionReservationCount))) {
+                    return false;
+                }
+
+                if (!runtime_.mapRuntime().restoreArmyRecordRawWords(
+                        armyIndex, words)) {
+                    return false;
+                }
+                if (initializeArmy) {
+                    const auto released =
+                        runtime_.mapRuntime().completeRouteSegment(armyIndex);
+                    if (!released.has_value() ||
+                        *released != game::ArmyRouteOperationStatus::success) {
+                        return false;
+                    }
+                    runtime_.applyNativeArmyInit(
+                        static_cast<std::int32_t>(armyIndex));
+                }
+                return true;
+            }
+
+            void refreshExpressionVariableInputs(
+                script::ScriptExpressionVariableInputs& inputs) override {
+                inputs = runtime_.currentScriptExpressionVariableInputs();
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+        } expressionAction5RuntimeHost(*this);
+
+        script::ScriptExpressionAction5CommandHost expressionAction5Host(
+            expressionInputs, expressionAction5RuntimeHost, commonRandomHost);
         script::ScriptExpressionAction6CommandHost expressionAction6Host(
             expressionInputs, commonRandomHost);
         const script::ScriptSubstituteInputs substituteInputs =
@@ -616,7 +692,7 @@ public:
             state_.stateGeneralIdsA14, *this, commandHost,
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost, &expressionAction6Host,
-            &substituteCommandHost);
+            &substituteCommandHost, &expressionAction5Host);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -628,6 +704,8 @@ public:
         } else {
             lastNativeEventFlagCommandError_ = flagError;
         }
+        lastNativeExpressionAction5Error_ =
+            router.lastExpressionAction5Error();
         lastNativeExpressionAction6Error_ =
             router.lastExpressionAction6Error();
         lastNativeSubstituteCommandError_ =
@@ -646,6 +724,11 @@ public:
     [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
     lastNativeEventFlagCommandError() const noexcept {
         return lastNativeEventFlagCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptExpressionAction5Error>&
+    lastNativeExpressionAction5Error() const noexcept {
+        return lastNativeExpressionAction5Error_;
     }
 
     [[nodiscard]] const std::optional<script::ScriptExpressionAction6Error>&
@@ -1073,6 +1156,8 @@ private:
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>
         lastNativeEventFlagCommandError_{};
+    std::optional<script::ScriptExpressionAction5Error>
+        lastNativeExpressionAction5Error_{};
     std::optional<script::ScriptExpressionAction6Error>
         lastNativeExpressionAction6Error_{};
     std::optional<script::ScriptSubstituteCommandError>
