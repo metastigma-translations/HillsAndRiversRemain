@@ -353,6 +353,102 @@ private:
     ScriptWaitBuildError lastBuildError_{ScriptWaitBuildError::none};
 };
 
+class ScriptSentenceEndingHost {
+public:
+    virtual ~ScriptSentenceEndingHost() = default;
+    [[nodiscard]] virtual std::optional<bool> isOwnOnlyAlive() const = 0;
+    virtual void toEndingProcess() = 0;
+};
+
+enum class ScriptSentenceCommandError {
+    none,
+    wrong_opcode,
+    map_index_unavailable,
+    ending_predicate_unavailable,
+    command_cursor_unavailable,
+    command_cursor_mismatch,
+    command_cursor_overflow,
+};
+
+class ScriptSentenceCommandHost final : public ScriptCommandExecutionHost {
+public:
+    ScriptSentenceCommandHost(
+        std::int32_t modeSelector,
+        std::optional<std::int32_t> mapIndex,
+        ScriptSentenceEndingHost* endingHost = nullptr) noexcept
+        : modeSelector_(modeSelector),
+          mapIndex_(mapIndex),
+          endingHost_(endingHost) {}
+
+    [[nodiscard]] ScriptSentenceCommandError lastError() const noexcept {
+        return lastError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        lastError_ = ScriptSentenceCommandError::none;
+        if (opcode != 2u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 2u) {
+            lastError_ = ScriptSentenceCommandError::wrong_opcode;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value()) {
+            lastError_ = ScriptSentenceCommandError::command_cursor_unavailable;
+            return std::nullopt;
+        }
+        if (*snapshot.queue.commandCursor != commandIndex) {
+            lastError_ = ScriptSentenceCommandError::command_cursor_mismatch;
+            return std::nullopt;
+        }
+        if (commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastError_ = ScriptSentenceCommandError::command_cursor_overflow;
+            return std::nullopt;
+        }
+
+        // sentenceScript increments +0x10C on entry and returns zero. The
+        // ScriptFunc common postamble performs the second increment.
+        ScriptEventRuntimeSnapshot staged = snapshot;
+        ++(*staged.queue.commandCursor);
+
+        if (modeSelector_ == 0) {
+            if (!mapIndex_.has_value()) {
+                lastError_ = ScriptSentenceCommandError::map_index_unavailable;
+                return std::nullopt;
+            }
+            if (*mapIndex_ == 9) {
+                if (endingHost_ == nullptr) {
+                    lastError_ =
+                        ScriptSentenceCommandError::ending_predicate_unavailable;
+                    return std::nullopt;
+                }
+                const std::optional<bool> ownOnlyAlive =
+                    endingHost_->isOwnOnlyAlive();
+                if (!ownOnlyAlive.has_value()) {
+                    lastError_ =
+                        ScriptSentenceCommandError::ending_predicate_unavailable;
+                    return std::nullopt;
+                }
+                if (*ownOnlyAlive) {
+                    endingHost_->toEndingProcess();
+                }
+            }
+        }
+
+        snapshot = std::move(staged);
+        return 0;
+    }
+
+private:
+    std::int32_t modeSelector_{0};
+    std::optional<std::int32_t> mapIndex_{};
+    ScriptSentenceEndingHost* endingHost_{nullptr};
+    ScriptSentenceCommandError lastError_{ScriptSentenceCommandError::none};
+};
+
 class ScriptEventTextCommandRouter final : public ScriptCommandExecutionHost {
 public:
     ScriptEventTextCommandRouter(
@@ -360,11 +456,13 @@ public:
         ScriptEventTextSink& sink,
         ScriptCommandExecutionHost& fallback,
         ScriptSkipTargetCommandHost* skipHost = nullptr,
-        ScriptWaitCommandHost* waitHost = nullptr)
+        ScriptWaitCommandHost* waitHost = nullptr,
+        ScriptSentenceCommandHost* sentenceHost = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
-          waitHost_(waitHost) {}
+          waitHost_(waitHost),
+          sentenceHost_(sentenceHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -388,6 +486,10 @@ public:
             return waitHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 2u && sentenceHost_ != nullptr) {
+            return sentenceHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -397,5 +499,6 @@ private:
     ScriptCommandExecutionHost& fallback_;
     ScriptSkipTargetCommandHost* skipHost_{nullptr};
     ScriptWaitCommandHost* waitHost_{nullptr};
+    ScriptSentenceCommandHost* sentenceHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
