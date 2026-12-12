@@ -731,8 +731,11 @@ bool testEventDataInitConditionType2UnavailableInventoryUsesHostFallback() {
     ScriptEventInitPredicateHost host({true});
     const auto initialized = script::initializeFreeMapScriptEvents(
         snapshot, &host, std::nullopt, nullptr, nullptr, &inventories);
-    if (!expect(!static_cast<bool>(initialized) && host.calls.empty(),
-                "invalid state row is not evaluated as an empty inventory")) {
+    if (!expect(static_cast<bool>(initialized)
+                    && initialized.immediateReservations == 1
+                    && snapshot.queue.activeEventIndex == 0
+                    && host.calls == std::vector<std::size_t>{0},
+                "invalid state row stays unavailable and delegates to the injected predicate host")) {
         return false;
     }
 
