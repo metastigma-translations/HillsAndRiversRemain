@@ -336,7 +336,8 @@ bool testCondition3RequiresItsRawAppearanceGateAndNumericCategory() {
     bases.ownerStateIndices[0] = 0;
     auto unconditional = makeCondition3(0, 0, 1);
     unconditional[6] = 0;
-    auto wrongCategory = makeCondition3(0, 3, 1);
+    auto wrongCategory = makeCondition3(0, 0, 1);
+    wrongCategory[7] = 5; // ConditionCheck category, not subtype (+9).
 
     return expect(!script::evaluateConditionCheckType3(
                       unconditional, &bases, nullptr).has_value()
