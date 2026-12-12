@@ -204,3 +204,15 @@ Do not collapse these into one generic check: `+0xA698` gates the whole Sally pr
 - This wrapper reads Sally/army/base fields for presentation only. It does not write `Game +0xA698`, `Game +0xABB8`, ARMY_DATA, BASE_DATA, or dispatch pools.
 
 Thus the stop-marker and arrow wrappers share the same mode/count gates, but traverse the directional neighbor links to emit distinct visual elements. The exact overloaded draw helper owns the per-direction geometry; do not treat these wrapper-level neighbor tests as army movement or path reservation.
+
+## 16. drawCharacterCount displays the BASE_DATA pending-send amount, not the provisional ARMY_DATA count
+
+`Scene::Game::drawCharacterCount() const` reads `Game +0xA698` as a byte gate. If Sally mode is inactive it returns without drawing; if active it displays the selected base's pending-send amount using `NumberTexture`. It does **not** read `Game +0xABB8` or the provisional ARMY_DATA row.
+
+- ARMv7 entry `0x26DF0`: materializes `+0xA698` at `0x26E08`, reads it with `LDRB` at `0x26E0C`, and branches to the common epilogue `0x26F40` when zero (`0x26E14`). ARMv6 entry `0x27C80`: loads the `+0xA698` literal at `0x27C98` (pool word `0x27DF8`), reads the byte at `0x27C9C`, and branches to epilogue `0x27DC8` when zero (`0x27CA4`).
+- After the gate, both slices obtain the selected base from `Game +0xA620`, convert its BASE_DATA coordinate with `toLocalObjectPos()`, and require `inLocalViewRange()` before drawing.
+- The displayed value is read from the selected BASE_DATA record's pending-send array at `+0xA0 + 4*activeState`: ARMv7 reads `Game +0xA7E8` at `0x26EBC`, computes the slot pointer, and loads the pending value at `0x26EC8`; ARMv6 reads the active-state index at `0x27D48`, computes the slot pointer, and loads the pending value at `0x27D54` (`LDR r5,[r11,#0xA0]`).
+- The number is passed to `NumberTexture::draw(int, CGPoint, float)` (ARMv7 `0x26F3C`; ARMv6 `0x27DC4`). The routine also derives a display scale from the amount range and the gauge phase `Game +0xA6CC`; those visual details do not change the source of the displayed count.
+- Direct references to `Game +0xABB8` or an ARMY_DATA record are absent from this method. The shown value is therefore the selected base's pending-send amount, not an independently read provisional army count.
+
+This distinguishes the visual numeric label from `drawStopIcon()` / `drawArrow()`, which explicitly dereference the provisional row and test `ARMY_DATA +0x08 > 0`. Both are Sally presentation consumers, but they do not read the same storage source.

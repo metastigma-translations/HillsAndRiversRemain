@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — drawArrow reader confirmed — CI #2341 running — 2026-12-12
+## Latest Sally offset audit checkpoint — drawCharacterCount source classified — CI #2342 — 2026-12-12
 
-Main before this checkpoint: `443807c7a8fde9b6ddd6510269f0eed6b05e63f7`; CI #2341 is still running on this predecessor.
+Main before this checkpoint: `97bb6aa1010b2ba450d37f9a037c228b11fb35ac`; exact-SHA CI #2342 passed native progression, Python and SDL3.
 
-`drawArrow()` is a read-only wrapper with the same two gates as `drawStopIcon()`: `Game +0xA698 != 0` and provisional `ARMY_DATA +0x08 > 0` via `Game +0xABB8`. It then checks four BASE_DATA directional neighbor links and emits arrow markers for nonempty neighbors. Paired ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 15.
+`drawCharacterCount()` reads `Game +0xA698` as a Sally display gate, but not `+0xABB8` or ARMY_DATA. After the gate and viewport checks, it reads the selected BASE_DATA pending-send slot `+0xA0 + 4*activeState` and passes that number to NumberTexture. The displayed value is therefore pending send, not a second read of the provisional army count. Paired ARMv7/ARMv6 offsets are recorded in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 16.
 
-The Sally offset audit now covers `drawGauge`, `drawStopIcon` and `drawArrow` display consumers, plus both in-mode provisional row amount writers and constructor defaults. Selector-3 implementation remains verified separately by CI #2333.
+The Sally offset audit also covers `drawGauge`, `drawStopIcon` and `drawArrow`; selector-3 implementation remains verified separately by CI #2333.
 
-Next active offset task: classify `drawCharacterCount()` and `drawSelectableBase()` provisional-count/display reads.
+Next active offset task: classify `drawSelectableBase()`'s provisional row and BASE_DATA consumers.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

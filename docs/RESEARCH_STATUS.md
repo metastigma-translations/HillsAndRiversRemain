@@ -2142,3 +2142,9 @@ Next bounded task: classify `drawArrow()`'s paired Sally byte/index/count gates 
 `Scene::Game::drawArrow() const` uses `Game +0xA698` as a byte gate, then reads `Game +0xABB8` and requires the selected provisional `ARMY_DATA +0x08` troop count to be positive. ARMv7 offsets: A698 byte read `0x2638C`, ABB8 index load `0x263A4`, army count `0x263AC`; ARMv6: A698 read `0x271F4` (literal `0x273F4`), ABB8 index load `0x2720C` (literal `0x273F8`), army count `0x27214`. With both gates true, it checks the four BASE_DATA neighbor fields and calls the direction-specific arrow helper for existing neighbors (V7 `0x2643C/0x264A8/0x26514/0x26580`; V6 `0x272A4/0x27310/0x2737C/0x273E8`). No Sally, army, base, or dispatch mutation occurs. See section 15 of `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
 
 Next bounded task: classify `drawCharacterCount()` and `drawSelectableBase()` consumers of `+0xA698/+0xABB8`, then audit remaining touch and item-selection gates.
+
+## Sally-mode offset audit — drawCharacterCount source storage distinguished — 2026-12-12
+
+`Scene::Game::drawCharacterCount() const` reads `Game +0xA698` as its mode gate but has no direct `Game +0xABB8` or ARMY_DATA reference. It obtains selected base `Game +0xA620`, passes viewport checks, and reads the active state's pending-send amount from selected BASE_DATA `+0xA0 + 4*activeState` (ARMv7 load `0x26EC8`; ARMv6 load `0x27D54`). That value is drawn through `NumberTexture::draw` (ARMv7 `0x26F3C`; ARMv6 `0x27DC4`). This is not a direct display of `ARMY_DATA +0x08`; see `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 16.
+
+Next bounded task: classify `drawSelectableBase()`'s `+0xA698/+0xABB8` gates and its use of the provisional row/selected base.

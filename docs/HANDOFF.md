@@ -1,10 +1,10 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2341 running
+## Verified Sally offset checkpoints — CI #2342
 
-- Current main before this checkpoint: `443807c7a8fde9b6ddd6510269f0eed6b05e63f7` (`Document drawStopIcon Sally and provisional-army gates`).
-- Exact-SHA workflow [#2341](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003903335) is running on that exact SHA; no final conclusion is claimed yet.
-- Predecessor `2e4a06e1520450a862f792131aea900950f45640` passed [#2340](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003638246): native progression, Python and SDL3.
+- Current main before this checkpoint: `97bb6aa1010b2ba450d37f9a037c228b11fb35ac` (`Document drawArrow Sally provisional-row display gates`).
+- Exact-SHA workflow [#2342](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004013946) passed all jobs: native progression, Python and SDL3.
+- Exact-SHA workflow [#2341](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003903335) also passed all three jobs on predecessor `443807c7a8fde9b6ddd6510269f0eed6b05e63f7`.
 - The original archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
 - Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
@@ -16,9 +16,9 @@
 - `longTapGauge()` reads the `+0xA698` gate and `+0xABB8` index, then mirrors recalculated BASE_DATA pending amount into `ARMY_DATA +0x08` (ARMv7 `0x11840` → `0x11850`; ARMv6 `0x1224C` → `0x1225C`), section 11. Detailed `+0xA6B0` formula remains in `GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
 - Game constructor fresh-object defaults: `+0xABB8=-1` (ARMv7 `0x338FC`; ARMv6 `0x349E8`) and independent `+0xABBC=-1` (ARMv7 `0x33904`; ARMv6 `0x349F0`), section 12; not a retry/suspend reset claim.
 - `drawGauge()` reads `+0xA698` and suppresses all gauge rendering when zero, section 13.
-- `drawStopIcon()` checks `+0xA698`, reads the provisional row through `+0xABB8`, and requires `ARMY_DATA +0x08 > 0` before scanning directional BASE_DATA links and drawing stop markers (ARMv7 `0x25F98/0x25FB0/0x25FB8`; ARMv6 `0x26DF4/0x26E0C/0x26E14`), section 14.
-- `drawArrow()` uses the same `+0xA698` and positive `ARMY_DATA +0x08` gates, then checks all four BASE_DATA neighbor slots and calls the directional arrow overload for existing neighbors (ARMv7 `0x2638C/0x263A4/0x263AC`; ARMv6 `0x271F4/0x2720C/0x27214`), section 15. It is read-only.
-- Next, classify `drawCharacterCount()` and `drawSelectableBase()` to determine how the active pending count/selected-base presentation consumes the same provisional row, then finish the remaining `touchBegin/touchEnd/updateItemSelect` reader gates.
+- `drawStopIcon()` and `drawArrow()` both check `+0xA698`, dereference the provisional row through `+0xABB8`, and require `ARMY_DATA +0x08 > 0` before scanning directional BASE_DATA neighbors and drawing visual markers; sections 14–15.
+- `drawCharacterCount()` checks `+0xA698` but does **not** read `+0xABB8`/ARMY_DATA. It displays the selected BASE_DATA pending-send slot `+0xA0 + 4*activeState` using NumberTexture (ARMv7 `0x26EC8` read / `0x26F3C` draw; ARMv6 `0x27D54` read / `0x27DC4` draw), section 16.
+- Next, classify `drawSelectableBase()` to determine how it consumes the provisional row after its mode/count gates, then finish the remaining `touchBegin/touchEnd/updateItemSelect` readers.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source
