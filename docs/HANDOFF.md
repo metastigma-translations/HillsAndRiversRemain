@@ -3,15 +3,15 @@
 ## Verified Sally lifecycle audit — Game constructor ABB8 default classified
 
 - Starting main: `5c19ff98fe9d071f3996d540a718e48e062495b4`; exact-SHA CI #2368 is the exact-SHA run for the preceding Game-constructor checkpoint.
-- Sections 27–32 remain closed: the Sally callers, GameSceneInit flag reset and Game C2 ABB8/ABBC defaults are documented.
-- New section 33 records the complete ARMY_DATA C2 default profile (14 words) and confirms that Game C2 constructs exactly 30 records at `Game +0x9D50`, stride `0x38`, extent `0x690`, in three batches of ten in both slices.
-- The full constructor sets every field; this is distinct from runtime `ArmyInit` partial reset. Next bounded task: enumerate ArmyInit's exact paired stores and confirm the A800-vs-ABB8 distinction.
+- Sections 27–33 remain closed: the Sally callers, GameSceneInit flag reset, Game C2 scalar defaults, full ARMY_DATA constructor profile and thirty-row construction are documented.
+- New section 33 records the complete ARMY_DATA C2 default profile (14 words) and confirms that Game constructs exactly 30 rows at `Game +0x9D50`, stride `0x38`, extent `0x690`, in three batches of ten.
+- New section 34 records `ArmyInit`: only row +0x00/+0x04 are set to -1 and +0x08 to zero; only the separate `Game +0xA800` scalar can also be conditionally cleared. `+0xABB8` and `+0xA698` remain untouched; words +0x0C..+0x34 and reservation masks are not reset.
 
-## Active workstream — remaining Sally callers
+## Active workstream — constructor/reset boundary closed
 
-- Sections 9–33, including Game and ARMY_DATA constructor initialization, are closed; do not repeat them.
-- **Next bounded task: `ArmyInit(int)` runtime partial reset**. Confirm its three row stores, conditional `Game +0xA800` clear, and absence of `Game +0xABB8`/`+0xA698` cleanup in both slices. Keep this bounded to the reset routine; do not reopen other army lifecycle paths.
-- For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
+- Sections 9–34, including the full Game/ARMY_DATA construction defaults and ArmyInit partial reset, are closed; do not repeat them.
+- **Next bounded task: Game-local RNG runtime reproducibility boundary**. Start from `BATTLE_RNG_STREAM_NOTES.md` section 9: inspect the remaining statically verifiable seed/state continuity and `GameStart`/retry/resume draw gates. The original LLDB seed/state dump has not been performed; distinguish statically proven capture prerequisites from any runtime evidence. Do not claim an observed seed or exact battle replay without a real native capture.
+- For each confirmed fact, update the relevant RNG note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

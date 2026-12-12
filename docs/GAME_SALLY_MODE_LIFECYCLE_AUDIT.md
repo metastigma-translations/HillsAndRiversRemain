@@ -645,3 +645,32 @@ The `boost::array<ARMY_DATA,30>` begins at `Game +0x9D50`; each row is `0x38` by
 - ARMv6 computes the same `Game +0x9D50` base at `0x33D98/0x33DA0`; first C1 call is `0x33DB8`. Ten explicit constructor calls address offsets `0x00,0x38,...,0x1F8` from each batch base (`0x33DB8`, then `0x34AFC..0x34B9C`). It advances by `560` at `0x34BA8`, compares with `start+1680` at `0x34BAC`, and loops to `0x33DAC` at `0x34BB4` until all three batches are complete.
 
 Because each ARMY_DATA constructor sets `+0x00=-1`, all thirty rows begin with the native free-row sentinel; `GetFreeArmy()` can consequently return the first row before any army is allocated. This constructor-time availability must not be conflated with a later `ArmyInit()` partial reset or with the transient `Game +0xABB8` scalar.
+
+
+## 34. ArmyInit — three-word partial reset and separate A800 release marker
+
+Confirmed from the supplied universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). Function entrypoints: ARMv7 `0xF9B8`; ARMv6 `0x10390`.
+
+### Row selection and exact writes
+
+Both slices resolve the selected `ARMY_DATA` row through the 30-entry array at `Game +0x9D50`, stride `0x38`, then perform exactly three field writes:
+
+| Destination | Value | ARMv7 instruction | ARMv6 instruction |
+|---|---:|---:|---:|
+| `ARMY_DATA[index] +0x00` | `-1` | `0xF9E0` | `0x103B8` |
+| `ARMY_DATA[index] +0x04` | `-1` | `0xFA04` | `0x103D8` |
+| `ARMY_DATA[index] +0x08` | `0` | `0xFA14` | `0x103EC` |
+
+The +0x04 row store is distinct from the conditional A800 store. Exact sequence:
+- ARMv7: `0xF9E0` writes row `+0x00=-1`; `0xF9E4` loads address `Game +0xA800`, `0xF9E8` reads its word, `0xF9EC` compares with the requested row index, and `0xF9F4` conditionally writes `-1` to `Game +0xA800` only on equality. It then re-resolves the row and `0xFA04` writes row `+0x04=-1`; `0xFA14` writes row `+0x08=0`.
+- ARMv6: `0x103B8` writes row `+0x00=-1`; `0x103BC` loads `Game +0xA800`, `0x103C0` reads its word, `0x103C4` compares with the requested row index, and `0x103C8` conditionally writes `-1` to `Game +0xA800`. It then re-resolves the row and `0x103D8` writes row `+0x04=-1`; `0x103EC` writes row `+0x08=0`.
+
+### Important negative findings
+
+- The scalar compared and conditionally cleared is `Game +0xA800` (`43008` decimal), **not** the Sally provisional index `Game +0xABB8` (`43960` decimal).
+- There is no direct `Game +0xABB8` read or write in `ArmyInit` in either slice. It is not cleared by the routine, even when the row is reset.
+- There is no direct `Game +0xA698` read or write in `ArmyInit` in either slice. The Sally mode byte must be cleared by its caller/other lifecycle operation.
+- No other ARMY_DATA word from `+0x0C` through `+0x34` is written. In particular route, progress, event and presentation words remain untouched. No reservation-mask clear occurs in this routine.
+- The method does not call `IsSallyBase` or `GameSceneInit`; the only non-array side effect is the conditional `Game +0xA800` sentinel clear.
+
+This is a three-word **runtime partial reset**, not the fourteen-word `ARMY_DATA::ARMY_DATA()` construction profile in section 33. Free-row allocation is established by `+0x00=-1`; stale trailing words after this operation are expected and cannot be interpreted as a live record without the owner sentinel and caller state.

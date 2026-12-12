@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no single overall percentage is assigned. The repository contains tested C++ reference/resource/progression/runtime projections and an SDL3 application shell, but the full game-state simulation, production Game/Scene presentation owner, full rendering/UI, save manager and release-grade Windows/Linux/Android builds are not integrated. Research coverage must not be presented as port readiness.
 
-## Latest verified Sally lifecycle checkpoint — Game and ARMY_DATA constructor initialization — 2026-12-12
+## Latest verified Sally lifecycle checkpoint — constructors and ArmyInit partial reset — 2026-12-12
 
 Current verified main SHA before this checkpoint: `70714bf9674adb04772633a82b37a22dae467dd0`. Exact-SHA CI [#2366](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024384251) completed successfully for native C++, Python, and SDL3 build/integration. The preceding test run exposed one stale `clear_pending_send` planner assertion (`-1`); the follow-up commit corrected it to zero and the complete rerun passed.
 
 `SetBaseUser()` has one Sally predicate/call route in the core routine in each slice. ARMv7: old-owner guard `0x2D124–0x2D12C`, `IsSallyBase` call `0x2D138`, `Game +0xABB8` reads `0x2D150/0x2D168`, provisional row destination write `ARMY_DATA +0x14` at `0x2D15C`, `SetBattle` call `0x2D174`, and `Game +0xA698=0` at `0x2D180`. ARMv6: old-owner guard `0x2E09C–0x2E0A4`, `IsSallyBase` call `0x2E0B0`, literal-pool word `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row destination write at `0x2E0D4`, `SetBattle` call `0x2E0EC`, and A698 zero store at `0x2E0F8` using pool word `0x2E80C=0xA698`. `SetBattle` calls `ArmyInit(armyIndex)` internally at ARMv7 `0x2B43C` / ARMv6 `0x2C364`, before returning; the caller clears A698 only after that return. The scalar ABB8 itself can remain stale. Full xref table and evidence source are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27; the earlier imprecise ownership-note wording is corrected.
 
-Sections 28–32 close the bounded Sally handlers, GameSceneInit and Game C2 scalar defaults. New section 33 confirms the full 14-word ARMY_DATA C2 profile and Game's 30-row `0x38` array construction at `Game +0x9D50`, in three batches of ten in each slice. All rows start with owner `-1`. Next bounded task: verify the exact `ArmyInit` partial-reset stores and its separate `Game +0xA800` side effect.
+Sections 28–33 close the bounded Sally handlers and both constructor profiles. New section 34 confirms ArmyInit writes only ARMY_DATA +0x00=-1, +0x04=-1 and +0x08=0, plus conditional `Game +0xA800=-1` when it equals the row index. It does not touch `Game +0xABB8`, `Game +0xA698`, trailing row words or reservation masks. The constructor/reset subtask is complete. Next: return to the existing open Game-local RNG runtime-capture/turn-gating work, beginning with what can be proved statically about seed continuity and capture prerequisites.
 
 
 ## Confirmed
