@@ -146,37 +146,6 @@ public:
 // zero so ScriptFunc applies the common +1 cursor postamble. Opcode 1 sets
 // Script +0x110 to zero, increments +0x10C itself, and returns nonzero so
 // ScriptFunc does not apply the common postamble a second time.
-class ScriptEventTextCommandRouter final : public ScriptCommandExecutionHost {
-public:
-    ScriptEventTextCommandRouter(
-        const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds,
-        ScriptEventTextSink& sink,
-        ScriptCommandExecutionHost& fallback)
-        : textHost_(stateGeneralIds, sink), fallback_(fallback) {}
-
-    [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
-        return textHost_.lastBuildError();
-    }
-
-    [[nodiscard]] std::optional<std::int32_t> executeCommand(
-        std::int32_t eventIndex,
-        std::int32_t commandIndex,
-        std::uint8_t opcode,
-        const std::vector<std::uint8_t>& nativeCommandBytes,
-        ScriptEventRuntimeSnapshot& snapshot) override {
-        if (opcode == 0u || opcode == 1u) {
-            return textHost_.executeCommand(
-                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
-        }
-        return fallback_.executeCommand(
-            eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
-    }
-
-private:
-    ScriptEventTextCommandHost textHost_;
-    ScriptCommandExecutionHost& fallback_;
-};
-
 class ScriptEventTextCommandHost final : public ScriptCommandExecutionHost {
 public:
     ScriptEventTextCommandHost(
@@ -232,4 +201,35 @@ private:
     ScriptEventTextBuildError lastBuildError_{ScriptEventTextBuildError::none};
 };
 
+
+class ScriptEventTextCommandRouter final : public ScriptCommandExecutionHost {
+public:
+    ScriptEventTextCommandRouter(
+        const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds,
+        ScriptEventTextSink& sink,
+        ScriptCommandExecutionHost& fallback)
+        : textHost_(stateGeneralIds, sink), fallback_(fallback) {}
+
+    [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
+        return textHost_.lastBuildError();
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t eventIndex,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        if (opcode == 0u || opcode == 1u) {
+            return textHost_.executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
+        return fallback_.executeCommand(
+            eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+    }
+
+private:
+    ScriptEventTextCommandHost textHost_;
+    ScriptCommandExecutionHost& fallback_;
+};
 } // namespace hills_and_rivers::script
