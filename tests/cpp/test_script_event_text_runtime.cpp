@@ -184,8 +184,8 @@ bool testEventTextResolvesCurrentNameIdAndMapOverride() {
 bool testEventTextCurrentResolutionTracksSeekBarSelection() {
     script::ScriptEventTextRuntime runtime;
     runtime.show(1, 9);
-    runtime.addEventText({{{0, 7, 9, 0}}});  // raw vector ID 7 -> final 13
-    runtime.addEventText({{{1, 8, 8, 0}}});  // raw vector ID 8 -> final 15
+    runtime.addEventText({{{0, 7, 8, 0}}});  // Free Map (1,9): raw vector ID 7 -> final 13
+    runtime.addEventText({{{1, 8, 9, 0}}});  // Free Map (1,9): raw vector ID 8 -> final 15
 
     const auto current = runtime.resolveCurrentNameId();
     const auto firstByIndex = runtime.resolveNameIdAt(0);
