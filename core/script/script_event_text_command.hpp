@@ -356,8 +356,9 @@ private:
 class ScriptSentenceEndingHost {
 public:
     virtual ~ScriptSentenceEndingHost() = default;
-    [[nodiscard]] virtual std::optional<bool> isOwnOnlyAlive() const = 0;
-    virtual void toEndingProcess() = 0;
+    [[nodiscard]] virtual std::optional<bool> isOwnOnlyAlive(
+        const ScriptEventRuntimeSnapshot& snapshot) const = 0;
+    virtual void toEndingProcess(ScriptEventRuntimeSnapshot& snapshot) = 0;
 };
 
 enum class ScriptSentenceCommandError {
@@ -426,14 +427,14 @@ public:
                     return std::nullopt;
                 }
                 const std::optional<bool> ownOnlyAlive =
-                    endingHost_->isOwnOnlyAlive();
+                    endingHost_->isOwnOnlyAlive(staged);
                 if (!ownOnlyAlive.has_value()) {
                     lastError_ =
                         ScriptSentenceCommandError::ending_predicate_unavailable;
                     return std::nullopt;
                 }
                 if (*ownOnlyAlive) {
-                    endingHost_->toEndingProcess();
+                    endingHost_->toEndingProcess(staged);
                 }
             }
         }
