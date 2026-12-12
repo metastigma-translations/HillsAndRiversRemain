@@ -125,6 +125,15 @@ game::NativeMapWorldSnapshot makeEngineExpressionSelector3WorldSnapshot() {
         target, kSoldierCountsOffset + 2u * sizeof(std::int32_t), 33);
     writeInt32LE(
         target, kDispatchPoolOffset + 2u * sizeof(std::int32_t), 90);
+
+    auto& secondTarget = snapshot.baseData[21];
+    writeSignedByte(secondTarget, kTypeIndexOffset, 1);
+    writeSignedByte(secondTarget, kOwnerStateIndexOffset, 2);
+    writeInt32LE(secondTarget, kBattleAttackerStateOffset, -1);
+    writeInt32LE(
+        secondTarget, kSoldierCountsOffset + 3u * sizeof(std::int32_t), 24);
+    writeInt32LE(
+        secondTarget, kDispatchPoolOffset + 3u * sizeof(std::int32_t), 80);
     return snapshot;
 }
 
@@ -3826,7 +3835,7 @@ bool testEngineEventCtrlExpressionAction3ChangedTeamUsesOwnedWorldMaskAndRng() {
                       && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                           std::optional<std::int32_t>{7},
                   "ArmyInit updates the canonical ARMY_DATA row without clearing a nonmatching Game +0xA800 selector")
-        && expect(projection.has_value()
+        && expect(projection != nullptr
                       && static_cast<bool>(*projection)
                       && projection->betrayFuncInvoked
                       && projection->battleHandoffRequests ==
@@ -3872,7 +3881,7 @@ bool testEngineEventCtrlExpressionAction3EqualTeamSkipsBetrayFunc() {
         && expect(runtime.mapRuntime().stateDataRuntime().teamIndex(1) ==
                       std::optional<std::int32_t>{1},
                   "equal-team selector-3 still performs its final STATE_DATA team store")
-        && expect(projection.has_value()
+        && expect(projection != nullptr
                       && static_cast<bool>(*projection)
                       && !projection->betrayFuncInvoked
                       && projection->battleHandoffRequests.empty()
@@ -3880,6 +3889,82 @@ bool testEngineEventCtrlExpressionAction3EqualTeamSkipsBetrayFunc() {
                   "equal old/new team skips BetrayFunc and all Betray effects")
         && expect(!runtime.lastNativeExpressionAction3Error().has_value(),
                   "equal-team selector-3 has no retained runtime error");
+}
+
+bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    const auto world = makeEngineExpressionSelector3WorldSnapshot();
+    if (!expect(static_cast<bool>(
+                    runtime.mapRuntime().restoreNativeMapWorldSnapshot(world)),
+                "multi-selector-3 fixture imports both target bases and all native owners")) {
+        return false;
+    }
+
+    runtime.state().enteredStateMaskA7EC = 0x0C;
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(7);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{-1, std::uint8_t{0}, 1, -1, -1});
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+
+    script::ScriptEventNestedCommandRaw first{};
+    first.markerByte = 3;
+    first.signedPayloadLength = 10;
+    first.payloadBytes = {3, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    first.rawWireBytes = {3, 10, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+
+    script::ScriptEventNestedCommandRaw second{};
+    second.markerByte = 3;
+    second.signedPayloadLength = 10;
+    second.payloadBytes = {3, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+    second.rawWireBytes = {3, 10, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+
+    snapshot.nestedCommandsByEvent.push_back({first, second});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto& projections = runtime.nativeExpressionAction3Results();
+    const auto* base20 = runtime.mapRuntime().baseRuntime().base(20);
+    const auto* base21 = runtime.mapRuntime().baseRuntime().base(21);
+
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptEventControllerStatus::completed
+                      && after.has_value()
+                      && after->queue.activeEventIndex == -1,
+                  "two selector-3 commands execute synchronously in one EventCtrl pass")
+        && expect(projections.size() == 2u
+                      && static_cast<bool>(projections[0])
+                      && static_cast<bool>(projections[1]),
+                  "GameEngine retains both successful Betray projections instead of only the last")
+        && expect(projections[0].battleHandoffRequests ==
+                      std::vector<game::BetrayBattleHandoffRequest>{{0, 20, 2, 33}}
+                      && projections[1].battleHandoffRequests ==
+                      std::vector<game::BetrayBattleHandoffRequest>{{1, 21, 3, 24}},
+                  "both SetBattle requests survive in command order for the future presentation host")
+        && expect(runtime.mapRuntime().stateDataRuntime().teamIndex(1) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.mapRuntime().stateDataRuntime().teamIndex(2) ==
+                      std::optional<std::int32_t>{0}
+                      && base20 != nullptr
+                      && base20->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{2}
+                      && base21 != nullptr
+                      && base21->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{3},
+                  "both selector-3 ownership transitions commit through canonical STATE_DATA and BASE_DATA owners")
+        && expect(runtime.lastNativeExpressionAction3Result() ==
+                      &projections.back(),
+                  "latest-result compatibility accessor identifies the last retained projection");
 }
 
 bool testEngineEventCtrlExpressionAction3MissingEnteredMaskIsFailureAtomic() {
@@ -3923,7 +4008,7 @@ bool testEngineEventCtrlExpressionAction3MissingEnteredMaskIsFailureAtomic() {
                       std::optional<script::ScriptExpressionAction3Error>{
                           script::ScriptExpressionAction3Error::betray_runtime_unavailable},
                   "missing required entered-state mask is reported as an unavailable Betray runtime")
-        && expect(projection.has_value() && !static_cast<bool>(*projection),
+        && expect(projection != nullptr && !static_cast<bool>(*projection),
                   "failed entered-state branch retains its exact failed MapRoute result")
         && expect(runtime.mapRuntime().stateDataRuntime().teamIndex(1) ==
                       std::optional<std::int32_t>{1}
@@ -4254,10 +4339,11 @@ int main() {
         && testEngineEventCtrlSubstituteSelectorThreeUsesOwnedSallyAndArmyRows()
         && testEngineEventCtrlExpressionAction3ChangedTeamUsesOwnedWorldMaskAndRng()
         && testEngineEventCtrlExpressionAction3EqualTeamSkipsBetrayFunc()
+        && testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest()
         && testEngineEventCtrlExpressionAction3MissingEnteredMaskIsFailureAtomic()
         && testEngineSubstituteCommandDoesNotInventMissingBaseSoldierSlots()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 78 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 79 GameEngineRuntime test groups\n";
 }

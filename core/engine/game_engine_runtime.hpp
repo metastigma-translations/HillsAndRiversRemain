@@ -549,7 +549,8 @@ public:
             return std::nullopt;
         }
         lastNativeExpressionAction3Error_.reset();
-        lastNativeExpressionAction3Result_.reset();
+        nativeExpressionAction3Results_.clear();
+        nativeExpressionAction3Results_.reserve(maxSynchronousSteps);
 
         class EngineEventCtrlServices final
             : public script::ScriptEventControllerServices {
@@ -639,14 +640,17 @@ public:
                         runtime_.state().enteredStateMaskA7EC,
                         runtime_.sallyModeRuntimeState(),
                         runtime_.bombItemRuntimeState().rawFields().matchArmyIndex);
-                runtime_.lastNativeExpressionAction3Result_ = result;
-                if (!result) return false;
+                runtime_.nativeExpressionAction3Results_.push_back(
+                    std::move(result));
+                const game::BetrayFuncResult& committed =
+                    runtime_.nativeExpressionAction3Results_.back();
+                if (!committed) return false;
 
                 // MapRouteRuntime stages this Game-owned scalar alongside its
                 // ARM-derived ArmyInit requests; keep +0xA800 in its own owner.
-                if (result.matchArmyIndexA800After.has_value()) {
+                if (committed.matchArmyIndexA800After.has_value()) {
                     (void)runtime_.bombItemRuntimeState().setMatchArmyIndex(
-                        *result.matchArmyIndexA800After);
+                        *committed.matchArmyIndexA800After);
                 }
                 return true;
             }
@@ -824,11 +828,17 @@ public:
         return lastNativeExpressionAction3Error_;
     }
 
-    // Retains the complete staged projection, including presentation requests
-    // that a future Game/presentation owner must explicitly execute.
-    [[nodiscard]] const std::optional<game::BetrayFuncResult>&
+    // Retains every selector-3 projection produced in this synchronous
+    // EventCtrl pass; multiple nested commands must not drop earlier requests.
+    [[nodiscard]] const std::vector<game::BetrayFuncResult>&
+    nativeExpressionAction3Results() const noexcept {
+        return nativeExpressionAction3Results_;
+    }
+
+    [[nodiscard]] const game::BetrayFuncResult*
     lastNativeExpressionAction3Result() const noexcept {
-        return lastNativeExpressionAction3Result_;
+        return nativeExpressionAction3Results_.empty()
+            ? nullptr : &nativeExpressionAction3Results_.back();
     }
 
     [[nodiscard]] const std::optional<script::ScriptExpressionAction4Error>&
@@ -1268,8 +1278,7 @@ private:
         lastNativeEventFlagCommandError_{};
     std::optional<script::ScriptExpressionAction3Error>
         lastNativeExpressionAction3Error_{};
-    std::optional<game::BetrayFuncResult>
-        lastNativeExpressionAction3Result_{};
+    std::vector<game::BetrayFuncResult> nativeExpressionAction3Results_{};
     std::optional<script::ScriptExpressionAction4Error>
         lastNativeExpressionAction4Error_{};
     std::optional<script::ScriptExpressionAction5Error>
