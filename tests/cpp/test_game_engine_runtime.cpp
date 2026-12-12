@@ -2498,8 +2498,10 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
     engine::GameEngineRuntime missingRow(game::MapState{}, game::kNativeArmyDataRecordCount);
     (void)missingRow.bombItemRuntimeState().setMatchArmyIndex(6);
     const auto missingInputs = missingRow.currentScriptExpressionVariableInputs();
-    return expect(!script::resolveScriptExpressionVariable(5, 1, missingInputs).has_value(),
-                  "an active selector with an unowned ARMY_DATA row remains unavailable");
+    if (!expect(!script::resolveScriptExpressionVariable(5, 1, missingInputs).has_value(),
+                "an active selector with an unowned ARMY_DATA row remains unavailable")) {
+        return false;
+    }
 
     game::MapState sallyMap{};
     sallyMap.bases[15].baseTypeIndex = 1;
@@ -3190,6 +3192,140 @@ bool testEngineEventFlagReportsMissingSaveDataSkipHostAtomically() {
                   "failed group-2 persistence leaves both Script flag state and command cursor unchanged");
 }
 
+
+bool testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    game::MapState initialMap{};
+    initialMap.bases[5].neighborBaseIndices[2] = 9;
+    engine::GameEngineRuntime runtime(
+        std::move(initialMap), game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot armySnapshot{};
+    armySnapshot[6] = {{1, 0, 10, 5, 2, 9, 3, 10, 100, 4, 5, 6, 7, 1}};
+    armySnapshot[7] = {{2, 0, 5, 5, 2, 9, 3, 10, 100, 4, 5, 6, 7, 1}};
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot),
+                "selector-5 integration imports a complete native thirty-row army table")) {
+        return false;
+    }
+    const auto firstRoute = runtime.mapRuntime().issueRouteSegment(6, 2);
+    const auto secondRoute = runtime.mapRuntime().issueRouteSegment(7, 2);
+    if (!expect(firstRoute.has_value() && static_cast<bool>(*firstRoute)
+                    && secondRoute.has_value() && static_cast<bool>(*secondRoute)
+                    && runtime.mapRuntime().isDirectionReserved(5, 2, 1) ==
+                        std::optional<bool>{true}
+                    && runtime.mapRuntime().isDirectionReserved(5, 2, 2) ==
+                        std::optional<bool>{true},
+                "two armies reserve distinct owner bits on the same BASE_DATA direction")) {
+        return false;
+    }
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {5, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    expression.rawWireBytes = {3, 10, 5, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().processSelector = 7;
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for selector-5 current-army integration")) {
+        return false;
+    }
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto* clearedArmy = runtime.mapRuntime().armyRoute(6);
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                    && after.has_value()
+                    && after->queue.activeEventIndex == -1,
+                  "selector-5 zero-soldier command finishes through the GameScene EventCtrl path")
+        && expect(clearedArmy != nullptr
+                    && clearedArmy->ownerStateIndex == -1
+                    && clearedArmy->sourceOwnerAffiliation == -1
+                    && clearedArmy->soldierCount == 0
+                    && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                        std::optional<std::int32_t>{-1},
+                  "zero-soldier subselector 1 performs the native partial ArmyInit and clears canonical Game +0xA800")
+        && expect(runtime.mapRuntime().isDirectionReserved(5, 2, 1) ==
+                      std::optional<bool>{false}
+                    && runtime.mapRuntime().isDirectionReserved(5, 2, 2) ==
+                      std::optional<bool>{true},
+                  "ArmyInit releases only the selected owner's reservation bit, preserving another army on the same direction")
+        && expect(script::resolveScriptExpressionVariable(
+                      5, 0, runtime.currentScriptExpressionVariableInputs()) ==
+                      std::optional<std::int32_t>{0}
+                    && !runtime.lastNativeExpressionAction5Error().has_value(),
+                  "the next type-5 read observes the native absent selector after the real ArmyInit path");
+}
+
+bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot armySnapshot{};
+    armySnapshot[6] = {{1, 0, 47, 8, 2, 12, 3, 10, 100, 4, 5, 6, 7, 1}};
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot),
+                "action-5/action-6 shared resolver test imports the active ARMY_DATA record")) {
+        return false;
+    }
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw changeOwner{};
+    changeOwner.markerByte = 3;
+    changeOwner.signedPayloadLength = 10;
+    changeOwner.payloadBytes = {5, 0, 0, 0, 0, 0, 0, 0, 0, 3};
+    changeOwner.rawWireBytes = {3, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0, 3};
+    script::ScriptEventNestedCommandRaw readOwner{};
+    readOwner.markerByte = 3;
+    readOwner.signedPayloadLength = 10;
+    readOwner.payloadBytes = {6, 0, 4, 0, 0, 1, 5, 0, 0, 0, 0};
+    readOwner.rawWireBytes = {3, 10, 6, 0, 4, 0, 0, 1, 5, 0, 0, 0, 0};
+    snapshot.nestedCommandsByEvent.push_back({changeOwner, readOwner});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().processSelector = 7;
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for sequential expression command integration")) {
+        return false;
+    }
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                    && after.has_value()
+                    && after->scriptSubstitutionSlots[4] ==
+                        std::optional<std::int32_t>{3},
+                  "selector-5 owner mutation refreshes the shared inputs before selector-6 resolves type-5 RHS")
+        && expect(!runtime.lastNativeExpressionAction5Error().has_value()
+                    && !runtime.lastNativeExpressionAction6Error().has_value(),
+                  "sequential outer selectors 5 and 6 complete without retained command errors");
+}
+
 bool testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -3706,6 +3842,8 @@ int main() {
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
         && testEngineEventFlagReportsMissingSaveDataSkipHostAtomically()
+        && testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit()
+        && testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs()
         && testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot()
         && testGameSceneExpressionAction6RandomUsesInjectedScriptStream()
         && testGameSceneExpressionAction6MissingRandomHostFailsWithoutMutation()
@@ -3714,5 +3852,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 71 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 73 GameEngineRuntime test groups\n";
 }
