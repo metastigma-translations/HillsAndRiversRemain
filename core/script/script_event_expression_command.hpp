@@ -616,6 +616,217 @@ private:
 
 
 
+
+
+
+enum class ScriptExpressionAction3Error {
+    none,
+    not_handled,
+    wrong_opcode,
+    command_too_short,
+    script_command_cursor_unavailable,
+    script_command_cursor_mismatch,
+    script_command_cursor_overflow,
+    expression_rhs_unavailable,
+    invalid_state_index,
+    state_team_index_unavailable,
+    betray_runtime_unavailable,
+    script_rng_host_missing,
+    script_rng_output_unavailable,
+};
+
+class ScriptExpressionAction3RuntimeHost {
+public:
+    virtual ~ScriptExpressionAction3RuntimeHost() = default;
+
+    // Runs the complete Game::BetrayFunc projection and commits STATE_DATA +0x00.
+    [[nodiscard]] virtual bool applyBetrayFunc(
+        std::int32_t stateIndex, std::int32_t teamIndex) noexcept = 0;
+
+    virtual void refreshExpressionVariableInputs(
+        ScriptExpressionVariableInputs& inputs) = 0;
+};
+
+class ScriptExpressionAction3CommandHost final
+    : public ScriptCommandExecutionHost {
+public:
+    explicit ScriptExpressionAction3CommandHost(
+        ScriptExpressionVariableInputs& inputs,
+        ScriptExpressionAction3RuntimeHost& runtimeHost,
+        ScriptCommonRandomHost* randomHost = nullptr) noexcept
+        : inputs_(inputs), runtimeHost_(runtimeHost), randomHost_(randomHost) {}
+
+    [[nodiscard]] static bool handlesCommand(
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+        if (opcode != 3u || nativeCommandBytes.size() < 2u ||
+            nativeCommandBytes[0] != 3u) {
+            return false;
+        }
+        return script_expression_action6_detail::readSignedByte(
+                   nativeCommandBytes[1]) == 3;
+    }
+
+    [[nodiscard]] ScriptExpressionAction3Error lastError() const noexcept {
+        return lastError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> lastStateIndex() const noexcept {
+        return lastStateIndex_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> lastWrittenValue() const noexcept {
+        return lastWrittenValue_;
+    }
+
+    [[nodiscard]] bool lastBetrayFuncCalled() const noexcept {
+        return lastBetrayFuncCalled_;
+    }
+
+    [[nodiscard]] std::size_t rngCalls() const noexcept {
+        return rngCalls_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        using namespace script_expression_action6_detail;
+
+        lastError_ = ScriptExpressionAction3Error::none;
+        lastStateIndex_.reset();
+        lastWrittenValue_.reset();
+        lastBetrayFuncCalled_ = false;
+        rngCalls_ = 0;
+
+        if (opcode != 3u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 3u) {
+            lastError_ = ScriptExpressionAction3Error::wrong_opcode;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 2u) {
+            lastError_ = ScriptExpressionAction3Error::command_too_short;
+            return std::nullopt;
+        }
+        if (readSignedByte(nativeCommandBytes[1]) != 3) {
+            lastError_ = ScriptExpressionAction3Error::not_handled;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 11u) {
+            lastError_ = ScriptExpressionAction3Error::command_too_short;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value()) {
+            lastError_ =
+                ScriptExpressionAction3Error::script_command_cursor_unavailable;
+            return std::nullopt;
+        }
+        if (*snapshot.queue.commandCursor != commandIndex) {
+            lastError_ =
+                ScriptExpressionAction3Error::script_command_cursor_mismatch;
+            return std::nullopt;
+        }
+        if (commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastError_ =
+                ScriptExpressionAction3Error::script_command_cursor_overflow;
+            return std::nullopt;
+        }
+
+        // expressionScript resolves RHS and consumes its Script-local RNG
+        // prelude before the outer selector is dispatched.
+        const std::int32_t stateIndex = static_cast<std::int32_t>(
+            readUnsignedBigEndian16(nativeCommandBytes, 2u));
+        std::optional<std::int32_t> rhs{};
+        if (readSignedByte(nativeCommandBytes[5]) == 1) {
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+            const std::int32_t variableType =
+                readSignedByte(nativeCommandBytes[6]);
+            const std::int32_t variableArgument =
+                readSignedBigEndian32(nativeCommandBytes, 7);
+            rhs = resolveScriptExpressionVariable(
+                variableType, variableArgument, inputs_);
+        } else {
+            rhs = readSignedBigEndian32(nativeCommandBytes, 7);
+        }
+        if (!rhs.has_value()) {
+            lastError_ =
+                ScriptExpressionAction3Error::expression_rhs_unavailable;
+            return std::nullopt;
+        }
+
+        const std::int32_t operation = readSignedByte(nativeCommandBytes[4]);
+        if (operation == 3) {
+            const std::int32_t bound = addInt32Wrapping(*rhs, 1);
+            if (bound <= 0) {
+                rhs = 0;
+            } else {
+                if (randomHost_ == nullptr) {
+                    lastError_ =
+                        ScriptExpressionAction3Error::script_rng_host_missing;
+                    return std::nullopt;
+                }
+                const auto output = randomHost_->nextScriptMt19937Output();
+                ++rngCalls_;
+                if (!output.has_value()) {
+                    lastError_ =
+                        ScriptExpressionAction3Error::script_rng_output_unavailable;
+                    return std::nullopt;
+                }
+                rhs = static_cast<std::int32_t>(
+                    (*output >> 4u) % static_cast<std::uint32_t>(bound));
+            }
+        }
+
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+            lastError_ = ScriptExpressionAction3Error::invalid_state_index;
+            return std::nullopt;
+        }
+        const auto oldTeam = inputs_.teamIndexByState[
+            static_cast<std::size_t>(stateIndex)];
+        if (!oldTeam.has_value()) {
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+        }
+        const auto currentTeam = inputs_.teamIndexByState[
+            static_cast<std::size_t>(stateIndex)];
+        if (!currentTeam.has_value()) {
+            lastError_ =
+                ScriptExpressionAction3Error::state_team_index_unavailable;
+            return std::nullopt;
+        }
+
+        // Native selector 3 calls BetrayFunc only when the old +0x00 word
+        // differs. The following caller store is the same value either way.
+        if (*currentTeam != *rhs) {
+            if (!runtimeHost_.applyBetrayFunc(stateIndex, *rhs)) {
+                lastError_ =
+                    ScriptExpressionAction3Error::betray_runtime_unavailable;
+                return std::nullopt;
+            }
+            lastBetrayFuncCalled_ = true;
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+        }
+
+        lastStateIndex_ = stateIndex;
+        lastWrittenValue_ = *rhs;
+        return 0;
+    }
+
+private:
+    ScriptExpressionVariableInputs& inputs_;
+    ScriptExpressionAction3RuntimeHost& runtimeHost_;
+    ScriptCommonRandomHost* randomHost_{nullptr};
+    ScriptExpressionAction3Error lastError_{ScriptExpressionAction3Error::none};
+    std::optional<std::int32_t> lastStateIndex_{};
+    std::optional<std::int32_t> lastWrittenValue_{};
+    bool lastBetrayFuncCalled_{false};
+    std::size_t rngCalls_{0};
+};
+
+
+// Selector 4 is a STATE_DATA +0x14 (general ID) writer.
 enum class ScriptExpressionAction4Error {
     none,
     not_handled,

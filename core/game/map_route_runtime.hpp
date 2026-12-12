@@ -32,6 +32,47 @@ enum class ArmyArrivalMergeStatus {
     invalid_owner_state
 };
 
+enum class BetrayFuncStatus {
+    success,
+    invalid_state_index,
+    native_map_world_snapshot_unavailable,
+    state_team_index_unknown,
+    sally_mode_unknown,
+    sally_selection_unknown,
+    invalid_sally_active_state,
+    invalid_sally_provisional_army,
+    invalid_base_owner_state,
+    base_soldier_slot_unknown,
+    army_record_unavailable,
+    dispatch_pool_unavailable,
+    army_record_restore_failed,
+    army_route_setup_failed,
+    chain_lookup_failed,
+    army_speed_timer_unknown,
+    army_speed_calculation_failed,
+    battle_attacker_write_failed,
+    state_team_write_failed
+};
+
+struct BetrayFuncResult {
+    BetrayFuncStatus status{BetrayFuncStatus::invalid_state_index};
+    std::int32_t stateIndex{-1};
+    std::int32_t oldTeamIndex{0};
+    std::int32_t newTeamIndex{0};
+    std::size_t armiesCreated{0};
+    bool sallyArmyTransferred{false};
+    std::vector<std::size_t> armyInitIndices{};
+    std::vector<std::size_t> routedArmySlots{};
+    // AttackAnimationList::erase_key is the remaining presentation-side
+    // effect. The core returns the exact BASE_DATA indices whose +0x1C
+    // markers were cleared so the animation owner can remove matching entries.
+    std::vector<std::int32_t> attackAnimationBaseIndicesRemoved{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == BetrayFuncStatus::success;
+    }
+};
+
 enum class NativeBaseDataSnapshotStatus {
     success,
     invalid_neighbor_index,
@@ -2165,6 +2206,380 @@ public:
         bombState = std::move(stagedBomb);
         result.status = BombItemUpdateStatus::success;
         result.animationFlagCleared = true;
+        return result;
+    }
+
+    // Paired ARMv6/ARMv7 Scene::Game::BetrayFunc(stateIndex, teamIndex).
+    // Operates only on the canonical STATE_DATA/BASE_DATA/ARMY_DATA owners.
+    // The full map-world image is required because the native function walks
+    // all 100 bases and may consume any free ARMY_DATA row. Work is staged so
+    // an unknown native input can never leave a half-transferred garrison.
+    [[nodiscard]] BetrayFuncResult applyBetrayFunc(
+        std::int32_t stateIndex,
+        std::int32_t newTeamIndex,
+        SallyModeRuntimeState& sallyMode) noexcept
+    {
+        BetrayFuncResult result{};
+        result.stateIndex = stateIndex;
+        result.newTeamIndex = newTeamIndex;
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            result.status = BetrayFuncStatus::invalid_state_index;
+            return result;
+        }
+        if (!hasNativeMapWorldSnapshot()) {
+            result.status =
+                BetrayFuncStatus::native_map_world_snapshot_unavailable;
+            return result;
+        }
+
+        const auto initialSally = sallyMode.rawFields();
+        if (!initialSally.modeFlag.has_value()) {
+            result.status = BetrayFuncStatus::sally_mode_unknown;
+            return result;
+        }
+        if (*initialSally.modeFlag != 0u &&
+            (!initialSally.selectedBaseIndex.has_value() ||
+             !initialSally.activeStateIndex.has_value())) {
+            result.status = BetrayFuncStatus::sally_selection_unknown;
+            return result;
+        }
+        if (initialSally.activeStateIndex.has_value() &&
+            *initialSally.activeStateIndex >= 0 &&
+            *initialSally.activeStateIndex >=
+                static_cast<std::int32_t>(kStateCount)) {
+            result.status = BetrayFuncStatus::invalid_sally_active_state;
+            return result;
+        }
+
+        StateDataRuntime::TeamIndexArray initialTeams{};
+        if (!stateDataRuntime_.copyTeamIndexByState(initialTeams)) {
+            result.status = BetrayFuncStatus::state_team_index_unknown;
+            return result;
+        }
+        result.oldTeamIndex =
+            initialTeams[static_cast<std::size_t>(stateIndex)];
+        if (result.oldTeamIndex == newTeamIndex) {
+            result.status = BetrayFuncStatus::success;
+            return result;
+        }
+
+        MapRouteRuntime staged = *this;
+        SallyModeRuntimeState stagedSally = sallyMode;
+
+        const auto ownerTeam = [&](std::int32_t ownerState)
+            -> std::optional<std::int32_t> {
+            if (ownerState < 0 ||
+                ownerState >= static_cast<std::int32_t>(kStateCount)) {
+                return std::nullopt;
+            }
+            return staged.stateDataRuntime_.teamIndex(ownerState);
+        };
+
+        // Native BetrayFunc tests IsSallyBase before its per-iteration team
+        // write. On the first occupied base it then writes the changed team's
+        // new value; subsequent IsSallyBase checks observe that updated row.
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const std::int32_t baseIndex32 =
+                static_cast<std::int32_t>(baseIndex);
+            const BaseRuntimeRecord* base =
+                staged.baseRuntime_.base(baseIndex32);
+            if (base == nullptr) {
+                result.status = BetrayFuncStatus::native_map_world_snapshot_unavailable;
+                return result;
+            }
+            if (!base->occupied()) continue;
+
+            const std::int32_t baseOwner =
+                static_cast<std::int32_t>(base->ownerStateIndex);
+            if (baseOwner != -1 &&
+                (baseOwner < 0 ||
+                 baseOwner >= static_cast<std::int32_t>(kStateCount))) {
+                result.status = BetrayFuncStatus::invalid_base_owner_state;
+                return result;
+            }
+
+            bool isSallyBase = false;
+            if (*stagedSally.rawFields().modeFlag != 0u &&
+                baseOwner != -1 &&
+                stagedSally.rawFields().selectedBaseIndex ==
+                    std::optional<std::int32_t>{baseIndex32}) {
+                const auto activeState =
+                    stagedSally.rawFields().activeStateIndex;
+                if (!activeState.has_value()) {
+                    result.status = BetrayFuncStatus::sally_selection_unknown;
+                    return result;
+                }
+                if (*activeState >= 0) {
+                    const auto baseTeam = ownerTeam(baseOwner);
+                    const auto activeTeam = ownerTeam(*activeState);
+                    if (!baseTeam.has_value() || !activeTeam.has_value()) {
+                        result.status = BetrayFuncStatus::state_team_index_unknown;
+                        return result;
+                    }
+                    isSallyBase = stagedSally.isSallyBase(
+                        baseIndex32, baseOwner, *baseTeam, *activeTeam);
+                }
+            }
+
+            if (isSallyBase) {
+                if (!staged.stateDataRuntime_.setTeamIndex(
+                        stateIndex, newTeamIndex)) {
+                    result.status = BetrayFuncStatus::state_team_write_failed;
+                    return result;
+                }
+
+                const std::int32_t activeState =
+                    *stagedSally.rawFields().activeStateIndex;
+                if (activeState < 0 ||
+                    activeState >= static_cast<std::int32_t>(kStateCount)) {
+                    result.status = BetrayFuncStatus::invalid_sally_active_state;
+                    return result;
+                }
+                const auto activeTeamAfterWrite = ownerTeam(activeState);
+                const auto baseTeamAfterWrite = ownerTeam(baseOwner);
+                if (!activeTeamAfterWrite.has_value() ||
+                    !baseTeamAfterWrite.has_value()) {
+                    result.status = BetrayFuncStatus::state_team_index_unknown;
+                    return result;
+                }
+
+                if (*activeTeamAfterWrite != *baseTeamAfterWrite) {
+                    const auto provisional =
+                        stagedSally.rawFields().provisionalArmyIndex;
+                    if (!provisional.has_value() || *provisional < 0 ||
+                        *provisional >=
+                            static_cast<std::int32_t>(kNativeArmyDataRecordCount) ||
+                        staged.armyRoute(static_cast<std::size_t>(*provisional)) == nullptr) {
+                        result.status =
+                            BetrayFuncStatus::invalid_sally_provisional_army;
+                        return result;
+                    }
+                    const auto provisionalArmy = staged.armyRoute(
+                        static_cast<std::size_t>(*provisional));
+                    const auto oldGarrison = staged.baseRuntime_.soldierSlot(
+                        baseIndex32, activeState);
+                    if (provisionalArmy == nullptr || !oldGarrison.has_value()) {
+                        result.status = BetrayFuncStatus::base_soldier_slot_unknown;
+                        return result;
+                    }
+                    const std::int32_t mergedGarrison =
+                        detail::addNativeInt32(
+                            *oldGarrison, provisionalArmy->soldierCount);
+                    if (!staged.baseRuntime_.setSoldierSlot(
+                            baseIndex32, activeState, mergedGarrison) ||
+                        !staged.applyArmyInitPartialReset(
+                            static_cast<std::size_t>(*provisional)) ||
+                        !stagedSally.clearModeFlagAfterManualSend()) {
+                        result.status = BetrayFuncStatus::invalid_sally_provisional_army;
+                        return result;
+                    }
+                    result.sallyArmyTransferred = true;
+                    result.armyInitIndices.push_back(
+                        static_cast<std::size_t>(*provisional));
+                }
+            }
+
+            // The native helper writes STATE_DATA +0x00 on every occupied-row
+            // iteration, including rows that were not the Sally-selected base.
+            if (!staged.stateDataRuntime_.setTeamIndex(
+                    stateIndex, newTeamIndex)) {
+                result.status = BetrayFuncStatus::state_team_write_failed;
+                return result;
+            }
+
+            const BaseRuntimeRecord* currentBase =
+                staged.baseRuntime_.base(baseIndex32);
+            if (currentBase == nullptr ||
+                !currentBase->battleAttackerStateIndex.has_value()) {
+                result.status = BetrayFuncStatus::native_map_world_snapshot_unavailable;
+                return result;
+            }
+            const std::int32_t attackerState =
+                *currentBase->battleAttackerStateIndex;
+            if (attackerState != -1 && baseOwner != -1) {
+                const auto currentOwnerTeam = ownerTeam(baseOwner);
+                if (!currentOwnerTeam.has_value()) {
+                    result.status = BetrayFuncStatus::state_team_index_unknown;
+                    return result;
+                }
+                bool clearAttackMarker = false;
+                if (baseOwner == stateIndex) {
+                    clearAttackMarker = (*currentOwnerTeam == newTeamIndex);
+                } else if (attackerState == stateIndex) {
+                    clearAttackMarker = (*currentOwnerTeam == newTeamIndex);
+                }
+                if (clearAttackMarker) {
+                    if (!staged.baseRuntime_.setBattleAttackerStateIndex(
+                            baseIndex32, -1)) {
+                        result.status =
+                            BetrayFuncStatus::battle_attacker_write_failed;
+                        return result;
+                    }
+                    result.attackAnimationBaseIndicesRemoved.push_back(
+                        baseIndex32);
+                }
+            }
+
+            // BetrayFunc walks the four garrison slots in order. A positive
+            // slot whose STATE_DATA team differs from the base owner's team is
+            // converted into the first free native ARMY_DATA row.
+            if (baseOwner == -1) continue;
+            const auto baseOwnerTeam = ownerTeam(baseOwner);
+            if (!baseOwnerTeam.has_value()) {
+                result.status = BetrayFuncStatus::state_team_index_unknown;
+                return result;
+            }
+            for (std::int32_t soldierState = 0;
+                 soldierState < static_cast<std::int32_t>(kStateCount);
+                 ++soldierState) {
+                const auto soldiers = staged.baseRuntime_.soldierSlot(
+                    baseIndex32, soldierState);
+                if (!soldiers.has_value()) {
+                    result.status = BetrayFuncStatus::base_soldier_slot_unknown;
+                    return result;
+                }
+                if (*soldiers <= 0) continue;
+
+                const auto soldierTeam = ownerTeam(soldierState);
+                if (!soldierTeam.has_value()) {
+                    result.status = BetrayFuncStatus::state_team_index_unknown;
+                    return result;
+                }
+                if (*soldierTeam == *baseOwnerTeam) continue;
+
+                std::optional<std::size_t> freeArmySlot;
+                for (std::size_t armySlot = 0;
+                     armySlot < kNativeArmyDataRecordCount;
+                     ++armySlot) {
+                    const ArmyRouteState* candidate =
+                        staged.armyRoute(armySlot);
+                    if (candidate == nullptr) {
+                        result.status = BetrayFuncStatus::army_record_unavailable;
+                        return result;
+                    }
+                    if (candidate->ownerStateIndex == -1) {
+                        freeArmySlot = armySlot;
+                        break;
+                    }
+                }
+                // Native GetFreeArmy() returns -1 when every row is occupied;
+                // that garrison slot is then left unchanged.
+                if (!freeArmySlot.has_value()) continue;
+
+                auto armyWords = staged.armyRecordRawWords(*freeArmySlot);
+                if (!armyWords.has_value()) {
+                    result.status = BetrayFuncStatus::army_record_unavailable;
+                    return result;
+                }
+                (*armyWords)[0] = soldierState;
+                (*armyWords)[1] = -1;
+                (*armyWords)[2] = *soldiers;
+                if (!staged.restoreArmyRecordRawWords(
+                        *freeArmySlot, *armyWords) ||
+                    !staged.baseRuntime_.setSoldierSlot(
+                        baseIndex32, soldierState, 0) ||
+                    !staged.baseDispatchRuntime_.setDispatchPool(
+                        baseIndex32, soldierState, 0)) {
+                    result.status = BetrayFuncStatus::dispatch_pool_unavailable;
+                    return result;
+                }
+                ++result.armiesCreated;
+
+                // The native routine selects the first occupied linked
+                // neighbor in numeric direction order. If none exists, the
+                // army row remains allocated with only +0x00/+0x04/+0x08
+                // changed, exactly as the native branch leaves it.
+                std::optional<std::int32_t> firstOccupiedNeighbor;
+                for (std::int32_t direction = 0;
+                     direction < static_cast<std::int32_t>(kDirectionReservationCount);
+                     ++direction) {
+                    const std::int32_t neighbor =
+                        staged.map_.bases[baseIndex].neighborBaseIndices[
+                            static_cast<std::size_t>(direction)];
+                    if (neighbor == -1) continue;
+                    const BaseRuntimeRecord* neighborBase =
+                        staged.baseRuntime_.base(neighbor);
+                    if (neighborBase != nullptr && neighborBase->occupied()) {
+                        firstOccupiedNeighbor = neighbor;
+                        break;
+                    }
+                }
+                if (!firstOccupiedNeighbor.has_value()) continue;
+
+                armyWords = staged.armyRecordRawWords(*freeArmySlot);
+                if (!armyWords.has_value()) {
+                    result.status = BetrayFuncStatus::army_record_unavailable;
+                    return result;
+                }
+                (*armyWords)[3] = baseIndex32;
+                if (!staged.restoreArmyRecordRawWords(
+                        *freeArmySlot, *armyWords)) {
+                    result.status = BetrayFuncStatus::army_record_restore_failed;
+                    return result;
+                }
+
+                const ChainDirectionResult chain = staged.findChainDirection(
+                    baseIndex32, *firstOccupiedNeighbor);
+                if (chain.status != ChainDirectionStatus::found ||
+                    !chain.direction.has_value()) {
+                    result.status = BetrayFuncStatus::chain_lookup_failed;
+                    return result;
+                }
+                const auto route = staged.startUnreservedRouteSegment(
+                    *freeArmySlot,
+                    static_cast<std::int32_t>(*chain.direction));
+                if (!route.has_value() ||
+                    route->status != ArmyRouteOperationStatus::success ||
+                    !staged.setArmyChainIndex(
+                        *freeArmySlot,
+                        static_cast<std::int32_t>(*chain.direction))) {
+                    result.status = BetrayFuncStatus::army_route_setup_failed;
+                    return result;
+                }
+
+                const auto speedTimer =
+                    staged.stateDataRuntime_.processPassEffectCounter(
+                        soldierState, 0u);
+                if (!speedTimer.has_value()) {
+                    result.status = BetrayFuncStatus::army_speed_timer_unknown;
+                    return result;
+                }
+                const ArmySpeedCalculationResult speed =
+                    staged.updateArmySpeed(*freeArmySlot, *speedTimer, true);
+                if (!speed) {
+                    result.status = BetrayFuncStatus::army_speed_calculation_failed;
+                    return result;
+                }
+
+                // SetArmyMove(true/false)'s common route setup starts at zero;
+                // BetrayFunc immediately overwrites +0x1C with +0x20 - 1.
+                auto routedWords = staged.armyRecordRawWords(*freeArmySlot);
+                if (!routedWords.has_value()) {
+                    result.status = BetrayFuncStatus::army_record_unavailable;
+                    return result;
+                }
+                (*routedWords)[7] = detail::subtractNativeInt32(
+                    (*routedWords)[8], 1);
+                if (!staged.restoreArmyRecordRawWords(
+                        *freeArmySlot, *routedWords)) {
+                    result.status = BetrayFuncStatus::army_record_restore_failed;
+                    return result;
+                }
+                result.routedArmySlots.push_back(*freeArmySlot);
+            }
+        }
+
+        // If no BASE_DATA row is occupied, the caller's following store still
+        // writes STATE_DATA +0x00. Keep that observable result in this owner.
+        if (!staged.stateDataRuntime_.setTeamIndex(stateIndex, newTeamIndex)) {
+            result.status = BetrayFuncStatus::state_team_write_failed;
+            return result;
+        }
+
+        *this = std::move(staged);
+        sallyMode = stagedSally;
+        result.status = BetrayFuncStatus::success;
         return result;
     }
 

@@ -607,6 +607,44 @@ public:
         script::ScriptExpressionVariableInputs expressionInputs =
             currentScriptExpressionVariableInputs();
 
+        class EngineExpressionAction3RuntimeHost final
+            : public script::ScriptExpressionAction3RuntimeHost {
+        public:
+            explicit EngineExpressionAction3RuntimeHost(
+                GameEngineRuntime& runtime) noexcept
+                : runtime_(runtime) {}
+
+            [[nodiscard]] bool applyBetrayFunc(
+                std::int32_t stateIndex, std::int32_t teamIndex) noexcept override {
+                game::BetrayFuncResult result =
+                    runtime_.mapRuntime().applyBetrayFunc(
+                        stateIndex, teamIndex, runtime_.sallyModeRuntimeState());
+                runtime_.lastNativeBetrayFuncResult_ = result;
+                if (!result) return false;
+
+                // Game::ArmyInit also owns the Game +0xA800 match selector.
+                // The map runtime has already applied the row's exact partial
+                // reset; this engine-side call additionally commits that
+                // separate Game scalar when it names the same row.
+                for (const std::size_t armyIndex : result.armyInitIndices) {
+                    runtime_.applyNativeArmyInit(
+                        static_cast<std::int32_t>(armyIndex));
+                }
+                return runtime_.mapRuntime().stateDataRuntime().setTeamIndex(
+                    stateIndex, teamIndex);
+            }
+
+            void refreshExpressionVariableInputs(
+                script::ScriptExpressionVariableInputs& inputs) override {
+                inputs = runtime_.currentScriptExpressionVariableInputs();
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+        } expressionAction3RuntimeHost(*this);
+        script::ScriptExpressionAction3CommandHost expressionAction3Host(
+            expressionInputs, expressionAction3RuntimeHost, commonRandomHost);
+
         class EngineExpressionAction4RuntimeHost final
             : public script::ScriptExpressionAction4RuntimeHost {
         public:
@@ -726,7 +764,7 @@ public:
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost, &expressionAction6Host,
             &substituteCommandHost, &expressionAction5Host,
-            &expressionAction4Host);
+            &expressionAction4Host, &expressionAction3Host);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -738,6 +776,8 @@ public:
         } else {
             lastNativeEventFlagCommandError_ = flagError;
         }
+        lastNativeExpressionAction3Error_ =
+            router.lastExpressionAction3Error();
         lastNativeExpressionAction4Error_ =
             router.lastExpressionAction4Error();
         lastNativeExpressionAction5Error_ =
@@ -760,6 +800,16 @@ public:
     [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
     lastNativeEventFlagCommandError() const noexcept {
         return lastNativeEventFlagCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptExpressionAction3Error>&
+    lastNativeExpressionAction3Error() const noexcept {
+        return lastNativeExpressionAction3Error_;
+    }
+
+    [[nodiscard]] const std::optional<game::BetrayFuncResult>&
+    lastNativeBetrayFuncResult() const noexcept {
+        return lastNativeBetrayFuncResult_;
     }
 
     [[nodiscard]] const std::optional<script::ScriptExpressionAction4Error>&
@@ -1197,6 +1247,9 @@ private:
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>
         lastNativeEventFlagCommandError_{};
+    std::optional<script::ScriptExpressionAction3Error>
+        lastNativeExpressionAction3Error_{};
+    std::optional<game::BetrayFuncResult> lastNativeBetrayFuncResult_{};
     std::optional<script::ScriptExpressionAction4Error>
         lastNativeExpressionAction4Error_{};
     std::optional<script::ScriptExpressionAction5Error>
