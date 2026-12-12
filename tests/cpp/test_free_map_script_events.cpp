@@ -402,6 +402,102 @@ bool testEventDataInitConditionalType1DefersWhenAppearing() {
                   "type-1 appearance uses the same injected native predicate");
 }
 
+bool testEventDataInitConditionType0ExpressionResolvesBaseVariableForImmediateReservation() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 0; // ConditionCheck category 0.
+    type0[8] = 1; // GetExpressionVariable type 1.
+    type0[9] = 0; // GetBaseNum argument 0 = neutral base count.
+    type0[10] = 0;
+    type0[11] = 3; // greater-than.
+    type0[12] = 0; // second operand is immediate.
+    type0[14] = 0;
+    snapshot.descriptorTable.descriptors.push_back(type0);
+
+    script::ScriptExpressionVariableInputs expression{};
+    expression.neutralBaseCount = 2;
+    ScriptEventInitPredicateHost host({std::nullopt});
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, nullptr, nullptr, nullptr, &expression);
+
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && snapshot.queue.activeEventIndex == 0,
+                  "category 0 resolves native neutral-base count and reserves a passing type-0 event")
+        && expect(host.calls.empty(),
+                  "owned expression variable bypasses the injected IsEventAppear host");
+}
+
+bool testEventDataInitConditionType0ExpressionSupportsSecondGeneralLookupAndDeferredStart() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 1;
+    type1[7] = 0;
+    type1[8] = 3; // GetTeam
+    type1[9] = 0;
+    type1[10] = 2; // state 2
+    type1[11] = 2; // less-than
+    type1[12] = 1; // second variable lookup is enabled exactly by byte 1.
+    type1[13] = 4; // GetGeneral
+    type1[17] = 1; // argument 1
+    snapshot.descriptorTable.descriptors.push_back(type1);
+
+    script::ScriptExpressionVariableInputs expression{};
+    expression.teamIndexByState[2] = 10;
+    expression.generalIndexByState[1] = 20;
+    ScriptEventInitPredicateHost host({std::nullopt});
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, nullptr, nullptr, nullptr, &expression);
+
+    return expect(static_cast<bool>(initialized)
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.deferredStartIndex == 0,
+                  "category-0 compares GetTeam and GetGeneral results before writing a type-1 deferred start")
+        && expect(host.calls.empty(),
+                  "the two known STATE_DATA expression sources are resolved without host fallback");
+}
+
+bool testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback() {
+    script::ScriptEventRuntimeSnapshot falseSnapshot{};
+    auto falseEvent = script::ScriptEventDescriptorRaw{};
+    falseEvent[1] = 0;
+    falseEvent[6] = 1;
+    falseEvent[7] = 0;
+    falseEvent[8] = 0;
+    falseEvent[9] = 0;
+    falseEvent[10] = 1; // Game::getTurnCount
+    falseEvent[11] = 2; // less-than.
+    falseEvent[14] = 4;
+    falseSnapshot.descriptorTable.descriptors.push_back(falseEvent);
+
+    script::ScriptExpressionVariableInputs expression{};
+    expression.turnCountA7F8 = 5;
+    ScriptEventInitPredicateHost hostTrue({true});
+    const auto falseResult = script::initializeFreeMapScriptEvents(
+        falseSnapshot, &hostTrue, std::nullopt, nullptr, nullptr, nullptr, &expression);
+    if (!expect(static_cast<bool>(falseResult)
+                    && falseSnapshot.queue.activeEventIndex == -1
+                    && hostTrue.calls.empty(),
+                "native category-0 false is final and cannot be overridden by host true")) {
+        return false;
+    }
+
+    script::ScriptEventRuntimeSnapshot unknownSnapshot{};
+    auto unknownEvent = falseEvent;
+    unknownEvent[8] = 0; // getAliveStateCount source is not owned yet.
+    unknownSnapshot.descriptorTable.descriptors.push_back(unknownEvent);
+    ScriptEventInitPredicateHost hostFallback({true});
+    const auto fallback = script::initializeFreeMapScriptEvents(
+        unknownSnapshot, &hostFallback, std::nullopt, nullptr, nullptr, nullptr, &expression);
+    return expect(static_cast<bool>(fallback)
+                      && unknownSnapshot.queue.activeEventIndex == 0
+                      && hostFallback.calls == std::vector<std::size_t>{0},
+                  "an unowned valid category-0 source remains delegated to the injected predicate host");
+}
+
 bool testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.eventFlags.group0[0] = 1u << 11u;
@@ -1243,6 +1339,9 @@ int main() {
         && testEventDataInitConditionType2UsesOwnedInventoryForImmediateAndDeferredEvents()
         && testEventDataInitConditionType2FalseDoesNotCallHostOrReserve()
         && testEventDataInitConditionType2UnavailableInventoryUsesHostFallback()
+        && testEventDataInitConditionType0ExpressionResolvesBaseVariableForImmediateReservation()
+        && testEventDataInitConditionType0ExpressionSupportsSecondGeneralLookupAndDeferredStart()
+        && testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
@@ -1260,6 +1359,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 38 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
