@@ -1902,3 +1902,12 @@ CI [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actio
 Type 6 reads a 20-word Script array. Opcode 5 and expressionScript action 6 are its two native writers; Script suspend save/load copies all twenty words. Fresh Game allocation is not zero-filled and Script constructor/ScriptInit do not initialize this range, so untouched fresh slots are indeterminate. Portable implementation must retain optional per-slot knowledge, not zero-initialize.
 
 Detailed ARMv6/ARMv7 offsets and writer operations are documented in `docs/MAP_EVENT_NOTES.md`. The next implementation step is a 20-element optional slot projection and reader integration, followed by action-6 writes with a required injected Common::Random service for operation 3.
+
+
+## Script substitution array type-6 reader — implementation checkpoint — 2026-12-12
+
+The Script-owned twenty-word array at +0x78..+0xC4 is now projected as twenty optional signed int32 values. Fresh slots remain unknown; type-6 indexes 0..19 read only known words and invalid indexes return native zero. A complete 72-word suspend component restores local words 31..50; invalid vector lengths fail atomically. Free Map EventDataInit, live EventCheck, and GameEngine snapshot copy/restore all use the same owned optional model.
+
+CI [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a`: native, Python and SDL3 jobs all succeeded. Native logs confirm 7 new type-6 reader/suspend groups, 43 Free Map Script groups and 63 GameEngineRuntime groups.
+
+The native writer paths are known but not yet connected: expressionScript action 6 is next; opcode 5 still needs the authoritative BASE_DATA/Sally/event-army producer inputs. Research-only percentage remains frozen around 70%.
