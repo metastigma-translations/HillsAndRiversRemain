@@ -103,3 +103,16 @@ GameEngineHost::scriptEventPredicateHost() is the optional owner seam; GameAppli
 Tests added: five focused EventDataInit groups plus two end-to-end GameApplication bootstrap groups. Workflow [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed on exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native progression, Python, and SDL3 platform build all succeeded. The native logs include 28 Free Map Script loader/init/ScriptFunc/skip groups and 40 GameEngineRuntime groups.
 
 **Next bounded step:** align the separate ScriptEventRuntime::eventCheck() appearance gate with the same native fast path: when the owned raw descriptor byte +6 is zero, appearance is immediately true and the host must not be called; only nonzero +6 requires the host predicate. Preserve the existing injected fallback when a synthetic decoded descriptor has no raw bytes. Add false/nullopt host-call-count tests and verify a fresh exact-SHA CI run.
+
+
+## Script EventCheck IsEventAppear fast path — implemented and CI verified — 2026-12-12
+
+The EventCheck candidate scan now honors the confirmed native IsEventAppear short circuit:
+
+- When decoded descriptors retain their original raw 30-byte record and byte +6 is zero, appearance is immediately true; EventCheck does not call the injected predicate host.
+- A nonzero +6 still uses the injected tri-state IsEventAppear service and preserves unknown-result handling.
+- Synthetic descriptor projections with no raw byte image retain the previous host-driven behavior; absence of raw data is not treated as +6==0.
+
+Three new GameEngineRuntime test groups cover raw-zero bypass even when the host would return false or nullopt, nonzero conditional true/false/unknown behavior, and synthetic records without raw bytes. Workflow [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) passed exact main SHA b903d8250b6fd526bc0948bfaf9832f9c3cee17a: native-progression-tests, python-tests, and sdl3-platform-build all succeeded. The native log reports 28 Free Map Script test groups and 43 GameEngineRuntime groups.
+
+Next implementation boundary moves to the existing EventText name-ID subsystem. Use the already decoded native lookup tables and corpus join in EVENT_NAME_ID_MAPPING_NOTES.md and EVENT_NAME_ID_CORPUS_AUDIT.md. Do not reparse DAT commands, re-extract vectors, or map Network selector 5 onto Free Map selector 1; retain explicit missing-key behavior.
