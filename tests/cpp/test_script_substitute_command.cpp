@@ -1,5 +1,6 @@
 #include "../../core/script/script_event_text_command.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
