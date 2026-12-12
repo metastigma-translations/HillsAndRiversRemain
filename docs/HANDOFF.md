@@ -6,21 +6,26 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified code/test baseline
+### Verified implementation checkpoint
 
-- Last verified source/test baseline: `edc87f6531b031bf906022fbb5edbcf1dc8eb424`.
-- CI [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827) passed that exact SHA: 404 native test groups, Python 52/52, SDL3 CTest 3/3.
-- Current `main` is `da5821d381c24b8edf740d15a6d55f4f50dd320d`; commits after the source/test baseline are documentation checkpoints and do not change the CI claim.
+- Source/test SHA: `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`.
+- GitHub Actions [#1916](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48911876629) passed that exact SHA: Python tests, all native progression tests (including the seven-group Script event loader target), SDL3 compile/link and CTest.
+- The latest subsequent commits are documentation/checkpoint updates; the implementation and test evidence above is tied to the exact SHA shown.
 
-### Latest Script implementation already present in code
+### Latest Script implementation now present in code
 
-`core/script/script_event_runtime.hpp` now models the 16-slot active/pending queue, raw 30-byte event descriptors, type-4/type-5 timer predicates, and lossless timer-field commit. `core/engine/game_engine_runtime.hpp` owns an optional `ScriptEventRuntimeSnapshot`, includes it in `GameEngineGlobalsSnapshot`, exposes restore/copy methods, and commits descriptor +0x22/+0x24 mutations after `runScriptEventCheck()`. The previous handoff instruction to add this bounded engine-owned snapshot is therefore completed in the current source tree; do not repeat it.
+`core/script/script_event_runtime.hpp` owns the 16-slot queue, 30-byte descriptors, nested command records, raw directory tail, prefix entries and cursor metadata. `core/script/free_map_event_loader.hpp` parses the native prefix and exactly 256 chained signed-BE16 cursor reads, then the event-count/descriptor/nested-command payload with bounds checks. `GameEngineRuntime` owns the resulting snapshot. `GameApplication::createFromFreeMapFile()` now parses the selected `MapState.bytesAfterControl` before reporting a successful bootstrap and installs the completed snapshot in the runtime. Parse failure is an explicit `script_event_data_parse_failed` result. This is resource loading only: no `EventDataInit`, `EventCtrl`, `ScriptFunc` or nested command execution is claimed.
 
-### Next bounded implementation task — Free Map event-data → Script snapshot bridge
+### Next bounded implementation task — native EventDataInit projection
 
-Implement the C++ Free Map event-directory/payload reader that consumes the already-owned `MapState.bytesAfterControl` and produces the raw 30-byte descriptor table required by `ScriptEventRuntimeSnapshot`. Preserve the nested command records as opaque raw data; do not implement command dispatch, `EventCtrl`, `ScriptFunc`, rendering, audio, or the injected IsEventAppear/type-2/type-3 predicates in this step.
+Implement only the post-`LoadMapEvent` initialization over the loaded Script snapshot:
 
-Use the existing checked native-format models `tools/inspect_map_event_directory.py`, `tools/inspect_map_events.py`, and `docs/MAP_EVENT_NOTES.md` as the oracle. Preserve the native mode-3/control-7-or-11 non-advancing case as an explicit parse error rather than repairing it. Add synthetic truncation/signed-length tests and compare all 40 real `freemap.dat` sections against the Python inspector before wiring the descriptor table into the GameApplication bootstrap.
+1. Apply the proven `ScriptStackClear` writes to the active/pending queue, operation state and deferred-start slot while preserving fields the native helper does not write.
+2. Process descriptor types 0 and 1 through an injected `IsEventAppear` predicate: type 0 calls `ReserveScript(index)`; type 1 writes the single deferred-start slot, with later passing descriptors replacing earlier ones.
+3. Apply the exact type-3 and type-5 descriptor byte moves/clears documented in `MAP_EVENT_NOTES.md`; preserve every other descriptor byte.
+4. Keep unknown appearance results, unsupported predicates and queue-full fallback explicit. Do not execute nested commands or implement `EventCtrl` in this increment.
+
+The reader and bootstrap are documented in `FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`. The real 40-section Free Map corpus is validated: 350 descriptors, 7,971 nested command records, zero trailing bytes. Do not redo the DAT parser or re-extract the native cursor table.
 
 ### Parked reverse-engineering findings — not the active workstream
 
