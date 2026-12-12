@@ -17,6 +17,7 @@ namespace hills_and_rivers::script {
 enum class ScriptEventFlagCommandError {
     none,
     wrong_opcode,
+    flag_host_unavailable,
     command_too_short,
     script_command_cursor_unavailable,
     script_command_cursor_mismatch,
