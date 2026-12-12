@@ -1149,3 +1149,10 @@ The path is active in both EventDataInit and runtime EventCheck, with host fallb
 GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact SHA `d6548666e19ef7561797998933907a41319fb4fd`: native progression, Python and SDL3 jobs all success. Logs: 11 ConditionCheck groups, 34 Free Map Script groups and 50 GameEngineRuntime groups. GameApplication factory integration test also passed as part of the SDL3 job.
 
 Next candidate: ConditionCheck category 3, using the existing MapRouteRuntime BASE_DATA and STATE_DATA owner/head projections. Category 2 item-count lookup still lacks an owned inventory store.
+
+
+## ConditionCheck category 3 — paired ARM predicates confirmed — 2026-12-12
+
+ARMv6/ARMv7 category-3 callee bodies are now audited. Subtype 0 compares BASE_DATA +0x04 ownerStateIndex with payload +10 minus one (without checking occupancy); subtype 1 compares STATE_DATA +0x04 mainHeadBaseIndex against payload +8; subtype 2 checks BASE_DATA +0x00 baseTypeIndex == -1 and compares that boolean with payload +10==1. Unknown subtype values return true in both ARM versions, correcting the old note which said false. Exact instruction addresses are recorded in SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md.
+
+The required data already belongs to MapRouteRuntime (BaseRuntimeState and StateDataRuntime), so category 3 can be implemented without adding a fake predicate service. Invalid owner array indices remain host fallback.
