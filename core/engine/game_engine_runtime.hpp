@@ -183,6 +183,13 @@ public:
     virtual script::ScriptSentenceEndingHost* scriptSentenceEndingHost() {
         return nullptr;
     }
+    // Initial Script +0x10 timer value (Game +0x14 with the embedded Script
+    // subobject) is needed by GetExpressionVariable type 0 / argument 2.
+    // Unknown until the Game/save owner imports it.
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    scriptInitialTimerValueA714() const {
+        return std::nullopt;
+    }
     // Free Map bootstrap uses IsEventAppear for descriptors whose +6
     // condition byte is nonzero. No service is needed for the native +6==0
     // unconditional-appearance path.
@@ -527,6 +534,8 @@ public:
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
         script::ScriptExpressionVariableInputs expressionVariables{};
         expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
+        expressionVariables.scriptTimerValueA714 =
+            state_.scriptTimerValueA714;
         expressionVariables.aliveStateCount =
             script::evaluateGetAliveStateCount(
                 state_.enteredStateMaskA7EC, state_.ruinStateFlagsA810);
