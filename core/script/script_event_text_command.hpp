@@ -281,16 +281,90 @@ private:
     ScriptSkipTargetBuildError lastBuildError_{ScriptSkipTargetBuildError::none};
 };
 
+enum class ScriptWaitBuildError {
+    none,
+    wrong_opcode,
+    command_too_short,
+};
+
+struct ScriptWaitBuildResult {
+    ScriptWaitBuildError error{ScriptWaitBuildError::wrong_opcode};
+    std::int32_t updatePassCount{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return error == ScriptWaitBuildError::none;
+    }
+};
+
+// Opcode 28 reads only the unsigned argument byte at native command +1.
+// The Script wait remainder is twice this value.
+[[nodiscard]] inline ScriptWaitBuildResult buildScriptWait(
+    const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+    ScriptWaitBuildResult result{};
+    if (nativeCommandBytes.empty() || nativeCommandBytes[0] != 28u) {
+        result.error = ScriptWaitBuildError::wrong_opcode;
+        return result;
+    }
+    if (nativeCommandBytes.size() < 2u) {
+        result.error = ScriptWaitBuildError::command_too_short;
+        return result;
+    }
+    result.updatePassCount =
+        static_cast<std::int32_t>(nativeCommandBytes[1]) * 2;
+    result.error = ScriptWaitBuildError::none;
+    return result;
+}
+
+class ScriptWaitCommandHost final : public ScriptCommandExecutionHost {
+public:
+    [[nodiscard]] ScriptWaitBuildError lastBuildError() const noexcept {
+        return lastBuildError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        const ScriptWaitBuildResult built = buildScriptWait(nativeCommandBytes);
+        lastBuildError_ = built.error;
+        if (!built || opcode != 28u) {
+            if (built && opcode != 28u) {
+                lastBuildError_ = ScriptWaitBuildError::wrong_opcode;
+            }
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value() ||
+            *snapshot.queue.commandCursor != commandIndex ||
+            commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastBuildError_ = ScriptWaitBuildError::command_too_short;
+            return std::nullopt;
+        }
+
+        snapshot.queue.operationState = 28;
+        snapshot.queue.waitRemainder114 = built.updatePassCount;
+        ++(*snapshot.queue.commandCursor);
+        // Native waitScript increments the cursor itself and yields.
+        return 1;
+    }
+
+private:
+    ScriptWaitBuildError lastBuildError_{ScriptWaitBuildError::none};
+};
+
 class ScriptEventTextCommandRouter final : public ScriptCommandExecutionHost {
 public:
     ScriptEventTextCommandRouter(
         const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds,
         ScriptEventTextSink& sink,
         ScriptCommandExecutionHost& fallback,
-        ScriptSkipTargetCommandHost* skipHost = nullptr)
+        ScriptSkipTargetCommandHost* skipHost = nullptr,
+        ScriptWaitCommandHost* waitHost = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
-          skipHost_(skipHost) {}
+          skipHost_(skipHost),
+          waitHost_(waitHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -310,6 +384,10 @@ public:
             return skipHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 28u && waitHost_ != nullptr) {
+            return waitHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -318,5 +396,6 @@ private:
     ScriptEventTextCommandHost textHost_;
     ScriptCommandExecutionHost& fallback_;
     ScriptSkipTargetCommandHost* skipHost_{nullptr};
+    ScriptWaitCommandHost* waitHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
