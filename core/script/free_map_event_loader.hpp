@@ -85,10 +85,10 @@ struct ScriptEventMapInitResult {
 
 // Applies the proven LoadMapEvent post-parse initialization for Free Map
 // descriptors. ScriptStackClear's queue/deferred reset is applied first.
-// Free Map type-0/type-1 records in the supplied archive all have descriptor
-// +6 == 0, so IsEventAppear takes its unconditional-success branch. Other
-// appearance expressions remain an explicit unsupported boundary rather than
-// being treated as true or false. The operation is failure-atomic.
+// Free Map type-0/type-1 records with descriptor +6 == 0 take the
+// native unconditional-success branch. A nonzero +6 is evaluated through
+// the optional native predicate host; absent/unknown predicates stay errors.
+// Initialization is failure-atomic.
 [[nodiscard]] inline ScriptEventMapInitResult initializeFreeMapScriptEvents(
     ScriptEventRuntimeSnapshot& snapshot,
     const ScriptEventPredicateHost* appearanceHost = nullptr) {
