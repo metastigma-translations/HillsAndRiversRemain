@@ -1343,6 +1343,78 @@ bool testEngineScriptEventCheckUsesOwnedFlagForConditionType1True() {
                   "EventCheck operation 3 leaves all 25 engine-owned EventFlag words unchanged");
 }
 
+bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
+    engine::GameEngineRuntime groupTwoRuntime(game::MapState{}, 0);
+    groupTwoRuntime.state().stateLoopGateA850 = -1;
+    groupTwoRuntime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot groupTwoSnapshot{};
+    auto groupTwoRaw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    groupTwoRaw[6] = 1;
+    groupTwoRaw[7] = 1;
+    groupTwoRaw[8] = 0x01;
+    groupTwoRaw[9] = 0xFF; // group-2 bit 511
+    groupTwoRaw[10] = 0x82; // group 2, expected set.
+    groupTwoRaw[19] = 0;
+    groupTwoRaw[20] = 5;
+    groupTwoSnapshot.descriptorTable.descriptors.push_back(groupTwoRaw);
+    groupTwoSnapshot.eventFlags.group2[15] = 0x80000000u;
+    const auto originalFlags = groupTwoSnapshot.eventFlags;
+    groupTwoRuntime.restoreNativeScriptEventSnapshot(groupTwoSnapshot);
+
+    RecordingGameEngineScriptEventHost groupTwoHost;
+    groupTwoHost.appearance = {std::nullopt};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+    const auto groupTwoResult =
+        groupTwoRuntime.runScriptEventCheck(request, groupTwoHost);
+    const auto groupTwoAfter =
+        groupTwoRuntime.copyNativeScriptEventSnapshot();
+    if (!expect(groupTwoResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && groupTwoResult.matchedEventIndex ==
+                        std::optional<std::size_t>{0}
+                    && groupTwoHost.appearanceCalls.empty(),
+                "engine EventCheck reads group-2 bit 511 directly without the predicate host")) {
+        return false;
+    }
+    if (!expect(groupTwoAfter.has_value()
+                    && groupTwoAfter->eventFlags.group0 == originalFlags.group0
+                    && groupTwoAfter->eventFlags.group1 == originalFlags.group1
+                    && groupTwoAfter->eventFlags.group2 == originalFlags.group2,
+                "group-2 condition check leaves every EventFlag word unchanged")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime invalidRuntime(game::MapState{}, 0);
+    invalidRuntime.state().stateLoopGateA850 = -1;
+    invalidRuntime.state().turnCountA7F8 = 5;
+    script::ScriptEventRuntimeSnapshot invalidSnapshot{};
+    auto invalidRaw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    invalidRaw[6] = 1;
+    invalidRaw[7] = 1;
+    invalidRaw[8] = 0;
+    invalidRaw[9] = 0; // valid bit index, invalid group selector follows.
+    invalidRaw[10] = 0x03; // group 3, high bit clear => expect EventFlag zero.
+    invalidRaw[19] = 0;
+    invalidRaw[20] = 5;
+    invalidSnapshot.descriptorTable.descriptors.push_back(invalidRaw);
+    invalidRuntime.restoreNativeScriptEventSnapshot(invalidSnapshot);
+
+    RecordingGameEngineScriptEventHost invalidHost;
+    invalidHost.appearance = {std::nullopt};
+    const auto invalidResult =
+        invalidRuntime.runScriptEventCheck(request, invalidHost);
+    return expect(invalidResult.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && invalidResult.matchedEventIndex ==
+                          std::optional<std::size_t>{0},
+                  "native invalid group returns EventFlag zero and matches expected-clear bit")
+        && expect(invalidHost.appearanceCalls.empty(),
+                  "invalid native group is still handled locally, not mistaken for unknown host state");
+}
+
 bool testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -2009,6 +2081,7 @@ int main() {
         && testEngineScriptEventCheckZeroAppearanceBypassesUnknownHost()
         && testEngineScriptEventCheckConditionalAppearanceStillUsesHost()
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
+        && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
@@ -2025,5 +2098,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 47 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 48 GameEngineRuntime test groups\n";
 }
