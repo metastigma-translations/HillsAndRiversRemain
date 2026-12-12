@@ -297,7 +297,8 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
     std::error_code ignored;
     std::filesystem::remove(file.path, ignored);
 
-    const auto& runtime = created.application->gameRuntime().mapRuntime();
+    const auto& engineRuntime = created.application->gameRuntime();
+    const auto& runtime = engineRuntime.mapRuntime();
     const auto& map = runtime.map();
     const auto& stateData = runtime.stateDataRuntime();
     const auto soldierCount = runtime.baseSoldierSlot(7, 4);
@@ -306,7 +307,9 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
     const auto scriptEvents =
         created.application->gameRuntime().copyNativeScriptEventSnapshot();
 
-    return expect(created.scenarioError == resources::FreeMapScenarioError::none
+    return expect(engineRuntime.state().dialogExceptionValue == 1,
+                  "Free Map factory seeds native Game selector +0xA7E4 to 1")
+        && expect(created.scenarioError == resources::FreeMapScenarioError::none
                   && created.mapStateError == game::MapStateCopyError::none,
                   "scenario loading and MapState copy errors are clear")
         && expect(map.actualMapId == 23
