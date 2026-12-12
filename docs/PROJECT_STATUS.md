@@ -1078,3 +1078,14 @@ ScriptEventRuntime::eventCheck() now checks the retained raw descriptor +6 byte 
 Three regression groups exercise both fast-path and injected paths. GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) passed exact SHA b903d8250b6fd526bc0948bfaf9832f9c3cee17a: native progression, Python and SDL3 platform jobs all succeeded. Native test output includes 28 Free Map Script groups and 43 GameEngineRuntime groups.
 
 Next implementation area: EventText name-ID lookup using the already documented ARMv6/ARMv7 mode/map vectors and joined DAT corpus. Keep selector 5 unregistered and return an explicit missing-key result; do not infer a fallback.
+
+
+## Engine implementation checkpoint — EventText name-ID runtime integration — CI #2033 — 2026-12-12
+
+Added the native numeric name-ID table projection in `core/events/event_name_id_lookup.hpp` and connected it to engine-owned `ScriptEventTextRuntime` through derived accessors for a record index and the current cursor. The implementation preserves mode/map key routing, both Free Map bit masks, vector lengths, negative field2 sentinel, and separate field1 override behavior. Explicit statuses distinguish a missing mode/map key from an invalid Free Map ID and a portable vector bounds failure.
+
+The current record follows the append/change and seek-bar selection paths. The four raw EventData words and suspend snapshot layout are not modified. Network selector 5 remains an unregistered dictionary key; no Free Map alias is used.
+
+GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact SHA `3b4b833659e71e77950473383daae93340b1ff93`: native-progression-tests, python-tests and sdl3-platform-build all succeeded. Native logs: 7 standalone lookup groups, 13 EventText runtime tests, 43 GameEngineRuntime test groups.
+
+Still not implemented: the independent Event::Data/getMessageId dictionary, localized strings, face texture creation, animation and dialogue rendering. Research-only estimate stays frozen around 70%.
