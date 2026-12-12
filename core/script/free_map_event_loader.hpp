@@ -92,7 +92,8 @@ struct ScriptEventMapInitResult {
 [[nodiscard]] inline ScriptEventMapInitResult initializeFreeMapScriptEvents(
     ScriptEventRuntimeSnapshot& snapshot,
     const ScriptEventPredicateHost* appearanceHost = nullptr,
-    std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt) {
+    std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
+    const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -121,6 +122,10 @@ struct ScriptEventMapInitResult {
                 if (!nativeCondition.has_value()) {
                     nativeCondition = evaluateConditionCheckType5(
                         descriptor, enteredStateMaskA7EC);
+                }
+                if (!nativeCondition.has_value()) {
+                    nativeCondition = evaluateConditionCheckType4(
+                        descriptor, mainHeadBaseIndices);
                 }
                 if (nativeCondition.has_value()) {
                     appears = *nativeCondition;
