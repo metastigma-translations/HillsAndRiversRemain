@@ -500,6 +500,49 @@ bool testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
                   "all category-1 EventFlag checks are read-only across all 25 Script words");
 }
 
+bool testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 5;
+    type0[8] = 31;
+    type0[9] = 1; // Game +0xA7EC bit 31 is set.
+
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 1;
+    type1[7] = 5;
+    type1[8] = 0;
+    type1[9] = 0; // Game +0xA7EC bit 0 is clear.
+
+    auto hostFallback = script::ScriptEventDescriptorRaw{};
+    hostFallback[1] = 0;
+    hostFallback[6] = 1;
+    hostFallback[7] = 5;
+    hostFallback[8] = 32; // Outside the proven 32-bit mask range.
+    hostFallback[9] = 1;
+    snapshot.descriptorTable.descriptors = {
+        type0, type1, hostFallback
+    };
+
+    ScriptEventInitPredicateHost host({std::nullopt, std::nullopt, true});
+    const std::uint32_t entryMask = std::uint32_t{1} << 31u;
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host, entryMask);
+
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 2
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.pendingEventIndices[0] == 2
+                      && snapshot.queue.deferredStartIndex == 1,
+                  "category 5 uses Game entry bits for type-0/type-1 scheduling and delegates an out-of-range bit")
+        && expect(host.calls == std::vector<std::size_t>{2},
+                  "only the unproven bit-index path is delegated to the injected predicate host");
+}
+
 bool testEventDataInitConditionType1FalseSuppressesCandidate() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -987,6 +1030,7 @@ int main() {
         && testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation()
         && testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot()
         && testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
+        && testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
@@ -1004,6 +1048,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 32 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 33 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
