@@ -36,6 +36,16 @@ public:
     }
 };
 
+class RecordingTextSink final : public script::ScriptEventTextSink {
+public:
+    void setSkipable(bool value) override { skipable = value; }
+    void addEventText(const script::ScriptEventTextArguments&) override {
+        ++calls;
+    }
+    bool skipable{false};
+    std::size_t calls{0};
+};
+
 class RecordingFallback final : public script::ScriptCommandExecutionHost {
 public:
     std::optional<std::int32_t> returnValue{0};
