@@ -1810,3 +1810,10 @@ Next bounded implementation: ConditionCheck category 4 using the existing MapRou
 ARMv6 and ARMv7 ConditionCheck category-4 control flow has been inspected directly. The true predicate is `expectedByte <= 1 && (mainHeadBaseIndex != -1) == (expectedByte == 1)`. The native instructions separately implement the two head-empty branches and clamp expected byte values above one to false. The earlier unguarded-inequality wording is corrected in MAP_EVENT_NOTES.md; exact addresses and truth table are in SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md.
 
 Next implementation uses MapRouteRuntime's existing four-state StateDataRuntime head-base values. Research-only estimate remains frozen around 70%.
+
+
+## ConditionCheck category 4 — implementation checkpoint — 2026-12-12
+
+Category 4 is integrated in EventDataInit and runtime EventCheck. It uses the four optional STATE_DATA mainHeadBaseIndex values from MapRouteRuntime; Free Map bootstrap builds a temporary StateDataRuntime from the same MapState for the initial EventDataInit pass. The exact predicate from paired ARMv6/ARMv7 is expected byte 0/1 matching `mainHeadBaseIndex != -1`, with expected 2..255 false. Unknown/out-of-range states retain the injected host path.
+
+CI [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact SHA `d6548666e19ef7561797998933907a41319fb4fd`, all native/Python/SDL3 jobs successful. Research-only estimate stays frozen around 70%.
