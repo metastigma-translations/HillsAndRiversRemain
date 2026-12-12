@@ -1136,6 +1136,33 @@ bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
                   "Bomb/Field-HQ defaults come from StateData/initState, independently of SetRegulation");
 }
 
+bool testFactoryRejectsInvalidNativeBaseDataSnapshot() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "invalid BASE_DATA fixture writes freemap.dat")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    auto invalidSnapshot = makeNativeBaseDataSnapshot();
+    game::base_data_native_snapshot_detail::writeUInt32LE(
+        invalidSnapshot[7], 0x34, 999u);
+    gameHost.nativeBaseDataSnapshot = invalidSnapshot;
+
+    const auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 30, gameHost, managerHost, platformServices);
+    return expect(!created
+                      && created.error ==
+                          platform::sdl3::GameApplicationCreateError::native_base_data_snapshot_restore_failed
+                      && created.baseDataSnapshotStatus ==
+                          game::NativeBaseDataSnapshotStatus::invalid_neighbor_index
+                      && created.application == nullptr,
+                  "invalid host-supplied BASE_DATA is rejected with its exact validation status");
+}
+
 bool testFactoryPreservesResourceAndMapIdErrors() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat()),
@@ -1195,8 +1222,9 @@ int main() {
         && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
+        && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 20 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 21 GameApplication bootstrap test groups\n";
 }
