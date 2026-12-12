@@ -195,3 +195,23 @@ The creators populate both tables. In the ARMv7 createStory0() body, the name-ve
 **Conclusion / evidence boundary:** this is a statically confirmed native missing-key lookup path for Network selector 5 in both ARMv6 and ARMv7. Do not silently alias it to Free Map selector 1, use (1,99), or invent a mode-5 vector. No live Network session or caught runtime exception has been captured; this note establishes the exact unregistered-key access path, not an observed crash.
 
 The 597 Free Map opcode-1 DAT records remain analyzed only under ordinary Free Map selector 1. Their symbolic general-ID formulas and the eight archive-only TGS records are unchanged; do not reinterpret those rows as Network results.
+
+
+## Portable EventText name-ID lookup — implemented and CI verified — 2026-12-12
+
+The verified mode/map vectors and key-selection rules above now have a strict portable projection in `core/events/event_name_id_lookup.hpp`.
+
+- Story modes 0 stages 0–9, Tutorial `(2,0)`, Epilogue forced `(3,0)`, every registered Free Map creator key, and Free Map fallback `(1,99)` are represented by typed immutable vectors.
+- Both literal mode-1 bit masks (`0xBF` and `0x14007DE1`) are preserved in key selection. The two extended Free Map vectors remain lengths 14 (map 29) and 13 (map 31).
+- Negative `field2` returns the distinct `no_name` sentinel `-1` before dictionary key lookup. Missing key, invalid Free Map launch-domain index, and out-of-range vector index have explicit distinct statuses; no portable out-of-bounds read is performed.
+- `applyEventTextNameOverride()` preserves the separate `field1` and applies the five exact native override branches from the earlier table. Raw lookup ID and final post-override ID are both returned.
+- Selector 5 remains an unregistered key `(5,mapId)`; there is no alias to selector 1 and no fabricated fallback.
+
+The projection is wired into `ScriptEventTextRuntime::resolveNameIdAt()` and `resolveCurrentNameId()`. The current selection follows `touchSeekBar()`; lookup is derived from the exact raw four-word record and stored mode/map. It does not mutate EventData records, cached raw words, or suspend snapshot layout. Through `GameEngineRuntime::eventTextRuntime()`, the engine-owned EventText object exposes the same derived resolution.
+
+Strict tests cover every Story vector element and all 40 Free Map key routes, Tutorial/Epilogue, fallback, extended vectors, no-name sentinel, invalid/missing/out-of-range keys, all map overrides, current record, seek-bar selection, selector-5 missing key and EventText::end availability.
+
+GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact main SHA `3b4b833659e71e77950473383daae93340b1ff93`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report `[PASS] 7 EventText name-ID lookup test groups`, `[PASS] 13 Script EventText runtime tests`, and `[PASS] 43 GameEngineRuntime test groups`.
+
+**Boundary:** this implements numeric name-ID resolution and numeric name overrides only. It does not implement `getMessageId()` / the separate `Event::Data` message dictionary, localized strings, face texture creation, or rendering. The complete message-dictionary vectors and registrations are not tabulated in this note; do not infer them from the name-ID vectors.
+
