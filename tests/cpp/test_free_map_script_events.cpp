@@ -265,6 +265,28 @@ bool testEventDataInitReservesAndMutatesNativeDescriptorTypes() {
                   "type 5 moves +18 to +21, copies BE16 +19..20 to +22..23 and clears +24");
 }
 
+bool testReserveScriptActivationPreservesEarlierDeferredTypeOne() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto deferredType1 = script::ScriptEventDescriptorRaw{};
+    deferredType1[1] = 1;
+    deferredType1[6] = 0;
+    auto immediateType0 = script::ScriptEventDescriptorRaw{};
+    immediateType0[1] = 0;
+    immediateType0[6] = 0;
+    snapshot.descriptorTable.descriptors = {deferredType1, immediateType0};
+
+    const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
+    if (!expect(static_cast<bool>(initialized),
+                "type-1 followed by type-0 map events initializes")) {
+        return false;
+    }
+    return expect(snapshot.queue.activeEventIndex == 1
+                      && snapshot.queue.commandCursor == 0,
+                  "the later type-0 event activates immediately")
+        && expect(snapshot.queue.deferredStartIndex == 0,
+                  "ReserveScript activation does not clear the earlier deferred type-1 +0x118 slot");
+}
+
 bool testEventDataInitPreservesUntouchedCommandCursor() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 5;
@@ -549,6 +571,7 @@ int main() {
         && testRejectsTruncatedDescriptorAndNegativeNestedCount()
         && testRejectsTruncatedAndNegativeNestedCommands()
         && testEventDataInitReservesAndMutatesNativeDescriptorTypes()
+        && testReserveScriptActivationPreservesEarlierDeferredTypeOne()
         && testEventDataInitPreservesUntouchedCommandCursor()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitRejectsFullQueueWithoutOverwriting()
@@ -559,6 +582,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 17 Free Map Script event loader/init/ScriptFunc test groups\n";
+    std::cout << "[PASS] 18 Free Map Script event loader/init/ScriptFunc test groups\n";
     return 0;
 }
