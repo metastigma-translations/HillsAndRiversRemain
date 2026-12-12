@@ -166,6 +166,13 @@ jobs:
           -o /tmp/test_script_event_text_command
       - name: Run Script EventText command tests
         run: /tmp/test_script_event_text_command
+      - name: Build Script EventCtrl controller tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_controller.cpp
+          -o /tmp/test_script_event_controller
+      - name: Run Script EventCtrl controller tests
+        run: /tmp/test_script_event_controller
       - name: Build native event flag tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
