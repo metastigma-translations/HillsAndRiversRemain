@@ -1429,7 +1429,8 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     BoundNativeScriptGameHost host(calls, commandHost, services);
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().processSelector = 0;
-    runtime.eventTextRuntime().show(1, 23);
+    runtime.state().dialogExceptionValue = 1;
+    runtime.state().mapIndexA7E0 = 23;
 
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 0;
@@ -1445,8 +1446,8 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     runtime.restoreNativeScriptEventSnapshot(snapshot);
 
     if (!expect(runtime.registerProcessHandler(
-            0, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
-                calls.push_back("process0");
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
                 return engine::ProcessHandlerStatus::completed;
             }), "process zero handler registers")) {
         return false;
@@ -1464,6 +1465,10 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
                       && runtime.eventTextRuntime().cachedWords() ==
                           script::NativeEventDataRecord{{7, 12, -1, 0}},
                   "ScriptFuncEnd invokes Game::endEventScene: vector size clears but cached raw words survive")
+        && expect(runtime.state().processSelector == 7
+                      && runtime.eventTextRuntime().modeSelector() == 1
+                      && runtime.eventTextRuntime().mapIndex() == 23,
+                  "first Game::addEventText calls EventText::show with Game mode/map and switches to process 7")
         && expect(events.has_value()
                       && events->queue.activeEventIndex == -1
                       && runtime.lastNativeEventCtrlResult().has_value()
@@ -1472,9 +1477,34 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
                   "ScriptFuncEnd completes the active event and the native controller reports a complete pass")
         && expect(callsAre(host, {
                       "flags", "dialog", "end-event", "message", "shake", "map-scroll",
-                      "effect", "fade", "tone", "process0", "draw"
+                      "effect", "fade", "tone", "process7", "draw"
                   }),
                   "native GameScene update preserves EventCtrl and process/draw ordering without the legacy host eventCtrl/isRun callbacks");
+}
+
+bool testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess() {
+    game::MapState initialMap{};
+    initialMap.actualMapId = 23;
+    engine::GameEngineRuntime runtime(initialMap, 0);
+    runtime.state().dialogExceptionValue = 5;
+
+    runtime.addEventText(script::ScriptEventTextArguments{{0, 1, 2, 3}});
+    if (!expect(runtime.state().processSelector == 7
+                    && runtime.eventTextRuntime().modeSelector() == 5
+                    && runtime.eventTextRuntime().mapIndex() == 23,
+                "first message opens EventText with the current mode/map and sets process seven")) {
+        return false;
+    }
+
+    // Once process seven is active, a later add does not call show again even
+    // if unrelated outer fields are changed by another host/test action.
+    runtime.state().dialogExceptionValue = 3;
+    runtime.state().mapIndexA7E0 = 9;
+    runtime.addEventText(script::ScriptEventTextArguments{{1, 4, 5, 6}});
+    return expect(runtime.eventTextRuntime().recordCount() == 2
+                      && runtime.eventTextRuntime().modeSelector() == 5
+                      && runtime.eventTextRuntime().mapIndex() == 23,
+                  "subsequent Game::addEventText calls append without re-running EventText::show");
 }
 
 bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
@@ -1545,8 +1575,9 @@ int main() {
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
+        && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 36 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 37 GameEngineRuntime test groups\n";
 }
