@@ -91,7 +91,8 @@ struct ScriptEventMapInitResult {
 // Initialization is failure-atomic.
 [[nodiscard]] inline ScriptEventMapInitResult initializeFreeMapScriptEvents(
     ScriptEventRuntimeSnapshot& snapshot,
-    const ScriptEventPredicateHost* appearanceHost = nullptr) {
+    const ScriptEventPredicateHost* appearanceHost = nullptr,
+    std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -115,10 +116,14 @@ struct ScriptEventMapInitResult {
                 // ConditionCheck category 1 is fully owned by Script's
                 // EventFlag arrays. Other condition categories remain
                 // delegated to the application/native predicate host.
-                const std::optional<bool> nativeFlagCondition =
+                std::optional<bool> nativeCondition =
                     evaluateConditionCheckType1(descriptor, candidate.eventFlags);
-                if (nativeFlagCondition.has_value()) {
-                    appears = *nativeFlagCondition;
+                if (!nativeCondition.has_value()) {
+                    nativeCondition = evaluateConditionCheckType5(
+                        descriptor, enteredStateMaskA7EC);
+                }
+                if (nativeCondition.has_value()) {
+                    appears = *nativeCondition;
                 } else {
                     if (appearanceHost == nullptr) {
                         result.error =
