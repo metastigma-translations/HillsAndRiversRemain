@@ -1785,3 +1785,12 @@ The portable Script opcode-4 path is implemented and CI-verified. It decodes the
 CI [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) passed exact main SHA `fa9cb097274e8766f321141a2b19e0af6b80409b`; all native, Python and SDL3 jobs succeeded. Native logs confirm 11 new command groups and 45 GameEngineRuntime groups.
 
 The concrete SaveData::Skip storage/save implementation is not present in this repository; durable group-2 persistence remains a supplied GameEngineHost responsibility. The next confirmed implementation step is ConditionCheck category 1, which uses the same engine-owned EventFlag groups. The research-only estimate remains frozen at approximately 70%.
+
+
+## ConditionCheck category 1 — implementation checkpoint — 2026-12-12
+
+The built-in ConditionCheck category-1 predicate is complete and verified. Script raw descriptor +8..+9 supplies a signed BE16 bit index; +10 low seven bits selects EventFlag group and high bit supplies expected state. EventFlag operation 3 is read-only. Invalid addresses retain native zero-return comparison semantics. The helper is integrated in EventDataInit and Script EventCheck, using owned Script EventFlagState; other categories stay host-provided.
+
+CI [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`; native, Python and SDL3 jobs all succeeded. New coverage includes all three EventFlag groups, upper valid boundaries, invalid addresses, and engine/EventDataInit paths.
+
+Next bounded implementation is ConditionCheck category 5 using Game +0xA7EC, whose optional raw mask is already represented in GameEngineState. Categories 2 and 4 need separate inventory/STATE_DATA integration and are not assumed complete. Research-only estimate stays frozen around 70%.
