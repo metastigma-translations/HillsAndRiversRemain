@@ -1189,3 +1189,10 @@ Added the category-0 evaluator and connected it to both EventDataInit and runtim
 A native false result suppresses an event and cannot be overridden by an injected host true. Missing source owners continue to use the host fallback. Types/arguments still explicitly unavailable include GetAliveStateCount, Game +0x10/30, GetSoldierCount, event-army getters and Script +0x78. No similarly named soldier-count method is substituted without proof.
 
 Validation corrections: the Free Map false fixture now places immediate BE32 value 4 at descriptor +17 rather than +14 and runs its unknown-source fallback assertions; the GameEngine category-0 fixture now sees a forward declaration for its shared timer-descriptor helper. The exact current CI is workflow #2168 on the post-fix commit; do not claim success until all jobs complete.
+
+
+## ConditionCheck type-2 source resolved — original binary verified — 2026-12-12
+
+Recovered and inspected the original universal Mach-O from the Library. In ARMv6 and ARMv7, `Game::getSoldierCount(int) const` is an unconditional tail-call to `Game::GetSoldier(int) const`; ExpressionVariable type 2 passes argument minus one. The exact native aggregation is now documented: neutral state reads BASE_DATA slot 4 across occupied rows only and returns before scanning armies; states 0..3 sum their matching BASE_DATA slot then every matching-owner ARMY_DATA +0x08 word. Signed additions use native 32-bit wrapping.
+
+This closes the earlier method-identity research question. The next code change will use MapRouteRuntime's existing 100 base records and complete 30-row army image, not a second snapshot or the distinct GetBaseSoldier API. Incomplete army rows remain unavailable rather than being treated as empty.
