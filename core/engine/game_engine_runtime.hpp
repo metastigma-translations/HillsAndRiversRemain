@@ -119,6 +119,9 @@ struct GameEngineState {
     // Game +0xA850 is not -1.
     std::optional<std::int32_t> stateLoopGateA850{};   // Game +0xA850
     std::optional<std::uint32_t> enteredStateMaskA7EC{}; // Game +0xA7EC
+    // Four Game +0xA810 ruin flags. Optional distinguishes an unowned Game /
+    // suspend snapshot from a fresh GameStart(false) all-false initialization.
+    std::optional<std::array<bool, 4>> ruinStateFlagsA810{};
 
     // Script subobject is embedded at Game +0x04, so these fields are also
     // directly addressable as Game +0x10/+0x14. getTimerMax is the native
@@ -190,6 +193,13 @@ public:
     // ConditionCheck category 5. No zero/default mask is fabricated.
     [[nodiscard]] virtual std::optional<std::uint32_t>
     scriptEnteredStateMaskA7EC() const {
+        return std::nullopt;
+    }
+    // Current native Game +0xA810 ruin flags. A fresh GameStart(false) owner
+    // supplies four false values; a resume owner supplies the four values
+    // restored by suspendLoad(). Missing Game/suspend ownership stays unknown.
+    [[nodiscard]] virtual std::optional<std::array<bool, 4>>
+    scriptRuinStateFlagsA810() const {
         return std::nullopt;
     }
     // Initial Game +0xA7F8 is supplied only when the application owner has
@@ -517,6 +527,9 @@ public:
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
         script::ScriptExpressionVariableInputs expressionVariables{};
         expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
+        expressionVariables.aliveStateCount =
+            script::evaluateGetAliveStateCount(
+                state_.enteredStateMaskA7EC, state_.ruinStateFlagsA810);
         expressionVariables.neutralBaseCount = mapRuntime_.neutralBaseCount();
         expressionVariables.soldierCountByExpressionArgument[0] =
             mapRuntime_.nativeGetSoldierCount(-1);
@@ -650,6 +663,13 @@ public:
             host.loadMapTexture();
             return {SceneUpdateDisposition::texture_loading, -1,
                     ProcessHandlerStatus::not_called};
+        }
+
+        // The Game/save owner is authoritative for the four ruin bytes. Do
+        // not clear an already restored snapshot when this adapter has none.
+        const auto currentRuinFlags = host.scriptRuinStateFlagsA810();
+        if (currentRuinFlags.has_value()) {
+            state_.ruinStateFlagsA810 = currentRuinFlags;
         }
 
         host.updateFlagAnimation();
