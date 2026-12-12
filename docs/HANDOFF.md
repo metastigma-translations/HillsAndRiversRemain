@@ -1,17 +1,17 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally lifecycle audit — setBaseSoldierScript classified in both slices
+## Verified Sally lifecycle audit — GameSceneInit mode reset classified in both slices
 
-- Starting main: `00709e65e653f335b3977da0970067bcae110871`; exact-SHA CI [#2365](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49023809828) completed successfully: native C++, Python, and SDL3 build/integration all passed.
-- Sally lifecycle sections 27–29 remain closed: SetBaseUser, DamageCalculate, substituteScript, and the corrected portable IsSallyBase predicate order are recorded.
-- New section 30 classifies opcode-10 `Script::setBaseSoldierScript()` in both ARM slices. Its Sally branch clamps the provisional `ARMY_DATA +0x08` count to requested-1, calls `ArmyInit` and clears A698 only on a resulting zero count, then writes the remaining delta to the owner-matched soldier and dispatch slots.
-- The setter does not clear the `Game +0xABB8` scalar or touch pending-send `BASE_DATA +0xA0..+0xB3`; the exact paired stores and caller are documented in section 30 and expanded in `MAP_EVENT_NOTES.md`.
+- Starting main: `70714bf9674adb04772633a82b37a22dae467dd0`; exact-SHA CI [#2366](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024384251) completed successfully: native C++, Python, and SDL3 build/integration all passed.
+- Sally lifecycle sections 27–30 remain closed: SetBaseUser, DamageCalculate, substituteScript, the corrected portable IsSallyBase predicate order, and setBaseSoldierScript are recorded.
+- New section 31 classifies `GameSceneInit()` in both ARM slices. It calls `initBase()` and `WarInfo::init()` before directly clearing byte `Game +0xA698`; its body does not read or clear `Game +0xABB8`, call `ArmyInit`, or call `IsSallyBase`.
+- This confirms deactivation of the Sally mode byte, not release of the provisional army row. The exact call order, V6 literal-pool word, 11 direct callsites per slice, and bounded callee checks are documented in section 31.
 
 ## Active workstream — remaining Sally callers
 
-- Sections 9–30, including SetBaseUser, DamageCalculate, substituteScript and setBaseSoldierScript, are closed; do not repeat them.
-- **Next bounded task: `GameSceneInit()`**. Trace only the already queued Sally lifecycle initialization/reset references and ordering in ARMv6/ARMv7; preserve the distinction between direct field accesses and helper-mediated predicates.
-- Then continue the existing queue: constructor/reset sites. Do not start adjacent audits “for completeness”.
+- Sections 9–31, including SetBaseUser, DamageCalculate, substituteScript, setBaseSoldierScript and GameSceneInit, are closed; do not repeat them.
+- **Next bounded task: constructor/reset sites**. Trace only the Sally `+0xA698/+0xABB8` initialization, free-row allocation defaults, and any `ArmyInit`/mode-byte reset ordering in the Game and ARMY_DATA constructors/reset routines in both slices. Distinguish constructor initialization from runtime cleanup.
+- Do not start adjacent audits “for completeness”.
 - For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source

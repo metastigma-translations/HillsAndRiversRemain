@@ -562,3 +562,37 @@ The handler reads the selected base's owner from `BASE_DATA +0x04` (ARMv7 `0x6F5
 The byte `+5 != 0` route delegates to `AddSoldier`; it must not be merged with the byte `+5 == 0` path traced here. The handler's top-level `Game +0xA7E4 == 2` early return occurs before either route. `AddSoldier`'s separate selector-2 Sally adjustment is recorded in section 21 and is not executed through this command while the top-level selector-2 guard holds.
 
 The ARMv6 and ARMv7 control flow and data effects agree. Their literal-pool differences are listed above; no scalar ABB8 clear is present in either slice.
+
+
+## 31. GameSceneInit — Sally mode byte reset without a provisional-row free
+
+Confirmed from the supplied universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). Function entries: ARMv7 `0x38034`; ARMv6 `0x391A0`.
+
+### Initialization order
+
+Both slices have the same ordering:
+1. `GameSceneInit()` calls `Game::initBase()` first: ARMv7 `0x38048`; ARMv6 `0x391B4`.
+2. It calls `WarInfo::init()` next: ARMv7 `0x38050`; ARMv6 `0x391BC`.
+3. It then resets the Sally mode byte `Game +0xA698` to zero, before scroll-limit setup and the remainder of scene initialization. ARMv7 materializes the offset with `movw r5,#0xA698` at `0x38064` and stores a zero byte at `0x3807C`. ARMv6 loads `r5` from literal-pool word `0x392B4=0x0000A698` at `0x391C4` and stores a zero byte at `0x391E8`.
+
+Adjacent raw writes, kept numeric rather than assigned undocumented meanings: `Game +0xA688=1` (ARMv7 `0x38074`, ARMv6 `0x391E4`) and `Game +0xA68C=0` (ARMv7 `0x38080`, ARMv6 `0x391EC`). After later camera/state initialization, the method calls `setDialogMode(0)` (ARMv7 `0x38128`, ARMv6 `0x39294`) and `setProcess(2)` (ARMv7 `0x38134`, ARMv6 `0x392A0`); the final `Game +0xA890=0` store is at ARMv7 `0x38138` / ARMv6 `0x392A4`.
+
+### Direct Sally-field and cleanup classification
+
+- `Game +0xA698`: one direct byte clear in the method in each slice, at the addresses above. There is no direct A698 read and no nonzero activation store.
+- `Game +0xABB8`: no direct read or write in `GameSceneInit()` in either slice. The adjacent V6 literal pool at `0x392B0..0x392C0` contains A688, A698, A804, A890 and A624, but no ABB8 word.
+- `ArmyInit`: no direct call in `GameSceneInit()`.
+- `IsSallyBase`: no direct call in `GameSceneInit()`.
+- Pending-send slots `BASE_DATA +0xA0..+0xB3`: no direct access in the method.
+
+This is a **mode-byte reset**, not a proven Sally provisional-row release. The method clears A698 but does not itself call `ArmyInit(Game +0xABB8)` or clear the ABB8 scalar. Do not infer that the provisional ARMY_DATA record is freed from this flag clear alone; any such effect would need separate evidence from a callee or another lifecycle path.
+
+### Callee boundary
+
+The preceding `initBase()` body was checked in both slices: it directly clears `Game +0xA88C`, refreshes sorted base/army data and performs map/state initialization, but it contains no direct A698/ABB8 reference and no direct call to `IsSallyBase` or `ArmyInit`. `WarInfo::init()` was also checked in both slices; no direct A698/ABB8 reference or Sally predicate/ArmyInit call was found. This statement is limited to these function bodies; it is not a claim that every transitive helper below `initBase()` is globally free of Sally-related behavior.
+
+### GameSceneInit direct callers
+
+The disassembly contains eleven direct callsites in each slice. ARMv7: `0x381EC`, `0x382E8`, `0x387A0`, `0x393E0`, `0x39420`, `0x39500`, `0x39C60`, `0x3A088`, `0x3A384`, `0x3A484`, `0x3A6B0`. ARMv6: `0x3936C`, `0x39488`, `0x39950`, `0x3A5B0`, `0x3A5F0`, `0x3A6D0`, `0x3AE68`, `0x3B298`, `0x3B5AC`, `0x3B6C8`, `0x3B908`. These are xrefs only; the lifecycle effect documented here is the shared method body, not an assumption that all callers represent the same UI/game transition.
+
+The ARMv6 and ARMv7 direct reset/order agrees. The Sally mode byte is cleared after the two initialization callees return, while the provisional-index scalar and provisional row are not directly reset by this method.
