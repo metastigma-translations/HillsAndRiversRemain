@@ -1,5 +1,30 @@
 
 
+## Verified checkpoint — Script +0x78 array lifecycle audit — 2026-12-12
+
+ARMv6/ARMv7 evidence is now consolidated in `docs/MAP_EVENT_NOTES.md`:
+- GetExpressionVariable type 6 reads Script +0x78[index], indexes 0..19; invalid indexes return native zero.
+- opcode 5 substituteScript and expressionScript outer action 6 are both writers.
+- expressionScript action 6 uses a BE16 destination index, RHS from either immediate BE32 or another expression variable, optional Common::Random(rhs+1) when signed byte +4 equals 3, then signed operation 0/1/2/3 (assign/add/subtract/assign).
+- Fresh Game allocation is not zero-filled; Base constructor, Script constructor and ScriptInit do not write Script +0x78..+0xC7. Fresh untouched slots are uninitialized, not zero.
+- Script getSuspendSaveData/setSuspendSaveData serialize/restore all twenty words. Game suspendLoad calls GameStart(true) then setSuspendSaveData.
+- Opcode 5's twelve observed DAT commands all use destination slot zero and selector zero. Its non-corpus branches and Sally addition are native-disassembly findings, not supplied Free Map examples.
+
+### Next bounded implementation — own optional Script substitution slots
+
+1. Add `std::array<std::optional<std::int32_t>,20>` to ScriptEventRuntimeSnapshot. Default-constructed slots remain nullopt; never create a zero-filled int array.
+2. Extend `ScriptExpressionVariableInputs` to carry this optional array. Type 6 argument 0..19 returns the slot only when known; an untouched in-range slot remains unavailable; out-of-range returns native zero.
+3. Ensure GameEngineGlobalsSnapshot and Script snapshot copy/restore preserve both values and the known/unavailable state.
+4. Add a typed restore seam for the twenty saved words. Only a full validated suspend vector marks every slot known. Do not mark the values known during fresh GameStart(false).
+5. Implement expressionScript action 6 for operations 0..2 first: read destination index, resolve RHS immediate or from an already-known expression variable, then assign/add/subtract only when all required inputs are known. Implement operation 3 only with an injected Common::Random-compatible service; never replace it with a host-language RNG or a deterministic bound.
+6. Implement opcode 5 only once required BASE_DATA/Sally/event-army inputs can be supplied from proven Game owners. Its writer may populate one slot and must preserve every other slot's knowledge state. Invalid destination >19 is synchronous no-op.
+7. Test fresh unknown slots, each writer, reading a written slot, invalid indexes, operation overflow/wrapping, partial-known state copy/restore, full suspend restore, random-host absence and host call count. Keep opcode return/cursor semantics identical.
+8. Commit the first model and reader slice, verify exact-SHA CI, then continue with the expression action writer; do not stop after the checkpoint.
+
+The independent type-5 current event-army getters and concrete SaveData disk adapter remain separate open boundaries. Research-only estimate stays frozen around 70%.
+
+
+
 ## Verified checkpoint — Script expression variable type 0 / argument 2 — CI #2221 — 2026-12-12
 
 - Exact main/source/test SHA: `488d308212d50de6632c1ea9c8bab5ee91729087`.
