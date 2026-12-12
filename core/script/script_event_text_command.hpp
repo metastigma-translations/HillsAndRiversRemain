@@ -474,7 +474,7 @@ public:
 
     [[nodiscard]] ScriptEventFlagCommandError lastFlagCommandError() const noexcept {
         return flagHost_ == nullptr
-            ? ScriptEventFlagCommandError::wrong_opcode
+            ? ScriptEventFlagCommandError::flag_host_unavailable
             : flagHost_->lastError();
     }
 
