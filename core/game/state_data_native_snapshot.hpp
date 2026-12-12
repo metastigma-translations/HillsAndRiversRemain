@@ -25,6 +25,7 @@ namespace state_data_native_snapshot_detail {
 
 inline constexpr std::size_t kTeamIndexOffset = 0x00;
 inline constexpr std::size_t kMainHeadBaseIndexOffset = 0x04;
+inline constexpr std::size_t kGeneralIndexOffset = 0x14;
 inline constexpr std::size_t kBombTargetBaseIndexOffset = 0x08;
 inline constexpr std::size_t kBombVariantOffset = 0x0C;
 inline constexpr std::size_t kFieldHqBaseIndexOffset = 0x10;
