@@ -1,19 +1,18 @@
 # Current handoff — 2026-12-13
 
-## Saved-process timer write census — all explicit routes and presentation callees classified
+## Static synchronous-input → Game-local RNG census closed
 
-- Starting main: `23d3bfe0cc5614254b1124792de65df90bf022cb`; exact-SHA CI [#2384](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035840643) completed successfully for native C++, Python and SDL3.
-- Native ARMv6/ARMv7 section 12 in `GAME_TURN_STATE_NOTES.md` records the full false-only `GameStart` reset block. After successful `LoadMapData`, it overwrites saved vector elements 6, 8–10, 14, 16–17, 19–28; `GameStart(true)` skips the whole block and failed LoadMapData returns before it.
-- After suspend vector restoration, saved process 0 and processes 2–4 always call the false path; process 1 does so only for nonzero mode plus a failed stage-range/mask check. The reset therefore replaces both `Game +0xA744` and displayed turn `Game +0xA7F8`, plus raw and array fields listed in section 12. Process 18 does not use this false-reset branch.
-- The outer scalar serialization note now cross-links the override matrix so raw restore mapping is not confused with final post-resume values.
+- Starting main: `88529ec5930e6a17bc8b08a20883be1c3c6c962b`; exact-SHA CI [#2385](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49036209639) completed successfully for native C++, Python and SDL3.
+- `BATTLE_RNG_STREAM_NOTES.md`, section 12, records the paired ARMv6/ARMv7 Sally touch action tree and direct-callee comparison against all 20 Game-local RNG sites. Neither accepted `SetArmyMove` nor the invalid-destination `cancelArmy` route reaches a Game-local draw site through the mapped direct callees.
+- `SetArmyMove → Game::EventCheck → Script::EventCheck → ReserveScript` queues a Script event; it does not call `ScriptFunc/EventCtrl` synchronously. The later Script update route uses the separate Script-local MT object.
+- This is a static call-edge result only. Runtime touch/timer interleaving, callback delivery cadence, later admitted GamePlay/AI/item draws, native seed/state capture, and exact battle replay remain open.
 
-## Static input/update boundary closed — runtime interleaving remains unmeasured
+## Active workstream — exhaustive Sally invalidation proof
 
-- Sections 12–17 close the saved-process timer overwrite census. Section 13 of `GAME_UPDATE_DISPATCH_NOTES.md` bounds the five recovered direct GamePlay edges to 0..1 per delivered EAGLView timer callback; actual timer delivery remains unmeasured.
-- The input-side census is now closed in `INPUT_DISPATCH_NOTES.md`, section 12. No touch wrapper/Manager/Game-touch method directly calls GamePlay or TurnEndFunc. But active Sally touchEnd can synchronously commit a route via singleTapEnd → troop → SetArmyMove before the input callback returns. Ordinary single taps/long-press counters can be deferred to a later admitted GamePlay pass.
-- **Next bounded task:** continue the static Game-local MT stream analysis by tracing which Game-local Random callsites, if any, can be reached from these synchronous touch-triggered actions and their direct callees. Keep Script/MapData/TeamConfig streams separate. If the mapped touch action tree contains no Game-local draw edge, record the negative census and then stop static cadence work: actual NSTimer/touch interleaving requires an original app running under LLDB/device instrumentation, which has not been captured.
-- Native Game RNG live seed/state capture and exact battle replay remain open; no deterministic original runtime capture has been obtained.
-- For each confirmed fact, update the RNG/input note, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
+- The static input-to-Game-RNG census is closed; do not repeat it or infer runtime callback timing from the binary.
+- **Next bounded task:** inventory the remaining direct `Game +0xA698` activation/clear stores and direct `ArmyInit` callsites in ARMv6/ARMv7, excluding the lifecycle paths already closed in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` sections 27–34. For each remaining site, classify whether it only clears the mode byte, resets the provisional row, changes scalar `Game +0xABB8`, or also restores soldier/dispatch/pending fields.
+- Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact replay.
+- For each confirmed fact, update the lifecycle/RNG note as appropriate, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

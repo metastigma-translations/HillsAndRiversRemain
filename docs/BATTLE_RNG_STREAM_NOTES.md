@@ -324,3 +324,43 @@ The cross-function admission order for `Game::updateGamePlay()` is now consolida
 - The nominal NSTimer 30 Hz setting is not measured callback or gameplay cadence.
 
 These gates make the known Game-local draw chronology more precise, but do not remove the live-capture blocker: there is still no native LLDB seed/state dump, and no exact original battle replay is claimed. The raw `0x1384`-byte snapshot import/export added in the preceding section is ready to consume such a dump when one exists.
+
+## 12. Synchronous Sally touch actions do not advance the Game-local MT stream
+
+**Source:** supplied universal Mach-O SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`. The call-edge census below was checked in both ARMv7 and ARMv6 slices against the 20 Game-local RNG call sites in section 3.
+
+### Accepted manual-send route
+
+When Sally/manual-send mode is active, the process-9/15 \`touchEnd()\` path invokes \`singleTapEnd()\` synchronously. The paired caller sites are ARMv7 \`0x30A34\` and ARMv6 \`0x31A1C\`.
+
+\`singleTapEnd()\` has two accepted direction routes:
+- direct arrow hit → \`troop(direction)\`: ARMv7 \`0x30040\`; ARMv6 \`0x31008\`;
+- accepted \`isSelectDestBase()\` optional tuple → \`troop(direction)\`: ARMv7 \`0x30104\`; ARMv6 \`0x310CC\`.
+
+If the destination result is absent/invalid, the same synchronous method calls \`cancelArmy()\`: ARMv7 \`0x30118\`; ARMv6 \`0x310E0\`.
+
+\`troop()\` rechecks \`IsTroops(source=A620, active=A7E8, direction, 0)\` (ARMv7 \`0x22EB4\`, ARMv6 \`0x23CB8\`), then requires a strictly positive pending-send word at \`BASE_DATA +0xA0 + 4*activeState\`. On the accepted path it may call the type-5 helper \`sendStartArmyMove\` (ARMv7 \`0x22F18\`, ARMv6 \`0x23D1C\`), calls \`SetArmyMove(Game +0xABB8, direction, true)\` (ARMv7 \`0x22F30\`, ARMv6 \`0x23D34\`), then clears byte \`Game +0xA698\` after the move setup.
+
+### Direct callees and draw-site comparison
+
+The direct calls inside \`SetArmyMove()\` were enumerated. In ARMv7 they are ARMY_DATA/BASE_DATA accessors (\`0x22D28, 0x22D38, 0x22D70, 0x22D84, 0x22DF0, 0x22E34, 0x22E5C\`), \`playSe\` (\`0x22D64\`), \`GetChain\` (\`0x22DA0\`), \`SetArmySpeed\` (\`0x22DC4\`), \`SetArmyAnim\` (\`0x22DD8\`), and \`Game::EventCheck\` (\`0x22E28\`). ARMv6 has the matching calls at \`0x23B2C, 0x23B3C, 0x23B68, 0x23B74, 0x23B88, 0x23BA4, 0x23BC8, 0x23BDC, 0x23BF4, 0x23C2C, 0x23C38, 0x23C60\`. The only additional diagnostic call is \`NSLog\` at V7 \`0x22D54\` / V6 \`0x23B58\`.
+
+The inspected direct callees \`GetChain\`, \`SetArmySpeed\`, and \`SetArmyAnim\` resolve to base/army/state accessors, \`GetBasePoint\`, \`GetUpParam\`, arithmetic helpers, or logging; none calls a Game-local \`Common::Random::operator()(int)\` site. The \`IsTroops()\` path calls \`IsPassable()\` and BASE_DATA/STATE_DATA accessors only. \`isSelectDestBase()\` uses base-index/destination-vector/world-point helpers, tuple construction and BASE_DATA accessors; no Game RNG call is present in its body or inspected direct callees.
+
+The alternative \`cancelArmy()\` path calls \`sendDisposeArmy\`, BASE_DATA accessors, \`ArmyInit\`, and then tail-calls \`updateSortedArmyData()\`. Its paired explicit calls are V7 \`0x1853C, 0x18578, 0x18590, 0x185B8, 0x185D8, 0x185F0\`; V6 \`0x19144, 0x19188, 0x19198, 0x191C0, 0x191E0, 0x191F8\`. The inspected \`ArmyInit\` only uses ARMY_DATA row accessors; \`sendDisposeArmy\` resolves the Network singleton; \`updateSortedArmyData\` copies/sorts army backup data. No Game-local RNG operator call is present in these routines.
+
+### EventCheck is a queue boundary, not synchronous Script execution
+
+\`SetArmyMove\` calls the Game wrapper \`EventCheck\` at ARMv7 \`0x22E28\` / ARMv6 \`0x23C2C\`. The wrapper delegates to \`Script::EventCheck\` at V7 \`0x14770\` / V6 \`0x15218\`.
+
+The paired \`Script::EventCheck\` entries are V7 \`0x73DAC\` and V6 \`0x755F0\`. After target and event-condition checks, a matched event tail-branches to \`Script::ReserveScript\` at V7 \`0x73EB4\` / V6 \`0x756F8\`. \`ReserveScript\` (entries V7 \`0x709CC\`, V6 \`0x721F4\`) updates the Script-owned event queue and may set the WarInfo tutorial message. It does not call \`ScriptFunc\` or \`EventCtrl\` in this routine. The later \`Script::EventCtrl\` update path calls \`ScriptFunc\` separately at V7 \`0x73C08\` / V6 \`0x7544C\`; that is outside the synchronous touch/SetArmyMove call chain.
+
+Script's \`Common::Rand\` object is a different translation-unit-local MT stream from the Game object listed in section 2. A later Script command may therefore consume Script RNG, but that does not shift the Game-local stream used by \`DamageCalculate\`.
+
+### Confirmed result and scope
+
+- **Confirmed negative:** neither the synchronous Sally \`touchEnd → singleTapEnd → troop → SetArmyMove\` route nor the invalid-destination \`cancelArmy\` route reaches any of the 20 direct Game-local RNG call sites listed in section 3, when the mapped direct callees above are followed.
+- **Confirmed queue boundary:** the SetArmyMove EventCheck edge can reserve a Script event, but does not execute ScriptFunc synchronously. Any subsequent Script processing occurs through the separate EventCtrl/update path and has a separate RNG object.
+- **Not established:** whether a later admitted GamePlay update, AI pass, item path, map-load path, or a later Script/update transition draws from its respective stream. Also not established are actual touch/timer interleaving, NSTimer delivery cadence, indirect/reentrant behavior outside the recovered direct edges, or a live original-process RNG state.
+
+This closes the **static synchronous-input → Game-local RNG census** only. It does not close native Game RNG capture or exact battle replay; the live LLDB seed/state dump remains a separate requirement.
