@@ -5677,8 +5677,14 @@ bool testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates() {
                           std::optional<std::int32_t>{3},
                   "the changed state alone receives the final team write and skipped candidates keep their original teams")
         && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
-                      && after.armyData[0] == snapshot.armyData[0],
-                  "candidate filtering does not mutate skipped STATE_DATA/ARMY_DATA rows");
+                      && after.stateData[0] == snapshot.stateData[0]
+                      && after.stateData[2] == snapshot.stateData[2]
+                      && after.stateData[3] == snapshot.stateData[3]
+                      && after.armyData[1] == snapshot.armyData[1]
+                      && after.armyData[2] == snapshot.armyData[2]
+                      && after.armyData[3] == snapshot.armyData[3]
+                      && after.armyData[29] == snapshot.armyData[29],
+                  "candidate filtering leaves skipped STATE_DATA and unused ARMY_DATA rows untouched");
 }
 
 bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
