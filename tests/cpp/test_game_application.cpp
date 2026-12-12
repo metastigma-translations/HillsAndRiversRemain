@@ -149,7 +149,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
     std::uint8_t conditionThreshold = 0,
     std::uint8_t expressionOperator = 0,
-    std::int32_t expressionImmediate = 0) {
+    std::int32_t expressionImmediate = 0,
+    std::uint8_t eventCount = 1) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -161,29 +162,41 @@ std::vector<std::uint8_t> makeFreeMapSection(
         eventTail.push_back(0); // 21 empty mode-prefix entries
     }
     eventTail.resize(eventTail.size() + 256u * 2u, 0); // 256 zero BE16 deltas
-    eventTail.push_back(1); // one event descriptor
-    std::vector<std::uint8_t> eventDescriptor(30u, 0);
-    eventDescriptor[1] = eventType;
-    eventDescriptor[6] = appearanceCondition;
-    eventDescriptor[7] = conditionType;
-    eventDescriptor[8] = conditionIndex;
-    eventDescriptor[9] = conditionExpected;
-    eventDescriptor[10] = conditionThreshold;
-    eventDescriptor[11] = expressionOperator;
+    eventTail.push_back(eventCount);
     const auto immediate = static_cast<std::uint32_t>(expressionImmediate);
-    eventDescriptor[14] = static_cast<std::uint8_t>(immediate >> 24u);
-    eventDescriptor[15] = static_cast<std::uint8_t>((immediate >> 16u) & 0xFFu);
-    eventDescriptor[16] = static_cast<std::uint8_t>((immediate >> 8u) & 0xFFu);
-    eventDescriptor[17] = static_cast<std::uint8_t>(immediate & 0xFFu);
-    eventDescriptor[18] = 0;
-    eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
-    eventTail.push_back(0);
-    eventTail.push_back(1); // one nested command
-    eventTail.push_back(0x2A); // command marker
-    eventTail.push_back(3); // signed command payload length
-    eventTail.push_back(static_cast<std::uint8_t>(mapId));
-    eventTail.push_back(0xEE);
-    eventTail.push_back(0xB7);
+    for (std::size_t eventIndex = 0; eventIndex < eventCount; ++eventIndex) {
+        std::vector<std::uint8_t> eventDescriptor(30u, 0);
+        eventDescriptor[1] = eventType;
+        eventDescriptor[6] = appearanceCondition;
+        eventDescriptor[7] = conditionType;
+        eventDescriptor[8] = conditionIndex;
+        eventDescriptor[9] = conditionExpected;
+        eventDescriptor[10] = conditionThreshold;
+        eventDescriptor[11] = expressionOperator;
+        eventDescriptor[14] = static_cast<std::uint8_t>(immediate >> 24u);
+        eventDescriptor[15] = static_cast<std::uint8_t>((immediate >> 16u) & 0xFFu);
+        eventDescriptor[16] = static_cast<std::uint8_t>((immediate >> 8u) & 0xFFu);
+        eventDescriptor[17] = static_cast<std::uint8_t>(immediate & 0xFFu);
+        eventDescriptor[18] = 0;
+        eventTail.insert(
+            eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
+
+        // Keep the first descriptor's original opaque command fixture.
+        // The extra descriptors are valid zero-command records so this helper
+        // can model many event indexes inside the one section actually loaded.
+        if (eventIndex == 0u) {
+            eventTail.push_back(0);
+            eventTail.push_back(1); // one nested command
+            eventTail.push_back(0x2A); // command marker
+            eventTail.push_back(3); // signed command payload length
+            eventTail.push_back(static_cast<std::uint8_t>(mapId));
+            eventTail.push_back(0xEE);
+            eventTail.push_back(0xB7);
+        } else {
+            eventTail.push_back(0);
+            eventTail.push_back(0); // zero nested commands
+        }
+    }
     std::vector<std::uint8_t> bytes(controlOffset + 1u + eventTail.size(), 0);
 
     for (std::size_t index = 0; index < resources::kFreeMapBaseDataCount; ++index) {
@@ -244,7 +257,7 @@ std::vector<std::uint8_t> makeFreeMapDat(
             id, seedTeamIndexes, eventType, appearanceCondition,
             conditionType, conditionIndex, conditionExpected,
             headBaseSeeds, conditionThreshold,
-            expressionOperator, expressionImmediate));
+            expressionOperator, expressionImmediate, eventCount));
     }
 
     const std::size_t headerSize =
@@ -800,7 +813,7 @@ bool testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback() {
 bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 1)),
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 1, 40)),
                 "alive-state count EventDataInit fixture writes")) {
         return false;
     }
@@ -822,6 +835,7 @@ bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
     const auto snapshot =
         created.application->gameRuntime().copyNativeScriptEventSnapshot();
     return expect(snapshot.has_value()
+                      && snapshot->descriptorTable.descriptors.size() == 40
                       && snapshot->queue.activeEventIndex == -1
                       && snapshot->queue.deferredStartIndex == 39,
                   "two live selected states compare greater than one and leave the final type-1 deferred slot")
@@ -835,7 +849,7 @@ bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
 bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0, 40)),
                 "zero-alive-state EventDataInit fixture writes")) {
         return false;
     }
@@ -860,6 +874,7 @@ bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
     const auto snapshot =
         created.application->gameRuntime().copyNativeScriptEventSnapshot();
     return expect(snapshot.has_value()
+                      && snapshot->descriptorTable.descriptors.size() == 40
                       && snapshot->queue.activeEventIndex == -1
                       && snapshot->queue.deferredStartIndex == -1,
                   "zero alive selected states fail the native greater-than-zero comparison for every deferred record")
@@ -887,6 +902,8 @@ bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallbac
     auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
         file.path, 23, 4, 0, gameHost, managerHost, platformServices);
     return expect(static_cast<bool>(created)
+                      && created.application->gameRuntime().copyNativeScriptEventSnapshot()
+                          ->descriptorTable.descriptors.size() == 40
                       && hostTrue.calls.size() == 40
                       && hostTrue.calls.front() == 0
                       && hostTrue.calls.back() == 39
