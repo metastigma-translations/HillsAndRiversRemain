@@ -2532,3 +2532,15 @@ In both slices, `getSoldierCount(int) const` is a one-instruction tail-branch to
 `GetSoldier(state)` maps state -1 to BASE_DATA slot 4 (+0x18) and states 0..3 to slots 0..3. It scans occupied BASE_DATA rows 0..99 in order, skipping only type +0x00 == -1, summing the selected signed slot irrespective of base owner. For state -1 it returns immediately after this pass and does not scan ARMY_DATA. For states 0..3 it then scans all 30 ARMY_DATA rows in order and adds +0x08 when +0x00 owner matches the state. Native 32-bit accumulation wraps. This resolves the formerly open method equivalence precisely; it is not the per-base GetBaseSoldier method.
 
 Implementation contract and source checksum are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
+
+
+## ConditionCheck type-2 portable integration — verified implementation — 2026-12-12
+
+The exact GetSoldierCount aggregate is now exposed by `MapRouteRuntime::nativeGetSoldierCount(stateIndex)` and wired into expression type 2.
+
+- `stateIndex == -1`: BASE_DATA slot 4 (+0x18), all occupied rows 0..99, then return without ARMY_DATA.
+- `stateIndex == 0..3`: matching BASE_DATA slot across occupied rows, followed by every ARMY_DATA +0x08 whose +0x00 owner matches the state.
+- Both passes retain signed native 32-bit addition order. Invalid state returns zero; missing rows in a valid faction ARMY_DATA table remain unavailable instead of being treated as empty.
+- Expression arguments 0..4 map to native states -1..3. The engine EventCheck and Free Map EventDataInit both use this owner calculation. Free Map initial army data is supplied through an optional `GameEngineHost::scriptInitialArmyDataSnapshot()` and installed into both bootstrap and long-lived MapRouteRuntime.
+
+CI [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`: native progression, Python and SDL3 platform jobs all succeeded. Full implementation trace, source checksum and tests are in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
