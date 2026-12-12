@@ -3271,6 +3271,67 @@ bool testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit() {
                   "the next type-5 read observes the native absent selector after the real ArmyInit path");
 }
 
+
+bool testGameSceneExpressionAction5ArmyInitAllowsAlreadyClearReservationBit() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot armySnapshot{};
+    armySnapshot[6] = {{1, 0, 10, 5, 2, 9, 3, 10, 100, 4, 5, 6, 7, 1}};
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot),
+                "already-clear reservation fixture imports the owned ARMY_DATA row")) {
+        return false;
+    }
+    if (!expect(runtime.mapRuntime().isDirectionReserved(5, 2, 1) ==
+                    std::optional<bool>{false},
+                "the valid route key is known and its owner bit is initially clear")) {
+        return false;
+    }
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {5, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    expression.rawWireBytes = {3, 10, 5, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().processSelector = 7;
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for the idempotent reservation case")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto* clearedArmy = runtime.mapRuntime().armyRoute(6);
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                    && clearedArmy != nullptr
+                    && clearedArmy->ownerStateIndex == -1
+                    && clearedArmy->sourceOwnerAffiliation == -1
+                    && clearedArmy->soldierCount == 0
+                    && runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                        std::optional<std::int32_t>{-1},
+                  "zero-soldier selector-5 command completes ArmyInit when the reservation bit was already clear")
+        && expect(runtime.mapRuntime().isDirectionReserved(5, 2, 1) ==
+                      std::optional<bool>{false}
+                    && !runtime.lastNativeExpressionAction5Error().has_value(),
+                  "idempotent owner-bit release retains known clear state and reports no command error");
+}
+
 bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -3886,6 +3947,7 @@ int main() {
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
         && testEngineEventFlagReportsMissingSaveDataSkipHostAtomically()
         && testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit()
+        && testGameSceneExpressionAction5ArmyInitAllowsAlreadyClearReservationBit()
         && testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs()
         && testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot()
         && testGameSceneExpressionAction6RandomUsesInjectedScriptStream()
@@ -3895,5 +3957,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 73 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 74 GameEngineRuntime test groups\n";
 }
