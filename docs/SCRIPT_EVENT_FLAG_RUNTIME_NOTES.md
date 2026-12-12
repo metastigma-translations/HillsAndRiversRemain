@@ -86,3 +86,22 @@ This built-in helper is used by Free Map `EventDataInit` and runtime `ScriptEven
 
 The strict test target `tests/cpp/test_script_event_flag_condition.cpp` has five groups covering all 3 groups at upper valid bits, both expected-state values, invalid group/index including signed -1, read-only behavior, and fallback categories. End-to-end EventDataInit and GameEngineRuntime tests cover category 1. GitHub Actions [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact main SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`; native progression, Python, and SDL3 jobs all succeeded. Native logs report 32 Free Map event test groups and 48 GameEngineRuntime groups.
 
+
+
+## ConditionCheck category 5 — Game +0xA7EC entry-state mask — CI #2084
+
+The nonzero-`+6` `IsEventAppear` branch now evaluates ConditionCheck category 5 when the owning Game mask is known:
+
+- Descriptor byte +7 must equal numeric category 5.
+- Descriptor byte +8 is the unsigned bit index into Game +0xA7EC; the current proven portable range is 0..31.
+- Descriptor byte +9 is compared directly to the native 0/1 result of `isEntryState(index)`.
+- The Game mask is optional. No default zero mask is fabricated.
+- A missing mask or index >=32 remains delegated to the injected predicate host; native shift edge semantics outside the documented 32-bit mask range are not guessed.
+- A zero +6 still uses IsEventAppear's unconditional-success path. Categories other than 5 are unaffected by this helper.
+
+The evaluator is used by both `initializeFreeMapScriptEvents()` and `ScriptEventRuntime::eventCheck()`. `GameEngineHost::scriptEnteredStateMaskA7EC()` supplies the mask during Free Map bootstrap; the factory seeds that same value into `GameEngineState::enteredStateMaskA7EC`, which is retained in `GameEngineGlobalsSnapshot`. Runtime EventCheck consumes the engine-owned field.
+
+The strict condition test target now has eight groups: five category-1 EventFlag groups plus three category-5 mask groups. EventDataInit tests cover type-0 immediate and type-1 deferred scheduling, plus host fallback at index 32. GameApplication factory tests cover host-supplied mask wiring. GameEngineRuntime tests cover set, mismatch, missing mask, out-of-range fallback, and snapshot round-trip.
+
+GitHub Actions [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact main SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native progression, Python, and SDL3 platform jobs all succeeded. Test outputs include 33 Free Map Script groups and 49 GameEngineRuntime groups.
+
