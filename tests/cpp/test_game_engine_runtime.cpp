@@ -1084,6 +1084,7 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
     snapshot.queue.commandCursor = 4;
     snapshot.queue.operationState = 18;
     snapshot.queue.deferredStartIndex = 13;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
     auto first = makeNativeTimerEventDescriptor(5, 2, 0x1234, 1);
     auto second = makeNativeTimerEventDescriptor(4, 1, 0x270F, 0);
     second[0] = 0x10;
@@ -1222,6 +1223,76 @@ bool testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals() {
 }
 
 
+bool testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.deferredStartIndex = 9;
+    snapshot.queue.commandCursor = 44;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeScriptStart();
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptRunStartStatus::deferred_event_activated
+                      && result->eventIndex == std::optional<std::int32_t>{9}
+                      && result->scriptFuncContinuationGateEnabled,
+                  "RunStartScript activates the deferred event and opens the +0xB48 ScriptFunc continuation gate")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == 9
+                      && after->queue.commandCursor == std::optional<std::int32_t>{0}
+                      && after->queue.deferredStartIndex == -1
+                      && after->queue.scriptFuncContinuationGateB48 == 1,
+                  "the engine commits the activated event, clears +0x118 and stores +0xB48=1");
+}
+
+bool testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 37;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeScriptStart();
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptRunStartStatus::started_without_deferred_event
+                      && result->scriptFuncContinuationGateEnabled,
+                  "RunStartScript still writes +0xB48 when +0x118 is already -1")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == -1
+                      && after->queue.commandCursor == std::optional<std::int32_t>{37}
+                      && after->queue.deferredStartIndex == -1
+                      && after->queue.scriptFuncContinuationGateB48 == 1,
+                  "without a deferred event the existing command cursor is retained and the continuation gate is set");
+}
+
+bool testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    for (std::size_t slot = 0; slot < snapshot.queue.pendingEventIndices.size(); ++slot) {
+        snapshot.queue.pendingEventIndices[slot] = static_cast<std::int32_t>(slot + 1u);
+    }
+    snapshot.queue.deferredStartIndex = 99;
+    snapshot.queue.scriptFuncContinuationGateB48 = 0;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeScriptStart();
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptRunStartStatus::reserve_fallback_required,
+                  "RunStartScript reports the unimplemented native full-queue fallback")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == 0
+                      && after->queue.pendingEventIndices == snapshot.queue.pendingEventIndices
+                      && after->queue.deferredStartIndex == 99
+                      && after->queue.scriptFuncContinuationGateB48 == 0,
+                  "fallback failure leaves the engine-owned queue, deferred index and +0xB48 unchanged");
+}
+
+
 } // namespace
 
 int main() {
@@ -1255,8 +1326,11 @@ int main() {
         && testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals()
         && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()
         && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState()
-        && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals();
+        && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals()
+        && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
+        && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
+        && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 30 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 33 GameEngineRuntime test groups\n";
 }
