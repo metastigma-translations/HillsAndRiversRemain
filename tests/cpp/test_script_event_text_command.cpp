@@ -247,7 +247,7 @@ bool testOpcode35HandlerWritesSkipTargetAndUsesCommonCursorPostamble() {
                   "opcode 35 returns zero and receives exactly one ScriptFunc cursor increment")
         && expect(snapshot.queue.skipTarget11C == 0x0123,
                   "opcode 35 stores the target into Script +0x11C")
-        && expect(script::isScriptSkipable(snapshot),
+        && expect(script::isScriptSkipable(snapshot.queue),
                   "the stored +0x11C target makes Script::isSkipable true");
 }
 
@@ -261,7 +261,7 @@ bool testOpcode35DisableClearsSkipableFlag() {
                       && snapshot.queue.commandCursor == 1,
                   "disabled opcode 35 is still a synchronous command")
         && expect(snapshot.queue.skipTarget11C == -1
-                      && !script::isScriptSkipable(snapshot),
+                      && !script::isScriptSkipable(snapshot.queue),
                   "opcode 35 with zero permission clears the configured skip target");
 }
 
