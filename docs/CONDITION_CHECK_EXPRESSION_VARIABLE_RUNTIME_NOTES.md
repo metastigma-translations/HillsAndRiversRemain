@@ -317,3 +317,22 @@ The selector table's earlier “Game +0x10” label was incorrect and is correct
 CI [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact SHA `488d308212d50de6632c1ea9c8bab5ee91729087): 41 Free Map Script groups, 27 ConditionCheck groups, 61 GameEngineRuntime groups; Python and SDL3 successful; SDL3 CTest 3/3.
 
 Remaining unavailable: type 5 event-army getters and type 6 Script +0x78 array (pending initialization/save lifecycle audit). Type 0 / argument 2 is no longer an open boundary.
+
+
+## Type 6 Script +0x78 — lifecycle audit result — 2026-12-12
+
+The type-6 reader and both known writers are fully mapped in the new `docs/MAP_EVENT_NOTES.md` section “Script +0x78 substitution array — reader, writers, and fresh/suspend lifecycle”.
+
+The earlier statement that type 6 was still waiting for its lifecycle audit is superseded. The result is **not** that the array starts at zero:
+- fresh Game allocation uses operator new without whole-object zero-fill;
+- Base constructor sets only its vptr;
+- Script constructor and ScriptInit do not write the twenty words;
+- fresh GameStart(false) leaves untouched words indeterminate;
+- getSuspendSaveData/setSuspendSaveData serialize/restore all twenty words on resume;
+- opcode 5 (substituteScript) writes one indexed soldier count;
+- expressionScript action selector 6 writes one indexed value via assign/add/subtract; operation 3 first applies Common::Random(rhs+1).
+
+Portable rule: represent each slot as an optional signed 32-bit value. Fresh slots start unavailable. A successful writer establishes the selected slot only. Resume may establish all twenty from the saved vector. The reader returns zero for an out-of-range index as native code does, but a valid in-range slot that has never been initialized/written must remain unavailable in the portable model; do not substitute zero for undefined native memory.
+
+Randomized expression-action-6 operation 3 requires a native-compatible injected RNG. The type-6 writer must remain explicitly unavailable for that branch until such RNG is supplied; operations 0..2 can be modelled independently when RHS inputs and old slot state are known.
+
