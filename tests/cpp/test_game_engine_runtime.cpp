@@ -1022,10 +1022,13 @@ game::NativeStateDataSnapshot makeStateDataWithItemInventories(
     for (std::size_t state = 0; state < game::kStateCount; ++state) {
         auto& raw = snapshot[state];
         writeInt32LE(raw, kMainHeadBaseIndexOffset, -1);
-        for (std::size_t slot = 0; slot < kItemInventorySlotCount; ++slot) {
+        for (std::size_t slot = 0;
+             slot < game::kItemInventorySlotCount;
+             ++slot) {
             writeInt32LE(
                 raw,
-                kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                game::state_data_native_snapshot_detail::kItemInventorySlotsOffset
+                    + slot * sizeof(std::int32_t),
                 inventories[state][slot]);
         }
     }
