@@ -1035,6 +1035,36 @@ game::NativeStateDataSnapshot makeStateDataWithItemInventories(
     return snapshot;
 }
 
+script::ScriptEventRuntimeSnapshot makeEngineCategoryZeroEvent(
+    std::int32_t variableType,
+    std::int32_t variableArgument,
+    std::int32_t operation,
+    std::int32_t immediate,
+    std::int16_t timerTurn = 5) {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 0;
+    raw[8] = static_cast<std::uint8_t>(variableType);
+    const auto firstArgument = static_cast<std::uint16_t>(variableArgument);
+    raw[9] = static_cast<std::uint8_t>(firstArgument >> 8u);
+    raw[10] = static_cast<std::uint8_t>(firstArgument & 0xFFu);
+    raw[11] = static_cast<std::uint8_t>(operation);
+    raw[12] = 0;
+    const auto second = static_cast<std::uint32_t>(immediate);
+    raw[14] = static_cast<std::uint8_t>(second >> 24u);
+    raw[15] = static_cast<std::uint8_t>((second >> 16u) & 0xFFu);
+    raw[16] = static_cast<std::uint8_t>((second >> 8u) & 0xFFu);
+    raw[17] = static_cast<std::uint8_t>(second & 0xFFu);
+    raw[19] = 0;
+    raw[20] = 5;
+    const auto turn = static_cast<std::uint16_t>(timerTurn);
+    raw[22] = static_cast<std::uint8_t>(turn >> 8u);
+    raw[23] = static_cast<std::uint8_t>(turn & 0xFFu);
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    return snapshot;
+}
+
 script::ScriptEventDescriptorRaw makeNativeTimerEventDescriptor(
     std::int8_t eventType,
     std::int8_t selector,
@@ -1433,6 +1463,128 @@ bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
                   "native invalid group returns EventFlag zero and matches expected-clear bit")
         && expect(invalidHost.appearanceCalls.empty(),
                   "invalid native group is still handled locally, not mistaken for unknown host state");
+}
+
+bool testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse() {
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime trueRuntime(game::MapState{}, 0);
+    trueRuntime.state().stateLoopGateA850 = -1;
+    trueRuntime.state().turnCountA7F8 = 5;
+    trueRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 1, 3, 4));
+    RecordingGameEngineScriptEventHost unknownHost;
+    unknownHost.appearance = {std::nullopt};
+    const auto trueResult =
+        trueRuntime.runScriptEventCheck(request, unknownHost);
+    if (!expect(trueResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && trueResult.matchedEventIndex ==
+                        std::optional<std::size_t>{0}
+                    && unknownHost.appearanceCalls.empty(),
+                "engine EventCheck category 0 reads Game::getTurnCount without injected fallback")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime falseRuntime(game::MapState{}, 0);
+    falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().turnCountA7F8 = 5;
+    falseRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 1, 2, 4));
+    RecordingGameEngineScriptEventHost trueHost;
+    trueHost.appearance = {true};
+    const auto falseResult =
+        falseRuntime.runScriptEventCheck(request, trueHost);
+    return expect(falseResult.status == script::ScriptEventCheckStatus::not_found,
+                  "native category-0 comparison false suppresses the event")
+        && expect(trueHost.appearanceCalls.empty(),
+                  "external host true cannot override a fully evaluated native category-0 false");
+}
+
+bool testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters() {
+    game::MapState map{};
+    const std::array<std::int8_t, 4> owners{{1, 1, 1, -1}};
+    const std::array<std::int8_t, 4> types{{2, 3, 6, 4}};
+    for (std::size_t index = 0; index < owners.size(); ++index) {
+        map.bases[index].ownerStateIndex = owners[index];
+        map.bases[index].baseTypeIndex = types[index];
+    }
+
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime stateBaseRuntime(map, 0);
+    stateBaseRuntime.state().stateLoopGateA850 = -1;
+    stateBaseRuntime.state().turnCountA7F8 = 5;
+    stateBaseRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(1, 2, 3, 2)); // state 1 GetBaseNum = 3.
+    RecordingGameEngineScriptEventHost stateHost;
+    stateHost.appearance = {std::nullopt};
+    const auto stateResult =
+        stateBaseRuntime.runScriptEventCheck(request, stateHost);
+    if (!expect(stateResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && stateHost.appearanceCalls.empty(),
+                "GetBaseNum expression reads MapRouteRuntime's eight STATE_DATA type counters")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime neutralRuntime(map, 0);
+    neutralRuntime.state().stateLoopGateA850 = -1;
+    neutralRuntime.state().turnCountA7F8 = 5;
+    neutralRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(1, 0, 3, 0)); // one neutral base > 0.
+    RecordingGameEngineScriptEventHost neutralHost;
+    neutralHost.appearance = {std::nullopt};
+    const auto neutralResult =
+        neutralRuntime.runScriptEventCheck(request, neutralHost);
+    return expect(neutralResult.status == script::ScriptEventCheckStatus::reserved_active
+                      && neutralHost.appearanceCalls.empty(),
+                  "getNeutralBaseCount uses occupied bases minus all four player base totals");
+}
+
+bool testEngineScriptEventCheckCategoryZeroUsesTeamAndGeneralStateData() {
+    game::MapState map{};
+    map.rawControlFlagsByte11 = 0x04u;
+    map.rawPrefix[7] = 10;
+    map.rawPrefix[8] = 11;
+    map.rawPrefix[9] = 12;
+    map.rawPrefix[10] = 13;
+
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime teamRuntime(map, 0);
+    teamRuntime.state().stateLoopGateA850 = -1;
+    teamRuntime.state().turnCountA7F8 = 5;
+    teamRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(3, 2, 3, 11)); // team[2] == 12 > 11.
+    RecordingGameEngineScriptEventHost teamHost;
+    teamHost.appearance = {std::nullopt};
+    const auto teamResult =
+        teamRuntime.runScriptEventCheck(request, teamHost);
+    if (!expect(teamResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && teamHost.appearanceCalls.empty(),
+                "GetTeam expression reads the MapState-seeded STATE_DATA +0x00 value")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime generalRuntime(game::MapState{}, 0);
+    generalRuntime.state().stateLoopGateA850 = -1;
+    generalRuntime.state().turnCountA7F8 = 5;
+    generalRuntime.state().stateGeneralIdsA14[1] = 100;
+    generalRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(4, 1, 3, 99)); // general[1] == 100 > 99.
+    RecordingGameEngineScriptEventHost generalHost;
+    generalHost.appearance = {std::nullopt};
+    const auto generalResult =
+        generalRuntime.runScriptEventCheck(request, generalHost);
+    return expect(generalResult.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && generalHost.appearanceCalls.empty(),
+                  "GetGeneral expression prefers the engine-owned regulation general ID");
 }
 
 bool testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords() {
@@ -2514,6 +2666,9 @@ int main() {
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
         && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
+        && testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse()
+        && testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters()
+        && testEngineScriptEventCheckCategoryZeroUsesTeamAndGeneralStateData()
         && testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords()
         && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
         && testEngineScriptEventCheckConditionType2UsesOwnedInventoryAndFallbacks()
@@ -2533,5 +2688,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 52 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 55 GameEngineRuntime test groups\n";
 }
