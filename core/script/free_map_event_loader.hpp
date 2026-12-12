@@ -63,6 +63,106 @@ namespace script_event_map_detail {
 
 } // namespace script_event_map_detail
 
+enum class ScriptEventMapInitError {
+    none,
+    conditional_appearance_requires_native_predicate,
+    reserve_script_queue_full_fallback_required,
+};
+
+struct ScriptEventMapInitResult {
+    ScriptEventMapInitError error{ScriptEventMapInitError::none};
+    std::size_t processedDescriptorCount{0};
+    std::size_t immediateReservations{0};
+    std::size_t deferredStartWrites{0};
+    std::size_t type3Mutations{0};
+    std::size_t type5Mutations{0};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return error == ScriptEventMapInitError::none;
+    }
+};
+
+// Applies the proven LoadMapEvent post-parse initialization for Free Map
+// descriptors. ScriptStackClear's queue/deferred reset is applied first.
+// Free Map type-0/type-1 records in the supplied archive all have descriptor
+// +6 == 0, so IsEventAppear takes its unconditional-success branch. Other
+// appearance expressions remain an explicit unsupported boundary rather than
+// being treated as true or false. The operation is failure-atomic.
+[[nodiscard]] inline ScriptEventMapInitResult initializeFreeMapScriptEvents(
+    ScriptEventRuntimeSnapshot& snapshot) {
+    ScriptEventMapInitResult result{};
+    ScriptEventRuntimeSnapshot candidate = snapshot;
+
+    ScriptEventQueueRuntime queue{};
+    queue.restoreState(candidate.queue);
+    queue.resetForMapLoad();
+
+    for (std::size_t index = 0;
+         index < candidate.descriptorTable.descriptors.size();
+         ++index) {
+        ScriptEventDescriptorRaw& descriptor =
+            candidate.descriptorTable.descriptors[index];
+        const std::int8_t eventType =
+            script_event_map_detail::readSignedByte(descriptor[1]);
+
+        if (eventType == 0 || eventType == 1) {
+            // IsEventAppear returns true immediately when descriptor +6 is 0.
+            // Nonzero conditions require the native ConditionCheck inputs.
+            if (descriptor[6] != 0u) {
+                result.error =
+                    ScriptEventMapInitError::conditional_appearance_requires_native_predicate;
+                return result;
+            }
+
+            const std::int32_t eventIndex = static_cast<std::int32_t>(index);
+            if (eventType == 0) {
+                const ScriptEventQueueResult reserved =
+                    queue.reserveScript(eventIndex);
+                if (reserved.status ==
+                    ScriptEventQueueStatus::queue_full_fallback_required) {
+                    result.error =
+                        ScriptEventMapInitError::reserve_script_queue_full_fallback_required;
+                    return result;
+                }
+                if (!reserved) {
+                    result.error =
+                        ScriptEventMapInitError::reserve_script_queue_full_fallback_required;
+                    return result;
+                }
+                ++result.immediateReservations;
+            } else {
+                ScriptEventQueueSnapshot queueState = queue.copyState();
+                // Native +0x118 is a single word: later passing type-1
+                // descriptors replace an earlier deferred index.
+                queueState.deferredStartIndex = eventIndex;
+                queue.restoreState(queueState);
+                ++result.deferredStartWrites;
+            }
+        } else if (eventType == 3) {
+            descriptor[20] = descriptor[18];
+            descriptor[18] = 0;
+            ++result.type3Mutations;
+        } else if (eventType == 5) {
+            descriptor[21] = descriptor[18];
+            descriptor[18] = 0;
+            // Keep the two original BE16 bytes in their native wire order.
+            descriptor[22] = descriptor[19];
+            descriptor[23] = descriptor[20];
+            descriptor[24] = 0;
+            ++result.type5Mutations;
+        }
+
+        // Types 2/4, negative values and unknown types have no additional
+        // EventDataInit mutation in the recovered native helper.
+        ++result.processedDescriptorCount;
+    }
+
+    candidate.queue = queue.copyState();
+    snapshot = std::move(candidate);
+    result.error = ScriptEventMapInitError::none;
+    return result;
+}
+
 // Parses the native Free Map section tail beginning immediately after its
 // control byte. It preserves the mode-prefix records, all 256 relative BE16
 // cursor entries, all raw 30-byte descriptors, and each nested command record.
