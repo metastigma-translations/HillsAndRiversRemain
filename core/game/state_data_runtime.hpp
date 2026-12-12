@@ -474,6 +474,29 @@ public:
         return nativeRecordsAvailable_;
     }
 
+    // The five item IDs at STATE_DATA +0x28..+0x38 are not synthesized from
+    // MapState or constructor defaults. They become queryable only after the
+    // caller imports all four complete native STATE_DATA records.
+    [[nodiscard]] std::optional<StateDataItemInventorySnapshot>
+    copyItemInventorySnapshot() const noexcept {
+        if (!nativeRecordsAvailable_) return std::nullopt;
+
+        StateDataItemInventorySnapshot snapshot{};
+        using namespace state_data_native_snapshot_detail;
+        for (std::size_t stateIndex = 0;
+             stateIndex < kStateDataInventoryStateCount;
+             ++stateIndex) {
+            for (std::size_t slot = 0;
+                 slot < kItemInventorySlotCount;
+                 ++slot) {
+                snapshot[stateIndex][slot] = readInt32LE(
+                    nativeRecords_[stateIndex],
+                    kItemInventorySlotsOffset + slot * sizeof(std::int32_t));
+            }
+        }
+        return snapshot;
+    }
+
     // Import all four complete 0xAC in-memory STATE_DATA records. This is
     // deliberately separate from the 40-word suspend-vector adapter below:
     // offsets/opaque words absent from suspend are preserved in nativeRecords_.
