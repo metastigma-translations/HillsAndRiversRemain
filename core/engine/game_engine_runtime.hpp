@@ -384,8 +384,10 @@ public:
         };
 
         script::ScriptSkipTargetCommandHost skipTargetHost;
+        script::ScriptWaitCommandHost waitCommandHost;
         script::ScriptEventTextCommandRouter router(
-            state_.stateGeneralIdsA14, *this, commandHost, &skipTargetHost);
+            state_.stateGeneralIdsA14, *this, commandHost,
+            &skipTargetHost, &waitCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         return script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
