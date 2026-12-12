@@ -662,7 +662,21 @@ Dispatch:
 - Subtype 1: calls `isHeadBase(stateIndex=payload[2], baseIndex=payload[0])`. This argument order is independently confirmed by the callee at 0xFDE0: it indexes STATE_DATA with argument 1 and compares that record's +0x04 head-base field with argument 2.
 - Subtype 2: calls `isEmptyBase(baseIndex=payload[0])`, then compares the result with the expected boolean `payload[2] == 1`.
 
-Other subtype values return false from this branch. The bytes are preserved as raw numeric fields; do not rename the subtype selector or owner argument to a faction/territory concept without more consumers.
+Other signed subtype values return **true** from this branch: the native default target is the common return block that writes 1 to r0 (ARMv7 0x73778; ARMv6 0x74FC0). The portable implementation must preserve this surprising native default rather than treating an unsupported subtype as false. The bytes are preserved as raw numeric fields; do not rename the subtype selector or owner argument to a faction/territory concept without more consumers.
+
+The three callees were checked directly in both ARM slices:
+
+| Predicate | ARMv7 body | ARMv6 body | Exact data comparison |
+|---|---:|---:|---|
+| `isBaseUser(baseIndex, ownerState)` | 0x10270 | 0x10C4C | BASE_DATA +0x04 ownerStateIndex equals argument 2; no occupancy gate |
+| `isHeadBase(stateIndex, baseIndex)` | 0xFDE0 | 0x107B8 | STATE_DATA +0x04 mainHeadBaseIndex equals argument 2 |
+| `isEmptyBase(baseIndex)` | 0x1024C | 0x10C28 | BASE_DATA +0x00 baseTypeIndex equals -1 |
+
+ConditionCheck category-3 branch sites: ARMv7 0x73608 (calls at 0x73670, 0x73680, 0x73690); ARMv6 0x74E50 (calls at 0x74EB8, 0x74EC8, 0x74ED8). The signed subtype byte is at descriptor +9; payload +8 and +10 are unsigned bytes.
+
+Subtype 2 compares `isEmptyBase` with the boolean `payload[+2] == 1`. Its native branch clamps payload values greater than 1 to false; it does not treat arbitrary nonzero values as true.
+
+The predicates are therefore directly supportable from the portable owner fields: BaseRuntimeRecord.ownerStateIndex/baseTypeIndex and StateDataRuntime.mainHeadBaseIndex. Invalid base/state indices that would reach native checked boost::array indexing must remain explicit portable unknown/fallback rather than indexing outside the owner arrays.
 
 ### Type 4 — head-presence predicate
 
