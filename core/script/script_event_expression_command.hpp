@@ -314,6 +314,10 @@ enum class ScriptExpressionAction5Error {
     script_rng_output_unavailable,
 };
 
+inline constexpr std::int32_t kScriptExpressionStateCount = 4;
+inline constexpr std::int32_t kScriptExpressionBaseCount = 100;
+inline constexpr std::int32_t kScriptExpressionDirectionCount = 4;
+
 using ScriptExpressionAction5ArmyWords = std::array<std::int32_t, 14>;
 
 class ScriptExpressionAction5RuntimeHost {
@@ -540,7 +544,7 @@ public:
             }
             std::int32_t totalAfterWrite = *oldTotal;
             if (owner >= 0 &&
-                owner < static_cast<std::int32_t>(game::kStateCount)) {
+                owner < kScriptExpressionStateCount) {
                 totalAfterWrite = addInt32Wrapping(
                     totalAfterWrite,
                     subtractInt32Wrapping(nextSoldiers, (*words)[2]));
@@ -557,11 +561,11 @@ public:
                 // ArmyInit follows reservation release. Refuse to commit when
                 // the route key cannot be represented by the native bit owner.
                 if ((*words)[0] < 0 ||
-                    (*words)[0] >= static_cast<std::int32_t>(game::kStateCount) ||
+                    (*words)[0] >= kScriptExpressionStateCount ||
                     (*words)[3] < 0 ||
-                    (*words)[3] >= static_cast<std::int32_t>(game::kBaseCount) ||
+                    (*words)[3] >= kScriptExpressionBaseCount ||
                     (*words)[4] < 0 ||
-                    (*words)[4] >= static_cast<std::int32_t>(game::kDirectionReservationCount)) {
+                    (*words)[4] >= kScriptExpressionDirectionCount) {
                     lastError_ = ScriptExpressionAction5Error::army_mutation_commit_failed;
                     return std::nullopt;
                 }
