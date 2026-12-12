@@ -206,3 +206,16 @@ The Network call path is statically confirmed in both ARM slices, conditional on
 Thus selector 5 can reach the same dialogue path, and the first EventText::show() message lookup already requests an unregistered (5,mapId) key. This is a static native lookup hazard, not a live crash capture. The actual runtime event trigger remains conditional on the loaded map's Script/EventData path; this does not assert every Network map/session reaches an opcode-0/1 message.
 
 See EVENT_NAME_ID_MAPPING_NOTES.md section 7 for the exact dual-table registration evidence and lookup routing. Do not reuse the mode-1 Free Map vectors for selector 5.
+
+## Portable numeric name-ID resolution — implementation checkpoint — 2026-12-12
+
+The EventText raw-record owner now derives its numeric name result from the already reconstructed native lookup tables:
+
+- `resolveNameIdAt(index)` and `resolveCurrentNameId()` call the separate mode/map-keyed name-ID dictionary with record word 2 as `field2`, then apply the exact `getName(field2,field1)` overrides using record word 1 independently.
+- The result preserves selected native dictionary key, raw name ID, final overridden name ID, override marker, and explicit status (resolved / no-name / missing key / invalid key / out-of-range).
+- Current resolution follows the cursor selected by `addEventText()` or `touchSeekBar()`. It becomes unavailable when there is no owned current record, including after `end()`.
+- All four raw words and the suspend snapshot format are unchanged. Name-ID lookup is a derived accessor, not a second serialized EventData representation.
+
+This connects the mode/map/field1/field2 calculations to the GameEngine-owned EventText runtime. It does not resolve message strings, execute the independent Event::Data getMessageId table, create face textures, or render dialogue. The separate message dictionary lacks a complete typed data table in the current notes and remains explicit-unimplemented; do not alias it to the name-ID vectors.
+
+CI [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact main SHA `3b4b833659e71e77950473383daae93340b1ff93`; native logs show 13 EventText runtime and 7 standalone name-ID test groups.
