@@ -2098,3 +2098,13 @@ The full native Script test target passed 18 groups. Workflow [48802413009](http
 **Still open:** the module is not yet in GameEngineRuntime's owned Script snapshot. The descriptor list/raw backing is injected, as are IsEventAppear, type-2/3 predicates, hasWinner and EventCtrl/ScriptFunc. Queue-full fallback remains unimplemented and explicit.
 
 **Next:** add the loaded Script descriptor list and mutable timer-event fields to a bounded GameEngine-owned Script snapshot/commit layer, keeping unimplemented predicates and EventCtrl as injected services.
+
+## Free Map general selection — Piece → FreeModeData → runtime override — 2026-12-12
+
+**Closed in ARMv6 and ARMv7:** TeamConfig::gameStart() converts the four Scene::Piece slot assignments (+0x0C) and general IDs (+0x08) into FreeModeData +0x10. The FreeModeData constructor sets all four words to -1. initFixGenerals() inserts map-specific fixed Pieces only in indexes/slots 1–3 from FixCondition::getGenerals(), when its optional result is present and its separate static-pointer guard is non-null. getTeams() returns [0,1,2,3]. The full map 29–36 table is in FREE_MODE_GENERAL_SELECTION_NOTES.md.
+
+Scene::Game::startFreeGame() copies those four IDs to Game::STATE_DATA[0..3] +0x14; selector-1 initState(int) preserves the field. Later the temporary MapData state copy is parsed and copied back to Game. When section byte 0 is '1', MapData::LoadMapData() calls SetRegulation(); when section flag byte +0x0B has bit 0x02, section bytes +0x03..+0x06 overwrite the four **runtime** STATE_DATA +0x14 IDs. This has precedence over the Piece selection for runtime gameplay but does not mutate FreeModeData +0x10. Special case: map ID 24 plus TeamConfig +0x234 == 2 swaps Piece slot labels 1 and 2 before the four-word copy.
+
+**Do not repeat:** createGenerals() candidate-list analysis, the Piece→FreeModeData copy, the fixed-general table, or the two-gate SetRegulation precedence. See FREE_MODE_GENERAL_SELECTION_NOTES.md for exact ARM addresses and branch evidence.
+
+**Next exact task:** independently prove the Network selector-5 message path through Game::addEventText and EventText::show; retain the existing finding that selector 5 is not normalized to Free Map mode 1 and that no mode-5 name-ID vector is registered. Then return to the still-open static-pointer guard / UI duplicate-slot questions only if they affect the next runtime requirement.
