@@ -381,6 +381,8 @@ The vector returned by the getter therefore has a stable size of 72; the value 1
 
 The two float values are restored in the reverse direction: signed int32 → `VCVT.F32.S32` → divide by `100.0` → store float32 at `+0x754/+0x758`. The byte at `+0x0C` is written with `STRB`; because the getter sign-extends the original byte, the original eight bits survive the round trip. The queue restore writes all 16 slots, not only occupied entries.
 
+The 20-word range at Script +0x78..+0xC4 is the substitution array used by GetExpressionVariable type 6 and written by opcode 5 / expressionScript action 6; see the native producer/consumer analysis in MAP_EVENT_NOTES.md. Its suspend words are local Script-vector indices 31..50. The 19-word +0x120..+0x168 range and eight-word +0x14..+0x30 range remain opaque in this note.
+
 The setter receives a pointer to the first Script word and has no separate vector-length argument. The outer loader must therefore position that pointer at the start of a complete 72-word Script block. The caller-side offset/advance is documented in `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
 
 ### Fields deliberately absent from this component
