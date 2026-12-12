@@ -1304,6 +1304,79 @@ bool testEngineScriptEventCheckConditionalAppearanceStillUsesHost() {
                   "conditional appearance passes the raw descriptor to its host");
 }
 
+bool testEngineScriptEventCheckUsesOwnedFlagForConditionType1True() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 1;
+    raw[8] = 0;
+    raw[9] = 11;
+    raw[10] = 0x80; // group 0, expected set.
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    snapshot.eventFlags.group0[0] = 1u << 11u;
+    const auto originalFlags = snapshot.eventFlags;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {std::nullopt};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                      && result.matchedEventIndex == std::optional<std::size_t>{0},
+                  "EventCheck category 1 reads the engine-owned group-0 bit and reserves the event")
+        && expect(host.appearanceCalls.empty(),
+                  "native ConditionCheck category 1 does not call an external appearance host")
+        && expect(after.has_value()
+                      && after->eventFlags.group0 == originalFlags.group0
+                      && after->eventFlags.group1 == originalFlags.group1
+                      && after->eventFlags.group2 == originalFlags.group2,
+                  "EventCheck operation 3 leaves all 25 engine-owned EventFlag words unchanged");
+}
+
+bool testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 1;
+    raw[8] = 0;
+    raw[9] = 11;
+    raw[10] = 0x80; // expected set, but the Script flag remains clear.
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {true}; // Must not override the native category-1 result.
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.status == script::ScriptEventCheckStatus::not_found,
+                  "a clear EventFlag fails category-1 condition when descriptor expects set")
+        && expect(host.appearanceCalls.empty(),
+                  "a native false result is not replaced by a host true result")
+        && expect(after.has_value()
+                      && after->eventFlags.group0[0] == 0,
+                  "a failed appearance condition does not mutate the Script-owned flag");
+}
+
 bool testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance() {
     script::ScriptEventRuntime runtime{};
     script::ScriptEventDescriptorState descriptor{};
@@ -1935,6 +2008,8 @@ int main() {
         && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals()
         && testEngineScriptEventCheckZeroAppearanceBypassesUnknownHost()
         && testEngineScriptEventCheckConditionalAppearanceStillUsesHost()
+        && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
+        && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
@@ -1950,5 +2025,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 45 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 47 GameEngineRuntime test groups\n";
 }
