@@ -719,7 +719,7 @@ bool testEngineOwnsAndRunsTurnEndFuncOnItsMapRuntime() {
     engine::GameEngineRuntime runtime(
         game::MapState{}, game::kNativeArmyDataRecordCount);
     runtime.state().dialogExceptionValue = 0;
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     auto armySnapshot = emptyNativeArmySnapshot();
     armySnapshot[0] = game::ArmyRouteState::RawWords{{
         0, -1, 17, 0, 0, 1, 0, 20, 100, 8, -1, -1, 0, 0
@@ -828,7 +828,7 @@ bool testProcess9ShellComposesTurnEndAndPostLavaStagesInNativeOrder() {
     runtime.state().enteredStateMaskA7EC = std::uint32_t{1};
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
     runtime.state().scriptTimerValueA714 = 9;
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     runtime.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(0),
         std::array<std::int32_t, 2>{{0, 0}},
@@ -871,7 +871,7 @@ bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
     runtime.state().dialogExceptionValue = game::kGameNetworkModeSelector;
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
     runtime.state().scriptTimerValueA714 = 9;
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     runtime.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(0),
         std::array<std::int32_t, 2>{{0, 0}},
@@ -895,7 +895,7 @@ bool testProcess9ShellContinuesAfterNetworkClientTurnEndReturn() {
 bool testProcess9ShellStopsInsteadOfClaimingSuccessOnUnknownTurnEndInputs() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().dialogExceptionValue = 0;
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     RecordingGamePlayProcess9Host host;
     const auto result = runtime.runGamePlayProcess9(
         battle::NativeBattleSlice::armv6, false, host);
@@ -914,7 +914,7 @@ bool testProcess9ShellStopsWhenLogicalTurnEndPreflightFails() {
     runtime.state().dialogExceptionValue = 0;
     runtime.state().stateLoopGateA850 = 0;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     auto armySnapshot = emptyNativeArmySnapshot();
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot)) return false;
     RecordingGamePlayProcess9Host host;
@@ -944,7 +944,7 @@ bool testProcess9ShellReportsUnknownBombStateAfterWarInfoAndNeverClaimsSuccess()
     runtime.state().stateLoopGateA850 = 0;
     runtime.state().enteredStateMaskA7EC = std::uint32_t{0};
     runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
             emptyNativeArmySnapshot())) return false;
     RecordingGamePlayProcess9Host host;
@@ -974,7 +974,7 @@ bool testProcess9ScriptTimerOffDoesNotRequireTheScriptTimerValue() {
         std::array<std::int32_t, 2>{{0, 0}},
         -1
     });
-    runtime.turnEndCountdownRuntime().seedFromGameStart(true);
+    runtime.turnEndCountdownRuntime().restoreSuspendValue(1);
     if (!runtime.mapRuntime().restoreNativeArmyDataSnapshot(
             emptyNativeArmySnapshot())) return false;
     RecordingGamePlayProcess9Host host;
