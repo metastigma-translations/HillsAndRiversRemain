@@ -47,8 +47,8 @@ struct RecordingHost final : engine::GameEngineHost {
     void drawCurrentScene() override { calls.push_back("draw"); }
 };
 
-bool callsAre(const RecordingHost& host,
-              std::initializer_list<const char*> expected) {
+template <typename Host>
+bool callsAre(const Host& host, std::initializer_list<const char*> expected) {
     if (host.calls.size() != expected.size()) return false;
     std::size_t index = 0;
     for (const char* item : expected) {
