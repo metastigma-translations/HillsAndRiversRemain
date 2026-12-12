@@ -464,7 +464,7 @@ public:
         nativeRequest.timerValue = state_.scriptTimerValueA714;
 
         auto result = runtime.eventCheck(
-            descriptors, nativeRequest, host);
+            descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
