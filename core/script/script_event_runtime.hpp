@@ -269,6 +269,19 @@ struct ScriptEventDirectoryMetadata {
 };
 
 
+struct ScriptEventRuntimeSnapshot {
+    ScriptEventQueueSnapshot queue{};
+    ScriptEventDescriptorTableSnapshot descriptorTable{};
+    // One nested command vector per loaded 30-byte event descriptor.
+    std::vector<std::vector<ScriptEventNestedCommandRaw>> nestedCommandsByEvent{};
+    // The full post-control directory tail and each length-prefixed mode entry
+    // are owned so opaque/native-unassigned bytes are never discarded.
+    std::vector<std::uint8_t> rawMapEventDirectoryBytes{};
+    std::vector<std::vector<std::uint8_t>> rawPrefixEntries{};
+    std::uint8_t rawMapEventControlByte{0};
+    ScriptEventDirectoryMetadata eventDirectoryMetadata{};
+};
+
 enum class ScriptFuncStepStatus {
     idle_no_active_event,
     blocked_by_operation_state,
