@@ -344,6 +344,11 @@ struct ScriptExpressionVariableInputs {
         soldierCountByExpressionArgument{};
     std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
     std::array<std::optional<std::int32_t>, 4> generalIndexByState{};
+    // GetExpressionVariable type 5 reads Game +0xA800. Known -1 means no
+    // current event army; otherwise arguments 0..2 read ARMY_DATA +0/+8/+14.
+    // Unknown Game ownership and an unowned active row remain unavailable.
+    std::optional<std::int32_t> eventArmyIndexA800{};
+    std::array<std::optional<std::int32_t>, 3> eventArmyArguments{};
     // GetExpressionVariable type 6, arguments 0..19, reads the matching
     // signed Script +0x78 word. A fresh untouched slot remains nullopt.
     std::array<std::optional<std::int32_t>, kNativeScriptSubstitutionSlotCount>
@@ -455,9 +460,21 @@ resolveScriptExpressionVariable(
         }
         return std::nullopt;
     case 5:
-        // The current event-army object is not yet part of GameEngineState.
-        if (argument >= 0 && argument <= 2) return std::nullopt;
-        return std::int32_t{0};
+        if (!inputs.eventArmyIndexA800.has_value()) return std::nullopt;
+        // Game::hasEventArmy() is true exactly when Game +0xA800 != -1.
+        if (*inputs.eventArmyIndexA800 == -1) return std::int32_t{0};
+        // The native GetExpressionVariable switch returns zero for every
+        // unsupported signed argument, even when an army is active.
+        if (argument < 0 || argument > 2) return std::int32_t{0};
+        // Native getters index a fixed 30-row array without an explicit
+        // bounds check. Guard the portable projection instead of emulating
+        // an invalid native array access.
+        if (*inputs.eventArmyIndexA800 < 0 ||
+            *inputs.eventArmyIndexA800 >=
+                static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
+            return std::nullopt;
+        }
+        return inputs.eventArmyArguments[static_cast<std::size_t>(argument)];
     case 6:
         // Valid slots preserve unknown state; invalid indexes take the
         // native zero-return path before indexing the optional array.

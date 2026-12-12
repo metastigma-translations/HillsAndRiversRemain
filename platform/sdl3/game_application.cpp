@@ -68,6 +68,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         gameHost.scriptInitialTimerValueA714();
     const auto initialSallyModeRawFields =
         gameHost.scriptInitialSallyModeRawFields();
+    const auto initialEventArmyIndexA800 =
+        gameHost.scriptInitialEventArmyIndexA800();
     // EventDataInit runs before GameApplication owns its MapRouteRuntime.
     // Seed the temporary owner from this MapState, then overlay the exact
     // native four-row STATE_DATA image when the application/save adapter has
@@ -129,6 +131,23 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         gameHost.scriptInitialTurnCountA7F8();
     initialExpressionVariables.scriptTimerValueA714 =
         initialScriptTimerValueA714;
+    initialExpressionVariables.eventArmyIndexA800 =
+        initialEventArmyIndexA800;
+    if (initialEventArmyIndexA800.has_value() &&
+        *initialEventArmyIndexA800 >= 0 &&
+        *initialEventArmyIndexA800 <
+            static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
+        const game::ArmyRouteState* eventArmy = initialMapRoute.armyRoute(
+            static_cast<std::size_t>(*initialEventArmyIndexA800));
+        if (eventArmy != nullptr) {
+            initialExpressionVariables.eventArmyArguments[0] =
+                eventArmy->ownerStateIndex;
+            initialExpressionVariables.eventArmyArguments[1] =
+                eventArmy->soldierCount;
+            initialExpressionVariables.eventArmyArguments[2] =
+                eventArmy->nextBaseIndex;
+        }
+    }
     initialExpressionVariables.aliveStateCount =
         script::evaluateGetAliveStateCount(
             enteredStateMaskA7EC, initialRuinStateFlagsA810);
@@ -235,6 +254,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         initialRuinStateFlagsA810;
     application->gameRuntime().state().scriptTimerValueA714 =
         initialScriptTimerValueA714;
+    application->gameRuntime().state().eventArmyIndexA800 =
+        initialEventArmyIndexA800;
     if (initialSallyModeRawFields.has_value()) {
         application->gameRuntime().sallyModeRuntimeState().restoreRawFields(
             *initialSallyModeRawFields);

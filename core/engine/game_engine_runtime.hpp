@@ -122,6 +122,9 @@ struct GameEngineState {
     // Four Game +0xA810 ruin flags. Optional distinguishes an unowned Game /
     // suspend snapshot from a fresh GameStart(false) all-false initialization.
     std::optional<std::array<bool, 4>> ruinStateFlagsA810{};
+    // Current EventCheck army selected by Script::CheckAreaEvent. Native
+    // Game::hasEventArmy() treats exactly -1 as the known absent sentinel.
+    std::optional<std::int32_t> eventArmyIndexA800{}; // Game +0xA800
 
     // Script subobject is embedded at Game +0x04, so these fields are also
     // directly addressable as Game +0x10/+0x14. getTimerMax is the native
@@ -242,6 +245,12 @@ public:
     scriptInitialArmyDataSnapshot() const {
         return std::nullopt;
     }
+    // Current Game +0xA800 event-army selector, imported from fresh GameStart
+    // or the restored Game suspend owner. Unknown is not the fresh -1 sentinel.
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    scriptInitialEventArmyIndexA800() const {
+        return std::nullopt;
+    }
     // The four Game globals used by IsSallyBase/substituteScript remain
     // optional until the initial Game/save owner imports them.
     [[nodiscard]] virtual std::optional<game::SallyModeRawFields>
@@ -281,6 +290,27 @@ public:
     }
     [[nodiscard]] const game::MapRouteRuntime& mapRuntime() const noexcept {
         return mapRuntime_;
+    }
+
+    // GameStart(false) initializes the current event-army selector to -1;
+    // GameStart(true) preserves the value restored by suspendLoad().
+    void applyNativeGameStart(bool resume) noexcept {
+        if (!resume) state_.eventArmyIndexA800 = -1;
+    }
+
+    // Game::ArmyInit resets the owned row's +0x00/+0x04/+0x08 words. Its
+    // separate Game +0xA800 write occurs only when that row is selected.
+    void applyNativeArmyInit(std::int32_t armyIndex) noexcept {
+        if (armyIndex < 0 ||
+            armyIndex >= static_cast<std::int32_t>(
+                game::kNativeArmyDataRecordCount)) {
+            return;
+        }
+        (void)mapRuntime_.applyArmyInitPartialReset(
+            static_cast<std::size_t>(armyIndex));
+        if (state_.eventArmyIndexA800 == armyIndex) {
+            state_.eventArmyIndexA800 = -1;
+        }
     }
 
     // Raw Game globals used by the post-lava Bomb item stage. A live Game
@@ -460,6 +490,19 @@ public:
         if (scriptEventSnapshot_.has_value()) {
             inputs.scriptSubstitutionSlots =
                 scriptEventSnapshot_->scriptSubstitutionSlots;
+        }
+        inputs.eventArmyIndexA800 = state_.eventArmyIndexA800;
+        if (state_.eventArmyIndexA800.has_value() &&
+            *state_.eventArmyIndexA800 >= 0 &&
+            *state_.eventArmyIndexA800 <
+                static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
+            const game::ArmyRouteState* eventArmy = mapRuntime_.armyRoute(
+                static_cast<std::size_t>(*state_.eventArmyIndexA800));
+            if (eventArmy != nullptr) {
+                inputs.eventArmyArguments[0] = eventArmy->ownerStateIndex;
+                inputs.eventArmyArguments[1] = eventArmy->soldierCount;
+                inputs.eventArmyArguments[2] = eventArmy->nextBaseIndex;
+            }
         }
         inputs.turnCountA7F8 = state_.turnCountA7F8;
         inputs.scriptTimerValueA714 = state_.scriptTimerValueA714;
@@ -666,41 +709,21 @@ public:
 
         const auto itemInventories =
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
-        script::ScriptExpressionVariableInputs expressionVariables{};
-        expressionVariables.scriptSubstitutionSlots =
-            scriptEventSnapshot_->scriptSubstitutionSlots;
-        expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
-        expressionVariables.scriptTimerValueA714 =
-            state_.scriptTimerValueA714;
-        expressionVariables.aliveStateCount =
-            script::evaluateGetAliveStateCount(
-                state_.enteredStateMaskA7EC, state_.ruinStateFlagsA810);
-        expressionVariables.neutralBaseCount = mapRuntime_.neutralBaseCount();
-        expressionVariables.soldierCountByExpressionArgument[0] =
-            mapRuntime_.nativeGetSoldierCount(-1);
-        for (std::size_t stateIndex = 0;
-             stateIndex < game::kStateCount;
-             ++stateIndex) {
-            expressionVariables.baseCountByState[stateIndex] =
-                mapRuntime_.baseCountForState(static_cast<std::int32_t>(stateIndex));
-            expressionVariables.soldierCountByExpressionArgument[stateIndex + 1u] =
-                mapRuntime_.nativeGetSoldierCount(
-                    static_cast<std::int32_t>(stateIndex));
-            expressionVariables.teamIndexByState[stateIndex] =
-                mapRuntime_.stateDataRuntime().teamIndex(
-                    static_cast<std::int32_t>(stateIndex));
-            expressionVariables.generalIndexByState[stateIndex] =
-                state_.stateGeneralIdsA14[stateIndex].has_value()
-                    ? state_.stateGeneralIdsA14[stateIndex]
-                    : mapRuntime_.stateDataRuntime().generalIndex(
-                          static_cast<std::int32_t>(stateIndex));
-        }
+        const script::ScriptExpressionVariableInputs expressionVariables =
+            currentScriptExpressionVariableInputs();
         auto result = runtime.eventCheck(
             descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
             state_.enteredStateMaskA7EC, &mainHeadBaseIndices,
             &basePredicateInputs,
             itemInventories.has_value() ? &*itemInventories : nullptr,
             &expressionVariables);
+
+        // CheckAreaEvent writes Game +0xA800 on a successful type-3 match,
+        // before EventCheck performs hasWinner/ReserveScript. Therefore keep
+        // this side effect even when the matched event is suppressed later.
+        if (request.eventType == 3 && result.matchedEventIndex.has_value()) {
+            state_.eventArmyIndexA800 = request.predicateValue;
+        }
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
