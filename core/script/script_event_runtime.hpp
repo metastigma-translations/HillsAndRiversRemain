@@ -20,6 +20,8 @@ namespace hills_and_rivers::script {
 inline constexpr std::size_t kNativeScriptEventQueueCapacity = 16;
 inline constexpr std::size_t kNativeScriptEventDescriptorBytes = 30;
 inline constexpr std::size_t kNativeScriptSubstitutionSlotCount = 20;
+// Script type-5 uses the native fixed-size Game ARMY_DATA table.
+inline constexpr std::size_t kNativeExpressionEventArmyRecordCount = 30;
 inline constexpr std::size_t kNativeScriptSuspendWordCount = 72;
 inline constexpr std::size_t kNativeScriptSubstitutionSuspendFirstWord = 31;
 using ScriptEventDescriptorRaw =
@@ -471,7 +473,7 @@ resolveScriptExpressionVariable(
         // an invalid native array access.
         if (*inputs.eventArmyIndexA800 < 0 ||
             *inputs.eventArmyIndexA800 >=
-                static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
+                static_cast<std::int32_t>(kNativeExpressionEventArmyRecordCount)) {
             return std::nullopt;
         }
         return inputs.eventArmyArguments[static_cast<std::size_t>(argument)];
