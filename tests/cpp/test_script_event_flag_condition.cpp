@@ -110,6 +110,72 @@ bool testCondition1IsReadOnlyAndNeverRunsPersistenceTail() {
                   "condition evaluation cannot mutate any Script EventFlag word");
 }
 
+script::ScriptEventDescriptorRaw makeCondition5(
+    std::uint8_t bitIndex,
+    std::uint8_t expectedValue) {
+    script::ScriptEventDescriptorRaw descriptor{};
+    descriptor[6] = 1;
+    descriptor[7] = 5;
+    descriptor[8] = bitIndex;
+    descriptor[9] = expectedValue;
+    return descriptor;
+}
+
+bool testCondition5ReadsEntryMaskBitsZeroAndThirtyOne() {
+    constexpr std::uint32_t mask = (std::uint32_t{1} << 0u) |
+        (std::uint32_t{1} << 31u);
+    const auto bitZeroSet = script::evaluateConditionCheckType5(
+        makeCondition5(0, 1), mask);
+    const auto bitThirtyOneSet = script::evaluateConditionCheckType5(
+        makeCondition5(31, 1), mask);
+    const auto bitOneClear = script::evaluateConditionCheckType5(
+        makeCondition5(1, 0), mask);
+
+    return expect(bitZeroSet == std::optional<bool>{true}
+                      && bitThirtyOneSet == std::optional<bool>{true},
+                  "ConditionCheck category 5 reads the lowest and highest bits of Game +0xA7EC")
+        && expect(bitOneClear == std::optional<bool>{true},
+                  "ConditionCheck category 5 returns true when a clear entry bit is expected clear");
+}
+
+bool testCondition5ComparesNativeBitReturnToRawExpectedByte() {
+    constexpr std::uint32_t mask = std::uint32_t{1} << 4u;
+    const auto setExpectedSet = script::evaluateConditionCheckType5(
+        makeCondition5(4, 1), mask);
+    const auto setExpectedClear = script::evaluateConditionCheckType5(
+        makeCondition5(4, 0), mask);
+    const auto clearExpectedSet = script::evaluateConditionCheckType5(
+        makeCondition5(5, 1), mask);
+    const auto expectedNonBoolean = script::evaluateConditionCheckType5(
+        makeCondition5(5, 2), mask);
+
+    return expect(setExpectedSet == std::optional<bool>{true}
+                      && setExpectedClear == std::optional<bool>{false}
+                      && clearExpectedSet == std::optional<bool>{false},
+                  "category 5 compares the native 0/1 bit result against the descriptor payload byte")
+        && expect(expectedNonBoolean == std::optional<bool>{false},
+                  "payload values above one cannot equal the native 0/1 return");
+}
+
+bool testCondition5UnknownInputsAndUnprovenShiftRangeDelegate() {
+    auto missingGate = makeCondition5(0, 1);
+    missingGate[6] = 0;
+    auto wrongCategory = makeCondition5(0, 1);
+    wrongCategory[7] = 4;
+    const auto missingMask = script::evaluateConditionCheckType5(
+        makeCondition5(0, 1), std::nullopt);
+    const auto outOfRange = script::evaluateConditionCheckType5(
+        makeCondition5(32, 0), std::uint32_t{0xFFFFFFFFu});
+
+    return expect(!missingMask.has_value() && !outOfRange.has_value(),
+                  "missing Game mask and bit indices outside the proven 32-bit range remain unavailable")
+        && expect(!script::evaluateConditionCheckType5(
+                      missingGate, std::uint32_t{1}).has_value()
+                      && !script::evaluateConditionCheckType5(
+                          wrongCategory, std::uint32_t{1}).has_value(),
+                  "zero +6 and other ConditionCheck categories are not handled by type 5");
+}
+
 bool testNonCategoryOneAndUnconditionalDescriptorsDelegate() {
     events::EventFlagState flags{};
     auto category0 = makeCondition1(0, 0, false);
@@ -134,7 +200,10 @@ int main() {
         && testCondition1ExpectedHighBitMatchesSetAndClearStates()
         && testCondition1InvalidFlagAddressesUseNativeZeroReturn()
         && testCondition1IsReadOnlyAndNeverRunsPersistenceTail()
+        && testCondition5ReadsEntryMaskBitsZeroAndThirtyOne()
+        && testCondition5ComparesNativeBitReturnToRawExpectedByte()
+        && testCondition5UnknownInputsAndUnprovenShiftRangeDelegate()
         && testNonCategoryOneAndUnconditionalDescriptorsDelegate();
     if (!passed) return 1;
-    std::cout << "[PASS] 5 Script ConditionCheck type-1 EventFlag groups\n";
+    std::cout << "[PASS] 8 Script ConditionCheck predicate groups\n";
 }
