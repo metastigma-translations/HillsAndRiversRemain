@@ -1363,6 +1363,9 @@ class NativeEventCtrlServices final : public script::ScriptEventControllerServic
 public:
     std::vector<std::string>& calls;
     explicit NativeEventCtrlServices(std::vector<std::string>& log) : calls(log) {}
+    void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("end-event");
+    }
     void messageFunc(script::ScriptEventRuntimeSnapshot&) override {
         calls.push_back("message");
     }
@@ -1457,17 +1460,18 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
                       && frame.update.handlerStatus ==
                           engine::ProcessHandlerStatus::completed,
                   "native EventCtrl runs inside GameEngineRuntime::update before process dispatch")
-        && expect(record ==
-                      std::optional<script::NativeEventDataRecord>{
-                          script::NativeEventDataRecord{{7, 12, -1, 0}}},
-                  "opcode 0 is routed to the GameEngine-owned EventText raw record vector")
+        && expect(runtime.eventTextRuntime().recordCount() == 0
+                      && runtime.eventTextRuntime().cachedWords() ==
+                          script::NativeEventDataRecord{{7, 12, -1, 0}},
+                  "ScriptFuncEnd invokes Game::endEventScene: vector size clears but cached raw words survive")
         && expect(events.has_value()
                       && events->queue.activeEventIndex == -1
                       && runtime.lastNativeEventCtrlResult().has_value()
-                      && static_cast<bool>(*runtime.lastNativeEventCtrlResult()),
+                      && static_cast<bool>(*runtime.lastNativeEventCtrlResult())
+                      && runtime.lastNativeEventCtrlResult()->endEventSceneCalled,
                   "ScriptFuncEnd completes the active event and the native controller reports a complete pass")
         && expect(callsAre(host, {
-                      "flags", "dialog", "message", "shake", "map-scroll",
+                      "flags", "dialog", "end-event", "message", "shake", "map-scroll",
                       "effect", "fade", "tone", "process0", "draw"
                   }),
                   "native GameScene update preserves EventCtrl and process/draw ordering without the legacy host eventCtrl/isRun callbacks");
