@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
-## Current Sally-mode offset audit checkpoint — updateBombItem and cancelArmy — 2026-12-12
+## Current Sally-mode offset audit checkpoint — BombardFunc classified — 2026-12-12
 
-Exact-SHA CI [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) passed on `4268accc48ec537834e654d784b0f87b6a169bb7`: native progression, Python and SDL3.
+`BombardFunc()` has paired ARMv7/ARMv6 entries `0x1BE44` / `0x1CABC`. After `IsSallyBase()` succeeds and the computed reduction is positive, it reduces the provisional `ARMY_DATA +0x08` through `Game +0xABB8`, clamps at zero, and if zero calls `ArmyInit` followed by an A698 clear. The Sally byte is not a direct read in this function; the active-mode gate is helper-mediated. Full xrefs and V6 pool words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 23.
 
-`updateBombItem()` reads/writes the provisional `ARMY_DATA +0x08` through `Game +0xABB8`; zero-count cleanup calls ArmyInit then clears `Game +0xA698`. The Sally predicate is checked through `IsSallyBase()` rather than a direct A698 read. `cancelArmy()` is gated by `Game +0xA7E4 == 2`, restores BASE_DATA from dispatch, clears pending send, frees `+0xABB8`, and clears A698; it does not directly read A698. Exact V7/V6 addresses and V6 literal words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 22.
+The preceding section 22 already distinguishes `updateBombItem()`'s provisional-count update/zero cleanup from `cancelArmy()`'s selector-2 rollback. CI #2348 on predecessor SHA `75f1d01993dd0760ab41551a3c0f6833ba34f3b0` is running; #2347 passed all jobs.
 
-Next bounded task: classify the `BombardFunc()` Sally references in both slices, separating direct field accesses from `IsSallyBase` and ArmyInit callee behavior. Continue the existing Sally offset census; do not repeat already documented activation, draw/input gates, gauge writers, constructor defaults, ArmyInit census or suspend normalization.
+Next bounded task: classify `troop()` in both slices, distinguishing Sally commit to `SetArmyMove` from rollback/cancel and recording direct field accesses versus helper gates.
 
 
 ## Confirmed

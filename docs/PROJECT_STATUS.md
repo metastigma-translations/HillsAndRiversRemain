@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — updateBombItem and cancelArmy classified — 2026-12-12
+## Latest Sally offset audit checkpoint — updateBombItem, cancelArmy, and BombardFunc classified — 2026-12-12
 
-Current main before this checkpoint: `4268accc48ec537834e654d784b0f87b6a169bb7`; exact-SHA CI [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) passed native progression, Python and SDL3.
+Current main before this checkpoint: `75f1d01993dd0760ab41551a3c0f6833ba34f3b0`; exact-SHA CI #2348 is running on that SHA (native and Python passed; SDL3 still in progress). Its predecessor #2347 passed all three jobs.
 
-`updateBombItem()` directly resolves `Game +0xABB8` to read and update the Sally provisional row's `ARMY_DATA +0x08`; if the updated count reaches zero it calls `ArmyInit(+0xABB8)` and clears `Game +0xA698`. Its active Sally check is through `IsSallyBase()`, not a direct A698 read. Paired ARMv7/ARMv6 xrefs and V6 literal pool are recorded in Sally lifecycle audit section 22.
+`BombardFunc()` (ARMv7 `0x1BE44–0x1C9B4`; ARMv6 `0x1CABC–0x1D648`) uses `IsSallyBase()` as an indirect mode gate. It reduces the provisional `ARMY_DATA +0x08` by the computed bombard remainder and clamps to zero. At zero it calls `ArmyInit(Game +0xABB8)` then clears `Game +0xA698`; it does not directly read the Sally byte. Exact row-index loads, row member accesses, calls and V6 literal-pool words are in Sally audit section 23.
 
-`cancelArmy()` enters its rollback path under `Game +0xA7E4 == 2`, restores the selected base soldier slot from dispatch, clears the pending-send amount, calls `ArmyInit(Game +0xABB8)`, and clears `Game +0xA698`. It does not directly read the Sally byte; its direct mode gate is A7E4. The adjacent `Game +0x5014` byte is a separate transient flag, not A698.
+Section 22 separately records `updateBombItem()` and `cancelArmy()`: updateBombItem updates the provisional row and clears Sally after zero-count ArmyInit; cancelArmy restores soldier/dispatch/pending values under selector 2, reads ABB8 for ArmyInit and clears A698 without reading A698 as a gate.
 
-**Next active audit:** paired ARMv6/ARMv7 xrefs for `BombardFunc()`, then `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`. Selector-3 presentation remains separately blocked on external Game/Scene source; original ZIP is already proven not to contain that source.
+**Next active audit:** paired ARMv6/ARMv7 `troop()` references, with special focus on commit to SetArmyMove versus rollback/cancel. Selector-3 presentation remains separately blocked on external production Game/Scene source.
 
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 

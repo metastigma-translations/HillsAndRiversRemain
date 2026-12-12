@@ -1,19 +1,19 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset audit — CI #2347
+## Verified Sally offset audit — BombardFunc xrefs classified
 
-- Current main SHA before this checkpoint: `4268accc48ec537834e654d784b0f87b6a169bb7` (`Classify AddSoldier Sally provisional-count reader`).
-- Exact-SHA workflow [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) completed **success** on that SHA: native progression, Python, and SDL3.
-- The supplied archive is machine-verified in `docs/SOURCE_MATERIALS.md`: 337 files, zero C/C++/Objective-C/Swift sources; only the universal Mach-O executable and resources are present.
-- Sally sections 9–21 classify `updateSelectableBase`, gauge writers, constructor defaults, draw/input consumers, Sally→Teleporter transfer, and `AddSoldier` provisional-count reads.
-- New section 22 classifies `updateBombItem` and `cancelArmy` across ARMv7/ARMv6, including exact direct `+0xABB8` reads, `+0xA698` zero-count/rollback stores, the `IsSallyBase` helper gate, and the separate `Game +0x5014` transient byte in `cancelArmy`.
+- Current main before this checkpoint: `75f1d01993dd0760ab41551a3c0f6833ba34f3b0` (`Classify updateBombItem and cancelArmy Sally offset references`).
+- Its exact-SHA CI [#2348](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49015627591) was running when this checkpoint was prepared: native progression and Python passed; SDL3 adapter/event tests were still in progress.
+- Predecessor exact-SHA CI [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) passed native progression, Python and SDL3.
+- Sally sections 9–22 now classify `updateSelectableBase`, gauge writers, constructor defaults, draw/input consumers, Sally→Teleporter transfer, `AddSoldier`, `updateBombItem`, and `cancelArmy` across ARMv6/ARMv7.
+- New section 23 classifies `BombardFunc`: helper-mediated Sally predicate, direct `+0xABB8` index reads, provisional `ARMY_DATA +0x08` decrement/clamp, and conditional `ArmyInit` followed by A698 clear at zero.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
-- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, draw/input readers, gauge writers, direct Sally-byte stores, constructor sentinels, ArmyInit/reset callers, stale-index behavior, or suspend normalization.
-- **Next bounded task: `BombardFunc()`**. Record its paired ARMv7/ARMv6 function boundaries, every direct `Game +0xABB8` row-index access, each `ARMY_DATA +0x08` read/write, any direct `Game +0xA698` read/write, the `ArmyInit` and `IsSallyBase` callee edges, and whether the mode-byte access is direct or helper-mediated. Keep adjacent Sally cleanup fields distinct from A698/ABB8.
-- After `BombardFunc`, continue the remaining handoff groups in order: `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`; then classify `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, and constructor/reset sites. Finish with one compact paired reader/writer/caller matrix and explicit Open indirect/bulk aliases.
-- For each independently confirmed result: update `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, `docs/RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify the resulting main SHA and exact-SHA CI; then continue automatically.
+- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, draw/input readers, gauge writers, direct Sally-byte stores, constructor sentinels, ArmyInit/reset callers, stale-index behavior, suspend normalization, or sections 22–23.
+- **Next bounded task: `troop()`**. Record paired ARMv7/ARMv6 function boundaries, its direct `+0xABB8` uses and `SetArmyMove` argument setup, direct/indirect A698 checks and clear, and distinguish the commit-to-moving-army path from cancellation/ArmyInit. Include exact V6 literal-pool words if the offsets are PC-relative.
+- After `troop`, continue `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`; then classify `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, and constructor/reset sites. Finish with one compact paired reader/writer/caller matrix and explicit Open indirect/bulk aliases.
+- For each independently confirmed result: update the Sally technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify resulting main SHA and exact-SHA CI; then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

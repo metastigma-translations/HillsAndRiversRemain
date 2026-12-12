@@ -301,3 +301,16 @@ Therefore `updateBombItem()` is both a provisional-count reader/writer and a zer
 - The byte at `Game +0x5014`, read at ARMv7 `0x18550` / ARMv6 `0x19158`, is a separate transient flag. Its conditional clear and the `Game +0x5018=-1` write (`0x1855C–0x18568`; `0x19164–0x19170`) are not accesses to the Sally byte at `+0xA698`.
 
 Thus `cancelArmy()` is the explicit rollback callee: it restores soldier/dispatch state, clears the pending-send amount, frees the provisional row, and clears Sally mode. Its direct Sally xrefs are one `+0xABB8` row-index read and one `+0xA698` write in each slice; it has no direct `+0xA698` read. Callers such as `singleTapEnd()` and `updateItemSelect()` decide when to invoke it; do not transfer their Sally-byte reads into the callee's xref list.
+
+## 23. BombardFunc — Sally provisional-count reduction and zero-count cleanup
+
+`Scene::Game::BombardFunc()` is ARMv7 `0x1BE44–0x1C9B4` and ARMv6 `0x1CABC–0x1D648`. Its Sally-specific row path is reached only after the bombard adjustment leaves a positive amount (`r4 > 0`) and `IsSallyBase(baseIndex)` returns true.
+
+- The Sally predicate call is ARMv7 `0x1C168` and ARMv6 `0x1CDE0`. The function itself does **not** directly read `Game +0xA698`; the mode-byte test is mediated by `IsSallyBase()`.
+- ARMv7 materializes `Game +0xABB8` at `0x1C178`; it loads the index at `0x1C184` and `0x1C194` for the two `boost::array<ARMY_DATA,30>::operator[]` accesses. It reads the row's `+0x08` count at `0x1C1A8`, computes the remaining amount after the bombard reduction, and stores the clamped value back to `ARMY_DATA +0x08` at `0x1C1CC`.
+- ARMv6 uses the literal-pool word `0x1D634 = 0x0000ABB8`; the paired index loads are `0x1CE00` and `0x1CE0C`. It reads `ARMY_DATA +0x08` at `0x1CE20` and writes the nonnegative remainder to the same field at `0x1CE44`.
+- Both slices then resolve the same provisional row again and test its resulting `+0x08`: ARMv7 read/compare `0x1C1E0–0x1C1E4`; ARMv6 `0x1CE54–0x1CE60`. If nonzero, the function continues without freeing the Sally row.
+- If the result is zero, ARMv7 reloads `Game +0xABB8` at `0x1C1F0`, calls `ArmyInit` at `0x1C1F4`, and clears `Game +0xA698` with `strb` at `0x1C200` (the `movw` materialization is `0x1C1FC`). ARMv6 performs the paired reload/call at `0x1CE68/0x1CE6C`, then clears A698 at `0x1CE78`; literal-pool word `0x1D638 = 0x0000A698` supplies the offset.
+- The function leaves scalar `Game +0xABB8` untouched after `ArmyInit`, consistent with the previously confirmed stale-index rule. The Sally mode byte is cleared only in the zero-result cleanup path.
+
+Thus `BombardFunc()` is another in-mode `ARMY_DATA +0x08` reducer, not a direct Sally-mode reader. Its A698 decision is helper-mediated, and its direct A698 reference is only the conditional zero-count store after `ArmyInit`. The caller-side process-9 ordering remains separately documented in the Game update notes; it must not be conflated with these callee-local field references.
