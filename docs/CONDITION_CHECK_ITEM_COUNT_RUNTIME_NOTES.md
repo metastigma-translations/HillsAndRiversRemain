@@ -51,3 +51,20 @@ The Free Map factory currently constructs its temporary initial StateDataRuntime
 5. Tests: one-state count, global four-state aggregation, five exact slots, empty inventory, duplicate item values, item-class values that share a last digit but differ exactly, threshold equality/greater-than, invalid state, missing snapshot, factory bootstrap with and without a snapshot, runtime EventCheck, and suspend/raw-copy preservation.
 6. No Game item count is synthesized from counters at STATE_DATA +0x84 (item-use statistics), base reward IDs, item-drop tables or command-corpus counts.
 
+
+
+## Portable ConditionCheck category 2 — implemented and CI verified — 2026-12-12
+
+The confirmed inventory owner is now connected to the native category-2 predicate.
+
+- `state_data_native_snapshot.hpp` declares the exact +0x28 five-slot inventory region and public typed shape (four rows × five signed 32-bit item values). The +0x28 + 5×4-byte boundary is statically checked against the next known field at +0x3C.
+- `StateDataRuntime::copyItemInventorySnapshot()` reads only the existing imported `nativeRecords_` rows. It returns `nullopt` until a complete raw four-row `0xAC` snapshot has been restored; it does not treat MapState-only construction or missing data as empty inventory.
+- `evaluateConditionCheckType2()` parses signed descriptor +8, unsigned exact item value +9 and unsigned threshold +10. Selector -1 scans all four states; 0..3 scans one row. It counts exact signed slot equality and uses strict `count > threshold`. Invalid selectors and unavailable snapshots remain unknown/host fallback.
+- `initializeFreeMapScriptEvents()` accepts the optional inventory view for EventDataInit. `GameApplication::createFromFreeMapFile()` obtains one optional full STATE_DATA snapshot from `GameEngineHost::scriptInitialStateDataSnapshot()`, applies it to the temporary EventDataInit owner, then installs that same raw image into the long-lived GameEngineRuntime::MapRouteRuntime. The initial and runtime paths therefore see the same inventory bytes.
+- Runtime `GameEngineRuntime::runScriptEventCheck()` copies the item slots from its existing `MapRouteRuntime::stateDataRuntime()` and passes them to Script EventCheck. Missing raw records remain host fallback.
+- No item counts are read from +0x84 item-use counters, item-drop tables, base rewards, last-digit item classes or script-corpus frequency.
+
+Strict tests cover exact per-state matches, duplicates, global four-state aggregation, five raw slots, known empty rows, strict threshold equality/greater-than, non-alias item IDs, missing snapshots, invalid selectors, EventDataInit immediate/deferred/false/fallback decisions, runtime EventCheck and GameApplication bootstrap with/without raw STATE_DATA.
+
+GitHub Actions [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) passed exact main SHA `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`. All three jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. Native logs report 119 MapRouteRuntime groups, 38 Free Map Script groups, 21 ConditionCheck predicate groups and 52 GameEngineRuntime groups. SDL3 built the platform adapter and ran Application host integration tests.
+
