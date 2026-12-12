@@ -1870,3 +1870,12 @@ The exact native type-2 aggregate is now implemented and wired. `MapRouteRuntime
 The five type-2 expression inputs map argument 0..4 to states -1..3. Engine EventCheck and Free Map EventDataInit both use the same MapRoute owner. The Free Map host may provide a complete initial 30-row ARMY_DATA image; without it, faction values remain host-fallback. CI [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`, all native/Python/SDL3 jobs.
 
 The previously open GetSoldierCount source question is closed. Research-only estimate remains frozen around 70%.
+
+
+## ConditionCheck type-0 argument 0 — native owner resolved — 2026-12-12
+
+Original-binary analysis in both ARM slices confirms `Game::getAliveStateCount()` counts the selected state bits from Game +0xA7EC whose corresponding ruin-state bool at Game +0xA810+i is false. Category-0 GetExpressionVariable type0/argument0 calls it directly.
+
+Ruin-flag lifecycle is also resolved: GameStart(false) clears exactly four bool bytes; GameStart(true) preserves them. suspendSave serializes all four; suspendLoad calls GameStart(true) then restores the four values. SetGameEnd changes a selected flag to true when GetSoldier(state)==0. The portable engine must preserve fresh-start vs resume distinction and leave alive-state count unknown when it has neither a fresh-start initialization nor a restored four-flag snapshot.
+
+The body, ARM addresses and writer/persistence trace are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`. Next is the narrow runtime state/snapshot and type0 expression wiring, with explicit host fallback for unknown ruin flags.
