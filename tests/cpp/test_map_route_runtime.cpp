@@ -5687,6 +5687,67 @@ bool testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates() {
                   "candidate filtering leaves skipped STATE_DATA and unused ARMY_DATA rows untouched");
 }
 
+bool testExpressionSelector3BranchBSkipsPositiveCandidateWithoutEnteredMaskBit() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 20, 1, -1);
+    setBetraySoldiers(snapshot, 20, 2, 18);
+    setBetraySoldiers(snapshot, 20, 3, 24);
+    setBetrayDispatchPool(snapshot, 20, 2, 60);
+    setBetrayDispatchPool(snapshot, 20, 3, 70);
+
+    game::MapRouteRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Branch B mask-clear fixture imports both positive hostile garrisons")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    // State 2 has a positive foreign garrison but is not entered.
+    // State 3 is entered and positive, so it alone may reach SetBattle.
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::uint32_t{0x08}, sally, std::int32_t{7});
+    const auto* base = runtime.baseRuntime().base(20);
+    const auto* army = runtime.armyRoute(0);
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots ==
+                          std::vector<std::size_t>{0}
+                      && result.armyInitIndices ==
+                          std::vector<std::size_t>{0}
+                      && result.battleHandoffRequests ==
+                          std::vector<game::BetrayBattleHandoffRequest>{
+                              {0, 20, 3, 24}}
+                      && result.matchArmyIndexA800After ==
+                          std::optional<std::int32_t>{7},
+                  "Branch B excludes the positive but unentered state 2 and hands off only entered state 3")
+        && expect(base != nullptr
+                      && base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{3}
+                      && base->soldierCounts[2] == 18
+                      && base->soldierCounts[3] == 24
+                      && runtime.baseDispatchPool(20, 2) ==
+                          std::optional<std::int32_t>{60}
+                      && runtime.baseDispatchPool(20, 3) ==
+                          std::optional<std::int32_t>{-24},
+                  "mask-clear state 2 retains its garrison and dispatch while entered state 3 receives the SetBattle debit")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == -1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 0
+                      && army->nextBaseIndex == 20
+                      && runtime.stateDataRuntime().teamIndex(1) ==
+                          std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().teamIndex(2) ==
+                          std::optional<std::int32_t>{2}
+                      && runtime.stateDataRuntime().teamIndex(3) ==
+                          std::optional<std::int32_t>{3},
+                  "the unentered candidate's team remains untouched and the outer selector commits only state 1");
+}
+
 bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
     auto snapshot = makeBetrayWorldSnapshot();
     setBetrayOccupiedBase(snapshot, 40, 1, -1);
@@ -5861,9 +5922,10 @@ int main() {
         && testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder()
         && testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates()
+        && testExpressionSelector3BranchBSkipsPositiveCandidateWithoutEnteredMaskBit()
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 133 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 134 MapRouteRuntime test groups\n";
     return 0;
 }
