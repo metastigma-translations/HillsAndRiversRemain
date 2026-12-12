@@ -1455,7 +1455,6 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
 
     const auto frame = runtime.runFrame(host);
     const auto events = runtime.copyNativeScriptEventSnapshot();
-    const auto record = runtime.eventTextRuntime().record(0);
     return expect(frame.update.disposition ==
                       engine::SceneUpdateDisposition::process_completed
                       && frame.update.handlerStatus ==
