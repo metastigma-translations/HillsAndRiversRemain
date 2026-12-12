@@ -1,16 +1,16 @@
 # Current handoff — 2026-12-13
 
-## Verified saved-process 1/18 restore branches — timer write boundary classified
+## Verified generic saved-process restore — Hold/Shield visual rebuild classified
 
-- Starting main: `f209f0b2dd5b9dcf706d9007627860d5c1a63cbc`; exact-SHA CI [#2379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034181984) completed successfully for native C++, Python and SDL3.
+- Starting main: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) completed successfully for native C++, Python and SDL3.
 - Native ARMv6/ARMv7 section 12 in `GAME_TURN_STATE_NOTES.md` records the full false-only `GameStart` reset block. After successful `LoadMapData`, it overwrites saved vector elements 6, 8–10, 14, 16–17, 19–28; `GameStart(true)` skips the whole block and failed LoadMapData returns before it.
 - After suspend vector restoration, saved process 0 and processes 2–4 always call the false path; process 1 does so only for nonzero mode plus a failed stage-range/mask check. The reset therefore replaces both `Game +0xA744` and displayed turn `Game +0xA7F8`, plus raw and array fields listed in section 12. Process 18 does not use this false-reset branch.
 - The outer scalar serialization note now cross-links the override matrix so raw restore mapping is not confused with final post-resume values.
 
-## Active workstream — remaining saved-process restore branches
+## Active workstream — remaining explicit saved-process branches
 
-- Sections 11–14 now separate direct GameStart(false) resets, initState/LoadMapData callee resets, and the saved process-1 / process-18 branch effects. Process-1 RunStartScript touches Script-local queue/start fields only; process 18's Result setters touch Result-owned fields, while toResultScene reads A7FC, clears raw A87C and can conditionally write A854[mapIndex]. Neither branch directly writes the timer fields classified in sections 12–13.
-- **Next bounded task:** inspect the remaining saved-process generic restore branch for processes 7–9 and 12–17, limited to direct writes/calls affecting the same Game fields, STATE_DATA timer arrays `+0x3C..+0x63`, and BASE_DATA `+0x30`. Keep process-specific UI/event behavior outside scope unless it writes one of these fields. Compare ARMv6/ARMv7.
+- Sections 11–14 classify process-specific false GameStart resets, their callee effects, process-1 pass-through and process-18 Result restore. New section 15 closes generic restore IDs 7–9 and 12–17: it sets process 9, rebuilds AttackAnimation, Hold and Shield visuals from restored records, and does not rewrite STATE_DATA `+0x3C[0..9]`, BASE_DATA `+0x30` or the tracked Game timer fields.
+- **Next bounded task:** classify only the remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the same switch table. Trace direct calls/stores that touch the fields covered by sections 12–15; skip unrelated UI/event functionality. Compare ARMv6/ARMv7.
 - Runtime callback delivery and native LLDB seed/state capture remain open; no exact original battle replay is claimed.
 - For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 

@@ -600,3 +600,60 @@ The two Result setters operate on the separate \`Scene::Result\` object, not the
 - Process 18: the Result setters update Result-owned fields. \`toResultScene()\` preserves the saved raw \`Game +0xA7FC\` for its calculation and does not directly change the saved timer fields from sections 12–13. It does normalize raw \`Game +0xA87C\` to zero and conditionally updates \`Game +0xA854[mapIndex]\`; neither is a timer slot covered by the preceding reset matrix.
 - The initial \`GameStart(true)\` and the later vector restore ordering remain as recorded in suspend sections 9–10. This section does not claim that every possible transitive helper called by Result presentation is free of unrelated Game effects.
 
+
+## 15. Generic saved-process restore — process 7–9 / 12–17 rehydrates effects without resetting their timers
+
+**Status: Confirmed in both ARMv6 and ARMv7** from the supplied universal Mach-O (SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`). The branch IDs are selected from saved \`Game +0xA844\`; this section is limited to process values 7, 8, 9 and 12–17 and the Game/STATE_DATA/BASE_DATA timer fields tracked in sections 12–14.
+
+### Dispatch to the shared generic restore body
+
+The saved process selector is loaded and range-checked against 21, then used by a branch table:
+- ARMv7 selector load/compare/table dispatch: \`0x39360/0x39364/0x39368\`. Table entries for IDs 7, 8, 9 are \`0x3938C/0x39390/0x39394\`; IDs 12–17 are \`0x393A0/0x393A4/0x393A8/0x393AC/0x393B0/0x393B4\`. Every one branches to shared body \`0x39624\`.
+- ARMv6 selector load/compare/table dispatch: \`0x3A530/0x3A534/0x3A538\`. Table entries for IDs 7, 8, 9 are \`0x3A55C/0x3A560/0x3A564\`; IDs 12–17 are \`0x3A570/0x3A574/0x3A578/0x3A57C/0x3A580/0x3A584\`. Every one branches to shared body \`0x3A82C\`.
+
+### Shared body and process transition
+
+- The branch invokes embedded \`Script::RunStartScript()\`: ARMv7 \`0x39630\`; ARMv6 \`0x3A838\`.
+- It reads raw \`Game +0xA87C\` and compares it with 4: ARMv7 load/compare \`0x3963C/0x39640\`; ARMv6 load/compare \`0x3A844/0x3A848\`. Equality calls \`FullItemMessage::show()\` at ARMv7 \`0x39650\` / ARMv6 \`0x3A858\`; inequality calls \`Game::setDialogMode(0)\` at ARMv7 \`0x39668\` / ARMv6 \`0x3A870\`.
+- It sets the active process to 9 via \`Game::setProcess(9)\`: ARMv7 call \`0x39698\`; ARMv6 \`0x3A8A0\`.
+- It then reconstructs AttackAnimation entries from the restored BASE_DATA rows and their owner/attacker/target information, resolving column indices, total soldiers, scale and map points before \`AttackAnimationList::add\` / \`AttackAnimation::play\`. These writes are to the presentation list, not BASE_DATA or its timer fields.
+
+### Hold visual reconstruction — reads STATE_DATA slot [4], no timer write
+
+For each state index 0..3, the generic branch:
+1. tests the corresponding entered-state bit in \`Game +0xA7EC\`;
+2. calls \`Game::isRuinState(state)\` and skips a ruined state;
+3. reads \`STATE_DATA[state].timer[4]\` (the Hold timer at \`STATE_DATA +0x3C + 4*4 = +0x4C\`);
+4. only if the signed value is positive, obtains Hold positions, installs them in \`ItemEffect\`, and calls \`ItemEffect::playHold()\`.
+
+| State | Entered-bit test V7 / V6 | \`isRuinState\` V7 / V6 | timer[4] load V7 / V6 | positive branch V7 / V6 |
+|---:|---|---|---|---|
+| 0 | \`0x397C0\` / \`0x3A9C8\`, mask 1 | \`0x397D0\` / \`0x3A9D8\` | \`0x397EC\` / \`0x3A9F4\` | \`0x397F0\` / \`0x3A9F8\` |
+| 1 | \`0x39864\` / \`0x3AA6C\`, mask 2 | \`0x39870\` / \`0x3AA78\` | \`0x3988C\` / \`0x3AA94\` | \`0x39890\` / \`0x3AA98\` |
+| 2 | \`0x39904\` / \`0x3AB0C\`, mask 4 | \`0x39910\` / \`0x3AB18\` | \`0x3992C\` / \`0x3AB34\` | \`0x39930\` / \`0x3AB38\` |
+| 3 | \`0x399A4\` / \`0x3ABAC\`, mask 8 | \`0x399B4\` / \`0x3ABBC\` | \`0x39AD4\` / \`0x3ACDC\` | \`0x39AD8\` / \`0x3ACE0\` |
+
+The per-state \`getHoldPositions()\` calls are ARMv7 \`0x39810\`, \`0x398B0\`, \`0x39950\`, \`0x399E4\`; ARMv6 \`0x3AA18\`, \`0x3AAB8\`, \`0x3AB58\`, \`0x3ABEC\`. They feed the returned local position vector to \`ItemEffect::setHoldPositions()\` and \`playHold()\`; they do not store back to the STATE_DATA timer array.
+
+The helper entries are ARMv7 \`Game::getHoldPositions() const = 0x1C9B4\`; ARMv6 \`0x1D648\`. Its scan reads the relevant state Hold timer for army owners and appends calculated positions to a local vector. The helper does not mutate the source STATE_DATA timer or ARMY_DATA records.
+
+### Shield visual reconstruction — reads BASE_DATA +0x30, no timer write
+
+After the four Hold checks, the generic body calls \`Game::getShieldPositions() const\`:
+- ARMv7 call \`0x39A24\`; ARMv6 call \`0x3AC2C\`.
+- It checks whether the returned local vector is empty (V7 \`0x39A2C\`; V6 \`0x3AC34\`).
+- If non-empty, it calls \`ItemEffect::setShieldPositions()\` (V7 \`0x39A58\`; V6 \`0x3AC60\`) and \`ItemEffect::playShield()\` (V7 \`0x39A60\`; V6 \`0x3AC68\`).
+
+Helper entries: ARMv7 \`Game::getShieldPositions() const = 0x1CCBC\`; ARMv6 \`0x1D950\`. The helper walks the 100 BASE_DATA records, tests each signed \`BASE_DATA +0x30\` duration against zero, and appends that base's map position to a local vector only for positive durations. It does not write the BASE_DATA duration, owner, type, soldier or dispatch fields.
+
+### Timer-field write classification and relation to sections 12–14
+
+In the shared generic restore body, the tracked timer state is consumed but not reset:
+- It reads \`STATE_DATA +0x3C[4]\` for each of the four states; it does not store any value to \`STATE_DATA +0x3C..+0x63\`.
+- Through \`getShieldPositions()\`, it reads \`BASE_DATA +0x30\` over the 100 rows; it does not store to \`BASE_DATA +0x30\`.
+- The generic body contains no direct store to the tracked Game fields \`+0xA744\`, \`+0xA7F4\`, \`+0xA7F8\`, \`+0xA7FC\`, \`+0xA800\`, \`+0xA808\`, \`+0xA810\`, \`+0xA814\`, \`+0xA828\`, or \`+0xA850\`. It reads \`+0xA87C\` for the FullItemMessage/dialog choice and \`+0xA7EC\` for entered-state tests, then sets process 9.
+- Presentation-list and ItemEffect operations update their separate visual objects; the timer source values remain unchanged by the operations identified above.
+
+Consequently, a saved process 7–9 or 12–17 reaches the visual reconstruction using its restored Hold/Shield timer data. This differs from saved process 0, processes 2–4 and the process-1 fallback: those paths take \`GameStart(false)\), whose \`LoadMapData\` callee resets the timer arrays and Shield durations before this kind of gameplay restoration can occur (sections 12–13). Process 1 with a passing stage gate and process 18 remain separately classified in section 14.
+
+This is a bounded direct/callee audit of the restore block and the two position helpers named above. It does not claim that every transitive UI/audio helper in the branch is globally free of unrelated Game writes.

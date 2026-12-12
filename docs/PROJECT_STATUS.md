@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified saved-process 1/18 restore checkpoint — 2026-12-13
+## Latest verified generic saved-process restore checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `f209f0b2dd5b9dcf706d9007627860d5c1a63cbc`; exact-SHA CI [#2379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034181984) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) passed native C++, Python and SDL3.
 
-Section 14 classifies the process-1 Script pass-through and process-18 Result path: their direct stores do not rewrite the saved Game/STATE_DATA/BASE_DATA timer fields in sections 12–13. Process 18 additionally resets raw A87C and conditionally updates A854[mapIndex]; the saved A7FC word is read for Result calculations, not rewritten.
+Section 15 closes the shared saved-process restore path for IDs 7–9 and 12–17. It sets process 9, rebuilds AttackAnimation, Hold and Shield presentation from the restored arrays, and reads but does not write STATE_DATA Hold slot `+0x3C[4]`, BASE_DATA Shield duration `+0x30`, or the tracked Game timer fields.
 
-Next bounded audit: remaining generic saved-process restore branches 7–9 and 12–17, restricted to those same timer fields and paired-slice parity.
+Next bounded audit: remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the same switch table, limited to those timer fields.
 
 ## Current project progress
 

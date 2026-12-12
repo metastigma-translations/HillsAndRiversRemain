@@ -799,6 +799,8 @@ component_length = 2 + firstWordCount + secondWordCount
 
 The pair values are the two int32 words of each 8-byte record. No additional fields are serialized by this component. Getter entries: ARMv7 `0x18884` / ARMv6 `0x194B4`; setter entries: V7 `0x36C2C` / V6 `0x37D40`.
 
+After the OverrideMap restore, saved process IDs 7–9 and 12–17 branch into the shared generic restore block, which rebuilds AttackAnimation, Hold and Shield visuals from the restored records without rewriting their timer source words. The paired-slice process table, Hold entered/ruin/timer gates, Shield-duration scan and negative store census are in `GAME_TURN_STATE_NOTES.md`, section 15.
+
 The setter clears the prior logical vector lengths and replays each saved pair through the native map-edit functions. Its branch behavior is keyed by `Game +0xA7E0`:
 
 - selector 23 uses the multi-argument `mapReWrite(int,int,int,bool)` overload;

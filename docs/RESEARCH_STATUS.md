@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified saved-process 1/18 restore checkpoint — 2026-12-13
+## Latest verified generic saved-process restore checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `f209f0b2dd5b9dcf706d9007627860d5c1a63cbc`; exact-SHA CI [#2379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034181984) completed successfully for native C++, Python and SDL3.
+Current main before this documentation checkpoint: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) completed successfully for native C++, Python and SDL3.
 
-Section 14 of `GAME_TURN_STATE_NOTES.md` classifies the saved process-1 pass-through and process-18 Result restore. RunStartScript changes embedded Script queue/start fields only; Result setters modify Result-owned storage; toResultScene reads but does not rewrite A7FC, clears raw A87C, and conditionally stores a result-derived value in Game A854[mapIndex]. Neither branch directly writes the Game/STATE_DATA/BASE_DATA timer fields from sections 12–13.
+Section 15 of `GAME_TURN_STATE_NOTES.md` classifies the generic process-7–9/12–17 restore branch. It reconstructs AttackAnimation entries, then restores Hold visuals only for entered/non-ruined states with positive STATE_DATA slot `+0x3C[4]`, and Shield visuals from positive BASE_DATA `+0x30` durations. The source timer words are read-only in this branch; it sets process 9 and does not reset the tracked Game timer fields. The two position helpers' read-only timer scans are documented with paired ARMv6/ARMv7 entry points and callsites.
 
-Next bounded task: inspect the remaining saved-process generic restore branch for processes 7–9 and 12–17, restricted to direct writes/calls affecting the same Game fields, STATE_DATA timer arrays and BASE_DATA Shield duration.
+Next bounded task: classify the remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the suspend switch table, restricted to the same tracked timer fields.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
