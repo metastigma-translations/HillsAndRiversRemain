@@ -50,20 +50,22 @@ namespace turn_end_countdown_detail {
 
 } // namespace turn_end_countdown_detail
 
-// Narrow Game +0xA744 state owner. GameStart(bool) seeds this field with the
-// bool's low-byte value. A suspend loader can then restore the saved raw word.
+// Narrow Game +0xA744 state owner. After LoadMapData succeeds, GameStart(false)
+// resets this field to zero; GameStart(true) skips the reset and leaves it untouched.
 // The displayed turn counter at Game +0xA7F8 is deliberately not included.
 class GameTurnCountdownRuntime {
 public:
     GameTurnCountdownRuntime() = default;
 
-    // Mirrors only GameStart(bool)'s write to Game +0xA744.
+    // Mirrors GameStart(bool)'s A744 side effect after LoadMapData succeeds.
+    // false executes the reset block and writes zero; true skips that block
+    // and performs no A744 write, preserving the current projected word.
     void seedFromGameStart(bool startValue) noexcept {
-        countdownValue_ = static_cast<std::int32_t>(startValue);
+        if (!startValue) countdownValue_ = 0;
     }
 
-    // The native suspend vector restores Game +0xA744 independently of the
-    // temporary GameStart(true) seed. The caller supplies its decoded raw word.
+    // suspendLoad later restores saved vector entry 28 as a separate write.
+    // The caller supplies that decoded raw word; GameStart(true) did not seed 1.
     void restoreSuspendValue(std::int32_t rawValue) noexcept {
         countdownValue_ = rawValue;
     }

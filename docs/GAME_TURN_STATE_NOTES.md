@@ -20,12 +20,9 @@ That call is reached whenever any native `updateGamePlay()` route is admitted. T
 
 ## 2. Initialization and persistence
 
-`GameStart(bool)` takes the low byte of its bool argument and stores that value directly at `Game +0xA744`:
+`GameStart(bool)` does not write the bool value to `Game +0xA744`. It first saves the low byte of the argument, calls `initState()`, then calls `LoadMapData(true)`. If `LoadMapData` returns zero, `GameStart` exits before the later reset block (ARMv7 return branch `0x37F38–0x37F3C`; ARMv6 `0x3908C–0x39090`). After a successful map load it tests the bool: nonzero branches around the reset block (ARMv7 `0x37F40–0x37F44`; ARMv6 `0x39094–0x39098`); only false/zero executes the reset block and stores zero to `Game +0xA744` (ARMv7 address materialization `0x37F88`, word store `0x37FA0`; ARMv6 literal-pool word `0x39194=0xA744`, load `0x390D0`, store `0x390F4`).
 
-- ARMv7: `movw r12,#0xA744` at `0x37F88`, then `str r6,[r4,r12]` at `0x37FA0`;
-- ARMv6: the literal-pool word at `0x39194` is `0x0000A744`; it is loaded at `0x390D0` and the bool byte value is stored through it at `0x390F4`.
-
-The suspend snapshot also preserves the field as integer vector entry 28; the matching suspendLoad path restores it. See [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md), section 9, for the complete vector layout and the new-Game resume lifecycle. On resume, `GameStart(true)` seeds the new object's field temporarily, but the saved entry-28 value is restored before resumed gameplay. Do not model the resumed countdown as permanently reset to 1.
+Thus `GameStart(false)` resets the countdown to zero after a successful `LoadMapData`, while `GameStart(true)` performs no A744 write. `suspendLoad()` calls `GameStart(true)` before restoring the saved integer vector; vector entry 28 then writes the actual saved `Game +0xA744` value before resumed process dispatch. Do not model `GameStart(true)` as temporarily setting the countdown to one. The complete caller and restore-branch census is in section 11; the save-vector position is also documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md), section 9.
 
 ## 3. TurnEndFunc countdown and rollover
 
@@ -58,7 +55,7 @@ After the per-state/per-base update work, `TurnEndFunc()` checks the current +0x
 
 The clamp occurs **after** the decrement and the method's per-update work in that invocation. Consequently, starting from the fresh-start value 0, the counter progresses through -1, -2, …, -7; the invocation that produces -7 then resets the field to 400. Subsequent invocations count down 400, 399, …, 1, 0. The invocation that changes 1 to 0 calls `turnEnd()`.
 
-For a fresh local-mode start where `GameStart(false)` set +0xA744 to 0, and assuming every consecutive process-9 update reaches `TurnEndFunc()`:
+For a fresh local-mode start where a successful `GameStart(false)` set +0xA744 to 0, and assuming every consecutive eligible `TurnEndFunc()` invocation is reached (not a Network-client early return):
 - the first logical `turnEnd()` occurs on the 407th `TurnEndFunc()` invocation: seven negative bootstrap passes, then 400 countdown passes;
 - subsequent `turnEnd()` calls are separated by 407 `TurnEndFunc()` invocations: the seven-pass negative rollover followed by the 400-countdown interval.
 
@@ -215,15 +212,15 @@ The new portable helper in core/game/game_turn_countdown.hpp contains a narrow c
 
 The helper models only the instruction-confirmed countdown gates:
 
-- seedFromGameStart(bool) writes the bool value to the projected +0xA744 field.
-- restoreSuspendValue(rawWord) replaces that temporary seed with the exact saved signed word. This preserves the documented GameStart(true) → suspend restore precedence.
+- seedFromGameStart(false) models the successful native GameStart reset by writing zero; seedFromGameStart(true) is a no-op because the native true branch skips the +0xA744 reset block.
+- restoreSuspendValue(rawWord) models the later suspendLoad restoration of saved vector entry 28. GameStart(true) does not write an interim value; the restore is a separate subsequent write.
 - advancePass(modeSelector, isServer) returns immediately without mutation for mode selector 5 on a network client.
 - Every other eligible call subtracts exactly one with native signed 32-bit wrap semantics.
 - logicalTurnEndRequested is true only when the post-decrement value equals zero. The caller must execute turnEnd() before the remaining per-state/per-base work.
 - Values at or below -7 become 400 at the method tail. The result retains both the intermediate post-decrement value and the final post-pass value.
 - networkTurnEndSendRequested is true only for a network server on the exact zero pass; the caller performs this send after its per-pass work.
 
-The six native test groups cover the 407-pass fresh local interval, the repeated 407-pass interval, the network-client early return, the network-server zero boundary, suspend overwrite of GameStart seeding, the -7/400 rollover, and signed 32-bit wrap.
+The native test groups cover the 407-invocation fresh local interval, the repeated 407-invocation interval, Network-client early return, Network-server zero boundary, GameStart(false) reset, GameStart(true) no-op, independent suspend restoration, the -7/400 rollover and signed 32-bit wrap.
 
 Explicit non-goals: the helper does not execute turnEnd(), increment displayed Game +0xA7F8, run Bomb/Field-HQ/Fort/Gold-Mine actions, decrement the separate STATE_DATA/base item timers, dispatch EventCheck or sound, run computer AI, or send network messages. Those operations remain caller responsibilities and must not be inferred from this countdown result alone.
 
@@ -359,3 +356,38 @@ This closes the getter implementation and ARM slice parity question. It does not
 Seven GameScriptTimerPass groups include the paired-slice literal parity and exact maximum boundary tests. GameEngineRuntime runs the count-up path for both ARMv6 and ARMv7 labels at `max-1` and `max`, checking that `max-1` increments to the maximum without clamp and `max` increments beyond it then clamps to the same maximum. CI [48800023379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48800023379) passed exact source/test SHA `4da96e1ecdd136f24dcdb67fb0375424810c6c64`: 388 native groups, Python 52/52, SDL3 CTest 3/3.
 
 **Still open:** the live Script event queue and EventCtrl scheduling owner remain unconnected. The constant implementation does not register Process9 or claim a playable runtime.
+
+## 11. GameStart(bool) callers and the exact +0xA744 reset/restore precedence
+
+The direct-reference census contains eleven calls to GameStart in each executable slice. The bool is the low byte of r1; the callsites divide into ten false calls and one true call:
+
+| Caller / condition | ARMv7 callsite and argument | ARMv6 callsite and argument | +0xA744 effect after successful LoadMapData |
+|---|---:|---:|---|
+| retryGameStart() | 0x381A0, false | 0x39320, false | Reset to zero |
+| startEpilogue() | 0x382E0, false | 0x39480, false | Reset to zero |
+| updateResult() | 0x38758, false | 0x39908, false | Reset to zero |
+| Initial suspendLoad() call | 0x38AE0, true | 0x39CB0, true | No write; saved value is restored later |
+| suspendLoad(), saved process 0 branch | 0x393D8, false | 0x3A5A8, false | Reset to zero |
+| suspendLoad(), saved process 2/3/4 branch | 0x39418, false | 0x3A5E8, false | Reset to zero |
+| suspendLoad(), saved process 1 fallback | 0x394F8, false | 0x3A6C8, false | Reset to zero only on the fallback branch |
+| startTutorial() | 0x39C58, false | 0x3AE60, false | Reset to zero |
+| startNetworkGame(FreeModeData const&) | 0x3A080, false (r10=0) | 0x3B290, false (r10=0) | Reset to zero |
+| startFreeGame(FreeModeData const&) | 0x3A37C, false | 0x3B5A4, false | Reset to zero |
+| startStoryGame() | 0x3A47C, false | 0x3B6C0, false | Reset to zero |
+
+### Suspend restore branch precedence
+
+The initial suspendLoad() call uses true (V7 0x38AE0, V6 0x39CB0). It calls initState() and LoadMapData(true), but then skips the GameStart reset block; it does not set +0xA744 to one or zero. The suspend vector subsequently restores +0xA744 from integer entry 28, before the saved Game process is dispatched.
+
+After that restore, some process branches deliberately restart Game state with a second GameStart(false) call and therefore replace the saved countdown with zero:
+
+- Saved process 0 always takes the false call at V7 0x393D8 / V6 0x3A5A8, then calls GameSceneInit() and sets process 0.
+- Saved processes 2, 3 or 4 take the false call at V7 0x39418 / V6 0x3A5E8, then calls GameSceneInit() and sets process 2.
+- Saved process 1 first restores process 1 and calls RunStartScript(). It takes the false fallback at V7 0x394F8 / V6 0x3A6C8 only when selector Game +0xA7E4 is nonzero and the saved stage index fails the accepted range/mask check (stage index 29..36 with mask 0xBF). If selector is zero, or that stage check passes, the branch retains the restored vector-entry-28 value.
+- Saved processes 7–9 and 12–17 go through the generic restore branch to process 9 and do not call this false-reset fallback. Saved process 18 remains on the Result handler path and does not become GamePlay.
+
+This distinction is important: the resume path always begins with a true/no-write GameStart call, but the final countdown is either the saved raw entry-28 value or zero if the later process-specific fallback calls GameStart(false). Do not describe every suspend resume as preserving the saved countdown unconditionally.
+
+### Evidence boundary
+
+The false-only A744 store is inside the GameStart reset block after the successful LoadMapData result test. No A744 write occurs on the true branch. The 11 direct callsites above and their argument values agree between ARMv6 and ARMv7. This section classifies the direct GameStart callers and the observed suspend branches; it does not assign a semantic name to Game +0xABC0 or infer behavior for an unobserved saved-process path.

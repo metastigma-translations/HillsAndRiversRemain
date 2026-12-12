@@ -81,7 +81,7 @@ bool testSubsequentLocalTurnEndsRemain407PassesApart() {
 
 bool testNetworkClientReturnsBeforeCountdownMutation() {
     game::GameTurnCountdownRuntime runtime;
-    runtime.seedFromGameStart(true);
+    runtime.restoreSuspendValue(1);
     const auto result = runtime.advancePass(
         game::kGameNetworkModeSelector, false);
 
@@ -100,7 +100,7 @@ bool testNetworkClientReturnsBeforeCountdownMutation() {
 
 bool testNetworkServerRequestsSendOnlyAtTheZeroBoundary() {
     game::GameTurnCountdownRuntime runtime;
-    runtime.seedFromGameStart(true);
+    runtime.restoreSuspendValue(1);
 
     const auto first = runtime.advancePass(
         game::kGameNetworkModeSelector, true);
@@ -121,17 +121,24 @@ bool testNetworkServerRequestsSendOnlyAtTheZeroBoundary() {
                   "server message request is not repeated on nonzero countdown passes");
 }
 
-bool testGameStartSeedAndSuspendRestoreUseRawNativeValues() {
+bool testGameStartFalseResetsTruePreservesAndSuspendRestoresRawValue() {
     game::GameTurnCountdownRuntime runtime;
+    runtime.restoreSuspendValue(77);
     runtime.seedFromGameStart(true);
-    if (!expect(runtime.value() == 1,
-                "GameStart(true) temporarily seeds the countdown with one")) {
+    if (!expect(runtime.value() == 77,
+                "GameStart(true) skips the A744 reset and leaves the existing word untouched")) {
+        return false;
+    }
+
+    runtime.seedFromGameStart(false);
+    if (!expect(runtime.value() == 0,
+                "GameStart(false) resets A744 to zero after successful LoadMapData")) {
         return false;
     }
 
     runtime.restoreSuspendValue(123);
     if (!expect(runtime.value() == 123,
-                "suspend restore replaces the temporary GameStart seed")) {
+                "suspend restore writes the saved raw A744 word independently")) {
         return false;
     }
 
@@ -254,7 +261,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
     }
 
     game::GameTurnCountdownRuntime countdown;
-    countdown.seedFromGameStart(true);
+    countdown.restoreSuspendValue(1);
     RecordingTurnEndFuncHost host;
     host.timerMutationTarget = &mapRuntime;
     const game::TurnEndFuncScriptRawFields script{
@@ -301,7 +308,7 @@ bool testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder() {
 bool testTurnEndFuncNetworkClientReturnsBeforeAnyRequiredInputs() {
     game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
     game::GameTurnCountdownRuntime countdown;
-    countdown.seedFromGameStart(true);
+    countdown.restoreSuspendValue(1);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields missing{};
 
@@ -318,7 +325,7 @@ bool testTurnEndFuncNetworkServerSendsOnlyAfterTailAndSortedRefresh() {
         game::MapState{}, game::kNativeArmyDataRecordCount);
     if (!mapRuntime.restoreNativeArmyDataSnapshot(emptyArmyDataSnapshot())) return false;
     game::GameTurnCountdownRuntime countdown;
-    countdown.seedFromGameStart(true);
+    countdown.restoreSuspendValue(1);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields script{
         static_cast<std::uint8_t>(0x01), 1
@@ -339,7 +346,7 @@ bool testTurnEndFuncRejectsPotentialSpeedUpRefreshBeforeCountdownWithoutComplete
     game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
     if (!mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 1)) return false;
     game::GameTurnCountdownRuntime countdown;
-    countdown.seedFromGameStart(true);
+    countdown.restoreSuspendValue(1);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields script{
         static_cast<std::uint8_t>(0), std::nullopt
@@ -360,7 +367,7 @@ bool testTurnEndFuncScriptPreflightDoesNotPartiallyMutateRuntime() {
     game::MapRouteRuntime mapRuntime(game::MapState{}, 0);
     if (!mapRuntime.stateDataRuntime().setProcessPassEffectCounter(0, 0, 5)) return false;
     game::GameTurnCountdownRuntime countdown;
-    countdown.seedFromGameStart(true);
+    countdown.restoreSuspendValue(1);
     RecordingTurnEndFuncHost host;
     const game::TurnEndFuncScriptRawFields missingFlags{};
 
@@ -383,7 +390,7 @@ int main() {
         && testSubsequentLocalTurnEndsRemain407PassesApart()
         && testNetworkClientReturnsBeforeCountdownMutation()
         && testNetworkServerRequestsSendOnlyAtTheZeroBoundary()
-        && testGameStartSeedAndSuspendRestoreUseRawNativeValues()
+        && testGameStartFalseResetsTruePreservesAndSuspendRestoresRawValue()
         && testRolloverThresholdAndNativeSignedWrapAreExact()
         && testCountdownBeginAndFinishExposeNativeTailOrder()
         && testTurnEndFuncCoordinatorPreservesTurnTimerScriptOrder()
