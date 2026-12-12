@@ -814,6 +814,10 @@ bool testActionFourRouterDispatchDoesNotStealActionFiveOrSix() {
         generalIds, sink, fallback, nullptr, nullptr, nullptr, nullptr,
         &action6, nullptr, &action5, &action4);
 
+    RecordingExpressionAction5Runtime::Words currentArmy{{
+        0, -1, 50, 8, 2, 12, 3, 10, 100, 4, 5, 6, 7, 1
+    }};
+    runtime5.rows[6] = currentArmy;
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.commandCursor = 0;
     const auto four = router.executeCommand(
