@@ -388,6 +388,59 @@ public:
     // Builds the expression sources from the same authoritative Game and
     // MapRoute owners used by runtime EventCheck. Script type-6 slots are
     // copied from the current Script snapshot, not from stale host input.
+    // Build the exact BASE_DATA soldier words, STATE_DATA team indexes,
+    // Game Sally globals and current ARMY_DATA +0x08 rows used by
+    // substituteScript. Only BASE_DATA +0x18 is known from a Free Map seed;
+    // soldier slots 0..3 require the imported complete raw BASE_DATA image.
+    [[nodiscard]] script::ScriptSubstituteInputs
+    currentScriptSubstituteInputs() const {
+        script::ScriptSubstituteInputs inputs{};
+        const bool fullBaseSnapshot =
+            mapRuntime_.hasNativeBaseDataSnapshot();
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount;
+             ++baseIndex) {
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(
+                    static_cast<std::int32_t>(baseIndex));
+            if (base == nullptr) continue;
+            inputs.baseOwnerStateIndices[baseIndex] =
+                static_cast<std::int32_t>(base->ownerStateIndex);
+            for (std::size_t slot = 0;
+                 slot < game::kBaseSoldierSlotCount;
+                 ++slot) {
+                if (slot != 4u && !fullBaseSnapshot) continue;
+                inputs.baseSoldierCounts[baseIndex][slot] =
+                    base->soldierCounts[slot];
+            }
+        }
+
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            inputs.stateTeamIndices[stateIndex] =
+                mapRuntime_.stateDataRuntime().teamIndex(
+                    static_cast<std::int32_t>(stateIndex));
+        }
+
+        const auto& sally = sallyModeRuntimeState_.rawFields();
+        inputs.activeStateIndex = sally.activeStateIndex;
+        inputs.selectedBaseIndex = sally.selectedBaseIndex;
+        inputs.sallyModeFlag = sally.modeFlag;
+        inputs.provisionalArmyIndex = sally.provisionalArmyIndex;
+
+        for (std::size_t armyIndex = 0;
+             armyIndex < game::kNativeArmyDataRecordCount;
+             ++armyIndex) {
+            const game::ArmyRouteState* army =
+                mapRuntime_.armyRoute(armyIndex);
+            if (army != nullptr) {
+                inputs.armySoldierCounts[armyIndex] = army->soldierCount;
+            }
+        }
+        return inputs;
+    }
+
     [[nodiscard]] script::ScriptExpressionVariableInputs
     currentScriptExpressionVariableInputs() {
         script::ScriptExpressionVariableInputs inputs{};
@@ -499,10 +552,15 @@ public:
             currentScriptExpressionVariableInputs();
         script::ScriptExpressionAction6CommandHost expressionAction6Host(
             expressionInputs, commonRandomHost);
+        const script::ScriptSubstituteInputs substituteInputs =
+            currentScriptSubstituteInputs();
+        script::ScriptSubstituteCommandHost substituteCommandHost(
+            substituteInputs);
         script::ScriptEventTextCommandRouter router(
             state_.stateGeneralIdsA14, *this, commandHost,
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
-            &flagCommandHost, &expressionAction6Host);
+            &flagCommandHost, &expressionAction6Host,
+            &substituteCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -516,6 +574,8 @@ public:
         }
         lastNativeExpressionAction6Error_ =
             router.lastExpressionAction6Error();
+        lastNativeSubstituteCommandError_ =
+            router.lastSubstituteCommandError();
         return result;
     }
 
@@ -535,6 +595,11 @@ public:
     [[nodiscard]] const std::optional<script::ScriptExpressionAction6Error>&
     lastNativeExpressionAction6Error() const noexcept {
         return lastNativeExpressionAction6Error_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptSubstituteCommandError>&
+    lastNativeSubstituteCommandError() const noexcept {
+        return lastNativeSubstituteCommandError_;
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
@@ -974,6 +1039,8 @@ private:
         lastNativeEventFlagCommandError_{};
     std::optional<script::ScriptExpressionAction6Error>
         lastNativeExpressionAction6Error_{};
+    std::optional<script::ScriptSubstituteCommandError>
+        lastNativeSubstituteCommandError_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
