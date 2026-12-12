@@ -2518,3 +2518,17 @@ The complete ARMv6/ARMv7 `Event::Map::getNameId()` key-routing logic and all reg
 ## EventData name-ID corpus audit cross-reference
 
 See [EVENT_NAME_ID_CORPUS_AUDIT.md](EVENT_NAME_ID_CORPUS_AUDIT.md) for per-domain results. The 839 opcode-0 runtime records have validated vector indexes, post-lookup override distributions and low/high face-branch counts. The only fully seeded opcode-1 group is Free Map ID32; the other 573 records depend on TeamConfig's selected `FreeModeData +0x10` general IDs. The TGS section13 records remain archive-only and preserve the known out-of-string dynamic field3 behavior.
+
+
+## ConditionCheck type-2 source resolution — GetSoldierCount native body — 2026-12-12
+
+The original universal Mach-O from the project Library was inspected in both ARM slices (executable SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). The symbol addresses are:
+
+- ARMv6: `Game::GetSoldier(int) const = 0x13B24`; `Game::getSoldierCount(int) const = 0x13E98`; `Game::GetBaseSoldier(int) const = 0x11FC8`.
+- ARMv7: `Game::GetSoldier(int) const = 0x130DC`; `Game::getSoldierCount(int) const = 0x13450`; `Game::GetBaseSoldier(int) const = 0x115D4`.
+
+In both slices, `getSoldierCount(int) const` is a one-instruction tail-branch to `GetSoldier(int) const`. The ExpressionVariable type-2 caller subtracts one from its argument and calls this thunk: ARMv6 0x71B2C..0x71B3C; ARMv7 0x702F4..0x70304.
+
+`GetSoldier(state)` maps state -1 to BASE_DATA slot 4 (+0x18) and states 0..3 to slots 0..3. It scans occupied BASE_DATA rows 0..99 in order, skipping only type +0x00 == -1, summing the selected signed slot irrespective of base owner. For state -1 it returns immediately after this pass and does not scan ARMY_DATA. For states 0..3 it then scans all 30 ARMY_DATA rows in order and adds +0x08 when +0x00 owner matches the state. Native 32-bit accumulation wraps. This resolves the formerly open method equivalence precisely; it is not the per-base GetBaseSoldier method.
+
+Implementation contract and source checksum are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
