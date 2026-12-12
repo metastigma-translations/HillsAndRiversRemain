@@ -1167,3 +1167,16 @@ The predicate is integrated into Free Map EventDataInit and runtime EventCheck. 
 GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) passed exact SHA `380c7693108c0dc5d89cefeeb86297fca6977560`: native progression, Python and SDL3 jobs all succeeded. Logs: 17 predicate groups, 35 Free Map Script groups and 51 GameEngineRuntime groups.
 
 Still open: category 2 needs a real owned inventory/item-count source; SaveData::Skip disk persistence remains an external injected host. No data or save behavior is fabricated.
+
+
+## ConditionCheck category 2 — raw STATE_DATA inventory integration — CI #2146 — 2026-12-12
+
+Category 2 now reads the native five-slot STATE_DATA inventory through the existing raw owner. The new read-only `StateDataRuntime::copyItemInventorySnapshot()` distinguishes a complete imported 4×5 inventory image from an unavailable one; MapState-only construction does not fabricate empty slots.
+
+The Script evaluator parses signed state selector +8, exact item value +9 and strict threshold +10. Selector -1 aggregates all 20 slots; 0..3 counts one five-slot row; invalid state or missing raw snapshot remains host fallback. The implementation uses exact 32-bit stored item IDs and does not apply the separate last-digit item-class comparison.
+
+Free Map EventDataInit and runtime EventCheck both consume this inventory. GameApplication accepts an optional complete STATE_DATA image from GameEngineHost, uses it for bootstrap EventDataInit, and installs the same image into the long-lived MapRouteRuntime. No shadow inventory store or separate guessed count is introduced.
+
+GitHub Actions [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) passed exact SHA `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`: native progression, Python and SDL3 platform jobs all succeeded. Native logs: 119 MapRouteRuntime, 38 Free Map Script, 21 ConditionCheck predicate and 52 GameEngineRuntime groups. SDL3 Application host integration tests also passed.
+
+Research-only estimate remains frozen around 70%. This implementation does not supply an inventory snapshot to the application by itself: the real save/game owner must provide `GameEngineHost::scriptInitialStateDataSnapshot()`; without it, category 2 stays injected-host fallback.
