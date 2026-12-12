@@ -455,21 +455,24 @@ bool testScriptFuncHandlesReservedOpcodes29And42AndInvalidMarkers() {
         makeNestedCommand(41), makeNestedCommand(29), makeNestedCommand(0xFE)
     });
     const auto reserved = script::runScriptFuncStep(snapshot);
+    const auto cursorAfterReserved = snapshot.queue.commandCursor;
     const auto opcode29 = script::runScriptFuncStep(snapshot);
+    const auto cursorAfterOpcode29 = snapshot.queue.commandCursor;
     const auto invalid = script::runScriptFuncStep(snapshot);
+    const auto cursorAfterInvalid = snapshot.queue.commandCursor;
     auto ending = makeActiveScript({makeNestedCommand(42)});
     const auto end = script::runScriptFuncStep(ending);
     return expect(reserved.status ==
                       script::ScriptFuncStepStatus::shared_command_advanced
-                      && snapshot.queue.commandCursor == 1,
+                      && cursorAfterReserved == 1,
                   "reserved table slot 41 uses the shared synchronous cursor advance")
         && expect(opcode29.status ==
                       script::ScriptFuncStepStatus::opcode29_advanced_and_yielded
-                      && snapshot.queue.commandCursor == 2,
+                      && cursorAfterOpcode29 == 2,
                   "opcode 29 advances the cursor and returns from ScriptFunc")
         && expect(invalid.status ==
                       script::ScriptFuncStepStatus::invalid_opcode_advanced
-                      && snapshot.queue.commandCursor == 3,
+                      && cursorAfterInvalid == 3,
                   "unknown markers above opcode 42 use the invalid-marker advance path")
         && expect(end.status == script::ScriptFuncStepStatus::active_script_ended
                       && ending.queue.activeEventIndex == -1
