@@ -81,7 +81,7 @@ bool testCondition2GlobalSelectorAggregatesAllFourStates() {
     const auto globalFive = script::evaluateConditionCheckType2(
         makeCondition2(-1, 42, 5), &inventories);
     const auto rawMinusOne = script::evaluateConditionCheckType2(
-        makeCondition2(-1, 12, 1), &inventories);
+        makeCondition2(-1, 12, 2), &inventories);
 
     return expect(globalFour == std::optional<bool>{true}
                       && globalFive == std::optional<bool>{false},
