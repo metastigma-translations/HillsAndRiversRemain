@@ -1138,3 +1138,14 @@ Next: ConditionCheck category 4 using STATE_DATA main-head data already owned by
 Paired ARMv6/ARMv7 instructions resolved the prior prose ambiguity. `isHeadEmpty` returns 1 exactly when STATE_DATA +0x04 is -1. ConditionCheck category 4 does not simply accept an arbitrary-byte inequality: it branches on the returned head-empty bit, accepts only expected bytes 0/1, and returns true exactly when payload +9 equals head presence (`mainHeadBaseIndex != -1`). Values 2..255 return false in both branches.
 
 Exact ARM sites and the truth table are recorded in `docs/SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md` and corrected in `docs/MAP_EVENT_NOTES.md`. This was re-read from the supplied universal executable; archive and executable SHA-256 values are documented in the technical note.
+
+
+## ConditionCheck category 4 — STATE_DATA head-presence — CI #2102 — 2026-12-12
+
+Implemented paired ARMv6/ARMv7 ConditionCheck category 4. The predicate reads descriptor +8 STATE_DATA index and +9 expected head-presence byte. It returns true only for expected byte 0/1 matching `mainHeadBaseIndex != -1`; expected bytes greater than one return false. Four optional head-base indices are supplied from the MapRouteRuntime-owned StateDataRuntime, and Free Map bootstrap derives the same initial values from the exact MapState before EventDataInit.
+
+The path is active in both EventDataInit and runtime EventCheck, with host fallback for unavailable state or indices outside 0..3. It does not mutate StateData or Script flags.
+
+GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact SHA `d6548666e19ef7561797998933907a41319fb4fd`: native progression, Python and SDL3 jobs all success. Logs: 11 ConditionCheck groups, 34 Free Map Script groups and 50 GameEngineRuntime groups. GameApplication factory integration test also passed as part of the SDL3 job.
+
+Next candidate: ConditionCheck category 3, using the existing MapRouteRuntime BASE_DATA and STATE_DATA owner/head projections. Category 2 item-count lookup still lacks an owned inventory store.
