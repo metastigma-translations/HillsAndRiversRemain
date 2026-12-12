@@ -1,6 +1,7 @@
 #pragma once
 
 #include "script_event_text_command.hpp"
+#include "../events/event_face_coordinates.hpp"
 #include "../events/event_name_id_lookup.hpp"
 
 #include <array>
@@ -16,6 +17,11 @@ inline constexpr std::size_t kNativeEventDataStrideBytes =
     kNativeEventDataWordCount * sizeof(std::int32_t);
 
 using NativeEventDataRecord = std::array<std::int32_t, kNativeEventDataWordCount>;
+
+struct ScriptEventTextFaceResolution {
+    events::EventTextNameIdResolution nameId{};
+    events::EventFaceCoordinateResult faceCoordinates{};
+};
 
 struct ScriptEventTextSnapshot {
     std::vector<NativeEventDataRecord> records{};
@@ -145,6 +151,30 @@ public:
             return std::nullopt;
         }
         return resolveNameIdAt(*currentRecordCursor_);
+    }
+
+    // Derive the native face-atlas rectangle from EventData word 3 and the
+    // resolved post-override name ID. Missing dictionary keys remain distinct
+    // from the native no-name sentinel; no texture/rendering state is created.
+    [[nodiscard]] std::optional<ScriptEventTextFaceResolution>
+    resolveFaceCoordinatesAt(std::size_t recordIndex) const noexcept {
+        const auto nameId = resolveNameIdAt(recordIndex);
+        if (!nameId.has_value()) {
+            return std::nullopt;
+        }
+        return ScriptEventTextFaceResolution{
+            *nameId,
+            events::resolveEventFaceCoordinates(
+                records_[recordIndex][3], nameId->finalNameId)
+        };
+    }
+
+    [[nodiscard]] std::optional<ScriptEventTextFaceResolution>
+    resolveCurrentFaceCoordinates() const noexcept {
+        if (!currentRecordCursor_.has_value()) {
+            return std::nullopt;
+        }
+        return resolveFaceCoordinatesAt(*currentRecordCursor_);
     }
 
     [[nodiscard]] ScriptEventTextSnapshot copyState() const {
