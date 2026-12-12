@@ -222,6 +222,13 @@ jobs:
           -o /tmp/test_script_expression_variable_type6
       - name: Run Script type-6 substitution reader tests
         run: /tmp/test_script_expression_variable_type6
+      - name: Build expressionScript action-6 command tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_expression_action6.cpp
+          -o /tmp/test_script_expression_action6
+      - name: Run expressionScript action-6 command tests
+        run: /tmp/test_script_expression_action6
       - name: Build native EventText name-ID lookup tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
