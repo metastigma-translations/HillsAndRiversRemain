@@ -74,7 +74,7 @@ bool testCondition2GlobalSelectorAggregatesAllFourStates() {
         {{42, 42, -1, -1, -1}},
         {{42, -1, -1, -1, -1}},
         {{12, 42, -1, -1, -1}},
-        {{42, 12, 42, -1, -1}}
+        {{42, 12, -1, -1, -1}}
     }};
     const auto globalFour = script::evaluateConditionCheckType2(
         makeCondition2(-1, 42, 4), &inventories);
