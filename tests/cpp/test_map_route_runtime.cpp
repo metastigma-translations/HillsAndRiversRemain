@@ -4661,6 +4661,56 @@ bool testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords() {
         }();
 }
 
+bool testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords() {
+    game::MapRouteRuntime unavailableRuntime(game::MapState{}, 0);
+    if (!expect(!unavailableRuntime.stateDataRuntime()
+                     .copyItemInventorySnapshot().has_value(),
+                "MapState-only construction does not fabricate native inventory slots")) {
+        return false;
+    }
+
+    auto source = makeNativeStateDataSnapshot();
+    using namespace game::state_data_native_snapshot_detail;
+    const std::array<std::array<std::int32_t, game::kItemInventorySlotCount>,
+                     game::kStateCount> expected{{
+        {{5, 5, 15, 21, -1}},
+        {{5, 25, -1, -1, -1}},
+        {{21, 5, 5, 15, -1}},
+        {{15, -1, -1, -1, -1}}
+    }};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        for (std::size_t slot = 0;
+             slot < game::kItemInventorySlotCount;
+             ++slot) {
+            writeInt32LE(
+                source[state],
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                expected[state][slot]);
+        }
+    }
+
+    game::MapRouteRuntime runtime(game::MapState{}, 0);
+    if (!expect(runtime.restoreNativeStateDataSnapshot(source) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "complete native STATE_DATA inventory records import")) {
+        return false;
+    }
+
+    const auto inventory =
+        runtime.stateDataRuntime().copyItemInventorySnapshot();
+    if (!expect(inventory.has_value(),
+                "a complete imported snapshot exposes all four inventory rows")) {
+        return false;
+    }
+
+    game::NativeStateDataSnapshot exported{};
+    return expect(*inventory == expected,
+                  "read-only inventory projection decodes exactly five signed words for each of four states")
+        && expect(runtime.copyNativeStateDataSnapshot(exported)
+                      && exported == source,
+                  "reading inventory leaves every native STATE_DATA byte unchanged");
+}
+
 bool testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords() {
     const auto snapshot = makeNativeStateDataSnapshot();
     game::MapRouteRuntime runtime(game::MapState{}, 0);
@@ -4989,6 +5039,7 @@ int main() {
         && testNativeBaseDataSnapshotOverlaysWritesAndPreservesOpaqueBytes()
         && testNativeBaseDataSnapshotRejectsInvalidProjectionAtomically()
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
+        && testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
         && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport()
         && testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords()
@@ -4997,6 +5048,6 @@ int main() {
         && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 118 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 119 MapRouteRuntime test groups\n";
     return 0;
 }
