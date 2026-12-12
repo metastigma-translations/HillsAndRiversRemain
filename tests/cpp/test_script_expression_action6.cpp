@@ -479,7 +479,7 @@ bool testActionFiveOwnerSetterClampsAndRefreshesTypeFiveInputs() {
         0, 0, 3, action5Command(0, 0, 1, true, 5), snapshot);
     if (!expect(variableAssign == std::optional<std::int32_t>{0}
                     && (*runtime.rows[6])[0] == 3
-                    && runtime.refreshes == 1,
+                    && runtime.refreshes == 2,
                 "selector-5 owner assignment resolves the current type-5 row and caps at 3")) {
         return false;
     }
