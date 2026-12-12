@@ -1879,3 +1879,12 @@ Original-binary analysis in both ARM slices confirms `Game::getAliveStateCount()
 Ruin-flag lifecycle is also resolved: GameStart(false) clears exactly four bool bytes; GameStart(true) preserves them. suspendSave serializes all four; suspendLoad calls GameStart(true) then restores the four values. SetGameEnd changes a selected flag to true when GetSoldier(state)==0. The portable engine must preserve fresh-start vs resume distinction and leave alive-state count unknown when it has neither a fresh-start initialization nor a restored four-flag snapshot.
 
 The body, ARM addresses and writer/persistence trace are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`. Next is the narrow runtime state/snapshot and type0 expression wiring, with explicit host fallback for unknown ruin flags.
+
+
+## ConditionCheck type-0 GetAliveStateCount — runtime integration verified — 2026-12-12
+
+The native four-state population formula is connected to owned engine state. The portable engine stores the optional four ruin flags, snapshots them with GameEngineState, and imports them through the explicit GameEngineHost state seam. Both EventDataInit and runtime EventCheck now use the same value calculation. A missing owner snapshot remains unknown; no false all-alive default is introduced.
+
+GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) passed exact SHA `df96908a3eaee7d29948baa3b79f63f2bb4f276a). Native logs: 41 Free Map Script groups, 27 ConditionCheck groups, 59 GameEngineRuntime groups. Python and SDL3 jobs passed; SDL3 CTest 3/3, including bootstrap.
+
+The repeated #2206–#2209 bootstrap failures were traced to one synthetic test fixture, not FreeMapScenario or production EventData parsing. The factory reads one selected section; all forty descriptors now live in that selected section in the affected tests.
