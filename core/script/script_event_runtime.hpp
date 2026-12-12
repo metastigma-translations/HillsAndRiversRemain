@@ -327,6 +327,11 @@ struct ScriptExpressionVariableInputs {
     std::optional<std::int32_t> turnCountA7F8{};
     std::optional<std::int32_t> neutralBaseCount{};
     std::array<std::optional<std::int32_t>, 4> baseCountByState{};
+    // GetExpressionVariable type 2 argument 0..4 maps to GetSoldier(-1..3).
+    // Missing faction values indicate that the complete 30-row ARMY_DATA
+    // snapshot is not owned; the neutral value needs BASE_DATA only.
+    std::array<std::optional<std::int32_t>, 5>
+        soldierCountByExpressionArgument{};
     std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
     std::array<std::optional<std::int32_t>, 4> generalIndexByState{};
 };
@@ -388,9 +393,12 @@ resolveScriptExpressionVariable(
         }
         return std::int32_t{0};
     case 2:
-        // Expression type 2 calls Game::getSoldierCount(), which is not yet
-        // proven equivalent to either GetSoldier() or GetBaseSoldier().
-        if (argument >= 0 && argument <= 4) return std::nullopt;
+        // The native GetExpressionVariable caller maps argument 0..4 to
+        // Game::getSoldierCount(argument-1); invalid selectors return zero.
+        if (argument >= 0 && argument <= 4) {
+            return inputs.soldierCountByExpressionArgument[
+                static_cast<std::size_t>(argument)];
+        }
         return std::int32_t{0};
     case 3:
         if (argument >= 0 && argument < 4) {
