@@ -208,6 +208,13 @@ jobs:
           -o /tmp/test_event_name_id_lookup
       - name: Run native EventText name-ID lookup tests
         run: /tmp/test_event_name_id_lookup
+      - name: Build native EventText face-coordinate tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_event_face_coordinates.cpp
+          -o /tmp/test_event_face_coordinates
+      - name: Run native EventText face-coordinate tests
+        run: /tmp/test_event_face_coordinates
       - name: Build native PVR texture parser tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
