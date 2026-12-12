@@ -247,7 +247,8 @@ std::vector<std::uint8_t> makeFreeMapDat(
     std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
     std::uint8_t conditionThreshold = 0,
     std::uint8_t expressionOperator = 0,
-    std::int32_t expressionImmediate = 0) {
+    std::int32_t expressionImmediate = 0,
+    std::uint8_t eventCount = 1) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
