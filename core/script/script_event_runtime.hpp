@@ -325,6 +325,10 @@ struct ScriptEventDescriptorTableSnapshot {
 // unowned alive-state, Game +0x10, event-army, or Script +0x78 values.
 struct ScriptExpressionVariableInputs {
     std::optional<std::int32_t> turnCountA7F8{};
+    // GetExpressionVariable type 0 / argument 2 reads signed Script +0x10
+    // and divides by 30. This is the same owned word exposed as Game +0x14
+    // when Game embeds Script at +0x04; it is not the timer flag byte +0x0C.
+    std::optional<std::int32_t> scriptTimerValueA714{};
     // Native GetAliveStateCount() counts only mask-selected states whose
     // four-byte Game +0xA810 ruin flag is false. Missing flags stay unknown.
     std::optional<std::int32_t> aliveStateCount{};
@@ -411,7 +415,12 @@ resolveScriptExpressionVariable(
     case 0:
         if (argument == 0) return inputs.aliveStateCount;
         if (argument == 1) return inputs.turnCountA7F8;
-        if (argument == 2) return std::nullopt;
+        if (argument == 2) {
+            if (!inputs.scriptTimerValueA714.has_value()) return std::nullopt;
+            // Native signed multiply/shift sequence is C++ signed integer
+            // division by 30, which truncates toward zero on negative values.
+            return *inputs.scriptTimerValueA714 / 30;
+        }
         return std::int32_t{0};
     case 1:
         if (argument == 0) return inputs.neutralBaseCount;
