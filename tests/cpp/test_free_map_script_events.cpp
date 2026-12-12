@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,37 @@ std::vector<std::uint8_t> makeEventPayloadWithOneCommand() {
     payload.push_back(0x43);
     return payload;
 }
+
+class ScriptEventInitPredicateHost final
+    : public script::ScriptEventPredicateHost {
+public:
+    explicit ScriptEventInitPredicateHost(
+        std::vector<std::optional<bool>> values)
+        : appearance(std::move(values)) {}
+
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t eventIndex,
+        const script::ScriptEventDescriptorState& descriptor) const override {
+        calls.push_back(eventIndex);
+        eventTypes.push_back(descriptor.eventType);
+        if (!descriptor.rawDescriptorBytes.has_value()) return std::nullopt;
+        sawRawDescriptor = true;
+        if (eventIndex >= appearance.size()) return std::nullopt;
+        return appearance[eventIndex];
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState&,
+        const script::ScriptEventCheckRequest&) const override {
+        return std::nullopt;
+    }
+
+    std::vector<std::optional<bool>> appearance;
+    mutable std::vector<std::size_t> calls;
+    mutable std::vector<std::int8_t> eventTypes;
+    mutable bool sawRawDescriptor{false};
+};
 
 bool testLoadsDescriptorsAndLosslessNestedCommandStrings() {
     const auto eventPayload = makeEventPayloadWithOneCommand();
@@ -326,6 +358,135 @@ bool testEventDataInitPreservesUntouchedCommandCursor() {
                   "ScriptStackClear state is reset before EventDataInit")
         && expect(snapshot.queue.commandCursor == std::optional<std::int32_t>{17},
                   "the current command cursor is preserved because ScriptStackClear does not write +0x10C");
+}
+
+bool testEventDataInitConditionalType0ReservesWhenAppearing() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 0x7F;
+    snapshot.descriptorTable.descriptors.push_back(type0);
+    ScriptEventInitPredicateHost host({true});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0},
+                  "conditional type-0 true follows the native immediate ReserveScript path")
+        && expect(host.calls == std::vector<std::size_t>{0}
+                      && host.eventTypes == std::vector<std::int8_t>{0}
+                      && host.sawRawDescriptor,
+                  "IsEventAppear receives the decoded descriptor with its original raw bytes");
+}
+
+bool testEventDataInitConditionalType1DefersWhenAppearing() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 0x01;
+    snapshot.descriptorTable.descriptors.push_back(type1);
+    ScriptEventInitPredicateHost host({true});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 0
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.activeEventIndex == -1
+                      && snapshot.queue.deferredStartIndex == 0,
+                  "conditional type-1 true writes the single deferred-start slot")
+        && expect(host.calls == std::vector<std::size_t>{0}
+                      && host.eventTypes == std::vector<std::int8_t>{1},
+                  "type-1 appearance uses the same injected native predicate");
+}
+
+bool testEventDataInitConditionalFalseSkipsBothEventTypes() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 2;
+    snapshot.descriptorTable.descriptors = {type0, type1};
+    ScriptEventInitPredicateHost host({false, false});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 2
+                      && initialized.immediateReservations == 0
+                      && initialized.deferredStartWrites == 0,
+                  "false appearance results successfully suppress both type-0 and type-1 records")
+        && expect(snapshot.queue.activeEventIndex == -1
+                      && snapshot.queue.deferredStartIndex == -1
+                      && host.calls == std::vector<std::size_t>({0, 1}),
+                  "suppressed records do not reserve or overwrite the deferred slot");
+}
+
+bool testEventDataInitUnknownAppearanceIsFailureAtomic() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 9;
+    snapshot.queue.commandCursor = 23;
+    snapshot.queue.deferredStartIndex = 77;
+    snapshot.queue.pendingEventIndices[3] = 88;
+    auto unconditionalType0 = script::ScriptEventDescriptorRaw{};
+    unconditionalType0[1] = 0;
+    unconditionalType0[6] = 0;
+    auto unknownType1 = script::ScriptEventDescriptorRaw{};
+    unknownType1[1] = 1;
+    unknownType1[6] = 1;
+    auto laterType3 = script::ScriptEventDescriptorRaw{};
+    laterType3[1] = 3;
+    laterType3[18] = 0x55;
+    snapshot.descriptorTable.descriptors = {
+        unconditionalType0, unknownType1, laterType3
+    };
+    const auto original = snapshot;
+    ScriptEventInitPredicateHost host({std::nullopt});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(initialized.error ==
+                      script::ScriptEventMapInitError::unknown_appearance_result,
+                  "an unknown IsEventAppear result is distinct from a missing host")
+        && expect(snapshot.queue.activeEventIndex == original.queue.activeEventIndex
+                      && snapshot.queue.commandCursor == original.queue.commandCursor
+                      && snapshot.queue.deferredStartIndex == original.queue.deferredStartIndex
+                      && snapshot.queue.pendingEventIndices ==
+                          original.queue.pendingEventIndices
+                      && snapshot.descriptorTable.descriptors ==
+                          original.descriptorTable.descriptors,
+                  "unknown appearance discards all candidate queue and descriptor mutations");
+}
+
+bool testEventDataInitConditionalQueueFullIsFailureAtomic() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 99;
+    snapshot.queue.commandCursor = 123;
+    for (std::size_t index = 0; index < 17; ++index) {
+        auto type0 = script::ScriptEventDescriptorRaw{};
+        type0[1] = 0;
+        type0[6] = 1;
+        snapshot.descriptorTable.descriptors.push_back(type0);
+    }
+    const auto original = snapshot;
+    ScriptEventInitPredicateHost host(
+        std::vector<std::optional<bool>>(17, std::optional<bool>{true}));
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(initialized.error ==
+                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
+                  "conditional true results still use the native 16-slot queue and explicit full fallback")
+        && expect(snapshot.queue.activeEventIndex == original.queue.activeEventIndex
+                      && snapshot.queue.commandCursor == original.queue.commandCursor
+                      && snapshot.descriptorTable.descriptors ==
+                          original.descriptorTable.descriptors
+                      && host.calls.size() == 17,
+                  "queue-full failure leaves the caller snapshot untouched after all appearance checks");
 }
 
 bool testEventDataInitRejectsConditionalAppearanceAtomically() {
@@ -700,6 +861,11 @@ int main() {
         && testReserveScriptActivationClearsSkipTargetOnly()
         && testReserveScriptActivationPreservesEarlierDeferredTypeOne()
         && testEventDataInitPreservesUntouchedCommandCursor()
+        && testEventDataInitConditionalType0ReservesWhenAppearing()
+        && testEventDataInitConditionalType1DefersWhenAppearing()
+        && testEventDataInitConditionalFalseSkipsBothEventTypes()
+        && testEventDataInitUnknownAppearanceIsFailureAtomic()
+        && testEventDataInitConditionalQueueFullIsFailureAtomic()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitRejectsFullQueueWithoutOverwriting()
         && testScriptSkipUsesExactTargetAndNativeCallOrder()
@@ -713,6 +879,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 23 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 28 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
