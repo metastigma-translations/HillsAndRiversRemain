@@ -1,0 +1,75 @@
+# Free Map Script event-directory loader — portable implementation
+
+Last updated: 2026-12-12
+
+## Status and scope
+
+**Implemented and CI-verified:** the C++ Free Map event-directory reader now converts the owned `MapState.bytesAfterControl` into a `ScriptEventRuntimeSnapshot`. It retains the full raw post-control directory bytes, each prefix record, all raw 30-byte event descriptors, every nested command wire record and its native string representation.
+
+The loader is a resource-decoding boundary only. It does **not** yet execute `EventDataInit`, `IsEventAppear`, `EventCtrl`, `ScriptFunc`, nested opcodes, dialogue, animation or audio. These remain separate implementation steps/services.
+
+## Native layout consumed
+
+The control byte is at the native post-span offset:
+
+```text
+dataEnd = 0x59B + 4 * (section[0x597] * section[0x598])
+controlByte = section[dataEnd]
+bytesAfterControl begins at section[dataEnd + 1]
+```
+
+The low two bits of the unsigned control byte select the prefix grouping width: mode 0 → 4, mode 1 → 1, mode 2 → 2, mode 3 → 3. The full unsigned control byte is the number of length-prefixed entries. Each entry is one unsigned length byte followed by that many payload bytes.
+
+Native mode 3 with a control value greater than 3 is a non-advancing loop (the counter repeatedly returns to 3). The portable loader returns `native_nonadvancing_mode3_prefix` and does not fabricate a cursor position. This branch is not present in the supplied 40 Free Map sections, but the explicit rejection remains necessary for other DAT packs.
+
+After the prefix, the native path performs exactly 256 chained signed big-endian 16-bit reads:
+
+```text
+nextCursor = currentReadOffset + signedBE16(currentReadOffset) + 2
+```
+
+The final cursor addresses an unsigned event-count byte. Each event then contains:
+
+1. 30 raw descriptor bytes;
+2. a signed big-endian 16-bit nested-command count;
+3. that many nested records, each with unsigned marker byte, signed length byte and payload bytes.
+
+The native `std::string` construction is marker byte + payload; the signed-length byte is not included in the resulting string. The implementation therefore retains both the exact marker/length/payload wire bytes and a helper that returns the native string bytes.
+
+## C++ implementation
+
+- `core/script/free_map_event_loader.hpp` implements `loadFreeMapScriptEvents(const MapState&)` with explicit errors for truncated prefix lengths/payloads, truncated cursor reads, out-of-range cursor targets, missing event-count bytes, truncated descriptors, negative nested counts/lengths and truncated nested command records.
+- `core/script/script_event_runtime.hpp` extends `ScriptEventRuntimeSnapshot` to own the nested raw command records, the original directory-tail bytes, prefix entries, raw control byte and resolved cursor/event offsets. Existing timer-field commits still mutate only the proven descriptor bytes +0x22/+0x24.
+- `GameEngineRuntime` already owns this snapshot. `GameApplication::createFromFreeMapFile()` now parses the selected MapState before constructing a successful application and installs the completed snapshot in the owned runtime. A malformed section returns the distinct `script_event_data_parse_failed` result; it does not create an app with a partial event list.
+- The original `MapState.bytesAfterControl` remains intact as an owned resource copy. The Script snapshot adds the parsed representation; no source bytes or opaque prefix/table fields are discarded.
+
+## Supplied archive validation
+
+Archive SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+Extracted `Payload/国破れて山河.app/freemap.dat`:
+- 329,995 bytes;
+- SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`;
+- 40 indexed sections, actual map IDs 0–39.
+
+All 40 sections terminate and parse through their event payload to the exact section end:
+- 38 sections use mode 0 / control `0x0C`;
+- actual map ID 29 (section 30) uses mode 2 / control `0x0E`;
+- actual map ID 31 (section 32) uses mode 1 / control `0x0D`;
+- total: 350 event descriptors and 7,971 nested command records;
+- event types by descriptor byte +1: type 0 = 11, type 1 = 24, type 2 = 52, type 3 = 40, type 4 = 223, type 5 = 0;
+- unconsumed trailing bytes across all 40 sections: 0.
+
+The actual archive was checked against the same directory-prefix, 256-read cursor and nested-record boundaries implemented by `tools/inspect_map_event_directory.py` and `tools/inspect_map_events.py`. No original resource binary is added to the repository.
+
+## Tests and verification
+
+`tests/cpp/test_free_map_script_events.cpp` adds seven strict C++ groups covering valid descriptor/command extraction, native string construction, prefix grouping, empty event lists, the mode-3 non-advancing guard, cursor bounds, truncated descriptors, negative signed counts/lengths and truncated payloads.
+
+The GameApplication bootstrap fixture now contains a complete synthetic directory and proves that the loader's descriptor and command data reach the engine-owned Script snapshot.
+
+GitHub Actions [#1916](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48911876629) passed on exact source/test SHA `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`: Python tests, all native progression tests (including the new seven-group target), SDL3 compile/link and CTest passed.
+
+## Next bounded step
+
+Implement the post-load `EventDataInit` projection over this owned snapshot: the `ScriptStackClear` queue/deferred-slot reset and the confirmed descriptor type 0/1 appearance-gated reservation, type 3 byte move, and type 5 byte/BE16 move. Keep `IsEventAppear` injected where its runtime inputs are not owned. Preserve raw bytes and last-writer behavior for the single deferred-start slot. Do not execute nested commands or implement `EventCtrl` in that increment.
