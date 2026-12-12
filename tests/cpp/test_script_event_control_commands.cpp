@@ -41,6 +41,103 @@ script::ScriptEventRuntimeSnapshot makeActive(
     return snapshot;
 }
 
+
+class RecordingSentenceEndingHost final : public script::ScriptSentenceEndingHost {
+public:
+    std::optional<bool> ownOnlyAlive{false};
+    std::vector<std::string> calls{};
+    std::int32_t cursorSeenByEnding{-1};
+
+    [[nodiscard]] std::optional<bool> isOwnOnlyAlive(
+        const script::ScriptEventRuntimeSnapshot& snapshot) const override {
+        const_cast<RecordingSentenceEndingHost*>(this)->calls.push_back("is-own-only-alive");
+        const_cast<RecordingSentenceEndingHost*>(this)->cursorSeenByEnding =
+            snapshot.queue.commandCursor.value_or(-1);
+        return ownOnlyAlive;
+    }
+    void toEndingProcess(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        calls.push_back("to-ending");
+        cursorSeenByEnding = snapshot.queue.commandCursor.value_or(-1);
+    }
+};
+
+bool testSentenceScriptAlwaysGetsDoubleCursorAdvanceOutsideStoryEndingGate() {
+    RecordingSentenceEndingHost unusedHost{};
+    script::ScriptSentenceCommandHost freeModeHost(1, 23, &unusedHost);
+    auto freeMode = makeActive({command(2, {0xAA, 0xBB}), command(15, {})});
+    const auto freeResult = script::runScriptFuncStep(freeMode, &freeModeHost);
+
+    script::ScriptSentenceCommandHost storyNonFinalHost(0, 8, &unusedHost);
+    auto storyNonFinal = makeActive({command(2, {}), command(15, {})});
+    const auto storyResult =
+        script::runScriptFuncStep(storyNonFinal, &storyNonFinalHost);
+
+    return expect(freeResult.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && freeMode.queue.commandCursor == 2,
+                  "non-Story sentenceScript ignores payload and advances cursor twice")
+        && expect(storyResult.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && storyNonFinal.queue.commandCursor == 2,
+                  "Story stages other than index 9 keep the same double-advance behavior")
+        && expect(unusedHost.calls.empty(),
+                  "the terminal survivor predicate is not queried outside Story stage 9");
+}
+
+bool testSentenceScriptFinalStoryCallsEndingOnlyForSoleSurvivor() {
+    RecordingSentenceEndingHost host{};
+    host.ownOnlyAlive = false;
+    script::ScriptSentenceCommandHost handler(0, 9, &host);
+    auto snapshot = makeActive({command(2, {})});
+    const auto result = script::runScriptFuncStep(snapshot, &handler);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && snapshot.queue.commandCursor == 2,
+                  "final Story sentenceScript performs the native double cursor advance")
+        && expect(host.calls == std::vector<std::string>({"is-own-only-alive"})
+                      && host.cursorSeenByEnding == 1,
+                  "isOwnOnlyAlive runs after the handler's first cursor increment; false does not enter Ending");
+}
+
+bool testSentenceScriptSoleSurvivorTriggersEndingAtNativeCursor() {
+    RecordingSentenceEndingHost host{};
+    host.ownOnlyAlive = true;
+    script::ScriptSentenceCommandHost handler(0, 9, &host);
+    auto snapshot = makeActive({command(2, {})});
+    const auto result = script::runScriptFuncStep(snapshot, &handler);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && snapshot.queue.commandCursor == 2,
+                  "ending transition does not change sentenceScript's double cursor advance")
+        && expect(host.calls ==
+                      std::vector<std::string>({"is-own-only-alive", "to-ending"})
+                      && host.cursorSeenByEnding == 1,
+                  "only the sole-survivor predicate invokes toEndingProcess after cursor +1");
+}
+
+bool testSentenceScriptKeepsUnknownFinalStoryPredicateExplicit() {
+    script::ScriptSentenceCommandHost noHost(0, 9, nullptr);
+    auto noService = makeActive({command(2, {})});
+    const auto unavailable = script::runScriptFuncStep(noService, &noHost);
+
+    RecordingSentenceEndingHost unknownHost{};
+    unknownHost.ownOnlyAlive.reset();
+    script::ScriptSentenceCommandHost unknown(0, 9, &unknownHost);
+    auto unknownState = makeActive({command(2, {})});
+    const auto unknownResult = script::runScriptFuncStep(unknownState, &unknown);
+
+    return expect(unavailable.status ==
+                      script::ScriptFuncStepStatus::command_handler_unavailable
+                      && noService.queue.commandCursor == 0,
+                  "final Story selector 9 does not invent a missing survivor predicate service")
+        && expect(unknownResult.status ==
+                      script::ScriptFuncStepStatus::command_handler_unavailable
+                      && unknownState.queue.commandCursor == 0
+                      && unknownHost.calls ==
+                          std::vector<std::string>({"is-own-only-alive"}),
+                  "unknown sole-survivor result fails closed without committing cursor or ending side effects");
+}
+
 bool testOpcode28ComputesTwiceUnsignedArgument() {
     const auto zero = script::buildScriptWait({28, 0});
     const auto ten = script::buildScriptWait({28, 10});
@@ -129,11 +226,15 @@ bool testOpcode28RejectsMissingArgumentAndWrongMarker() {
 
 int main() {
     const bool passed =
-        testOpcode28ComputesTwiceUnsignedArgument()
+        testSentenceScriptAlwaysGetsDoubleCursorAdvanceOutsideStoryEndingGate()
+        && testSentenceScriptFinalStoryCallsEndingOnlyForSoleSurvivor()
+        && testSentenceScriptSoleSurvivorTriggersEndingAtNativeCursor()
+        && testSentenceScriptKeepsUnknownFinalStoryPredicateExplicit()
+        && testOpcode28ComputesTwiceUnsignedArgument()
         && testOpcode28HostSetsWaitStateAndUsesSelfCursorIncrement()
         && testWaitState28DecrementsOncePerScriptFuncCallThenResumes()
         && testOpcode28ZeroArgumentStillConsumesOneWaitCall()
         && testOpcode28RejectsMissingArgumentAndWrongMarker();
     if (!passed) return 1;
-    std::cout << "[PASS] 5 Script opcode 28 wait tests\n";
+    std::cout << "[PASS] 9 Script opcode 2/28 control tests\n";
 }
