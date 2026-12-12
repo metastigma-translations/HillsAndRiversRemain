@@ -279,6 +279,29 @@ struct ScriptEventDescriptorTableSnapshot {
     return actualSet == expectedSet;
 }
 
+// IsEventAppear passes descriptor +7 == 5 to ConditionCheck for the
+// Game::isEntryState(index) branch. The payload is two unsigned bytes:
+ // +8 selects a bit in the Game +0xA7EC mask; +9 is compared directly to
+ // the native 0/1 return value. The documented mask is 32 bits. Indices
+ // outside 0..31 stay delegated rather than guessing ARM shift edge behavior.
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType5(
+    const ScriptEventDescriptorRaw& descriptor,
+    std::optional<std::uint32_t> enteredStateMaskA7EC) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 5u ||
+        !enteredStateMaskA7EC.has_value()) {
+        return std::nullopt;
+    }
+
+    const std::uint32_t bitIndex = descriptor[8];
+    if (bitIndex >= 32u) {
+        return std::nullopt;
+    }
+
+    const std::uint8_t actual = static_cast<std::uint8_t>(
+        ((*enteredStateMaskA7EC >> bitIndex) & 1u) != 0u ? 1u : 0u);
+    return actual == descriptor[9];
+}
+
 struct ScriptEventNestedCommandRaw {
     std::uint8_t markerByte{0};
     std::int8_t signedPayloadLength{0};
@@ -859,7 +882,8 @@ public:
         std::vector<ScriptEventDescriptorState>& descriptors,
         const ScriptEventCheckRequest& request,
         const ScriptEventPredicateHost& host,
-        const events::EventFlagState* eventFlags = nullptr) noexcept {
+        const events::EventFlagState* eventFlags = nullptr,
+        std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -879,10 +903,16 @@ public:
             std::optional<bool> appears{};
             if (unconditionalAppearance) {
                 appears = true;
-            } else if (eventFlags != nullptr &&
-                       descriptor.rawDescriptorBytes.has_value()) {
-                appears = evaluateConditionCheckType1(
-                    *descriptor.rawDescriptorBytes, *eventFlags);
+            } else if (descriptor.rawDescriptorBytes.has_value()) {
+                if (eventFlags != nullptr) {
+                    appears = evaluateConditionCheckType1(
+                        *descriptor.rawDescriptorBytes, *eventFlags);
+                }
+                if (!appears.has_value()) {
+                    appears = evaluateConditionCheckType5(
+                        *descriptor.rawDescriptorBytes,
+                        enteredStateMaskA7EC);
+                }
             }
             if (!appears.has_value()) {
                 appears = host.isEventAppearing(eventIndex, descriptor);
