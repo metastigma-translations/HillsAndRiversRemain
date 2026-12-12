@@ -178,14 +178,28 @@ Free Map ID 8 has no opcode-1 command whose `cmd[1] + g` can meet its 8/6 overri
 
 `tgs2009_map.dat` section 13 contains eight opcode-1 records. Its SetRegulation bit `0x02` seeds general IDs `[0,10,9,8]`; two commands select each state. The two state-0 records use a valid `cmd[6]` access. The six records for states 1–3 attempt `cmd[16]`, `cmd[15]`, or `cmd[14]` from a 13-byte resulting string, beyond its logical extent. This matches the already documented native read/code mismatch. These eight records are archive-only here and are not assigned a current `MapData::readPackData()` mode/map key.
 
-## 4. Network selector 5 is not resolved by the Free Map table
+## 4. Network selector 5 reaches EventText but has no registered lookup keys
 
-The same `freemap.dat` resource can be selected under Network selector 5, but `Game::addEventText()` forwards mode 5 unchanged and `Event::Map::getNameId()` has no registered mode-5 vectors. The 597 rows above are therefore joined under normal Free Map selector 1 only. Whether Network actually enters EventText and what its lookup data should be remain open; the mode-1 dictionary must not be silently applied to mode 5.
+
+
+Network uses the same freemap.dat resource but sets Game +0xA7E4 = 5. The selector is forwarded unchanged to EventText. In both ARM slices, Game::GameScene() (V7 0x387C8 / V6 0x3998C) allows selector 5 past the updateDialog() early-return and calls Script::EventCtrl() unless Game process is 8. EventCtrl executes ScriptFunc; opcode 0 and opcode 1 handlers both call Game::addEventText(). The adapter forwards mode 5 and the selected map ID to EventText::show(), and EventText::add()/change() resolve the message/name dictionaries. See EVENT_TEXT_DATA_LIFECYCLE_NOTES.md section 11.
+
+
+
+The Event::Map constructor initializes both the name-ID vector table and the Event::Data message table, then calls the Story 0–9, Free Map, Tutorial and Epilogue creators; there is no mode-5 registration. For selector 5, getMessageId() and getNameId() form direct key (5,mapId) and call the corresponding unordered_map::at(). No Free Map (1,99) fallback is selected. EventText::show() itself calls getMessage(100), so a negative name selector does not bypass the missing message-table key.
+
+
+
+This proves a static missing-key lookup hazard on the common Network EventText path. It does not constitute a live network capture or observed exception, and it does not prove that every map/session triggers a message command. The 519 freemap opcode-0 and 597 freemap opcode-1 records in this report remain joined under Free Map selector 1 only. They are not resolved as Network mode 5.
+
+
+
+Do not normalize selector 5 to 1, use (1,99), or claim the Free Map vectors resolve Network records.
 
 ## 5. Remaining proof boundary
 
 Completed: all 839 opcode-0 records in the proven runtime domains are joined to exact vector results and post-lookup overrides; all 24 records with map-seeded opcode-1 general IDs are fully resolved; the other 573 runtime opcode-1 records have exact formulas and their only missing inputs are the user-selected FreeModeData general IDs. The eight TGS archive opcode-1 records are classified with their proven seed values and out-of-string reads.
 
-Next: finish the allowed runtime general-ID domain for TeamConfig/FreeModeData per mode/map and prove whether Network selector 5 ever invokes EventText. Do not reparse or rename the DAT records, re-extract the name-ID vectors, or repeat the face-coordinate arithmetic.
+Next: if required, trace which actual Network freemap sections and EventData predicates can dispatch opcode 0/1, then validate the missing-key path in a live runtime capture. Do not reparse or rename the DAT records, re-extract the name-ID vectors, rejoin Free Map records under selector 5, or repeat the face-coordinate arithmetic.
 
 Static data/code evidence only; this report does not claim a live Network or Free Map dialogue capture.
