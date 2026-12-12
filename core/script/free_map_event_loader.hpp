@@ -100,6 +100,17 @@ struct ScriptEventMapInitResult {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
+    // EventDataInit and runtime EventCheck share the same Script-owned
+    // substitution slots. Preserve all caller-supplied Game/Map inputs while
+    // overlaying the candidate Script snapshot as the authoritative type-6
+    // source, including its unknown/uninitialized slots.
+    ScriptExpressionVariableInputs effectiveExpressionVariables{};
+    if (expressionVariables != nullptr) {
+        effectiveExpressionVariables = *expressionVariables;
+    }
+    effectiveExpressionVariables.scriptSubstitutionSlots =
+        candidate.scriptSubstitutionSlots;
+
     ScriptEventQueueRuntime queue{};
     queue.restoreState(candidate.queue);
     queue.resetForMapLoad();
@@ -121,7 +132,8 @@ struct ScriptEventMapInitResult {
                 // EventFlag arrays. Other condition categories remain
                 // delegated to the application/native predicate host.
                 std::optional<bool> nativeCondition =
-                    evaluateConditionCheckType0(descriptor, expressionVariables);
+                    evaluateConditionCheckType0(
+                        descriptor, &effectiveExpressionVariables);
                 if (!nativeCondition.has_value()) {
                     nativeCondition =
                         evaluateConditionCheckType1(descriptor, candidate.eventFlags);
