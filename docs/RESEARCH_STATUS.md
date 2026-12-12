@@ -1756,3 +1756,14 @@ ScriptEventRuntime::eventCheck() now evaluates retained raw descriptor byte +6 b
 GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) passed exact main SHA b903d8250b6fd526bc0948bfaf9832f9c3cee17a. All native progression, Python and SDL3 jobs succeeded; native logs report 43 GameEngineRuntime groups. The frozen research-only estimate remains approximately 70%.
 
 Next bounded implementation switches to EventText name-ID resolution over the already documented native lookup vectors/corpus join. Preserve selector and map-key routing exactly; selector 5 remains an unregistered Network path, not a Free Map alias.
+
+
+## EventText numeric name-ID resolution — implementation checkpoint — 2026-12-12
+
+The previously documented Story/Tutorial/Epilogue/Free Map `getNameId()` vectors and map-routing masks are now implemented in `core/events/event_name_id_lookup.hpp`. The lookup preserves distinct missing-key, invalid-key and out-of-range outcomes; negative field2 returns the native -1 no-name sentinel before key lookup. The separate EventText `getName(field2,field1)` map override branches are implemented without merging the two arguments.
+
+`ScriptEventTextRuntime` now derives a raw and post-override numeric name ID for any owned record and for the current/seek-bar-selected record. Raw EventData storage and suspend snapshot layout are unchanged. Selector 5 stays an explicit unregistered key; the implementation does not invent a Network fallback.
+
+GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact SHA `3b4b833659e71e77950473383daae93340b1ff93`: native progression, Python and SDL3 jobs all succeeded. Native output confirms 7 name-ID lookup groups, 13 Script EventText runtime tests and 43 GameEngineRuntime groups.
+
+Research-only progress remains frozen at approximately 70%. This milestone is numeric name-ID integration only, not localized dialogue, message dictionary, face textures or rendering.
