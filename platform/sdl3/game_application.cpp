@@ -56,9 +56,12 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         return result;
     }
 
+    const std::optional<std::uint32_t> enteredStateMaskA7EC =
+        gameHost.scriptEnteredStateMaskA7EC();
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
-            scriptEvents.snapshot, gameHost.scriptEventPredicateHost());
+            scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
+            enteredStateMaskA7EC);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
@@ -77,6 +80,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
     application->gameRuntime().state().dialogExceptionValue = 1;
+    application->gameRuntime().state().enteredStateMaskA7EC =
+        enteredStateMaskA7EC;
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
