@@ -3300,8 +3300,8 @@ bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
     script::ScriptEventNestedCommandRaw readOwner{};
     readOwner.markerByte = 3;
     readOwner.signedPayloadLength = 10;
-    readOwner.payloadBytes = {6, 0, 4, 0, 0, 1, 5, 0, 0, 0, 0};
-    readOwner.rawWireBytes = {3, 10, 6, 0, 4, 0, 0, 1, 5, 0, 0, 0, 0};
+    readOwner.payloadBytes = {6, 0, 4, 0, 0, 1, 5, 0, 0, 0};
+    readOwner.rawWireBytes = {3, 10, 6, 0, 4, 0, 0, 1, 5, 0, 0, 0};
     snapshot.nestedCommandsByEvent.push_back({changeOwner, readOwner});
     runtime.restoreNativeScriptEventSnapshot(snapshot);
     runtime.state().processSelector = 7;
@@ -3315,13 +3315,20 @@ bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
     }
     const auto frame = runtime.runFrame(host);
     const auto after = runtime.copyNativeScriptEventSnapshot();
-    return expect(frame.update.disposition ==
-                      engine::SceneUpdateDisposition::process_completed
-                    && after.has_value()
+    if (!expect(frame.update.disposition ==
+                    engine::SceneUpdateDisposition::process_completed
+                && frame.update.handlerStatus ==
+                    engine::ProcessHandlerStatus::completed,
+                "sequential expressionScript actions finish the GameScene process")) {
+        return false;
+    }
+    if (!expect(after.has_value()
                     && after->scriptSubstitutionSlots[4] ==
                         std::optional<std::int32_t>{3},
-                  "selector-5 owner mutation refreshes the shared inputs before selector-6 resolves type-5 RHS")
-        && expect(!runtime.lastNativeExpressionAction5Error().has_value()
+                "selector-5 owner mutation refreshes the shared inputs before selector-6 resolves type-5 RHS")) {
+        return false;
+    }
+    return expect(!runtime.lastNativeExpressionAction5Error().has_value()
                     && !runtime.lastNativeExpressionAction6Error().has_value(),
                   "sequential outer selectors 5 and 6 complete without retained command errors");
 }
