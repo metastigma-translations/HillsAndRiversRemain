@@ -54,7 +54,7 @@ bool testShowInvalidatesNameCacheOnlyWhenMapIndexChanges() {
 bool testAddAppendsFourRawWordsAndRunsChangeOnBack() {
     script::ScriptEventTextRuntime runtime;
     runtime.show(1, 29);
-    runtime.addEventText({{{1, 20, 6, 12}});
+    runtime.addEventText({{{1, 20, 6, 12}}});
     const auto record = runtime.record(0);
     return expect(record == std::optional<script::NativeEventDataRecord>{
                       script::NativeEventDataRecord{{1, 20, 6, 12}}},
