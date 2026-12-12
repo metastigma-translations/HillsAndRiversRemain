@@ -300,10 +300,60 @@ public:
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
+        class EngineEventCtrlServices final
+            : public script::ScriptEventControllerServices {
+        public:
+            EngineEventCtrlServices(
+                GameEngineRuntime& runtime,
+                script::ScriptEventControllerServices& downstream)
+                : runtime_(runtime), downstream_(downstream) {}
+
+            void endEventScene(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                // ScriptFuncEnd's confirmed local effect is EventText::end().
+                // Other Game dialog-mode and presentation effects remain host-owned.
+                runtime_.eventTextRuntime().end();
+                downstream_.endEventScene(snapshot);
+            }
+            void messageFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.messageFunc(snapshot);
+            }
+            void selectFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.selectFunc(snapshot);
+            }
+            void shakeFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.shakeFunc(snapshot);
+            }
+            void mapScrollFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.mapScrollFunc(snapshot);
+            }
+            void effectFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.effectFunc(snapshot);
+            }
+            void fadeFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.fadeFunc(snapshot);
+            }
+            void toneFunc(
+                script::ScriptEventRuntimeSnapshot& snapshot) override {
+                downstream_.toneFunc(snapshot);
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+            script::ScriptEventControllerServices& downstream_;
+        };
+
         script::ScriptEventTextCommandRouter router(
             state_.stateGeneralIdsA14, eventTextRuntime_, commandHost);
+        EngineEventCtrlServices engineServices(*this, services);
         return script::runScriptEventController(
-            *scriptEventSnapshot_, router, services,
+            *scriptEventSnapshot_, router, engineServices,
             maxSynchronousSteps);
     }
 
