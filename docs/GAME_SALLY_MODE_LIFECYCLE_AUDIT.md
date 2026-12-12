@@ -400,3 +400,33 @@ The earlier wording that said BetrayFunc evaluates `IsSallyBase(baseIndex)` for 
 ### Load-side result
 
 `suspendLoad()` restores the saved Game/BASE_DATA/ARMY_DATA images as serialized; it does not rerun this Sally normalization and does not reconstruct an active Sally mode from an ABB8 scalar. `Game +0xABB8` is not present in the scalar prefix. The restored selected base therefore has the staged soldier/dispatch/pending normalization, and the provisional ARMY row has owner/source `-1/-1` while its copied troop count remains unchanged. This represents a cancelled/uncommitted preparation in the save, not a live provisional Sally army.
+
+
+## 27. SetBaseUser — exact Sally caller xrefs in both ARM slices
+
+**Confirmed from the supplied universal Mach-O.** The core coordinate overload is ARMv7 `0x2CE2C` and ARMv6 `0x2DDA4`. Its Sally-specific path is reached only after the previous-owner value has passed the non-neutral (`!= -1`) guard. Each slice contains one direct `IsSallyBase(changedBaseIndex)` call in this core routine:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Previous-owner non-neutral guard | `0x2D124–0x2D12C` | `0x2E09C–0x2E0A4` |
+| `IsSallyBase(baseIndex)` call | `0x2D138` | `0x2E0B0` |
+| Materialize/read `Game +0xABB8` row index | `MOVW 0x2D148; LDR 0x2D150` | literal load `0x2E0BC`, pool word `0x2E808 = 0x0000ABB8`; indexed read `0x2E0C8` |
+| Write changed base to provisional `ARMY_DATA +0x14` | `0x2D15C` | `0x2E0D4` |
+| Reload `Game +0xABB8` as `SetBattle` argument 2 | `0x2D168` | `0x2E0E0` |
+| Call `SetBattle(BASE_DATA&, int)` | `0x2D174` | `0x2E0EC` |
+| Clear `Game +0xA698` after return | `MOVW 0x2D178; STRB 0x2D180` | literal load `0x2E0F0`, pool word `0x2E80C = 0x0000A698`; `STRB 0x2E0F8` |
+
+The call order is synchronous and identical in both slices:
+
+1. Check that the old owner exists.
+2. Call `IsSallyBase(changedBaseIndex)`.
+3. Read the provisional row index from `Game +0xABB8`.
+4. Write the changed base index into that row's `+0x14` target.
+5. Reload `Game +0xABB8` and pass it to `SetBattle(changedBase, armyIndex)`.
+6. Only after `SetBattle` returns, clear byte `Game +0xA698`.
+
+**Caller/callee boundary:** `SetBaseUser` does not itself call `ArmyInit`. `SetBattle` consumes the row, applies the battle handoff to BASE_DATA and starts its attack presentation, then calls `ArmyInit(armyIndex)` at ARMv7 `0x2B43C` / ARMv6 `0x2C364`. The caller's A698 clear therefore occurs after the callee has freed/reset the row. The scalar `Game +0xABB8` is not cleared by this caller sequence and may remain a stale index; do not model it as proof of a live ARMY_DATA row.
+
+This corrects the imprecise earlier wording in section 5 that called the handoff “not an ArmyInit/free operation”: the caller does not perform ArmyInit, but its synchronous `SetBattle` callee does so before returning. Detailed SetBattle row-consumption writes and the temporal proof remain in section 8 above.
+
+Evidence source: original archive executable `Payload/国破れて山河.app/国破れて山河`, universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; ARMv7 and ARMv6 disassembly of the ranges listed in the table. The exact xrefs are independent of CI; CI validates portable tests only.
