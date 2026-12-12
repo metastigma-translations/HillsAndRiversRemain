@@ -2650,12 +2650,26 @@ public:
     }
 };
 
+class RecordingScriptCommonRandom final
+    : public script::ScriptCommonRandomHost {
+public:
+    std::vector<std::uint32_t> outputs;
+    std::size_t cursor{0};
+
+    [[nodiscard]] std::optional<std::uint32_t>
+    nextScriptMt19937Output() override {
+        if (cursor >= outputs.size()) return std::nullopt;
+        return outputs[cursor++];
+    }
+};
+
 class BoundNativeScriptGameHost final : public engine::GameEngineHost {
 public:
     std::vector<std::string>& calls;
     NativeEventCtrlFallbackHost& commandHost;
     NativeEventCtrlServices& eventServices;
     script::ScriptEventFlagPersistenceHost* flagPersistenceHost{nullptr};
+    script::ScriptCommonRandomHost* commonRandomHost{nullptr};
     std::optional<std::array<bool, 4>> currentRuinFlags{};
 
     BoundNativeScriptGameHost(
@@ -2685,6 +2699,9 @@ public:
     script::ScriptEventFlagPersistenceHost*
     scriptEventFlagPersistenceHost() override {
         return flagPersistenceHost;
+    }
+    script::ScriptCommonRandomHost* scriptCommonRandomHost() override {
+        return commonRandomHost;
     }
     std::optional<std::array<bool, 4>>
     scriptRuinStateFlagsA810() const override {
@@ -2873,6 +2890,161 @@ bool testEngineEventFlagReportsMissingSaveDataSkipHostAtomically() {
                       && after->queue.commandCursor == std::optional<std::int32_t>{0}
                       && after->queue.activeEventIndex == 0,
                   "failed group-2 persistence leaves both Script flag state and command cursor unchanged");
+}
+
+bool testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 7;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {
+        6, 0, 4, 0, 0, 0, 0, 0, 0, 42
+    }; // action 6, destination 4, assign immediate 42.
+    expression.rawWireBytes = {
+        3, 10, 6, 0, 4, 0, 0, 0, 0, 0, 0, 42
+    };
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for expression action-6 integration")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                      && frame.update.handlerStatus ==
+                          engine::ProcessHandlerStatus::completed,
+                  "GameScene update completes after expressionScript action 6")
+        && expect(after.has_value()
+                      && after->scriptSubstitutionSlots[4] ==
+                          std::optional<std::int32_t>{42}
+                      && after->queue.activeEventIndex == -1,
+                  "engine-owned EventCtrl writes the selected Script +0x78 slot and ends the event")
+        && expect(callsAre(host, {
+                      "flags", "dialog", "end-event", "message", "shake",
+                      "map-scroll", "effect", "fade", "tone", "process7", "draw"
+                  }),
+                  "expression action 6 remains synchronous in the native GameScene update order");
+}
+
+bool testGameSceneExpressionAction6RandomUsesInjectedScriptStream() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+    RecordingScriptCommonRandom random;
+    random.outputs = {0x12345670u, 0xDEADBEEFu};
+    host.commonRandomHost = &random;
+
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 7;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {
+        6, 0, 5, 3, 0, 0, 0, 0, 0, 10
+    }; // action 6, destination 5, randomized assign(rhs=10).
+    expression.rawWireBytes = {
+        3, 10, 6, 0, 5, 3, 0, 0, 0, 0, 0, 10
+    };
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for randomized expression action-6 integration")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const std::int32_t expected = static_cast<std::int32_t>(
+        (0x12345670u >> 4u) % 11u);
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                      && after.has_value()
+                      && after->scriptSubstitutionSlots[5] ==
+                          std::optional<std::int32_t>{expected},
+                  "engine expression action 6 applies the native Script Common::Random transform")
+        && expect(random.cursor == 1u,
+                  "GameEngineHost Script RNG seam is consumed exactly once for a positive bound")
+        && expect(!runtime.lastNativeExpressionAction6Error().has_value() ||
+                      runtime.lastNativeExpressionAction6Error() ==
+                          std::optional<script::ScriptExpressionAction6Error>{
+                              script::ScriptExpressionAction6Error::none},
+                  "successful randomized action does not retain an expression command error");
+}
+
+bool testGameSceneExpressionAction6MissingRandomHostFailsWithoutMutation() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 7;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    snapshot.scriptSubstitutionSlots[8] = 123;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {
+        6, 0, 8, 3, 0, 0, 0, 0, 0, 10
+    };
+    expression.rawWireBytes = {
+        3, 10, 6, 0, 8, 3, 0, 0, 0, 0, 0, 10
+    };
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptEventControllerStatus::script_step_incomplete,
+                  "a positive randomized action without Script-local RNG does not falsely complete")
+        && expect(runtime.lastNativeExpressionAction6Error() ==
+                      std::optional<script::ScriptExpressionAction6Error>{
+                          script::ScriptExpressionAction6Error::script_rng_host_missing},
+                  "GameEngineRuntime exposes the exact missing Script RNG host error")
+        && expect(after.has_value()
+                      && after->scriptSubstitutionSlots[8] ==
+                          std::optional<std::int32_t>{123}
+                      && after->queue.commandCursor ==
+                          std::optional<std::int32_t>{0}
+                      && after->queue.activeEventIndex == 0,
+                  "missing RNG host leaves destination value and Script cursor unchanged");
 }
 
 bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
@@ -3138,8 +3310,11 @@ int main() {
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
         && testEngineEventFlagReportsMissingSaveDataSkipHostAtomically()
+        && testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot()
+        && testGameSceneExpressionAction6RandomUsesInjectedScriptStream()
+        && testGameSceneExpressionAction6MissingRandomHostFailsWithoutMutation()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 63 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 66 GameEngineRuntime test groups\n";
 }
