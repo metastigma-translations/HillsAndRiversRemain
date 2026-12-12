@@ -93,7 +93,8 @@ struct ScriptEventMapInitResult {
     ScriptEventRuntimeSnapshot& snapshot,
     const ScriptEventPredicateHost* appearanceHost = nullptr,
     std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
-    const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr) {
+    const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
+    const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -126,6 +127,10 @@ struct ScriptEventMapInitResult {
                 if (!nativeCondition.has_value()) {
                     nativeCondition = evaluateConditionCheckType4(
                         descriptor, mainHeadBaseIndices);
+                }
+                if (!nativeCondition.has_value()) {
+                    nativeCondition = evaluateConditionCheckType3(
+                        descriptor, basePredicateInputs, mainHeadBaseIndices);
                 }
                 if (nativeCondition.has_value()) {
                     appears = *nativeCondition;
