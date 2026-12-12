@@ -478,9 +478,25 @@ public:
                     static_cast<std::int32_t>(stateIndex));
         }
 
+        script::ScriptEventBasePredicateInputs basePredicateInputs{};
+        for (std::size_t baseIndex = 0;
+             baseIndex < game::kBaseCount;
+             ++baseIndex) {
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(
+                    static_cast<std::int32_t>(baseIndex));
+            if (base != nullptr) {
+                basePredicateInputs.ownerStateIndices[baseIndex] =
+                    static_cast<std::int32_t>(base->ownerStateIndex);
+                basePredicateInputs.baseTypeIndices[baseIndex] =
+                    static_cast<std::int32_t>(base->baseTypeIndex);
+            }
+        }
+
         auto result = runtime.eventCheck(
             descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
-            state_.enteredStateMaskA7EC, &mainHeadBaseIndices);
+            state_.enteredStateMaskA7EC, &mainHeadBaseIndices,
+            &basePredicateInputs);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
