@@ -1212,3 +1212,14 @@ GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRivers
 Resolved the exact `GetAliveStateCount()` implementation and four-flag lifecycle from both ARM slices. It counts only mask-selected states whose Game-owned ruin flag is false. SetGameEnd marks a state ruined when GetSoldier returns zero; GameStart(false) clears four bytes, while GameStart(true) preserves them. suspendSave serializes all four and suspendLoad restores them after GameStart(true).
 
 The portable runtime still needs an owned optional four-bool ruin-state snapshot. Unknown flags must remain unavailable and use the injected appearance predicate; no default all-alive state is allowed.
+
+
+## ConditionCheck type-0 GetAliveStateCount — engine-owned ruin flags — CI #2210 — 2026-12-12
+
+The portable category-0 type-0/argument-0 path now calculates native `Game::getAliveStateCount()` from Game +0xA7EC and the four Game +0xA810 ruin flags. The flags are optional engine-owned state and participate in `GameEngineGlobalsSnapshot`; the host import explicitly supplies either fresh-game flags or the four suspend-restored values. Free Map EventDataInit and runtime EventCheck both consume this same owner. Missing state remains unavailable, while a known native false is final and is not overridden by host true.
+
+GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) passed exact main SHA `df96908a3eaee7d29948baa3b79f63f2bb4f276a`: native, Python and SDL3 jobs all succeeded. Native outputs: 41 Free Map Script groups, 27 ConditionCheck predicate groups, 59 GameEngineRuntime groups. SDL3 CTest: 3/3 passed including `game-application-bootstrap`.
+
+The #2206–#2210 failures were confined to the alive-state test fixture. It was corrected to create forty descriptors inside the one Free Map section actually selected by the factory; no production resource-selection behavior was changed. Full run/failure history is in `docs/HANDOFF.md`.
+
+Remaining category-0 candidates (Game +0x10/30, current event army, Script +0x78) are not assumed resolved. Continue only when writers, owner lifecycle and suspend semantics are proven. The frozen research-only estimate remains around 70%; this is not a playable-port claim.
