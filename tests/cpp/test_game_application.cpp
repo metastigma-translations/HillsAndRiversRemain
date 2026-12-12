@@ -351,6 +351,9 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
                   && map.bytesAfterControl[0] == 0
                   && map.bytesAfterControl[21u + 512u] == 1,
                   "complete native event directory and payload survive closing the source file")
+        && expect(created.scriptEventError == script::ScriptEventMapLoadError::none
+                  && created.scriptEventInitError == script::ScriptEventMapInitError::none,
+                  "the Free Map event loader and EventDataInit stages both succeed")
         && expect(scriptEvents.has_value()
                   && scriptEvents->descriptorTable.descriptors.size() == 1
                   && scriptEvents->descriptorTable.descriptors[0][1] == 4
@@ -358,8 +361,10 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
                   && scriptEvents->nestedCommandsByEvent[0].size() == 1
                   && scriptEvents->nestedCommandsByEvent[0][0].markerByte == 0x2A
                   && scriptEvents->nestedCommandsByEvent[0][0].payloadBytes ==
-                      std::vector<std::uint8_t>({23, 0xEE, 0xB7}),
-                  "GameApplication installs the parsed Script descriptors and native command strings in GameEngineRuntime");
+                      std::vector<std::uint8_t>({23, 0xEE, 0xB7})
+                  && scriptEvents->queue.activeEventIndex == -1
+                  && scriptEvents->queue.deferredStartIndex == -1,
+                  "GameApplication installs parsed descriptors/commands after native map-load queue initialization");
 }
 
 
