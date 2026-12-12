@@ -21,8 +21,10 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 - `docs/HANDOFF.md` selects exactly one active workstream. Once it selects implementation, do not append new reverse-engineering tasks to the active queue.
 - Unknowns discovered during implementation go into the existing Open/backlog notes. Continue using already confirmed behavior unless that specific unknown blocks the current deliverable.
 - Reopen reverse engineering only for a concrete implementation blocker, and investigate only the smallest necessary caller/data path. Do not start adjacent audits “for completeness”.
-- The approximately 70% research estimate is a frozen qualitative baseline, not a daily progress meter. Do not expand its denominator by adding newly discovered questions. Change it only when a finite, pre-existing research milestone is closed.
-- Progress is now reported by shipped implementation artifacts and verified tests. Do not imply that documentation commits increase playable-port readiness.
+- Never freeze a research-progress estimate without the project owner's explicit approval. The former approximately 70% figure was an assistant-imposed snapshot and must not be treated as a permanent baseline.
+- Keep the research denominator tied to the finite workstreams already present in the roadmap at the comparison checkpoint; newly discovered adjacent questions belong in Open/backlog and must not silently expand that denominator.
+- Recalculate the research estimate at verified checkpoints from the same pre-existing milestone set. Show the basis (completed / partial / open milestones) and the date; do not carry a stale percentage forward or replace it with an unsupported guess.
+- Report research progress separately from implementation artifacts, runtime integration, and playable-port readiness. Do not imply that documentation commits increase playable-port readiness.
 
 **This workflow is mandatory for every analysis and implementation session.**
 
