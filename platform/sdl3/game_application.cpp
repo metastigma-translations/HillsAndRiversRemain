@@ -1,4 +1,5 @@
 #include "game_application.hpp"
+#include "../../core/game/state_data_runtime.hpp"
 
 #include <utility>
 
@@ -58,10 +59,22 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
 
     const std::optional<std::uint32_t> enteredStateMaskA7EC =
         gameHost.scriptEnteredStateMaskA7EC();
+    // EventDataInit runs before GameApplication owns its MapRouteRuntime.
+    // Seed a temporary StateDataRuntime from this exact MapState so category
+    // 4 reads the same four native STATE_DATA head-base values at bootstrap.
+    const game::StateDataRuntime initialStateData(copied.state);
+    script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        mainHeadBaseIndices[stateIndex] =
+            initialStateData.mainHeadBaseIndex(
+                static_cast<std::int32_t>(stateIndex));
+    }
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
-            enteredStateMaskA7EC);
+            enteredStateMaskA7EC, &mainHeadBaseIndices);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
