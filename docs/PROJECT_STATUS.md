@@ -1089,3 +1089,12 @@ The current record follows the append/change and seek-bar selection paths. The f
 GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact SHA `3b4b833659e71e77950473383daae93340b1ff93`: native-progression-tests, python-tests and sdl3-platform-build all succeeded. Native logs: 7 standalone lookup groups, 13 EventText runtime tests, 43 GameEngineRuntime test groups.
 
 Still not implemented: the independent Event::Data/getMessageId dictionary, localized strings, face texture creation, animation and dialogue rendering. Research-only estimate stays frozen around 70%.
+
+
+## Engine implementation checkpoint — EventText face-coordinate projection — CI #2043 — 2026-12-12
+
+Added the numeric projection of native `getFaceCoord(field3,nameId)` and connected it to the EventText-owned raw records. Seven low-name offsets and signed-delta behavior match ARMv6/ARMv7; high-name IDs use the two-column grid and ignore field3. Rectangle dimensions are exact IEEE-754 binary32 constants. Runtime resolution uses the final post-override name ID and retains separate outcomes for no-name and dictionary-unavailable records.
+
+GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`: native progression, Python and SDL3 platform jobs all succeeded. Native output: 17 Script EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups, and 43 GameEngineRuntime groups.
+
+Still open: Event::Data/getMessageId dictionary, localized strings, face texture creation and dialogue rendering. Research-only estimate stays frozen around 70%.
