@@ -3132,7 +3132,7 @@ bool testEngineEventCtrlSubstituteSelectorThreeUsesOwnedSallyAndArmyRows() {
     const auto after = runtime.copyNativeScriptEventSnapshot();
     return expect(result.has_value()
                       && result->status ==
-                          script::ScriptEventControllerStatus::script_completed,
+                          script::ScriptEventControllerStatus::completed,
                   "Script EventCtrl completes synchronously after substituteScript")
         && expect(after.has_value()
                       && after->scriptSubstitutionSlots[6] ==
