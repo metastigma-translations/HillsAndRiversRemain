@@ -320,7 +320,7 @@ The cross-function admission order for `Game::updateGamePlay()` is now consolida
 - Script's `Common::Random` state is a separate object from the Game-local static generator. Script draws during EventCtrl are not Game-stream draws.
 - Process 9 is the sole **switch arm** in the ordinary GameScene process table that routes directly to `updateGamePlay()`. It is not the only caller: selector-5 item-screen handlers in processes 12–16 also call GamePlay (see `GAME_UPDATE_DISPATCH_NOTES.md`, section 12). Process 20 bypasses only the active-Script early return and does not call `updateGamePlay()`.
 - The process-9 gate and selector-5 item-screen gates do not prove that the Game-local RNG is globally idle. `LoadMapData` and conditional `SetComputerBase` work can draw outside GamePlay as well.
-- Touch callbacks are a separate route; they mutate state for a later admitted process-9 pass but do not directly invoke `updateGamePlay()`.
+- Touch callbacks are a separate route; they mutate state for a later admitted GamePlay pass—normally process 9, or the selector-5 item-screen routes in processes 12–16—but do not directly invoke `updateGamePlay()`.
 - The nominal NSTimer 30 Hz setting is not measured callback or gameplay cadence.
 
 These gates make the known Game-local draw chronology more precise, but do not remove the live-capture blocker: there is still no native LLDB seed/state dump, and no exact original battle replay is claimed. The raw `0x1384`-byte snapshot import/export added in the preceding section is ready to consume such a dump when one exists.

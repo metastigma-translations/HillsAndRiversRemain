@@ -89,6 +89,6 @@ The game's effect counter decrements only when an admitted `updateGamePlay()` ro
 
 The configured NSTimer interval is nominally 30 Hz. No runtime trace in the current evidence set measures actual callback delivery or jitter; therefore it is not valid to report 30 actual Game updates per second.
 
-Even when `drawView` is entered, a process-9 gameplay pass is conditional on the independent gates documented in `GAME_UPDATE_DISPATCH_NOTES.md` section 11: Manager `+0x40`, Game `+0xABC0`, dialog state with the `+0xA7E4 == 5` exception, process 8, and active Script/`isRun()`. `EventCtrl()` runs before the active-Script gate, while only process 9 calls `updateGamePlay()`.
+Even when `drawView` is entered, a GamePlay invocation is conditional on the independent gates documented in `GAME_UPDATE_DISPATCH_NOTES.md` sections 11–12: Manager `+0x40`, Game `+0xABC0`, the dialog-state exception for `+0xA7E4 == 5`, process 8's early return, and active Script/`isRun()`. `EventCtrl()` runs before the active-Script gate. Process 9 is the ordinary GamePlay route; selector 5 also calls `updateGamePlay()` from item-screen processes 12–16.
 
 The cadence of touch callbacks is a separate OS delivery path. Static disassembly identifies handlers and their state mutations, but does not measure their interleaving with timer callbacks. Any exact wall-clock replay still requires native runtime instrumentation.

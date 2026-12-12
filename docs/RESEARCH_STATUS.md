@@ -1,15 +1,14 @@
 # Research status
 
-## Latest verified Game process/input gate checkpoint — 2026-12-12
-
-Starting main SHA: `84c6e368c136c06e239f7e1f10c968ba8c90e351`; exact-SHA CI [#2371](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49026264705) completed successfully for native C++, Python, and SDL3.
-
-The process/input gate synthesis is recorded in `GAME_UPDATE_DISPATCH_NOTES.md` section 11 and corroborated by `INPUT_DISPATCH_NOTES.md` and `EAGLVIEW_UPDATE_CADENCE_NOTES.md`. It distinguishes EventCtrl progress from process-9 `updateGamePlay()`, Script RNG from Game-local RNG, and nominal timer configuration from measured cadence. No exact native battle replay is claimed without a real LLDB seed/state fixture.
-
-Next bounded task: continue the remaining turn-state transition/timer-event ordering audit using the corrected process-9 plus selector-5 item-screen `updateGamePlay()` entry matrix; retain the separate native LLDB-capture blocker.
-
-
 Last updated: 2026-12-13
+
+## Latest verified GamePlay caller census — 2026-12-13
+
+Current main: `b85003cdb6603a39f676a4f820d22fab4d4d392a`; exact-SHA CI [#2373](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49027594293) completed successfully for native C++, Python and SDL3.
+
+The direct-caller census in `GAME_UPDATE_DISPATCH_NOTES.md`, sections 11–12, proves an ordinary process-9 route plus four selector-5 item-screen GamePlay calls in processes 12–16. The shared GameScene dialog and Script admission gates and suspend restore mapping are recorded. TurnEndFunc and the +0xA744 counter advance per admitted GamePlay invocation, not exclusively process 9. There is still no measured device callback cadence or live native RNG state dump.
+
+Next bounded task: continue the existing turn-state transition/timer ordering audit using this corrected caller matrix.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
