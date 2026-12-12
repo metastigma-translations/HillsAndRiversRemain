@@ -17,6 +17,19 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+script::ScriptEventDescriptorRaw makeCondition2(
+    std::int32_t stateIndex,
+    std::uint8_t itemValue,
+    std::uint8_t threshold) {
+    script::ScriptEventDescriptorRaw descriptor{};
+    descriptor[6] = 1;
+    descriptor[7] = 2;
+    descriptor[8] = static_cast<std::uint8_t>(stateIndex);
+    descriptor[9] = itemValue;
+    descriptor[10] = threshold;
+    return descriptor;
+}
+
 script::ScriptEventDescriptorRaw makeCondition1(
     std::int32_t bitIndex,
     std::uint8_t group,
@@ -30,6 +43,96 @@ script::ScriptEventDescriptorRaw makeCondition1(
     descriptor[10] = static_cast<std::uint8_t>(
         (group & 0x7Fu) | (expectedSet ? 0x80u : 0u));
     return descriptor;
+}
+
+bool testCondition2CountsExactItemsInOneStateInventory() {
+    game::StateDataItemInventorySnapshot inventories{{
+        {{42, 42, 12, 21, -1}},
+        {{42, 12, -1, -1, -1}},
+        {{21, 21, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    const auto item42MoreThanOne =
+        script::evaluateConditionCheckType2(makeCondition2(0, 42, 1), &inventories);
+    const auto item12MoreThanOne =
+        script::evaluateConditionCheckType2(makeCondition2(0, 12, 1), &inventories);
+    const auto item21MoreThanTwo =
+        script::evaluateConditionCheckType2(makeCondition2(0, 21, 2), &inventories);
+    const auto item42WrongDigitClass =
+        script::evaluateConditionCheckType2(makeCondition2(0, 2, 0), &inventories);
+
+    return expect(item42MoreThanOne == std::optional<bool>{true}
+                      && item12MoreThanOne == std::optional<bool>{false}
+                      && item21MoreThanTwo == std::optional<bool>{false},
+                  "category 2 counts full exact item IDs in only the selected five-slot state")
+        && expect(item42WrongDigitClass == std::optional<bool>{false},
+                  "category 2 does not use GetItemIndex's last-digit item-class comparison");
+}
+
+bool testCondition2GlobalSelectorAggregatesAllFourStates() {
+    game::StateDataItemInventorySnapshot inventories{{
+        {{42, 42, -1, -1, -1}},
+        {{42, -1, -1, -1, -1}},
+        {{12, 42, -1, -1, -1}},
+        {{42, 12, 42, -1, -1}}
+    }};
+    const auto globalFour = script::evaluateConditionCheckType2(
+        makeCondition2(-1, 42, 4), &inventories);
+    const auto globalFive = script::evaluateConditionCheckType2(
+        makeCondition2(-1, 42, 5), &inventories);
+    const auto rawMinusOne = script::evaluateConditionCheckType2(
+        makeCondition2(-1, 12, 1), &inventories);
+
+    return expect(globalFour == std::optional<bool>{true}
+                      && globalFive == std::optional<bool>{false},
+                  "signed STATE_DATA selector -1 aggregates exact matches over all twenty slots")
+        && expect(rawMinusOne == std::optional<bool>{false},
+                  "global count remains exact-value rather than last-digit class count");
+}
+
+bool testCondition2UsesStrictGreaterThanAndKnownEmptyInventory() {
+    game::StateDataItemInventorySnapshot inventories{{
+        {{-1, -1, -1, -1, -1}},
+        {{7, 7, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    const auto emptyGreaterThanZero = script::evaluateConditionCheckType2(
+        makeCondition2(0, 7, 0), &inventories);
+    const auto countEqualsThreshold = script::evaluateConditionCheckType2(
+        makeCondition2(1, 7, 2), &inventories);
+    const auto countExceedsThreshold = script::evaluateConditionCheckType2(
+        makeCondition2(1, 7, 1), &inventories);
+
+    return expect(emptyGreaterThanZero == std::optional<bool>{false},
+                  "a known empty inventory produces a real zero count")
+        && expect(countEqualsThreshold == std::optional<bool>{false}
+                      && countExceedsThreshold == std::optional<bool>{true},
+                  "category 2 uses strict count greater-than threshold, not greater-or-equal");
+}
+
+bool testCondition2MissingOrInvalidInventoryInputsRemainUnavailable() {
+    game::StateDataItemInventorySnapshot inventories{};
+    const auto noInventory = script::evaluateConditionCheckType2(
+        makeCondition2(0, 1, 0), nullptr);
+    const auto invalidPositive = script::evaluateConditionCheckType2(
+        makeCondition2(4, 1, 0), &inventories);
+    const auto invalidNegative = script::evaluateConditionCheckType2(
+        makeCondition2(-2, 1, 0), &inventories);
+    auto wrongCategory = makeCondition2(0, 1, 0);
+    wrongCategory[7] = 3;
+    auto unconditional = makeCondition2(0, 1, 0);
+    unconditional[6] = 0;
+
+    return expect(!noInventory.has_value(),
+                  "missing raw STATE_DATA inventory is unknown, not zero")
+        && expect(!invalidPositive.has_value() && !invalidNegative.has_value(),
+                  "only STATE_DATA selector -1 or 0..3 is evaluated natively")
+        && expect(!script::evaluateConditionCheckType2(
+                      wrongCategory, &inventories).has_value()
+                      && !script::evaluateConditionCheckType2(
+                          unconditional, &inventories).has_value(),
+                  "non-category-2 and +6==0 descriptors are not intercepted");
 }
 
 bool testCondition1ComparesGroupZeroOneAndTwoFlagBits() {
@@ -432,7 +535,11 @@ bool testNonCategoryOneAndUnconditionalDescriptorsDelegate() {
 
 int main() {
     const bool passed =
-        testCondition1ComparesGroupZeroOneAndTwoFlagBits()
+        testCondition2CountsExactItemsInOneStateInventory()
+        && testCondition2GlobalSelectorAggregatesAllFourStates()
+        && testCondition2UsesStrictGreaterThanAndKnownEmptyInventory()
+        && testCondition2MissingOrInvalidInventoryInputsRemainUnavailable()
+        && testCondition1ComparesGroupZeroOneAndTwoFlagBits()
         && testCondition1ExpectedHighBitMatchesSetAndClearStates()
         && testCondition1InvalidFlagAddressesUseNativeZeroReturn()
         && testCondition1IsReadOnlyAndNeverRunsPersistenceTail()
@@ -450,5 +557,5 @@ int main() {
         && testCondition3RequiresItsRawAppearanceGateAndNumericCategory()
         && testNonCategoryOneAndUnconditionalDescriptorsDelegate();
     if (!passed) return 1;
-    std::cout << "[PASS] 17 Script ConditionCheck predicate groups\n";
+    std::cout << "[PASS] 21 Script ConditionCheck predicate groups\n";
 }
