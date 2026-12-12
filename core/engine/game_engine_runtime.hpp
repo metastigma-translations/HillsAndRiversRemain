@@ -123,6 +123,9 @@ struct GameEngineState {
     // paired-slice constant owned by game_script_timer_pass.hpp.
     std::optional<std::uint8_t> scriptTimerFlagsA710{}; // Script +0x0C
     std::optional<std::int32_t> scriptTimerValueA714{}; // Script +0x10
+    // Four native STATE_DATA[0..3] +0x14 general IDs; unknown until a
+    // TeamConfig selection or section regulation override supplies them.
+    std::array<std::optional<std::int32_t>, 4> stateGeneralIdsA14{};
 };
 
 // Snapshot of the selected Game globals and the bounded embedded-Script
@@ -162,6 +165,16 @@ public:
     virtual void updateStartAnimation() = 0;
     virtual void eventCtrl() = 0;
     virtual bool scriptIsRunning() const = 0;
+    // When both native Script seams are supplied and an owned Script snapshot
+    // exists, GameEngineRuntime executes its Script/EventCtrl coordinator at
+    // the native call point. Existing hosts retain their legacy eventCtrl()
+    // implementation by leaving these optional services unbound.
+    virtual script::ScriptCommandExecutionHost* scriptCommandExecutionHost() {
+        return nullptr;
+    }
+    virtual script::ScriptEventControllerServices* scriptEventControllerServices() {
+        return nullptr;
+    }
     virtual void drawCurrentScene() = 0;
 };
 
@@ -287,9 +300,16 @@ public:
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
+        script::ScriptEventTextCommandRouter router(
+            state_.stateGeneralIdsA14, eventTextRuntime_, commandHost);
         return script::runScriptEventController(
-            *scriptEventSnapshot_, commandHost, services,
+            *scriptEventSnapshot_, router, services,
             maxSynchronousSteps);
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptEventControllerResult>&
+    lastNativeEventCtrlResult() const noexcept {
+        return lastNativeEventCtrlResult_;
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
@@ -444,11 +464,30 @@ public:
                     ProcessHandlerStatus::not_called};
         }
 
-        host.eventCtrl();
+        bool ranNativeEventCtrl = false;
+        script::ScriptCommandExecutionHost* commandHost =
+            host.scriptCommandExecutionHost();
+        script::ScriptEventControllerServices* eventCtrlServices =
+            host.scriptEventControllerServices();
+        if (scriptEventSnapshot_.has_value() &&
+            commandHost != nullptr && eventCtrlServices != nullptr) {
+            lastNativeEventCtrlResult_ = runNativeEventCtrl(
+                *commandHost, *eventCtrlServices);
+            ranNativeEventCtrl = lastNativeEventCtrlResult_.has_value();
+        }
 
-        // EventCtrl may advance scripts before this test. Process 20 alone is
-        // allowed to continue while a script is still running.
-        if (host.scriptIsRunning() && state_.processSelector != 20) {
+        if (!ranNativeEventCtrl) {
+            lastNativeEventCtrlResult_.reset();
+            host.eventCtrl();
+        }
+
+        // EventCtrl may advance scripts before this test. If the portable
+        // coordinator ran, its engine-owned active index is the native isRun
+        // source; otherwise preserve the externally supplied host predicate.
+        const bool scriptRunning = ranNativeEventCtrl
+            ? scriptEventSnapshot_->queue.activeEventIndex != -1
+            : host.scriptIsRunning();
+        if (scriptRunning && state_.processSelector != 20) {
             return {SceneUpdateDisposition::script_blocked,
                     state_.processSelector,
                     ProcessHandlerStatus::not_called};
@@ -635,6 +674,7 @@ private:
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
     script::ScriptEventTextRuntime eventTextRuntime_{};
+    std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
