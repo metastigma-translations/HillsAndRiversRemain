@@ -800,7 +800,7 @@ bool testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback() {
 bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 1)),
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 1)),
                 "alive-state count EventDataInit fixture writes")) {
         return false;
     }
@@ -822,8 +822,9 @@ bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
     const auto snapshot =
         created.application->gameRuntime().copyNativeScriptEventSnapshot();
     return expect(snapshot.has_value()
-                      && snapshot->queue.activeEventIndex == 0,
-                  "two live selected states compare greater than one and reserve type-0 event")
+                      && snapshot->queue.activeEventIndex == -1
+                      && snapshot->queue.deferredStartIndex == 39,
+                  "two live selected states compare greater than one and leave the final type-1 deferred slot")
         && expect(created.application->gameRuntime().state().enteredStateMaskA7EC ==
                       std::optional<std::uint32_t>{0x07u}
                       && created.application->gameRuntime().state().ruinStateFlagsA810 ==
@@ -834,7 +835,7 @@ bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
 bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
                 "zero-alive-state EventDataInit fixture writes")) {
         return false;
     }
@@ -859,8 +860,9 @@ bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
     const auto snapshot =
         created.application->gameRuntime().copyNativeScriptEventSnapshot();
     return expect(snapshot.has_value()
-                      && snapshot->queue.activeEventIndex == -1,
-                  "zero alive selected states fail the native greater-than-zero comparison")
+                      && snapshot->queue.activeEventIndex == -1
+                      && snapshot->queue.deferredStartIndex == -1,
+                  "zero alive selected states fail the native greater-than-zero comparison for every deferred record")
         && expect(hostTrue.calls.empty(),
                   "external IsEventAppear true cannot override the native alive-state count false");
 }
@@ -868,7 +870,7 @@ bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
 bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
                 "unknown alive-state EventDataInit fixture writes")) {
         return false;
     }
@@ -879,14 +881,18 @@ bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallbac
     RecordingGameHost gameHost(calls);
     gameHost.enteredStateMask = 0x01u;
     RecordingAppearanceHost hostTrue;
-    hostTrue.results = {true};
+    hostTrue.results.assign(40, std::optional<bool>{true});
     gameHost.appearanceHost = &hostTrue;
 
     auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
         file.path, 23, 4, 0, gameHost, managerHost, platformServices);
     return expect(static_cast<bool>(created)
-                      && hostTrue.calls == std::vector<std::size_t>{0},
-                  "selected state with no fresh/resumed ruin snapshot falls back to native predicate host")
+                      && hostTrue.calls.size() == 40
+                      && hostTrue.calls.front() == 0
+                      && hostTrue.calls.back() == 39
+                      && created.application->gameRuntime().copyNativeScriptEventSnapshot()
+                          ->queue.deferredStartIndex == 39,
+                  "all 40 selected unknown conditions fall back to IsEventAppear and the final type-1 record owns the deferred slot")
         && expect(!created.application->gameRuntime().state()
                        .ruinStateFlagsA810.has_value(),
                   "Free Map bootstrap preserves missing ruin-state ownership as unknown");
