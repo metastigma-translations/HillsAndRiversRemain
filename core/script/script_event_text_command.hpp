@@ -2,6 +2,7 @@
 
 #include "script_event_runtime.hpp"
 #include "script_event_flag_command.hpp"
+#include "script_event_expression_command.hpp"
 
 #include <array>
 #include <cstddef>
@@ -460,13 +461,15 @@ public:
         ScriptSkipTargetCommandHost* skipHost = nullptr,
         ScriptWaitCommandHost* waitHost = nullptr,
         ScriptSentenceCommandHost* sentenceHost = nullptr,
-        ScriptEventFlagCommandHost* flagHost = nullptr)
+        ScriptEventFlagCommandHost* flagHost = nullptr,
+        ScriptExpressionAction6CommandHost* expressionAction6Host = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
           waitHost_(waitHost),
           sentenceHost_(sentenceHost),
-          flagHost_(flagHost) {}
+          flagHost_(flagHost),
+          expressionAction6Host_(expressionAction6Host) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -476,6 +479,16 @@ public:
         return flagHost_ == nullptr
             ? ScriptEventFlagCommandError::flag_host_unavailable
             : flagHost_->lastError();
+    }
+
+    [[nodiscard]] std::optional<ScriptExpressionAction6Error>
+    lastExpressionAction6Error() const noexcept {
+        if (expressionAction6Host_ == nullptr ||
+            expressionAction6Host_->lastError() ==
+                ScriptExpressionAction6Error::not_handled) {
+            return std::nullopt;
+        }
+        return expressionAction6Host_->lastError();
     }
 
     [[nodiscard]] std::optional<std::int32_t> executeCommand(
@@ -504,6 +517,12 @@ public:
             return flagHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (ScriptExpressionAction6CommandHost::handlesCommand(
+                opcode, nativeCommandBytes) &&
+            expressionAction6Host_ != nullptr) {
+            return expressionAction6Host_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -515,5 +534,6 @@ private:
     ScriptWaitCommandHost* waitHost_{nullptr};
     ScriptSentenceCommandHost* sentenceHost_{nullptr};
     ScriptEventFlagCommandHost* flagHost_{nullptr};
+    ScriptExpressionAction6CommandHost* expressionAction6Host_{nullptr};
 };
 } // namespace hills_and_rivers::script
