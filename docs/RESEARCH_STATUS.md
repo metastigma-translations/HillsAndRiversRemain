@@ -1776,3 +1776,12 @@ Implemented the native `getFaceCoord(field3,nameId)` numeric formula in `core/ev
 GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact main SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`. Native logs show 17 EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups and 43 GameEngineRuntime groups; Python and SDL3 jobs also passed.
 
 The independent Event::Data/getMessageId table remains data-incomplete and is not aliased to the name-ID dictionary. The next implementation target is the already reconstructed EventFlag opcode-4 path. The frozen research-only estimate remains approximately 70%.
+
+
+## Script EventFlag opcode 4 — implementation checkpoint — 2026-12-12
+
+The portable Script opcode-4 path is implemented and CI-verified. It decodes the native five-byte command, owns all 25 EventFlag words in ScriptEventRuntimeSnapshot, routes through EventCtrl, and uses the existing native 8/1/16-word operation model. Group-2 non-check operations stage the new 16-word array and require a persistence callback before committing Script state; missing/failed service leaves the words and command cursor unchanged. The engine exposes the specific persistence error.
+
+CI [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) passed exact main SHA `fa9cb097274e8766f321141a2b19e0af6b80409b`; all native, Python and SDL3 jobs succeeded. Native logs confirm 11 new command groups and 45 GameEngineRuntime groups.
+
+The concrete SaveData::Skip storage/save implementation is not present in this repository; durable group-2 persistence remains a supplied GameEngineHost responsibility. The next confirmed implementation step is ConditionCheck category 1, which uses the same engine-owned EventFlag groups. The research-only estimate remains frozen at approximately 70%.
