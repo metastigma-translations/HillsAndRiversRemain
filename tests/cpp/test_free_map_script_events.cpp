@@ -736,7 +736,7 @@ bool testEventDataInitConditionType2UnavailableInventoryUsesHostFallback() {
         return false;
     }
 
-    ScriptEventRuntimeSnapshot missingSnapshot{};
+    script::ScriptEventRuntimeSnapshot missingSnapshot{};
     missingSnapshot.descriptorTable.descriptors.push_back(type0);
     ScriptEventInitPredicateHost missingHost({true});
     const auto fallback = script::initializeFreeMapScriptEvents(
