@@ -76,17 +76,28 @@ Last updated: 2026-12-12
 - Strict tests include neutral early return, all faction states, owner matching, base slot summation irrespective of owner, signed values, 32-bit wrap, incomplete army rows and Free Map initial/runtime paths.
 - Original binary checksums, symbol addresses, call trace, and source contract are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
 
-### Next bounded implementation task — GetAliveStateCount expression owner
+### Verified native evidence checkpoint — GetAliveStateCount and ruin-state lifecycle
 
-Category-0 GetExpressionVariable type 0 argument 0 remains unowned. The native source name and unresolved boundary are already documented.
+- Source archive/executable checksums are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
+- ARMv6 `Game::getAliveStateCount() const`: 0x1029C. ARMv7: 0xF8C8. Both loop states 0..3 and count only entries where the corresponding bit in Game +0xA7EC is set and Game +0xA810+i bool is false.
+- Category-0 GetExpressionVariable type0/argument0 directly calls this function (ARMv6 0x71ACC..0x71AD4; ARMv7 0x70294..0x7029C).
+- `SetGameEnd()` ARMv6 0x167B8 / ARMv7 0x15CA4 sets a selected ruin flag true after `GetSoldier(i)==0`. It never clears that flag.
+- `GameStart(false)` ARMv6 0x39064 / ARMv7 0x37F10 clears exactly [Game +0xA810, Game +0xA814). `GameStart(true)` skips the fill.
+- `suspendSave(bool)` serializes the four bools; `suspendLoad()` calls `GameStart(true)` then restores the four values. Resume state is distinct from a fresh start.
+- Existing engine already owns the A7EC mask in `GameEngineState::enteredStateMaskA7EC`. Ruin flags are still not represented; don't synthesize all-false/all-alive values just from a MapState.
 
-1. Trace the concrete `Game::getAliveStateCount()` body from the same paired ARMv6/ARMv7 slices in the recovered original Mach-O. Identify the exact member arrays/fields read and whether the count is faction-state rows, active states, or another population.
-2. Compare its body with existing `StateDataRuntime` fields and MapRouteRuntime ownership. Do not equate it with nonzero base count, `GetBaseNum`, occupied BASE_DATA rows, or army count without instruction-level proof.
-3. If all read inputs are owned, add an explicit named accessor/input for type0/argument0 and wire it into EventDataInit and EventCheck. If a necessary Game/STATE_DATA field is missing, add a narrowly scoped optional host input rather than defaulting it.
-4. Test no alive states, mixed alive/dead states, boundary states, and unknown owner fallback. Compare both ARM slices.
-5. Commit the first proven behavior, verify exact-SHA CI, update this handoff, and continue automatically.
+### Next bounded implementation task — own ruin flags and wire type0/argument0
 
-Other open expression owners remain type0 argument2 (`Game +0x10 / 30`), type5 current event-army getters, and type6 Script +0x78. Keep the concrete SaveData::Skip disk adapter and independent Event::Data/getMessageId dictionary separate.
+1. Add an optional complete four-bool ruin-state image in `GameEngineState`, e.g. `optional<array<bool,4>> ruinStateFlagsA810`. Existing GameEngineGlobalsSnapshot copies GameEngineState, so preserve it through suspend/global copy/restore without a separate opaque field.
+2. Add a `GameEngineHost` provider for the current/initial four ruin-state flags. The default must return nullopt. The same source can seed Free Map EventDataInit before application construction and refresh GameEngineRuntime during host update. Document the contract: new GameStart(false) supplies four false values; resume supplies values restored from suspendLoad; missing snapshot remains unknown.
+3. Add a pure helper `evaluateGetAliveStateCount(mask, ruinFlags)`: require both mask and all four ruin flags; count i=0..3 where mask bit i is set and ruinFlags[i]==false. Do not inspect BASE_DATA or ARMY_DATA. Bits above 3 are outside this method's loop.
+4. Add `aliveStateCount` optional to ScriptExpressionVariableInputs and change category0/type0/argument0 to return it. Keep argument2 (Game +0x10/30) and type5 current event-army getters separate.
+5. Wire helper output into EventCheck and Free Map EventDataInit expression variable builders. A missing ruin snapshot or mask must continue through the existing injected predicate host; native false is final and cannot be overridden.
+6. Provide a narrow engine setter/update path for ruin flags only if an owning adapter invokes it from the confirmed SetGameEnd/GameStart/suspend path. Do not implement SetGameEnd side effects or mark states ruined solely from the current base/army projections without the full native gates.
+7. Test zero mask, every individual selected state, combinations, ruined/live mixes, mask missing, flags missing, snapshot round-trip, host fallback, and new-game vs resume seed semantics.
+8. Commit first implementation slice, verify exact-SHA CI, update this handoff, and continue automatically.
+
+Remaining expression owners after this task: type0 argument2 (Game +0x10 / 30), type5 current event-army getters, and type6 Script +0x78. Keep the SaveData::Skip disk adapter and independent Event::Data/getMessageId dictionary separate.
 
 ### Parked reverse-engineering findings — not the active workstream
 
