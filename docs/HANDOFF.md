@@ -7,12 +7,19 @@
 - RNG section 10 states the reproducibility boundary: MT engine/algorithm and seed/start/retry/resume gates are statically mapped, but no native LLDB seed/state fixture exists; no exact original-battle replay is claimed.
 - Portable `NativeMt19937` now accepts and emits the raw little-endian `0x1384`-byte native object block. Two regression groups test raw import/export across bank boundaries and transactional rejection.
 
-## Active workstream — Game process/input gates
+## Verified Game process/input gates — static chronology closed
 
-- **Next bounded task:** classify which process/input states admit another `updateGamePlay()` pass and which Script/dialog/suspend transitions defer or suppress it. Start from the GameScene/Manager/EAGLView touch and update path already mapped; do not infer actual callback frequency from the nominal NSTimer interval.
-- Preserve the runtime-capture blocker explicitly: live LLDB capture still requires the original app/process. Do not fabricate a seed or mark the replay complete.
-- For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, and continue automatically.
+- Current main before this checkpoint: `84c6e368c136c06e239f7e1f10c968ba8c90e351`; exact-SHA CI [#2371](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49026264705) passed native C++, Python, and SDL3.
+- `GAME_UPDATE_DISPATCH_NOTES.md` section 11 consolidates the ordered Manager/Game/GameScene gates. `EventCtrl()` executes before `isRun()`; an active Script can block process 9 after Script processing has advanced. Process 20 bypasses only that early return and is not a gameplay update. Only process 9 calls `updateGamePlay()`.
+- Touch callbacks are a separate route and do not call `updateGamePlay()` directly. They update state consumed by a later admitted process-9 pass.
+- Script RNG and Game-local RNG are separate. A blocked process-9 pass does not imply the Game-local generator is globally idle because map-loading/SetComputerBase paths can draw outside process 9.
+- 30 Hz is only the configured NSTimer interval, not measured callback or gameplay cadence.
 
+## Active workstream — remaining turn-state reconstruction
+
+- **Next bounded task:** continue the existing `GAME_TURN_STATE_NOTES.md` transition/timer ordering questions; do not infer runtime callback cadence or exact RNG replay from static dispatch.
+- The exact native battle replay blocker remains a live LLDB capture of seed/state at a known boundary. The portable raw `0x1384` import/export path is ready, but synthetic seed fixtures are not native evidence.
+- Continue by confirming one bounded transition path, update its technical note and the status/handoff, commit to main, verify exact-SHA CI, and proceed to the next existing open item.
 ## Presentation-owner boundary — independently blocked on external production source
 
 - Selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.

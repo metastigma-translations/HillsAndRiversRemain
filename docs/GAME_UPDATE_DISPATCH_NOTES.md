@@ -190,3 +190,35 @@ GameEngineState holds optional Game +0x10 (Script +0x0C) timer flags and Game +0
 `Script::getTimerMax()` remains a required optional host query and is called only if the timer is on and count-up is selected. Timer-off does not require +0x14 or a maximum; countdown needs +0x14 but no maximum; count-up without a maximum fails before countdown mutation. Network clients return from TurnEndFunc before querying the maximum.
 
 When EventCheck(5) is due, Game +0x14 is updated in engine state and passed to the host's Script write operation before the type-5 EventCheck. This is a selected raw-field projection, not ownership of the complete Script object/queue.
+
+## 11. Process/input admission gates and Game-local RNG chronology — 2026-12-12
+
+This section consolidates the already mapped native call order. It is a static control-flow result, not a measured frame trace.
+
+### Admission order for a Game::updateGamePlay pass
+
+1. The nominal EAGLView timer callback enters `drawView`, which calls `Manager::update()`. Manager field `+0x40` is an early suppression gate: when set, Manager returns before forwarding update to the active scene. This proves update suppression, not draw suppression.
+2. `Game::update()` checks raw `Game +0xABC0`. Values `<=15` take the `loadMapTexture()` path and return before the GameScene gameplay update. The offset remains numeric; this note does not assign it a semantic name.
+3. `GameScene::update()` performs `updateFlagAnim()`, then `updateDialog()`. If the dialog remains active and `Game +0xA7E4 != 5`, the method returns. Value 5 is a dialog-gate exception only; it is not sufficient by itself to admit process 9.
+4. The next gate checks `Game +0xA844`. Process 8 calls `updateStartAnimation()` and returns before `EventCtrl` or gameplay.
+5. For other processes, `EventCtrl()` runs before `isRun()`. This ordering matters: Script/event work can advance before the active-Script return gate is evaluated.
+6. If `isRun()` indicates an active Script and the current process is not 20, GameScene returns. Process 20 bypasses only this active-Script early return; it does not call `updateGamePlay()`.
+7. The process switch dispatches process 9 to `Game::updateGamePlay()`. This is the only process arm in this GameScene path that invokes that gameplay update. Reaching process 20 is not equivalent to a process-9 simulation pass.
+
+The gates are sequential: passing the dialog exception does not bypass process 8 or the active-Script gate; passing the Script gate does not turn process 20 into process 9.
+
+### Input callbacks versus simulation passes
+
+UIKit/EAGLView touch delivery follows a separate callback route through Manager and the scene's touch handlers. The existing input map identifies process-specific map gestures (including processes 9 and 15) and child-control handling (process 16). These callbacks update selection, gauge, gesture or command state; no direct call from the touch callback chain to `Game::updateGamePlay()` is established. The changed state is consumed by a later process-9 pass if and when all admission gates allow one.
+
+Do not infer that a touch event itself advances the simulation, nor that an admitted frame update must immediately follow a touch. Callback interleaving and real delivery timing require runtime observation.
+
+### RNG consequences and limits
+
+- An active Script can prevent process 9 after `EventCtrl()` has already run. Script processing therefore can continue while `Game::updateGamePlay()` is withheld.
+- Script's `Common::Random` instance is separate from the Game-local static `Common::Random` instance. Script draws during `EventCtrl` must not be added to the Game-local MT stream.
+- The process-9 gate limits only draw sites reached through `updateGamePlay()`. It does not prove that the Game-local stream is globally idle: map-loading paths such as `LoadMapData` / conditional `SetComputerBase` can consume Game draws outside process 9.
+- Process 20, process 8, dialog returns and the Script gate have the control-flow effects stated above; no additional RNG side effects are inferred unless a draw call is present on that branch.
+- The NSTimer is configured with a nominal 30 Hz interval. That configuration is not a measurement of callback delivery, GameScene update frequency, or process-9 frequency.
+
+Exact per-function offsets and call edges remain in the preceding update-dispatch and input sections; this synthesis records their cross-function ordering and RNG implications.

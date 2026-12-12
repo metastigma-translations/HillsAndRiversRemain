@@ -84,3 +84,11 @@ The game's effect counter decrements only when its native process-9 path reaches
 - `GAME_UPDATE_DISPATCH_NOTES.md`: Manager/Scene/Game/GameScene process routing and active-script gates.
 - `GAME_ITEM_TIMER_AND_COMBAT_EFFECTS_NOTES.md`: effect counter fields, targets, additions and expiry.
 - `ITEM_MACRO_EXPANSION_NOTES.md`: exact `[sec]` replacements and nominal UI values.
+
+## Timer configuration versus admitted gameplay cadence — 2026-12-12
+
+The configured NSTimer interval is nominally 30 Hz. No runtime trace in the current evidence set measures actual callback delivery or jitter; therefore it is not valid to report 30 actual Game updates per second.
+
+Even when `drawView` is entered, a process-9 gameplay pass is conditional on the independent gates documented in `GAME_UPDATE_DISPATCH_NOTES.md` section 11: Manager `+0x40`, Game `+0xABC0`, dialog state with the `+0xA7E4 == 5` exception, process 8, and active Script/`isRun()`. `EventCtrl()` runs before the active-Script gate, while only process 9 calls `updateGamePlay()`.
+
+The cadence of touch callbacks is a separate OS delivery path. Static disassembly identifies handlers and their state mutations, but does not measure their interleaving with timer callbacks. Any exact wall-clock replay still requires native runtime instrumentation.

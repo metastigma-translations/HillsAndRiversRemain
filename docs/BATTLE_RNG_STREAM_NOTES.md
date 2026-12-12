@@ -311,3 +311,16 @@ The statically verifiable boundary is now explicit:
 `NativeMt19937::restoreFromLittleEndianBytes()` accepts the raw LLDB memory block; `writeLittleEndianBytes()` emits the same native little-endian layout for byte comparison. Regression tests cover cursor positions 0, 623, 624, 625, 1247, 1248 and later-bank boundaries, as well as short/null dumps and invalid cursor rejection. The synthetic seed 5489 remains only a deterministic algorithm fixture.
 
 The next static subtask is to classify which Game process/input states admit another `updateGamePlay()` pass and which suspend/script/dialog paths defer or suppress it. The live draw cadence remains outside static proof: `NSTimer` is configured at a nominal 30 Hz, but delivery jitter and callback scheduling require runtime observation. Do not equate timer configuration to measured update frequency.
+
+## 11. Process/input gates and the RNG stream boundary
+
+The cross-function admission order for `Game::updateGamePlay()` is now consolidated in `GAME_UPDATE_DISPATCH_NOTES.md` section 11. The important RNG distinction is:
+
+- `EventCtrl()` precedes `isRun()`. An active Script may therefore make progress while the process-9 call to `updateGamePlay()` is withheld.
+- Script's `Common::Random` state is a separate object from the Game-local static generator. Script draws during EventCtrl are not Game-stream draws.
+- Process 9 is the sole process arm in this GameScene switch that calls `updateGamePlay()`; process 20 bypasses only the active-Script early return and does not call `updateGamePlay()`.
+- This process gate does not prove that the Game-local RNG is globally idle. `LoadMapData` and conditional `SetComputerBase` work can draw outside process 9.
+- Touch callbacks are a separate route; they mutate state for a later admitted process-9 pass but do not directly invoke `updateGamePlay()`.
+- The nominal NSTimer 30 Hz setting is not measured callback or gameplay cadence.
+
+These gates make the known Game-local draw chronology more precise, but do not remove the live-capture blocker: there is still no native LLDB seed/state dump, and no exact original battle replay is claimed. The raw `0x1384`-byte snapshot import/export added in the preceding section is ready to consume such a dump when one exists.

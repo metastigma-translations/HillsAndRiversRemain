@@ -376,3 +376,11 @@ The exact two-touch pinch gate, quadrant test, scale formula, midpoint anchor, d
 ## Camera coordinate transform cross-reference
 
 The exact camera mapping from EAGLView-local points through `toWorldPoint()` / `toLocalPoint()`, pinch focus, `worldToViewPos()`, normalized scroll, and scroll bounds is documented in [GAME_MAP_ZOOM_PINCH_NOTES.md](GAME_MAP_ZOOM_PINCH_NOTES.md), sections 6–7. The two point transforms are intentionally not treated as algebraic inverses. The remaining unknown is the BSS-backed `Scene::Matrix` record population and its four backing tables.
+
+## Input delivery is not a Game::updateGamePlay pulse — 2026-12-12
+
+The existing UIKit → EAGLView → Manager → active-scene callback chain is distinct from the timer/update route. Map gestures and child controls are dispatched by the current process-specific input handlers; they may update touch selection, gauge, drag or command state. No direct `Game::updateGamePlay()` call is made by the touch callback chain in the mapped routes.
+
+The resulting state is observed by the next admitted process-9 pass, subject to Manager's `+0x40` update gate, Game's numeric `+0xABC0` gate, the dialog exception at `+0xA7E4`, process 8's start-animation return, and the active-Script/`isRun()` gate. `EventCtrl()` is executed before the latter gate, so script/event processing and a process-9 gameplay pass are not synonymous.
+
+This is a static call-graph statement. It does not establish a deterministic order between OS touch delivery and timer callbacks, nor a measured interval from touch to the next gameplay pass. See `GAME_UPDATE_DISPATCH_NOTES.md` section 11.

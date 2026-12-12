@@ -1,5 +1,14 @@
 # Research status
 
+## Latest verified Game process/input gate checkpoint — 2026-12-12
+
+Starting main SHA: `84c6e368c136c06e239f7e1f10c968ba8c90e351`; exact-SHA CI [#2371](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49026264705) completed successfully for native C++, Python, and SDL3.
+
+The process/input gate synthesis is recorded in `GAME_UPDATE_DISPATCH_NOTES.md` section 11 and corroborated by `INPUT_DISPATCH_NOTES.md` and `EAGLVIEW_UPDATE_CADENCE_NOTES.md`. It distinguishes EventCtrl progress from process-9 `updateGamePlay()`, Script RNG from Game-local RNG, and nominal timer configuration from measured cadence. No exact native battle replay is claimed without a real LLDB seed/state fixture.
+
+Next bounded task: continue the remaining turn-state transition / timer-event ordering audit from `GAME_TURN_STATE_NOTES.md`, while retaining the separate native-capture blocker.
+
+
 Last updated: 2026-12-12
 
 ## Current research coverage — re-evaluated 2026-12-12
