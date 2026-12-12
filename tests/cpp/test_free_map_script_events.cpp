@@ -475,15 +475,26 @@ bool testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback() {
 
     script::ScriptExpressionVariableInputs expression{};
     expression.turnCountA7F8 = 5;
+    const auto directFalse = script::evaluateConditionCheckType0(
+        falseEvent, &expression);
+    if (!expect(directFalse == std::optional<bool>{false},
+                "category-0 descriptor decodes turn count 5 < immediate 4 as false")) {
+        return false;
+    }
+
     ScriptEventInitPredicateHost hostTrue({true});
     const auto falseResult = script::initializeFreeMapScriptEvents(
         falseSnapshot, &hostTrue, std::nullopt, nullptr, nullptr, nullptr, &expression);
-    if (!expect(static_cast<bool>(falseResult)
-                    && falseSnapshot.queue.activeEventIndex == -1
-                    && hostTrue.calls.empty(),
-                "native category-0 false is final and cannot be overridden by host true")) {
+    if (!expect(static_cast<bool>(falseResult),
+                "false category-0 EventDataInit is a successful initialization")) {
         return false;
     }
+    if (!expect(falseSnapshot.queue.activeEventIndex == -1,
+                "native category-0 false suppresses the type-0 reservation")) {
+        return false;
+    }
+    return expect(hostTrue.calls.empty(),
+                  "native category-0 false is final and cannot be overridden by host true");
 
     script::ScriptEventRuntimeSnapshot unknownSnapshot{};
     auto unknownEvent = falseEvent;
