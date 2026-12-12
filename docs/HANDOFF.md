@@ -64,18 +64,29 @@ Last updated: 2026-12-12
 - `GetSoldier(0..3)`: sum the matching BASE_DATA soldier slot over all occupied rows, irrespective of owner, then scan all 30 ARMY_DATA rows and add +0x08 when +0x00 owner matches the state. Native arithmetic wraps at 32 bits.
 - Original archive retrieval, symbols, and both instruction traces are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md` and `docs/MAP_EVENT_NOTES.md`. This resolves the previous method-identity unknown.
 
-### Next bounded implementation task — wire exact GetSoldierCount into ConditionCheck category 0
+### Verified implementation checkpoint — ConditionCheck type-2 GetSoldierCount
 
-1. Add a `MapRouteRuntime::nativeGetSoldierCount(stateIndex)` read-only method over its owned BaseRuntimeRecord and ARMY_DATA state. Keep occupied test exactly baseTypeIndex != -1; slot mapping is -1→4, 0..3→0..3.
-2. For neutral state -1, sum 100 base slots in native order and return without requiring an Army table.
-3. For states 0..3, sum base slots first, then require a complete 30-row ARMY_DATA snapshot via the already-owned `copyAddSoldierArmySnapshot()`; add only owner-matching +0x08 words in row order. Use the existing native 32-bit addition helper.
-4. Preserve invalid source vs unknown source: an actual native invalid state gives zero; an incomplete valid-state ARMY_DATA owner yields `nullopt`, not a partial aggregate.
-5. Add `soldierCountByExpressionArgument[5]` to `ScriptExpressionVariableInputs`; type-2 argument 0..4 resolves from this array; out-of-range arguments preserve the native zero result.
-6. Wire these values into both GameEngine EventCheck and Free Map EventDataInit using the same MapRouteRuntime calculation. Initial Free Map without a full ARMY_DATA owner must keep player-state values unavailable and use the injected host; do not fabricate empty army rows. Neutral type-2 value can be supplied from BASE_DATA alone.
-7. Test neutral slot and no-army requirement; each state 0..3 with matching/nonmatching army owners; row ordering; incomplete 30-row fallback; occupied/empty base behavior; native int32 wrap; EventDataInit and EventCheck host fallback.
-8. Commit first implementation, verify exact-SHA workflow, update this handoff, and continue automatically.
+- Verified source/test main SHA: `7f33e0067ff4970559fb08040851c0c21207b399`.
+- GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed on that exact SHA. All three jobs succeeded: native progression, Python and SDL3 platform build/integration.
+- Native logs report `[PASS] 123 MapRouteRuntime test groups` and `[PASS] 56 GameEngineRuntime test groups`.
+- Original dual-architecture evidence shows `Game::getSoldierCount(int)` is a one-instruction tail-call to `Game::GetSoldier(int)` on ARMv6 and ARMv7. The type-2 expression caller maps argument 0..4 to states -1..3.
+- `MapRouteRuntime::nativeGetSoldierCount()` now matches the complete native aggregate: occupied BASE_DATA slot sum first; for states 0..3, add matching-owner rows from all 30 ARMY_DATA records; for state -1 return before ARMY_DATA. Native 32-bit wrapping is preserved.
+- `ScriptExpressionVariableInputs::soldierCountByExpressionArgument[0..4]` supplies the type-2 variables. Both EventCheck and Free Map EventDataInit use the same MapRoute calculation.
+- Free Map startup may provide a complete 30-row ARMY_DATA snapshot through `GameEngineHost::scriptInitialArmyDataSnapshot()`. If absent, faction-specific soldier counts remain unavailable/host-fallback; the neutral count remains computable without armies.
+- Strict tests include neutral early return, all faction states, owner matching, base slot summation irrespective of owner, signed values, 32-bit wrap, incomplete army rows and Free Map initial/runtime paths.
+- Original binary checksums, symbol addresses, call trace, and source contract are recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
 
-The concrete SaveData::Skip disk adapter, current event-army owner, Script +0x78 producer integration and independent Event::Data/getMessageId dictionary remain separate parked boundaries.
+### Next bounded implementation task — GetAliveStateCount expression owner
+
+Category-0 GetExpressionVariable type 0 argument 0 remains unowned. The native source name and unresolved boundary are already documented.
+
+1. Trace the concrete `Game::getAliveStateCount()` body from the same paired ARMv6/ARMv7 slices in the recovered original Mach-O. Identify the exact member arrays/fields read and whether the count is faction-state rows, active states, or another population.
+2. Compare its body with existing `StateDataRuntime` fields and MapRouteRuntime ownership. Do not equate it with nonzero base count, `GetBaseNum`, occupied BASE_DATA rows, or army count without instruction-level proof.
+3. If all read inputs are owned, add an explicit named accessor/input for type0/argument0 and wire it into EventDataInit and EventCheck. If a necessary Game/STATE_DATA field is missing, add a narrowly scoped optional host input rather than defaulting it.
+4. Test no alive states, mixed alive/dead states, boundary states, and unknown owner fallback. Compare both ARM slices.
+5. Commit the first proven behavior, verify exact-SHA CI, update this handoff, and continue automatically.
+
+Other open expression owners remain type0 argument2 (`Game +0x10 / 30`), type5 current event-army getters, and type6 Script +0x78. Keep the concrete SaveData::Skip disk adapter and independent Event::Data/getMessageId dictionary separate.
 
 ### Parked reverse-engineering findings — not the active workstream
 
