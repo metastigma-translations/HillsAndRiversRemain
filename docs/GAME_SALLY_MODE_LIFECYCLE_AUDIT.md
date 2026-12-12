@@ -596,3 +596,16 @@ The preceding `initBase()` body was checked in both slices: it directly clears `
 The disassembly contains eleven direct callsites in each slice. ARMv7: `0x381EC`, `0x382E8`, `0x387A0`, `0x393E0`, `0x39420`, `0x39500`, `0x39C60`, `0x3A088`, `0x3A384`, `0x3A484`, `0x3A6B0`. ARMv6: `0x3936C`, `0x39488`, `0x39950`, `0x3A5B0`, `0x3A5F0`, `0x3A6D0`, `0x3AE68`, `0x3B298`, `0x3B5AC`, `0x3B6C8`, `0x3B908`. These are xrefs only; the lifecycle effect documented here is the shared method body, not an assumption that all callers represent the same UI/game transition.
 
 The ARMv6 and ARMv7 direct reset/order agrees. The Sally mode byte is cleared after the two initialization callees return, while the provisional-index scalar and provisional row are not directly reset by this method.
+
+
+## 32. Game constructor — provisional Sally index defaults to -1
+
+Confirmed from the supplied universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`). `Scene::Game::Game()` C2 entries: ARMv7 `0x32400`, ARMv6 `0x334D0`; C1 thunks: ARMv7 `0x33BC4`, ARMv6 `0x34CB0`.
+
+The C2 constructor explicitly initializes both the transient Sally provisional-row scalar `Game +0xABB8` and the adjacent Teleporter handoff scalar `Game +0xABBC` to `-1`:
+- ARMv7: `movw r3,#0xABB8` at `0x338DC`, computes `+4` at `0x338E0`, forms `-1` in `r2` at `0x338F8`, then stores ABB8 at `0x338FC` and ABBC at `0x33904`.
+- ARMv6: literal-pool word `0x34368=0x0000ABB8` is loaded at `0x349B4`; `+4` is computed at `0x349D4`, `-1` formed at `0x349E0`, then the stores are `0x349E8` (ABB8) and `0x349F0` (ABBC).
+
+Within the Game C2 body there is no direct initialization store or read of `Game +0xA698`, no direct `ArmyInit`/`IsSallyBase` call, and no call to `GameSceneInit`. The explicit A698 zero reset is a separate `GameSceneInit` effect documented in section 31; do not infer that the Game constructor also initializes that byte.
+
+This establishes the constructor default of the ABB8 scalar only. It does not by itself identify or free any ARMY_DATA row; runtime row reset remains the separate partial `ArmyInit` operation (see section 34 and `ARMY_DATA_NOTES.md`).

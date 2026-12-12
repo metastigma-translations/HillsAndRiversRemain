@@ -8,11 +8,11 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** separate from research coverage. Tested native reference/resource/progression/runtime projections and an SDL3 application shell exist, but the complete game-state simulation, production Game/Scene presentation owner, full rendering/UI, general save manager and playable release builds remain incomplete. No playable-port percentage is claimed.
 
-## Latest Sally offset audit checkpoint — SetBaseUser, DamageCalculate, substituteScript, setBaseSoldierScript and GameSceneInit — 2026-12-12
+## Latest Sally offset audit checkpoint — Game constructor ABB8 default — 2026-12-12
 
-Current verified main before this checkpoint: `70714bf9674adb04772633a82b37a22dae467dd0`; exact-SHA CI [#2366](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024384251) passed native C++, Python and SDL3 build/integration.
+Current verified main before this checkpoint: `909baa0e6b3beaaeac2ca8a5acdc1740ec72559a`; exact-SHA CI [#2367](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024901447) passed native C++, Python and SDL3 build/integration.
 
-Lifecycle section 31 records GameSceneInit's order: initBase, WarInfo::init, then A698 byte clear. It contains no direct ABB8 read/write, ArmyInit or IsSallyBase call; this flag clear alone does not prove the provisional row is freed. Next bounded audit: constructor/reset sites.
+Lifecycle section 32 records the Game C2 default: ABB8 and adjacent ABBC are initialized to -1 in both slices; no direct A698 initialization or direct ArmyInit/IsSallyBase/GameSceneInit call occurs in the constructor body. Next bounded audit: full ARMY_DATA C2 defaults and 30-row array construction.
 
 ARMv7 core `SetBaseUser`: old-owner guard `0x2D124–0x2D12C`, one `IsSallyBase` call at `0x2D138`, reads `Game +0xABB8` at `0x2D150/0x2D168`, writes provisional `ARMY_DATA +0x14` at `0x2D15C`, calls `SetBattle` at `0x2D174`, and clears `Game +0xA698` at `0x2D180`. ARMv6: guard `0x2E09C–0x2E0A4`, `IsSallyBase` at `0x2E0B0`, literal `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row target write at `0x2E0D4`, `SetBattle` at `0x2E0EC`, and A698 clear at `0x2E0F8` using `0x2E80C=0xA698`. `SetBattle` performs `ArmyInit(armyIndex)` internally before returning (V7 `0x2B43C` / V6 `0x2C364`); only then does the caller clear A698. ABB8 may remain a stale scalar. Full evidence is in Sally lifecycle audit section 27; the prior ambiguous wording in the ownership note is corrected.
 

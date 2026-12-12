@@ -60,7 +60,7 @@ See [GAME_SALLY_MODE_LIFECYCLE_AUDIT.md](GAME_SALLY_MODE_LIFECYCLE_AUDIT.md) for
 
 ### Initialization and manual activation
 
-- `Game::Game()` initializes both `+0xABB8` and the adjacent Teleporter handoff index `+0xABBC` to -1. ARMv7 constructor stores are at 0x338DC–0x33904; the ARMv6 constructor performs the equivalent initialization.
+- `Scene::Game::Game()` C2 initializes both `Game +0xABB8` and the adjacent Teleporter handoff index `Game +0xABBC` to -1. C2 entries: ARMv7 `0x32400`, ARMv6 `0x334D0`; C1 thunks: ARMv7 `0x33BC4`, ARMv6 `0x34CB0`. Stores: ARMv7 ABB8 `0x338FC`, ABBC `0x33904`; ARMv6 ABB8 `0x349E8`, ABBC `0x349F0` (literal pool `0x34368=0xABB8`). The Game constructor body has no direct A698 initialization; the first explicit zero reset is in `GameSceneInit()` (lifecycle audit section 31).
 - `singleTapEnd(CGPoint const&)` calls `GetFreeArmy()`, stores its result in `+0xABB8`, then tests it against -1. When it is -1, this path exits before initializing an army row or enabling Sally mode.
 - For a valid result 0..29, the selected row is initialized for the manual send (owner +0x00 = active state, source snapshot +0x04 = -1, troop amount +0x08 = 0), and the send setup continues. Only after that setup does the function set byte `Game +0xA698 = 1` and save the selected base index to `Game +0xA620`. ARMv7 stores +0xABB8 at 0x302D8 and tests it at 0x302D0–0x302DC; the row setup is at 0x30308–0x30354; the Sally flag and selected base are written at 0x30420 and 0x30430. ARMv6 has the corresponding sequence in `singleTapEnd` at 0x31298–0x31430, including the flag set at 0x313E8 and selected-base write at 0x313F4.
 

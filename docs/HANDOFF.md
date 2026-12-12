@@ -1,17 +1,16 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally lifecycle audit — GameSceneInit mode reset classified in both slices
+## Verified Sally lifecycle audit — Game constructor ABB8 default classified
 
-- Starting main: `70714bf9674adb04772633a82b37a22dae467dd0`; exact-SHA CI [#2366](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024384251) completed successfully: native C++, Python, and SDL3 build/integration all passed.
-- Sally lifecycle sections 27–30 remain closed: SetBaseUser, DamageCalculate, substituteScript, the corrected portable IsSallyBase predicate order, and setBaseSoldierScript are recorded.
-- New section 31 classifies `GameSceneInit()` in both ARM slices. It calls `initBase()` and `WarInfo::init()` before directly clearing byte `Game +0xA698`; its body does not read or clear `Game +0xABB8`, call `ArmyInit`, or call `IsSallyBase`.
-- This confirms deactivation of the Sally mode byte, not release of the provisional army row. The exact call order, V6 literal-pool word, 11 direct callsites per slice, and bounded callee checks are documented in section 31.
+- Starting main: `909baa0e6b3beaaeac2ca8a5acdc1740ec72559a`; exact-SHA CI [#2367](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024901447) completed successfully: native C++, Python, and SDL3 build/integration all passed.
+- Sally lifecycle sections 27–31 remain closed: SetBaseUser, DamageCalculate, substituteScript, the portable IsSallyBase predicate order, setBaseSoldierScript and GameSceneInit are recorded.
+- New section 32 confirms that the Game C2 constructor initializes `Game +0xABB8` and adjacent `+0xABBC` to `-1` in both slices. Its body has no explicit A698 initialization and no direct ArmyInit, IsSallyBase or GameSceneInit call.
+- Exact C1/C2 entrypoints, paired scalar stores and the V6 literal-pool word are in section 32 and `ARMY_DATA_NOTES.md`.
 
 ## Active workstream — remaining Sally callers
 
-- Sections 9–31, including SetBaseUser, DamageCalculate, substituteScript, setBaseSoldierScript and GameSceneInit, are closed; do not repeat them.
-- **Next bounded task: constructor/reset sites**. Trace only the Sally `+0xA698/+0xABB8` initialization, free-row allocation defaults, and any `ArmyInit`/mode-byte reset ordering in the Game and ARMY_DATA constructors/reset routines in both slices. Distinguish constructor initialization from runtime cleanup.
-- Do not start adjacent audits “for completeness”.
+- Sections 9–32, including the GameSceneInit flag reset and Game constructor ABB8 default, are closed; do not repeat them.
+- **Next bounded task: `ARMY_DATA::ARMY_DATA()` and Game's 30-row construction**. Record all 14 default words, C1/C2 entrypoints, 30 × 0x38 array extent/loop structure and paired ARMv6/ARMv7 addresses. Keep this constructor initialization distinct from `ArmyInit` runtime cleanup, which is the following bounded subtask.
 - For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
