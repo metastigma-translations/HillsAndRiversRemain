@@ -1343,6 +1343,136 @@ bool testEngineOwnsScriptFuncStepAndCommitsHandlerYield() {
 }
 
 
+
+class NativeEventCtrlFallbackHost final : public script::ScriptCommandExecutionHost {
+public:
+    std::vector<std::string>& calls;
+    explicit NativeEventCtrlFallbackHost(std::vector<std::string>& log) : calls(log) {}
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>&,
+        script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("fallback-command:" + std::to_string(opcode));
+        return std::nullopt;
+    }
+};
+
+class NativeEventCtrlServices final : public script::ScriptEventControllerServices {
+public:
+    std::vector<std::string>& calls;
+    explicit NativeEventCtrlServices(std::vector<std::string>& log) : calls(log) {}
+    void messageFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("message");
+    }
+    void selectFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("select");
+    }
+    void shakeFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("shake");
+    }
+    void mapScrollFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("map-scroll");
+    }
+    void effectFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("effect");
+    }
+    void fadeFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("fade");
+    }
+    void toneFunc(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("tone");
+    }
+};
+
+class BoundNativeScriptGameHost final : public engine::GameEngineHost {
+public:
+    std::vector<std::string>& calls;
+    NativeEventCtrlFallbackHost& commandHost;
+    NativeEventCtrlServices& eventServices;
+
+    BoundNativeScriptGameHost(
+        std::vector<std::string>& log,
+        NativeEventCtrlFallbackHost& command,
+        NativeEventCtrlServices& services)
+        : calls(log), commandHost(command), eventServices(services) {}
+
+    void updateFlagAnimation() override { calls.push_back("flags"); }
+    bool updateDialog() override {
+        calls.push_back("dialog");
+        return false;
+    }
+    void loadMapTexture() override { calls.push_back("texture"); }
+    void updateStartAnimation() override { calls.push_back("start"); }
+    void eventCtrl() override { calls.push_back("legacy-event"); }
+    bool scriptIsRunning() const override {
+        calls.push_back("legacy-isRun");
+        return true;
+    }
+    script::ScriptCommandExecutionHost* scriptCommandExecutionHost() override {
+        return &commandHost;
+    }
+    script::ScriptEventControllerServices* scriptEventControllerServices() override {
+        return &eventServices;
+    }
+    void drawCurrentScene() override { calls.push_back("draw"); }
+};
+
+bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 0;
+    runtime.eventTextRuntime().show(1, 23);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw message{};
+    message.markerByte = 0;
+    message.signedPayloadLength = 6;
+    message.payloadBytes = {12, 0, 7, 0, 0, 0xFF};
+    message.rawWireBytes = {0, 6, 12, 0, 7, 0, 0, 0xFF};
+    snapshot.nestedCommandsByEvent.push_back({message});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    if (!expect(runtime.registerProcessHandler(
+            0, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process0");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process zero handler registers")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto events = runtime.copyNativeScriptEventSnapshot();
+    const auto record = runtime.eventTextRuntime().record(0);
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                      && frame.update.handlerStatus ==
+                          engine::ProcessHandlerStatus::completed,
+                  "native EventCtrl runs inside GameEngineRuntime::update before process dispatch")
+        && expect(record ==
+                      std::optional<script::NativeEventDataRecord>{
+                          script::NativeEventDataRecord{{7, 12, -1, 0}}},
+                  "opcode 0 is routed to the GameEngine-owned EventText raw record vector")
+        && expect(events.has_value()
+                      && events->queue.activeEventIndex == -1
+                      && runtime.lastNativeEventCtrlResult().has_value()
+                      && static_cast<bool>(*runtime.lastNativeEventCtrlResult()),
+                  "ScriptFuncEnd completes the active event and the native controller reports a complete pass")
+        && expect(callsAre(host, {
+                      "flags", "dialog", "message", "shake", "map-scroll",
+                      "effect", "fade", "tone", "process0", "draw"
+                  }),
+                  "native GameScene update preserves EventCtrl and process/draw ordering without the legacy host eventCtrl/isRun callbacks");
+}
+
 bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     auto& eventText = source.eventTextRuntime();
@@ -1408,8 +1538,9 @@ int main() {
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
-        && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache();
+        && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
+        && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 35 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 36 GameEngineRuntime test groups\n";
 }
