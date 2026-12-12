@@ -86,3 +86,20 @@ The earlier "resource-decoding boundary only" status above is historical and is 
 This audit corrects the former claim that EventDataInit/EventCtrl had not yet been implemented. It does not claim that every native predicate, command, presentation effect, or the complete game loop is implemented. In particular, conditional appearance for type-0/type-1 EventDataInit remains an explicit open seam.
 
 The source/test parent SHA above is the current main HEAD before this documentation checkpoint. No CI result is asserted here for that SHA.
+
+
+## Conditional EventDataInit appearance — implemented and CI verified — 2026-12-12
+
+The type-0/type-1 EventDataInit appearance gate is now connected to the existing tri-state ScriptEventPredicateHost::isEventAppearing() contract:
+
+- Descriptor byte +6 equal to zero follows native immediate-success behavior and does not require/call a host predicate.
+- For nonzero +6, the injected host receives the event index and decoded descriptor, including all original 30 raw bytes.
+- A true result follows the existing type-0 immediate ReserveScript or type-1 deferred +0x118 store.
+- A false result skips both reservation and deferred-slot replacement.
+- Missing host and nullopt are distinct explicit failures. The staged initializer remains failure-atomic, including queue-full failure.
+
+GameEngineHost::scriptEventPredicateHost() is the optional owner seam; GameApplication::createFromFreeMapFile() passes it into EventDataInit. The supplied archive path with +6==0 requires no host implementation.
+
+Tests added: five focused EventDataInit groups plus two end-to-end GameApplication bootstrap groups. Workflow [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed on exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native progression, Python, and SDL3 platform build all succeeded. The native logs include 28 Free Map Script loader/init/ScriptFunc/skip groups and 40 GameEngineRuntime groups.
+
+**Next bounded step:** align the separate ScriptEventRuntime::eventCheck() appearance gate with the same native fast path: when the owned raw descriptor byte +6 is zero, appearance is immediately true and the host must not be called; only nonzero +6 requires the host predicate. Preserve the existing injected fallback when a synthetic decoded descriptor has no raw bytes. Add false/nullopt host-call-count tests and verify a fresh exact-SHA CI run.
