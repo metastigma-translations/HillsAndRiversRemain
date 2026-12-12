@@ -500,6 +500,52 @@ bool testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
                   "all category-1 EventFlag checks are read-only across all 25 Script words");
 }
 
+bool testEventDataInitConditionType4UsesInitialStateDataForBothEventTypes() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+
+    script::ScriptEventMainHeadBaseIndices headBases{};
+    headBases[0] = -1;
+    headBases[1] = 7;
+    headBases[2] = -1;
+    headBases[3] = 12;
+
+    auto makeDescriptor = [](std::uint8_t eventType,
+                             std::uint8_t stateIndex,
+                             std::uint8_t expected) {
+        auto descriptor = script::ScriptEventDescriptorRaw{};
+        descriptor[1] = eventType;
+        descriptor[6] = 1;
+        descriptor[7] = 4;
+        descriptor[8] = stateIndex;
+        descriptor[9] = expected;
+        return descriptor;
+    };
+    snapshot.descriptorTable.descriptors = {
+        makeDescriptor(0, 0, 0), // no head, expect absent -> immediate.
+        makeDescriptor(1, 1, 1), // head present, expect present -> deferred.
+        makeDescriptor(0, 2, 1), // no head, expect present -> suppressed.
+        makeDescriptor(0, 1, 2), // non-boolean expected byte -> native false.
+        makeDescriptor(0, 4, 0)  // outside STATE_DATA extent -> injected host.
+    };
+    ScriptEventInitPredicateHost host({
+        std::nullopt, std::nullopt, std::nullopt, std::nullopt, true
+    });
+
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, &headBases);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 5
+                      && initialized.immediateReservations == 2
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.pendingEventIndices[0] == 4
+                      && snapshot.queue.pendingEventIndices[1] == -1
+                      && snapshot.queue.deferredStartIndex == 1,
+                  "category 4 drives type-0 immediate and type-1 deferred scheduling from the initial four STATE_DATA records")
+        && expect(host.calls == std::vector<std::size_t>{4},
+                  "only an out-of-range STATE_DATA index is delegated to the injected predicate host");
+}
+
 bool testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents() {
     script::ScriptEventRuntimeSnapshot snapshot{};
 
@@ -1030,6 +1076,7 @@ int main() {
         && testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation()
         && testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot()
         && testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
+        && testEventDataInitConditionType4UsesInitialStateDataForBothEventTypes()
         && testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
@@ -1048,6 +1095,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 33 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 34 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
