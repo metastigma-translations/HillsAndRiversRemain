@@ -1,6 +1,7 @@
 #pragma once
 
 #include "script_event_runtime.hpp"
+#include "script_event_flag_command.hpp"
 
 #include <array>
 #include <cstddef>
@@ -458,15 +459,23 @@ public:
         ScriptCommandExecutionHost& fallback,
         ScriptSkipTargetCommandHost* skipHost = nullptr,
         ScriptWaitCommandHost* waitHost = nullptr,
-        ScriptSentenceCommandHost* sentenceHost = nullptr)
+        ScriptSentenceCommandHost* sentenceHost = nullptr,
+        ScriptEventFlagCommandHost* flagHost = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
           waitHost_(waitHost),
-          sentenceHost_(sentenceHost) {}
+          sentenceHost_(sentenceHost),
+          flagHost_(flagHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
+    }
+
+    [[nodiscard]] ScriptEventFlagCommandError lastFlagCommandError() const noexcept {
+        return flagHost_ == nullptr
+            ? ScriptEventFlagCommandError::wrong_opcode
+            : flagHost_->lastError();
     }
 
     [[nodiscard]] std::optional<std::int32_t> executeCommand(
@@ -491,6 +500,10 @@ public:
             return sentenceHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 4u && flagHost_ != nullptr) {
+            return flagHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -501,5 +514,6 @@ private:
     ScriptSkipTargetCommandHost* skipHost_{nullptr};
     ScriptWaitCommandHost* waitHost_{nullptr};
     ScriptSentenceCommandHost* sentenceHost_{nullptr};
+    ScriptEventFlagCommandHost* flagHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
