@@ -2064,3 +2064,8 @@ Confirmed from the original universal Mach-O:
 Correction to previous shorthand: do not model BetrayFunc as only a STATE_DATA team setter or as one unconditional “send all foreign garrisons” loop. It has two different BASE_DATA +0x1C branches, temporary team writes, and distinct route versus SetBattle effects. Selector 4 is already implemented on main and covered by the exact-SHA #2305 run; no second selector-4 host is needed.
 
 Open implementation edges: the complete AttackAnimationList erase adapter, SetArmyMove animation callback, and equivalence of the existing SetBattle data helper at this temporary-team callsite. Preserve the entered-state mask as optional and do not assume zero when absent.
+
+
+## Documentation checkpoint — BetrayFunc paired-slice handoff — CI #2308 — 2026-12-12
+
+The new `docs/BETRAY_FUNC_NOTES.md` and corrected selector-3 handoff/research status were committed to `main` at `1fad0e1f0f605fd833e5efd640a26af9de4a11ac`. Exact-SHA GitHub Actions [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) passed all three jobs: native progression, Python, and SDL3 platform build. This is documentation/CI verification only; selector 3 is still the active implementation task and no BetrayFunc runtime code is claimed by this checkpoint.

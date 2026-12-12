@@ -4,6 +4,7 @@
 
 - Current `main` SHA: `e7179a89c01fe437e526b846a4739a5332a7048e`.
 - Exact-SHA workflow [#2305](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48978343675) completed successfully on `main`: native progression, Python and SDL3 platform jobs passed.
+- The follow-up documentation checkpoint [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) passed exact SHA `1fad0e1f0f605fd833e5efd640a26af9de4a11ac`: native progression, Python and SDL3 all succeeded. This validates the paired BetrayFunc evidence/handoff documentation, not the pending selector-3 code.
 - Outer selector 4 is already implemented on `main`: `ScriptExpressionAction4CommandHost` routes the selector and writes `STATE_DATA +0x14` through the canonical `StateDataRuntime` / GameEngine mirror. Its command and live EventCtrl coverage are in `tests/cpp/test_script_expression_action6.cpp` and `tests/cpp/test_game_engine_runtime.cpp`. Do not reimplement selector 4.
 - Outer selectors 5 and 6, opcode-5 `substituteScript`, Script +0x78 optional slots, and GetExpressionVariable type 5 are also integrated and covered by the preceding exact-SHA checkpoints.
 - Research-only estimate remains frozen around 70%; implementation progress is measured by working artifacts and exact-SHA tests, not by changing that estimate.
