@@ -1415,6 +1415,101 @@ bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
                   "invalid native group is still handled locally, not mistaken for unknown host state");
 }
 
+bool testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence() {
+    auto makeRuntime = [](std::int32_t stateZeroHead,
+                          std::int32_t stateOneHead) {
+        engine::GameEngineRuntime runtime(game::MapState{}, 0);
+        runtime.state().stateLoopGateA850 = -1;
+        runtime.state().turnCountA7F8 = 5;
+        (void)runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+            0, stateZeroHead);
+        (void)runtime.mapRuntime().stateDataRuntime().setMainHeadBaseIndex(
+            1, stateOneHead);
+        return runtime;
+    };
+    const auto makeSnapshot = [](
+        std::uint8_t stateIndex, std::uint8_t expectedHead) {
+        script::ScriptEventRuntimeSnapshot snapshot{};
+        auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+        raw[6] = 1;
+        raw[7] = 4;
+        raw[8] = stateIndex;
+        raw[9] = expectedHead;
+        raw[19] = 0;
+        raw[20] = 5;
+        snapshot.descriptorTable.descriptors.push_back(raw);
+        return snapshot;
+    };
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    auto emptyRuntime = makeRuntime(-1, 8);
+    emptyRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(0, 0));
+    RecordingGameEngineScriptEventHost emptyHost;
+    emptyHost.appearance = {std::nullopt};
+    const auto emptyResult = emptyRuntime.runScriptEventCheck(request, emptyHost);
+    if (!expect(emptyResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && emptyHost.appearanceCalls.empty(),
+                "GameEngineRuntime reads STATE_DATA mainHeadBaseIndex == -1 as head-absent")) {
+        return false;
+    }
+
+    auto presentRuntime = makeRuntime(-1, 8);
+    presentRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(1, 1));
+    RecordingGameEngineScriptEventHost presentHost;
+    presentHost.appearance = {std::nullopt};
+    const auto presentResult =
+        presentRuntime.runScriptEventCheck(request, presentHost);
+    if (!expect(presentResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && presentHost.appearanceCalls.empty(),
+                "GameEngineRuntime reads a nonnegative STATE_DATA head-base as head-present")) {
+        return false;
+    }
+
+    auto mismatchRuntime = makeRuntime(-1, 8);
+    mismatchRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(0, 1));
+    RecordingGameEngineScriptEventHost mismatchHost;
+    mismatchHost.appearance = {true};
+    const auto mismatch = mismatchRuntime.runScriptEventCheck(request, mismatchHost);
+    if (!expect(mismatch.status == script::ScriptEventCheckStatus::not_found
+                    && mismatchHost.appearanceCalls.empty(),
+                "a native head-presence mismatch is not overridden by host true")) {
+        return false;
+    }
+
+    auto invalidExpectedRuntime = makeRuntime(-1, 8);
+    invalidExpectedRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(0, 2));
+    RecordingGameEngineScriptEventHost invalidExpectedHost;
+    invalidExpectedHost.appearance = {true};
+    const auto invalidExpected =
+        invalidExpectedRuntime.runScriptEventCheck(request, invalidExpectedHost);
+    if (!expect(invalidExpected.status ==
+                    script::ScriptEventCheckStatus::not_found
+                    && invalidExpectedHost.appearanceCalls.empty(),
+                "native category 4 rejects expected bytes greater than one without host fallback")) {
+        return false;
+    }
+
+    auto outOfRangeRuntime = makeRuntime(-1, 8);
+    outOfRangeRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(4, 0));
+    RecordingGameEngineScriptEventHost fallbackHost;
+    fallbackHost.appearance = {true};
+    const auto fallback =
+        outOfRangeRuntime.runScriptEventCheck(request, fallbackHost);
+    return expect(fallback.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && fallbackHost.appearanceCalls == std::vector<std::size_t>{0},
+                  "STATE_DATA index 4 remains delegated to the injected predicate host")
+        && expect(outOfRangeRuntime.mapRuntime().stateDataRuntime()
+                      .mainHeadBaseIndex(0) == std::optional<std::int32_t>{-1}
+                      && outOfRangeRuntime.mapRuntime().stateDataRuntime()
+                      .mainHeadBaseIndex(1) == std::optional<std::int32_t>{8},
+                  "ConditionCheck category 4 is read-only and preserves owned STATE_DATA head values");
+}
+
 bool testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -2165,6 +2260,7 @@ int main() {
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
         && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
+        && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
@@ -2181,5 +2277,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 49 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 50 GameEngineRuntime test groups\n";
 }
