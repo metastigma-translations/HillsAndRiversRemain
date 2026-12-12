@@ -308,6 +308,19 @@ struct ScriptEventDescriptorTableSnapshot {
 using ScriptEventMainHeadBaseIndices =
     std::array<std::optional<std::int32_t>, 4>;
 
+inline constexpr std::size_t kNativeScriptBaseDataCount = 100;
+
+// Minimal read-only owner projection required by ConditionCheck category 3.
+// BASE_DATA +0x04 and +0x00 are retained independently: subtype 0 compares
+// the raw owner state even when the record is unoccupied, while subtype 2
+// checks whether baseTypeIndex is exactly -1.
+struct ScriptEventBasePredicateInputs {
+    std::array<std::optional<std::int32_t>,
+               kNativeScriptBaseDataCount> ownerStateIndices{};
+    std::array<std::optional<std::int32_t>,
+               kNativeScriptBaseDataCount> baseTypeIndices{};
+};
+
 // IsEventAppear's ConditionCheck category 4 calls Game::isHeadEmpty(state):
 // - descriptor +8: STATE_DATA index (0..3)
 // - descriptor +9: expected head-presence byte (native only accepts 0 or 1)
@@ -339,6 +352,85 @@ using ScriptEventMainHeadBaseIndices =
 
     const bool headPresent = *mainHeadBaseIndex != -1;
     return headPresent == (expectedHeadPresent == 1u);
+}
+
+// IsEventAppear's ConditionCheck category 3:
+// - +8: unsigned base index
+// - +9: signed subtype (0/1/2)
+// - +10: unsigned owner/state/expected argument
+//
+// The ARM default branch for unrecognized signed subtypes returns true.
+// Array indexes outside the native BASE_DATA[100]/STATE_DATA[4] extents remain
+// delegated to the injected host instead of causing a portable out-of-bounds
+// read.
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType3(
+    const ScriptEventDescriptorRaw& descriptor,
+    const ScriptEventBasePredicateInputs* baseInputs,
+    const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 3u) {
+        return std::nullopt;
+    }
+
+    const std::uint8_t baseIndex = descriptor[8];
+    const std::uint8_t ownerOrStateArgument = descriptor[10];
+    const std::uint8_t rawSubtype = descriptor[9];
+    const std::int32_t subtype = rawSubtype < 0x80u
+        ? static_cast<std::int32_t>(rawSubtype)
+        : static_cast<std::int32_t>(rawSubtype) - 0x100;
+
+    switch (subtype) {
+    case 0: {
+        if (baseInputs == nullptr ||
+            baseIndex >= kNativeScriptBaseDataCount) {
+            return std::nullopt;
+        }
+        const auto& ownerState =
+            baseInputs->ownerStateIndices[baseIndex];
+        if (!ownerState.has_value()) {
+            return std::nullopt;
+        }
+        // Native byte +10 is unsigned before subtracting one: 0 -> -1,
+        // 1 -> 0, ... 255 -> 254.
+        const std::int32_t expectedOwner =
+            static_cast<std::int32_t>(ownerOrStateArgument) - 1;
+        return *ownerState == expectedOwner;
+    }
+    case 1: {
+        if (mainHeadBaseIndices == nullptr ||
+            ownerOrStateArgument >= mainHeadBaseIndices->size()) {
+            return std::nullopt;
+        }
+        const auto& mainHeadBaseIndex =
+            (*mainHeadBaseIndices)[ownerOrStateArgument];
+        if (!mainHeadBaseIndex.has_value()) {
+            return std::nullopt;
+        }
+        // Native isHeadBase(stateIndex=+10, baseIndex=+8) only compares
+        // STATE_DATA +0x04; +8 is not an array index in this subtype.
+        return *mainHeadBaseIndex == static_cast<std::int32_t>(baseIndex);
+    }
+    case 2: {
+        if (baseInputs == nullptr ||
+            baseIndex >= kNativeScriptBaseDataCount) {
+            return std::nullopt;
+        }
+        const auto& baseTypeIndex =
+            baseInputs->baseTypeIndices[baseIndex];
+        if (!baseTypeIndex.has_value()) {
+            return std::nullopt;
+        }
+        if (ownerOrStateArgument > 1u) {
+            // The paired native branches explicitly clamp expected > 1 false.
+            return false;
+        }
+        const bool isEmpty = *baseTypeIndex == -1;
+        const bool expectedEmpty = ownerOrStateArgument == 1u;
+        return isEmpty == expectedEmpty;
+    }
+    default:
+        // ARMv6 0x74FC0 / ARMv7 0x73778: native default writes r0 = 1.
+        return true;
+    }
 }
 
 struct ScriptEventNestedCommandRaw {
@@ -923,7 +1015,8 @@ public:
         const ScriptEventPredicateHost& host,
         const events::EventFlagState* eventFlags = nullptr,
         std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
-        const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr) noexcept {
+        const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
+        const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -956,6 +1049,11 @@ public:
                 if (!appears.has_value()) {
                     appears = evaluateConditionCheckType4(
                         *descriptor.rawDescriptorBytes, mainHeadBaseIndices);
+                }
+                if (!appears.has_value()) {
+                    appears = evaluateConditionCheckType3(
+                        *descriptor.rawDescriptorBytes,
+                        basePredicateInputs, mainHeadBaseIndices);
                 }
             }
             if (!appears.has_value()) {
