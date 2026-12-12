@@ -25,6 +25,7 @@ enum class GameApplicationCreateError {
     script_event_data_parse_failed,
     script_event_init_failed,
     native_state_data_snapshot_restore_failed,
+    native_army_data_snapshot_restore_failed,
     game_scene_registration_failed
 };
 
