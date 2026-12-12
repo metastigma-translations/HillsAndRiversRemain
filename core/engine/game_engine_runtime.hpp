@@ -192,6 +192,13 @@ public:
     scriptEnteredStateMaskA7EC() const {
         return std::nullopt;
     }
+    // The full four-row STATE_DATA image is owned by the application/save
+    // adapter. Without it, inventory-dependent EventDataInit uses the
+    // injected predicate host rather than treating an unknown inventory empty.
+    [[nodiscard]] virtual std::optional<game::NativeStateDataSnapshot>
+    scriptInitialStateDataSnapshot() const {
+        return std::nullopt;
+    }
     // Group-2 EventFlag mutations persist the sixteen Script words through
     // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
     virtual script::ScriptEventFlagPersistenceHost*
