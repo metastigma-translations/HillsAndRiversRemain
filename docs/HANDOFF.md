@@ -1,31 +1,24 @@
 # Current handoff — 2026-12-12
 
-## Active implementation checkpoint — selector-3 command host — CI #2313 test-fixture correction
+## Active implementation checkpoint — selector-3 GameEngine EventCtrl host — CI #2314
 
-- Exact-SHA CI [#2313](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48995130771) compiled the command host, router and test binary. Three of the four new selector-3 groups ran through the first failing assertion; the expression-RHS fixture failed because it populated `ScriptEventRuntimeSnapshot::scriptSubstitutionSlots` but did not copy those values into the `ScriptExpressionVariableInputs` object read by the host. Live GameEngine already performs that synchronization when building current inputs.
-- Immediate correction: synchronize the test's expression inputs from the Script snapshot before executing its type-6 RHS case. No runtime source change is required for this failure.
-- After CI verifies the corrected command test, next step is GameEngine host integration. Selector 3 must not be called fully integrated before that step passes.
+- Verified `main` SHA: `8a3daf2be3ad3a356a602e03ad4b4976942a7034` (`Fix selector-3 expression RHS test input synchronization`).
+- Exact-SHA GitHub Actions [#2314](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48995296763) completed **success** on this SHA. Native progression, Python, and SDL3 platform jobs all passed.
+- Native log confirms **129 MapRouteRuntime test groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **75 GameEngineRuntime test groups**. The selector-3 command test fixture now copies Script substitution slots into the expression inputs consumed by the command host; the correction was test-only.
+- `MapRouteRuntime::applyExpressionSelector3` is committed on `main`. Its focused regression coverage exercises the two BASE_DATA +0x1C branches, Sally provisional ArmyInit, SetBattle handoffs, neighbor-to-base route conversion, and failure-atomic staged updates. The runtime exposes route-animation, battle-handoff, and AttackAnimation erase requests; those requests are not yet executed by the presentation layer.
+- `ScriptExpressionAction3CommandHost` and dedicated expression-router dispatch are committed in `core/script/script_event_expression_command.hpp`. The command path preserves the common RHS/expression/Script-local RNG prelude, accepts team values 0..3, validates the four-state index, skips BetrayFunc when old/new teams are equal, and is covered by the passing command groups.
+- The remaining integration gap is precise: `GameEngineRuntime::runNativeEventCtrl` has no selector-3 runtime host yet. The required entered-state mask is already represented by the optional Game-owned `enteredStateMaskA7EC` field and exposed through `scriptEnteredStateMaskA7EC()`; use that existing owner and preserve unknown as unknown. Do not invent a default mask or a second STATE_DATA/ARMY_DATA store.
+- Keep the presentation boundary explicit: returning route-animation, battle-handoff, and AttackAnimation erase requests is not proof that those effects have executed. Do not claim full animation or battle presentation parity.
 
-## Active implementation checkpoint — selector-3 command integration — CI #2311 native/Python verified
+Next bounded action:
+1. Add an `EngineExpressionAction3RuntimeHost` inside the existing `runNativeEventCtrl` integration, using the canonical `MapRouteRuntime`, `StateDataRuntime`, Sally runtime owner, optional `enteredStateMaskA7EC`, and the current event-army index.
+2. Commit resulting Game-owned scalar changes only through their existing owners; preserve failure atomicity and refresh expression-variable inputs after a successful mutation.
+3. Add live GameEngine EventCtrl regressions for changed/equal team, RHS substitution, selector/RNG ordering, and missing required owner data. Keep presentation requests explicit and unexecuted until their actual host exists.
+4. Commit directly to `main`, verify the exact new HEAD and all exact-SHA CI jobs, then continue the next bounded task.
 
-- Verified `main` SHA before this checkpoint: `b35b6d92bdc8f241a7c71aed23784ed30c06571f`.
-- Runtime commit: `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`; immediate test-compile correction and this handoff update are subsequent `main` commits.
-- Exact-SHA CI [#2311](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994843218) has native progression **success** and Python **success**. Native output confirms `[PASS] 129 MapRouteRuntime test groups`, including all six new selector-3/Betray groups. SDL3 is still in progress and must be checked before declaring this SHA fully green.
-- `MapRouteRuntime::applyExpressionSelector3` now models both BASE_DATA +0x1C branches, Sally provisional ArmyInit, entered-state gated SetBattle data handoffs, Branch-A garrison-to-neighbor route conversion, reverse `GetChain(neighbor,currentBase)`, exact garrison/dispatch debits, and the outer selector's final STATE_DATA +0x00 store. It stages the canonical state and commits only on success.
-- The method returns explicit `routeAnimationRequests`, `battleHandoffRequests`, and `attackAnimationEraseRequests`. They are not yet executed by the platform/presentation layer. Do not describe animation parity as complete.
-- Selector 3 is not yet wired into `expressionScript` command routing or live EventCtrl. This is the single active next task.
+## Quarantined experiment — do not cherry-pick or merge
 
-Next action:
-1. Implement `ScriptExpressionAction3CommandHost` with common RHS/expression/RNG prelude, unsigned RHS 0..3, safe four-row index, same-value no-Betray path, and exactly one runtime call on changed team.
-2. Add router dispatch and command-level tests while preserving selectors 4/5/6.
-3. Commit directly to `main`, verify the exact SHA/CI, then integrate the Engine EventCtrl host and test it.
-
-
-
-- Current `main` SHA before this checkpoint: `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.
-- Added `MapRouteRuntime::applyExpressionSelector3` and six focused native map-world regressions in commit `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.
-- Exact-SHA CI [#2310](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994737360) found two test-translation compile issues only: the new Betray fixture called `makeNativeStateDataSnapshot` before its definition, and the Branch-B expected request vector needed C++17 `operator==`. The MapRoute header itself produced no compile diagnostic before that test translation unit failed.
-- Immediate correction: add a forward declaration for the fixture helper and value equality for `BetrayBattleHandoffRequest`; rerun exact-SHA CI. Do not mark the runtime validated until all six new test groups execute and pass.
+The temporary branch `agent/expression-selector3-betray-runtime`, commit `9a57e04de71ece20cfbe879a115ebd9234b6d6ef`, is not a valid implementation checkpoint. CI #2307 failed native compilation (`game::kStateCount` was unavailable in the expression header), and disassembly review found semantic errors in the draft BetrayFunc model, including the persistent team write and incorrect neighbor/source route direction. Keep it quarantined; implement from the paired evidence in `docs/BETRAY_FUNC_NOTES.md` and the already-tested `main` implementation.
 
 ## Verified main checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 

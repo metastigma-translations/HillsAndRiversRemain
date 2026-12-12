@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-12
 
+## Latest selector-3 implementation checkpoint — CI #2314 — 2026-12-12
+
+Current `main` is `8a3daf2be3ad3a356a602e03ad4b4976942a7034`. Exact-SHA CI [#2314](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48995296763) passed native progression, Python, and SDL3 platform jobs. Its native log confirms 129 MapRouteRuntime groups, 28 expressionScript action-3/action-4/action-5/action-6 command groups, and 75 GameEngineRuntime groups.
+
+The staged `MapRouteRuntime::applyExpressionSelector3` projection and the dedicated `ScriptExpressionAction3CommandHost`/router are now present on `main`. Selector 3 is **not yet fully integrated**: `GameEngineRuntime::runNativeEventCtrl` still needs its Engine runtime host and live EventCtrl regression coverage. The optional Game +0xA7EC entered-state mask already has a GameEngine owner (`enteredStateMaskA7EC`); preserve missing data as unknown. Route-animation, battle-handoff, and AttackAnimation erase requests are data returned from MapRouteRuntime, not effects already executed by the presentation layer.
+
+The next bounded action and exact resume point are in [docs/HANDOFF.md](HANDOFF.md). The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
+
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
