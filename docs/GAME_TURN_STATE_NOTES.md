@@ -727,3 +727,61 @@ The dispatch arm itself contains no direct writes to the tracked Game timer/rese
 For IDs 5, 6, 10, 11, 19, 20 and 21, the direct dispatch instructions do not rewrite the saved timer fields from sections 12–15. The only fork with a timer-relevant alternate path is processes 10/11: the equality route delegates to the Result behavior already classified in section 14; the mismatch route enters GameOver, whose Game body sets the process and shows GameOver without writing those timer fields. Processes 5/6 and 19–21 take their respective presentation routes without a direct Game/STATE_DATA/BASE_DATA timer reset in the inspected dispatch/callee bodies.
 
 This finding is bounded to the direct dispatch and the named Game transition helpers. It does not assert that every transitive presentation/UI callback is free of unrelated state writes.
+
+
+## 17. BaseSelectInfo, GameOver, Ending and Congraturation presentation callees — timer writes excluded
+
+**Status: Confirmed in both ARMv6 and ARMv7** from universal Mach-O SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`. This is a bounded body-level audit of the four presentation callees dispatched by saved-process IDs in section 16. It classifies each direct store by receiver object; it does not claim that every transitive rendering/resource method is globally free of Game effects.
+
+### BaseSelectInfo::show()
+
+- Function entries: ARMv7 \`0xAE1E8\`; ARMv6 \`0xAFC28\`.
+- Its only direct member store is byte zero to \`BaseSelectInfo +0x5C\`: ARMv7 \`0xAE1F8\`; ARMv6 \`0xAFC38\`.
+- It calls \`Text::getSystemText()\` (V7 \`0xAE204\`; V6 \`0xAFC44\`), then \`TextWindow::show()\` on the embedded window at \`this + 4\` (V7 \`0xAE214\`; V6 \`0xAFC54\`).
+- The receiver is the BaseSelectInfo object, not Scene::Game. No Game/STATE_DATA/BASE_DATA timer source or destination is addressed directly by this body.
+
+### GameOver::show(int,int)
+
+- Function entries: ARMv7 \`0xBF684\`; ARMv6 \`0xC1190\`.
+- Direct member initialization writes to the GameOver receiver:
+  - bytes \`this+0x630=0\`, \`+0x04=0\`, \`+0xE8=0\`, \`+0x628=0\`;
+  - words \`this+0x62C=0\`, \`+0x624=0\`;
+  - arguments to \`this+0x61C\` and \`this+0x620\`;
+  - byte \`this+0x629=1\`.
+- ARMv7 stores are at \`0xBF694/0xBF698/0xBF69C/0xBF6A0/0xBF6A4/0xBF6A8/0xBF6AC/0xBF6B4/0xBF6BC\`; ARMv6 at \`0xC11A8/0xC11AC/0xC11B0/0xC11B4/0xC11B8/0xC11BC/0xC11C4/0xC11A0/0xC11C8\`.
+- It then calls its own createTexture/createButton/createGeneral methods and requests BGM 6: V7 \`0xBF6C4/0xBF6CC/0xBF6DC/0xBF6E8\`; V6 \`0xC11D0/0xC11D8/0xC11E8/0xC11F4\`.
+- All listed offsets are relative to the GameOver receiver in r0. None is a Scene::Game, STATE_DATA or BASE_DATA pointer. The helper does not directly write the tracked timer fields.
+
+### Ending::show()
+
+- Function entries: ARMv7 \`0xCF0A4\`; ARMv6 \`0xD0CF4\`.
+- It initializes the Ending receiver fields:
+  - byte \`this+0x71=0\`;
+  - word \`this+0x58\` from its literal-loaded local value (kept raw; no semantic timer name inferred);
+  - byte \`this+0x68=0\`;
+  - word \`this+0x5C=1.0f\`;
+  - words \`this+0x60=0\`, \`this+0x64=0\`;
+  - byte \`this+0x69=0\`;
+  - word \`this+0x6C=0\`.
+- ARMv7 stores: \`0xCF0B8/0xCF0BC/0xCF0C0/0xCF0C4/0xCF0CC/0xCF0D0/0xCF0D4/0xCF0D8\`; ARMv6: \`0xD0D10/0xD0D0C/0xD0D14/0xD0D18/0xD0D20/0xD0D1C/0xD0D24/0xD0D28\`.
+- It calls \`Ending::loadText()\` and \`Ending::loadGradationBoard()\`: V7 \`0xCF0E0/0xCF0EC\`; V6 \`0xD0D30/0xD0D3C\`.
+- These are Ending object fields in the incoming \`this\` pointer. They are not writes to Game timer fields, STATE_DATA timer arrays or BASE_DATA Shield duration.
+
+### Congraturation::show(array<int,10> const&) and calcTotalRank()
+
+- Show entries: ARMv7 \`0xCF34C\`; ARMv6 \`0xD0FA8\`.
+- The method copies exactly ten input int32 values into its own object starting at \`this+0x860\` (40 bytes): V7 \`0xCF35C..0xCF37C\`; V6 \`0xD0FB8..0xD0FD8\`.
+- It calls \`calcTotalRank() const\`: V7 \`0xCF384\`; V6 \`0xD0FE0\`. That helper accumulates only the ten words in \`this+0x860..+0x888\`, divides by ten and takes ceil: V7 entry \`0xCF29C\`; V6 \`0xD0EF4\`. Its input range and output calculation remain within the Congraturation object.
+- It initializes its own rank/presentation fields: \`this+0x88C=0\`, \`this+0x890=-1\`, \`this+0x888=calcTotalRank()\`, and float \`1.0\` at \`this+0x894\`. V7 stores at \`0xCF394/0xCF398/0xCF39C/0xCF3AC\`; V6 at \`0xD0FF0/0xD0FF4/0xD0FF8/0xD1008\`.
+- It then calls \`Congraturation::createTexture()\`: V7 \`0xCF3B4\`; V6 \`0xD1010\`.
+- These operations consume the 10-int presentation array and write only the Congraturation object. No Game/STATE_DATA/BASE_DATA timer member is accessed as a destination in this show/calcTotalRank path.
+
+### Combined timer-field result
+
+For all four inspected presentation bodies:
+- no direct store targets \`Game +0xA744\`, \`+0xA7F4\`, \`+0xA7F8\`, \`+0xA7FC\`, \`+0xA800\`, \`+0xA808\`, \`+0xA810\`, \`+0xA814\`, \`+0xA828\`, or \`+0xA850\`;
+- no store targets any \`STATE_DATA +0x3C..+0x63\` timer slot;
+- no store targets \`BASE_DATA +0x30\` Shield duration;
+- the observed writes are receiver-relative presentation object state, plus the Congraturation-owned copy of its ten-int input array.
+
+This closes the specifically requested presentation-callee boundary for timer persistence. It is not a blanket claim about every transitive texture, TextWindow, button, audio or manager callback.

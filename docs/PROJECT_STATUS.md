@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified remaining saved-process branch checkpoint — 2026-12-13
+## Latest verified presentation-callee timer census checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `492b9b0fc4bdf3f144e464ee5b08816665957ae9`; exact-SHA CI #2381 is the run associated with this SHA.
+Current main before this documentation checkpoint: `bf5a5689af3cd2a5197d76be9d13a68088a0ee09`; exact-SHA CI [#2382](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035348039) passed native C++, Python and SDL3.
 
-Section 16 classifies all remaining explicit saved-process routes (IDs 5/6, 10/11, 19–21) and confirms that the named Game transition bodies do not directly rewrite the tracked timer fields. Together with sections 12–15 this closes the switch table's timer-field direct-write census except for the four named presentation callees now selected by handoff.
+Section 17 closes the four named presentation-callee bodies. Their stores remain within the presentation objects and Congraturation-owned score input; no writes to the Game/STATE_DATA/BASE_DATA timer fields from sections 12–15 were identified.
 
-Next bounded audit: BaseSelectInfo, GameOver, Ending and Congraturation presentation callees, only for direct writes to tracked Game/STATE_DATA/BASE_DATA timer fields.
+Next bounded audit: native EAGLView → Manager → GameScene callback delivery versus actual GamePlay/TurnEndFunc eligibility, keeping configured NSTimer interval distinct from observed callback cadence.
 
 ## Current project progress
 

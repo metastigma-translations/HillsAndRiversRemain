@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified remaining saved-process branch checkpoint — 2026-12-13
+## Latest verified presentation-callee timer census checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `492b9b0fc4bdf3f144e464ee5b08816665957ae9`; exact-SHA CI #2381 is the exact-SHA run for this checkpoint.
+Current main before this documentation checkpoint: `bf5a5689af3cd2a5197d76be9d13a68088a0ee09`; exact-SHA CI [#2382](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49035348039) completed successfully for native C++, Python and SDL3.
 
-Section 16 of `GAME_TURN_STATE_NOTES.md` classifies the remaining explicit saved-process routes: IDs 5/6 enter BaseSelectInfo; 10/11 compare A850 against A7E8 and choose Result or GameOver; 19, 20, and 21 enter GameOver, Ending and Congraturation. The dispatch and named Game transition bodies do not directly rewrite the tracked Game/STATE_DATA/BASE_DATA timer fields. Process-18 Result handling and generic IDs 7–9/12–17 remain cross-linked to sections 14 and 15.
+Section 17 of `GAME_TURN_STATE_NOTES.md` audits BaseSelectInfo::show, GameOver::show, Ending::show and Congraturation::show in both slices. Their direct writes are all receiver-relative presentation fields or a copy of the Congraturation-owned ten-int array; no stores target the tracked Game timer fields, STATE_DATA timer array or BASE_DATA Shield duration. The Congraturation rank helper only reads its own copied ten-word array.
 
-Next bounded task: inspect only BaseSelectInfo::show, GameOver::show, Ending::show, and Congraturation::show for direct writes to the same tracked timer fields; do not broaden into rendering/resource behavior.
+Next bounded task: trace the native EAGLView → Manager → GameScene callback path only far enough to distinguish a delivered callback from an eligible Game::updateGamePlay/TurnEndFunc pass. Do not turn configured NSTimer interval into assumed callback cadence; runtime delivery evidence remains open.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
