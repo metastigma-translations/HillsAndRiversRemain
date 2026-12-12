@@ -1156,13 +1156,23 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
     second[0] = 0x10;
     second[29] = 0xFE;
     snapshot.descriptorTable.descriptors = {first, second};
+    source.state().enteredStateMaskA7EC = 0x0Bu;
+    source.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{false, true, false, true}};
     source.restoreNativeScriptEventSnapshot(snapshot);
 
     const auto globals = source.copyNativeGameGlobals();
     engine::GameEngineRuntime restored(game::MapState{}, 0);
     restored.restoreNativeGameGlobals(globals);
     const auto copied = restored.copyNativeScriptEventSnapshot();
-    return expect(copied.has_value()
+    const auto restoredGlobals = restored.copyNativeGameGlobals();
+    return expect(restoredGlobals.game.enteredStateMaskA7EC ==
+                      std::optional<std::uint32_t>{0x0Bu}
+                      && restoredGlobals.game.ruinStateFlagsA810 ==
+                          std::optional<std::array<bool, 4>>{
+                              std::array<bool, 4>{{false, true, false, true}}},
+                  "GameEngineGlobalsSnapshot preserves the selected-state mask and four ruin bytes across suspend copy/restore")
+        && expect(copied.has_value()
                       && copied->queue.activeEventIndex == 7
                       && copied->queue.pendingEventIndices[0] == 9
                       && copied->queue.pendingEventIndices[1] == 11
@@ -1469,6 +1479,102 @@ bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
                   "native invalid group returns EventFlag zero and matches expected-clear bit")
         && expect(invalidHost.appearanceCalls.empty(),
                   "invalid native group is still handled locally, not mistaken for unknown host state");
+}
+
+bool testGetAliveStateCountUsesOnlySelectedStatesAndRequiresOwnedRuinFlags() {
+    const std::array<bool, 4> ruinFlags{{false, true, false, true}};
+    return expect(script::evaluateGetAliveStateCount(
+                      std::optional<std::uint32_t>{0x07u}, ruinFlags) ==
+                      std::optional<std::int32_t>{2},
+                  "alive count includes selected states 0 and 2 whose ruin flags are false")
+        && expect(script::evaluateGetAliveStateCount(
+                      std::optional<std::uint32_t>{0x02u}, ruinFlags) ==
+                      std::optional<std::int32_t>{0},
+                  "a selected ruined state is not counted alive")
+        && expect(script::evaluateGetAliveStateCount(
+                      std::optional<std::uint32_t>{0x01u}, std::nullopt) ==
+                      std::nullopt,
+                  "a nonempty selection mask with unknown ruin bytes remains unavailable")
+        && expect(script::evaluateGetAliveStateCount(
+                      std::optional<std::uint32_t>{0u}, std::nullopt) ==
+                      std::optional<std::int32_t>{0}
+                      && script::evaluateGetAliveStateCount(
+                          std::optional<std::uint32_t>{0x10u}, std::nullopt) ==
+                          std::optional<std::int32_t>{0},
+                  "zero mask and mask bits above state 3 return zero without reading the ruin array")
+        && expect(script::evaluateGetAliveStateCount(
+                      std::nullopt, ruinFlags) == std::nullopt,
+                  "a missing Game +0xA7EC mask is not fabricated");
+}
+
+bool testEngineEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal() {
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime trueRuntime(game::MapState{}, 0);
+    trueRuntime.state().stateLoopGateA850 = -1;
+    trueRuntime.state().enteredStateMaskA7EC = 0x07u;
+    trueRuntime.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{false, true, false, true}};
+    trueRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 0, 3, 1));
+    RecordingGameEngineScriptEventHost unknownHost;
+    unknownHost.appearance = {std::nullopt};
+    const auto trueResult =
+        trueRuntime.runScriptEventCheck(request, unknownHost);
+    if (!expect(trueResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && trueResult.matchedEventIndex ==
+                        std::optional<std::size_t>{0}
+                    && unknownHost.appearanceCalls.empty(),
+                "engine EventCheck type0/argument0 counts the two live mask-selected states")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime falseRuntime(game::MapState{}, 0);
+    falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().enteredStateMaskA7EC = 0x03u;
+    falseRuntime.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{true, true, false, false}};
+    falseRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 0, 3, 0));
+    RecordingGameEngineScriptEventHost hostTrue;
+    hostTrue.appearance = {true};
+    const auto falseResult =
+        falseRuntime.runScriptEventCheck(request, hostTrue);
+    return expect(falseResult.status == script::ScriptEventCheckStatus::not_found,
+                  "zero alive states fail the native category-0 comparison")
+        && expect(hostTrue.appearanceCalls.empty(),
+                  "external host true cannot override a fully evaluated native alive-state false");
+}
+
+bool testGameEngineUpdateImportsKnownRuinFlagsAndKeepsUnknownSnapshot() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 8;
+    host.currentRuinFlags =
+        std::array<bool, 4>{{false, true, false, true}};
+
+    const auto first = runtime.update(host);
+    if (!expect(first.disposition == engine::SceneUpdateDisposition::start_animation
+                    && runtime.state().ruinStateFlagsA810 ==
+                        host.currentRuinFlags,
+                "GameEngine update imports a complete current ruin-state snapshot from the host")) {
+        return false;
+    }
+
+    host.currentRuinFlags.reset();
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{true, false, true, false}};
+    const auto second = runtime.update(host);
+    return expect(second.disposition == engine::SceneUpdateDisposition::start_animation
+                      && runtime.state().ruinStateFlagsA810 ==
+                          std::optional<std::array<bool, 4>>{
+                              std::array<bool, 4>{{true, false, true, false}}},
+                  "an unavailable host snapshot never erases previously restored ruin flags");
 }
 
 bool testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse() {
@@ -2383,6 +2489,7 @@ public:
     NativeEventCtrlFallbackHost& commandHost;
     NativeEventCtrlServices& eventServices;
     script::ScriptEventFlagPersistenceHost* flagPersistenceHost{nullptr};
+    std::optional<std::array<bool, 4>> currentRuinFlags{};
 
     BoundNativeScriptGameHost(
         std::vector<std::string>& log,
@@ -2411,6 +2518,10 @@ public:
     script::ScriptEventFlagPersistenceHost*
     scriptEventFlagPersistenceHost() override {
         return flagPersistenceHost;
+    }
+    std::optional<std::array<bool, 4>>
+    scriptRuinStateFlagsA810() const override {
+        return currentRuinFlags;
     }
     void drawCurrentScene() override { calls.push_back("draw"); }
 };
@@ -2804,6 +2915,9 @@ int main() {
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
         && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
+        && testGetAliveStateCountUsesOnlySelectedStatesAndRequiresOwnedRuinFlags()
+        && testEngineScriptEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal()
+        && testGameEngineUpdateImportsKnownRuinFlagsAndKeepsUnknownSnapshot()
         && testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse()
         && testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters()
         && testEngineScriptEventCheckCategoryZeroUsesGetSoldierCountNativeAggregate()
@@ -2827,5 +2941,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 56 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 59 GameEngineRuntime test groups\n";
 }
