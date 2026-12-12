@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — input/UI readers classified — CI #2344 — 2026-12-12
+## Latest Sally offset audit checkpoint — singleTapEnd and Teleporter index transfer classified — 2026-12-12
 
-Main before this checkpoint: `5a3f5fdf6d40b3097d9f5ea61cb2689bc253aed0`; exact-SHA CI #2344 passed native progression, Python and SDL3.
+Current main before this checkpoint: `f6d937543afab7228e7c477c37aa433099f0c30a`; exact-SHA CI #2345 passed native progression, Python and SDL3.
 
-`touchBegin()` reads `Game +0xA698` to gate the gauge hit-test and writes adjacent touch/gauge state on a hit; it does not read `+0xABB8`. `touchEnd()` reads the same byte to route active Sally release into `singleTapEnd()`, otherwise it follows the ordinary double-tap path. `updateItemSelect()` gates on `+0xA698`, reads BASE_DATA pending amount `+0xA0 + 4*activeState`, and calls `cancelArmy()` only when that amount is non-positive; it has no direct +0xABB8 load. Exact paired offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 18.
+`singleTapEnd()` directly reads +0xA698 at three points and stores the `GetFreeArmy()` result into +0xABB8 before checking for -1. For a valid index it initializes the provisional row, seeds the selected BASE_DATA pending slot, and only then sets +0xA698=1. `singleTapEndSelectItemBase()` moves the row index from +0xABB8 to +0xABBC, invalidates +0xABB8, consumes the provisional row's +0x08 count in the destination dispatch adjustment, clears pending send, and clears +0xA698. The Teleporter row remains owned by +0xABBC until arrival cleanup.
 
-The current audit separates direct wrapper reads from index reads performed by callees such as `singleTapEnd()` and `cancelArmy()`. Earlier lifecycle details remain in sections 1–8.
+Exact paired ARMv6/ARMv7 offsets and instruction ordering are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, sections 19–20. Previously documented touch/UI gates and presentation readers remain in sections 9–18.
 
-Next active offset task: classify the `singleTapEnd()` and `singleTapEndSelectItemBase()` index references and handoffs.
+Next active offset task: classify the remaining direct ARMv7 +0xA698/+0xABB8 xrefs and prove their paired ARMv6 sites/literal-pool values; then produce the final direct/indirect/unresolved matrix.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

@@ -1,21 +1,22 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2344
+## Verified Sally offset checkpoints — CI #2345
 
-- Current main before this checkpoint: `5a3f5fdf6d40b3097d9f5ea61cb2689bc253aed0` (`Classify drawSelectableBase Sally provisional-row gates`).
-- Exact-SHA workflow [#2344](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004558862) completed **success** on that SHA: native progression, Python and SDL3.
-- Exact-SHA workflow [#2343](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004370260) passed all three jobs on predecessor `8b19427efc8f32a46c8e339112df82a7ebe57695`.
+- Current main before this checkpoint: `f6d937543afab7228e7c477c37aa433099f0c30a` (`Classify Sally touch and item-selection input readers`).
+- Exact-SHA workflow [#2345](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004851042) completed **success** on that SHA: native progression, Python and SDL3.
+- Exact-SHA workflow [#2344](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004558862) also passed all three jobs on predecessor `5a3f5fdf6d40b3097d9f5ea61cb2689bc253aed0`.
 - The original archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
 - Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
-- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, direct Sally-byte stores, `ArmyInit`/reset callers, stale-index behavior, or suspend normalization.
 - Sections 9–12 record `updateSelectableBase`, `touchGauge`, `longTapGauge`, and fresh-object constructor defaults.
-- Sections 13–17 classify `drawGauge`, `drawStopIcon`, `drawArrow`, `drawCharacterCount`, and `drawSelectableBase`. The numeric label uses BASE_DATA pending send; stop/arrow/selectable overlays dereference the provisional row and test ARMY_DATA +0x08.
-- Section 18 classifies `touchBegin`, `touchEnd`, and `updateItemSelect`: all read the +0xA698 byte; none directly reads +0xABB8. `touchBegin` uses it for the gauge hit-test; `touchEnd` uses it to select the Sally `singleTapEnd` path; `updateItemSelect` checks the BASE_DATA pending-send slot and calls `cancelArmy()` only for a non-positive amount.
-- Next, inspect the direct +0xA698/+0xABB8 references inside `singleTapEnd()` and `singleTapEndSelectItemBase()`. Separate direct reads/writes from the nested callees (`SetArmyMove`, `SetBattle`, `ArmyInit`) and tie each index transfer to its exact ARMY_DATA fields. Existing manual-send activation/rollback and Teleporter lifecycle facts should be referenced, not repeated.
-- After those, complete the remaining direct xref classification for item and selected-base methods, then produce a final compact reader/writer/caller matrix with any indirect/bulk aliases still explicitly Open.
+- Sections 13–17 classify `drawGauge`, `drawStopIcon`, `drawArrow`, `drawCharacterCount`, and `drawSelectableBase`. `drawCharacterCount` displays BASE_DATA pending amount; stop/arrow/selectable overlays dereference provisional ARMY_DATA +0x08.
+- Section 18 classifies `touchBegin`, `touchEnd`, and `updateItemSelect`: each reads +0xA698; the latter reads BASE_DATA pending amount but does not directly read +0xABB8.
+- Section 19 records `singleTapEnd`: it stores the `GetFreeArmy()` result (even `-1`) to +0xABB8 before the sentinel check; valid row initialization and pending-slot seed precede +0xA698=1. It also records the three paired mode-byte reads and failed-selection rollback gate.
+- Section 20 records `singleTapEndSelectItemBase`: it moves the row index `+0xABB8 → +0xABBC`, writes +0xABB8=-1, reads the transferred row through +0xABBC, debits the selected dispatch slot, clears pending send, then clears +0xA698. The in-flight row remains owned by +0xABBC until arrival cleanup.
+- Next, inspect and classify the remaining direct xrefs in other Game UI and item/base methods from the ARMv7 xref list; pair every ARMv7 reference with an actual ARMv6 instruction/literal-pool target. The remaining possible aliases must not be called a direct Sally access unless the effective address is proven.
+- After all direct sites are classified, produce a compact reader/writer/caller matrix with direct, indirect-callee and unresolved bulk aliases separated, and explicitly list any unproven aliases.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source

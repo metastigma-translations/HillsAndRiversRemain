@@ -238,3 +238,28 @@ These three handlers read `Game +0xA698`, but none directly reads `Game +0xABB8`
 - `Scene::Game::updateItemSelect()`: ARMv7 reads `+0xA698` at `0x313BC`; ARMv6 reads it at `0x32468` (literal pool word `0x325CC`). On the active branch both read the selected base index from `Game +0xA620`, then the active state from `Game +0xA7E8`, and load its BASE_DATA pending-send word at `+0xA0 + 4*activeState` (ARMv7 `0x313E8`; ARMv6 `0x32494`). A positive pending amount advances to process 16 and shows the item-base selection prompt (ARMv7 `setProcess(16)` at `0x31408`; ARMv6 `0x324B4`). A non-positive amount calls `cancelArmy()` (ARMv7 `0x3143C`; ARMv6 `0x324E8`), then enters process 15 / dialog mode 8. `updateItemSelect()` itself does not directly load `+0xABB8`; the cleanup callee `cancelArmy()` owns that row-index read and ArmyInit transition.
 
 Thus +0xA698 acts as an input-routing mode flag in these handlers. `updateItemSelect()` uses BASE_DATA pending-send as its decision value, while `touchEnd()` delegates any actual Sally action to `singleTapEnd()`. Do not classify indirect callee accesses as direct references in these wrappers.
+
+## 19. singleTapEnd reads/activates Sally mode and stores the GetFreeArmy result before checking it
+
+`Scene::Game::singleTapEnd(CGPoint const&)` contains the live Sally input path, the provisional-row allocator handoff, and the final flag activation. The direct offsets are paired in both ARM slices:
+
+- ARMv7 entry `0x2FE30`: the three `Game +0xA698` byte reads are `0x2FEC0`, `0x30084`, and `0x304C8`. They respectively gate the active-Sally arrow/troop path, route an active Sally base selection into the destination/Teleporter check, and decide whether an unsuccessful selection must call `cancelArmy()`.
+- ARMv6 entry `0x30DF8`: the paired byte reads are `0x30E88`, `0x3104C`, and `0x3148C`. These implement the same three decisions.
+- ARMv7 calls `GetFreeArmy()` at `0x3052C`, receives its result in `r0`, stores it to `Game +0xABB8` at `0x302D8`, then tests it against `-1`; if `-1`, it exits before indexing ARMY_DATA. ARMv6 calls `GetFreeArmy()` at `0x314F4`, stores the returned index to `+0xABB8` at `0x312A0`, then tests it; `-1` likewise exits before row dereference.
+- For a valid index, ARMv7 loads `Game +0xABB8` and resolves the row at `0x30314`; ARMv6 resolves the row from `+0xABB8` at `0x312DC`. The initial row writes are the already established owner `+0x00=activeState`, source snapshot `+0x04=-1`, troop count `+0x08=0`, and current/source base index `+0x0C`. The later partial-reset fields and `SetArmyAnim` setup are part of the same initialization sequence.
+- The selected BASE_DATA pending-send word `+0xA0 + 4*activeState` is initialized from provisional `ARMY_DATA +0x08` (therefore zero at this point): ARMv7 store at `0x30410`; ARMv6 store at `0x313D8`. The method then writes `Game +0xA698=1` (ARMv7 `0x30420`; ARMv6 `0x313E8`) and stores the selected base index into `Game +0xA620` (ARMv7 `0x30430`; ARMv6 `0x313F4`).
+- On a later failed selection while Sally mode is still active, the final `+0xA698` read branches to `cancelArmy()` (ARMv7 call `0x304DC`; ARMv6 call `0x314A4`). The callee owns the rollback/ArmyInit details documented in sections 3 and 8; they are not direct `singleTapEnd` row writes.
+
+Important order: the returned `GetFreeArmy()` index, including sentinel `-1`, is first copied to `+0xABB8`; `-1` is tested before any ARMY_DATA dereference; a valid row is initialized, the pending BASE_DATA slot is seeded, and only then is the Sally byte enabled. This distinguishes stored allocator result from a successfully active Sally provisional row.
+
+## 20. singleTapEndSelectItemBase transfers the Sally index to the separate Teleporter owner
+
+`Scene::Game::singleTapEndSelectItemBase(CGPoint const&)` does not read `Game +0xA698` as a gate; it completes the destination selection after the caller has routed into the Sally/Teleporter branch. Its direct offset operations are:
+
+- ARMv7 entry `0x2140C`: load provisional `Game +0xABB8` at `0x21568`, copy it to Teleporter index `Game +0xABBC` at `0x21578`, and set the Sally scalar `+0xABB8=-1` at `0x2157C`. It later loads the transferred row by `+0xABBC` at `0x215D4`.
+- ARMv6 entry `0x221E0`: read `+0xABB8` at `0x22340` (literal pool word `0x22748=0xABB8`), copy it to `+0xABBC` at `0x2234C` (pool word `0x2274C=0xABBC`), and write `+0xABB8=-1` at `0x22350`; it later resolves the row through `+0xABBC` at `0x223A8`.
+- The transferred row's `ARMY_DATA +0x08` troop count is consumed by the destination/base adjustment: ARMv7 load `0x215DC`, ARMv6 load `0x223B0`. The selected BASE_DATA dispatch word `+0x8C` is reduced by that amount (V7 store `0x215F0`, V6 `0x223C4`), and the active-state pending-send word `BASE_DATA +0xA0 + 4*activeState` is cleared (V7 `0x21620`, V6 `0x223F8`).
+- The selected Teleporter/destination context value held in `Game +0xA888` is copied into the transferred ARMY_DATA row's `+0x14` word (V7 `0x2159C`, V6 `0x22370`). The binary evidence proves the copy and destination flow but this offset audit does not assign a broader name to `ARMY_DATA +0x14`.
+- Finally the caller clears `Game +0xA698` (ARMv7 `0x21630`; ARMv6 `0x22404`) and enters process 13. It does not call `ArmyInit` in this function; the transferred row remains owned via `+0xABBC` for the later `teleportArmyArrival()` path already documented in section 3.
+
+This closes the direct Sally→Teleporter scalar transfer in both slices: after the copy, `+0xABB8` is invalidated and must not be used to resolve the in-flight Teleporter row; `+0xABBC` is its live owner until arrival cleanup.
