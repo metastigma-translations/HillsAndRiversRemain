@@ -2,9 +2,11 @@
 
 Last updated: 2026-12-12
 
-## Latest selector-3 GameEngine integration and Branch-B candidate filtering — CI #2333 — 2026-12-12
+## Latest verified main and current research stream — 2026-12-12
 
-Current main is 149cf09f0143d757397c31d291ce8dab43300b78. Documentation-only exact-SHA GitHub Actions [#2334](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000478911) passed native progression, Python and SDL3. The implementation/test SHA c24648bcf55085cae566c6b10a2b887f124b6f70 passed [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
+Current main is `ded8894217531ca38d2fda79a6f2d6936e646131`. CI #2335 for this exact documentation SHA is running: Python passed; native progression and SDL3 remain in progress. Its predecessor documentation checkpoint `149cf09f0143d757397c31d291ce8dab43300b78` passed all three jobs in CI #2334. The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` passed CI #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups.
+
+The original Library ZIP was machine-enumerated and hash-checked. It has 337 files, zero C/C++/Objective-C/Swift source files, and only the universal Mach-O executable plus resources as application payload. The selector-3 presentation owner therefore remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
 
 Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
 
@@ -1321,3 +1323,7 @@ The portable `Script::expressionScript` outer selector 5 path is now implemented
 CI #2301 passed exact source/test SHA `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 all succeeded. Native test logs report 20 expressionScript action-5/action-6 command groups and 74 GameEngineRuntime groups.
 
 Next adjacent expressionScript paths are the state-record actions 3 and 4: native notes show action 3 conditionally calls Game::BetrayFunc and stores a STATE_DATA word, while action 4 writes a STATE_DATA +0x14 field. Trace the paired ARM callers and exact state-data ownership before adding those command hosts. Research-only estimate remains frozen around 70%.
+
+## Sally-mode offset audit — additional updateSelectableBase reader — 2026-12-12
+
+The direct ARMv6/ARMv7 census has identified an additional `Game +0xA698` byte reader in `Scene::Game::updateSelectableBase()` (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`). It returns immediately for a zero flag; when the flag is nonzero it advances/clamps the adjacent binary32 `Game +0xA618` field in 0.1 steps according to `Game +0xA614`. This is a read/update gate, not a lifecycle store. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9. The broader direct offset census remains active.

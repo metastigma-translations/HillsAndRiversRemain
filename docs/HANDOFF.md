@@ -1,9 +1,25 @@
 # Current handoff — 2026-12-12
 
-## Verified selector-3 GameEngine integration and Branch-B candidate filtering — CI #2333
+## Verified checkpoints through original archive audit — CI #2335 running
 
-- Verified main SHA: c24648bcf55085cae566c6b10a2b887f124b6f70 (Test Branch-B exclusion for positive unentered candidate).
-- Exact-SHA workflow [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) completed **success** on this SHA; native progression, Python and SDL3 platform jobs all passed.
+- Current main SHA: `ded8894217531ca38d2fda79a6f2d6936e646131` (`Document original archive source-code absence and required Game host input`).
+- Exact-SHA workflow [#2334](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000478911) passed native progression, Python and SDL3 on the predecessor documentation checkpoint `149cf09f0143d757397c31d291ce8dab43300b78`.
+- Exact-SHA workflow [#2335](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49001917795) is running on current `ded8894…`; Python has passed, native and SDL3 are still running.
+- The implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` passed [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
+- The original Library ZIP audit is machine-verified and recorded in `docs/SOURCE_MATERIALS.md`: 337 files, zero C/C++/Objective-C/Swift source files; the only application implementation is the universal Mach-O executable plus resources.
+
+## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
+
+- Do not repeat the already established manual-send activation, IsSallyBase predicate, direct Sally-byte stores, ArmyInit/reset callers, stale-index behavior, or suspend normalization.
+- First new confirmed reader: `Scene::Game::updateSelectableBase()` reads `Game +0xA698` as a byte gate and returns on zero. Exact paired ARMv7/ARMv6 entries and the guarded +0xA614/+0xA618 update are in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
+- Continue the exhaustive direct xref classification of both offsets in both ARM slices. Separate actual Sally readers/writers from arithmetic/literal-pool false positives; trace each `Game +0xABB8` read to the specific ARMY_DATA fields it consumes and each write to its source/sentinel. Keep bulk memcpy/fill aliases Open unless the destination range is proven.
+- Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
+
+## Presentation-owner boundary — independently blocked on external production source
+
+- The existing selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.
+- The supplied original archive has been checked and contains no production Game/Scene source or binding. Do not re-upload/re-search that ZIP or invent portable callbacks.
+- Reopen presentation integration only when a separate production `Game/Scene` source tree or binding/host implementation that actually owns `Scene::Game`, `AttackAnimationList`, `SetArmyAnim` and `SetBattle` is available.
 - Native log confirms **134 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
 - GameEngineRuntime::runNativeEventCtrl dispatches selector 3 through EngineExpressionAction3RuntimeHost, reusing STATE_DATA, BASE_DATA, ARMY_DATA, Sally and BombItem owners. Optional Game +0xA7EC remains unknown if absent; +0xA800 is committed only through BombItemRuntimeState. All results from one synchronous EventCtrl pass are retained in order by nativeExpressionAction3Results().
 - Four live GameEngine EventCtrl regressions cover changed team with RHS substitution/Script-local RNG, equal team, missing-mask failure atomicity, and two selector-3 commands in one pass. The sequential test proves base 20's no-neighbor Branch-A conversion consumes ARMY_DATA row 0 before base 21's SetBattle handoff uses row 1.

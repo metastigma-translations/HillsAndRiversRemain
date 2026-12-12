@@ -2100,3 +2100,9 @@ Open: outer selector-3 Script command host/router and live GameEngine EventCtrl 
 ## Selector-3 command host checkpoint — CI #2313 test-fixture failure — 2026-12-12
 
 Commit `258a9b971d4b8cd6a6585ae52836ac14e99742d9` added the dedicated `ScriptExpressionAction3CommandHost`, router dispatch and four command-level regressions. CI #2313 compiled the new command/router/test code; native failed one assertion in the type-6 expression RHS test because the test did not mirror the Script snapshot into `ScriptExpressionVariableInputs::scriptSubstitutionSlots`. The current GameEngine input builder already does this synchronization. The test fixture is corrected in the following checkpoint; runtime semantics are unchanged by this correction.
+
+## Sally-mode offset audit — first additional reader confirmed — 2026-12-12
+
+`Scene::Game::updateSelectableBase()` is an additional reader of `Game +0xA698` in both slices (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`). It performs an unsigned-byte read and returns immediately when zero. When nonzero, it updates the adjacent `Game +0xA618` binary32 value in 0.1 steps and changes `Game +0xA614` at the endpoints. This call does not write the Sally byte or own/free the provisional ARMY_DATA row. Exact instruction evidence is in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
+
+Next bounded task: classify all direct xrefs to `Game +0xA698` and `Game +0xABB8` in both ARM slices, separating true field accesses from literal-pool uses; then follow each provisional-row read/write to ARMY_DATA members and its lifecycle owner. Already confirmed activation, direct Sally-byte stores, ArmyInit callers, stale-index behavior and suspend normalization must not be repeated.

@@ -123,3 +123,14 @@ A complete direct-call census of `ArmyInit(int)` in the supplied executable was 
 `ArmyVanish` is reached from `ArmyArrival` branches after movement/relay processing; its index is the current moving row. `updateGameEnd` resets all 30 rows. The Script expression path uses `+0xA800`, which is a distinct Game field. No additional direct ArmyInit caller that independently reads `+0xABB8` was found in the complete symbol-call census.
 
 **Temporal conclusion (confirmed for direct calls):** every observed Sally-specific ArmyInit/free is paired with the corresponding Sally mode transition in the same synchronous operation or is a downstream cleanup after Sally is already inactive. The `SetBattle` case specifically frees the row before the caller clears +0xA698, but no interleaved callback occurs between those adjacent instructions in the native caller. This closes the direct-call temporal gap; unidentified indirect calls/aliases remain outside the direct-call census.
+
+## 9. Additional update-loop reader — updateSelectableBase
+
+A complete direct-reference inventory found an additional `Game +0xA698` reader that was not listed in the lifecycle table above: `Scene::Game::updateSelectableBase()`.
+
+- ARMv7 entry: `0x0E5A8`; ARMv6 entry: `0x0EEF4`.
+- Both slices load the byte at `this + 0xA698` with `LDRB`, compare it to zero, and return immediately when zero (ARMv7 `0x0E5A8–0x0E5B4`; ARMv6 `0x0EEF4–0x0EF00`).
+- When nonzero, the function continues into a separate update of `Game +0xA614` and the binary32 field at `Game +0xA618`. It changes the float in 0.1 steps toward 1.0 or 0.0, clamps the endpoint, and changes the +0xA614 direction/sentinel word to -1 or 1 at the endpoint. ARMv7 constant 0.1 is at `0x0E638`; ARMv6's corresponding literal is at `0x0EF84`. The two instruction paths are structurally equivalent.
+- This is a read/use of the Sally mode byte in the update path, **not** an additional Sally activation/deactivation write and not evidence that the provisional army row is allocated or freed here.
+
+The prior section-6 summary of read-only uses was incomplete because it did not name this update-loop gate. The direct lifecycle writer table remains unchanged; this reader is now included in the offset census. Do not assign a stronger semantic name to +0xA614/+0xA618 from this function alone.
