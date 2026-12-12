@@ -1,13 +1,14 @@
 # Current handoff — 2026-12-12
 
-## Verified selector-3 GameEngine integration and GetFreeArmy exhaustion — CI #2325
+## Verified selector-3 GameEngine integration and Branch-B candidate ordering — CI #2328
 
-- Verified main SHA: da2604b45d3436ee1f26afe119a99c3ceaf99364 (Isolate Branch A army exhaustion from attack-marker cleanup).
-- Exact-SHA workflow [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) completed **success** on this SHA; native progression, Python and SDL3 platform jobs all passed.
-- Native log confirms **131 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
+- Verified main SHA: d4ca65c8fdeafda59c1e24255a9de6a8855a2fed (Assert post-SetBattle garrisons remain in BASE_DATA).
+- Exact-SHA workflow [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) completed **success** on this SHA; native progression, Python and SDL3 platform jobs all passed.
+- Native log confirms **132 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
 - GameEngineRuntime::runNativeEventCtrl dispatches selector 3 through EngineExpressionAction3RuntimeHost, reusing STATE_DATA, BASE_DATA, ARMY_DATA, Sally and BombItem owners. Optional Game +0xA7EC remains unknown if absent; +0xA800 is committed only through BombItemRuntimeState. All results from one synchronous EventCtrl pass are retained in order by nativeExpressionAction3Results().
 - Four live GameEngine EventCtrl regressions cover changed team with RHS substitution/Script-local RNG, equal team, missing-mask failure atomicity, and two selector-3 commands in one pass. The sequential test proves base 20's no-neighbor Branch-A conversion consumes ARMY_DATA row 0 before base 21's SetBattle handoff uses row 1.
-- Two new MapRoute regressions cover the GetFreeArmy() == -1 fallback in both Betray branches with all 30 ARMY_DATA rows occupied. Branch A leaves the positive foreign garrison and dispatch pool untouched and emits no route/battle/erase request; Branch B leaves the entered garrison and dispatch pool untouched and emits no SetBattle/ArmyInit request. Both still perform the outer selector's final STATE_DATA team write. Full 30-row ARMY_DATA and BASE_DATA raw images remain byte-identical.
+- Two MapRoute regressions cover GetFreeArmy() == -1 in both Betray branches with all 30 ARMY_DATA rows occupied. Branch A leaves the positive foreign garrison and dispatch pool untouched and emits no route/battle/erase request; Branch B leaves the entered garrison and dispatch pool untouched and emits no SetBattle/ArmyInit request. Both preserve full ARMY_DATA and BASE_DATA raw images while committing the outer selector final team write.
+- A further Branch-B regression selects entered foreign states 2 and 3 in ascending STATE_DATA order. Both SetBattle requests are retained as {row 0, base 20, state 2, 33} then {row 0, base 20, state 3, 24}; ArmyInit releases row 0 after each handoff, so it is reused for the second candidate. BASE_DATA retains garrisons 33 and 24, dispatch pools become -33 and -24, and final attacker marker is state 3.
 - The old branch agent/expression-selector3-betray-runtime, commit 9a57e04de71ece20cfbe879a115ebd9234b6d6ef, remains quarantined. CI #2307 failed native compilation and later disassembly review found incorrect persistent team write and neighbor/source route direction. Do not cherry-pick or merge it.
 
 ## Confirmed presentation-owner boundary — not implementable from current production tree
@@ -18,13 +19,9 @@
 - The only concrete derived hosts found in this repository are test recording fakes. No production Game/Scene implementation or native binding layer was found. Consequently route-animation, battle-handoff and AttackAnimation erase requests remain returned data, not executed presentation. BASE_DATA +0x1C marker cleanup must not be equated with AttackAnimationList::erase_key.
 - Required external input to close this boundary: the actual Game/Scene implementation or a binding layer that owns Scene::Game, AttackAnimationList, SetArmyAnim, and SetBattle. Do not invent callbacks in the portable core.
 
-## Next bounded implementation — multiple entered-state Branch-B candidates
+## Next bounded implementation — Branch-B candidate filtering
 
-The Branch-B implementation iterates candidate states 0..3 and selects each state whose bit is set in Game +0xA7EC, whose team differs from the requested new team, and whose garrison is positive. Current selector-3 tests exercise one selected candidate at a time. Add a direct MapRoute regression with two entered foreign candidates on the same owner base and two free ARMY_DATA rows. Assert:
-1. candidates are processed in ascending STATE_DATA index;
-2. each receives its own SetBattle handoff, with ARMY_DATA rows allocated in that same order;
-3. BASE_DATA soldier and dispatch slots and final attacker marker match sequential handoff behavior;
-4. every result request remains present in order and the selector final STATE_DATA team store remains correct.
+The Branch-B loop visits STATE_DATA candidates 0..3, excluding the changed state, candidates whose team already equals newTeam, candidates whose entered-mask bit is clear, and candidates with non-positive garrisons. Existing regressions now cover two positive entered foreign candidates in ascending order. Add one focused regression proving the filter combination: include the changed state in the mask, a state already on newTeam with positive soldiers, a hostile entered state with zero soldiers, and one hostile positive state whose mask bit is set. Assert that only the final eligible state produces SetBattle/ArmyInit, that no skipped candidate is mutated, and that final STATE_DATA team write remains correct.
 
 Keep the confirmed production presentation-owner boundary Open. Do not invent SetBattle presentation callbacks. Commit the regression to main, verify exact-SHA CI, then continue from the single active handoff.
 

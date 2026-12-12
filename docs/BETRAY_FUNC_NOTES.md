@@ -182,3 +182,16 @@ Exact-SHA workflow [#2325](https://github.com/metastigma-translations/HillsAndRi
 
 Next portable regression: Branch B with two entered foreign candidates on one base, verifying state-index order, two ARMY row allocations, sequential SetBattle projections and final state/team/base/dispatch values. Actual presentation remains Open because no production Game/Scene binding owner is present.
 
+
+## Multiple entered Branch-B candidates — implemented and CI verified — 2026-12-12
+
+A direct MapRoute regression sets Game +0xA7EC bits for states 2 and 3 on one base, with positive garrisons 33 and 24. The Branch-B loop visits candidates in ascending STATE_DATA index and returns two SetBattle projections in that order:
+- {army row 0, base 20, state 2, 33}
+- {army row 0, base 20, state 3, 24}
+
+The same ARMY_DATA row is reused because each successful SetBattle path invokes ArmyInit before the next candidate. Both original BASE_DATA garrisons remain 33 and 24; dispatch pools become -33 and -24; final attacker marker is state 3; outer selector updates the changed state's team. The test verifies both projection vectors, ArmyInit indices and final state.
+
+Exact-SHA workflow [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) passed on d4ca65c8fdeafda59c1e24255a9de6a8855a2fed. Native logs report 132 MapRouteRuntime groups, alongside 28 expressionScript command and 79 GameEngineRuntime groups; Python and SDL3 also passed.
+
+Next portable regression: combine candidate filters on one Branch-B base (exclude changed state even if its mask bit is set, exclude same-team candidate, exclude zero-garrison candidate, and include only an entered hostile candidate with positive garrison). Actual presentation remains Open because no production Game/Scene binding owner is present.
+

@@ -10,13 +10,13 @@ Last updated: 2026-12-12
 
 ## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
 
-Exact-SHA CI [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) passed on da2604b45d3436ee1f26afe119a99c3ceaf99364: native progression, Python and SDL3. Native logs report 131 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
+Exact-SHA CI [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) passed on d4ca65c8fdeafda59c1e24255a9de6a8855a2fed: native progression, Python and SDL3. Native logs report 132 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
 
 Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
 
-Two new MapRoute regressions prove both Branch-A and Branch-B GetFreeArmy() == -1 fallbacks with all 30 Army rows occupied: BASE_DATA garrisons/dispatch remain unchanged, no army/presentation request is fabricated, and the final selector team write still occurs. Raw BASE_DATA and ARMY_DATA images remain unchanged.
+Both GetFreeArmy() == -1 fallbacks are tested with all 30 Army rows occupied. A further Branch-B test verifies entered candidates 2 and 3 are processed in ascending order, each gets a SetBattle projection, Army row 0 is reused after ArmyInit, BASE_DATA retains the two garrisons, dispatch pools are debited, and final attacker marker is state 3.
 
-The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is Branch B with two entered-state candidates to verify sequential allocation and handoff order.
+The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is Branch-B candidate filtering (changed state, same team, zero garrison, eligible entered state).
 
 This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 

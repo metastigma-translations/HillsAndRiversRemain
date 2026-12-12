@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest selector-3 GameEngine integration and GetFreeArmy exhaustion — CI #2325 — 2026-12-12
+## Latest selector-3 GameEngine integration and Branch-B candidate ordering — CI #2328 — 2026-12-12
 
-Current main is da2604b45d3436ee1f26afe119a99c3ceaf99364. Exact-SHA GitHub Actions [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **131 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
+Current main is d4ca65c8fdeafda59c1e24255a9de6a8855a2fed. Exact-SHA GitHub Actions [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **132 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
 
 Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
 
-Two additional MapRoute regressions now verify both Branch-A and Branch-B GetFreeArmy() == -1 behavior with all 30 ARMY_DATA rows occupied. Positive BASE_DATA garrisons and dispatch values remain unchanged, no allocation/route/battle/ArmyInit requests are fabricated, and selector 3 still performs its final STATE_DATA team write. Full ARMY_DATA and BASE_DATA raw images remain identical.
+Both Branch-A and Branch-B GetFreeArmy() == -1 fallbacks are covered with all 30 ARMY_DATA rows occupied. A further Branch-B regression covers two entered foreign candidates (states 2 then 3): the same Army row 0 is reinitialized/reused after each SetBattle, both requests are retained in state order, BASE_DATA garrisons stay 33/24, dispatch pools become -33/-24, and the final attacker marker is state 3.
 
-**Presentation boundary remains Open:** no concrete production Game/Scene or binding owner exists in the current repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. The next supported portable test is Branch B with two entered foreign candidates on one base, verifying ordered SetBattle allocations/requests. See [docs/HANDOFF.md](HANDOFF.md).
+**Presentation boundary remains Open:** no concrete production Game/Scene or binding owner exists in the current repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Next supported portable test verifies Branch-B candidate filtering for changed-state, same-team, zero-garrison and eligible entered candidates. See [docs/HANDOFF.md](HANDOFF.md).
 
 The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
 
