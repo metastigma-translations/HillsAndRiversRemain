@@ -1,6 +1,6 @@
 # Current handoff
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Active workstream — close remaining native gameplay reverse-engineering gaps
 
@@ -65,9 +65,29 @@ EVENT_TEXT_DATA_LIFECYCLE_NOTES.md, section 8, records the matching ARMv6/ARMv7 
 
 `docs/EVENT_NAME_ID_CORPUS_AUDIT.md` closes the data join wherever runtime inputs are proven. All 839 opcode-0 records in the active Story/Tutorial/Free Map resource domains are joined to actual name-ID vectors and post-lookup overrides; one negative field2 returns -1 and no nonnegative index is out of range. Of 597 Free Map opcode-1 records, 24 in actual Free Map ID32 are fully resolved by section-seeded general IDs 6/4. The other 573 carry exact formulas but depend on the user's `FreeModeData +0x10` selected general IDs. Eight TGS opcode-1 records are archive-only and retain the six documented out-of-string accesses. Important correction: Network selector5 is not Free Map mode1; no mode5 name-ID vector is registered.
 
-### Next bounded reverse-engineering task — FreeModeData general-ID selection domain and Network EventText gate
+### Latest partial TeamConfig result — available general-choice list
 
-Trace `TeamConfig::createGenerals`, `initFixGenerals`, each selected Piece slot, and `TeamConfig::gameStart` to establish the allowed general-ID values per Free Map map ID and the exact values copied to `FreeModeData +0x10`. Reconcile special `FixCondition::getGenerals(mapId)` overrides with the `SetRegulation` bit0x02 section override; do not assume map seed always wins or that user selection always wins without call order. Then prove whether mode5 Network can reach `Game::addEventText`/`EventText::show` for scripts in `freemap.dat`; if it can, locate its real `getNameId` data source or document the missing mode5 dictionary path. The current 839 opcode-0 results, all 24 section33 seeded opcode-1 rows, and 573 symbolic FreeModeData expressions are complete; do not repeat the DAT parser or dictionary extraction.
+The current binary-analysis checkpoint closes the candidate list produced by `TeamConfig::createGenerals()`:
+
+- IDs `0` and `1` are always present.
+- IDs `2, 9, 3, 10, 4, 5, 6` are appended only when `SaveData::Stage::isUsableCharacter(id)` returns true.
+- This is the list available to the selection UI. It is **not** proof of the four selected values ultimately written to `FreeModeData +0x10`.
+
+The exact evidence boundary and source hashes are in `docs/FREE_MODE_GENERAL_SELECTION_NOTES.md`. Do not repeat this `createGenerals()` result unless new contradictory evidence appears. The paired instruction offsets/raw excerpts still need to be transcribed into the technical note; do not invent them.
+
+### Next bounded reverse-engineering task — selected Piece slots, fixed generals, and gameStart writes
+
+Continue from the selection list into the actual selected values:
+
+1. Trace the selected `Piece` slots and their ordering.
+2. Trace `TeamConfig::initFixGenerals()` and `FixCondition::getGenerals(mapId)`, including map-specific fixed-general overrides.
+3. Prove the call order and precedence between fixed-general values and the `SetRegulation` section override controlled by bit `0x02`.
+4. Trace `TeamConfig::gameStart()` through the concrete writes/copies to `FreeModeData +0x10`; record the four resulting values and order for each proven case.
+
+After this bounded data-flow proof, close the separate Network selector-`5` gate: determine whether it can reach `Game::addEventText` / `EventText::show` while running `freemap.dat` scripts, and locate the actual name-ID source if it can. No mode-`5` name-ID vector is currently registered.
+
+The existing 839 opcode-0 records, all 24 section-33 seeded opcode-1 rows, and 573 symbolic FreeModeData expressions are already documented. Do not repeat the DAT parser or dictionary extraction.
+
 ### Checkpoint discipline
 
 At the first independently confirmed fact: update its technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit; verify the exact commit and `main`; then continue to the next unresolved instruction range. Mark Confirmed / Inferred / Open separately. Do not raise the frozen ~70% research estimate for documentation-only progress, and do not conflate research completion with playability.

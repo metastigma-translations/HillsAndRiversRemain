@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Research-only progress
 
@@ -30,6 +30,12 @@ Last updated: 2026-12-11
 
 
 - Current source/test baseline `edc87f6531b031bf906022fbb5edbcf1dc8eb424` passed GitHub Actions run [#1776](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48804635827): 404 native test groups, Python 52/52, and SDL3 CTest 3/3. These isolated/runtime components are not a complete game simulation.
+
+## Current narrow checkpoint — Free Map general-choice list (2026-12-12)
+
+- `TeamConfig::createGenerals()` builds the available-general candidate list from StorySave eligibility: IDs `0` and `1` are unconditional; IDs `2, 9, 3, 10, 4, 5, 6` are appended only when `SaveData::Stage::isUsableCharacter(id)` is true. This is the available list only, not proof of the four selected IDs stored at `FreeModeData +0x10`. See [FREE_MODE_GENERAL_SELECTION_NOTES.md](FREE_MODE_GENERAL_SELECTION_NOTES.md).
+- Open continuation: map the selected `Piece` slots, `initFixGenerals()`, `FixCondition::getGenerals(mapId)`, the `SetRegulation` bit-`0x02` override order, and the actual `gameStart()` writes. Network selector `5` → EventText reachability remains a separate open gate.
+- The research-only baseline remains frozen at approximately 70%; this partial finding does not change it.
 
 ## Completed: Story IntroductionText and Story transition research
 
