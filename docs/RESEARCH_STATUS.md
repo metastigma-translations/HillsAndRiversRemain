@@ -2136,3 +2136,9 @@ Next bounded task: classify `drawStopIcon()` and `drawArrow()` display reads of 
 `Scene::Game::drawStopIcon() const` reads `Game +0xA698` as a byte gate, then resolves `Game +0xABB8` into ARMY_DATA and requires `ARMY_DATA +0x08 > 0` before scanning directional BASE_DATA neighbors and emitting stop-marker icons. ARMv7 offsets: A698 byte read `0x25F98`, ABB8 index `0x25FB0`, army count `0x25FB8`; ARMv6: A698 read `0x26DF4` (literal `0x271C4`), ABB8 index `0x26E0C` (literal `0x271C8`), army count `0x26E14`. The wrapper is read-only. Exact branch/lifecycle classification is in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 14.
 
 Next bounded task: classify `drawArrow()`'s paired Sally byte/index/count gates and continue with `drawCharacterCount()` / `drawSelectableBase()`.
+
+## Sally-mode offset audit — drawArrow display gates and neighbor traversal confirmed — 2026-12-12
+
+`Scene::Game::drawArrow() const` uses `Game +0xA698` as a byte gate, then reads `Game +0xABB8` and requires the selected provisional `ARMY_DATA +0x08` troop count to be positive. ARMv7 offsets: A698 byte read `0x2638C`, ABB8 index load `0x263A4`, army count `0x263AC`; ARMv6: A698 read `0x271F4` (literal `0x273F4`), ABB8 index load `0x2720C` (literal `0x273F8`), army count `0x27214`. With both gates true, it checks the four BASE_DATA neighbor fields and calls the direction-specific arrow helper for existing neighbors (V7 `0x2643C/0x264A8/0x26514/0x26580`; V6 `0x272A4/0x27310/0x2737C/0x273E8`). No Sally, army, base, or dispatch mutation occurs. See section 15 of `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
+
+Next bounded task: classify `drawCharacterCount()` and `drawSelectableBase()` consumers of `+0xA698/+0xABB8`, then audit remaining touch and item-selection gates.

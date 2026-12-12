@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — drawStopIcon reader confirmed — 2026-12-12
+## Latest Sally offset audit checkpoint — drawArrow reader confirmed — CI #2341 running — 2026-12-12
 
-Main before this checkpoint: `2e4a06e1520450a862f792131aea900950f45640`; exact-SHA CI #2340 passed native progression, Python and SDL3.
+Main before this checkpoint: `443807c7a8fde9b6ddd6510269f0eed6b05e63f7`; CI #2341 is still running on this predecessor.
 
-`drawStopIcon()` is a read-only directional-marker wrapper. It first checks `Game +0xA698`; with Sally inactive it returns. When active it dereferences the provisional row at `Game +0xABB8`, reads `ARMY_DATA +0x08`, and returns if that count is non-positive. Only then does it inspect BASE_DATA neighbor links and call the directional icon overload. Exact ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 14.
+`drawArrow()` is a read-only wrapper with the same two gates as `drawStopIcon()`: `Game +0xA698 != 0` and provisional `ARMY_DATA +0x08 > 0` via `Game +0xABB8`. It then checks four BASE_DATA directional neighbor links and emits arrow markers for nonempty neighbors. Paired ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 15.
 
-The Sally offset audit also covers `updateSelectableBase`, `touchGauge`, `longTapGauge`, constructor defaults, and `drawGauge`. Selector-3 implementation remains verified separately by CI #2333.
+The Sally offset audit now covers `drawGauge`, `drawStopIcon` and `drawArrow` display consumers, plus both in-mode provisional row amount writers and constructor defaults. Selector-3 implementation remains verified separately by CI #2333.
 
-Next active offset task: classify the paired `drawArrow()` wrapper and then the remaining gauge/selected-base presentation readers.
+Next active offset task: classify `drawCharacterCount()` and `drawSelectableBase()` provisional-count/display reads.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

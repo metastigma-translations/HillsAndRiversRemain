@@ -193,3 +193,14 @@ Thus `+0xA698` is not just a gameplay predicate: it also controls whether this S
 - The pair is structurally equivalent in ARMv6 and ARMv7. The constructor sentinel `+0xABB8=-1` is therefore excluded from dereference by the `+0xA698` mode gate under the normal fresh-object state; after mode activation the index must identify the active provisional row, whose positive count is a second independent display gate.
 
 Do not collapse these into one generic check: `+0xA698` gates the whole Sally presentation wrapper, while the provisional `+0x08 > 0` test suppresses stop markers when Sally is active but no troops are pending.
+
+## 15. drawArrow gates directional arrows on Sally mode and a positive provisional army count
+
+`Scene::Game::drawArrow() const` uses the same two independent display gates as `drawStopIcon()`: Sally byte active, then positive troops in the provisional row selected by `Game +0xABB8`.
+
+- ARMv7 entry `0x26378`: reads `Game +0xA698` with `LDRB` at `0x2638C`; zero branches to the epilogue `0x26584` (`0x26394`). It materializes `+0xABB8` at `0x2639C`, loads the provisional index at `0x263A4`, resolves the 30-row ARMY_DATA array, reads `ARMY_DATA +0x08` at `0x263AC`, and skips the arrow pass when the count is non-positive (`0x263B8`).
+- ARMv6 entry `0x271E0`: loads the `+0xA698` literal at `0x271F0` (pool word `0x273F4`), performs `LDRB` at `0x271F4`, and branches to the epilogue `0x273EC` when zero (`0x271FC`). It loads `+0xABB8` from the literal at `0x27200` (pool word `0x273F8`), reads the row index at `0x2720C`, resolves ARMY_DATA, reads `+0x08` at `0x27214`, and skips when non-positive (`0x27220`).
+- With both gates satisfied, each wrapper reads the provisional army's base index from `ARMY_DATA +0x0C` and checks the four corresponding BASE_DATA neighbor slots (`+0x34`, `+0x38`, `+0x3C`, `+0x40`). For each nonempty/occupied neighbor it passes the selected base's coordinates and direction index 0–3 to `drawArrow(CGPoint const&, int)`. ARMv7 call sites are `0x2643C`, `0x264A8`, `0x26514`, `0x26580`; ARMv6 call sites are `0x272A4`, `0x27310`, `0x2737C`, `0x273E8`.
+- This wrapper reads Sally/army/base fields for presentation only. It does not write `Game +0xA698`, `Game +0xABB8`, ARMY_DATA, BASE_DATA, or dispatch pools.
+
+Thus the stop-marker and arrow wrappers share the same mode/count gates, but traverse the directional neighbor links to emit distinct visual elements. The exact overloaded draw helper owns the per-direction geometry; do not treat these wrapper-level neighbor tests as army movement or path reservation.
