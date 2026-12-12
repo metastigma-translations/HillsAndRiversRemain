@@ -28,6 +28,52 @@ game::NativeArmyDataSnapshot emptyNativeArmySnapshot() {
     return snapshot;
 }
 
+game::CompleteNativeBaseDataSnapshot makeScriptSubstituteBaseDataSnapshot() {
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (auto& record : snapshot) {
+        game::base_data_native_snapshot_detail::writeSignedByte(record, 0x00, -1);
+        game::base_data_native_snapshot_detail::writeSignedByte(record, 0x04, -1);
+        for (std::size_t direction = 0; direction < 4; ++direction) {
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x34u + direction * 4u, 0xFFFFFFFFu);
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x44u + direction * 4u, 0);
+        }
+        for (std::size_t drop = 0; drop < 3; ++drop) {
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x64u + drop * 4u, 0);
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x70u + drop * 4u, 0);
+        }
+    }
+
+    auto& selected = snapshot[7];
+    game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x00, 3);
+    game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x04, 2);
+    for (std::size_t slot = 0; slot < 5; ++slot) {
+        game::base_data_native_snapshot_detail::writeUInt32LE(
+            selected, 0x08u + slot * 4u,
+            static_cast<std::uint32_t>((slot + 1u) * 10u));
+    }
+    return snapshot;
+}
+
+game::NativeStateDataSnapshot makeScriptSubstituteStateDataSnapshot() {
+    game::NativeStateDataSnapshot snapshot{};
+    for (auto& state : snapshot) {
+        game::state_data_native_snapshot_detail::writeUInt32LE(
+            state, game::state_data_native_snapshot_detail::kTeamIndexOffset, 5u);
+    }
+    return snapshot;
+}
+
+game::NativeArmyDataSnapshot makeScriptSubstituteArmyDataSnapshot() {
+    auto snapshot = emptyNativeArmySnapshot();
+    snapshot[5][0] = 2;
+    snapshot[5][2] = 20;
+    return snapshot;
+}
+
 struct RecordingHost final : engine::GameEngineHost {
     mutable std::vector<std::string> calls;
     bool dialogActive{false};
@@ -3047,6 +3093,97 @@ bool testGameSceneExpressionAction6MissingRandomHostFailsWithoutMutation() {
                   "missing RNG host leaves destination value and Script cursor unchanged");
 }
 
+bool testEngineEventCtrlSubstituteSelectorThreeUsesOwnedSallyAndArmyRows() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    engine::GameEngineRuntime runtime(game::MapState{}, 30);
+
+    const auto baseStatus = runtime.mapRuntime().restoreNativeBaseDataSnapshot(
+        makeScriptSubstituteBaseDataSnapshot());
+    const auto stateStatus = runtime.mapRuntime().restoreNativeStateDataSnapshot(
+        makeScriptSubstituteStateDataSnapshot());
+    const bool armyRestored = runtime.mapRuntime().restoreNativeArmyDataSnapshot(
+        makeScriptSubstituteArmyDataSnapshot());
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{7, 1, 3, 5, std::nullopt});
+
+    if (!expect(baseStatus == game::NativeBaseDataSnapshotStatus::success
+                    && stateStatus == game::NativeStateDataSnapshotStatus::success
+                    && armyRestored,
+                "GameEngineRuntime accepts complete BASE_DATA, STATE_DATA and ARMY_DATA source owners")) {
+        return false;
+    }
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw substitute{};
+    substitute.markerByte = 5;
+    substitute.signedPayloadLength = 3;
+    substitute.payloadBytes = {7, 3, 6}; // base 7, active state selector 3, destination 6.
+    substitute.rawWireBytes = {5, 3, 7, 3, 6};
+    snapshot.nestedCommandsByEvent.push_back({substitute});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptEventControllerStatus::script_completed,
+                  "Script EventCtrl completes synchronously after substituteScript")
+        && expect(after.has_value()
+                      && after->scriptSubstitutionSlots[6] ==
+                          std::optional<std::int32_t>{60}
+                      && after->queue.activeEventIndex == -1,
+                  "BASE_DATA slot 3 count 40 receives provisional ARMY_DATA[5].+0x08 count 20")
+        && expect(calls.empty(),
+                  "opcode 5 is handled by the dedicated writer, not generic command fallback")
+        && expect(!runtime.lastNativeSubstituteCommandError().has_value(),
+                  "successful Sally substitute has no retained command error");
+}
+
+bool testEngineSubstituteCommandDoesNotInventMissingBaseSoldierSlots() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    engine::GameEngineRuntime runtime(game::MapState{}, 30);
+    runtime.sallyModeRuntimeState().restoreRawFields(
+        game::SallyModeRawFields{7, 0, 3, 5, std::nullopt});
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw substitute{};
+    substitute.markerByte = 5;
+    substitute.signedPayloadLength = 3;
+    substitute.payloadBytes = {7, 0, 2}; // Selector 0 needs the full raw BASE_DATA image.
+    substitute.rawWireBytes = {5, 3, 7, 0, 2};
+    snapshot.nestedCommandsByEvent.push_back({substitute});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptEventControllerStatus::script_step_incomplete,
+                  "missing raw BASE_DATA selector value leaves ScriptFunc explicitly incomplete")
+        && expect(runtime.lastNativeSubstituteCommandError() ==
+                      std::optional<script::ScriptSubstituteCommandError>{
+                          script::ScriptSubstituteCommandError::base_soldier_value_unavailable},
+                  "engine reports the exact missing BASE_DATA soldier word")
+        && expect(after.has_value()
+                      && !after->scriptSubstitutionSlots[2].has_value()
+                      && after->queue.commandCursor ==
+                          std::optional<std::int32_t>{0}
+                      && after->queue.activeEventIndex == 0,
+                  "missing BASE_DATA slot does not turn its default C++ zero into a known Script value");
+}
+
 bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -3313,8 +3450,10 @@ int main() {
         && testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot()
         && testGameSceneExpressionAction6RandomUsesInjectedScriptStream()
         && testGameSceneExpressionAction6MissingRandomHostFailsWithoutMutation()
+        && testEngineEventCtrlSubstituteSelectorThreeUsesOwnedSallyAndArmyRows()
+        && testEngineSubstituteCommandDoesNotInventMissingBaseSoldierSlots()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 66 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 68 GameEngineRuntime test groups\n";
 }
