@@ -66,6 +66,7 @@ namespace script_event_map_detail {
 enum class ScriptEventMapInitError {
     none,
     conditional_appearance_requires_native_predicate,
+    unknown_appearance_result,
     reserve_script_queue_full_fallback_required,
 };
 
@@ -89,7 +90,8 @@ struct ScriptEventMapInitResult {
 // appearance expressions remain an explicit unsupported boundary rather than
 // being treated as true or false. The operation is failure-atomic.
 [[nodiscard]] inline ScriptEventMapInitResult initializeFreeMapScriptEvents(
-    ScriptEventRuntimeSnapshot& snapshot) {
+    ScriptEventRuntimeSnapshot& snapshot,
+    const ScriptEventPredicateHost* appearanceHost = nullptr) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -107,11 +109,30 @@ struct ScriptEventMapInitResult {
 
         if (eventType == 0 || eventType == 1) {
             // IsEventAppear returns true immediately when descriptor +6 is 0.
-            // Nonzero conditions require the native ConditionCheck inputs.
-            if (descriptor[6] != 0u) {
-                result.error =
-                    ScriptEventMapInitError::conditional_appearance_requires_native_predicate;
-                return result;
+            // Nonzero conditions use the same tri-state host contract as EventCheck.
+            bool appears = descriptor[6] == 0u;
+            if (!appears) {
+                if (appearanceHost == nullptr) {
+                    result.error =
+                        ScriptEventMapInitError::conditional_appearance_requires_native_predicate;
+                    return result;
+                }
+                const ScriptEventDescriptorState decoded =
+                    decodeScriptEventDescriptor(descriptor);
+                const std::optional<bool> appearance =
+                    appearanceHost->isEventAppearing(index, decoded);
+                if (!appearance.has_value()) {
+                    result.error =
+                        ScriptEventMapInitError::unknown_appearance_result;
+                    return result;
+                }
+                appears = *appearance;
+            }
+            if (!appears) {
+                // A false appearance predicate suppresses both immediate
+                // reservation and deferred-start replacement for this record.
+                ++result.processedDescriptorCount;
+                continue;
             }
 
             const std::int32_t eventIndex = static_cast<std::int32_t>(index);
