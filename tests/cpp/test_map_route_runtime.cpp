@@ -4896,6 +4896,136 @@ bool testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFai
                   "failed composite export leaves caller output byte-identical");
 }
 
+bool testNativeGetSoldierCountUsesNeutralBaseSlotWithoutArmyTable() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neutralSoldierCount = 10;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[1].neutralSoldierCount = 20;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = -1;
+    map.bases[2].neutralSoldierCount = 900;
+
+    game::MapRouteRuntime runtime(std::move(map), 30);
+    return expect(runtime.nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{30},
+                  "GetSoldier(-1) sums slot 4 across occupied bases and ignores empty records")
+        && expect(!runtime.hasCompleteNativeArmyDataSnapshot(),
+                  "the test intentionally has no ARMY_DATA image")
+        && expect(runtime.nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{30},
+                  "neutral GetSoldier returns before requiring the ARMY_DATA table")
+        && expect(runtime.nativeGetSoldierCount(-2) ==
+                      std::optional<std::int32_t>{0}
+                      && runtime.nativeGetSoldierCount(4) ==
+                      std::optional<std::int32_t>{0},
+                  "native invalid GetSoldier state selectors return zero");
+}
+
+bool testNativeGetSoldierCountSumsBaseSlotsThenMatchingArmyRows() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[2].baseTypeIndex = -1;
+    map.bases[2].ownerStateIndex = -1;
+
+    game::MapRouteRuntime runtime(std::move(map), 30);
+    // GetSoldier sums the selected slot across all occupied bases, not only
+    // bases owned by that state.
+    (void)runtime.setBaseSoldierSlot(0, 0, 11);
+    (void)runtime.setBaseSoldierSlot(1, 0, 13);
+    (void)runtime.setBaseSoldierSlot(0, 1, 3);
+    (void)runtime.setBaseSoldierSlot(1, 1, 5);
+    (void)runtime.setBaseSoldierSlot(0, 2, -4);
+    (void)runtime.setBaseSoldierSlot(1, 2, 9);
+    (void)runtime.setBaseSoldierSlot(0, 3, 17);
+    (void)runtime.setBaseSoldierSlot(1, 3, 19);
+
+    if (!expect(!runtime.nativeGetSoldierCount(0).has_value(),
+                "faction GetSoldier is unavailable until all thirty army rows are known")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot armies{};
+    for (std::size_t slot = 0; slot < game::kNativeArmyDataRecordCount; ++slot) {
+        auto words = game::ArmyRouteState{}.rawWords();
+        words[0] = -1;
+        words[2] = 0;
+        armies[slot] = words;
+    }
+    auto setArmy = [&armies](std::size_t slot,
+                             std::int32_t owner,
+                             std::int32_t soldiers) {
+        armies[slot][0] = owner;
+        armies[slot][2] = soldiers;
+    };
+    setArmy(0, 0, 5);
+    setArmy(1, 1, 7);
+    setArmy(2, 0, -2);
+    setArmy(3, 2, 100);
+    setArmy(4, 3, -11);
+
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(armies),
+                "complete raw thirty-row ARMY_DATA image imports")) {
+        return false;
+    }
+
+    return expect(runtime.nativeGetSoldierCount(0) ==
+                      std::optional<std::int32_t>{27},
+                  "state 0 is BASE_DATA slot sum 24 followed by matching army counts 5 and -2")
+        && expect(runtime.nativeGetSoldierCount(1) ==
+                      std::optional<std::int32_t>{15},
+                  "state 1 includes both occupied base slot-1 counts and only its owner-matching army")
+        && expect(runtime.nativeGetSoldierCount(2) ==
+                      std::optional<std::int32_t>{5},
+                  "state 2 includes all occupied base slot-2 counts then army row 3")
+        && expect(runtime.nativeGetSoldierCount(3) ==
+                      std::optional<std::int32_t>{25},
+                  "state 3 includes all occupied base slot-3 counts then signed army row 4")
+        && expect(runtime.nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{0},
+                  "neutral query still reads only slot 4 and ignores faction army rows");
+}
+
+bool testNativeGetSoldierCountUsesNativeInt32WrapAndRequiresEveryArmyRow() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = 1;
+
+    game::MapRouteRuntime runtime(std::move(map), 30);
+    (void)runtime.setBaseSoldierSlot(0, 0, std::numeric_limits<std::int32_t>::max());
+    (void)runtime.setBaseSoldierSlot(1, 0, 1);
+
+    game::NativeArmyDataSnapshot armies{};
+    for (auto& row : armies) row = game::ArmyRouteState{}.rawWords();
+    if (!expect(runtime.restoreNativeArmyDataSnapshot(armies),
+                "complete empty army rows import for wrap test")) {
+        return false;
+    }
+    if (!expect(runtime.nativeGetSoldierCount(0) ==
+                    std::optional<std::int32_t>{std::numeric_limits<std::int32_t>::min()},
+                "BASE_DATA signed additions wrap at native 32-bit width")) {
+        return false;
+    }
+
+    game::MapRouteRuntime shortRuntime(game::MapState{}, 29);
+    game::MapRouteRuntime unconfiguredRuntime(game::MapState{}, 30);
+    return expect(shortRuntime.nativeGetSoldierCount(0) == std::nullopt
+                      && unconfiguredRuntime.nativeGetSoldierCount(0) == std::nullopt,
+                  "incomplete-sized and unconfigured ARMY_DATA tables remain unavailable")
+        && expect(shortRuntime.nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{0}
+                      && unconfiguredRuntime.nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{0},
+                  "neutral queries do not require even a correctly sized ARMY_DATA table");
+}
+
 bool testNativeExpressionBaseAndStateValuesUseTheirConfirmedOwners() {
     game::MapState map{};
     const std::array<std::int8_t, 5> types{{2, 6, 1, 3, 7}};
@@ -5118,6 +5248,9 @@ int main() {
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
         && testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
+        && testNativeGetSoldierCountUsesNeutralBaseSlotWithoutArmyTable()
+        && testNativeGetSoldierCountSumsBaseSlotsThenMatchingArmyRows()
+        && testNativeGetSoldierCountUsesNativeInt32WrapAndRequiresEveryArmyRow()
         && testNativeExpressionBaseAndStateValuesUseTheirConfirmedOwners()
         && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport()
         && testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords()
@@ -5126,6 +5259,6 @@ int main() {
         && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 120 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 123 MapRouteRuntime test groups\n";
     return 0;
 }
