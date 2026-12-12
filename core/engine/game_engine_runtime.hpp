@@ -183,6 +183,12 @@ public:
     virtual script::ScriptSentenceEndingHost* scriptSentenceEndingHost() {
         return nullptr;
     }
+    // The Script translation unit owns a separate Common::Rand MT stream.
+    // The host exposes only its next raw output; expressionScript performs
+    // the native bound transform and never borrows Game's RNG stream.
+    virtual script::ScriptCommonRandomHost* scriptCommonRandomHost() {
+        return nullptr;
+    }
     // Initial Script +0x10 timer value (Game +0x14 with the embedded Script
     // subobject) is needed by GetExpressionVariable type 0 / argument 2.
     // Unknown until the Game/save owner imports it.
@@ -379,6 +385,44 @@ public:
         return script::runScriptFuncStep(*scriptEventSnapshot_, host);
     }
 
+    // Builds the expression sources from the same authoritative Game and
+    // MapRoute owners used by runtime EventCheck. Script type-6 slots are
+    // copied from the current Script snapshot, not from stale host input.
+    [[nodiscard]] script::ScriptExpressionVariableInputs
+    currentScriptExpressionVariableInputs() {
+        script::ScriptExpressionVariableInputs inputs{};
+        if (scriptEventSnapshot_.has_value()) {
+            inputs.scriptSubstitutionSlots =
+                scriptEventSnapshot_->scriptSubstitutionSlots;
+        }
+        inputs.turnCountA7F8 = state_.turnCountA7F8;
+        inputs.scriptTimerValueA714 = state_.scriptTimerValueA714;
+        inputs.aliveStateCount = script::evaluateGetAliveStateCount(
+            state_.enteredStateMaskA7EC, state_.ruinStateFlagsA810);
+        inputs.neutralBaseCount = mapRuntime_.neutralBaseCount();
+        inputs.soldierCountByExpressionArgument[0] =
+            mapRuntime_.nativeGetSoldierCount(-1);
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            inputs.baseCountByState[stateIndex] =
+                mapRuntime_.baseCountForState(
+                    static_cast<std::int32_t>(stateIndex));
+            inputs.soldierCountByExpressionArgument[stateIndex + 1u] =
+                mapRuntime_.nativeGetSoldierCount(
+                    static_cast<std::int32_t>(stateIndex));
+            inputs.teamIndexByState[stateIndex] =
+                mapRuntime_.stateDataRuntime().teamIndex(
+                    static_cast<std::int32_t>(stateIndex));
+            inputs.generalIndexByState[stateIndex] =
+                state_.stateGeneralIdsA14[stateIndex].has_value()
+                    ? state_.stateGeneralIdsA14[stateIndex]
+                    : mapRuntime_.stateDataRuntime().generalIndex(
+                          static_cast<std::int32_t>(stateIndex));
+        }
+        return inputs;
+    }
+
     // Coordinates the native ScriptFunc → MessageFunc → conditional
     // SelectFunc → Shake/MapScroll/Effect/Fade/Tone EventCtrl sequence against
     // the engine-owned Script snapshot. Individual command/update effects stay
@@ -390,7 +434,8 @@ public:
         std::size_t maxSynchronousSteps =
             script::kDefaultScriptFuncSynchronousStepBudget,
         script::ScriptSentenceEndingHost* sentenceEndingHost = nullptr,
-        script::ScriptEventFlagPersistenceHost* flagPersistenceHost = nullptr) {
+        script::ScriptEventFlagPersistenceHost* flagPersistenceHost = nullptr,
+        script::ScriptCommonRandomHost* commonRandomHost = nullptr) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
@@ -450,10 +495,14 @@ public:
             sentenceEndingHost);
         script::ScriptEventFlagCommandHost flagCommandHost(
             flagPersistenceHost);
+        const script::ScriptExpressionVariableInputs expressionInputs =
+            currentScriptExpressionVariableInputs();
+        script::ScriptExpressionAction6CommandHost expressionAction6Host(
+            expressionInputs, commonRandomHost);
         script::ScriptEventTextCommandRouter router(
             state_.stateGeneralIdsA14, *this, commandHost,
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
-            &flagCommandHost);
+            &flagCommandHost, &expressionAction6Host);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -465,6 +514,8 @@ public:
         } else {
             lastNativeEventFlagCommandError_ = flagError;
         }
+        lastNativeExpressionAction6Error_ =
+            router.lastExpressionAction6Error();
         return result;
     }
 
@@ -479,6 +530,11 @@ public:
     [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
     lastNativeEventFlagCommandError() const noexcept {
         return lastNativeEventFlagCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptExpressionAction6Error>&
+    lastNativeExpressionAction6Error() const noexcept {
+        return lastNativeExpressionAction6Error_;
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
@@ -710,7 +766,8 @@ public:
                 *commandHost, *eventCtrlServices,
                 script::kDefaultScriptFuncSynchronousStepBudget,
                 host.scriptSentenceEndingHost(),
-                host.scriptEventFlagPersistenceHost());
+                host.scriptEventFlagPersistenceHost(),
+                host.scriptCommonRandomHost());
             ranNativeEventCtrl = lastNativeEventCtrlResult_.has_value();
         }
 
@@ -915,6 +972,8 @@ private:
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>
         lastNativeEventFlagCommandError_{};
+    std::optional<script::ScriptExpressionAction6Error>
+        lastNativeExpressionAction6Error_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
