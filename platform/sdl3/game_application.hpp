@@ -22,6 +22,7 @@ enum class GameApplicationCreateError {
     resource_load_failed,
     map_state_copy_failed,
     script_event_data_parse_failed,
+    script_event_init_failed,
     game_scene_registration_failed
 };
 
@@ -113,6 +114,8 @@ struct GameApplicationCreateResult {
     game::MapStateCopyError mapStateError{game::MapStateCopyError::invalid_map_id};
     script::ScriptEventMapLoadError scriptEventError{
         script::ScriptEventMapLoadError::empty_directory_tail};
+    script::ScriptEventMapInitError scriptEventInitError{
+        script::ScriptEventMapInitError::none};
     std::unique_ptr<GameApplication> application{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
