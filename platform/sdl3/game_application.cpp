@@ -57,7 +57,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     }
 
     const script::ScriptEventMapInitResult initializedEvents =
-        script::initializeFreeMapScriptEvents(scriptEvents.snapshot);
+        script::initializeFreeMapScriptEvents(
+            scriptEvents.snapshot, gameHost.scriptEventPredicateHost());
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
