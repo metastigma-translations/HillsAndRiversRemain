@@ -1895,3 +1895,10 @@ The repeated #2206–#2209 bootstrap failures were traced to one synthetic test 
 The original ARMv6/ARMv7 code confirms that the value is signed Script +0x10 divided by 30. The previous “Game +0x10” label is corrected in MAP_EVENT_NOTES.md. Portable resolution uses the existing optional GameEngineState::scriptTimerValueA714 field, both in initial EventDataInit and live EventCheck. Missing values remain unavailable; signed division truncates toward zero.
 
 CI [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact SHA `488d308212d50de6632c1ea9c8bab5ee91729087`: native, Python, SDL3 jobs successful and CTest 3/3. Native logs: 41 Free Map, 27 ConditionCheck and 61 GameEngineRuntime groups.
+
+
+## Script +0x78 type-6 array — native lifecycle verified — 2026-12-12
+
+Type 6 reads a 20-word Script array. Opcode 5 and expressionScript action 6 are its two native writers; Script suspend save/load copies all twenty words. Fresh Game allocation is not zero-filled and Script constructor/ScriptInit do not initialize this range, so untouched fresh slots are indeterminate. Portable implementation must retain optional per-slot knowledge, not zero-initialize.
+
+Detailed ARMv6/ARMv7 offsets and writer operations are documented in `docs/MAP_EVENT_NOTES.md`. The next implementation step is a 20-element optional slot projection and reader integration, followed by action-6 writes with a required injected Common::Random service for operation 3.
