@@ -768,7 +768,7 @@ bool testSallyNegativePendingSettlementTransfersRawWordAndSkipsCaptureEvents() {
                          game::BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
                   "Sally transfer optionally changes owner, copies raw pending to soldiers then overwrites dispatch")
         && expect(a[3].kind == game::BattleSettlementActionKind::clear_pending_send
-                      && a[3].arg2 == -1
+                      && a[3].arg2 == 0
                       && a[4].kind == game::BattleSettlementActionKind::army_init
                       && a[4].arg0 == 11,
                   "pending word clears before ArmyInit")
