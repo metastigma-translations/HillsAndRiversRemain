@@ -1888,3 +1888,10 @@ The native four-state population formula is connected to owned engine state. The
 GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) passed exact SHA `df96908a3eaee7d29948baa3b79f63f2bb4f276a). Native logs: 41 Free Map Script groups, 27 ConditionCheck groups, 59 GameEngineRuntime groups. Python and SDL3 jobs passed; SDL3 CTest 3/3, including bootstrap.
 
 The repeated #2206–#2209 bootstrap failures were traced to one synthetic test fixture, not FreeMapScenario or production EventData parsing. The factory reads one selected section; all forty descriptors now live in that selected section in the affected tests.
+
+
+## GetExpressionVariable type 0 / argument 2 — implementation checkpoint — 2026-12-12
+
+The original ARMv6/ARMv7 code confirms that the value is signed Script +0x10 divided by 30. The previous “Game +0x10” label is corrected in MAP_EVENT_NOTES.md. Portable resolution uses the existing optional GameEngineState::scriptTimerValueA714 field, both in initial EventDataInit and live EventCheck. Missing values remain unavailable; signed division truncates toward zero.
+
+CI [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact SHA `488d308212d50de6632c1ea9c8bab5ee91729087`: native, Python, SDL3 jobs successful and CTest 3/3. Native logs: 41 Free Map, 27 ConditionCheck and 61 GameEngineRuntime groups.
