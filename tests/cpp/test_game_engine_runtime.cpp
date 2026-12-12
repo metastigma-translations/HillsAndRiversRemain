@@ -1507,7 +1507,7 @@ bool testGetAliveStateCountUsesOnlySelectedStatesAndRequiresOwnedRuinFlags() {
                   "a missing Game +0xA7EC mask is not fabricated");
 }
 
-bool testEngineEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal() {
+bool testEngineScriptEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal() {
     script::ScriptEventCheckRequest request{};
     request.eventType = 4;
     request.descriptorSelector = 1;
@@ -1546,35 +1546,6 @@ bool testEngineEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal() 
                   "zero alive states fail the native category-0 comparison")
         && expect(hostTrue.appearanceCalls.empty(),
                   "external host true cannot override a fully evaluated native alive-state false");
-}
-
-bool testGameEngineUpdateImportsKnownRuinFlagsAndKeepsUnknownSnapshot() {
-    std::vector<std::string> calls;
-    NativeEventCtrlFallbackHost commandHost(calls);
-    NativeEventCtrlServices services(calls);
-    BoundNativeScriptGameHost host(calls, commandHost, services);
-    engine::GameEngineRuntime runtime(game::MapState{}, 0);
-    runtime.state().processSelector = 8;
-    host.currentRuinFlags =
-        std::array<bool, 4>{{false, true, false, true}};
-
-    const auto first = runtime.update(host);
-    if (!expect(first.disposition == engine::SceneUpdateDisposition::start_animation
-                    && runtime.state().ruinStateFlagsA810 ==
-                        host.currentRuinFlags,
-                "GameEngine update imports a complete current ruin-state snapshot from the host")) {
-        return false;
-    }
-
-    host.currentRuinFlags.reset();
-    runtime.state().ruinStateFlagsA810 =
-        std::array<bool, 4>{{true, false, true, false}};
-    const auto second = runtime.update(host);
-    return expect(second.disposition == engine::SceneUpdateDisposition::start_animation
-                      && runtime.state().ruinStateFlagsA810 ==
-                          std::optional<std::array<bool, 4>>{
-                              std::array<bool, 4>{{true, false, true, false}}},
-                  "an unavailable host snapshot never erases previously restored ruin flags");
 }
 
 bool testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse() {
@@ -2526,6 +2497,35 @@ public:
     void drawCurrentScene() override { calls.push_back("draw"); }
 };
 
+
+bool testGameEngineUpdateImportsKnownRuinFlagsAndKeepsUnknownSnapshot() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 8;
+    host.currentRuinFlags =
+        std::array<bool, 4>{{false, true, false, true}};
+
+    const auto first = runtime.update(host);
+    if (!expect(first.disposition == engine::SceneUpdateDisposition::start_animation
+                    && runtime.state().ruinStateFlagsA810 ==
+                        host.currentRuinFlags,
+                "GameEngine update imports a complete current ruin-state snapshot from the host")) {
+        return false;
+    }
+
+    host.currentRuinFlags.reset();
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{true, false, true, false}};
+    const auto second = runtime.update(host);
+    return expect(second.disposition == engine::SceneUpdateDisposition::start_animation
+                      && runtime.state().ruinStateFlagsA810 ==
+                          std::optional<std::array<bool, 4>>{
+                              std::array<bool, 4>{{true, false, true, false}}},
+                  "an unavailable host snapshot never erases previously restored ruin flags");
+}
 
 bool testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed() {
     std::vector<std::string> calls;
