@@ -4,13 +4,13 @@ Last updated: 2026-12-12
 
 ## Latest selector-3 GameEngine integration and Branch-B candidate filtering — CI #2333 — 2026-12-12
 
-Current main is c24648bcf55085cae566c6b10a2b887f124b6f70. Exact-SHA GitHub Actions [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **134 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
+Current main is 149cf09f0143d757397c31d291ce8dab43300b78. Documentation-only exact-SHA GitHub Actions [#2334](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000478911) passed native progression, Python and SDL3. The implementation/test SHA c24648bcf55085cae566c6b10a2b887f124b6f70 passed [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
 Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
 
 MapRoute regression coverage now includes both Branch-A/Branch-B GetFreeArmy() == -1 fallbacks with all 30 rows occupied; Branch-B two-entered-candidate ordering and ArmyInit row reuse; candidate filters for changed state, same-team, zero garrison and positive-but-unentered mask-clear candidates. Only positive hostile candidates with an entered mask bit create SetBattle/ArmyInit projections.
 
-**Presentation boundary remains Open and requires external source:** no concrete production Game/Scene or binding owner exists in this repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Further portable selector-3 API work would be speculative until the actual Scene::Game/presentation binding is available. See [docs/HANDOFF.md](HANDOFF.md).
+**Presentation boundary remains Open and requires a separate production artifact:** the original Library ZIP was rechecked (SHA-256 a4820bdb…, 337 files) and contains zero C/C++/Objective-C/Swift source files; it carries only the compiled universal Mach-O and resources. The current repository likewise has no production Game/Scene binding owner for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Further portable selector-3 API work would be speculative until a separate Game/Scene source tree or binding implementation is supplied. See [docs/HANDOFF.md](HANDOFF.md) and [docs/SOURCE_MATERIALS.md](SOURCE_MATERIALS.md).
 
 The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
 

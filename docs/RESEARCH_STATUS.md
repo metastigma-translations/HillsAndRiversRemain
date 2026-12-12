@@ -16,7 +16,7 @@ Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional
 
 MapRoute regressions cover both GetFreeArmy() == -1 fallbacks with all 30 Army rows occupied, multiple entered Branch-B candidates and ArmyInit row reuse, plus filters for changed state, same-team, zero garrison and a positive hostile candidate whose entered mask bit is clear. Only eligible positive entered hostile candidates create SetBattle/ArmyInit projections.
 
-The actual presentation owner remains Open and requires the production Game/Scene or binding layer: no concrete Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Further portable selector-3 API work is blocked on this external source boundary.
+The actual presentation owner remains Open and requires a separate production Game/Scene or binding artifact: the supplied Library ZIP (SHA-256 a4820bdb…, 337 files) was independently enumerated and contains no C/C++/Objective-C/Swift source files, only the universal Mach-O executable and resources. No concrete Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists in the portable tree. Do not invent callbacks or treat returned requests as executed effects. Further portable selector-3 presentation work is blocked until that separate source/binding input exists.
 
 This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 

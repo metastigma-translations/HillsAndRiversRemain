@@ -26,6 +26,12 @@ The archive is a deliberately reduced analysis set. It is not a complete IPA bac
 
 The six extensionless files include the main executable, iTunesArtwork, PkgInfo, CodeResources and bundle/signature-related entries.
 
+### Production-source availability audit — 2026-12-12
+
+The original ZIP was materialized from the project Library and independently enumerated without modifying it. Its SHA-256 matches the archive identity above. The inventory contains 337 files / 8,741,356 uncompressed bytes and **zero source-code files** with C/C++/Objective-C/Swift extensions (`.c/.cc/.cpp/.h/.hh/.hpp/.m/.mm/.swift`). The six extensionless entries are iTunesArtwork, app CodeResources, PkgInfo, the two signature metadata files, and the compiled main executable.
+
+The only application implementation payload is `Payload/国破れて山河.app/国破れて山河`: 4,047,536 bytes, SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`, first four bytes `CA FE BA BE` (universal Mach-O). Thus the supplied original archive provides the executable and bundled resources for disassembly, **not** the production `Scene::Game` C++ source, a portable Game/Scene implementation, or its binding layer. This archive cannot satisfy the external presentation-owner dependency in the active handoff; do not request the same ZIP again.
+
 ### Localization layout
 
 - English.lproj contains 241 files, including 56 game .strings dictionaries and the English PNG/YAS resources.
