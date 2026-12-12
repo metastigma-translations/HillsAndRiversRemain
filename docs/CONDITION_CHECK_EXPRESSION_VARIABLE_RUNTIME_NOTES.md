@@ -146,3 +146,49 @@ Fix commits:
 - `34fc1d3aeb6fd50463cd7f53420efe0366f6e26d` — forward-declare the shared timer descriptor fixture.
 
 Workflow #2166 failed at the incorrect Free Map fixture assertion. #2167 then passed the Free Map Script test step but failed to compile GameEngineRuntime tests due the helper declaration order. Workflow #2168 is the exact-SHA validation for the declaration fix; do not mark this checkpoint CI-green until #2168 completes all three jobs.
+
+
+## Resolved native owner: Game::getSoldierCount(int) is a tail-call to GetSoldier(int) — 2026-12-12
+
+The original universal Mach-O was retrieved from the existing project Library, not re-uploaded by the user. Source provenance:
+
+- ZIP `Hills and Rivers Remain.zip`, size 4,672,642 bytes, SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Main executable, size 4,047,536 bytes, SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+- Universal Mach-O contains ARMv6 and ARMv7 slices. The symbol table retains the method names and function addresses.
+
+### Exact call relationship in both slices
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::Game::GetSoldier(int) const` | `0x13B24` | `0x130DC` |
+| `Scene::Game::getSoldierCount(int) const` | `0x13E98` | `0x13450` |
+| `Scene::Game::GetBaseSoldier(int) const` | `0x11FC8` | `0x115D4` |
+
+Both `getSoldierCount(int) const` bodies consist of a single unconditional branch to `GetSoldier(int) const`. This directly resolves the earlier non-equivalence concern: Expression selector type 2 uses the exact `GetSoldier` aggregate, not `GetBaseSoldier`.
+
+The `GetExpressionVariable(char,int)` caller maps type-2 argument 0..4 to `GetSoldier(argument - 1)`:
+- ARMv6 `0x71B2C..0x71B3C` performs the subtract-one and call;
+- ARMv7 `0x702F4..0x70304` does the same.
+Arguments greater than 4 take the native zero-return path.
+
+### Exact GetSoldier aggregation
+
+Both ARM bodies implement the same order and signed 32-bit accumulation:
+
+1. Valid state index is -1 through 3. Values outside this range return native zero.
+2. State -1 maps to BASE_DATA soldier slot 4 (+0x18). States 0..3 select slots 0..3 (+0x08..+0x14).
+3. Iterate BASE_DATA rows in ascending index order, 0..99. Skip a row only when BASE_DATA +0x00 (base type) equals -1. Add the signed 32-bit word at +0x08 + 4*slotIndex for every remaining occupied base. Owner state is not tested; this is a slot-index sum across all occupied bases.
+4. If the selected slot is 4 (state -1), return immediately after the BASE_DATA pass. The neutral count does **not** scan ARMY_DATA.
+5. For states 0..3, iterate every ARMY_DATA row, 0..29, in order. When ARMY_DATA +0x00 equals the requested state, add signed +0x08 (soldier count). No route-progress filter is applied.
+6. Accumulation uses native 32-bit ADD semantics (low 32-bit wrap); preserve the signed bit pattern for subsequent comparisons.
+
+This is different from `GetBaseSoldier(baseIndex)`, which selects a single base's soldier slot by that BASE_DATA record's owner. It is also different from other callers of `GetSoldier` that may impose additional game-specific caps after obtaining its raw aggregate.
+
+### Direct implementation consequence
+
+`MapRouteRuntime` already owns all 100 decoded BaseRuntimeRecord soldier-slot arrays and, when fully restored, all 30 ARMY_DATA records with owner/+0x08 count. It can therefore implement the exact projection without accepting a duplicate caller-supplied snapshot:
+- neutral expression argument 0 maps to state -1 and requires only the 100 BASE_DATA rows;
+- expression arguments 1..4 map to states 0..3 and additionally require a complete 30-row ARMY_DATA snapshot;
+- unavailable/incomplete rows must remain `nullopt` so category 0 uses the injected predicate fallback, rather than treating missing army rows as empty.
+
+The earlier “Game::getSoldierCount body unavailable / do not alias GetSoldier” warning above is superseded by this verified symbol+instruction-level call trace.
