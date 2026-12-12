@@ -493,6 +493,11 @@ bool testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention() {
         return false;
     }
 
+    // The goto-like host wrote cursor 3 and the common postamble advanced
+    // it to 4, so provide valid intervening nested slots before command 4.
+    for (std::size_t index = 1; index < 4; ++index) {
+        snapshot.nestedCommandsByEvent[0].push_back(makeNestedCommand(15));
+    }
     snapshot.nestedCommandsByEvent[0].push_back(makeNestedCommand(0x02, {0xAA}));
     snapshot.queue.commandCursor = 4;
     host.cursorBeforeReturn = 8;
