@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified suspend restore override checkpoint — 2026-12-13
+## Latest verified saved-process timer overwrite checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `1ef7b33d7da5cb8a2ff7aa8d956f711664ec93f4`; exact-SHA CI [#2377](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029364572) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `1cd9ca730244af7447397bd30d4b75f004a5dce0`; exact-SHA CI [#2378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49033242879) passed native C++, Python and SDL3.
 
-`GameStart(false)` rewrites a specific set of saved Game vector fields only after successful `LoadMapData`; saved process 0, processes 2–4, and the conditional process-1 fallback reach that block after the vector has been restored. The paired-slice value/offset matrix is in `GAME_TURN_STATE_NOTES.md`, section 12.
+Section 13 of `GAME_TURN_STATE_NOTES.md` records that the post-restore false GameStart callee path clears all STATE_DATA `+0x3C[0..9]` timer slots for all four states and BASE_DATA Shield duration `+0x30` for all 100 records. `initState()` also conditionally clears `Game +0xA828` except for selectors 1 and 5. This evidence is separate from the direct GameStart reset matrix in section 12.
 
-Next bounded audit: the `initState()` and `LoadMapData(true)` callee effects on restored STATE_DATA/BASE_DATA/Game timer fields in those restart branches.
+Next bounded audit: the saved process-1 `RunStartScript` pass-through and process-18 Result restore branches, restricted to direct writes to the same saved timer fields.
 
 ## Current project progress
 

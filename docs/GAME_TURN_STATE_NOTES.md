@@ -462,3 +462,89 @@ This explains why the post-resume state is not simply “the saved vector restor
 ### Scope boundary
 
 The matrix above is the direct reset block inside \`GameStart(false)\`. That method also calls \`initState()\` and \`LoadMapData(true)\` before reaching it. Their other state/data side effects are a separate callee audit and are not declared absent by this section. Likewise, the later \`GameSceneInit()\` call clears \`A698\` as recorded in section 31 of \`GAME_SALLY_MODE_LIFECYCLE_AUDIT.md\`; it does not replace this reset matrix.
+
+
+## 13. GameStart(false) callee effects — initState and LoadMapData timer overwrites
+
+**Status: Confirmed in ARMv6 and ARMv7** from the supplied universal Mach-O (SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`). This section separates callee effects from the direct GameStart reset stores in section 12.
+
+### Ordering inside GameStart
+
+Both slices call \`initState()\`, then \`LoadMapData(true)\`, and only after a successful LoadMapData return reach the false-only direct reset block from section 12:
+
+- \`GameStart(bool)\`: ARMv7 \`0x37F10\`; ARMv6 \`0x39064\`.
+- \`initState()\`: ARMv7 \`0x1B8D4\`; ARMv6 \`0x1C544\`.
+- \`LoadMapData(bool)\`: ARMv7 \`0x37A7C\`; ARMv6 \`0x38BA4\`.
+
+This order matters on resume. The first \`GameStart(true)\` inside \`suspendLoad()\` runs before the saved Game arrays are restored; its map-load timer defaults are subsequently overwritten by the vector restore. A later saved-process \`GameStart(false)\` runs after that restore, so its callee resets can overwrite saved timers before the process is dispatched.
+
+### initState() — raw Game byte and per-state initialization
+
+At entry, \`initState()\` reads \`Game +0xA7E4\`. If the selector is neither 1 nor 5, it clears the byte \`Game +0xA828\`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| selector compare against 1 | \`0x1B8E8\` | \`0x1C55C\` |
+| compare against 5 if not 1 | \`0x1B8F0\` | \`0x1C560\` |
+| byte-clear store to \`Game +0xA828\` | \`0x1B8FC\` | \`0x1C56C\` |
+| literal offset \`0xA828\` | immediate \`movw\` at \`0x1B8F4\` | pool word \`0x1C5A0=0xA828\`, loaded at \`0x1C568\` |
+
+It then calls \`initState(int)\` for state indices 0, 1, 2 and 3:
+- ARMv7 calls/branch: \`0x1B900\`, \`0x1B90C\`, \`0x1B918\`, tail branch \`0x1B928\`.
+- ARMv6: \`0x1C570\`, \`0x1C57C\`, \`0x1C588\`, tail branch \`0x1C598\`.
+
+The \`+0xA828\` write is a byte store. Its semantic name is not assigned here; the suspend vector separately widens this byte into integer element 30. On an in-process resume, the first \`GameStart(true)\` may clear it before restoration, but the saved element is restored later. A post-restore \`GameStart(false)\` clears it again only when the current \`+0xA7E4\` selector is neither 1 nor 5.
+
+### initState(int) does not clear the ten-word timer array
+
+The per-state method entries are ARMv7 \`0x1B744\` and ARMv6 \`0x1C3A8\`. It directly resets STATE_DATA identity/target fields (including \`+0x04\`, \`+0x08\`, \`+0x10\`, \`+0x18\`) and derives \`+0x24\` from the Game difficulty value. Its mode-specific inventory fills end at \`STATE_DATA +0x3C\` (exclusive): the five-word \`+0x28..+0x38\` region is initialized, but the ten-word timer/effect array beginning at \`+0x3C\` is not touched by this method.
+
+The tutorial/epilogue fill uses \`[STATE_DATA+0x28, STATE_DATA+0x3C)\`: ARMv7 fill call \`0x1B8BC\`; ARMv6 \`0x1C51C\`. The start/end addresses cover five int32 words and end exactly where the timer array begins. Story paths copy the five inventory words to the same range. No direct store by \`initState(int)\` enters \`+0x3C..+0x63\` in either slice.
+
+### MapData::LoadMapData clears every STATE_DATA timer array
+
+\`Game::LoadMapData(bool)\` first copies the current four-record STATE_DATA block into a stack-local \`MapData\` object, then calls \`MapData::LoadMapData(bool)\`. The callee explicitly zero-fills the ten int32 words \`STATE_DATA +0x3C..+0x60\` for each of the four state records; the end pointer is \`+0x64\`, exclusive:
+
+| State index | ARMv7 \`std::fill<int*>\` call | ARMv6 \`std::fill<int*>\` call |
+|---:|---:|---:|
+| 0 | \`0x6C2A8\` | \`0x6DA74\` |
+| 1 | \`0x6C2E8\` | \`0x6DABC\` |
+| 2 | \`0x6C330\` | \`0x6DB04\` |
+| 3 | \`0x6C380\` | \`0x6DB4C\` |
+
+The start and end pointers are formed from the returned STATE_DATA pointer with offsets \`+0x3C\` and \`+0x64\`. Each fill covers \`0x28\` bytes: all ten timer/effect values \`[0..9]\`. The loader separately clears the eight base-type counters at \`+0x64..+0x83\`; those are not part of the timer array and are rebuilt from the loaded base records.
+
+The subsequent STATE_DATA accesses in this map loader set map-provided head-base values at \`+0x04\` and increment the base-type counters at \`+0x64\`. They do not repopulate \`+0x3C..+0x63\`; those ten words remain zero at the end of the loader.
+
+### BASE_DATA +0x30 Shield duration is reset for all 100 records
+
+The same \`MapData::LoadMapData(bool)\` loop explicitly writes zero to each BASE_DATA row's \`+0x30\` member:
+
+- ARMv7 direct store: \`0x6CC3C\`.
+- ARMv6 direct store: \`0x6E400\`.
+
+The loop covers the 100 BASE_DATA records. The field is the per-base Shield duration (see \`MAP_RECORD_NOTES.md\`, section “BASE_DATA +0x30 — Shield duration, presentation, and combat gate”). Do not confuse this row member with the separate \`MapData object +0x30\` header byte, which the Game wrapper copies to \`Game +0xA404\`.
+
+### Full-array copyback and post-restore result
+
+The Game wrapper copies the arrays back from the local MapData object after its loader returns:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| initial Game STATE_DATA → local MapData copy, \`0x2B0\` bytes | \`0x37BBC\` | \`0x38CE4\` |
+| call \`MapData::LoadMapData(true)\` | \`0x37BDC\` | \`0x38D04\` |
+| copy 100 BASE_DATA rows, \`0x4650\` bytes | \`0x37C0C\` | \`0x38D34\` |
+| copy four STATE_DATA rows, \`0x2B0\` bytes | \`0x37C1C\` | \`0x38D44\` |
+| call \`Game::initBase()\` after copyback | \`0x37C88\` | \`0x38DB0\` |
+
+Therefore the cleared \`STATE_DATA +0x3C..+0x63\` timer arrays and \`BASE_DATA +0x30\` Shield durations are copied into the live Game arrays. The subsequent \`initBase()\` body has no direct stores to those timer fields; this bounded finding does not make a claim about every possible transitive helper.
+
+For saved process 0, saved processes 2–4, and the conditional saved-process-1 fallback that call the second \`GameStart(false)\` after vector restoration, the resulting post-restore changes are:
+
+- all four \`STATE_DATA +0x3C[0..9]\` arrays become ten zeros each;
+- all 100 \`BASE_DATA +0x30\` Shield durations become zero;
+- \`Game +0xA828\` becomes zero only when \`Game +0xA7E4\` is neither 1 nor 5;
+- then the independent direct reset matrix in section 12 overwrites its listed Game fields.
+
+For the initial \`GameStart(true)\` before suspend vector restoration, these same callee resets occur too, but the later STATE_DATA/BASE_DATA restore replaces them with saved values. Saved process 18 and saved process 1 when its false fallback is skipped do not take this second false-path overwrite. This describes this GameStart/MapData chain only; later process-specific handlers may perform their own writes.
+

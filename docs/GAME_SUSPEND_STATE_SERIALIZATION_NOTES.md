@@ -255,6 +255,8 @@ The earlier cursor word `Game +0xA7E0` is restored from `bytes +0x08` before thi
 
 **Post-restore override:** the saved fields in this table are not guaranteed to survive every saved-process branch. After the full vector restore, processes 0, 2–4, and one conditional process-1 fallback call `GameStart(false)`, which rewrites elements 6, 8–10, 14, 16–17, and 19–28 through the direct reset block. Exact ARMv6/ARMv7 destinations, values and branch gates are in `GAME_TURN_STATE_NOTES.md`, section 12. Process 18 does not take this false-reset call.
 
+The `GameStart(false)` callees also overwrite saved timer state: `initState()` clears byte `Game +0xA828` except for selectors 1 and 5, and `LoadMapData(true)` zero-fills all four STATE_DATA `+0x3C..+0x63` arrays plus every BASE_DATA Shield duration `+0x30`, then copies the complete arrays back to Game. See `GAME_TURN_STATE_NOTES.md`, section 13. The first `GameStart(true)` runs before this vector restore, so its same defaults are later replaced by the saved arrays.
+
 `Game +0xA7E4` is not present in this saved scalar sequence. `startResumeGame(int)` supplies that mode/resource selector as its argument and establishes it before entering `suspendLoad()`. Do not add a serialized `A7E4` word to this payload.
 
 ### Confirmed names versus raw fields

@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified suspend restore override checkpoint — 2026-12-13
+## Latest verified saved-process timer overwrite checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `1ef7b33d7da5cb8a2ff7aa8d956f711664ec93f4`; exact-SHA CI [#2377](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029364572) completed successfully for native C++, Python and SDL3.
+Current main before this documentation checkpoint: `1cd9ca730244af7447397bd30d4b75f004a5dce0`; exact-SHA CI [#2378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49033242879) completed successfully for native C++, Python and SDL3.
 
-The paired ARMv6/ARMv7 trace now classifies all direct stores in the successful `GameStart(false)` reset block and maps them back to suspend vector elements. Post-restore saved process 0 and processes 2–4 execute it unconditionally; process 1 executes it only on the documented mode/stage fallback. The full value matrix is in `GAME_TURN_STATE_NOTES.md`, section 12, and the outer scalar restore note now warns that a saved vector word may be overwritten afterwards.
+The ARMv6/ARMv7 trace in `GAME_TURN_STATE_NOTES.md`, section 13, confirms that `initState()` conditionally clears byte `Game +0xA828` (except selectors 1 and 5), while `MapData::LoadMapData` zero-fills all four STATE_DATA timer arrays `+0x3C..+0x63` and resets BASE_DATA Shield duration `+0x30` for all 100 rows. `Game::LoadMapData` copies both full arrays back after parsing. These are callee effects and are distinct from the direct GameStart(false) stores in section 12.
 
-Next bounded task: audit `initState()` and `LoadMapData(true)` callee effects on the restored STATE_DATA/BASE_DATA/Game timer fields in those restart branches.
+Next bounded task: trace direct writes to the same saved timer fields in saved process-1 `RunStartScript()` pass-through and process-18 Result restore branches.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
