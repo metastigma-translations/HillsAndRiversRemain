@@ -1442,12 +1442,22 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     configureSkip.signedPayloadLength = 3;
     configureSkip.payloadBytes = {1, 0, 5};
     configureSkip.rawWireBytes = {35, 3, 1, 0, 5};
+    script::ScriptEventNestedCommandRaw sentence{};
+    sentence.markerByte = 2;
+    sentence.signedPayloadLength = 0;
+    sentence.rawWireBytes = {2, 0};
+    script::ScriptEventNestedCommandRaw skippedBySentence{};
+    skippedBySentence.markerByte = 15;
+    skippedBySentence.signedPayloadLength = 0;
+    skippedBySentence.rawWireBytes = {15, 0};
     script::ScriptEventNestedCommandRaw message{};
     message.markerByte = 0;
     message.signedPayloadLength = 6;
     message.payloadBytes = {12, 0, 7, 0, 0, 0xFF};
     message.rawWireBytes = {0, 6, 12, 0, 7, 0, 0, 0xFF};
-    snapshot.nestedCommandsByEvent.push_back({configureSkip, message});
+    snapshot.nestedCommandsByEvent.push_back({
+        configureSkip, sentence, skippedBySentence, message
+    });
     runtime.restoreNativeScriptEventSnapshot(snapshot);
 
     if (!expect(runtime.registerProcessHandler(
