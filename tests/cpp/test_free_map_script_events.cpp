@@ -520,9 +520,9 @@ bool testEventDataInitConditionType3UsesBaseAndStateOwnerRecords() {
         auto descriptor = script::ScriptEventDescriptorRaw{};
         descriptor[1] = eventType;
         descriptor[6] = 1;
-        descriptor[7] = subtype;
+        descriptor[7] = 3; // ConditionCheck category.
         descriptor[8] = baseIndex;
-        descriptor[9] = subtype;
+        descriptor[9] = subtype; // Category-3 subtype selector.
         descriptor[10] = ownerOrState;
         return descriptor;
     };
