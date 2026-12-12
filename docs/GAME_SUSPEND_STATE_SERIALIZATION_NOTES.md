@@ -253,6 +253,8 @@ The source addresses are direct member-address materializations, not temporary v
 
 The earlier cursor word `Game +0xA7E0` is restored from `bytes +0x08` before this block and before `GameStart(true)`. The process selector `A844` is also restored before `GameStart(true)`. The entered-state mask, difficulty, raw `A7F4`, active-state index, turn count, raw `A7FC`, and `A850` gate are restored only after GameStart has completed. This order is part of the native resume behavior; do not reorder the fields into a synthetic all-at-once Game struct restore.
 
+**Post-restore override:** the saved fields in this table are not guaranteed to survive every saved-process branch. After the full vector restore, processes 0, 2–4, and one conditional process-1 fallback call `GameStart(false)`, which rewrites elements 6, 8–10, 14, 16–17, and 19–28 through the direct reset block. Exact ARMv6/ARMv7 destinations, values and branch gates are in `GAME_TURN_STATE_NOTES.md`, section 12. Process 18 does not take this false-reset call.
+
 `Game +0xA7E4` is not present in this saved scalar sequence. `startResumeGame(int)` supplies that mode/resource selector as its argument and establishes it before entering `suspendLoad()`. Do not add a serialized `A7E4` word to this payload.
 
 ### Confirmed names versus raw fields

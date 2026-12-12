@@ -22,7 +22,7 @@ That call is reached whenever any native `updateGamePlay()` route is admitted. T
 
 `GameStart(bool)` does not write the bool value to `Game +0xA744`. It first saves the low byte of the argument, calls `initState()`, then calls `LoadMapData(true)`. If `LoadMapData` returns zero, `GameStart` exits before the later reset block (ARMv7 return branch `0x37F38–0x37F3C`; ARMv6 `0x3908C–0x39090`). After a successful map load it tests the bool: nonzero branches around the reset block (ARMv7 `0x37F40–0x37F44`; ARMv6 `0x39094–0x39098`); only false/zero executes the reset block and stores zero to `Game +0xA744` (ARMv7 address materialization `0x37F88`, word store `0x37FA0`; ARMv6 literal-pool word `0x39194=0xA744`, load `0x390D0`, store `0x390F4`).
 
-Thus `GameStart(false)` resets the countdown to zero after a successful `LoadMapData`, while `GameStart(true)` performs no A744 write. `suspendLoad()` calls `GameStart(true)` before restoring the saved integer vector; vector entry 28 then writes the actual saved `Game +0xA744` value before resumed process dispatch. Do not model `GameStart(true)` as temporarily setting the countdown to one. The complete caller and restore-branch census is in section 11; the save-vector position is also documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md), section 9.
+Thus `GameStart(false)` resets the countdown to zero after a successful `LoadMapData`, while `GameStart(true)` performs no A744 write. `suspendLoad()` calls `GameStart(true)` before restoring the saved integer vector; vector entry 28 then writes the actual saved `Game +0xA744` value before resumed process dispatch. Do not model `GameStart(true)` as temporarily setting the countdown to one. Section 12 records the other stores in the false-only reset block and their post-restore override effects. The complete caller and restore-branch census is in section 11; the save-vector position is also documented in [BATTLE_RNG_STREAM_NOTES.md](BATTLE_RNG_STREAM_NOTES.md), section 9.
 
 ## 3. TurnEndFunc countdown and rollover
 
@@ -391,3 +391,74 @@ This distinction is important: the resume path always begins with a true/no-writ
 ### Evidence boundary
 
 The false-only A744 store is inside the GameStart reset block after the successful LoadMapData result test. No A744 write occurs on the true branch. The 11 direct callsites above and their argument values agree between ARMv6 and ARMv7. This section classifies the direct GameStart callers and the observed suspend branches; it does not assign a semantic name to Game +0xABC0 or infer behavior for an unobserved saved-process path.
+
+
+## 12. GameStart(false) reset block — complete saved-field override matrix
+
+**Status: Confirmed from the supplied universal Mach-O in both ARMv6 and ARMv7.** Executable SHA-256: \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`. \`GameStart(bool)\` entries: ARMv7 \`0x37F10\`; ARMv6 \`0x39064\`.
+
+### Gate and ordering
+
+Both implementations:
+1. Preserve the low byte of the bool argument.
+2. Call \`initState()\`.
+3. Call \`LoadMapData(true)\`.
+4. Return before the reset block if \`LoadMapData\` returns zero: ARMv7 branch \`0x37F38–0x37F3C\`; ARMv6 \`0x3908C–0x39090\`.
+5. If the bool is nonzero, branch around the entire reset block: ARMv7 \`0x37F40–0x37F44\`; ARMv6 \`0x39094–0x39098\`.
+6. Only a successful \`GameStart(false)\` executes the stores below.
+
+### Direct stores in the false-only block
+
+| Game destination | False-path value | ARMv7 store / operation | ARMv6 store / operation | Suspend payload mapping |
+|---|---:|---:|---:|---|
+| \`+0xA7F8\` | \`0\` | \`0x37F68\` | \`0x390BC\` | element 8 |
+| \`+0xA7F4\` | \`100\` | \`0x37F74\` | \`0x390C4\` | element 6 |
+| \`+0xA7FC\` | \`0\` | \`0x37F8C\` | \`0x390E8\` | element 9 |
+| \`+0xA800\` | \`-1\` | \`0x37F98\` | \`0x390E4\` | element 14 |
+| \`+0xA744\` | \`0\` | \`0x37FA0\` | \`0x390F4\` | element 28 |
+| \`+0xA808[0]\` | \`0\` | \`0x37FD4\` | \`0x39128\` | element 16 |
+| \`+0xA808[1]\` | \`0\` | \`0x37FD0\` | \`0x39124\` | element 17 |
+| \`+0xA810[0..3]\` | all \`false\` | \`std::fill<bool>\` call \`0x37FF0\` | call \`0x39144\` | elements 19–22 |
+| \`+0xA814[0..4]\` | all \`0\` | \`std::fill<int>\` call \`0x38008\` | call \`0x3915C\` | elements 23–27 |
+| \`+0xA850\` | \`-1\` | \`0x3801C\` | \`0x39170\` | element 10 |
+
+The byte/word values in the table are the retained low-byte argument; in the false path that argument is zero. The two A808 stores are obtained through separate \`boost::array<int,2>::operator[]\` calls. Index 0 is stored at ARMv7 \`0x37FD4\` / ARMv6 \`0x39128\`; index 1 at ARMv7 \`0x37FD0\` / ARMv6 \`0x39124\`.
+
+Two additional tail stores are present in the same reset block but are not assigned source-level meanings here and are not part of the listed outer suspend-vector Game scalar prefix: raw \`Game +0xAC3C = low-byte argument\` (ARMv7 \`0x37FE4\`; ARMv6 \`0x39138\`) and \`Game +0xAC40 = 60\` (ARMv7 \`0x37FD8\`; ARMv6 \`0x3912C\`). Keep these as raw offsets; do not label them timer values from the literal 60 alone.
+
+### Saved-process paths that execute the override after vector restoration
+
+The suspend loader's order is:
+- Restore \`Game +0xA7E0\` and process \`+0xA844\`, clear \`+0xA84C\`, then call \`GameStart(true)\`.
+- After that call, restore saved scalar elements 4–10, then the remaining Game-owned vectors/arrays, STATE_DATA, BASE_DATA, ARMY_DATA, Script and the process-dependent tail.
+- Only after these restores do the following saved-process paths call \`GameStart(false)\`:
+
+| Saved process | Condition | ARMv7 false call | ARMv6 false call | Direct follow-up |
+|---|---|---:|---:|---|
+| 0 | unconditional process-0 branch | \`0x393D8\` | \`0x3A5A8\` | \`GameSceneInit()\`, then \`setProcess(0)\` |
+| 2, 3 or 4 | shared process-2/3/4 branch | \`0x39418\` | \`0x3A5E8\` | \`GameSceneInit()\`, then \`setProcess(2)\` |
+| 1 | selector \`Game +0xA7E4 != 0\` and saved stage index fails the accepted \`29..36\` / \`0xBF\` mask test | \`0x394F8\` | \`0x3A6C8\` | \`GameSceneInit()\`, then \`setProcess(2)\` |
+
+The accepted process-1 stage test is the same range/mask gate already documented in section 11. When selector is zero or the stage check passes, that fallback is skipped and the restored vector fields are not overwritten by this \`GameStart(false)\` call.
+
+The process-18 Result restore branch does not call \`GameStart(false)\`. The other suspend branches have no additional direct false callsite in \`suspendLoad()\`; this is a direct-call statement, not proof that every other branch's transitive UI/helper calls leave all saved fields unchanged.
+
+### Resulting post-restore values
+
+For saved process 0 and saved processes 2–4, and for process 1 only when its fallback gate is taken, the successful false-path reset overwrites these previously restored words/arrays:
+
+- \`A7F4\` (element 6) becomes 100, although the payload stored it raw.
+- \`A7F8\` (element 8, displayed/logical turn counter) becomes 0.
+- \`A7FC\` (element 9, raw) becomes 0.
+- \`A800\` (element 14) becomes -1.
+- \`A808[0..1]\` (elements 16–17) both become 0, replacing the restored two result counters.
+- \`A810[0..3]\` (elements 19–22) become false.
+- \`A814[0..4]\` (elements 23–27) become 0.
+- \`A744\` (element 28, update-pass countdown) becomes 0.
+- \`A850\` (element 10, turn-end gate) becomes -1.
+
+This explains why the post-resume state is not simply “the saved vector restored”: the saved-process restart branches replay the full successful \`GameStart(false)\` initialization/reset path after the vector has been restored. In particular, both the displayed turn counter \`A7F8\` and the distinct update-pass countdown \`A744\` are reset together; do not conflate their clock domains.
+
+### Scope boundary
+
+The matrix above is the direct reset block inside \`GameStart(false)\`. That method also calls \`initState()\` and \`LoadMapData(true)\` before reaching it. Their other state/data side effects are a separate callee audit and are not declared absent by this section. Likewise, the later \`GameSceneInit()\` call clears \`A698\` as recorded in section 31 of \`GAME_SALLY_MODE_LIFECYCLE_AUDIT.md\`; it does not replace this reset matrix.

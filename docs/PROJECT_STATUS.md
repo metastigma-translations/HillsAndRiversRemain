@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified GameStart countdown checkpoint — 2026-12-13
+## Latest verified suspend restore override checkpoint — 2026-12-13
 
-Current main: `0f464b4b041226c7c03a5886c4bd376d61d57d51`; exact-SHA CI [#2376](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029049647) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `1ef7b33d7da5cb8a2ff7aa8d956f711664ec93f4`; exact-SHA CI [#2377](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029364572) passed native C++, Python and SDL3.
 
-The corrected native contract is false→A744 zero after successful LoadMapData, true→no A744 write; suspendLoad restores the raw saved word later, with process-specific false fallbacks able to override it. The portable helper, unit tests and GameEngineRuntime fixtures now match. Item-effect counters use eligible TurnEndFunc invocations, not a process-9-only clock.
+`GameStart(false)` rewrites a specific set of saved Game vector fields only after successful `LoadMapData`; saved process 0, processes 2–4, and the conditional process-1 fallback reach that block after the vector has been restored. The paired-slice value/offset matrix is in `GAME_TURN_STATE_NOTES.md`, section 12.
 
-Next bounded audit: remaining saved-process restoration and turn-state field overwrite ordering.
+Next bounded audit: the `initState()` and `LoadMapData(true)` callee effects on restored STATE_DATA/BASE_DATA/Game timer fields in those restart branches.
 
 ## Current project progress
 
