@@ -284,7 +284,72 @@ struct ScriptEventRuntimeSnapshot {
     std::vector<std::vector<std::uint8_t>> rawPrefixEntries{};
     std::uint8_t rawMapEventControlByte{0};
     ScriptEventDirectoryMetadata eventDirectoryMetadata{};
+    // Script +0x754/+0x758 are the saved map-view position restored by skip().
+    // Keep them optional until the owning Game/Script adapter supplies them.
+    std::optional<float> skipMapViewX754{};
+    std::optional<float> skipMapViewY758{};
 };
+
+enum class ScriptSkipStatus {
+    no_skip_target,
+    skipped,
+    map_view_position_unavailable,
+};
+
+struct ScriptSkipResult {
+    ScriptSkipStatus status{ScriptSkipStatus::no_skip_target};
+    std::optional<std::int32_t> targetCommandIndex{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ScriptSkipStatus::skipped ||
+               status == ScriptSkipStatus::no_skip_target;
+    }
+};
+
+class ScriptSkipExecutionHost {
+public:
+    virtual ~ScriptSkipExecutionHost() = default;
+
+    // Script::skip first restores Script +0x754/+0x758 to Game +0xA648/+0xA64C.
+    virtual void restoreMapViewPosition(float x, float y) = 0;
+
+    // Then Script::ScriptInit runs. The current command cursor selected by skip
+    // must survive this call; ScriptInit does not overwrite Script +0x10C.
+    virtual void scriptInit(ScriptEventRuntimeSnapshot& snapshot) = 0;
+};
+
+// Applies the separate player/system skip action; configuring +0x11C through
+// opcode 35 alone does not execute this operation. The BE16 command target is
+// used exactly, with no minus-one adjustment.
+[[nodiscard]] inline ScriptSkipResult executeScriptSkip(
+    ScriptEventRuntimeSnapshot& snapshot,
+    ScriptSkipExecutionHost& host) {
+    ScriptSkipResult result{};
+    const std::int32_t target = snapshot.queue.skipTarget11C;
+    if (target == -1) {
+        result.status = ScriptSkipStatus::no_skip_target;
+        return result;
+    }
+    if (!snapshot.skipMapViewX754.has_value() ||
+        !snapshot.skipMapViewY758.has_value()) {
+        result.status = ScriptSkipStatus::map_view_position_unavailable;
+        return result;
+    }
+
+    ScriptEventRuntimeSnapshot staged = snapshot;
+    staged.queue.commandCursor = target;
+    staged.queue.operationState = -1;
+    staged.queue.skipTarget11C = -1;
+
+    host.restoreMapViewPosition(
+        *staged.skipMapViewX754, *staged.skipMapViewY758);
+    host.scriptInit(staged);
+    snapshot = std::move(staged);
+
+    result.status = ScriptSkipStatus::skipped;
+    result.targetCommandIndex = target;
+    return result;
+}
 
 enum class ScriptFuncStepStatus {
     idle_no_active_event,
