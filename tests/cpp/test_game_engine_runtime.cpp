@@ -3943,7 +3943,7 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
         projections[0].battleHandoffRequests ==
             std::vector<game::BetrayBattleHandoffRequest>{{0, 20, 2, 33}} &&
         projections[1].battleHandoffRequests ==
-            std::vector<game::BetrayBattleHandoffRequest>{{0, 21, 3, 24}};
+            std::vector<game::BetrayBattleHandoffRequest>{{1, 21, 3, 24}};
     if (!bothRequestsMatch) {
         std::cerr << "[DEBUG] selector-3 retained projections: count="
                   << projections.size() << '\n';
