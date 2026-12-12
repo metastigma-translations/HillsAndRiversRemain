@@ -73,11 +73,15 @@ struct RecordingAppearanceHost final
 struct RecordingGameHost final : engine::GameEngineHost {
     std::vector<std::string>& calls;
     script::ScriptEventPredicateHost* appearanceHost{nullptr};
+    std::optional<std::uint32_t> enteredStateMask{};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
     script::ScriptEventPredicateHost* scriptEventPredicateHost() override {
         return appearanceHost;
+    }
+    std::optional<std::uint32_t> scriptEnteredStateMaskA7EC() const override {
+        return enteredStateMask;
     }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
@@ -123,7 +127,10 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::size_t mapId,
     bool seedTeamIndexes,
     std::uint8_t eventType = 4,
-    std::uint8_t appearanceCondition = 0) {
+    std::uint8_t appearanceCondition = 0,
+    std::uint8_t conditionType = 0,
+    std::uint8_t conditionIndex = 0,
+    std::uint8_t conditionExpected = 0) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -139,6 +146,9 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::vector<std::uint8_t> eventDescriptor(30u, 0);
     eventDescriptor[1] = eventType;
     eventDescriptor[6] = appearanceCondition;
+    eventDescriptor[7] = conditionType;
+    eventDescriptor[8] = conditionIndex;
+    eventDescriptor[9] = conditionExpected;
     eventDescriptor[18] = 0;
     eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
     eventTail.push_back(0);
@@ -189,14 +199,18 @@ std::vector<std::uint8_t> makeFreeMapSection(
 std::vector<std::uint8_t> makeFreeMapDat(
     bool seedTeamIndexes = true,
     std::uint8_t eventType = 4,
-    std::uint8_t appearanceCondition = 0) {
+    std::uint8_t appearanceCondition = 0,
+    std::uint8_t conditionType = 0,
+    std::uint8_t conditionIndex = 0,
+    std::uint8_t conditionExpected = 0) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
     sections.reserve(resources::kFreeMapSectionCount);
     for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
         sections.push_back(makeFreeMapSection(
-            id, seedTeamIndexes, eventType, appearanceCondition));
+            id, seedTeamIndexes, eventType, appearanceCondition,
+            conditionType, conditionIndex, conditionExpected));
     }
 
     const std::size_t headerSize =
@@ -441,6 +455,40 @@ bool testFactoryPassesConditionalAppearanceThroughGameHost() {
                   "the predicate result reaches the engine-owned EventDataInit queue");
 }
 
+bool testFactoryUsesGameEntryMaskForConditionType5() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 5, 31, 1)),
+                "category-5 entry-mask fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.enteredStateMask = std::uint32_t{1} << 31u;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts category-5 appearance from Game +0xA7EC")) {
+        return false;
+    }
+
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "category-5 mask comparison reserves the initial type-0 event")
+        && expect(created.application->gameRuntime().state().enteredStateMaskA7EC ==
+                      gameHost.enteredStateMask,
+                  "the same Game +0xA7EC value is retained in engine-owned Game state")
+        && expect(gameHost.enteredStateMask.has_value()
+                      && calls.empty(),
+                  "category-5 bootstrap does not need the injected appearance or presentation host");
+}
+
 bool testFactoryRejectsUnknownConditionalAppearance() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(true, 1, 1)),
@@ -548,10 +596,11 @@ int main() {
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
         && testFactoryPassesConditionalAppearanceThroughGameHost()
+        && testFactoryUsesGameEntryMaskForConditionType5()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 8 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 9 GameApplication bootstrap test groups\n";
 }
