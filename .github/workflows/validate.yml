@@ -208,6 +208,13 @@ jobs:
           -o /tmp/test_script_event_flag_command
       - name: Run Script EventFlag command tests
         run: /tmp/test_script_event_flag_command
+      - name: Build Script ConditionCheck type-1 EventFlag tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_flag_condition.cpp
+          -o /tmp/test_script_event_flag_condition
+      - name: Run Script ConditionCheck type-1 EventFlag tests
+        run: /tmp/test_script_event_flag_condition
       - name: Build native EventText name-ID lookup tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
