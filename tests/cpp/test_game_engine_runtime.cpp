@@ -1415,6 +1415,88 @@ bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
                   "invalid native group is still handled locally, not mistaken for unknown host state");
 }
 
+bool testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+    runtime.state().enteredStateMaskA7EC = std::uint32_t{1} << 31u;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 5;
+    raw[8] = 31;
+    raw[9] = 1;
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost nativeHost;
+    nativeHost.appearance = {std::nullopt};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+    const auto nativeResult = runtime.runScriptEventCheck(request, nativeHost);
+    if (!expect(nativeResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && nativeHost.appearanceCalls.empty(),
+                "GameEngineRuntime evaluates category 5 from its owned Game +0xA7EC mask without calling the host")) {
+        return false;
+    }
+
+    auto mismatchSnapshot = snapshot;
+    mismatchSnapshot.descriptorTable.descriptors[0][9] = 0;
+    engine::GameEngineRuntime mismatchRuntime(game::MapState{}, 0);
+    mismatchRuntime.state().stateLoopGateA850 = -1;
+    mismatchRuntime.state().turnCountA7F8 = 5;
+    mismatchRuntime.state().enteredStateMaskA7EC = std::uint32_t{1} << 31u;
+    mismatchRuntime.restoreNativeScriptEventSnapshot(mismatchSnapshot);
+    RecordingGameEngineScriptEventHost mismatchHost;
+    mismatchHost.appearance = {true}; // Must not override native expected-clear mismatch.
+    const auto mismatch = mismatchRuntime.runScriptEventCheck(request, mismatchHost);
+    if (!expect(mismatch.status == script::ScriptEventCheckStatus::not_found
+                    && mismatchHost.appearanceCalls.empty(),
+                "a native set bit does not match expected-clear and cannot be overridden by host true")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missingMaskRuntime(game::MapState{}, 0);
+    missingMaskRuntime.state().stateLoopGateA850 = -1;
+    missingMaskRuntime.state().turnCountA7F8 = 5;
+    missingMaskRuntime.restoreNativeScriptEventSnapshot(snapshot);
+    RecordingGameEngineScriptEventHost fallbackHost;
+    fallbackHost.appearance = {true};
+    const auto fallback = missingMaskRuntime.runScriptEventCheck(request, fallbackHost);
+    if (!expect(fallback.status == script::ScriptEventCheckStatus::reserved_active
+                    && fallbackHost.appearanceCalls == std::vector<std::size_t>{0},
+                "an unavailable Game +0xA7EC value retains the injected appearance host path")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime outOfRangeRuntime(game::MapState{}, 0);
+    outOfRangeRuntime.state().stateLoopGateA850 = -1;
+    outOfRangeRuntime.state().turnCountA7F8 = 5;
+    outOfRangeRuntime.state().enteredStateMaskA7EC = 0xFFFFFFFFu;
+    auto outOfRangeSnapshot = snapshot;
+    outOfRangeSnapshot.descriptorTable.descriptors[0][8] = 32;
+    outOfRangeRuntime.restoreNativeScriptEventSnapshot(outOfRangeSnapshot);
+    RecordingGameEngineScriptEventHost outOfRangeHost;
+    outOfRangeHost.appearance = {std::nullopt};
+    const auto outOfRange = outOfRangeRuntime.runScriptEventCheck(request, outOfRangeHost);
+
+    const auto globals = runtime.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(globals);
+    return expect(outOfRange.status ==
+                      script::ScriptEventCheckStatus::unknown_appearance_result
+                      && outOfRangeHost.appearanceCalls == std::vector<std::size_t>{0},
+                  "index 32 remains an explicit host fallback instead of inventing mask shift semantics")
+        && expect(restored.state().enteredStateMaskA7EC ==
+                      std::optional<std::uint32_t>{std::uint32_t{1} << 31u},
+                  "Game +0xA7EC is preserved in GameEngineGlobalsSnapshot copy/restore");
+}
+
 bool testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -2082,6 +2164,7 @@ int main() {
         && testEngineScriptEventCheckConditionalAppearanceStillUsesHost()
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
         && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
+        && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
@@ -2098,5 +2181,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 48 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 49 GameEngineRuntime test groups\n";
 }
