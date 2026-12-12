@@ -67,6 +67,9 @@ public:
 
     explicit RecordingEventCtrlServices(std::vector<std::string>& log) : calls(log) {}
 
+    void endEventScene(script::ScriptEventRuntimeSnapshot&) override {
+        calls.push_back("end-event");
+    }
     void messageFunc(script::ScriptEventRuntimeSnapshot& snapshot) override {
         calls.push_back("message");
         if (setSelectStateFromMessage) snapshot.queue.operationState = 36;
@@ -112,6 +115,7 @@ bool testEventCtrlRunsSynchronousCommandsThenNativeServiceOrder() {
     const auto result =
         script::runScriptEventController(snapshot, commandHost, services);
     return expect(static_cast<bool>(result)
+                      && result.endEventSceneCalled
                       && result.scriptFuncStepCount == 3
                       && result.lastScriptStep ==
                           script::ScriptFuncStepStatus::active_script_ended,
@@ -119,7 +123,7 @@ bool testEventCtrlRunsSynchronousCommandsThenNativeServiceOrder() {
         && expect(snapshot.queue.activeEventIndex == -1,
                   "ScriptFuncEnd clears the final active event")
         && expect(callsAre(calls, {
-                      "command:31", "command:32", "message", "shake",
+                      "command:31", "command:32", "end-event", "message", "shake",
                       "map-scroll", "effect", "fade", "tone"
                   }),
                   "EventCtrl follows ScriptFunc, MessageFunc, Shake, MapScroll, Effect, Fade, Tone order");
