@@ -3924,8 +3924,10 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
     script::ScriptEventNestedCommandRaw second{};
     second.markerByte = 3;
     second.signedPayloadLength = 10;
-    second.payloadBytes = {3, 0, 2, 0, 0, 0, 0, 0, 0, 0};
-    second.rawWireBytes = {3, 10, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+    // Base 21 is owned by state 2, so changed state 3 takes the
+    // independent owner!=changed-state SetBattle path.
+    second.payloadBytes = {3, 0, 3, 0, 0, 0, 0, 0, 0, 0};
+    second.rawWireBytes = {3, 10, 3, 0, 3, 0, 0, 0, 0, 0, 0, 0};
 
     snapshot.nestedCommandsByEvent.push_back({first, second});
     runtime.restoreNativeScriptEventSnapshot(snapshot);
@@ -3949,11 +3951,13 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
         && expect(projections[0].battleHandoffRequests ==
                       std::vector<game::BetrayBattleHandoffRequest>{{0, 20, 2, 33}}
                       && projections[1].battleHandoffRequests ==
-                      std::vector<game::BetrayBattleHandoffRequest>{{1, 21, 3, 24}},
+                      std::vector<game::BetrayBattleHandoffRequest>{{0, 21, 3, 24}},
                   "both SetBattle requests survive in command order for the future presentation host")
         && expect(runtime.mapRuntime().stateDataRuntime().teamIndex(1) ==
                       std::optional<std::int32_t>{0}
                       && runtime.mapRuntime().stateDataRuntime().teamIndex(2) ==
+                      std::optional<std::int32_t>{2}
+                       && runtime.mapRuntime().stateDataRuntime().teamIndex(3) ==
                       std::optional<std::int32_t>{0}
                       && base20 != nullptr
                       && base20->battleAttackerStateIndex ==
