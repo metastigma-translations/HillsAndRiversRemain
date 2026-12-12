@@ -203,22 +203,42 @@ This section consolidates the already mapped native call order. It is a static c
 4. The next gate checks `Game +0xA844`. Process 8 calls `updateStartAnimation()` and returns before `EventCtrl` or gameplay.
 5. For other processes, `EventCtrl()` runs before `isRun()`. This ordering matters: Script/event work can advance before the active-Script return gate is evaluated.
 6. If `isRun()` indicates an active Script and the current process is not 20, GameScene returns. Process 20 bypasses only this active-Script early return; it does not call `updateGamePlay()`.
-7. The process switch dispatches process 9 to `Game::updateGamePlay()`. This is the only process arm in this GameScene path that invokes that gameplay update. Reaching process 20 is not equivalent to a process-9 simulation pass.
+7. The process switch dispatches process 9 to `Game::updateGamePlay()` as the ordinary route. Four additional calls are made from item-screen handlers in selector 5; see section 12. Reaching process 20 is not equivalent to a GamePlay invocation.
 
 The gates are sequential: passing the dialog exception does not bypass process 8 or the active-Script gate; passing the Script gate does not turn process 20 into process 9.
 
 ### Input callbacks versus simulation passes
 
-UIKit/EAGLView touch delivery follows a separate callback route through Manager and the scene's touch handlers. The existing input map identifies process-specific map gestures (including processes 9 and 15) and child-control handling (process 16). These callbacks update selection, gauge, gesture or command state; no direct call from the touch callback chain to `Game::updateGamePlay()` is established. The changed state is consumed by a later process-9 pass if and when all admission gates allow one.
+UIKit/EAGLView touch delivery follows a separate callback route through Manager and the scene's touch handlers. The existing input map identifies process-specific map gestures (including processes 9 and 15) and child-control handling (process 16). These callbacks update selection, gauge, gesture or command state; no direct call from the touch callback chain to `Game::updateGamePlay()` is established. The changed state is consumed by a later admitted GamePlay pass—normally process 9, or processes 12–16 when selector 5 is active—if and when all admission gates allow one.
 
 Do not infer that a touch event itself advances the simulation, nor that an admitted frame update must immediately follow a touch. Callback interleaving and real delivery timing require runtime observation.
 
 ### RNG consequences and limits
 
-- An active Script can prevent process 9 after `EventCtrl()` has already run. Script processing therefore can continue while `Game::updateGamePlay()` is withheld.
+- An active Script can prevent process 9 and the selector-5 item-screen handlers after `EventCtrl()` has already run. Script processing therefore can continue while `Game::updateGamePlay()` is withheld.
 - Script's `Common::Random` instance is separate from the Game-local static `Common::Random` instance. Script draws during `EventCtrl` must not be added to the Game-local MT stream.
-- The process-9 gate limits only draw sites reached through `updateGamePlay()`. It does not prove that the Game-local stream is globally idle: map-loading paths such as `LoadMapData` / conditional `SetComputerBase` can consume Game draws outside process 9.
+- The process-9 gate is not the only gameplay-draw gate: selector-5 item-screen handlers in processes 12–16 can also reach the `updateGamePlay()` draw sites (section 12). The Game-local stream can also be consumed outside GamePlay by map-loading paths such as `LoadMapData` / conditional `SetComputerBase`.
 - Process 20, process 8, dialog returns and the Script gate have the control-flow effects stated above; no additional RNG side effects are inferred unless a draw call is present on that branch.
 - The NSTimer is configured with a nominal 30 Hz interval. That configuration is not a measurement of callback delivery, GameScene update frequency, or process-9 frequency.
 
 Exact per-function offsets and call edges remain in the preceding update-dispatch and input sections; this synthesis records their cross-function ordering and RNG implications.
+
+
+## 12. Four selector-5 item-screen callers of `updateGamePlay()`
+
+A complete ARMv6/ARMv7 reference scan finds four additional direct `BL` callsites into `Scene::Game::updateGamePlay()`. Each is guarded by `Game +0xA7E4 == 5` (Network selector) within an item-screen update method. These are separate from the ordinary process-9 tail branch in GameScene.
+
+| Calling method | GameScene process | ARMv7 entry / compare / call | ARMv6 entry / compare / call | Work after GamePlay |
+|---|---:|---|---|---|
+| `updateItemSelect()` | 12 | entry `0x312E8`; selector compare `0x31304`; call `0x3130C` | entry `0x32394`; literal `0x325B8=0xA7E4`, compare `0x323B0`; call `0x323B8` | `ItemSelect::update()` |
+| `updateItemUsed()` | 13 | entry `0x31228`; selector compare `0x3123C`; call `0x31244` | entry `0x322BC`; literal `0x3237C=0xA7E4`, compare `0x322D0`; call `0x322D8` | `ItemUsed::update()` |
+| `updateItemEffect()` | 14 | entry `0x30FB4`; selector compare `0x3100C`; call `0x3101C` | entry `0x32030`; literal `0x322A0=0xA7E4`, compare `0x32088`; call `0x32098` | Mode-specific `ItemEffect` update/teleport path |
+| `updateSelectItemBase()` | 15 and 16 | entry `0x30EC0`; selector compare `0x30EDC`; call `0x30EE4` | entry `0x31F30`; literal `0x32024=0xA7E4`, compare `0x31F4C`; call `0x31F54` | Base selection, double-tap and zoom; when selector is not 5 this branch calls `updateFlagAnimation()` instead |
+
+The ordinary process-9 GameScene route is the switch tail branch: ARMv7 `0x38914`, ARMv6 `0x39AD8`. The two switch entries for processes 15 and 16 share the `updateSelectItemBase()` target. Each alternate item-screen call compares the selector against exactly 5; on a non-5 value it skips `updateGamePlay()` and continues local item UI work. Thus the complete direct-call census contains five edges per slice: process-9 switch tail plus the four selector-5 item-screen calls.
+
+All five routes remain behind the common GameScene admission gates. Selector 5 bypasses the `updateDialog()`-return guard, but it does not bypass the active-Script return: only process 20 is exempt, and process 20 is not a GamePlay caller. `EventCtrl()` runs before `isRun()`, so completion of the active Script during EventCtrl can admit the current item handler in the same GameScene update. Process 8 remains an early animation return and has no GamePlay call.
+
+In selector 5, `updateGamePlay()` therefore runs before the local item UI update for processes 12–16, not just for process 9. The GamePlay body still skips `updateComputer()` for selector 5; `TurnEndFunc()` has its own Network client/server early gate, but a client early return from TurnEndFunc does not abort the enclosing GamePlay method's later stages. Game RNG draws and +0xA744 advancement must therefore be counted per admitted GamePlay invocation, not inferred from the process number alone.
+
+No direct `updateGamePlay()` call originates in the UIKit touch wrappers in the retained reference census. Touch callbacks may change selection or process-driving state, but their delivery is separate from the timer/update route; no device callback interleaving or actual frame cadence is measured here.

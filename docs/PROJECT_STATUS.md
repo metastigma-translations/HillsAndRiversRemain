@@ -6,10 +6,10 @@ Starting main SHA: `84c6e368c136c06e239f7e1f10c968ba8c90e351`; exact-SHA CI [#23
 
 The process/input gate synthesis is recorded in `GAME_UPDATE_DISPATCH_NOTES.md` section 11 and corroborated by `INPUT_DISPATCH_NOTES.md` and `EAGLVIEW_UPDATE_CADENCE_NOTES.md`. It distinguishes EventCtrl progress from process-9 `updateGamePlay()`, Script RNG from Game-local RNG, and nominal timer configuration from measured cadence. No exact native battle replay is claimed without a real LLDB seed/state fixture.
 
-Next bounded task: continue the remaining turn-state transition / timer-event ordering audit from `GAME_TURN_STATE_NOTES.md`, while retaining the separate native-capture blocker.
+Next bounded task: continue the remaining turn-state transition/timer-event ordering audit using the corrected process-9 plus selector-5 item-screen `updateGamePlay()` entry matrix; retain the separate native LLDB-capture blocker.
 
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 ## Current project progress
 

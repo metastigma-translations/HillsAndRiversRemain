@@ -10,14 +10,15 @@
 ## Verified Game process/input gates — static chronology closed
 
 - Current main before this checkpoint: `84c6e368c136c06e239f7e1f10c968ba8c90e351`; exact-SHA CI [#2371](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49026264705) passed native C++, Python, and SDL3.
-- `GAME_UPDATE_DISPATCH_NOTES.md` section 11 consolidates the ordered Manager/Game/GameScene gates. `EventCtrl()` executes before `isRun()`; an active Script can block process 9 after Script processing has advanced. Process 20 bypasses only that early return and is not a gameplay update. Only process 9 calls `updateGamePlay()`.
-- Touch callbacks are a separate route and do not call `updateGamePlay()` directly. They update state consumed by a later admitted process-9 pass.
+- `GAME_UPDATE_DISPATCH_NOTES.md` sections 11–12 consolidate the outer gates and direct-call census: process 9 is the ordinary route, plus four conditional selector-5 item-screen calls in processes 12–16. `EventCtrl()` executes before `isRun()`; an active Script blocks these handlers after Script processing has advanced. Process 20 bypasses only the active-Script return and is not a GamePlay caller.
+- Touch callbacks are a separate route and do not call `updateGamePlay()` directly. They update state consumed by a later admitted GamePlay pass; in selector 5 that can be an item-screen process 12–16 as well as ordinary process 9.
 - Script RNG and Game-local RNG are separate. A blocked process-9 pass does not imply the Game-local generator is globally idle because map-loading/SetComputerBase paths can draw outside process 9.
 - 30 Hz is only the configured NSTimer interval, not measured callback or gameplay cadence.
 
 ## Active workstream — remaining turn-state reconstruction
 
-- **Next bounded task:** continue the existing `GAME_TURN_STATE_NOTES.md` transition/timer ordering questions; do not infer runtime callback cadence or exact RNG replay from static dispatch.
+- **Next bounded task:** continue the existing `GAME_TURN_STATE_NOTES.md` transition/timer ordering questions using the corrected process-9 plus selector-5 item-screen caller matrix. Check whether any update-count conclusion in that note silently assumes process 9 is the only `updateGamePlay()` entry.
+- Keep runtime callback delivery and native LLDB seed/state capture explicitly open.
 - The exact native battle replay blocker remains a live LLDB capture of seed/state at a known boundary. The portable raw `0x1384` import/export path is ready, but synthetic seed fixtures are not native evidence.
 - Continue by confirming one bounded transition path, update its technical note and the status/handoff, commit to main, verify exact-SHA CI, and proceed to the next existing open item.
 ## Presentation-owner boundary — independently blocked on external production source

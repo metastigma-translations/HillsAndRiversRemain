@@ -54,7 +54,7 @@ Thus the configured nominal cadence is:
 - 30 repeating NSTimer callbacks per second;
 - at most one drawView per callback;
 - one Manager update per drawView;
-- one normal Game update path per Manager update, subject to the process/script gates already documented.
+- one `Game::update()` path per Manager update, subject to the process/script gates already documented. Within that update, `updateGamePlay()` is normally process 9, but selector 5 also calls it from item-screen processes 12–16; see `GAME_UPDATE_DISPATCH_NOTES.md`, section 12.
 
 ## 4. Relationship to item durations
 
@@ -66,7 +66,7 @@ The item macro tables in `ITEM_MACRO_EXPANSION_NOTES.md` and effect-counter writ
 | Hold | 450 / 600 / 750 updates | 15 / 20 / 25 sec | 30 updates/sec |
 | Shield | 900 / 1200 / 1500 updates | 30 / 40 / 50 sec | 30 updates/sec |
 
-This explains why the game stores timer amounts in process-9 update counts while the UI prints integer seconds: the app configures its repeating animation/update timer at 1/30 second.
+This explains why the game stores timer amounts in `updateGamePlay()` update counts while the UI prints integer seconds: the app configures its repeating animation/update timer at 1/30 second. In selector 5 those GamePlay passes can also occur in item-screen processes 12–16, not only process 9.
 
 ## 5. Runtime caveat — configured rate is not a real-time guarantee
 
@@ -77,7 +77,7 @@ The disassembly proves the configured NSTimer interval and the one-update-per-ca
 - script/dialog gates that skip ordinary process dispatch;
 - timer callback delays or coalescing by the operating system.
 
-The game's effect counter decrements only when its native process-9 path reaches `TurnEndFunc()`. Therefore its effective wall-clock duration can exceed the nominal help value if callbacks or eligible process updates are delayed/skipped. Do not model the counter as a continuously running wall-clock timer independent of GameScene/process gating.
+The game's effect counter decrements only when an admitted `updateGamePlay()` route reaches `TurnEndFunc()`: normally process 9, and additionally the selector-5 item-screen routes documented in `GAME_UPDATE_DISPATCH_NOTES.md`, section 12. Therefore its effective wall-clock duration can exceed the nominal help value if callbacks or eligible process updates are delayed/skipped. Do not model the counter as a continuously running wall-clock timer independent of GameScene/process gating.
 
 ## 6. Cross-reference
 

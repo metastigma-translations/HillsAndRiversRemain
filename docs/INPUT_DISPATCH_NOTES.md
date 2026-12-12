@@ -50,8 +50,9 @@ The cancel method checks the pending scene-change ID at `+0x11C`, but unlike beg
 For the ordinary map interaction path, the Game methods first require the resource/scene gate `Game +0xABC0 > 15`. When the dialog-touch flag at `Game +0xA87C` is active, begin/move/end are sent to the dialog handlers. Otherwise the map gesture handlers process the gameplay interaction only when the process selector at `Game +0xA844` is 9 or 15; other process values are forwarded to `childTouchBegin/Move/End`.
 
 The process table in [GAME_UPDATE_DISPATCH_NOTES.md](GAME_UPDATE_DISPATCH_NOTES.md) identifies:
-- process 9: `updateGamePlay()`;
-- processes 15 and 16: `updateSelectItemBase()`.
+- process 9: ordinary `updateGamePlay()` route;
+- processes 12–14: `updateItemSelect()`, `updateItemUsed()`, and `updateItemEffect()`; selector 5 calls `updateGamePlay()` before the local item update;
+- processes 15 and 16: `updateSelectItemBase()`; selector 5 calls `updateGamePlay()` before the local base-selection update.
 
 The fact that the same touch methods admit process 15 does not make process 15 ordinary troop movement. The process-specific update and the current interaction flags decide which selection operation is active.
 
@@ -381,6 +382,6 @@ The exact camera mapping from EAGLView-local points through `toWorldPoint()` / `
 
 The existing UIKit → EAGLView → Manager → active-scene callback chain is distinct from the timer/update route. Map gestures and child controls are dispatched by the current process-specific input handlers; they may update touch selection, gauge, drag or command state. No direct `Game::updateGamePlay()` call is made by the touch callback chain in the mapped routes.
 
-The resulting state is observed by the next admitted process-9 pass, subject to Manager's `+0x40` update gate, Game's numeric `+0xABC0` gate, the dialog exception at `+0xA7E4`, process 8's start-animation return, and the active-Script/`isRun()` gate. `EventCtrl()` is executed before the latter gate, so script/event processing and a process-9 gameplay pass are not synonymous.
+The resulting state is observed by a later admitted GamePlay pass, subject to Manager's `+0x40` update gate, Game's numeric `+0xABC0` gate, the dialog exception at `+0xA7E4`, process 8's start-animation return, and the active-Script/`isRun()` gate. The ordinary route is process 9; in selector 5, processes 12–16 also call `updateGamePlay()` inside their update handlers. `EventCtrl()` is executed before the active-Script gate, so script/event processing and a GamePlay pass are not synonymous.
 
 This is a static call-graph statement. It does not establish a deterministic order between OS touch delivery and timer callbacks, nor a measured interval from touch to the next gameplay pass. See `GAME_UPDATE_DISPATCH_NOTES.md` section 11.

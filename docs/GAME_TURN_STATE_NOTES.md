@@ -16,7 +16,7 @@ The only direct call to `TurnEndFunc()` in the retained ARMv6/ARMv7 slices is fr
 - ARMv7: call at `0x30DCC`;
 - ARMv6: call at `0x31DFC`.
 
-That call is reached only while the GameScene process dispatcher is in process 9 and its dialog/script gates permit `updateGamePlay()`. Therefore +0xA744 advances in **TurnEndFunc invocations**, not on every UIKit callback unconditionally.
+That call is reached whenever any native `updateGamePlay()` route is admitted. The normal route is GameScene process 9; in selector 5, `updateItemSelect`, `updateItemUsed`, `updateItemEffect`, and `updateSelectItemBase` also call `updateGamePlay()` before their local item-screen update. All routes remain subject to the outer GameScene dialog/script gates. Therefore +0xA744 advances in **TurnEndFunc invocations**, not only process-9 passes and not on every UIKit callback unconditionally. See `GAME_UPDATE_DISPATCH_NOTES.md`, section 12.
 
 ## 2. Initialization and persistence
 

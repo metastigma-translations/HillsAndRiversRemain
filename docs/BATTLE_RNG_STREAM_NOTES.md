@@ -318,8 +318,8 @@ The cross-function admission order for `Game::updateGamePlay()` is now consolida
 
 - `EventCtrl()` precedes `isRun()`. An active Script may therefore make progress while the process-9 call to `updateGamePlay()` is withheld.
 - Script's `Common::Random` state is a separate object from the Game-local static generator. Script draws during EventCtrl are not Game-stream draws.
-- Process 9 is the sole process arm in this GameScene switch that calls `updateGamePlay()`; process 20 bypasses only the active-Script early return and does not call `updateGamePlay()`.
-- This process gate does not prove that the Game-local RNG is globally idle. `LoadMapData` and conditional `SetComputerBase` work can draw outside process 9.
+- Process 9 is the sole **switch arm** in the ordinary GameScene process table that routes directly to `updateGamePlay()`. It is not the only caller: selector-5 item-screen handlers in processes 12–16 also call GamePlay (see `GAME_UPDATE_DISPATCH_NOTES.md`, section 12). Process 20 bypasses only the active-Script early return and does not call `updateGamePlay()`.
+- The process-9 gate and selector-5 item-screen gates do not prove that the Game-local RNG is globally idle. `LoadMapData` and conditional `SetComputerBase` work can draw outside GamePlay as well.
 - Touch callbacks are a separate route; they mutate state for a later admitted process-9 pass but do not directly invoke `updateGamePlay()`.
 - The nominal NSTimer 30 Hz setting is not measured callback or gameplay cadence.
 
