@@ -402,6 +402,75 @@ bool testEventDataInitConditionalType1DefersWhenAppearing() {
                   "type-1 appearance uses the same injected native predicate");
 }
 
+bool testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.eventFlags.group0[0] = 1u << 11u;
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 1;
+    type0[8] = 0;
+    type0[9] = 11;
+    type0[10] = 0x80; // group 0, expected set.
+    snapshot.descriptorTable.descriptors.push_back(type0);
+    ScriptEventInitPredicateHost host({std::nullopt});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && snapshot.queue.activeEventIndex == 0,
+                  "ConditionCheck category 1 reads Script group-0 bit 11 and reserves type 0")
+        && expect(host.calls.empty(),
+                  "native EventFlag condition does not require or call the appearance host");
+}
+
+bool testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 1;
+    type1[7] = 1;
+    type1[8] = 0;
+    type1[9] = 11;
+    type1[10] = 0; // group 0, expected clear; default state is clear.
+    snapshot.descriptorTable.descriptors.push_back(type1);
+    ScriptEventInitPredicateHost host({std::nullopt});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.deferredStartIndex == 0
+                      && snapshot.queue.activeEventIndex == -1,
+                  "ConditionCheck category 1 compares a clear group-0 bit and writes type-1 deferred start")
+        && expect(host.calls.empty(),
+                  "type-1 native EventFlag condition bypasses the external predicate host");
+}
+
+bool testEventDataInitConditionType1FalseSuppressesCandidate() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 1;
+    type0[8] = 0;
+    type0[9] = 11;
+    type0[10] = 0x80; // Expected set, actual group-0 bit is clear.
+    snapshot.descriptorTable.descriptors.push_back(type0);
+    ScriptEventInitPredicateHost host({std::nullopt});
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 1
+                      && initialized.immediateReservations == 0
+                      && snapshot.queue.activeEventIndex == -1,
+                  "a false native EventFlag condition suppresses immediate type-0 reservation")
+        && expect(host.calls.empty(),
+                  "a native false result is not misreported as an unknown host predicate");
+}
+
 bool testEventDataInitConditionalFalseSkipsBothEventTypes() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -863,6 +932,9 @@ int main() {
         && testEventDataInitPreservesUntouchedCommandCursor()
         && testEventDataInitConditionalType0ReservesWhenAppearing()
         && testEventDataInitConditionalType1DefersWhenAppearing()
+        && testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation()
+        && testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot()
+        && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
         && testEventDataInitConditionalQueueFullIsFailureAtomic()
@@ -879,6 +951,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 28 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 31 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
