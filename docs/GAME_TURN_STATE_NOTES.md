@@ -657,3 +657,73 @@ In the shared generic restore body, the tracked timer state is consumed but not 
 Consequently, a saved process 7–9 or 12–17 reaches the visual reconstruction using its restored Hold/Shield timer data. This differs from saved process 0, processes 2–4 and the process-1 fallback: those paths take \`GameStart(false)\), whose \`LoadMapData\` callee resets the timer arrays and Shield durations before this kind of gameplay restoration can occur (sections 12–13). Process 1 with a passing stage gate and process 18 remain separately classified in section 14.
 
 This is a bounded direct/callee audit of the restore block and the two position helpers named above. It does not claim that every transitive UI/audio helper in the branch is globally free of unrelated Game writes.
+
+
+## 16. Remaining explicit saved-process branches — BaseSelect, GameOver, Ending and Congraturation
+
+**Status: Confirmed in both ARMv6 and ARMv7** from the supplied universal Mach-O (SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`). Scope: saved-process IDs 5, 6, 10, 11, 19, 20 and 21 and their direct Game dispatch/callee bodies, restricted to Game/STATE_DATA/BASE_DATA timer fields in sections 12–15.
+
+### Switch-table IDs and branch routing
+
+| Saved process | ARMv7 switch entry → target | ARMv6 switch entry → target | Resulting route |
+|---:|---|---|---|
+| 5 | \`0x39384 → 0x39528\` | \`0x3A554 → 0x3A6F8\` | RunStartScript, BaseSelectInfo, process 5 |
+| 6 | \`0x39388 → 0x39528\` | \`0x3A558 → 0x3A6F8\` | Same shared BaseSelectInfo route |
+| 10 | \`0x39398 → 0x39560\` | \`0x3A568 → 0x3A730\` | Compare A850/A7E8; Result or GameOver |
+| 11 | \`0x3939C → 0x39560\` | \`0x3A56C → 0x3A730\` | Same shared Result/GameOver route |
+| 19 | \`0x393BC → 0x395B4\` | \`0x3A58C → 0x3A7BC\` | Direct GameOver route |
+| 20 | \`0x393C0 → 0x395C8\` | \`0x3A590 → 0x3A7D0\` | Ending route |
+| 21 | \`0x393C4 → 0x395E8\` | \`0x3A594 → 0x3A7F0\` | Congraturation route |
+
+Process 18 is separate and remains covered by section 14; it is not grouped into these remaining switch-table branches.
+
+### Processes 5 and 6 — Script start and BaseSelectInfo
+
+The shared branch calls:
+- \`Script::RunStartScript()\`: ARMv7 \`0x39534\`; ARMv6 \`0x3A704\`.
+- \`Game::setProcess(5)\`: ARMv7 \`0x39540\`; ARMv6 \`0x3A710\`.
+- \`BaseSelectInfo::show()\`: ARMv7 \`0x39550\`; ARMv6 \`0x3A720\`.
+- It selects BGM 3 through the common manager tail (ARMv7 sets the argument at \`0x39558\`, then branches to \`0x3961C\`; ARMv6 sets it at \`0x3A728\`, then branches to \`0x3A824\`).
+
+The shared dispatch block itself has no direct stores to the tracked Game timer/reset fields, STATE_DATA \`+0x3C..+0x63\`, or BASE_DATA \`+0x30\`. The Script-local effects of RunStartScript are already classified in section 14. This statement does not extend to an unbounded transitive audit of the BaseSelectInfo presentation method.
+
+### Processes 10 and 11 — Result versus GameOver gate
+
+The shared branch compares \`Game +0xA850\` against \`Game +0xA7E8\`:
+- ARMv7 loads A850 at \`0x3956C\`, A7E8 at \`0x39570\`, compares at \`0x39574\`; mismatch branches to the GameOver path at \`0x395B4\`. Equality calls \`toResultScene()\` at \`0x39584\`.
+- ARMv6 loads the same two fields at \`0x3A73C/0x3A740\`, compares at \`0x3A744\`; mismatch branches to \`0x3A7BC\`. Equality calls \`toResultScene()\` at \`0x3A754\`.
+
+The equal branch is the previously documented Result path (section 14): it reads A7FC for the Result calculation, clears A87C, and can update A854[mapIndex], but does not directly rewrite the tracked timer fields. The mismatch branch enters the GameOver helper below.
+
+### Process 19 and the GameOver helper
+
+Process 19 directly selects \`toGameOverScene()\` (ARMv7 call \`0x395C0\`; ARMv6 call \`0x3A7C8\`). The same helper is reached by the mismatch branch for processes 10 and 11.
+
+- Function entry: ARMv7 \`0x1512C\`; ARMv6 \`0x15BF8\`.
+- It calls \`Game::setProcess(19)\`: ARMv7 \`0x1513C\`; ARMv6 \`0x15C08\`.
+- It reads \`Game +0xA7E4\` and \`Game +0xA7E0\`, then calls \`GameOver::show(mode, mapIndex)\`: ARMv7 \`0x15158\`; ARMv6 \`0x15C24\`.
+
+The helper body has no direct write to the Game fields tracked in sections 12–13, no STATE_DATA timer-array write, and no BASE_DATA \`+0x30\` write. The presentation work is delegated to the separate GameOver object.
+
+### Process 20 and the Ending helper
+
+Process 20 calls \`playBgm(9)\` then \`Game::toEndingProcess()\`: ARMv7 calls at \`0x395D8/0x395E0\`; ARMv6 at \`0x3A7D8/0x3A7E8\`.
+
+- Function entry: ARMv7 \`0x1466C\`; ARMv6 \`0x1510C\`.
+- Calls \`Game::setDialogMode(0)\`: ARMv7 \`0x1467C\`; ARMv6 \`0x1511C\`.
+- Calls \`Game::setProcess(20)\`: ARMv7 \`0x14688\`; ARMv6 \`0x15128\`.
+- Calls \`Ending::show()\`: ARMv7 \`0x14694\`; ARMv6 \`0x15134\`.
+
+The helper body contains no direct writes to the tracked Game timer/reset fields, STATE_DATA timer arrays, or BASE_DATA \`+0x30\`. Do not infer a timer reset from the transition to the Ending presentation.
+
+### Process 21 and Congraturation presentation
+
+Process 21 calls \`Game::setProcess(21)\` (ARMv7 \`0x395F8\`; ARMv6 \`0x3A800\`), then \`Congraturation::show(array)\` (ARMv7 \`0x39610\`; ARMv6 \`0x3A818\`) and selects BGM 1 through the manager tail (V7 \`0x3961C\`; V6 \`0x3A824\`).
+
+The dispatch arm itself contains no direct writes to the tracked Game timer/reset fields, STATE_DATA timer arrays, or BASE_DATA \`+0x30\`. Its Congraturation call consumes a separate ten-int presentation array; the body of that presentation object is not included in this bounded timer-write census.
+
+### Resulting timer-write classification
+
+For IDs 5, 6, 10, 11, 19, 20 and 21, the direct dispatch instructions do not rewrite the saved timer fields from sections 12–15. The only fork with a timer-relevant alternate path is processes 10/11: the equality route delegates to the Result behavior already classified in section 14; the mismatch route enters GameOver, whose Game body sets the process and shows GameOver without writing those timer fields. Processes 5/6 and 19–21 take their respective presentation routes without a direct Game/STATE_DATA/BASE_DATA timer reset in the inspected dispatch/callee bodies.
+
+This finding is bounded to the direct dispatch and the named Game transition helpers. It does not assert that every transitive presentation/UI callback is free of unrelated state writes.

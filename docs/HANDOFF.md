@@ -1,16 +1,16 @@
 # Current handoff — 2026-12-13
 
-## Verified generic saved-process restore — Hold/Shield visual rebuild classified
+## Saved-process restore branch matrix — remaining IDs 5/6, 10/11, 19–21 classified
 
-- Starting main: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) completed successfully for native C++, Python and SDL3.
+- Starting main: `492b9b0fc4bdf3f144e464ee5b08816665957ae9`; exact-SHA CI #2381 is the exact-SHA run for this checkpoint.
 - Native ARMv6/ARMv7 section 12 in `GAME_TURN_STATE_NOTES.md` records the full false-only `GameStart` reset block. After successful `LoadMapData`, it overwrites saved vector elements 6, 8–10, 14, 16–17, 19–28; `GameStart(true)` skips the whole block and failed LoadMapData returns before it.
 - After suspend vector restoration, saved process 0 and processes 2–4 always call the false path; process 1 does so only for nonzero mode plus a failed stage-range/mask check. The reset therefore replaces both `Game +0xA744` and displayed turn `Game +0xA7F8`, plus raw and array fields listed in section 12. Process 18 does not use this false-reset branch.
 - The outer scalar serialization note now cross-links the override matrix so raw restore mapping is not confused with final post-resume values.
 
-## Active workstream — remaining explicit saved-process branches
+## Active workstream — remaining process-specific presentation callback boundary
 
-- Sections 11–14 classify process-specific false GameStart resets, their callee effects, process-1 pass-through and process-18 Result restore. New section 15 closes generic restore IDs 7–9 and 12–17: it sets process 9, rebuilds AttackAnimation, Hold and Shield visuals from restored records, and does not rewrite STATE_DATA `+0x3C[0..9]`, BASE_DATA `+0x30` or the tracked Game timer fields.
-- **Next bounded task:** classify only the remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the same switch table. Trace direct calls/stores that touch the fields covered by sections 12–15; skip unrelated UI/event functionality. Compare ARMv6/ARMv7.
+- Sections 12–16 now classify the direct GameStart reset, its callee timer resets, process-1/18 branches, the generic Hold/Shield reconstruction, and all other explicit switch IDs. IDs 5/6 enter BaseSelectInfo; 10/11 choose Result or GameOver by A850/A7E8; 19, 20 and 21 enter GameOver, Ending and Congraturation. None of these dispatch/transition bodies directly rewrites the tracked timer fields; the process-10/11 Result route is separately covered by section 14.
+- **Next bounded task:** inspect only the specific presentation callees still potentially relevant to timer persistence: `BaseSelectInfo::show()`, `GameOver::show()`, `Ending::show()`, and `Congraturation::show()`. Determine whether any of them writes the tracked Game fields, STATE_DATA `+0x3C..+0x63`, or BASE_DATA `+0x30`; do not expand into their rendering/resource paths.
 - Runtime callback delivery and native LLDB seed/state capture remain open; no exact original battle replay is claimed.
 - For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 

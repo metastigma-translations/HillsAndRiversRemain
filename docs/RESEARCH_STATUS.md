@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified generic saved-process restore checkpoint — 2026-12-13
+## Latest verified remaining saved-process branch checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) completed successfully for native C++, Python and SDL3.
+Current main before this documentation checkpoint: `492b9b0fc4bdf3f144e464ee5b08816665957ae9`; exact-SHA CI #2381 is the exact-SHA run for this checkpoint.
 
-Section 15 of `GAME_TURN_STATE_NOTES.md` classifies the generic process-7–9/12–17 restore branch. It reconstructs AttackAnimation entries, then restores Hold visuals only for entered/non-ruined states with positive STATE_DATA slot `+0x3C[4]`, and Shield visuals from positive BASE_DATA `+0x30` durations. The source timer words are read-only in this branch; it sets process 9 and does not reset the tracked Game timer fields. The two position helpers' read-only timer scans are documented with paired ARMv6/ARMv7 entry points and callsites.
+Section 16 of `GAME_TURN_STATE_NOTES.md` classifies the remaining explicit saved-process routes: IDs 5/6 enter BaseSelectInfo; 10/11 compare A850 against A7E8 and choose Result or GameOver; 19, 20, and 21 enter GameOver, Ending and Congraturation. The dispatch and named Game transition bodies do not directly rewrite the tracked Game/STATE_DATA/BASE_DATA timer fields. Process-18 Result handling and generic IDs 7–9/12–17 remain cross-linked to sections 14 and 15.
 
-Next bounded task: classify the remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the suspend switch table, restricted to the same tracked timer fields.
+Next bounded task: inspect only BaseSelectInfo::show, GameOver::show, Ending::show, and Congraturation::show for direct writes to the same tracked timer fields; do not broaden into rendering/resource behavior.
 
 ## Current research coverage — re-evaluated 2026-12-12
 

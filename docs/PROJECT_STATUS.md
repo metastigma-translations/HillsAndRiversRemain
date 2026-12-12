@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified generic saved-process restore checkpoint — 2026-12-13
+## Latest verified remaining saved-process branch checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `e62d70c6a3ce50a943c92fd34715a7e12e6a6270`; exact-SHA CI [#2380](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034476559) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `492b9b0fc4bdf3f144e464ee5b08816665957ae9`; exact-SHA CI #2381 is the run associated with this SHA.
 
-Section 15 closes the shared saved-process restore path for IDs 7–9 and 12–17. It sets process 9, rebuilds AttackAnimation, Hold and Shield presentation from the restored arrays, and reads but does not write STATE_DATA Hold slot `+0x3C[4]`, BASE_DATA Shield duration `+0x30`, or the tracked Game timer fields.
+Section 16 classifies all remaining explicit saved-process routes (IDs 5/6, 10/11, 19–21) and confirms that the named Game transition bodies do not directly rewrite the tracked timer fields. Together with sections 12–15 this closes the switch table's timer-field direct-write census except for the four named presentation callees now selected by handoff.
 
-Next bounded audit: remaining explicit saved-process IDs 5, 6, 10, 11 and 19–21 from the same switch table, limited to those timer fields.
+Next bounded audit: BaseSelectInfo, GameOver, Ending and Congraturation presentation callees, only for direct writes to tracked Game/STATE_DATA/BASE_DATA timer fields.
 
 ## Current project progress
 
