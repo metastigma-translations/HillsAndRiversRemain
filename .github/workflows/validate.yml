@@ -159,6 +159,13 @@ jobs:
           -o /tmp/test_free_map_script_events
       - name: Run Free Map Script event loader tests
         run: /tmp/test_free_map_script_events
+      - name: Build Script EventText command tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_text_command.cpp
+          -o /tmp/test_script_event_text_command
+      - name: Run Script EventText command tests
+        run: /tmp/test_script_event_text_command
       - name: Build native event flag tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
