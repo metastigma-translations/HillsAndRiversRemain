@@ -19,6 +19,9 @@ namespace hills_and_rivers::script {
 
 inline constexpr std::size_t kNativeScriptEventQueueCapacity = 16;
 inline constexpr std::size_t kNativeScriptEventDescriptorBytes = 30;
+inline constexpr std::size_t kNativeScriptSubstitutionSlotCount = 20;
+inline constexpr std::size_t kNativeScriptSuspendWordCount = 72;
+inline constexpr std::size_t kNativeScriptSubstitutionSuspendFirstWord = 31;
 using ScriptEventDescriptorRaw =
     std::array<std::uint8_t, kNativeScriptEventDescriptorBytes>;
 inline constexpr std::int32_t kScriptTimerUnitsPerEventStep = 30;
@@ -320,9 +323,9 @@ struct ScriptEventDescriptorTableSnapshot {
     return count > threshold;
 }
 
-// Read-only sources currently present in GameEngineRuntime/MapRouteRuntime.
-// Missing values remain unavailable; the resolver does not invent the
-// unowned alive-state, Game +0x10, event-army, or Script +0x78 values.
+// Read-only sources currently present in GameEngineRuntime/MapRouteRuntime
+// plus the Script-owned substitution words. Missing values remain unavailable;
+// the resolver does not invent unowned alive-state or event-army values.
 struct ScriptExpressionVariableInputs {
     std::optional<std::int32_t> turnCountA7F8{};
     // GetExpressionVariable type 0 / argument 2 reads signed Script +0x10
@@ -341,6 +344,10 @@ struct ScriptExpressionVariableInputs {
         soldierCountByExpressionArgument{};
     std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
     std::array<std::optional<std::int32_t>, 4> generalIndexByState{};
+    // GetExpressionVariable type 6, arguments 0..19, reads the matching
+    // signed Script +0x78 word. A fresh untouched slot remains nullopt.
+    std::array<std::optional<std::int32_t>, kNativeScriptSubstitutionSlotCount>
+        scriptSubstitutionSlots{};
 };
 
 // Native Game::getAliveStateCount(): inspect only the four state bits
@@ -452,9 +459,13 @@ resolveScriptExpressionVariable(
         if (argument >= 0 && argument <= 2) return std::nullopt;
         return std::int32_t{0};
     case 6:
-        // Script +0x78 has native writers, but its 20 words are not yet owned
-        // by ScriptEventRuntimeSnapshot.
-        if (argument >= 0 && argument < 20) return std::nullopt;
+        // Valid slots preserve unknown state; invalid indexes take the
+        // native zero-return path before indexing the optional array.
+        if (argument >= 0 &&
+            argument < static_cast<std::int32_t>(kNativeScriptSubstitutionSlotCount)) {
+            return inputs.scriptSubstitutionSlots[
+                static_cast<std::size_t>(argument)];
+        }
         return std::int32_t{0};
     default:
         return std::int32_t{0};
@@ -703,6 +714,12 @@ struct ScriptEventRuntimeSnapshot {
     // (1 word), and +0x38 (16 words). Included in the owned Script snapshot
     // so engine copy/restore preserves all 800 numeric flag bits.
     events::EventFlagState eventFlags{};
+    // Script +0x78..+0xC4, twenty signed substitution words. Native fresh
+    // constructors/ScriptInit do not initialize this range, so default slots
+    // stay unknown until a command writer or a validated suspend restore sets
+    // them individually.
+    std::array<std::optional<std::int32_t>, kNativeScriptSubstitutionSlotCount>
+        scriptSubstitutionSlots{};
     // One nested command vector per loaded 30-byte event descriptor.
     std::vector<std::vector<ScriptEventNestedCommandRaw>> nestedCommandsByEvent{};
     // The full post-control directory tail and each length-prefixed mode entry
@@ -716,6 +733,34 @@ struct ScriptEventRuntimeSnapshot {
     std::optional<float> skipMapViewX754{};
     std::optional<float> skipMapViewY758{};
 };
+
+enum class ScriptSubstitutionSuspendRestoreStatus {
+    restored,
+    invalid_suspend_vector_size,
+};
+
+// The confirmed Script suspend component has exactly 72 words. Its twenty
+// substitution words occupy local vector indices 31..50, corresponding to
+// Script +0x78..+0xC4. Do not mark any slot known from a partial/truncated block.
+[[nodiscard]] inline ScriptSubstitutionSuspendRestoreStatus
+restoreScriptSubstitutionSlotsFromSuspendVector(
+    ScriptEventRuntimeSnapshot& snapshot,
+    const std::vector<std::int32_t>& suspendWords) noexcept {
+    if (suspendWords.size() != kNativeScriptSuspendWordCount) {
+        return ScriptSubstitutionSuspendRestoreStatus::invalid_suspend_vector_size;
+    }
+
+    std::array<std::optional<std::int32_t>, kNativeScriptSubstitutionSlotCount>
+        restored{};
+    for (std::size_t slot = 0;
+         slot < kNativeScriptSubstitutionSlotCount;
+         ++slot) {
+        restored[slot] =
+            suspendWords[kNativeScriptSubstitutionSuspendFirstWord + slot];
+    }
+    snapshot.scriptSubstitutionSlots = restored;
+    return ScriptSubstitutionSuspendRestoreStatus::restored;
+}
 
 enum class ScriptSkipStatus {
     no_skip_target,
