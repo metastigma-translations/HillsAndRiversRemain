@@ -198,6 +198,153 @@ bool testCondition4MissingAndOutOfRangeStateInputsDelegate() {
                   "category 4 does not override IsEventAppear's +6 zero fast path or other condition types");
 }
 
+script::ScriptEventDescriptorRaw makeCondition3(
+    std::uint8_t baseIndex,
+    std::uint8_t subtype,
+    std::uint8_t ownerOrStateArgument) {
+    script::ScriptEventDescriptorRaw descriptor{};
+    descriptor[6] = 1;
+    descriptor[7] = 3;
+    descriptor[8] = baseIndex;
+    descriptor[9] = subtype;
+    descriptor[10] = ownerOrStateArgument;
+    return descriptor;
+}
+
+bool testCondition3SubtypeZeroComparesRawOwnerEvenWhenBaseIsEmpty() {
+    script::ScriptEventBasePredicateInputs bases{};
+    // This represents an unoccupied base whose raw BASE_DATA owner word is 2.
+    // The native isBaseUser callee does not test occupancy.
+    bases.ownerStateIndices[6] = 2;
+    bases.baseTypeIndices[6] = -1;
+
+    const auto ownerTwo = script::evaluateConditionCheckType3(
+        makeCondition3(6, 0, 3), &bases, nullptr);
+    const auto ownerMinusOne = script::evaluateConditionCheckType3(
+        makeCondition3(6, 0, 0), &bases, nullptr);
+    const auto mismatch = script::evaluateConditionCheckType3(
+        makeCondition3(6, 0, 2), &bases, nullptr);
+
+    return expect(ownerTwo == std::optional<bool>{true}
+                      && ownerMinusOne == std::optional<bool>{false}
+                      && mismatch == std::optional<bool>{false},
+                  "subtype 0 compares raw ownerStateIndex to unsigned payload byte minus one")
+        && expect(!bases.baseTypeIndices[6].value_or(0)
+                      && bases.ownerStateIndices[6] == std::optional<std::int32_t>{2},
+                  "subtype 0 uses owner state even when baseTypeIndex denotes an empty base");
+}
+
+bool testCondition3SubtypeOneUsesStateHeadAndTreatsBaseAsComparisonValue() {
+    script::ScriptEventMainHeadBaseIndices heads{};
+    heads[0] = -1;
+    heads[1] = 7;
+    heads[2] = 42;
+    heads[3] = 99;
+
+    const auto matchStateOne = script::evaluateConditionCheckType3(
+        makeCondition3(7, 1, 1), nullptr, &heads);
+    const auto mismatchStateOne = script::evaluateConditionCheckType3(
+        makeCondition3(8, 1, 1), nullptr, &heads);
+    const auto matchStateTwo = script::evaluateConditionCheckType3(
+        makeCondition3(42, 1, 2), nullptr, &heads);
+    const auto noHead = script::evaluateConditionCheckType3(
+        makeCondition3(255, 1, 0), nullptr, &heads);
+
+    return expect(matchStateOne == std::optional<bool>{true}
+                      && mismatchStateOne == std::optional<bool>{false}
+                      && matchStateTwo == std::optional<bool>{true},
+                  "subtype 1 compares STATE_DATA mainHeadBaseIndex[state] with payload base value")
+        && expect(noHead == std::optional<bool>{false},
+                  "subtype 1 compares the native -1 no-head sentinel without indexing BASE_DATA");
+}
+
+bool testCondition3SubtypeTwoUsesExactEmptySentinelAndBooleanExpected() {
+    script::ScriptEventBasePredicateInputs bases{};
+    bases.baseTypeIndices[4] = -1;
+    bases.baseTypeIndices[5] = 0;
+    bases.baseTypeIndices[6] = 7;
+
+    const auto emptyExpectedEmpty = script::evaluateConditionCheckType3(
+        makeCondition3(4, 2, 1), &bases, nullptr);
+    const auto occupiedExpectedPresent = script::evaluateConditionCheckType3(
+        makeCondition3(5, 2, 0), &bases, nullptr);
+    const auto nonEmptyTypeSeven = script::evaluateConditionCheckType3(
+        makeCondition3(6, 2, 0), &bases, nullptr);
+    const auto emptyExpectedPresent = script::evaluateConditionCheckType3(
+        makeCondition3(4, 2, 0), &bases, nullptr);
+    const auto expectedTwo = script::evaluateConditionCheckType3(
+        makeCondition3(4, 2, 2), &bases, nullptr);
+    const auto expected255 = script::evaluateConditionCheckType3(
+        makeCondition3(5, 2, 255), &bases, nullptr);
+
+    return expect(emptyExpectedEmpty == std::optional<bool>{true}
+                      && occupiedExpectedPresent == std::optional<bool>{true}
+                      && nonEmptyTypeSeven == std::optional<bool>{true}
+                      && emptyExpectedPresent == std::optional<bool>{false},
+                  "subtype 2 tests baseTypeIndex == -1 and compares the resulting empty boolean")
+        && expect(expectedTwo == std::optional<bool>{false}
+                      && expected255 == std::optional<bool>{false},
+                  "subtype-2 expected bytes above one follow the native clamp-to-false branch");
+}
+
+bool testCondition3UnknownSignedSubtypeReturnsNativeTrueDefault() {
+    const auto unknownPositive = script::evaluateConditionCheckType3(
+        makeCondition3(255, 99, 255), nullptr, nullptr);
+    const auto unknownNegative = script::evaluateConditionCheckType3(
+        makeCondition3(255, 0xFF, 255), nullptr, nullptr);
+
+    return expect(unknownPositive == std::optional<bool>{true}
+                      && unknownNegative == std::optional<bool>{true},
+                  "unrecognized signed subtype values take the paired ARM native default return true");
+}
+
+bool testCondition3UnavailableAndOutOfRangeOwnerInputsDelegate() {
+    script::ScriptEventBasePredicateInputs bases{};
+    bases.ownerStateIndices[99] = 3;
+    bases.baseTypeIndices[99] = -1;
+    script::ScriptEventMainHeadBaseIndices heads{};
+    heads[0] = -1;
+
+    const auto missingOwner = script::evaluateConditionCheckType3(
+        makeCondition3(2, 0, 1), &bases, &heads);
+    const auto outOfRangeBase = script::evaluateConditionCheckType3(
+        makeCondition3(100, 0, 1), &bases, &heads);
+    const auto missingBaseType = script::evaluateConditionCheckType3(
+        makeCondition3(2, 2, 1), &bases, &heads);
+    const auto outOfRangeState = script::evaluateConditionCheckType3(
+        makeCondition3(7, 1, 4), &bases, &heads);
+    const auto noHeadSnapshot = script::evaluateConditionCheckType3(
+        makeCondition3(7, 1, 1), &bases, nullptr);
+
+    return expect(!missingOwner.has_value()
+                      && !outOfRangeBase.has_value()
+                      && !missingBaseType.has_value()
+                      && !outOfRangeState.has_value()
+                      && !noHeadSnapshot.has_value(),
+                  "missing owner arrays/values and BASE_DATA[100]/STATE_DATA[4] overflow remain host-delegated")
+        && expect(script::evaluateConditionCheckType3(
+                      makeCondition3(99, 0, 4), &bases, nullptr) ==
+                      std::optional<bool>{true}
+                      && script::evaluateConditionCheckType3(
+                          makeCondition3(99, 2, 1), &bases, nullptr) ==
+                      std::optional<bool>{true},
+                  "the final native BASE_DATA index 99 remains a valid array element");
+}
+
+bool testCondition3RequiresItsRawAppearanceGateAndNumericCategory() {
+    script::ScriptEventBasePredicateInputs bases{};
+    bases.ownerStateIndices[0] = 0;
+    auto unconditional = makeCondition3(0, 0, 1);
+    unconditional[6] = 0;
+    auto wrongCategory = makeCondition3(0, 3, 1);
+
+    return expect(!script::evaluateConditionCheckType3(
+                      unconditional, &bases, nullptr).has_value()
+                      && !script::evaluateConditionCheckType3(
+                          wrongCategory, &bases, nullptr).has_value(),
+                  "category 3 helper does not override +6 zero or handle other ConditionCheck categories");
+}
+
 script::ScriptEventDescriptorRaw makeCondition5(
     std::uint8_t bitIndex,
     std::uint8_t expectedValue) {
@@ -294,7 +441,13 @@ int main() {
         && testCondition4UsesFourStateHeadPresenceAndBothSentinels()
         && testCondition4ClampsNonBooleanExpectedBytesToFalse()
         && testCondition4MissingAndOutOfRangeStateInputsDelegate()
+        && testCondition3SubtypeZeroComparesRawOwnerEvenWhenBaseIsEmpty()
+        && testCondition3SubtypeOneUsesStateHeadAndTreatsBaseAsComparisonValue()
+        && testCondition3SubtypeTwoUsesExactEmptySentinelAndBooleanExpected()
+        && testCondition3UnknownSignedSubtypeReturnsNativeTrueDefault()
+        && testCondition3UnavailableAndOutOfRangeOwnerInputsDelegate()
+        && testCondition3RequiresItsRawAppearanceGateAndNumericCategory()
         && testNonCategoryOneAndUnconditionalDescriptorsDelegate();
     if (!passed) return 1;
-    std::cout << "[PASS] 11 Script ConditionCheck predicate groups\n";
+    std::cout << "[PASS] 17 Script ConditionCheck predicate groups\n";
 }
