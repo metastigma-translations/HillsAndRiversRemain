@@ -543,16 +543,16 @@ public:
             return flagHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
-        if (ScriptExpressionAction5CommandHost::handlesCommand(
-                opcode, nativeCommandBytes) &&
-            expressionAction5Host_ != nullptr) {
-            return expressionAction5Host_->executeCommand(
-                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
-        }
         if (ScriptExpressionAction6CommandHost::handlesCommand(
                 opcode, nativeCommandBytes) &&
             expressionAction6Host_ != nullptr) {
             return expressionAction6Host_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
+        if (ScriptExpressionAction5CommandHost::handlesCommand(
+                opcode, nativeCommandBytes) &&
+            expressionAction5Host_ != nullptr) {
+            return expressionAction5Host_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
         if (opcode == 5u && substituteHost_ != nullptr) {

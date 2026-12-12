@@ -377,6 +377,272 @@ bool testMalformedWireAndStaleCursorAreRejectedBeforeMutation() {
                   "cursor overflow is rejected before slot mutation");
 }
 
+
+class RecordingExpressionAction5Runtime final
+    : public script::ScriptExpressionAction5RuntimeHost {
+public:
+    using Words = script::ScriptExpressionAction5ArmyWords;
+    std::optional<std::int32_t> eventArmyIndex{6};
+    std::array<std::optional<Words>, 30> rows{};
+    std::array<std::optional<std::int32_t>, 4> totals{};
+    std::optional<std::int32_t> neutralTotal{0};
+    std::size_t commits{0};
+    std::size_t refreshes{0};
+    bool routeReleased{false};
+    bool armyInitialized{false};
+    bool allowCommit{true};
+
+    [[nodiscard]] std::optional<std::int32_t>
+    currentEventArmyIndex() const noexcept override { return eventArmyIndex; }
+
+    [[nodiscard]] std::optional<Words>
+    armyRecordRawWords(std::size_t armyIndex) const noexcept override {
+        if (armyIndex >= rows.size()) return std::nullopt;
+        return rows[armyIndex];
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    nativeGetSoldierCount(std::int32_t ownerStateIndex) const noexcept override {
+        if (ownerStateIndex < -1 || ownerStateIndex >= 4) return 0;
+        return ownerStateIndex == -1
+            ? neutralTotal
+            : totals[static_cast<std::size_t>(ownerStateIndex)];
+    }
+
+    [[nodiscard]] bool commitArmyMutation(
+        std::size_t armyIndex, const Words& words,
+        bool initializeArmy) noexcept override {
+        if (!allowCommit || armyIndex >= rows.size() || !rows[armyIndex].has_value()) {
+            return false;
+        }
+        rows[armyIndex] = words;
+        ++commits;
+        if (initializeArmy) {
+            routeReleased = true;
+            armyInitialized = true;
+            (*rows[armyIndex])[0] = -1;
+            (*rows[armyIndex])[1] = -1;
+            (*rows[armyIndex])[2] = 0;
+            if (eventArmyIndex == static_cast<std::int32_t>(armyIndex)) {
+                eventArmyIndex = -1;
+            }
+        }
+        return true;
+    }
+
+    void refreshExpressionVariableInputs(
+        script::ScriptExpressionVariableInputs& inputs) override {
+        ++refreshes;
+        inputs.eventArmyIndexA800 = eventArmyIndex;
+        inputs.eventArmyArguments = {};
+        if (!eventArmyIndex.has_value() || *eventArmyIndex < 0 ||
+            *eventArmyIndex >= static_cast<std::int32_t>(rows.size())) return;
+        const auto& row = rows[static_cast<std::size_t>(*eventArmyIndex)];
+        if (!row.has_value()) return;
+        inputs.eventArmyArguments[0] = (*row)[0];
+        inputs.eventArmyArguments[1] = (*row)[2];
+        inputs.eventArmyArguments[2] = (*row)[5];
+    }
+};
+
+std::vector<std::uint8_t> action5Command(
+    std::uint16_t subselector, std::int8_t operation, std::int32_t rhs,
+    bool rhsIsExpression = false, std::int8_t expressionType = 5) {
+    const std::uint32_t bits = static_cast<std::uint32_t>(rhs);
+    return {
+        3u, 5u,
+        static_cast<std::uint8_t>(subselector >> 8u),
+        static_cast<std::uint8_t>(subselector & 0xFFu),
+        static_cast<std::uint8_t>(operation),
+        static_cast<std::uint8_t>(rhsIsExpression ? 1 : 0),
+        static_cast<std::uint8_t>(expressionType),
+        static_cast<std::uint8_t>(bits >> 24u),
+        static_cast<std::uint8_t>(bits >> 16u),
+        static_cast<std::uint8_t>(bits >> 8u),
+        static_cast<std::uint8_t>(bits)
+    };
+}
+
+bool testActionFiveOwnerSetterClampsAndRefreshesTypeFiveInputs() {
+    RecordingExpressionAction5Runtime runtime;
+    RecordingScriptRandom random;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction5CommandHost host(inputs, runtime, &random);
+    RecordingExpressionAction5Runtime::Words row{{
+        1, -1, 47, 8, 2, 12, 3, 10, 100, 4, 5, 6, 7, 1
+    }};
+    runtime.rows[6] = row;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto variableAssign = host.executeCommand(
+        0, 0, 3, action5Command(0, 0, 1, true, 5), snapshot);
+    if (!expect(variableAssign == std::optional<std::int32_t>{0}
+                    && (*runtime.rows[6])[0] == 3
+                    && runtime.refreshes == 1,
+                "selector-5 owner assignment resolves the current type-5 row and caps at 3")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 1;
+    const auto add = host.executeCommand(
+        0, 1, 3, action5Command(0, 1, 8), snapshot);
+    if (!expect(add == std::optional<std::int32_t>{0}
+                    && (*runtime.rows[6])[0] == 3,
+                "selector-5 owner addition applies the native upper cap")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 2;
+    const auto subtract = host.executeCommand(
+        0, 2, 3, action5Command(0, 2, 9), snapshot);
+    return expect(subtract == std::optional<std::int32_t>{0}
+                    && (*runtime.rows[6])[0] == 0
+                    && runtime.commits == 3
+                    && host.lastUpdatedArmyIndex() == std::optional<std::size_t>{6},
+                  "selector-5 owner subtraction clamps at zero");
+}
+
+bool testActionFiveSoldierSetterAppliesGetSoldierGlobalCap() {
+    RecordingExpressionAction5Runtime runtime;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction5CommandHost host(inputs, runtime);
+    RecordingExpressionAction5Runtime::Words row{{
+        1, 0, 300, 8, 2, 12, 3, 10, 100, 4, 5, 6, 7, 1
+    }};
+    runtime.rows[6] = row;
+    runtime.totals[1] = 1200;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto result = host.executeCommand(
+        0, 0, 3, action5Command(1, 0, 500), snapshot);
+    return expect(result == std::optional<std::int32_t>{0}
+                    && (*runtime.rows[6])[2] == 99
+                    && !runtime.armyInitialized,
+                  "selector-5 soldier assignment subtracts GetSoldier excess to leave total 999");
+}
+
+bool testActionFiveZeroSoldiersReleasesAndRunsArmyInit() {
+    RecordingExpressionAction5Runtime runtime;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction5CommandHost host(inputs, runtime);
+    RecordingExpressionAction5Runtime::Words row{{
+        1, 0, 10, 5, 2, 8, 3, 10, 100, 4, 5, 6, 7, 1
+    }};
+    runtime.rows[6] = row;
+    runtime.totals[1] = 10;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto result = host.executeCommand(
+        0, 0, 3, action5Command(1, 0, 0), snapshot);
+    return expect(result == std::optional<std::int32_t>{0}
+                    && runtime.routeReleased
+                    && runtime.armyInitialized
+                    && runtime.eventArmyIndex == std::optional<std::int32_t>{-1}
+                    && (*runtime.rows[6])[0] == -1
+                    && (*runtime.rows[6])[1] == -1
+                    && (*runtime.rows[6])[2] == 0
+                    && (*runtime.rows[6])[3] == 5,
+                  "zero selector-5 soldiers releases its route then runs partial ArmyInit");
+}
+
+bool testActionFiveRouteReversalKeepsOtherWordsAndConsumesRandomPrelude() {
+    RecordingExpressionAction5Runtime runtime;
+    RecordingScriptRandom random;
+    random.outputs = {0xA0u};
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction5CommandHost host(inputs, runtime, &random);
+    RecordingExpressionAction5Runtime::Words row{{
+        1, 6, 11, 4, 1, 7, 2, 30, 100, 55, 66, 77, 88, 3
+    }};
+    runtime.rows[8] = row;
+    runtime.eventArmyIndex = 8;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto result = host.executeCommand(
+        0, 0, 3, action5Command(2, 3, 5), snapshot);
+    if (!expect(result == std::optional<std::int32_t>{0}
+                    && host.rngCalls() == 1
+                    && random.calls() == 1,
+                "selector-5 route reversal consumes its common operation-3 RNG prelude")) {
+        return false;
+    }
+    const auto& reversed = *runtime.rows[8];
+    return expect(reversed[1] == -1
+                    && reversed[3] == 7
+                    && reversed[4] == 2
+                    && reversed[5] == 4
+                    && reversed[6] == 1
+                    && reversed[7] == 70
+                    && reversed[8] == 100
+                    && reversed[9] == 55
+                    && reversed[10] == 66
+                    && reversed[13] == 3,
+                  "selector-5 reversal reflects route fields and preserves unspecified words");
+}
+
+bool testActionFiveUnknownAndAbsentSelectorsStayDistinct() {
+    RecordingExpressionAction5Runtime runtime;
+    RecordingScriptRandom random;
+    random.outputs = {0x30u};
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction5CommandHost host(inputs, runtime, &random);
+    runtime.eventArmyIndex.reset();
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto unknown = host.executeCommand(
+        0, 0, 3, action5Command(0, 0, 1), snapshot);
+    if (!expect(!unknown.has_value()
+                    && host.lastError() ==
+                        script::ScriptExpressionAction5Error::current_event_army_unknown
+                    && runtime.commits == 0,
+                "unknown Game +0xA800 prevents selector-5 mutation")) {
+        return false;
+    }
+    runtime.eventArmyIndex = -1;
+    snapshot.queue.commandCursor = 1;
+    const auto absent = host.executeCommand(
+        0, 1, 3, action5Command(0, 3, 5), snapshot);
+    return expect(absent == std::optional<std::int32_t>{0}
+                    && random.calls() == 1
+                    && runtime.commits == 0,
+                  "known -1 selector is a native no-op after the common random prelude");
+}
+
+bool testActionFiveRouterDispatchesOnlyTheDedicatedSelector() {
+    std::array<std::optional<std::int32_t>, 4> generalIds{};
+    RecordingTextSink sink;
+    RecordingFallback fallback;
+    RecordingExpressionAction5Runtime runtime;
+    RecordingScriptRandom random;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction6CommandHost action6(inputs);
+    script::ScriptExpressionAction5CommandHost action5(inputs, runtime, &random);
+    script::ScriptEventTextCommandRouter router(
+        generalIds, sink, fallback, nullptr, nullptr, nullptr, nullptr,
+        &action6, nullptr, &action5);
+    RecordingExpressionAction5Runtime::Words row{{
+        0, -1, 50, 8, 2, 12, 3, 10, 100, 4, 5, 6, 7, 1
+    }};
+    runtime.rows[6] = row;
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto action5Result = router.executeCommand(
+        0, 0, 3, action5Command(0, 0, 2), snapshot);
+    if (!expect(action5Result == std::optional<std::int32_t>{0}
+                    && (*runtime.rows[6])[0] == 2
+                    && fallback.calls == 0,
+                "router dispatches outer selector 5 to current-army command host")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 1;
+    const auto action6Result = router.executeCommand(
+        0, 1, 3, action6Command(3, 0, 444), snapshot);
+    return expect(action6Result == std::optional<std::int32_t>{0}
+                    && snapshot.scriptSubstitutionSlots[3] ==
+                        std::optional<std::int32_t>{444}
+                    && fallback.calls == 0,
+                  "router keeps outer selector 6 on the independent +0x78 writer");
+}
+
 bool testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions() {
     std::array<std::optional<std::int32_t>, 4> generalIds{};
     RecordingTextSink sink;
@@ -426,7 +692,13 @@ int main() {
         && testRngHostOutputUnavailableDoesNotMutateDestination()
         && testRngDrawPrecedesInvalidDestinationNoOp()
         && testMalformedWireAndStaleCursorAreRejectedBeforeMutation()
+        && testActionFiveOwnerSetterClampsAndRefreshesTypeFiveInputs()
+        && testActionFiveSoldierSetterAppliesGetSoldierGlobalCap()
+        && testActionFiveZeroSoldiersReleasesAndRunsArmyInit()
+        && testActionFiveRouteReversalKeepsOtherWordsAndConsumesRandomPrelude()
+        && testActionFiveUnknownAndAbsentSelectorsStayDistinct()
+        && testActionFiveRouterDispatchesOnlyTheDedicatedSelector()
         && testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions();
     if (!passed) return 1;
-    std::cout << "[PASS] 14 expressionScript action-6 command groups\n";
+    std::cout << "[PASS] 20 expressionScript action-5/action-6 command groups\n";
 }
