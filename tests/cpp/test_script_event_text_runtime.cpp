@@ -125,6 +125,24 @@ bool testEndClearsLogicalSizeButRetainsCapacityCursorAndCache() {
                   "end does not reset cursor + cache fields outside its native write set");
 }
 
+bool testSkipableFlagIsOwnedAndSnapshotRestored() {
+    script::ScriptEventTextRuntime source;
+    source.show(1, 29);
+    source.setSkipable(true);
+    source.addEventText({{{0, 4, 2, 1}}});
+    const auto snapshot = source.copyState();
+
+    script::ScriptEventTextRuntime restored;
+    restored.restoreState(snapshot);
+    return expect(snapshot.skipable && restored.skipable(),
+                  "EventText skip flag mirrors the imported Script::isSkipable value")
+        && expect(restored.recordCount() == 1
+                      && restored.record(0) ==
+                          std::optional<script::NativeEventDataRecord>{
+                              script::NativeEventDataRecord{{0, 4, 2, 1}}},
+                  "skip flag round-trip preserves the corresponding raw EventData record");
+}
+
 bool testEventTextRuntimeImplementsInjectedTextCommandSink() {
     script::ScriptEventTextRuntime runtime;
     runtime.show(1, 29);
@@ -147,7 +165,8 @@ int main() {
         && testTouchSeekBarSelectsWithoutMutatingOrResizingVector()
         && testTouchSeekBarRejectsInvalidIndexWithoutMutation()
         && testEndClearsLogicalSizeButRetainsCapacityCursorAndCache()
-        && testEventTextRuntimeImplementsInjectedTextCommandSink();
+        && testEventTextRuntimeImplementsInjectedTextCommandSink()
+        && testSkipableFlagIsOwnedAndSnapshotRestored();
     if (!passed) return 1;
-    std::cout << "[PASS] 7 Script EventText runtime tests\n";
+    std::cout << "[PASS] 8 Script EventText runtime tests\n";
 }
