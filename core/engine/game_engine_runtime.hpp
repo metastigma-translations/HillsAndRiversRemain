@@ -186,6 +186,12 @@ public:
     virtual script::ScriptEventPredicateHost* scriptEventPredicateHost() {
         return nullptr;
     }
+    // Group-2 EventFlag mutations persist the sixteen Script words through
+    // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
+    virtual script::ScriptEventFlagPersistenceHost*
+    scriptEventFlagPersistenceHost() {
+        return nullptr;
+    }
     virtual void drawCurrentScene() = 0;
 };
 
@@ -340,7 +346,8 @@ public:
         script::ScriptEventControllerServices& services,
         std::size_t maxSynchronousSteps =
             script::kDefaultScriptFuncSynchronousStepBudget,
-        script::ScriptSentenceEndingHost* sentenceEndingHost = nullptr) {
+        script::ScriptSentenceEndingHost* sentenceEndingHost = nullptr,
+        script::ScriptEventFlagPersistenceHost* flagPersistenceHost = nullptr) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
@@ -398,9 +405,12 @@ public:
         script::ScriptSentenceCommandHost sentenceCommandHost(
             state_.dialogExceptionValue, state_.mapIndexA7E0,
             sentenceEndingHost);
+        script::ScriptEventFlagCommandHost flagCommandHost(
+            flagPersistenceHost);
         script::ScriptEventTextCommandRouter router(
             state_.stateGeneralIdsA14, *this, commandHost,
-            &skipTargetHost, &waitCommandHost, &sentenceCommandHost);
+            &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
+            &flagCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         return script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -574,7 +584,8 @@ public:
             lastNativeEventCtrlResult_ = runNativeEventCtrl(
                 *commandHost, *eventCtrlServices,
                 script::kDefaultScriptFuncSynchronousStepBudget,
-                host.scriptSentenceEndingHost());
+                host.scriptSentenceEndingHost(),
+                host.scriptEventFlagPersistenceHost());
             ranNativeEventCtrl = lastNativeEventCtrlResult_.has_value();
         }
 
