@@ -1817,3 +1817,8 @@ Next implementation uses MapRouteRuntime's existing four-state StateDataRuntime 
 Category 4 is integrated in EventDataInit and runtime EventCheck. It uses the four optional STATE_DATA mainHeadBaseIndex values from MapRouteRuntime; Free Map bootstrap builds a temporary StateDataRuntime from the same MapState for the initial EventDataInit pass. The exact predicate from paired ARMv6/ARMv7 is expected byte 0/1 matching `mainHeadBaseIndex != -1`, with expected 2..255 false. Unknown/out-of-range states retain the injected host path.
 
 CI [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact SHA `d6548666e19ef7561797998933907a41319fb4fd`, all native/Python/SDL3 jobs successful. Research-only estimate stays frozen around 70%.
+
+
+## ConditionCheck category 3 — implementation evidence complete — 2026-12-12
+
+All category-3 native callee comparisons are confirmed in ARMv6/ARMv7. The existing BaseRuntimeState provides BASE_DATA type/owner fields and StateDataRuntime provides four main-head base indices. The default unrecognized subtype returns true (corrected in MAP_EVENT_NOTES.md). This removes the prior need for broad data research; implementation can proceed through the same narrow predicate input used by categories 1/4/5.
