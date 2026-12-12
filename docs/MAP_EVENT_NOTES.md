@@ -2288,7 +2288,7 @@ When signed byte +4 is 3, it replaces the value with `Common::Random(value + 1)`
 |---:|---|---|
 | 0 | 0 | `Game::getAliveStateCount()` |
 | 0 | 1 | `Game::getTurnCount()` |
-| 0 | 2 | Game +0x10, divided by 30 using integer arithmetic |
+| 0 | 2 | signed Script +0x10 timer value divided by 30 using signed integer division (truncate toward zero) |
 | 1 | 0 | `Game::getNeutralBaseCount()` |
 | 1 | 1..4 | `Game::getBaseCount(argument - 1)` |
 | 2 | 0..4 | `Game::getSoldierCount(argument - 1)`; argument 0 maps to -1, which the callee uses for neutral soldier count |
@@ -2560,3 +2560,20 @@ The four bools are ruin-state flags:
 - `suspendSave(bool)` serializes the four bools; `suspendLoad()` calls GameStart(true), then restores the four saved values. The resumed ruin state therefore survives the GameStart call.
 
 This establishes that alive-state count requires both the existing +0xA7EC mask and a complete four-bool ruin-state image. It must remain unavailable when the ruin flags have not been seeded/restored, rather than assuming all states alive. The complete owner and snapshot requirements are in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
+
+
+## Correction: GetExpressionVariable type 0 / argument 2 reads Script +0x10 — 2026-12-12
+
+The earlier selector-table row labeled this source “Game +0x10”. That was an incorrect base-object label. The original universal Mach-O was retrieved from the existing Library archive and the same function was inspected in both ARM slices.
+
+Binary provenance:
+- Archive `Hills and Rivers Remain.zip`, SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Main universal Mach-O, SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+
+Exact instructions:
+- ARMv7 `Script::GetExpressionVariable(char,int)`, entry `0x70240`: after preserving `this` in r5 and branching to type 0 / argument 2, the body executes `ldr r9, [r0, #0x10]` at `0x702AC`. At this point r0 is the Script object pointer. The following signed multiply/shift/add/subtract sequence computes division by 30, with signed behavior matching C++ integer division truncated toward zero.
+- ARMv6 paired entry `0x71A78`: corresponding `ldr r9, [r0, #0x10]` at `0x71AE4`, followed by the same signed divide-by-30 sequence.
+- The Game wrapper provides an independent pointer-offset check: ARMv7 `Scene::Game::EventCheck` at `0x14758` adds 4 to the Game pointer before calling `Script::EventCheck`. Thus Script is embedded at Game +0x04 in this wrapper; Script +0x10 is Game +0x14 when expressed relative to that Game pointer, not Game +0x10.
+- `Script::isTimerOn()` and `Script::isTimerCountUp()` read byte Script +0x0C. That byte is the timer flags and is not the value used by this expression. `Scene::Game::TurnEndFunc` reads/writes Game +0x14 (the same Script +0x10 word) as the timer value.
+
+Implementation implication: the correct owner is the already represented optional `GameEngineState::scriptTimerValueA714` field, whose comment aliases Game +0x14 / Script +0x10. The missing integration was only passing that initial optional value into the EventDataInit expression inputs; runtime EventCheck can use the current GameEngineState value directly. Do not divide Script +0x0C timer flags by 30 and do not invent a separate Game +0x10 word.
