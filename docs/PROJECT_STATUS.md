@@ -1261,3 +1261,22 @@ Operation 3 uses a dedicated Script-local RNG host. The host supplies one raw ui
 GitHub Actions [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) passed exact SHA `6dbb079cddd060d96b72c385f1fe82e21c99477a`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 14 expressionScript action-6 command groups and 66 GameEngineRuntime groups.
 
 Next: check if current BASE_DATA, STATE_DATA team-index, Sally raw fields and provisional ARMY_DATA row provide every input for opcode 5 `substituteScript`. Implement observed selectors 0 and -1 only where every value is owned; keep the other selector/Sally branches explicit unavailable if not. Research-only estimate stays frozen around 70%.
+
+
+## Script substitution array writers — opcode 5 integrated through GameEngine EventCtrl — CI #2280 — 2026-12-12
+
+The Script-owned twenty-word array at +0x78 now has all three relevant portable paths connected: type-6 expression reads, expressionScript outer action selector 6 writes, and opcode-5 `substituteScript` writes. The action-6 implementation and RNG contract are documented in `docs/SCRIPT_EXPRESSION_ACTION6_RUNTIME_NOTES.md`; the native array/writer offsets and corpus evidence are in `docs/MAP_EVENT_NOTES.md`.
+
+Opcode 5 is implemented in `core/script/script_event_substitute_command.hpp` and injected into `ScriptEventTextCommandRouter`. `GameEngineRuntime::currentScriptSubstituteInputs()` reads:
+- per-base signed soldier words and owner indexes from the owned BASE_DATA projection;
+- each STATE_DATA team index;
+- Game Sally raw fields (active state, selected base, mode flag and provisional army index);
+- provisional ARMY_DATA +0x08 soldier counts from the MapRoute army rows.
+
+This uses one owner set at the command's actual EventCtrl call point. Free Map/GameApplication bootstrap accepts optional raw BASE_DATA, STATE_DATA, ARMY_DATA and Sally snapshots through the existing GameEngineHost seam, validates the snapshots, seeds the temporary EventDataInit MapRoute, and installs the same snapshots into the persistent runtime. A malformed complete BASE_DATA snapshot fails bootstrap rather than partially replacing the owned projection.
+
+The handler preserves the native destination check and selector behavior. Destination values >19 return synchronously before BASE_DATA access. Selector -1 reads slot 4 and skips Sally. Selectors 0..3 read their matching signed slot and only enter the Sally predicate when the selector matches the active state. Selector 4 wrap-sums all five words and always evaluates Sally. `IsSallyBase` requires the enabled Sally byte, an occupied base owner, selected-base equality, and equality of the base owner's and active state's team indexes. A true predicate adds the soldier count at the provisional ARMY_DATA row. Required unknown input is not converted into zero/false; the operation fails without writing the destination slot. Native 32-bit addition is modeled with defined wrap arithmetic.
+
+CI #2280 passed exact current main SHA `13c1ba56162c290602b5a39d7c3a8a7000b33b14`: native progression, Python and SDL3 jobs all succeeded. Native outputs include 17 Script substituteScript command groups and 68 GameEngineRuntime groups; SDL3 CTest passed 3/3. The full Engine EventCtrl test covers BASE_DATA selector 3 (40 troops) plus provisional ARMY_DATA (20 troops) and verifies Script slot 6 becomes 60. The incomplete BASE_DATA regression proves missing selector data stays unknown and preserves the event/cursor. The opcode-5 command tests also cover the neutral selector, selector 4, selector-specific Sally, missing Sally/team/army sources, invalid destination, wrapping and dedicated router dispatch.
+
+**Remaining adjacent expression owner:** GetExpressionVariable type 5 reads Game's current event army through `getEventArmyUser()`, `getEventArmySoldier()`, and `getEventArmyDestBase()`. The selector mapping is documented, but its current event-army owner/lifecycle still needs to be tied to the portable GameEngine snapshot. This is distinct from Sally's transient provisional army index (+0xABB8); do not conflate the two.

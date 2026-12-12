@@ -1920,3 +1920,18 @@ Action selector 6 is implemented through Script EventCtrl with optional-slot sem
 CI [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) passed exact SHA `6dbb079cddd060d96b72c385f1fe82e21c99477a`; native progression, Python, SDL3 jobs all succeeded. The native suite reports 14 command groups and 66 GameEngineRuntime groups.
 
 Next implementation boundary is opcode5 BASE_DATA soldier-count read and Sally provisional-army addition, subject to owner completeness. Research-only estimate remains frozen around 70%.
+
+
+## Script +0x78 native writers and opcode-5 owner integration — CI #2280 — 2026-12-12
+
+The current `main` SHA `13c1ba56162c290602b5a39d7c3a8a7000b33b14` has a successful exact-SHA workflow: [GitHub Actions #2280](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48968721917). Native progression, Python and SDL3 platform jobs all passed; SDL3 CTest was 3/3.
+
+The native logs confirm 7 type-6 reader/suspend groups, 14 expressionScript action-6 command groups, 17 opcode-5 `substituteScript` groups, 68 GameEngineRuntime groups and 43 Free Map Script groups.
+
+Both writers of the Script +0x78 twenty-word signed array are now integrated: expressionScript outer action 6 and opcode 5. Opcode 5 is routed through `ScriptSubstituteCommandHost` and the GameEngine EventCtrl router. Its inputs are built from the current BASE_DATA, STATE_DATA team indexes, Game Sally raw fields and ARMY_DATA soldier-count owners. A complete raw BASE_DATA image is required for soldier slots 0..3; missing fields remain unavailable. Selector -1 reads neutral slot 4 without Sally; selectors 0..3 conditionally evaluate Sally for the active state; selector 4 sums all five slots and always checks Sally. When `IsSallyBase` is true, the provisional ARMY_DATA +0x08 value is added using native 32-bit wrapping. The successful write establishes only its selected Script slot.
+
+The GameEngine EventCtrl integration test verifies a BASE_DATA slot value of 40 plus provisional ARMY_DATA soldier count 20 writes 60 to the selected Script slot. A missing BASE_DATA value leaves that slot unknown and does not advance the Script command cursor or end the active event. The command suite separately covers selectors, Sally gating, missing owners, overflow wrapping, bounds and fallback routing.
+
+Detailed ARMv6/ARMv7 writer/reader offsets and the DAT corpus census remain in `docs/MAP_EVENT_NOTES.md`; the implementation is in `core/script/script_event_substitute_command.hpp` and `core/engine/game_engine_runtime.hpp`. The current integration does not claim that freemap.dat contains opcode-5 examples: the corpus census contains twelve map/trial/TGS examples, all selector 0/destination 0.
+
+The next bounded implementation is the separate GetExpressionVariable type-5 current event-army owner: trace the three native getters and the Game::setEventArmy lifecycle before adding a distinct optional engine owner. Do not reuse the Sally provisional-army index. Research-only estimate stays frozen around 70%.
