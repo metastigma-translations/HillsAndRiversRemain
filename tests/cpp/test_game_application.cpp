@@ -886,8 +886,8 @@ bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
 bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
-                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
-                "unknown alive-state EventDataInit fixture writes")) {
+                    true, 1, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0, 40)),
+                "unknown alive-state EventDataInit fixture writes forty descriptors")) {
         return false;
     }
 
@@ -902,15 +902,27 @@ bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallbac
 
     auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
         file.path, 23, 4, 0, gameHost, managerHost, platformServices);
-    return expect(static_cast<bool>(created)
-                      && created.application->gameRuntime().copyNativeScriptEventSnapshot()
-                          ->descriptorTable.descriptors.size() == 40
-                      && hostTrue.calls.size() == 40
-                      && hostTrue.calls.front() == 0
-                      && hostTrue.calls.back() == 39
-                      && created.application->gameRuntime().copyNativeScriptEventSnapshot()
-                          ->queue.deferredStartIndex == 39,
-                  "all 40 selected unknown conditions fall back to IsEventAppear and the final type-1 record owns the deferred slot")
+    if (!expect(static_cast<bool>(created),
+                "unknown alive-state inputs successfully use the injected appearance host")) {
+        return false;
+    }
+
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    if (!expect(snapshot.has_value()
+                    && snapshot->descriptorTable.descriptors.size() == 40,
+                "the selected DAT section actually contains forty event descriptors")) {
+        return false;
+    }
+    if (!expect(hostTrue.calls.size() == 40
+                    && hostTrue.calls.front() == 0
+                    && hostTrue.calls.back() == 39,
+                "all forty unknown category-0 conditions call IsEventAppear in event-index order")) {
+        return false;
+    }
+    return expect(snapshot->queue.activeEventIndex == -1
+                      && snapshot->queue.deferredStartIndex == 39,
+                  "the final passing type-1 record owns the single deferred-start slot")
         && expect(!created.application->gameRuntime().state()
                        .ruinStateFlagsA810.has_value(),
                   "Free Map bootstrap preserves missing ruin-state ownership as unknown");
