@@ -69,8 +69,9 @@ public:
 
     // EventText::end(): set logical vector length to zero but retain capacity.
     void end() noexcept {
+        // Native EventText::end only makes vector size zero; +0xCC and the
+        // four cached last-record words are not written by this routine.
         records_.clear();
-        currentRecordCursor_ = 0;
     }
 
     // EventText::update()/skip/draw do not mutate the EventData vector; their
