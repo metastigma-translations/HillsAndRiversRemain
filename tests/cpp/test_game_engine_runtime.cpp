@@ -1506,6 +1506,72 @@ bool testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess() {
                   "subsequent Game::addEventText calls append without re-running EventText::show");
 }
 
+
+class RecordingEngineScriptSkipHost final : public script::ScriptSkipExecutionHost {
+public:
+    std::vector<std::string> calls{};
+    float x{0.0f};
+    float y{0.0f};
+    void restoreMapViewPosition(float valueX, float valueY) override {
+        calls.push_back("map-view");
+        x = valueX;
+        y = valueY;
+    }
+    void scriptInit(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        calls.push_back("script-init");
+        snapshot.queue.waitRemainder114.reset();
+    }
+};
+
+bool testGameEngineOwnsAndExecutesNativeScriptSkip() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 2;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.skipTarget11C = 15;
+    snapshot.skipMapViewX754 = 33.25f;
+    snapshot.skipMapViewY758 = -14.5f;
+    snapshot.queue.waitRemainder114 = 6;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingEngineScriptSkipHost host{};
+    const auto result = runtime.runNativeScriptSkip(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status == script::ScriptSkipStatus::skipped
+                      && result->targetCommandIndex == 15,
+                  "GameEngineRuntime exposes the native Script::skip transition")
+        && expect(after.has_value()
+                      && after->queue.commandCursor == 15
+                      && after->queue.operationState == -1
+                      && after->queue.skipTarget11C == -1
+                      && !after->queue.waitRemainder114.has_value(),
+                  "skip and ScriptInit updates commit into the engine-owned Script snapshot")
+        && expect(host.calls == std::vector<std::string>({"map-view", "script-init"})
+                      && host.x == 33.25f
+                      && host.y == -14.5f,
+                  "the Game host receives the map-view restoration before ScriptInit");
+}
+
+bool testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.skipTarget11C = 20;
+    snapshot.skipMapViewX754 = 7.25f;
+    snapshot.skipMapViewY758 = -8.5f;
+    source.restoreNativeScriptEventSnapshot(snapshot);
+    const auto saved = source.copyNativeGameGlobals();
+
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(saved);
+    const auto roundTrip = restored.copyNativeScriptEventSnapshot();
+    return expect(roundTrip.has_value()
+                      && roundTrip->queue.skipTarget11C == 20
+                      && roundTrip->skipMapViewX754 == 7.25f
+                      && roundTrip->skipMapViewY758 == -8.5f,
+                  "GameEngineGlobalsSnapshot preserves the skip target and Script map-view float inputs losslessly");
+}
+
 bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     auto& eventText = source.eventTextRuntime();
@@ -1573,10 +1639,12 @@ int main() {
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
         && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
+        && testGameEngineOwnsAndExecutesNativeScriptSkip()
+        && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 37 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 39 GameEngineRuntime test groups\n";
 }
