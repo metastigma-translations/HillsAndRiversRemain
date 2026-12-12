@@ -170,3 +170,15 @@ The primary `Scene::Game::Game()` constructor explicitly seeds the two temporary
 - The adjacent `Game +0xABBC` field is initialized independently to `-1` by the same constructor sequence: ARMv7 store `0x33904`; ARMv6 store `0x349F0`. This is the separate Teleporter-resolution row index, not an alias of Sally's `+0xABB8`.
 
 This proves fresh-object constructor defaults only. It does not establish that retry, GameSceneInit, suspend restore, or every other lifecycle path rewrites `+0xABB8`; those must remain separately classified from their own call sites. It also must not be used to replace the already-proven possibility of a stale in-range value after `ArmyInit()`.
+
+## 13. drawGauge is fully gated by the Sally-mode byte
+
+`Scene::Game::drawGauge() const` uses `Game +0xA698` as a display gate. Both slices compare the byte before any gauge geometry, texture, or overlay work:
+
+- ARMv7 entry `0x20B3C`: `movw r0,#0xA698` at `0x20B50`; `LDRB` at `0x20B54`; compare at `0x20B58`; zero branches to the common epilogue at `0x20D1C` (`0x20B5C`).
+- ARMv6 entry `0x218C8`: literal load at `0x218DC` resolves to `0x21AD4 = 0xA698`; `LDRB` at `0x218E0`; compare at `0x218E4`; zero branches to the epilogue at `0x21AA8` (`0x218E8`).
+- When nonzero, both paths call `gaugeRect()`, bind/filter the gauge texture, and draw the gauge frame and base. Internal resource/selector checks choose between the Sally manual-send fill path and the alternate use-gauge/knob overlay. ARMv7 calls `gaugeRect` at `0x20B68`, `drawGaugeFrame` at `0x20BD8` or `0x20C90`, and `drawGaugeBase` at `0x20BFC`/`0x20C50`; ARMv6 paired calls are `0x218F4`, `0x21964`/`0x21A1C`, and `0x21988`/`0x21A3C`.
+- The zero path branches around the entire `gaugeRect`/texture/frame/base/overlay sequence and returns; this function does not draw the ordinary base view when Sally mode is inactive.
+- This is read-only presentation behavior. No store to `Game +0xA698`, `Game +0xABB8`, BASE_DATA, or ARMY_DATA occurs in this function.
+
+Thus `+0xA698` is not just a gameplay predicate: it also controls whether this Sally gauge presentation is emitted. Keep the rendering gate distinct from the lifecycle writer table.

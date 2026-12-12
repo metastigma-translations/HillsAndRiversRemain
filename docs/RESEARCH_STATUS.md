@@ -2124,3 +2124,9 @@ Next bounded task: classify remaining direct reader/writer references to `Game +
 The primary `Scene::Game::Game()` constructor explicitly initializes `Game +0xABB8` to signed `-1` in both slices (ARMv7 store `0x338FC`; ARMv6 store `0x349E8`, using literal `0x34368 = 0xABB8`). It independently initializes Teleporter-resolution `Game +0xABBC` to `-1` (ARMv7 `0x33904`; ARMv6 `0x349F0`). This is fresh-object constructor behavior only; retry, GameSceneInit and suspend reset/restore behavior are not inferred from it. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 12.
 
 Next bounded task: classify remaining `+0xA698/+0xABB8` display and input consumers in both ARM slices, distinguishing byte-gate use from provisional-row `+0x08` reads.
+
+## Sally-mode offset audit — drawGauge presentation gate confirmed — 2026-12-12
+
+`Scene::Game::drawGauge() const` performs an unsigned-byte read of `Game +0xA698` before gauge rendering. ARMv7 `0x20B54` branches to the return at `0x20D1C` when zero; ARMv6 `0x218E0` branches to `0x21AA8`. When nonzero, the method computes `gaugeRect()`, binds the gauge texture, and emits the gauge frame/base and Sally gauge overlay. It performs no Sally/army/base state writes. Exact paired paths are in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 13.
+
+Next bounded task: classify `drawStopIcon()` and `drawArrow()` display reads of `+0xA698/+0xABB8`, especially their use of the provisional army soldier count.

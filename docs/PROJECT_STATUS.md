@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — CI #2338 — 2026-12-12
+## Latest Sally offset audit checkpoint — drawGauge reader confirmed — 2026-12-12
 
-Current main before this checkpoint was `fd8494318500af0585e76b5e0ee178076e54dc5f`. Exact-SHA CI [#2338](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003036051) passed native progression, Python and SDL3. Previous checkpoint `2829b818f867c445d9e18812d3657607d38b2621` passed #2337.
+Current main before this checkpoint was `b87d7e88bc53f143c9aa1c0a9ed232bae0ab301a`. CI #2339 is still running on that predecessor; it is not the final verification of this change.
 
-The Sally offset audit now confirms the `updateSelectableBase()` reader, both in-mode provisional-row amount writers (`touchGauge()` and `longTapGauge()`), and the fresh Game constructor sentinel stores: `+0xABB8=-1` (ARMv7 `0x338FC`, ARMv6 `0x349E8`) and independent `+0xABBC=-1` (ARMv7 `0x33904`, ARMv6 `0x349F0`). The constructor fact is not generalized to retry/suspend reset.
+`drawGauge()` reads `Game +0xA698` before any gauge rendering. In both ARM slices, zero exits the function before geometry/texture/frame/base/overlay work; nonzero enters the Sally gauge presentation. This is a read-only display consumer; exact instructions are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 13.
 
-The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains green in #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups. The production presentation owner remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
+The Sally offset audit also covers the two provisional-row amount writers (`touchGauge()` and `longTapGauge()`) and fresh-object constructor defaults for `+0xABB8/+0xABBC`. Selector-3 implementation remains verified separately by CI #2333.
 
-Next active offset task: classify remaining display/input consumers of `+0xA698/+0xABB8`.
+Next active offset task: classify `drawStopIcon()` and `drawArrow()` for their Sally byte gate and provisional-row soldier-count reads.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

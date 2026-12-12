@@ -1,21 +1,22 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2338
+## Verified Sally offset checkpoints — CI #2338; CI #2339 running
 
-- Current main before this checkpoint: `fd8494318500af0585e76b5e0ee178076e54dc5f` (`Classify longTapGauge Sally provisional-row writer`).
+- Current main before this checkpoint: `b87d7e88bc53f143c9aa1c0a9ed232bae0ab301a` (`Record Game constructor Sally and Teleporter index sentinels`).
 - Exact-SHA workflow [#2338](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003036051) passed all jobs: native progression, Python and SDL3.
-- Predecessor code/evidence checkpoint `2829b818f867c445d9e18812d3657607d38b2621` passed [#2337](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002883529) on exact SHA; all three jobs succeeded.
-- Archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
+- Exact-SHA workflow [#2339](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003439767) is `completed` on `b87d7e8…`; its result is not yet a verification of this new checkpoint.
+- The archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
 - Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
 - Do not repeat the already established manual-send activation, `IsSallyBase` predicate, direct Sally-byte stores, `ArmyInit`/reset callers, stale-index behavior, or suspend normalization.
-- `updateSelectableBase()` is a `+0xA698` byte reader (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`), documented in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
-- `touchGauge()` reads `+0xABB8` and directly writes the selected amount to indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`), section 10.
-- `longTapGauge()` reads the `+0xA698` gate and `+0xABB8` index, then mirrors recalculated BASE_DATA pending amount into `ARMY_DATA +0x08` (ARMv7 `0x11840` → `0x11850`; ARMv6 `0x1224C` → `0x1225C`), section 11. Its `+0xA6B0` formula remains in `GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
-- New-object constructor default: `Game +0xABB8 = -1` (ARMv7 store `0x338FC`, ARMv6 store `0x349E8`); separate Teleporter index `+0xABBC = -1` (ARMv7 `0x33904`, ARMv6 `0x349F0`). This proves constructor initialization only; it is not evidence of retry/suspend resets. See section 12.
-- Next, classify remaining display/input consumers (`drawGauge`, `drawStopIcon`, `drawArrow`, `drawCharacterCount`, `drawSelectableBase`, touch paths and item-selection gate) and determine exactly which read `+0xA698` only as a boolean gate versus also read provisional `ARMY_DATA +0x08` through `+0xABB8`. Separate actual field accesses from literal-pool false positives.
+- `updateSelectableBase()` is a `+0xA698` byte reader (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`), section 9 of `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
+- `touchGauge()` directly writes selected count to indexed `ARMY_DATA +0x08` via `+0xABB8` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`), section 10.
+- `longTapGauge()` reads the `+0xA698` gate and `+0xABB8` index, then mirrors recalculated BASE_DATA pending amount into `ARMY_DATA +0x08` (ARMv7 `0x11840` → `0x11850`; ARMv6 `0x1224C` → `0x1225C`), section 11. Detailed `+0xA6B0` formula remains in `GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
+- The Game constructor sets fresh-object `+0xABB8=-1` (ARMv7 `0x338FC`; ARMv6 `0x349E8`) and independent `+0xABBC=-1` (ARMv7 `0x33904`; ARMv6 `0x349F0`), section 12; do not generalize this to retry/suspend.
+- `drawGauge()` tests `+0xA698` before any gauge draw and returns immediately at zero (ARMv7 `0x20B54–0x20B5C`; ARMv6 `0x218E0–0x218E8`). When active it performs the Sally gauge texture/frame/base/overlay drawing; it is read-only. Section 13.
+- Next, inspect `drawStopIcon()` and `drawArrow()` as display readers: determine whether each only uses the Sally byte gate or also dereferences `ARMY_DATA[Game+0xABB8].+0x08`, and record their exact paired ARM paths. Then continue `drawCharacterCount()` / `drawSelectableBase()`.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source
