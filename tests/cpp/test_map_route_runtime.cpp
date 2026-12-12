@@ -4896,6 +4896,83 @@ bool testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFai
                   "failed composite export leaves caller output byte-identical");
 }
 
+bool testNativeExpressionBaseAndStateValuesUseTheirConfirmedOwners() {
+    game::MapState map{};
+    const std::array<std::int8_t, 5> types{{2, 6, 1, 3, 7}};
+    const std::array<std::int8_t, 5> owners{{0, 0, 1, 2, -1}};
+    for (std::size_t index = 0; index < types.size(); ++index) {
+        map.bases[index].baseTypeIndex = types[index];
+        map.bases[index].ownerStateIndex = owners[index];
+    }
+
+    game::MapRouteRuntime runtime(std::move(map), 0);
+    if (!expect(runtime.baseCountForState(0) ==
+                    std::optional<std::int32_t>{2}
+                    && runtime.baseCountForState(1) ==
+                    std::optional<std::int32_t>{1}
+                    && runtime.baseCountForState(2) ==
+                    std::optional<std::int32_t>{1}
+                    && runtime.baseCountForState(3) ==
+                    std::optional<std::int32_t>{0}
+                    && runtime.neutralBaseCount() ==
+                    std::optional<std::int32_t>{1},
+                "GetBaseNum sums per-state type counters and neutral count subtracts all four from occupied rows")) {
+        return false;
+    }
+    if (!expect(!runtime.baseCountForState(-1).has_value()
+                    && !runtime.baseCountForState(4).has_value(),
+                "invalid state indices are unavailable rather than indexing a different counter row")) {
+        return false;
+    }
+    if (!expect(!runtime.stateDataRuntime().generalIndex(0).has_value(),
+                "MapState-only StateDataRuntime does not fabricate STATE_DATA +0x14 general IDs")) {
+        return false;
+    }
+
+    auto nativeStates = makeNativeStateDataSnapshot();
+    using namespace game::state_data_native_snapshot_detail;
+    const std::array<std::int32_t, game::kStateCount> generalIds{{
+        41, 52, 63, 74
+    }};
+    const std::array<std::int32_t, game::kStateCount> baseTotals{{
+        1, 2, 3, 4
+    }};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        writeInt32LE(nativeStates[state], kGeneralIndexOffset, generalIds[state]);
+        for (std::size_t type = 0; type < kBaseTypeCounterCount; ++type) {
+            writeInt32LE(
+                nativeStates[state],
+                kBaseTypeCountersOffset + type * sizeof(std::int32_t),
+                type == 0 ? baseTotals[state] : 0);
+        }
+    }
+
+    if (!expect(runtime.restoreNativeStateDataSnapshot(nativeStates) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "full STATE_DATA snapshot restores both general IDs and authoritative base counters")) {
+        return false;
+    }
+    return expect(runtime.baseCountForState(0) ==
+                      std::optional<std::int32_t>{1}
+                      && runtime.baseCountForState(1) ==
+                      std::optional<std::int32_t>{2}
+                      && runtime.baseCountForState(2) ==
+                      std::optional<std::int32_t>{3}
+                      && runtime.baseCountForState(3) ==
+                      std::optional<std::int32_t>{4}
+                      && runtime.neutralBaseCount() ==
+                      std::optional<std::int32_t>{-5},
+                  "restored STATE_DATA +0x64 counters replace MapState-derived owner counters without clamping")
+        && expect(runtime.stateDataRuntime().generalIndex(0) ==
+                      std::optional<std::int32_t>{41}
+                      && runtime.stateDataRuntime().generalIndex(3) ==
+                      std::optional<std::int32_t>{74},
+                  "Game::getGeneral projection reads the signed full raw +0x14 word for each state")
+        && expect(!runtime.stateDataRuntime().generalIndex(-1).has_value()
+                      && !runtime.stateDataRuntime().generalIndex(4).has_value(),
+                  "general lookup rejects state indices outside 0..3");
+}
+
 bool testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport() {
     const auto stateSnapshot = makeNativeStateDataSnapshot();
     const auto baseSnapshot = makeNativeBaseDataSnapshot();
@@ -5041,6 +5118,7 @@ int main() {
         && testNativeStateDataSnapshotImportsAndExportsAllFourAcRecords()
         && testStateDataInventorySnapshotRequiresAndRetainsFullNativeRecords()
         && testNativeStateDataSnapshotOverlaysKnownFieldsAndPreservesOpaqueWords()
+        && testNativeExpressionBaseAndStateValuesUseTheirConfirmedOwners()
         && testNativeStateDataTypeCountersSurviveSubsequentBaseDataImport()
         && testCopyAddSoldierArmySnapshotUsesOwnedRawArmyWords()
         && testNativeMapWorldSnapshotImportsAndExportsAllThreeTables()
@@ -5048,6 +5126,6 @@ int main() {
         && testNativeMapWorldSnapshotRequiresExactArmyTableAndCopyPreservesOutputOnFailure();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 119 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 120 MapRouteRuntime test groups\n";
     return 0;
 }
