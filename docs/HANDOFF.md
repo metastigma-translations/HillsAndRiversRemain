@@ -6,26 +6,24 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint
+### Verified implementation checkpoint — source audit
 
-- Source/test SHA: `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`.
-- GitHub Actions [#1916](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48911876629) passed that exact SHA: Python tests, all native progression tests (including the seven-group Script event loader target), SDL3 compile/link and CTest.
-- The latest subsequent commits are documentation/checkpoint updates; the implementation and test evidence above is tied to the exact SHA shown.
+- Parent source/test HEAD audited before this documentation checkpoint: `7a294d0bb0dfebd1aa11736c8a9c8a681dfdb3a3`.
+- Do not treat older green CI checkpoints (including `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`) as validation of this newer HEAD. CI for the exact parent HEAD has not been established in this audit.
+- `core/script/free_map_event_loader.hpp` contains both the Free Map section-tail loader and `initializeFreeMapScriptEvents()`. The initializer currently implements queue reset, unconditional type-0 reservation/type-1 deferred last-writer behavior for descriptor +6 == 0, and type-3/type-5 descriptor mutations. Nonzero +6 currently fails explicitly because the conditional appearance predicate is not yet wired into this initialization path.
+- `GameEngineRuntime` owns the Script event snapshot and EventText runtime; `runNativeEventCtrl()` invokes the portable Script/EventCtrl coordinator through injected command and controller services. `runScriptEventCheck()` is a separate projection with native predicates still supplied by the host.
+- This replaces the earlier loader-only status in this file and in the opening status of `FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`. The current source therefore already includes substantial EventDataInit/EventCtrl/Script integration; do not restart those stages from scratch.
 
-### Latest Script implementation now present in code
+### Next bounded implementation task — conditional EventDataInit appearance
 
-`core/script/script_event_runtime.hpp` owns the 16-slot queue, 30-byte descriptors, nested command records, raw directory tail, prefix entries and cursor metadata. `core/script/free_map_event_loader.hpp` parses the native prefix and exactly 256 chained signed-BE16 cursor reads, then the event-count/descriptor/nested-command payload with bounds checks. `GameEngineRuntime` owns the resulting snapshot. `GameApplication::createFromFreeMapFile()` now parses the selected `MapState.bytesAfterControl` before reporting a successful bootstrap and installs the completed snapshot in the runtime. Parse failure is an explicit `script_event_data_parse_failed` result. This is resource loading only: no `EventDataInit`, `EventCtrl`, `ScriptFunc` or nested command execution is claimed.
+1. Reuse the existing `ScriptEventPredicateHost` appearance predicate if its contract provides the required tri-state result for an event index and raw descriptor.
+2. Extend `initializeFreeMapScriptEvents()` to accept that predicate seam. For type 0/1 descriptors with +6 == 0, preserve the current unconditional-true path without requiring a host. For nonzero +6: true follows the existing reservation/deferred path; false makes no queue/deferred write; missing host or unknown result returns an explicit error.
+3. Preserve failure atomicity: on unknown/error/queue-full, neither descriptor bytes nor the caller's queue state may be partially committed.
+4. Add focused tests for type 0 and type 1, true/false/unknown, missing host, later deferred overwrite, queue-full, and no-mutation on failure.
+5. Wire the predicate only at an owner that can supply the native inputs. Do not invent a default predicate or fabricate missing Game/STATE fields.
+6. Verify tests and the exact GitHub Actions run against the resulting SHA. Then update this handoff with the verified SHA and continue automatically to the next bounded implementation task.
 
-### Next bounded implementation task — native EventDataInit projection
-
-Implement only the post-`LoadMapEvent` initialization over the loaded Script snapshot:
-
-1. Apply the proven `ScriptStackClear` writes to the active/pending queue, operation state and deferred-start slot while preserving fields the native helper does not write.
-2. Process descriptor types 0 and 1 through an injected `IsEventAppear` predicate: type 0 calls `ReserveScript(index)`; type 1 writes the single deferred-start slot, with later passing descriptors replacing earlier ones.
-3. Apply the exact type-3 and type-5 descriptor byte moves/clears documented in `MAP_EVENT_NOTES.md`; preserve every other descriptor byte.
-4. Keep unknown appearance results, unsupported predicates and queue-full fallback explicit. Do not execute nested commands or implement `EventCtrl` in this increment.
-
-The reader and bootstrap are documented in `FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`. The real 40-section Free Map corpus is validated: 350 descriptors, 7,971 nested command records, zero trailing bytes. Do not redo the DAT parser or re-extract the native cursor table.
+The supplied 40-section Free Map archive has all type-0/type-1 descriptor +6 fields at zero, so this generic conditional path must be implemented without destabilizing the proven archive path. The current research-only estimate remains frozen at approximately 70%; implementation does not imply a playable port.
 
 ### Parked reverse-engineering findings — not the active workstream
 
