@@ -325,6 +325,206 @@ bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
                   "queue-full failure leaves the original runtime snapshot untouched");
 }
 
+
+class RecordingScriptCommandHost final : public script::ScriptCommandExecutionHost {
+public:
+    std::optional<std::int32_t> handlerResult{0};
+    std::optional<std::int32_t> cursorBeforeReturn{};
+    std::optional<std::int32_t> operationBeforeReturn{};
+    std::vector<std::uint8_t> lastCommandBytes{};
+    std::size_t calls{0};
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t eventIndex,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        script::ScriptEventRuntimeSnapshot& snapshot) override {
+        ++calls;
+        lastEventIndex = eventIndex;
+        lastCommandIndex = commandIndex;
+        lastOpcode = opcode;
+        lastCommandBytes = nativeCommandBytes;
+        if (cursorBeforeReturn.has_value()) {
+            snapshot.queue.commandCursor = cursorBeforeReturn;
+        }
+        if (operationBeforeReturn.has_value()) {
+            snapshot.queue.operationState = *operationBeforeReturn;
+        }
+        return handlerResult;
+    }
+
+    std::int32_t lastEventIndex{-1};
+    std::int32_t lastCommandIndex{-1};
+    std::uint8_t lastOpcode{0};
+};
+
+script::ScriptEventNestedCommandRaw makeNestedCommand(
+    std::uint8_t opcode,
+    std::vector<std::uint8_t> payload = {}) {
+    script::ScriptEventNestedCommandRaw command{};
+    command.markerByte = opcode;
+    command.signedPayloadLength = static_cast<std::int8_t>(payload.size());
+    command.payloadBytes = std::move(payload);
+    command.rawWireBytes.push_back(opcode);
+    command.rawWireBytes.push_back(static_cast<std::uint8_t>(command.payloadBytes.size()));
+    command.rawWireBytes.insert(command.rawWireBytes.end(),
+                                command.payloadBytes.begin(),
+                                command.payloadBytes.end());
+    return command;
+}
+
+script::ScriptEventRuntimeSnapshot makeActiveScript(
+    std::vector<script::ScriptEventNestedCommandRaw> commands) {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    snapshot.nestedCommandsByEvent.push_back(std::move(commands));
+    return snapshot;
+}
+
+bool testScriptFuncIdleEarlyGatesAndContinuationEnd() {
+    script::ScriptEventRuntimeSnapshot idle{};
+    const auto idleResult = script::runScriptFuncStep(idle);
+    auto blocked = makeActiveScript({makeNestedCommand(31)});
+    blocked.queue.operationState = 18;
+    blocked.queue.scriptFuncContinuationGateB48 = 0;
+    const auto blockedResult = script::runScriptFuncStep(blocked);
+
+    auto ending = makeActiveScript({makeNestedCommand(31)});
+    ending.queue.pendingEventIndices[0] = 7;
+    ending.queue.scriptFuncContinuationGateB48 = 0;
+    const auto endResult = script::runScriptFuncStep(ending);
+    return expect(idleResult.status == script::ScriptFuncStepStatus::idle_no_active_event,
+                  "ScriptFunc returns immediately with no active event")
+        && expect(blockedResult.status ==
+                      script::ScriptFuncStepStatus::blocked_by_operation_state
+                      && blocked.queue.activeEventIndex == 0,
+                  "operation states 18/24/36/0 gate before the continuation-byte end path")
+        && expect(endResult.status == script::ScriptFuncStepStatus::active_script_ended
+                      && endResult.endResult.has_value()
+                      && endResult.endResult->endEventSceneRequested
+                      && ending.queue.activeEventIndex == 7
+                      && ending.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && ending.queue.pendingEventIndices[0] == -1,
+                  "B48=0 invokes ScriptFuncEnd and promotes the first queued event");
+}
+
+bool testScriptFuncWaitState28ConsumesOnlyItsNativeWaitRemainder() {
+    auto snapshot = makeActiveScript({makeNestedCommand(31)});
+    snapshot.queue.operationState = 28;
+    snapshot.queue.waitRemainder114 = 2;
+    const auto first = script::runScriptFuncStep(snapshot);
+    const auto second = script::runScriptFuncStep(snapshot);
+    const auto after = script::runScriptFuncStep(snapshot);
+    return expect(first.status == script::ScriptFuncStepStatus::wait_step_completed
+                      && snapshot.queue.waitRemainder114 == 1
+                      && snapshot.queue.operationState == 28,
+                  "state 28 decrements Script +0x114 once per ScriptFunc call")
+        && expect(second.status == script::ScriptFuncStepStatus::wait_step_completed
+                      && snapshot.queue.waitRemainder114 == 0
+                      && snapshot.queue.operationState == -1,
+                  "state 28 clears the operation state when the post-decrement reaches zero")
+        && expect(after.status == script::ScriptFuncStepStatus::command_handler_unavailable
+                      && snapshot.queue.commandCursor == 0,
+                  "the next ScriptFunc call resumes the current command without advancing it early");
+}
+
+bool testScriptFuncPreservesUnprovenWaitState29() {
+    auto snapshot = makeActiveScript({makeNestedCommand(31)});
+    snapshot.queue.operationState = 29;
+    snapshot.queue.waitRemainder114 = 17;
+    const auto result = script::runScriptFuncStep(snapshot);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::wait_state_29_requires_host,
+                  "state 29 is kept outside the proven state-28 wait countdown")
+        && expect(snapshot.queue.operationState == 29
+                      && snapshot.queue.waitRemainder114 == 17
+                      && snapshot.queue.commandCursor == 0,
+                  "state 29 does not invent a wait-counter mutation");
+}
+
+bool testScriptFuncHandlesReservedOpcodes29And42AndInvalidMarkers() {
+    auto snapshot = makeActiveScript({
+        makeNestedCommand(41), makeNestedCommand(29), makeNestedCommand(0xFE)
+    });
+    const auto reserved = script::runScriptFuncStep(snapshot);
+    const auto opcode29 = script::runScriptFuncStep(snapshot);
+    const auto invalid = script::runScriptFuncStep(snapshot);
+    auto ending = makeActiveScript({makeNestedCommand(42)});
+    const auto end = script::runScriptFuncStep(ending);
+    return expect(reserved.status ==
+                      script::ScriptFuncStepStatus::shared_command_advanced
+                      && snapshot.queue.commandCursor == 1,
+                  "reserved table slot 41 uses the shared synchronous cursor advance")
+        && expect(opcode29.status ==
+                      script::ScriptFuncStepStatus::opcode29_advanced_and_yielded
+                      && snapshot.queue.commandCursor == 2,
+                  "opcode 29 advances the cursor and returns from ScriptFunc")
+        && expect(invalid.status ==
+                      script::ScriptFuncStepStatus::invalid_opcode_advanced
+                      && snapshot.queue.commandCursor == 3,
+                  "unknown markers above opcode 42 use the invalid-marker advance path")
+        && expect(end.status == script::ScriptFuncStepStatus::active_script_ended
+                      && ending.queue.activeEventIndex == -1
+                      && end.endResult->endEventSceneRequested,
+                  "opcode 42 finishes the active script function");
+}
+
+bool testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention() {
+    auto snapshot = makeActiveScript({makeNestedCommand(38, {0, 4})});
+    RecordingScriptCommandHost host{};
+    host.cursorBeforeReturn = 3; // models a handler storing target-1 for goto
+    host.handlerResult = 0;
+    const auto synchronous = script::runScriptFuncStep(snapshot, &host);
+    if (!expect(synchronous.status ==
+                    script::ScriptFuncStepStatus::synchronous_command_completed
+                    && snapshot.queue.commandCursor == 4,
+                "return-zero handler receives the common +1 even when it wrote a branch target")) {
+        return false;
+    }
+
+    snapshot.nestedCommandsByEvent[0].push_back(makeNestedCommand(0x02, {0xAA}));
+    snapshot.queue.commandCursor = 4;
+    host.cursorBeforeReturn = 8;
+    host.handlerResult = 1;
+    const auto yielded = script::runScriptFuncStep(snapshot, &host);
+    return expect(yielded.status == script::ScriptFuncStepStatus::command_handler_yielded
+                      && snapshot.queue.commandCursor == 8,
+                  "nonzero handler return yields and skips the common cursor postamble")
+        && expect(host.calls == 2
+                      && host.lastEventIndex == 0
+                      && host.lastCommandIndex == 4
+                      && host.lastOpcode == 2
+                      && host.lastCommandBytes == std::vector<std::uint8_t>({0x02, 0xAA}),
+                  "the handler receives the complete native marker-plus-payload command string");
+}
+
+bool testScriptFuncRejectsMissingInputsWithoutMutatingQueue() {
+    auto noCursor = makeActiveScript({makeNestedCommand(31)});
+    noCursor.queue.commandCursor.reset();
+    const auto missingCursor = script::runScriptFuncStep(noCursor);
+
+    auto badEvent = makeActiveScript({makeNestedCommand(31)});
+    badEvent.queue.activeEventIndex = 2;
+    const auto missingEvent = script::runScriptFuncStep(badEvent);
+
+    auto hostMissing = makeActiveScript({makeNestedCommand(31)});
+    const auto unsupported = script::runScriptFuncStep(hostMissing);
+    return expect(missingCursor.status ==
+                      script::ScriptFuncStepStatus::command_cursor_unavailable,
+                  "an unknown nested-command cursor is not treated as zero")
+        && expect(missingEvent.status ==
+                      script::ScriptFuncStepStatus::active_event_index_out_of_range,
+                  "active event indexes are checked against the owned nested-command table")
+        && expect(unsupported.status ==
+                      script::ScriptFuncStepStatus::command_handler_unavailable
+                      && hostMissing.queue.commandCursor == 0,
+                  "unimplemented opcode handlers are an explicit non-mutating boundary");
+}
+
 } // namespace
 
 int main() {
@@ -339,8 +539,14 @@ int main() {
         && testEventDataInitReservesAndMutatesNativeDescriptorTypes()
         && testEventDataInitPreservesUntouchedCommandCursor()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
-        && testEventDataInitRejectsFullQueueWithoutOverwriting();
+        && testEventDataInitRejectsFullQueueWithoutOverwriting()
+        && testScriptFuncIdleEarlyGatesAndContinuationEnd()
+        && testScriptFuncWaitState28ConsumesOnlyItsNativeWaitRemainder()
+        && testScriptFuncPreservesUnprovenWaitState29()
+        && testScriptFuncHandlesReservedOpcodes29And42AndInvalidMarkers()
+        && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
+        && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 11 Free Map Script event loader/init test groups\n";
+    std::cout << "[PASS] 17 Free Map Script event loader/init/ScriptFunc test groups\n";
     return 0;
 }
