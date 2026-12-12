@@ -1437,12 +1437,17 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     snapshot.queue.commandCursor = 0;
     snapshot.queue.operationState = -1;
     snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw configureSkip{};
+    configureSkip.markerByte = 35;
+    configureSkip.signedPayloadLength = 3;
+    configureSkip.payloadBytes = {1, 0, 5};
+    configureSkip.rawWireBytes = {35, 3, 1, 0, 5};
     script::ScriptEventNestedCommandRaw message{};
     message.markerByte = 0;
     message.signedPayloadLength = 6;
     message.payloadBytes = {12, 0, 7, 0, 0, 0xFF};
     message.rawWireBytes = {0, 6, 12, 0, 7, 0, 0, 0xFF};
-    snapshot.nestedCommandsByEvent.push_back({message});
+    snapshot.nestedCommandsByEvent.push_back({configureSkip, message});
     runtime.restoreNativeScriptEventSnapshot(snapshot);
 
     if (!expect(runtime.registerProcessHandler(
@@ -1466,8 +1471,11 @@ bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
                   "ScriptFuncEnd invokes Game::endEventScene: vector size clears but cached raw words survive")
         && expect(runtime.state().processSelector == 7
                       && runtime.eventTextRuntime().modeSelector() == 1
-                      && runtime.eventTextRuntime().mapIndex() == 23,
-                  "first Game::addEventText calls EventText::show with Game mode/map and switches to process 7")
+                      && runtime.eventTextRuntime().mapIndex() == 23
+                      && runtime.eventTextRuntime().skipable()
+                      && events.has_value()
+                      && events->queue.skipTarget11C == 5,
+                  "opcode 35 configures +0x11C, and opcode 0 imports isSkipable into the first process-7 EventText scene")
         && expect(events.has_value()
                       && events->queue.activeEventIndex == -1
                       && runtime.lastNativeEventCtrlResult().has_value()
