@@ -229,7 +229,7 @@ bool testCondition3SubtypeZeroComparesRawOwnerEvenWhenBaseIsEmpty() {
                       && ownerMinusOne == std::optional<bool>{false}
                       && mismatch == std::optional<bool>{false},
                   "subtype 0 compares raw ownerStateIndex to unsigned payload byte minus one")
-        && expect(!bases.baseTypeIndices[6].value_or(0)
+        && expect(bases.baseTypeIndices[6] == std::optional<std::int32_t>{-1}
                       && bases.ownerStateIndices[6] == std::optional<std::int32_t>{2},
                   "subtype 0 uses owner state even when baseTypeIndex denotes an empty base");
 }
