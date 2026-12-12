@@ -24,16 +24,15 @@ Native evidence is documented in `docs/MAP_EVENT_NOTES.md`:
 - Category byte is descriptor +7 == 4.
 - Payload +8 is a STATE_DATA index; payload +9 is the expected head-present byte.
 - `Scene::Game::isHeadEmpty(stateIndex)` reads STATE_DATA +0x04 and returns 1 when mainHeadBaseIndex is -1.
-- The ConditionCheck branch compares the `isHeadEmpty` result against payload +9 (the checked-in note describes the resulting boolean relationship; verify the exact branch polarity against both ARM slices before coding).
+- Paired ARMv6/ARMv7 branches are now decoded: ConditionCheck returns true exactly when payload +9 is 0/1 and equals head presence (`mainHeadBaseIndex != -1`); payload values 2..255 return false. See `SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md` for instruction addresses and truth table.
 
 The required owner already exists: `MapRouteRuntime` owns `StateDataRuntime`, which exposes `mainHeadBaseIndex(stateIndex)`. It is not currently passed into the Script predicate.
 
-1. Recheck the ARMv6/ARMv7 category-4 branch polarity and exact behavior for payload values outside 0/1; do not rely on an ambiguous prose description alone.
-2. Add a narrow Script-side predicate input for the four optional STATE_DATA main-head base indices (or an equivalent typed value object). Preserve unavailable/out-of-range state indices as host fallback.
-3. Derive head-empty from the native sentinel `mainHeadBaseIndex == -1`, then reproduce the exact ConditionCheck comparison byte-for-byte.
-4. Pass values from `GameEngineRuntime::mapRuntime().stateDataRuntime()` into EventCheck. For Free Map EventDataInit, construct the initial StateDataRuntime from the same MapState or use the GameApplication-owned MapRouteRuntime; do not assume unavailable states are empty.
-5. Test state indices 0..3, head-base -1 vs nonnegative, expected bytes 0/1 and any other native byte values, missing/out-of-range state, EventDataInit type 0/1, engine runtime, and no mutation.
-6. Verify exact-SHA CI, update HANDOFF, and continue automatically.
+1. Add a narrow Script-side predicate input for the four optional STATE_DATA main-head base indices. Preserve unavailable/out-of-range state indices as host fallback.
+2. Evaluate true exactly when expected byte +9 is 0/1 and equals `(mainHeadBaseIndex != -1)`; payload values 2..255 must return false, matching the ARM subtract/unsigned-borrow clamp.
+3. Pass live values from `GameEngineRuntime::mapRuntime().stateDataRuntime()` into EventCheck. For Free Map EventDataInit, construct an initial StateDataRuntime from the same MapState and pass its values; do not assume unavailable states are empty.
+4. Test all state indices 0..3, head-base -1 vs nonnegative, expected bytes 0/1/2/255, missing/out-of-range state, EventDataInit type 0/1, engine runtime and no mutation.
+5. Verify exact-SHA CI, update HANDOFF, and continue automatically.
 
 ConditionCheck category 2 item-count lookup still lacks an owned inventory store. Category 3 requires the confirmed base/STATE_DATA predicates to be wired together. Keep those separate until inputs are fully owned; do not fabricate them.
 
