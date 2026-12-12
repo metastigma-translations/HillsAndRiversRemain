@@ -4981,8 +4981,8 @@ bool testNativeGetSoldierCountSumsBaseSlotsThenMatchingArmyRows() {
                       std::optional<std::int32_t>{15},
                   "state 1 includes both occupied base slot-1 counts and only its owner-matching army")
         && expect(runtime.nativeGetSoldierCount(2) ==
-                      std::optional<std::int32_t>{5},
-                  "state 2 includes all occupied base slot-2 counts then army row 3")
+                      std::optional<std::int32_t>{105},
+                  "state 2 includes occupied base slot-2 sum 5 plus matching ARMY_DATA soldier count 100")
         && expect(runtime.nativeGetSoldierCount(3) ==
                       std::optional<std::int32_t>{25},
                   "state 3 includes all occupied base slot-3 counts then signed army row 4")
