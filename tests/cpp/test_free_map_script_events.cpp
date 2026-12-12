@@ -448,6 +448,58 @@ bool testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot() {
                   "type-1 native EventFlag condition bypasses the external predicate host");
 }
 
+bool testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.eventFlags.group0[7] = 0x80000000u; // bit 255
+    snapshot.eventFlags.group1[0] = 0x80000000u; // bit 31
+    snapshot.eventFlags.group2[15] = 0x80000000u; // bit 511
+    const auto originalFlags = snapshot.eventFlags;
+
+    auto makeType0 = [](std::uint16_t bitIndex, std::uint8_t groupAndExpected) {
+        auto descriptor = script::ScriptEventDescriptorRaw{};
+        descriptor[1] = 0;
+        descriptor[6] = 1;
+        descriptor[7] = 1;
+        descriptor[8] = static_cast<std::uint8_t>(bitIndex >> 8u);
+        descriptor[9] = static_cast<std::uint8_t>(bitIndex & 0xFFu);
+        descriptor[10] = groupAndExpected;
+        return descriptor;
+    };
+
+    // Three valid group boundaries and three native zero-return cases:
+    // invalid group 3, group-0 bit 256, and signed bit index -1.
+    snapshot.descriptorTable.descriptors = {
+        makeType0(255, 0x80),  // group 0, expected set
+        makeType0(31, 0x81),   // group 1, expected set
+        makeType0(511, 0x82),  // group 2, expected set
+        makeType0(0, 0x03),    // invalid group 3, expected clear
+        makeType0(256, 0x00),  // invalid group-0 bit, expected clear
+        makeType0(0xFFFF, 0x80) // signed bit -1, expected set -> false
+    };
+    ScriptEventInitPredicateHost host(
+        std::vector<std::optional<bool>>(6, std::nullopt));
+
+    const auto initialized =
+        script::initializeFreeMapScriptEvents(snapshot, &host);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 6
+                      && initialized.immediateReservations == 5
+                      && snapshot.queue.activeEventIndex == 0,
+                  "ConditionCheck category 1 reads all three groups at their upper valid boundaries and applies native invalid-address zero")
+        && expect(snapshot.queue.pendingEventIndices[0] == 1
+                      && snapshot.queue.pendingEventIndices[1] == 2
+                      && snapshot.queue.pendingEventIndices[2] == 3
+                      && snapshot.queue.pendingEventIndices[3] == 4
+                      && snapshot.queue.pendingEventIndices[4] == -1,
+                  "only the negative-index/expected-set descriptor is suppressed")
+        && expect(host.calls.empty(),
+                  "category-1 flag evaluation never delegates to the injected predicate host")
+        && expect(snapshot.eventFlags.group0 == originalFlags.group0
+                      && snapshot.eventFlags.group1 == originalFlags.group1
+                      && snapshot.eventFlags.group2 == originalFlags.group2,
+                  "all category-1 EventFlag checks are read-only across all 25 Script words");
+}
+
 bool testEventDataInitConditionType1FalseSuppressesCandidate() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -934,6 +986,7 @@ int main() {
         && testEventDataInitConditionalType1DefersWhenAppearing()
         && testEventDataInitConditionType1UsesOwnedFlagsForType0Reservation()
         && testEventDataInitConditionType1UsesOwnedFlagsForType1DeferredSlot()
+        && testEventDataInitConditionType1UsesAllFlagGroupsAndNativeInvalidAddresses()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
@@ -951,6 +1004,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 31 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 32 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
