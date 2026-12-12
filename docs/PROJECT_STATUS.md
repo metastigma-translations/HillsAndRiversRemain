@@ -1109,3 +1109,14 @@ All operations and invalid-address semantics are preserved. For valid group-2 op
 GitHub Actions [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) passed exact main SHA `fa9cb097274e8766f321141a2b19e0af6b80409b`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 11 Script EventFlag command groups and 45 GameEngineRuntime groups.
 
 **Boundary:** this repository does not yet contain a concrete `SaveData::Skip` implementation. The save operation remains an explicit injected `GameEngineHost` service; group-2 mutations fail atomically without it. No disk-persistence claim is made. Numeric flag-bit meanings remain unlabeled. The research-only estimate remains frozen around 70%.
+
+
+## ConditionCheck category 1 — built-in EventFlag evaluation — CI #2072 — 2026-12-12
+
+Nonzero descriptor +6 with category byte +7 equal to 1 now evaluates natively from the Script-owned EventFlagState: signed BE16 bit index +8..+9, group selector +10 low seven bits, expected state +10 high bit, EventFlag operation 3. Invalid native addresses return zero and are compared against the expected state as in the original implementation. The read uses a copy and is side-effect-free, including for group 2; no persistence callback is invoked.
+
+The evaluator is wired to both Free Map EventDataInit and engine EventCheck. Categories 0 and 2–5, and synthetic descriptors without a raw byte image, retain the injected host path.
+
+GitHub Actions [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`: native progression, Python and SDL3 jobs all succeeded. Logs: 32 Free Map event groups, 48 GameEngineRuntime groups, and a five-group dedicated ConditionCheck/EventFlag target.
+
+Next bounded target: ConditionCheck category 5 using the already-owned optional Game +0xA7EC entry-state mask. Category 2 item-count lookup and category 4 STATE_DATA lookup remain external-owner boundaries until those data stores are connected to GameEngineRuntime.
