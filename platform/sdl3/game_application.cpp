@@ -1,5 +1,6 @@
 #include "game_application.hpp"
 #include "../../core/game/state_data_runtime.hpp"
+#include "../../core/game/base_runtime_state.hpp"
 
 #include <utility>
 
@@ -63,6 +64,7 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // Seed a temporary StateDataRuntime from this exact MapState so category
     // 4 reads the same four native STATE_DATA head-base values at bootstrap.
     const game::StateDataRuntime initialStateData(copied.state);
+    const game::BaseRuntimeState initialBaseRuntime(copied.state);
     script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
     for (std::size_t stateIndex = 0;
          stateIndex < game::kStateCount;
@@ -71,10 +73,24 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             initialStateData.mainHeadBaseIndex(
                 static_cast<std::int32_t>(stateIndex));
     }
+    script::ScriptEventBasePredicateInputs basePredicateInputs{};
+    for (std::size_t baseIndex = 0;
+         baseIndex < game::kBaseCount;
+         ++baseIndex) {
+        const game::BaseRuntimeRecord* base =
+            initialBaseRuntime.base(static_cast<std::int32_t>(baseIndex));
+        if (base != nullptr) {
+            basePredicateInputs.ownerStateIndices[baseIndex] =
+                static_cast<std::int32_t>(base->ownerStateIndex);
+            basePredicateInputs.baseTypeIndices[baseIndex] =
+                static_cast<std::int32_t>(base->baseTypeIndex);
+        }
+    }
     const script::ScriptEventMapInitResult initializedEvents =
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
-            enteredStateMaskA7EC, &mainHeadBaseIndices);
+            enteredStateMaskA7EC, &mainHeadBaseIndices,
+            &basePredicateInputs);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
