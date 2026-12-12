@@ -228,6 +228,13 @@ public:
     scriptInitialStateDataSnapshot() const {
         return std::nullopt;
     }
+    // The complete 100-record BASE_DATA image owns the five raw soldier words
+    // and base owner used by substituteScript. Without it, only the map-seeded
+    // neutral slot is considered known.
+    [[nodiscard]] virtual std::optional<game::CompleteNativeBaseDataSnapshot>
+    scriptInitialBaseDataSnapshot() const {
+        return std::nullopt;
+    }
     // The full thirty-row ARMY_DATA image is owned by the application/save
     // adapter. Without it, faction GetSoldierCount expression values remain
     // unavailable; neutral state -1 needs only BASE_DATA and stays calculable.
