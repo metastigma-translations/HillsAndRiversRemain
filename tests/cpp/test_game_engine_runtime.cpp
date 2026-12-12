@@ -986,17 +986,23 @@ struct RecordingGameEngineScriptEventHost final
     mutable std::vector<std::size_t> appearanceCalls{};
     mutable bool sawRawDescriptorBytes{false};
     mutable bool sawAppearanceBytes{false};
+    bool allowMissingRawDescriptor{false};
     std::optional<bool> otherPredicate{true};
 
     [[nodiscard]] std::optional<bool> isEventAppearing(
         std::size_t eventIndex,
         const script::ScriptEventDescriptorState& descriptor) const override {
         appearanceCalls.push_back(eventIndex);
-        if (!descriptor.rawDescriptorBytes.has_value()) return std::nullopt;
-        sawRawDescriptorBytes = true;
-        sawAppearanceBytes =
-            (*descriptor.rawDescriptorBytes)[6] == 0 &&
-            (*descriptor.rawDescriptorBytes)[7] == 0;
+        if (!descriptor.rawDescriptorBytes.has_value() &&
+            !allowMissingRawDescriptor) {
+            return std::nullopt;
+        }
+        if (descriptor.rawDescriptorBytes.has_value()) {
+            sawRawDescriptorBytes = true;
+            sawAppearanceBytes =
+                (*descriptor.rawDescriptorBytes)[6] == 1 &&
+                (*descriptor.rawDescriptorBytes)[7] == 0;
+        }
         if (eventIndex >= appearance.size()) return std::nullopt;
         return appearance[eventIndex];
     }
@@ -1038,8 +1044,9 @@ bool testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor() {
     runtime.state().scriptTimerValueA714 = 0;
 
     script::ScriptEventRuntimeSnapshot snapshot{};
-    const auto original =
+    auto original =
         makeNativeTimerEventDescriptor(5, 0, 0, 0);
+    original[6] = 1; // Force the injected ConditionCheck path.
     snapshot.descriptorTable.descriptors.push_back(original);
     runtime.restoreNativeScriptEventSnapshot(snapshot);
 
@@ -1204,7 +1211,7 @@ bool testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals() {
     runtime.restoreNativeScriptEventSnapshot(snapshot);
 
     RecordingGameEngineScriptEventHost host;
-    host.appearance = {true};
+    host.appearance = {false}; // Raw +6==0 must win before this host result.
     script::ScriptEventCheckRequest request{};
     request.eventType = 4;
     request.descriptorSelector = 1;
@@ -1218,10 +1225,103 @@ bool testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals() {
                   "type-four selector one matches using engine-owned displayed turn count")
         && expect(after.has_value() && after->queue.activeEventIndex == 0,
                   "engine +0xA850 == -1 supplies hasWinner=false despite caller's conflicting value")
-        && expect(host.sawRawDescriptorBytes,
-                  "the predicate host receives the complete loaded native descriptor");
+        && expect(host.appearanceCalls.empty()
+                      && !host.sawRawDescriptorBytes,
+                  "native +6==0 appearance succeeds without invoking IsEventAppear host");
 }
 
+
+bool testEngineScriptEventCheckZeroAppearanceBypassesUnknownHost() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 0;
+    runtime.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0);
+    runtime.state().scriptTimerValueA714 = 0;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.descriptorTable.descriptors.push_back(
+        makeNativeTimerEventDescriptor(5, 0, 0, 0));
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {std::nullopt};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 5;
+    request.descriptorSelector = 0;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                      && result.matchedEventIndex == std::optional<std::size_t>{0}
+                      && after.has_value()
+                      && after->descriptorTable.descriptors[0][24] == 1,
+                  "raw +6==0 takes IsEventAppear's immediate-success branch despite a host nullopt")
+        && expect(host.appearanceCalls.empty(),
+                  "the host is not queried for an unconditional raw appearance descriptor");
+}
+
+bool testEngineScriptEventCheckConditionalAppearanceStillUsesHost() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 5, 0);
+    raw[6] = 1;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    RecordingGameEngineScriptEventHost falseHost;
+    falseHost.appearance = {false};
+    const auto falseResult = runtime.runScriptEventCheck(request, falseHost);
+    if (!expect(falseResult.status == script::ScriptEventCheckStatus::not_found
+                    && falseHost.appearanceCalls == std::vector<std::size_t>{0}
+                    && falseHost.sawRawDescriptorBytes
+                    && falseHost.sawAppearanceBytes,
+                "nonzero raw +6 calls IsEventAppear and honors a false host result")) {
+        return false;
+    }
+
+    RecordingGameEngineScriptEventHost unknownHost;
+    unknownHost.appearance = {std::nullopt};
+    const auto unknownResult = runtime.runScriptEventCheck(request, unknownHost);
+    return expect(unknownResult.status ==
+                      script::ScriptEventCheckStatus::unknown_appearance_result,
+                  "nonzero raw +6 preserves explicit unknown-predicate failure")
+        && expect(unknownHost.appearanceCalls == std::vector<std::size_t>{0}
+                      && unknownHost.sawRawDescriptorBytes,
+                  "conditional appearance passes the raw descriptor to its host");
+}
+
+bool testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance() {
+    script::ScriptEventRuntime runtime{};
+    script::ScriptEventDescriptorState descriptor{};
+    descriptor.eventType = 4;
+    descriptor.selector = 1;
+    descriptor.signedWord19 = 0;
+    std::vector<script::ScriptEventDescriptorState> descriptors{descriptor};
+
+    RecordingGameEngineScriptEventHost host;
+    host.allowMissingRawDescriptor = true;
+    host.appearance = {true};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+    request.turnCount = 0;
+    request.hasWinner = false;
+
+    const auto result = runtime.eventCheck(descriptors, request, host);
+    return expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                      && result.matchedEventIndex == std::optional<std::size_t>{0},
+                  "synthetic descriptor projections without raw bytes retain host-driven appearance")
+        && expect(host.appearanceCalls == std::vector<std::size_t>{0}
+                      && !host.sawRawDescriptorBytes,
+                  "raw-byte absence does not silently assume unconditional appearance");
+}
 
 bool testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
@@ -1708,6 +1808,9 @@ int main() {
         && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()
         && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState()
         && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals()
+        && testEngineScriptEventCheckZeroAppearanceBypassesUnknownHost()
+        && testEngineScriptEventCheckConditionalAppearanceStillUsesHost()
+        && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
@@ -1720,5 +1823,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 40 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 43 GameEngineRuntime test groups\n";
 }
