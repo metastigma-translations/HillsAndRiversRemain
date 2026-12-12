@@ -325,6 +325,9 @@ struct ScriptEventDescriptorTableSnapshot {
 // unowned alive-state, Game +0x10, event-army, or Script +0x78 values.
 struct ScriptExpressionVariableInputs {
     std::optional<std::int32_t> turnCountA7F8{};
+    // Native GetAliveStateCount() counts only mask-selected states whose
+    // four-byte Game +0xA810 ruin flag is false. Missing flags stay unknown.
+    std::optional<std::int32_t> aliveStateCount{};
     std::optional<std::int32_t> neutralBaseCount{};
     std::array<std::optional<std::int32_t>, 4> baseCountByState{};
     // GetExpressionVariable type 2 argument 0..4 maps to GetSoldier(-1..3).
@@ -335,6 +338,30 @@ struct ScriptExpressionVariableInputs {
     std::array<std::optional<std::int32_t>, 4> teamIndexByState{};
     std::array<std::optional<std::int32_t>, 4> generalIndexByState{};
 };
+
+// Native Game::getAliveStateCount(): inspect only the four state bits
+// represented by Game +0xA7EC and count selected entries whose ruin flag is
+// false. A zero relevant mask returns zero without reading the ruin array;
+// otherwise an absent mask/ruin snapshot remains unavailable.
+[[nodiscard]] inline std::optional<std::int32_t> evaluateGetAliveStateCount(
+    std::optional<std::uint32_t> enteredStateMaskA7EC,
+    const std::optional<std::array<bool, 4>>& ruinStateFlagsA810) noexcept {
+    if (!enteredStateMaskA7EC.has_value()) return std::nullopt;
+    const std::uint32_t selected = *enteredStateMaskA7EC & 0x0Fu;
+    if (selected == 0u) return std::int32_t{0};
+    if (!ruinStateFlagsA810.has_value()) return std::nullopt;
+
+    std::int32_t aliveCount = 0;
+    for (std::size_t stateIndex = 0; stateIndex < 4u; ++stateIndex) {
+        const std::uint32_t bit = std::uint32_t{1} <<
+            static_cast<unsigned>(stateIndex);
+        if ((selected & bit) != 0u &&
+            !(*ruinStateFlagsA810)[stateIndex]) {
+            ++aliveCount;
+        }
+    }
+    return aliveCount;
+}
 
 namespace script_event_expression_detail {
 
@@ -382,8 +409,9 @@ resolveScriptExpressionVariable(
     const ScriptExpressionVariableInputs& inputs) noexcept {
     switch (type) {
     case 0:
+        if (argument == 0) return inputs.aliveStateCount;
         if (argument == 1) return inputs.turnCountA7F8;
-        if (argument == 0 || argument == 2) return std::nullopt;
+        if (argument == 2) return std::nullopt;
         return std::int32_t{0};
     case 1:
         if (argument == 0) return inputs.neutralBaseCount;
