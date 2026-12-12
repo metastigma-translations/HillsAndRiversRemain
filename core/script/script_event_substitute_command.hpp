@@ -92,7 +92,7 @@ enum class SallyPredicateResult {
     if (!inputs.sallyModeFlag.has_value()) {
         return SallyPredicateResult::unknown;
     }
-    if (*inputs.sallyModeFlag == 0u) {
+    if (*inputs_.sallyModeFlag == 0u) {
         return SallyPredicateResult::false_result;
     }
 
@@ -255,7 +255,7 @@ public:
             if (inputs_.activeStateIndex.has_value()) {
                 shouldCheckSally =
                     soldierSelector == *inputs_.activeStateIndex;
-            } else if (inputs.sallyModeFlag.has_value() &&
+            } else if (inputs_.sallyModeFlag.has_value() &&
                        *inputs.sallyModeFlag == 0u) {
                 shouldCheckSally = false;
             } else {
