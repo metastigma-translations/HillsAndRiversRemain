@@ -544,6 +544,51 @@ public:
         return stateDataRuntime_;
     }
 
+    // Native Game::GetBaseNum(state): signed sum of the eight STATE_DATA
+    // base-type counters for that state. MapData initialization seeds these
+    // counters from the complete 100-row MapState; restored STATE_DATA rows
+    // replace them with their exact raw +0x64..+0x83 values.
+    [[nodiscard]] std::optional<std::int32_t> baseCountForState(
+        std::int32_t stateIndex) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        std::int32_t count = 0;
+        for (std::size_t typeIndex = 0;
+             typeIndex < kStateBaseTypeCounterCount;
+             ++typeIndex) {
+            const auto value = stateBaseTypeCounters_.value(
+                stateIndex, static_cast<std::int32_t>(typeIndex));
+            if (!value.has_value()) return std::nullopt;
+            count = detail::addNativeInt32(count, *value);
+        }
+        return count;
+    }
+
+    // Native Game::getNeutralBaseCount() = occupied BASE_DATA rows minus the
+    // four STATE_DATA GetBaseNum totals. Do not clamp negative/raw values.
+    [[nodiscard]] std::optional<std::int32_t> neutralBaseCount() const noexcept {
+        std::int32_t totalOccupied = 0;
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* record =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (record == nullptr) return std::nullopt;
+            if (record->occupied()) ++totalOccupied;
+        }
+
+        std::int32_t playerOwnedTotal = 0;
+        for (std::size_t stateIndex = 0; stateIndex < kStateCount; ++stateIndex) {
+            const auto stateCount =
+                baseCountForState(static_cast<std::int32_t>(stateIndex));
+            if (!stateCount.has_value()) return std::nullopt;
+            playerOwnedTotal = detail::addNativeInt32(
+                playerOwnedTotal, *stateCount);
+        }
+        return detail::subtractNativeInt32(
+            totalOccupied, playerOwnedTotal);
+    }
+
     // Explicit native refresh point: SetBaseUser tail, TurnEndFunc, initBase
     // and suspendLoad all call updateSortedBaseData. Owner writes do not
     // silently reorder the cached list before those callsites are reached.
