@@ -1550,6 +1550,138 @@ bool testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters() {
                   "getNeutralBaseCount uses occupied bases minus all four player base totals");
 }
 
+bool testEngineScriptEventCheckCategoryZeroUsesGetSoldierCountNativeAggregate() {
+    script::ScriptExpressionVariableInputs expressionInputs{};
+    for (std::size_t argument = 0; argument < 5; ++argument) {
+        expressionInputs.soldierCountByExpressionArgument[argument] =
+            static_cast<std::int32_t>(10u + argument * 10u);
+    }
+    for (std::int32_t argument = 0; argument < 5; ++argument) {
+        if (!expect(script::resolveScriptExpressionVariable(
+                        2, argument, expressionInputs) ==
+                        std::optional<std::int32_t>{
+                            10 + argument * 10},
+                    "type-2 expression arguments map to the five owned GetSoldier states")) {
+            return false;
+        }
+    }
+    expressionInputs.soldierCountByExpressionArgument[2].reset();
+    if (!expect(!script::resolveScriptExpressionVariable(
+                    2, 2, expressionInputs).has_value()
+                    && script::resolveScriptExpressionVariable(
+                        2, 5, expressionInputs) ==
+                        std::optional<std::int32_t>{0},
+                "a valid but unowned GetSoldier source stays unavailable; out-of-range argument returns native zero")) {
+        return false;
+    }
+
+    auto makeArmySnapshot = [] {
+        game::NativeArmyDataSnapshot armies{};
+        for (auto& row : armies) {
+            row = game::ArmyRouteState{}.rawWords();
+            row[0] = -1;
+            row[2] = 0;
+        }
+        armies[0][0] = 0;
+        armies[0][2] = 5;
+        armies[1][0] = 1;
+        armies[1][2] = 70;
+        return armies;
+    };
+
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 2;
+    map.bases[0].ownerStateIndex = 0;
+    map.bases[0].neutralSoldierCount = 10;
+    map.bases[1].baseTypeIndex = 6;
+    map.bases[1].ownerStateIndex = 1;
+    map.bases[1].neutralSoldierCount = 20;
+
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime factionRuntime(map, game::kNativeArmyDataRecordCount);
+    factionRuntime.state().stateLoopGateA850 = -1;
+    factionRuntime.state().turnCountA7F8 = 5;
+    (void)factionRuntime.mapRuntime().setBaseSoldierSlot(0, 0, 10);
+    (void)factionRuntime.mapRuntime().setBaseSoldierSlot(1, 0, 20);
+    const auto armySnapshot = makeArmySnapshot();
+    if (!expect(factionRuntime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot),
+                "complete thirty-row ARMY_DATA image restores before type-2 EventCheck")) {
+        return false;
+    }
+    factionRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(2, 1, 3, 34)); // GetSoldier(0) = 10+20+5 = 35.
+
+    RecordingGameEngineScriptEventHost factionHost;
+    factionHost.appearance = {std::nullopt};
+    const auto factionResult =
+        factionRuntime.runScriptEventCheck(request, factionHost);
+    if (!expect(factionResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && factionHost.appearanceCalls.empty(),
+                "engine EventCheck type-2 argument 1 sums occupied base slot 0 plus matching owner-0 army rows")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime falseRuntime(map, game::kNativeArmyDataRecordCount);
+    falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().turnCountA7F8 = 5;
+    (void)falseRuntime.mapRuntime().setBaseSoldierSlot(0, 0, 10);
+    (void)falseRuntime.mapRuntime().setBaseSoldierSlot(1, 0, 20);
+    if (!expect(falseRuntime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot),
+                "second engine runtime imports the complete army table")) {
+        return false;
+    }
+    falseRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(2, 1, 3, 35));
+    RecordingGameEngineScriptEventHost falseHost;
+    falseHost.appearance = {true};
+    const auto falseResult =
+        falseRuntime.runScriptEventCheck(request, falseHost);
+    if (!expect(falseResult.status == script::ScriptEventCheckStatus::not_found
+                    && falseHost.appearanceCalls.empty(),
+                "native GetSoldierCount false is final and cannot be overridden by host true")) {
+        return false;
+    }
+
+    game::MapState neutralMap{};
+    neutralMap.bases[0].baseTypeIndex = 2;
+    neutralMap.bases[0].neutralSoldierCount = 10;
+    neutralMap.bases[1].baseTypeIndex = 6;
+    neutralMap.bases[1].neutralSoldierCount = 20;
+    engine::GameEngineRuntime neutralRuntime(neutralMap, 0);
+    neutralRuntime.state().stateLoopGateA850 = -1;
+    neutralRuntime.state().turnCountA7F8 = 5;
+    neutralRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(2, 0, 3, 29)); // neutral GetSoldier(-1)=30.
+    RecordingGameEngineScriptEventHost neutralHost;
+    neutralHost.appearance = {std::nullopt};
+    const auto neutralResult =
+        neutralRuntime.runScriptEventCheck(request, neutralHost);
+    if (!expect(neutralResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && neutralHost.appearanceCalls.empty(),
+                "neutral GetSoldierCount argument 0 sums BASE_DATA slot 4 without an ARMY_DATA table")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime incompleteRuntime(map, 30);
+    incompleteRuntime.state().stateLoopGateA850 = -1;
+    incompleteRuntime.state().turnCountA7F8 = 5;
+    (void)incompleteRuntime.mapRuntime().setBaseSoldierSlot(0, 0, 10);
+    (void)incompleteRuntime.mapRuntime().setBaseSoldierSlot(1, 0, 20);
+    incompleteRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(2, 1, 3, 10));
+    RecordingGameEngineScriptEventHost fallbackHost;
+    fallbackHost.appearance = {true};
+    const auto fallbackResult =
+        incompleteRuntime.runScriptEventCheck(request, fallbackHost);
+    return expect(fallbackResult.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && fallbackHost.appearanceCalls == std::vector<std::size_t>{0},
+                  "incomplete thirty-row ARMY_DATA state count remains delegated to the injected host");
+}
+
 bool testEngineScriptEventCheckCategoryZeroUsesTeamAndGeneralStateData() {
     game::MapState map{};
     map.rawControlFlagsByte11 = 0x04u;
@@ -2674,6 +2806,7 @@ int main() {
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
         && testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse()
         && testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters()
+        && testEngineScriptEventCheckCategoryZeroUsesGetSoldierCountNativeAggregate()
         && testEngineScriptEventCheckCategoryZeroUsesTeamAndGeneralStateData()
         && testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords()
         && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
@@ -2694,5 +2827,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 55 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 56 GameEngineRuntime test groups\n";
 }
