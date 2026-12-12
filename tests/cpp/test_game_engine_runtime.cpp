@@ -1035,6 +1035,12 @@ game::NativeStateDataSnapshot makeStateDataWithItemInventories(
     return snapshot;
 }
 
+script::ScriptEventDescriptorRaw makeNativeTimerEventDescriptor(
+    std::int8_t eventType,
+    std::int8_t selector,
+    std::int16_t timerTarget,
+    std::int8_t fired);
+
 script::ScriptEventRuntimeSnapshot makeEngineCategoryZeroEvent(
     std::int32_t variableType,
     std::int32_t variableArgument,
