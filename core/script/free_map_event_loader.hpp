@@ -95,7 +95,8 @@ struct ScriptEventMapInitResult {
     std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
     const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
     const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr,
-    const game::StateDataItemInventorySnapshot* itemInventories = nullptr) {
+    const game::StateDataItemInventorySnapshot* itemInventories = nullptr,
+    const ScriptExpressionVariableInputs* expressionVariables = nullptr) {
     ScriptEventMapInitResult result{};
     ScriptEventRuntimeSnapshot candidate = snapshot;
 
@@ -120,7 +121,11 @@ struct ScriptEventMapInitResult {
                 // EventFlag arrays. Other condition categories remain
                 // delegated to the application/native predicate host.
                 std::optional<bool> nativeCondition =
-                    evaluateConditionCheckType1(descriptor, candidate.eventFlags);
+                    evaluateConditionCheckType0(descriptor, expressionVariables);
+                if (!nativeCondition.has_value()) {
+                    nativeCondition =
+                        evaluateConditionCheckType1(descriptor, candidate.eventFlags);
+                }
                 if (!nativeCondition.has_value()) {
                     nativeCondition = evaluateConditionCheckType5(
                         descriptor, enteredStateMaskA7EC);
