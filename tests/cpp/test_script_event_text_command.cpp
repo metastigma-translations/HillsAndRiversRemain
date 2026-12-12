@@ -222,6 +222,5 @@ int main() {
         && testTextCommandHostExposesBuildErrorsWithoutQueueOrSinkMutation()
         && testTextCommandHostRejectsCursorMismatchBeforeQueueing();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 Script EventText command tests
-";
+    std::cout << "[PASS] 8 Script EventText command tests\\n";
 }
