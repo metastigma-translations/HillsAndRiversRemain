@@ -105,3 +105,33 @@ The strict condition test target now has eight groups: five category-1 EventFlag
 
 GitHub Actions [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact main SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native progression, Python, and SDL3 platform jobs all succeeded. Test outputs include 33 Free Map Script groups and 49 GameEngineRuntime groups.
 
+
+
+## ConditionCheck category 4 — paired ARM instruction audit — 2026-12-12
+
+The branch-polarity ambiguity in the original prose has been resolved from the actual universal Mach-O executable, not inferred from the field label.
+
+Source identity:
+- Library archive: `Hills and Rivers Remain.zip`, SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Extracted universal ARMv6/ARMv7 executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+
+Instruction-level evidence:
+- `isHeadEmpty`: ARMv7 0xFDB8–0xFDDC; ARMv6 0x10790–0x107B4. Both load STATE_DATA +0x04, compare against -1, return 1 exactly for -1.
+- ConditionCheck category 4: ARMv7 entry 0x736B8; ARMv6 entry 0x74F00.
+- ARMv7 calls `isHeadEmpty` at 0x736FC, branches on its zero result at 0x73700. The head-present path returns 1 only if the expected byte is 1 (0x7375C–0x73764). The head-empty path computes `1 - expected` (0x7376C) and clamps unsigned-borrow / expected >1 to zero (0x73770).
+- ARMv6 repeats the same sequence: call at 0x74F44; branch at 0x74F48; head-present comparison at 0x74FA4–0x74FAC; head-empty `1 - expected` and clamp at 0x74FB4–0x74FB8.
+
+Exact truth table:
+
+| STATE_DATA +0x04 | isHeadEmpty | head present | payload +9 | ConditionCheck |
+|---:|---:|---:|---:|---:|
+| -1 | 1 | 0 | 0 | true |
+| -1 | 1 | 0 | 1 | false |
+| -1 | 1 | 0 | 2..255 | false |
+| any value other than -1 | 0 | 1 | 0 | false |
+| any value other than -1 | 0 | 1 | 1 | true |
+| any value other than -1 | 0 | 1 | 2..255 | false |
+
+Equivalent portable rule: payload +9 must be boolean 0/1 and equal `(mainHeadBaseIndex != -1)`. The old statement that the raw inequality alone gives false for payload >1 was incomplete; that outcome comes from the explicit native subtract/unsigned-borrow clamp.
+
+This is now sufficient to implement category 4 without guessing. The four state indices are the native STATE_DATA array extent; outside 0..3 or unavailable owner values remain on the host-fallback path in the portable runtime.
