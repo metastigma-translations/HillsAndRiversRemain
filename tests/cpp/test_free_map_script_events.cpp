@@ -204,6 +204,127 @@ bool testRejectsTruncatedAndNegativeNestedCommands() {
                   "nested payload cannot overrun the section tail");
 }
 
+
+bool testEventDataInitReservesAndMutatesNativeDescriptorTypes() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 42;
+    snapshot.queue.activeEventIndex = 99;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.deferredStartIndex = 77;
+    snapshot.queue.pendingEventIndices[0] = 88;
+
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 0;
+    auto type1First = script::ScriptEventDescriptorRaw{};
+    type1First[1] = 1;
+    type1First[6] = 0;
+    auto type1Last = script::ScriptEventDescriptorRaw{};
+    type1Last[1] = 1;
+    type1Last[6] = 0;
+    auto type3 = script::ScriptEventDescriptorRaw{};
+    type3[1] = 3;
+    type3[18] = 0x44;
+    auto type5 = script::ScriptEventDescriptorRaw{};
+    type5[1] = 5;
+    type5[18] = 0x55;
+    type5[19] = 0x12;
+    type5[20] = 0x34;
+    type5[24] = 0x66;
+    auto type2 = script::ScriptEventDescriptorRaw{};
+    type2[1] = 2;
+    auto type4 = script::ScriptEventDescriptorRaw{};
+    type4[1] = 4;
+    snapshot.descriptorTable.descriptors = {
+        type0, type1First, type1Last, type3, type5, type2, type4
+    };
+
+    const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
+    return expect(static_cast<bool>(initialized),
+                  "Free Map EventDataInit completes for recovered immediate-appearance records")
+        && expect(initialized.processedDescriptorCount == 7
+                      && initialized.immediateReservations == 1
+                      && initialized.deferredStartWrites == 2
+                      && initialized.type3Mutations == 1
+                      && initialized.type5Mutations == 1,
+                  "all six native numeric type branches are counted separately")
+        && expect(snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{0}
+                      && snapshot.queue.deferredStartIndex == 2
+                      && snapshot.queue.operationState == -1
+                      && snapshot.queue.pendingEventIndices[0] == -1,
+                  "type 0 reserves immediately and the last passing type 1 wins the single deferred slot")
+        && expect(snapshot.descriptorTable.descriptors[3][18] == 0
+                      && snapshot.descriptorTable.descriptors[3][20] == 0x44,
+                  "type 3 copies +18 to +20 and clears +18")
+        && expect(snapshot.descriptorTable.descriptors[4][18] == 0
+                      && snapshot.descriptorTable.descriptors[4][21] == 0x55
+                      && snapshot.descriptorTable.descriptors[4][22] == 0x12
+                      && snapshot.descriptorTable.descriptors[4][23] == 0x34
+                      && snapshot.descriptorTable.descriptors[4][24] == 0,
+                  "type 5 moves +18 to +21, copies BE16 +19..20 to +22..23 and clears +24");
+}
+
+bool testEventDataInitPreservesUntouchedCommandCursor() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 5;
+    snapshot.queue.commandCursor = 17;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.deferredStartIndex = 8;
+    snapshot.queue.pendingEventIndices[0] = 3;
+    auto type4 = script::ScriptEventDescriptorRaw{};
+    type4[1] = 4;
+    snapshot.descriptorTable.descriptors.push_back(type4);
+
+    const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
+    return expect(static_cast<bool>(initialized), "type-4-only map initializes")
+        && expect(snapshot.queue.activeEventIndex == -1
+                      && snapshot.queue.pendingEventIndices[0] == -1
+                      && snapshot.queue.operationState == -1
+                      && snapshot.queue.deferredStartIndex == -1,
+                  "ScriptStackClear state is reset before EventDataInit")
+        && expect(snapshot.queue.commandCursor == std::optional<std::int32_t>{17},
+                  "the current command cursor is preserved because ScriptStackClear does not write +0x10C");
+}
+
+bool testEventDataInitRejectsConditionalAppearanceAtomically() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 9;
+    snapshot.queue.commandCursor = 23;
+    auto conditionalType0 = script::ScriptEventDescriptorRaw{};
+    conditionalType0[1] = 0;
+    conditionalType0[6] = 1;
+    snapshot.descriptorTable.descriptors.push_back(conditionalType0);
+
+    const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
+    return expect(initialized.error ==
+                      script::ScriptEventMapInitError::conditional_appearance_requires_native_predicate,
+                  "nonzero +6 appearance predicates stay explicitly unsupported without ConditionCheck inputs")
+        && expect(snapshot.queue.activeEventIndex == 9
+                      && snapshot.queue.commandCursor == std::optional<std::int32_t>{23}
+                      && snapshot.descriptorTable.descriptors[0] == conditionalType0,
+                  "unsupported appearance conditions do not partially mutate the source snapshot");
+}
+
+bool testEventDataInitRejectsFullQueueWithoutOverwriting() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    for (std::size_t i = 0; i < 18; ++i) {
+        auto type0 = script::ScriptEventDescriptorRaw{};
+        type0[1] = 0;
+        type0[6] = 0;
+        snapshot.descriptorTable.descriptors.push_back(type0);
+    }
+
+    const auto initialized = script::initializeFreeMapScriptEvents(snapshot);
+    return expect(initialized.error ==
+                      script::ScriptEventMapInitError::reserve_script_queue_full_fallback_required,
+                  "the native queue-full fallback remains an explicit boundary")
+        && expect(snapshot.queue.activeEventIndex == -1
+                      && snapshot.descriptorTable.descriptors.size() == 18
+                      && snapshot.queue.pendingEventIndices[0] == -1,
+                  "queue-full failure leaves the original runtime snapshot untouched");
+}
+
 } // namespace
 
 int main() {
@@ -214,8 +335,12 @@ int main() {
         && testRejectsTruncatedPrefixPayloadAndCursorTable()
         && testRejectsCursorUnderflowAndMissingEventCount()
         && testRejectsTruncatedDescriptorAndNegativeNestedCount()
-        && testRejectsTruncatedAndNegativeNestedCommands();
+        && testRejectsTruncatedAndNegativeNestedCommands()
+        && testEventDataInitReservesAndMutatesNativeDescriptorTypes()
+        && testEventDataInitPreservesUntouchedCommandCursor()
+        && testEventDataInitRejectsConditionalAppearanceAtomically()
+        && testEventDataInitRejectsFullQueueWithoutOverwriting();
     if (!passed) return 1;
-    std::cout << "[PASS] 7 Free Map Script event loader test groups\n";
+    std::cout << "[PASS] 11 Free Map Script event loader/init test groups\n";
     return 0;
 }
