@@ -336,3 +336,20 @@ Portable rule: represent each slot as an optional signed 32-bit value. Fresh slo
 
 Randomized expression-action-6 operation 3 requires a native-compatible injected RNG. The type-6 writer must remain explicitly unavailable for that branch until such RNG is supplied; operations 0..2 can be modelled independently when RHS inputs and old slot state are known.
 
+
+
+## Script GetExpressionVariable type 6 — portable ownership and reader — CI #2237 — 2026-12-12
+
+The lifecycle audit above is now implemented in the portable Script runtime.
+
+- `ScriptEventRuntimeSnapshot` owns twenty `std::optional<int32_t>` slots for native Script `+0x78..+0xC4`. Default construction leaves every slot unavailable, because neither fresh Game/Script construction nor ScriptInit writes this range.
+- `ScriptExpressionVariableInputs` carries the same optional 20-slot projection. `resolveScriptExpressionVariable(6, argument)` returns the known signed word for indexes 0..19, leaves an untouched in-range slot unavailable, and returns native zero for indexes below 0 or above 19.
+- Free Map `EventDataInit` overlays type-6 inputs from its candidate Script snapshot while retaining other Game/Map expression owners. Runtime EventCheck copies the current engine-owned Script slots into the same resolver inputs. A known value is authoritative; an unknown value remains eligible for the injected predicate fallback.
+- `GameEngineGlobalsSnapshot` already copies the complete optional Script snapshot, so it now preserves the values and the per-slot known/unavailable mask without a second serialization layout.
+- The typed suspend restore helper accepts only the confirmed complete 72-word Script vector and restores local vector words 31..50 into the 20 Script slots. A 71-word partial or an oversized vector is rejected without changing any slot. Those indices correspond to Script `+0x78..+0xC4`; each word is signed int32.
+
+Strict tests: 7 `Script type-6 substitution reader/suspend` groups, covering fresh unknown slots, native invalid-index zero, signed values, exact 31..50 suspend extraction, wrong-size failure atomicity, partial-known snapshot copy, and ConditionCheck category-0 use as either operand. Integration tests exercise Free Map EventDataInit host bypass/fallback and GameEngine EventCheck host bypass/fallback.
+
+GitHub Actions [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact main SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 43 Free Map Script test groups, 7 type-6 reader/suspend groups, and 63 GameEngineRuntime groups.
+
+This checkpoint implements the type-6 reader and restore projection only. Neither expressionScript action-6 writes nor opcode-5 substituteScript writes are connected yet. Fresh untouched slots remain unknown, and the concrete opcode-5 BASE_DATA/Sally/ARMY_DATA producer still requires an authoritative Game owner.
