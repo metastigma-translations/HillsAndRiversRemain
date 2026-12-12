@@ -493,10 +493,13 @@ public:
             }
         }
 
+        const auto itemInventories =
+            mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
         auto result = runtime.eventCheck(
             descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
             state_.enteredStateMaskA7EC, &mainHeadBaseIndices,
-            &basePredicateInputs);
+            &basePredicateInputs,
+            itemInventories.has_value() ? &*itemInventories : nullptr);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
