@@ -3,6 +3,7 @@
 #include <array>
 #include <initializer_list>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1587,6 +1588,107 @@ bool testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse() {
                   "external host true cannot override a fully evaluated native category-0 false");
 }
 
+bool testExpressionVariableTypeZeroArgumentTwoUsesSignedScriptTimerDivision() {
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.scriptTimerValueA714 = 90;
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{3},
+                "Script +0x10 value 90 resolves to signed 90/30 = 3")) {
+        return false;
+    }
+
+    inputs.scriptTimerValueA714 = 29;
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{0},
+                "positive values below thirty truncate to zero")) {
+        return false;
+    }
+    inputs.scriptTimerValueA714 = -29;
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{0},
+                "negative values above minus thirty truncate toward zero, not floor")) {
+        return false;
+    }
+    inputs.scriptTimerValueA714 = -30;
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{-1},
+                "negative exact multiples retain their negative quotient")) {
+        return false;
+    }
+    inputs.scriptTimerValueA714 = std::numeric_limits<std::int32_t>::min();
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{
+                        std::numeric_limits<std::int32_t>::min() / 30},
+                "minimum signed Script timer value uses safe native signed division")) {
+        return false;
+    }
+    inputs.scriptTimerValueA714 = std::numeric_limits<std::int32_t>::max();
+    if (!expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                    std::optional<std::int32_t>{
+                        std::numeric_limits<std::int32_t>::max() / 30},
+                "maximum signed Script timer value uses safe native signed division")) {
+        return false;
+    }
+
+    inputs.scriptTimerValueA714.reset();
+    return expect(script::resolveScriptExpressionVariable(0, 2, inputs) ==
+                      std::nullopt,
+                  "missing Game/save owner timer value remains unavailable instead of defaulting to zero");
+}
+
+bool testEngineScriptEventCheckCategoryZeroUsesOwnedScriptTimerValue() {
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime trueRuntime(game::MapState{}, 0);
+    trueRuntime.state().stateLoopGateA850 = -1;
+    trueRuntime.state().scriptTimerValueA714 = 90;
+    trueRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 2, 3, 1));
+    RecordingGameEngineScriptEventHost unknownHost;
+    unknownHost.appearance = {std::nullopt};
+    const auto trueResult =
+        trueRuntime.runScriptEventCheck(request, unknownHost);
+    if (!expect(trueResult.status == script::ScriptEventCheckStatus::reserved_active
+                    && trueResult.matchedEventIndex ==
+                        std::optional<std::size_t>{0}
+                    && unknownHost.appearanceCalls.empty(),
+                "runtime EventCheck evaluates signed Script +0x10 / 30 from the owned GameEngine state")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime falseRuntime(game::MapState{}, 0);
+    falseRuntime.state().stateLoopGateA850 = -1;
+    falseRuntime.state().scriptTimerValueA714 = 30;
+    falseRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 2, 3, 1));
+    RecordingGameEngineScriptEventHost hostTrue;
+    hostTrue.appearance = {true};
+    const auto falseResult =
+        falseRuntime.runScriptEventCheck(request, hostTrue);
+    if (!expect(falseResult.status == script::ScriptEventCheckStatus::not_found
+                    && hostTrue.appearanceCalls.empty(),
+                "native 30/30 == 1 makes 1 > 1 false, and host true cannot override it")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime unknownRuntime(game::MapState{}, 0);
+    unknownRuntime.state().stateLoopGateA850 = -1;
+    unknownRuntime.state().scriptTimerValueA714.reset();
+    unknownRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(0, 2, 3, 1));
+    RecordingGameEngineScriptEventHost fallbackHost;
+    fallbackHost.appearance = {true};
+    const auto fallbackResult =
+        unknownRuntime.runScriptEventCheck(request, fallbackHost);
+    return expect(fallbackResult.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && fallbackHost.appearanceCalls ==
+                          std::vector<std::size_t>{0},
+                  "unknown Script +0x10 uses the existing injected whole-predicate fallback");
+}
+
 bool testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters() {
     game::MapState map{};
     const std::array<std::int8_t, 4> owners{{1, 1, 1, -1}};
@@ -2921,6 +3023,8 @@ int main() {
         && testEngineScriptEventCheckCategoryZeroUsesAliveStateCountAndNativeFalseIsFinal()
         && testGameEngineUpdateImportsKnownRuinFlagsAndKeepsUnknownSnapshot()
         && testEngineScriptEventCheckCategoryZeroUsesTurnAndPreservesNativeFalse()
+        && testExpressionVariableTypeZeroArgumentTwoUsesSignedScriptTimerDivision()
+        && testEngineScriptEventCheckCategoryZeroUsesOwnedScriptTimerValue()
         && testEngineScriptEventCheckCategoryZeroUsesMapBaseCounters()
         && testEngineScriptEventCheckCategoryZeroUsesGetSoldierCountNativeAggregate()
         && testEngineScriptEventCheckCategoryZeroUsesTeamAndGeneralStateData()
@@ -2943,5 +3047,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 59 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 61 GameEngineRuntime test groups\n";
 }
