@@ -77,6 +77,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
     std::optional<game::NativeArmyDataSnapshot> nativeArmyDataSnapshot{};
     std::optional<std::array<bool, 4>> ruinStateFlags{};
+    std::optional<std::int32_t> initialScriptTimerValue{};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
@@ -97,6 +98,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<std::array<bool, 4>>
     scriptRuinStateFlagsA810() const override {
         return ruinStateFlags;
+    }
+    std::optional<std::int32_t>
+    scriptInitialTimerValueA714() const override {
+        return initialScriptTimerValue;
     }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
@@ -811,6 +816,106 @@ bool testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback() {
                   "bootstrap does not synthesize thirty empty army rows to force a numeric result");
 }
 
+bool testFactoryCategoryZeroGetExpressionVariableTypeZeroArgumentTwoUsesScriptTimerValue() {
+    const auto makeTimerExpressionFixture = [] {
+        return makeFreeMapDat(
+            true,
+            0,  // type-0 EventDataInit candidate
+            1,  // nonzero IsEventAppear condition
+            0,  // ConditionCheck category 0
+            0,  // GetExpressionVariable type 0
+            0,  // signed BE16 argument high byte
+            {{5, 7, 9, 11}},
+            2,  // signed BE16 argument low byte: GetExpressionVariable arg 2
+            3,  // signed greater-than comparison
+            1); // immediate right operand
+    };
+
+    // Script +0x10 = 90 -> signed 90/30 = 3; 3 > 1 reserves type 0.
+    TempFile trueFile;
+    if (!expect(trueFile.write(makeTimerExpressionFixture()),
+                "type-0/argument-2 true fixture writes")) {
+        return false;
+    }
+    std::vector<std::string> trueCalls;
+    RecordingServices truePlatform(trueCalls);
+    RecordingManagerHost trueManager(trueCalls);
+    RecordingGameHost trueHost(trueCalls);
+    trueHost.initialScriptTimerValue = 90;
+    auto trueCreated = platform::sdl3::GameApplication::createFromFreeMapFile(
+        trueFile.path, 23, 4, 0, trueHost, trueManager, truePlatform);
+    if (!expect(static_cast<bool>(trueCreated),
+                "known Script +0x10 resolves the native EventDataInit expression")) {
+        return false;
+    }
+    const auto trueSnapshot =
+        trueCreated.application->gameRuntime().copyNativeScriptEventSnapshot();
+    if (!expect(trueSnapshot.has_value()
+                    && trueSnapshot->queue.activeEventIndex == 0
+                    && trueCreated.application->gameRuntime().state()
+                           .scriptTimerValueA714 == std::optional<std::int32_t>{90},
+                "the 90/30 value reserves the event and is retained by the long-lived GameEngine")) {
+        return false;
+    }
+
+    // Script +0x10 = 30 -> 1; 1 > 1 is false and native false is final.
+    TempFile falseFile;
+    if (!expect(falseFile.write(makeTimerExpressionFixture()),
+                "type-0/argument-2 false fixture writes")) {
+        return false;
+    }
+    std::vector<std::string> falseCalls;
+    RecordingServices falsePlatform(falseCalls);
+    RecordingManagerHost falseManager(falseCalls);
+    RecordingGameHost falseHost(falseCalls);
+    falseHost.initialScriptTimerValue = 30;
+    RecordingAppearanceHost hostTrue;
+    hostTrue.results = {true};
+    falseHost.appearanceHost = &hostTrue;
+    auto falseCreated = platform::sdl3::GameApplication::createFromFreeMapFile(
+        falseFile.path, 23, 4, 0, falseHost, falseManager, falsePlatform);
+    if (!expect(static_cast<bool>(falseCreated),
+                "known false native timer expression completes bootstrap")) {
+        return false;
+    }
+    const auto falseSnapshot =
+        falseCreated.application->gameRuntime().copyNativeScriptEventSnapshot();
+    if (!expect(falseSnapshot.has_value()
+                    && falseSnapshot->queue.activeEventIndex == -1
+                    && falseHost.appearanceHost != nullptr
+                    && hostTrue.calls.empty(),
+                "native 30/30 result is false and cannot be replaced by injected host true")) {
+        return false;
+    }
+
+    // Without a Game/save timer image the built-in source stays unavailable.
+    // The existing injected whole-predicate path remains usable.
+    TempFile unknownFile;
+    if (!expect(unknownFile.write(makeTimerExpressionFixture()),
+                "unknown type-0/argument-2 fixture writes")) {
+        return false;
+    }
+    std::vector<std::string> unknownCalls;
+    RecordingServices unknownPlatform(unknownCalls);
+    RecordingManagerHost unknownManager(unknownCalls);
+    RecordingGameHost unknownHost(unknownCalls);
+    RecordingAppearanceHost fallbackTrue;
+    fallbackTrue.results = {true};
+    unknownHost.appearanceHost = &fallbackTrue;
+    auto unknownCreated = platform::sdl3::GameApplication::createFromFreeMapFile(
+        unknownFile.path, 23, 4, 0, unknownHost, unknownManager, unknownPlatform);
+    if (!expect(static_cast<bool>(unknownCreated),
+                "missing initial timer value uses the injected appearance fallback")) {
+        return false;
+    }
+    const auto unknownSnapshot =
+        unknownCreated.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(fallbackTrue.calls == std::vector<std::size_t>{0}
+                      && unknownSnapshot.has_value()
+                      && unknownSnapshot->queue.activeEventIndex == 0,
+                  "unknown Script +0x10 remains unavailable rather than defaulting to zero");
+}
+
 bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
@@ -1016,6 +1121,7 @@ int main() {
         && testFactoryCategoryZeroGetSoldierFactionUsesInitialArmySnapshot()
         && testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback()
         && testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags()
+        && testFactoryCategoryZeroGetExpressionVariableTypeZeroArgumentTwoUsesScriptTimerValue()
         && testFactoryCategoryZeroGetAliveStateCountFalseIsFinal()
         && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
@@ -1023,5 +1129,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 18 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 19 GameApplication bootstrap test groups\n";
 }
