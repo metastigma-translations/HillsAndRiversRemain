@@ -8,6 +8,7 @@
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
 #include "../script/script_event_controller.hpp"
+#include "../script/script_event_text_runtime.hpp""
 
 #include <array>
 #include <cstddef>
@@ -133,6 +134,7 @@ struct GameEngineGlobalsSnapshot {
     game::BombItemRuntimeRawFields bombItem{};
     game::SallyModeRawFields sallyMode{};
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEvents{};
+    script::ScriptEventTextSnapshot eventText{};
 };
 
 struct SceneUpdateResult {
@@ -200,13 +202,24 @@ public:
         return sallyModeRuntimeState_;
     }
 
+    // Owned raw EventText records are available as the injected sink for
+    // Script::messageScript/generalMessageScript handlers. Localization,
+    // rendering and text-page animation remain presentation services.
+    [[nodiscard]] script::ScriptEventTextRuntime& eventTextRuntime() noexcept {
+        return eventTextRuntime_;
+    }
+    [[nodiscard]] const script::ScriptEventTextRuntime& eventTextRuntime() const noexcept {
+        return eventTextRuntime_;
+    }
+
     [[nodiscard]] GameEngineGlobalsSnapshot copyNativeGameGlobals() const {
         return {
             state_,
             turnEndCountdownRuntime_.value(),
             bombItemRuntimeState_.rawFields(),
             sallyModeRuntimeState_.rawFields(),
-            scriptEventSnapshot_
+            scriptEventSnapshot_,
+            eventTextRuntime_.copyState()
         };
     }
 
@@ -218,6 +231,7 @@ public:
         bombItemRuntimeState_.restoreRawFields(snapshot.bombItem);
         sallyModeRuntimeState_.restoreRawFields(snapshot.sallyMode);
         scriptEventSnapshot_ = snapshot.scriptEvents;
+        eventTextRuntime_.restoreState(snapshot.eventText);
     }
 
     // The Script snapshot is deliberately bounded: it contains the exact
@@ -620,6 +634,7 @@ private:
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
+    script::ScriptEventTextRuntime eventTextRuntime_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
