@@ -1239,3 +1239,14 @@ Next owner audit: GetExpressionVariable type 6's 20 signed words at Script +0x78
 The twenty signed words are read by GetExpressionVariable type 6 and written by both opcode 5 substituteScript and expressionScript action selector 6. They are also fully included in Script getSuspendSaveData/setSuspendSaveData. However, the fresh Game allocation is not zero-filled, Base constructor only writes its vptr, and neither Script constructor nor ScriptInit writes Script +0x78..+0xC7. Therefore fresh untouched slots are uninitialized and must stay unknown in the portable runtime. The correct model is twenty optional signed words; known writes/restores establish only the proven slots.
 
 The full ARMv6/ARMv7 instruction evidence and save ordering are recorded in `docs/MAP_EVENT_NOTES.md`. Next step is to add this optional-slot model to ScriptEventRuntimeSnapshot and the expression resolver, then implement the action-6 writer without fabricating unknown slots or RNG.
+
+
+## Script GetExpressionVariable type 6 — owned optional slots — CI #2237 — 2026-12-12
+
+The engine now owns the twenty signed Script substitution words at `+0x78..+0xC4) as optional per-slot values inside `ScriptEventRuntimeSnapshot`. Fresh construction retains all slots as unknown, matching the absence of native constructor/ScriptInit writes. The shared expression resolver reads type-6 indexes 0..19 only when their slots are known; invalid indexes return native zero.
+
+A complete validated 72-word Script suspend component restores exactly words 31..50 into these slots. Partial/oversized vectors do not mutate the existing known mask. Both Free Map EventDataInit and runtime GameEngine EventCheck consume the same Script-owned optional values; missing values use the existing predicate-host fallback rather than zero. GameEngine snapshot copy/restore includes the values and known mask.
+
+GitHub Actions [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a): native progression, Python and SDL3 jobs all succeeded. Native logs: 43 Free Map Script groups, 7 type-6 reader/suspend groups, 63 GameEngineRuntime groups.
+
+Next: implement expressionScript outer action selector 6 writes for operations 0/1/2, then operation 3 only through the separate Script-local Common::Rand service. Opcode 5 remains blocked on the concrete BASE_DATA/Sally/event-army owner; it must not fabricate a soldier count. Research-only estimate stays frozen around 70%.
