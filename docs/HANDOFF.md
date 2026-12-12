@@ -1,18 +1,18 @@
 # Current handoff — 2026-12-13
 
-## Static synchronous-input → Game-local RNG census closed
+## Sally direct writer / ArmyInit census — completed
 
-- Starting main: `88529ec5930e6a17bc8b08a20883be1c3c6c962b`; exact-SHA CI [#2385](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49036209639) completed successfully for native C++, Python and SDL3.
-- `BATTLE_RNG_STREAM_NOTES.md`, section 12, records the paired ARMv6/ARMv7 Sally touch action tree and direct-callee comparison against all 20 Game-local RNG sites. Neither accepted `SetArmyMove` nor the invalid-destination `cancelArmy` route reaches a Game-local draw site through the mapped direct callees.
-- `SetArmyMove → Game::EventCheck → Script::EventCheck → ReserveScript` queues a Script event; it does not call `ScriptFunc/EventCtrl` synchronously. The later Script update route uses the separate Script-local MT object.
-- This is a static call-edge result only. Runtime touch/timer interleaving, callback delivery cadence, later admitted GamePlay/AI/item draws, native seed/state capture, and exact battle replay remain open.
+- Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
+- Lifecycle section 35 records all 24 direct ArmyInit BL sites in each slice. The 12 updateGameEnd instruction sites reset all thirty rows; the other callers are classified as Sally, Teleporter ABBC, ordinary ArmyArrival/ArmyVanish, or Script A800 row cleanup.
+- Section 6 now lists both DamageCalculate A698 zero stores. The direct A698 inventory contains 12 stores total: one activation and eleven zero/reset writes. No additional direct byte writer or direct ArmyInit BL site remains unexplained.
+- The synchronous touch → Game-local RNG census remains closed in BATTLE_RNG_STREAM_NOTES.md, section 12. Do not reopen it or infer runtime callback timing from static code.
 
-## Active workstream — exhaustive Sally invalidation proof
+## Active workstream — process-11 entry guard
 
-- The static input-to-Game-RNG census is closed; do not repeat it or infer runtime callback timing from the binary.
-- **Next bounded task:** inventory the remaining direct `Game +0xA698` activation/clear stores and direct `ArmyInit` callsites in ARMv6/ARMv7, excluding the lifecycle paths already closed in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` sections 27–34. For each remaining site, classify whether it only clears the mode byte, resets the provisional row, changes scalar `Game +0xABB8`, or also restores soldier/dispatch/pending fields.
-- Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact replay.
-- For each confirmed fact, update the lifecycle/RNG note as appropriate, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
+- **Next bounded task:** prove which transition first enters GameScene process 11 and whether that transition can run while Game +0xA698 is nonzero. The dispatcher calls updateGameEnd at ARMv7 0x38920 / ARMv6 0x39AE4; updateGameEnd resets all 30 ARMY_DATA rows, sets Game +0xA890=0 and selects process 11, but does not clear A698 or ABB8.
+- Trace only the process-11 setter/transition and the preceding Sally-mode guards in both slices. If the binary does not prove an exclusion, record that guard as Open rather than inferring safety or a reachable bug.
+- Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact battle replay.
+- For each confirmed fact, update the lifecycle note, RESEARCH_STATUS.md, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

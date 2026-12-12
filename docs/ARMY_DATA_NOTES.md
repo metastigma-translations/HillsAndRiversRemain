@@ -292,3 +292,17 @@ Implementation: `core/game/army_movement_speed.hpp`; the runtime wrapper `MapRou
 `MapRouteRuntime::refreshArmiesAfterSpeedUpExpires(stateIndex)` now implements the documented TurnEndFunc scan for the faction whose STATE_DATA +0x3C[0] counter has just changed from positive to zero. It scans native ARMY_DATA rows 0..29 in row order, requires owner +0x00 == stateIndex and nonnegative progress +0x1C, then invokes `updateArmySpeed(slot, 0, false)` for each candidate. The existing update path derives `GetUpParam(owner,2)` from current BaseRuntimeState and removes the +200 Speed-up contribution while preserving proportional progress.
 
 The method is caller-triggered by the matching GameTurnEffectTimerPass.speedUpExpired[stateIndex] result; it does not own the timer. It reports candidate/applied counts and the failed row. As native SetArmySpeed is a sequence of individual calls, successful earlier rows remain updated if a later record fails validation. Four strict tests cover candidate filters, scan limit, invalid/no-candidate cases and partial sequence behavior. CI #1520 passed: 315 native groups, 52 Python tests and SDL3 CTest 3/3 for code/test SHA `f21708400bd0c27c4c62b5e2d227fa469f2ba3d4`.
+
+
+## Direct ArmyInit callsite census
+
+The exhaustive ARMv6/ARMv7 scan contains 24 direct BL sites per slice. The full paired addresses and lifecycle classification are in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 35. The callsite groups are: updateGameEnd (12 instruction sites, collectively indices 0..29), ArmyVanish, updateBombItem, cancelArmy, BombardFunc, SetBattle, BetrayFunc, teleportArmyArrival, ArmyArrival, DamageCalculate (two branch alternatives), Script::setBaseSoldierScript, and Script::expressionScript.
+
+Important index distinction:
+- Sally provisional-row resets use Game +0xABB8 only on the documented zero/rollback/battle branches.
+- Teleporter arrival uses Game +0xABBC.
+- Script expressionScript releases the separate Game +0xA800 row.
+- ArmyArrival and ArmyVanish consume ordinary row indexes passed/scanned from movement state.
+- updateGameEnd bulk-resets all thirty rows but has no direct Game +0xA698 or +0xABB8 access.
+
+ArmyInit itself remains the three-word partial reset described above. The census does not upgrade it into a full fourteen-word constructor or imply that it clears Sally's byte/index.

@@ -81,11 +81,12 @@ The direct byte stores to `Game +0xA698` are classified below. The successful ma
 | `troop()` | `0x22F3C` | `0x23D44` | Commit to ordinary movement |
 | `BetrayFunc()` | `0x2B5BC` | `0x2C4E8` | Conditional team-change/merge cleanup |
 | `SetBaseUser()` | `0x2D180` | `0x2E0F8` | Handoff to SetBattle |
-| `DamageCalculate()` | `0x2EB4C` | `0x2FAF8` | Battle settlement cleanup |
+| `DamageCalculate()` — nonzero-pending transfer branch | `0x2EAC8` | `0x2FA78` | Writes zero after the provisional row ArmyInit |
+| `DamageCalculate()` — zero-pending Sally cleanup branch | `0x2EB4C` | `0x2FAF8` | Writes zero after the provisional row ArmyInit |
 | `GameSceneInit()` | `0x3807C` | `0x391E8` | Scene mode reset |
 | `Script::setBaseSoldierScript()` | `0x6F518` | `0x70D2C` | Scripted zero-troop cleanup |
 
-The store sites and their surrounding control-flow blocks were compared in both slices. Read-only uses in `IsSallyBase`, gauge/arrow rendering, touch handling and `suspendSave()` are not additional lifecycle transitions.
+The paired direct-store census contains 12 byte-store instructions across the two slices: one activation store (singleTapEnd) and eleven zero/reset stores. DamageCalculate contributes two distinct, mutually exclusive zero stores (0x2EAC8 / 0x2FA78 and 0x2EB4C / 0x2FAF8); the earlier one-row summary omitted the first. The complete ARMv7 direct-reference scan and its ARMv6 literal-pool/store counterparts found no additional direct A698 byte writers. Read-only uses in IsSallyBase, gauge/arrow rendering, touch handling and suspendSave are not additional lifecycle transitions.
 
 ## 7. Implementation rules for the portable model
 
@@ -674,3 +675,44 @@ The +0x04 row store is distinct from the conditional A800 store. Exact sequence:
 - The method does not call `IsSallyBase` or `GameSceneInit`; the only non-array side effect is the conditional `Game +0xA800` sentinel clear.
 
 This is a three-word **runtime partial reset**, not the fourteen-word `ARMY_DATA::ARMY_DATA()` construction profile in section 33. Free-row allocation is established by `+0x00=-1`; stale trailing words after this operation are expected and cannot be interpreted as a live record without the owner sentinel and caller state.
+
+
+## 35. Exhaustive direct ArmyInit census and A698 writer cross-check
+
+Source: supplied universal Mach-O SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de. This is a direct-call (BL) census from both executable slices, not a claim about arbitrary indirect calls or runtime aliasing.
+
+### Direct ArmyInit callsites — 24 instruction sites per slice
+
+A complete symbol-target scan finds 24 direct calls to Scene::Game::ArmyInit(int) in ARMv7 and the same 24 in ARMv6. They group as follows:
+
+| Caller | ARMv7 call VA(s) | ARMv6 call VA(s) | Argument / lifecycle classification |
+|---|---|---|---|
+| updateGameEnd() | 0x12CE0, 0x12CF0, 0x12CFC, 0x12D30, 0x12D40, 0x12D4C, 0x12D58, 0x12D64, 0x12D70, 0x12D7C, 0x12D88, 0x12D98 | 0x13720, 0x13730, 0x1373C, 0x13770, 0x13780, 0x1378C, 0x13798, 0x137A4, 0x137B0, 0x137BC, 0x137C8, 0x137D8 | Bulk end-game reset of all 30 ARMY_DATA rows; no direct A698/ABB8 access |
+| ArmyVanish(int,int) | 0x15C60 | 0x16774 | Frees the row index passed to ArmyVanish; no direct A698/ABB8 access |
+| updateBombItem() | 0x162AC | 0x16DCC | Sally zero-troop cleanup; section 22 |
+| cancelArmy() | 0x185D8 | 0x191E0 | Sally explicit rollback; section 22 |
+| BombardFunc() | 0x1C1F4 | 0x1CE6C | Sally zero-troop cleanup; section 23 |
+| SetBattle() | 0x2B43C | 0x2C364 | Resets the battle's input army row; Sally SetBaseUser handoff is caller-specific; sections 8 and 27 |
+| BetrayFunc() | 0x2B5B0 | 0x2C4DC | Conditional Sally provisional-row merge/reset; section 25 |
+| teleportArmyArrival() | 0x2BB74 | 0x2CAB0 | Frees the separate Teleporter row selected by Game +0xABBC, not the Sally scalar +0xABB8; section 20 |
+| ArmyArrival(int) | 0x2CB0C | 0x2DA84 | Frees the ordinary moving-army index passed to ArmyArrival after destination dispatch settlement |
+| DamageCalculate() | 0x2EAB8, 0x2EB38 | 0x2FA64, 0x2FAE4 | Sally nonzero/zero pending settlement alternatives; section 28 |
+| Script::setBaseSoldierScript() | 0x6F50C | 0x70D20 | Sally zero-result cleanup; section 30 |
+| Script::expressionScript() | 0x70738 | 0x71F64 | Frees the separate row selected by Game +0xA800 when its soldier count is non-positive; not ABB8; no direct A698 access |
+
+The 12 call instructions in updateGameEnd() are not just 12 rows: they cover every index 0..29. The function calls ArmyInit directly for indices 0, 1 and 2, then loops over indices 3..11, 12..20 and 21..29 through the remaining nine call instructions. After the row reset it writes Game +0xA890=0 and calls setProcess(11). Its body does not read or write Game +0xA698 or Game +0xABB8.
+
+### Non-Sally caller details
+
+- ArmyVanish() calls ArmyInit on its explicit row-index argument before its optional splash-animation work. All four direct ArmyVanish callsites in each slice are inside ArmyCarry(). ArmyCarry scans the 30 rows and matches the route tuple (row +0x0C source, +0x10 direction, +0x14 target, +0x18 chain) before calling ArmyArrival or ArmyVanish with the scanned row index. The ArmyVanish/ArmyCarry bodies have no direct A698 or ABB8 reference; the row is selected by route matching, not loaded from the Sally scalar.
+- teleportArmyArrival() loads its row from Game +0xABBC, calls ArmyInit on that row, then writes +0xABBC=-1 (ARMv7 0x2BB80; ARMv6 0x2CABC). This is the separate Teleporter handoff slot. The prior Sally-to-Teleporter transfer in singleTapEndSelectItemBase is already covered by section 20.
+- ArmyArrival() receives an ordinary army-row index as its function argument. The ArmyInit call follows the destination dispatch-pool update at BASE_DATA +0x8C; neither A698 nor ABB8 is directly read or written in this function. A Sally-created army can enter this routine only after it has been committed to ordinary movement by the already-documented troop/SetArmyMove path; the routine itself is not a Sally-mode reset.
+- Script::expressionScript() reads the row index from Game +0xA800 immediately before the ArmyInit call (V7 0x7072C–0x70738; V6 0x71F5C–0x71F64). The branch first checks the row's +0x08 soldier count; when it is non-positive it clears the source direction reservation bit and frees the A800-selected row. A800 is the separate event-armed-row marker handled by ArmyInit section 34, not the Sally index ABB8. This handler has no direct A698/ABB8 reference.
+
+### A698 writer coverage versus actual row reset
+
+The direct A698 writer list in section 6 is now complete and includes both DamageCalculate stores. The direct ArmyInit census above adds several callers that do not clear A698: end-game bulk reset, ArmyVanish, ArmyArrival, and the A800 Script row release. The Teleporter arrival resets ABBC. These must not be added to the Sally-byte clear table or described as ABB8 cleanup without further evidence.
+
+Open guard question: updateGameEnd() resets all 30 rows and then selects process 11, but does not clear A698 or ABB8. The GameScene process dispatcher reaches updateGameEnd from process 11 (ARMv7 0x38920; ARMv6 0x39AE4). This audit has not yet established which transition first enters process 11, or proved that A698 is always zero before the bulk row reset. Therefore it is confirmed that the end-game bulk reset does not clear the Sally byte; whether a live Sally mode can reach this path remains open. Do not infer either a reachable bug or an implicit flag reset.
+
+The direct ARMv6/ARMv7 ArmyInit call census and A698 store census now agree. No unexplained direct BL ArmyInit site remains; the remaining uncertainty is the process-11 entry guard and the independent runtime/device timing questions already recorded elsewhere.

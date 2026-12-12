@@ -2,15 +2,17 @@
 
 Last updated: 2026-12-13
 
-## Latest verified synchronous-input / Game RNG boundary — 2026-12-13
+## Latest verified Sally invalidation cross-reference checkpoint — 2026-12-13
 
-Current main before this checkpoint: `88529ec5930e6a17bc8b08a20883be1c3c6c962b`; exact-SHA CI [#2385](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49036209639) completed successfully for native C++, Python and SDL3.
+Current main before this checkpoint: `8fef7099a2c30ae2aae3813ff1ce2477d2423582`; exact-SHA CI [#2386](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
 
-The static direct-call census is now closed and recorded in `BATTLE_RNG_STREAM_NOTES.md`, section 12, with an input cross-reference in `INPUT_DISPATCH_NOTES.md`. The synchronous Sally route-commit path and its invalid-destination rollback path do not reach any of the 20 Game-local RNG call sites through their mapped direct callees. `SetArmyMove → Game::EventCheck → Script::EventCheck → ReserveScript` queues events; it does not synchronously execute ScriptFunc/EventCtrl. Later Script processing uses the separate Script-local MT stream.
+The synchronous input-to-Game-RNG call-edge census remains closed in BATTLE_RNG_STREAM_NOTES.md, section 12. New lifecycle section 35 now closes the direct A698 byte-store inventory (12 stores, one activation and eleven resets) and classifies all 24 direct ArmyInit BL sites in each ARM slice. The non-Sally callers are Game end bulk reset, route-scanned ArmyVanish, Teleporter ABBC, ordinary ArmyArrival, and Script A800 row cleanup. No unexplained direct ArmyInit call site remains.
 
-This does not establish real OS touch/timer interleaving, timer delivery cadence, later admitted GamePlay/AI/item draws, or a live native seed/state. The static input-to-Game-RNG question is closed; exact replay remains runtime-open.
+This does not establish real OS touch/timer interleaving, timer delivery cadence, later admitted GamePlay/AI/item draws, or a live native seed/state. The remaining static Sally lifecycle question is whether process 11 can be entered while A698 is active: updateGameEnd resets all rows but does not clear A698 or ABB8. The process-11 entry guard remains Open.
 
-Next bounded research task: complete the exhaustive Sally invalidation proof from the existing backlog. Inventory the remaining direct `Game +0xA698` clear/activation sites and direct `ArmyInit` callers in both slices, excluding lifecycle routes already closed in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` sections 27–34. For each remaining site, distinguish mode-byte-only reset from actual provisional-row reset and any `+0xABB8` scalar change.
+The paired direct-store census for Game +0xA698 is complete: 12 byte-store instructions across ARMv6/ARMv7, one activation and eleven zero/reset stores; both DamageCalculate branch stores are now listed separately in lifecycle section 6. The exhaustive direct BL census contains 24 ArmyInit call instruction sites per slice and is classified in section 35. The non-Sally callers use all-row Game end cleanup, a route-scanned ArmyVanish row, the separate Teleporter ABBC index, the ordinary ArmyArrival argument, or Script's separate A800 row. No unexplained direct ArmyInit call site remains.
+
+One static guard question is still open: GameScene process 11 dispatches to updateGameEnd (V7 0x38920 / V6 0x39AE4), whose bulk reset clears all thirty ARMY_DATA rows but does not clear A698 or ABB8. Prove which transition first enters process 11 and whether it is guarded against active Sally mode; do not infer reachability from the reset itself.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
