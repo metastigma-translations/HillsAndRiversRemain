@@ -3332,6 +3332,71 @@ bool testGameSceneExpressionAction5ArmyInitAllowsAlreadyClearReservationBit() {
                   "idempotent owner-bit release retains known clear state and reports no command error");
 }
 
+bool testGameSceneExpressionAction4WritesOwnedStateDataGeneralIndex() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::NativeStateDataSnapshot stateData{};
+    for (std::size_t stateIndex = 0; stateIndex < game::kStateCount; ++stateIndex) {
+        game::state_data_native_snapshot_detail::writeInt32LE(
+            stateData[stateIndex],
+            game::state_data_native_snapshot_detail::kTeamIndexOffset,
+            static_cast<std::int32_t>(stateIndex));
+        game::state_data_native_snapshot_detail::writeInt32LE(
+            stateData[stateIndex],
+            game::state_data_native_snapshot_detail::kGeneralIndexOffset,
+            1);
+    }
+    if (!expect(runtime.mapRuntime().restoreNativeStateDataSnapshot(stateData) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "selector-4 GameEngine fixture imports all four native STATE_DATA rows")) {
+        return false;
+    }
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw expression{};
+    expression.markerByte = 3;
+    expression.signedPayloadLength = 10;
+    expression.payloadBytes = {4, 0, 2, 0, 0, 0, 0, 0, 0, 11};
+    expression.rawWireBytes = {3, 10, 4, 0, 2, 0, 0, 0, 0, 0, 0, 11};
+    snapshot.nestedCommandsByEvent.push_back({expression});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+    runtime.state().processSelector = 7;
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for selector-4 STATE_DATA mutation")) {
+        return false;
+    }
+    const auto frame = runtime.runFrame(host);
+    game::NativeStateDataSnapshot written{};
+    if (!expect(frame.update.disposition ==
+                    engine::SceneUpdateDisposition::process_completed
+                && runtime.mapRuntime().copyNativeStateDataSnapshot(written),
+                "selector-4 command completes through live GameScene EventCtrl and exports raw STATE_DATA")) {
+        return false;
+    }
+    return expect(runtime.mapRuntime().stateDataRuntime().generalIndex(2) ==
+                      std::optional<std::int32_t>{11}
+                    && runtime.state().stateGeneralIdsA14[2] ==
+                      std::optional<std::int32_t>{11}
+                    && game::state_data_native_snapshot_detail::readInt32LE(
+                        written[2],
+                        game::state_data_native_snapshot_detail::kGeneralIndexOffset) == 11
+                    && !runtime.lastNativeExpressionAction4Error().has_value(),
+                  "selector-4 updates the canonical raw +0x14 word, the Game mirror, and the exported native STATE_DATA image");
+}
+
+
 bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -3948,6 +4013,7 @@ int main() {
         && testEngineEventFlagReportsMissingSaveDataSkipHostAtomically()
         && testGameSceneExpressionAction5ArmyInitReleasesOnlyItsReservationBit()
         && testGameSceneExpressionAction5ArmyInitAllowsAlreadyClearReservationBit()
+        && testGameSceneExpressionAction4WritesOwnedStateDataGeneralIndex()
         && testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs()
         && testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot()
         && testGameSceneExpressionAction6RandomUsesInjectedScriptStream()
@@ -3957,5 +4023,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 74 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 75 GameEngineRuntime test groups\n";
 }

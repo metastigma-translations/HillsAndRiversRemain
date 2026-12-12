@@ -607,6 +607,39 @@ public:
         script::ScriptExpressionVariableInputs expressionInputs =
             currentScriptExpressionVariableInputs();
 
+        class EngineExpressionAction4RuntimeHost final
+            : public script::ScriptExpressionAction4RuntimeHost {
+        public:
+            explicit EngineExpressionAction4RuntimeHost(
+                GameEngineRuntime& runtime) noexcept
+                : runtime_(runtime) {}
+
+            [[nodiscard]] bool setStateGeneralIndex(
+                std::int32_t stateIndex, std::int32_t value) noexcept override {
+                if (stateIndex < 0 ||
+                    stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+                    return false;
+                }
+                if (!runtime_.mapRuntime().stateDataRuntime().setGeneralIndex(
+                        stateIndex, value)) {
+                    return false;
+                }
+                runtime_.state().stateGeneralIdsA14[
+                    static_cast<std::size_t>(stateIndex)] = value;
+                return true;
+            }
+
+            void refreshExpressionVariableInputs(
+                script::ScriptExpressionVariableInputs& inputs) override {
+                inputs = runtime_.currentScriptExpressionVariableInputs();
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+        } expressionAction4RuntimeHost(*this);
+        script::ScriptExpressionAction4CommandHost expressionAction4Host(
+            expressionInputs, expressionAction4RuntimeHost, commonRandomHost);
+
         class EngineExpressionAction5RuntimeHost final
             : public script::ScriptExpressionAction5RuntimeHost {
         public:
@@ -692,7 +725,8 @@ public:
             state_.stateGeneralIdsA14, *this, commandHost,
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost, &expressionAction6Host,
-            &substituteCommandHost, &expressionAction5Host);
+            &substituteCommandHost, &expressionAction5Host,
+            &expressionAction4Host);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -704,6 +738,8 @@ public:
         } else {
             lastNativeEventFlagCommandError_ = flagError;
         }
+        lastNativeExpressionAction4Error_ =
+            router.lastExpressionAction4Error();
         lastNativeExpressionAction5Error_ =
             router.lastExpressionAction5Error();
         lastNativeExpressionAction6Error_ =
@@ -724,6 +760,11 @@ public:
     [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
     lastNativeEventFlagCommandError() const noexcept {
         return lastNativeEventFlagCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptExpressionAction4Error>&
+    lastNativeExpressionAction4Error() const noexcept {
+        return lastNativeExpressionAction4Error_;
     }
 
     [[nodiscard]] const std::optional<script::ScriptExpressionAction5Error>&
@@ -1156,6 +1197,8 @@ private:
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>
         lastNativeEventFlagCommandError_{};
+    std::optional<script::ScriptExpressionAction4Error>
+        lastNativeExpressionAction4Error_{};
     std::optional<script::ScriptExpressionAction5Error>
         lastNativeExpressionAction5Error_{};
     std::optional<script::ScriptExpressionAction6Error>

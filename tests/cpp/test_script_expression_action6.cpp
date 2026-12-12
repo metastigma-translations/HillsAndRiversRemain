@@ -675,6 +675,174 @@ bool testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions() {
                   "other expressionScript action selectors remain delegated to the generic command host");
 }
 
+class RecordingExpressionAction4Runtime final
+    : public script::ScriptExpressionAction4RuntimeHost {
+public:
+    std::array<std::optional<std::int32_t>, 4> generalIndices{};
+    std::optional<std::int32_t> eventArmyIndex{6};
+    std::array<std::optional<std::int32_t>, 3> eventArmyArguments{{2, 47, 11}};
+    std::size_t writes{0};
+    std::size_t refreshes{0};
+    bool allowWrite{true};
+
+    [[nodiscard]] bool setStateGeneralIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept override {
+        if (!allowWrite || stateIndex < 0 || stateIndex >= 4) return false;
+        generalIndices[static_cast<std::size_t>(stateIndex)] = value;
+        ++writes;
+        return true;
+    }
+
+    void refreshExpressionVariableInputs(
+        script::ScriptExpressionVariableInputs& inputs) override {
+        ++refreshes;
+        inputs.eventArmyIndexA800 = eventArmyIndex;
+        inputs.eventArmyArguments = eventArmyArguments;
+        for (std::size_t i = 0; i < generalIndices.size(); ++i) {
+            inputs.generalIndexByState[i] = generalIndices[i];
+        }
+    }
+};
+
+std::vector<std::uint8_t> action4Command(
+    std::uint16_t stateIndex,
+    std::int8_t operation,
+    std::int32_t rhs,
+    bool rhsIsExpression = false,
+    std::int8_t expressionType = 5,
+    std::int32_t expressionArgument = 0) {
+    const std::uint32_t bits = static_cast<std::uint32_t>(
+        rhsIsExpression ? expressionArgument : rhs);
+    return {
+        3u, 4u,
+        static_cast<std::uint8_t>(stateIndex >> 8u),
+        static_cast<std::uint8_t>(stateIndex & 0xFFu),
+        static_cast<std::uint8_t>(operation),
+        static_cast<std::uint8_t>(rhsIsExpression ? 1 : 0),
+        static_cast<std::uint8_t>(expressionType),
+        static_cast<std::uint8_t>(bits >> 24u),
+        static_cast<std::uint8_t>(bits >> 16u),
+        static_cast<std::uint8_t>(bits >> 8u),
+        static_cast<std::uint8_t>(bits)
+    };
+}
+
+bool testActionFourWritesNativeGeneralIndexAndRejectsRhsOutsideZeroToEleven() {
+    RecordingExpressionAction4Runtime runtime;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction4CommandHost host(inputs, runtime);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+
+    const auto eleven = host.executeCommand(
+        0, 0, 3, action4Command(3, 0, 11), snapshot);
+    if (!expect(eleven == std::optional<std::int32_t>{0}
+                    && runtime.generalIndices[3] == std::optional<std::int32_t>{11}
+                    && host.lastStateIndex() == std::optional<std::int32_t>{3},
+                "selector-4 writes the inclusive upper native value 11 to STATE_DATA +0x14")) {
+        return false;
+    }
+
+    snapshot.queue.commandCursor = 1;
+    const auto twelve = host.executeCommand(
+        0, 1, 3, action4Command(2, 0, 12), snapshot);
+    snapshot.queue.commandCursor = 2;
+    const auto negative = host.executeCommand(
+        0, 2, 3, action4Command(2, 0, -1), snapshot);
+    return expect(twelve == std::optional<std::int32_t>{0}
+                    && negative == std::optional<std::int32_t>{0}
+                    && !runtime.generalIndices[2].has_value()
+                    && runtime.writes == 1,
+                  "selector-4 preserves native unsigned range guard and no-op values outside 0..11");
+}
+
+bool testActionFourResolvesExpressionRhsFromCurrentGameInputs() {
+    RecordingExpressionAction4Runtime runtime;
+    runtime.eventArmyArguments[0] = 3;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction4CommandHost host(inputs, runtime);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto result = host.executeCommand(
+        0, 0, 3, action4Command(2, 1, 0, true, 5, 0), snapshot);
+    return expect(result == std::optional<std::int32_t>{0}
+                    && runtime.generalIndices[2] == std::optional<std::int32_t>{3}
+                    && runtime.refreshes == 2,
+                  "selector-4 expression RHS reads current type-5 army data then refreshes shared inputs after write");
+}
+
+bool testActionFourOperationThreeUsesScriptLocalRandomBeforeStateValidation() {
+    RecordingExpressionAction4Runtime runtime;
+    RecordingScriptRandom random;
+    random.outputs = {0xA0u};
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction4CommandHost host(inputs, runtime, &random);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto result = host.executeCommand(
+        0, 0, 3, action4Command(1, 3, 6), snapshot);
+    if (!expect(result == std::optional<std::int32_t>{0}
+                    && runtime.generalIndices[1] == std::optional<std::int32_t>{3}
+                    && host.rngCalls() == 1
+                    && random.calls() == 1,
+                "selector-4 operation three uses one Script-local random output and stores the bounded value")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 1;
+    const auto badState = host.executeCommand(
+        0, 1, 3, action4Command(4, 3, 6), snapshot);
+    return expect(!badState.has_value()
+                    && host.lastError() ==
+                        script::ScriptExpressionAction4Error::invalid_state_index
+                    && random.calls() == 2
+                    && runtime.writes == 1,
+                  "selector-4 consumes operation-three RNG before rejecting an unsafe STATE_DATA row index");
+}
+
+bool testActionFourRouterDispatchDoesNotStealActionFiveOrSix() {
+    std::array<std::optional<std::int32_t>, 4> generalIds{};
+    RecordingTextSink sink;
+    RecordingFallback fallback;
+    RecordingExpressionAction4Runtime runtime4;
+    RecordingExpressionAction5Runtime runtime5;
+    RecordingScriptRandom random;
+    script::ScriptExpressionVariableInputs inputs{};
+    script::ScriptExpressionAction4CommandHost action4(inputs, runtime4, &random);
+    script::ScriptExpressionAction5CommandHost action5(inputs, runtime5, &random);
+    script::ScriptExpressionAction6CommandHost action6(inputs);
+    script::ScriptEventTextCommandRouter router(
+        generalIds, sink, fallback, nullptr, nullptr, nullptr, nullptr,
+        &action6, nullptr, &action5, &action4);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    const auto four = router.executeCommand(
+        0, 0, 3, action4Command(1, 0, 8), snapshot);
+    if (!expect(four == std::optional<std::int32_t>{0}
+                    && runtime4.generalIndices[1] == std::optional<std::int32_t>{8}
+                    && runtime5.commits == 0
+                    && fallback.calls == 0,
+                "router dispatches outer selector 4 to STATE_DATA +0x14 writer")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 1;
+    const auto five = router.executeCommand(
+        0, 1, 3, action5Command(0, 0, 2), snapshot);
+    if (!expect(five == std::optional<std::int32_t>{0}
+                    && (*runtime5.rows[6])[0] == 2,
+                "router retains outer selector 5 current-army mutation")) {
+        return false;
+    }
+    snapshot.queue.commandCursor = 2;
+    const auto six = router.executeCommand(
+        0, 2, 3, action6Command(2, 0, 444), snapshot);
+    return expect(six == std::optional<std::int32_t>{0}
+                    && snapshot.scriptSubstitutionSlots[2] ==
+                        std::optional<std::int32_t>{444}
+                    && fallback.calls == 0,
+                  "router retains outer selector 6 Script +0x78 mutation");
+}
+
 } // namespace
 
 int main() {
@@ -698,7 +866,11 @@ int main() {
         && testActionFiveRouteReversalKeepsOtherWordsAndConsumesRandomPrelude()
         && testActionFiveUnknownAndAbsentSelectorsStayDistinct()
         && testActionFiveRouterDispatchesOnlyTheDedicatedSelector()
+        && testActionFourWritesNativeGeneralIndexAndRejectsRhsOutsideZeroToEleven()
+        && testActionFourResolvesExpressionRhsFromCurrentGameInputs()
+        && testActionFourOperationThreeUsesScriptLocalRandomBeforeStateValidation()
+        && testActionFourRouterDispatchDoesNotStealActionFiveOrSix()
         && testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions();
     if (!passed) return 1;
-    std::cout << "[PASS] 20 expressionScript action-5/action-6 command groups\n";
+    std::cout << "[PASS] 24 expressionScript action-4/action-5/action-6 command groups\n";
 }

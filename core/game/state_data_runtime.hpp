@@ -87,14 +87,20 @@ public:
     // it becomes readable only after a full four-row raw snapshot is restored.
     [[nodiscard]] std::optional<std::int32_t> generalIndex(
         std::int32_t stateIndex) const noexcept {
-        if (!nativeRecordsAvailable_ ||
-            stateIndex < 0 ||
+        if (stateIndex < 0 ||
             stateIndex >= static_cast<std::int32_t>(kStateCount)) {
             return std::nullopt;
         }
-        return state_data_native_snapshot_detail::readInt32LE(
-            nativeRecords_[static_cast<std::size_t>(stateIndex)],
-            state_data_native_snapshot_detail::kGeneralIndexOffset);
+        const std::size_t index = static_cast<std::size_t>(stateIndex);
+        if (nativeRecordsAvailable_) {
+            return state_data_native_snapshot_detail::readInt32LE(
+                nativeRecords_[index],
+                state_data_native_snapshot_detail::kGeneralIndexOffset);
+        }
+        const auto& suspendRecord = suspendRecords_[index];
+        return suspendRecord.has_value()
+            ? suspendRecord->valueAtNativeOffset(0x14)
+            : std::nullopt;
     }
 
     [[nodiscard]] std::optional<std::int32_t> teamIndex(
@@ -171,6 +177,15 @@ public:
                     0x3C + slot * sizeof(std::int32_t));
         }
         suspendRecords_[static_cast<std::size_t>(stateIndex)] = packedRecord;
+        if (nativeRecordsAvailable_) {
+            const auto general = packedRecord.valueAtNativeOffset(0x14);
+            if (general.has_value()) {
+                state_data_native_snapshot_detail::writeInt32LE(
+                    nativeRecords_[static_cast<std::size_t>(stateIndex)],
+                    state_data_native_snapshot_detail::kGeneralIndexOffset,
+                    *general);
+            }
+        }
         return StateDataRuntimeStatus::success;
     }
 
@@ -308,6 +323,33 @@ public:
             destination[index] = stagedWords[index];
         }
         return StateDataRuntimeStatus::success;
+    }
+
+    // Script::expressionScript selector 4 writes STATE_DATA +0x14. Keep
+    // both exact native memory and the packed suspend-vector word in sync.
+    [[nodiscard]] bool setGeneralIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return false;
+        }
+        const std::size_t index = static_cast<std::size_t>(stateIndex);
+        bool updated = false;
+        if (nativeRecordsAvailable_) {
+            state_data_native_snapshot_detail::writeInt32LE(
+                nativeRecords_[index],
+                state_data_native_snapshot_detail::kGeneralIndexOffset,
+                value);
+            updated = true;
+        }
+        auto& suspendRecord = suspendRecords_[index];
+        if (suspendRecord.has_value()) {
+            StateDataSuspendRecord staged = *suspendRecord;
+            if (!staged.setValueAtNativeOffset(0x14, value)) return false;
+            suspendRecord = staged;
+            updated = true;
+        }
+        return updated;
     }
 
     [[nodiscard]] bool setTeamIndex(

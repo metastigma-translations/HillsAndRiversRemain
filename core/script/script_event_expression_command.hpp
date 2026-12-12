@@ -615,4 +615,189 @@ private:
 };
 
 
+
+enum class ScriptExpressionAction4Error {
+    none,
+    not_handled,
+    wrong_opcode,
+    command_too_short,
+    script_command_cursor_unavailable,
+    script_command_cursor_mismatch,
+    script_command_cursor_overflow,
+    expression_rhs_unavailable,
+    invalid_state_index,
+    state_data_unavailable,
+    script_rng_host_missing,
+    script_rng_output_unavailable,
+};
+
+class ScriptExpressionAction4RuntimeHost {
+public:
+    virtual ~ScriptExpressionAction4RuntimeHost() = default;
+
+    [[nodiscard]] virtual bool setStateGeneralIndex(
+        std::int32_t stateIndex, std::int32_t value) noexcept = 0;
+
+    virtual void refreshExpressionVariableInputs(
+        ScriptExpressionVariableInputs& inputs) = 0;
+};
+
+class ScriptExpressionAction4CommandHost final
+    : public ScriptCommandExecutionHost {
+public:
+    explicit ScriptExpressionAction4CommandHost(
+        ScriptExpressionVariableInputs& inputs,
+        ScriptExpressionAction4RuntimeHost& runtimeHost,
+        ScriptCommonRandomHost* randomHost = nullptr) noexcept
+        : inputs_(inputs), runtimeHost_(runtimeHost), randomHost_(randomHost) {}
+
+    [[nodiscard]] static bool handlesCommand(
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+        if (opcode != 3u || nativeCommandBytes.size() < 2u ||
+            nativeCommandBytes[0] != 3u) {
+            return false;
+        }
+        return script_expression_action6_detail::readSignedByte(
+                   nativeCommandBytes[1]) == 4;
+    }
+
+    [[nodiscard]] ScriptExpressionAction4Error lastError() const noexcept {
+        return lastError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> lastStateIndex() const noexcept {
+        return lastStateIndex_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> lastWrittenValue() const noexcept {
+        return lastWrittenValue_;
+    }
+
+    [[nodiscard]] std::size_t rngCalls() const noexcept {
+        return rngCalls_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        using namespace script_expression_action6_detail;
+
+        lastError_ = ScriptExpressionAction4Error::none;
+        lastStateIndex_.reset();
+        lastWrittenValue_.reset();
+        rngCalls_ = 0;
+
+        if (opcode != 3u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 3u) {
+            lastError_ = ScriptExpressionAction4Error::wrong_opcode;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 2u) {
+            lastError_ = ScriptExpressionAction4Error::command_too_short;
+            return std::nullopt;
+        }
+        if (readSignedByte(nativeCommandBytes[1]) != 4) {
+            lastError_ = ScriptExpressionAction4Error::not_handled;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 11u) {
+            lastError_ = ScriptExpressionAction4Error::command_too_short;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value()) {
+            lastError_ =
+                ScriptExpressionAction4Error::script_command_cursor_unavailable;
+            return std::nullopt;
+        }
+        if (*snapshot.queue.commandCursor != commandIndex) {
+            lastError_ =
+                ScriptExpressionAction4Error::script_command_cursor_mismatch;
+            return std::nullopt;
+        }
+        if (commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastError_ =
+                ScriptExpressionAction4Error::script_command_cursor_overflow;
+            return std::nullopt;
+        }
+
+        // expressionScript resolves RHS and performs its common operation-3
+        // RNG prelude before it dispatches the outer action selector.
+        const std::int32_t stateIndex = static_cast<std::int32_t>(
+            readUnsignedBigEndian16(nativeCommandBytes, 2u));
+        const std::int32_t operation = readSignedByte(nativeCommandBytes[4]);
+        std::optional<std::int32_t> rhs{};
+        if (readSignedByte(nativeCommandBytes[5]) == 1) {
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+            const std::int32_t variableType =
+                readSignedByte(nativeCommandBytes[6]);
+            const std::int32_t variableArgument =
+                readSignedBigEndian32(nativeCommandBytes, 7);
+            rhs = resolveScriptExpressionVariable(
+                variableType, variableArgument, inputs_);
+        } else {
+            rhs = readSignedBigEndian32(nativeCommandBytes, 7);
+        }
+        if (!rhs.has_value()) {
+            lastError_ =
+                ScriptExpressionAction4Error::expression_rhs_unavailable;
+            return std::nullopt;
+        }
+
+        if (operation == 3) {
+            const std::int32_t bound = addInt32Wrapping(*rhs, 1);
+            if (bound <= 0) {
+                rhs = 0;
+            } else {
+                if (randomHost_ == nullptr) {
+                    lastError_ =
+                        ScriptExpressionAction4Error::script_rng_host_missing;
+                    return std::nullopt;
+                }
+                const auto output = randomHost_->nextScriptMt19937Output();
+                ++rngCalls_;
+                if (!output.has_value()) {
+                    lastError_ =
+                        ScriptExpressionAction4Error::script_rng_output_unavailable;
+                    return std::nullopt;
+                }
+                rhs = static_cast<std::int32_t>(
+                    (*output >> 4u) % static_cast<std::uint32_t>(bound));
+            }
+        }
+
+        // Native cmp/bhi accepts only unsigned RHS values 0..11. All other
+        // values are synchronous no-ops after RHS/RNG evaluation.
+        if (*rhs < 0 || *rhs > 11) return 0;
+        // The native boost::array<STATE_DATA,4> access is unchecked. Never
+        // emulate an invalid index with an out-of-bounds portable memory access.
+        if (stateIndex < 0 || stateIndex >= 4) {
+            lastError_ = ScriptExpressionAction4Error::invalid_state_index;
+            return std::nullopt;
+        }
+
+        if (!runtimeHost_.setStateGeneralIndex(stateIndex, *rhs)) {
+            lastError_ = ScriptExpressionAction4Error::state_data_unavailable;
+            return std::nullopt;
+        }
+        lastStateIndex_ = stateIndex;
+        lastWrittenValue_ = *rhs;
+        runtimeHost_.refreshExpressionVariableInputs(inputs_);
+        return 0;
+    }
+
+private:
+    ScriptExpressionVariableInputs& inputs_;
+    ScriptExpressionAction4RuntimeHost& runtimeHost_;
+    ScriptCommonRandomHost* randomHost_{nullptr};
+    ScriptExpressionAction4Error lastError_{ScriptExpressionAction4Error::none};
+    std::optional<std::int32_t> lastStateIndex_{};
+    std::optional<std::int32_t> lastWrittenValue_{};
+    std::size_t rngCalls_{0};
+};
+
+
 } // namespace hills_and_rivers::script
