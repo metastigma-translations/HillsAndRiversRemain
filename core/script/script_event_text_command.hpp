@@ -139,6 +139,7 @@ struct ScriptEventTextBuildResult {
 class ScriptEventTextSink {
 public:
     virtual ~ScriptEventTextSink() = default;
+    virtual void setSkipable(bool skipable) { (void)skipable; }
     virtual void addEventText(const ScriptEventTextArguments& arguments) = 0;
 };
 
@@ -185,6 +186,7 @@ public:
         lastBuildError_ = built.error;
         if (!built) return std::nullopt;
 
+        sink_.setSkipable(snapshot.queue.skipTarget11C != -1);
         sink_.addEventText(built.arguments);
         if (opcode == 0u) {
             return 0;
