@@ -192,3 +192,27 @@ This is different from `GetBaseSoldier(baseIndex)`, which selects a single base'
 - unavailable/incomplete rows must remain `nullopt` so category 0 uses the injected predicate fallback, rather than treating missing army rows as empty.
 
 The earlier “Game::getSoldierCount body unavailable / do not alias GetSoldier” warning above is superseded by this verified symbol+instruction-level call trace.
+
+
+## ConditionCheck type 2 — GetSoldierCount implemented and CI verified — 2026-12-12
+
+The method identity and aggregation described above are now implemented in `MapRouteRuntime::nativeGetSoldierCount(stateIndex)`.
+
+- The method scans all 100 owned `BaseRuntimeRecord` rows in ascending index order, skipping only rows whose native base type is -1. It adds the selected signed slot using native 32-bit wrapping arithmetic.
+- Input state -1 selects base soldier slot 4 and returns immediately after the BASE_DATA pass. It never requires or scans ARMY_DATA.
+- Input states 0..3 select slots 0..3, then use the existing `copyAddSoldierArmySnapshot()` owner projection. This requires all 30 ARMY_DATA rows. It adds +0x08 only for rows whose +0x00 owner matches the requested state, preserving row order and signed word values.
+- Invalid GetSoldier state selectors return native zero. A valid state with incomplete ARMY_DATA remains unavailable (`nullopt`); partial sums are not exposed as valid results.
+
+`ScriptExpressionVariableInputs::soldierCountByExpressionArgument[0..4]` now maps type-2 arguments directly to `nativeGetSoldierCount(-1..3)`. The expression resolver preserves native zero for out-of-range arguments and unknown for a valid but unowned aggregate.
+
+Both consumers are connected:
+- `GameEngineRuntime::runScriptEventCheck()` builds all five values from its current `MapRouteRuntime`.
+- `GameApplication::createFromFreeMapFile()` computes the initial neutral value from BASE_DATA and can restore an optional complete image from `GameEngineHost::scriptInitialArmyDataSnapshot()` before EventDataInit. The same image is imported into the long-lived runtime. When no army image is supplied, arguments 1..4 remain unavailable and use the injected appearance host rather than empty armies.
+
+Strict regression coverage:
+- `tests/cpp/test_map_route_runtime.cpp`: 123 groups, including neutral-without-army, all faction owner matching, slot sums across occupied bases irrespective of owner, signed negative army counts, native 32-bit wrap and incomplete-table behavior.
+- `tests/cpp/test_game_engine_runtime.cpp`: 56 groups, including type-2 expression mapping, live engine EventCheck true/false, neutral early-return and injected fallback when ARMY_DATA is incomplete.
+- `tests/cpp/test_game_application.cpp`: 15 groups, including Free Map EventDataInit neutral and faction resolution from the optional initial army image, plus host fallback when it is absent.
+
+GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact main SHA `7f33e0067ff4970559fb08040851c0c21207b399`. All three jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. Native logs confirm `[PASS] 123 MapRouteRuntime test groups` and `[PASS] 56 GameEngineRuntime test groups`.
+
