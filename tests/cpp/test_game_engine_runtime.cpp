@@ -2422,7 +2422,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     auto inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(script::resolveScriptExpressionVariable(5, 0, inputs) ==
                     std::optional<std::int32_t>{3}
@@ -2441,7 +2441,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
     }
     conditionRuntime.state().stateLoopGateA850 = -1;
     conditionRuntime.state().turnCountA7F8 = 5;
-    conditionRuntime.bombItemRuntimeState().setMatchArmyIndex(6);
+    (void)conditionRuntime.bombItemRuntimeState().setMatchArmyIndex(6);
     conditionRuntime.restoreNativeScriptEventSnapshot(
         makeEngineCategoryZeroEvent(5, 1, 0, 47));
     RecordingGameEngineScriptEventHost conditionHost;
@@ -2467,7 +2467,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.bombItemRuntimeState().setMatchArmyIndex(-1);
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(-1);
     inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(script::resolveScriptExpressionVariable(5, 0, inputs) ==
                     std::optional<std::int32_t>{0}
@@ -2488,7 +2488,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.bombItemRuntimeState().setMatchArmyIndex(31);
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(31);
     inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(!script::resolveScriptExpressionVariable(5, 0, inputs).has_value(),
                 "an active index outside the native thirty-row table remains unavailable")) {
@@ -2496,7 +2496,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
     }
 
     engine::GameEngineRuntime missingRow(game::MapState{}, game::kNativeArmyDataRecordCount);
-    missingRow.bombItemRuntimeState().setMatchArmyIndex(6);
+    (void)missingRow.bombItemRuntimeState().setMatchArmyIndex(6);
     const auto missingInputs = missingRow.currentScriptExpressionVariableInputs();
     return expect(!script::resolveScriptExpressionVariable(5, 1, missingInputs).has_value(),
                   "an active selector with an unowned ARMY_DATA row remains unavailable");
@@ -2594,7 +2594,7 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     engine::GameEngineRuntime failedRuntime(game::MapState{}, 0);
     failedRuntime.restoreNativeScriptEventSnapshot(eventSnapshot);
     failedRuntime.state().stateLoopGateA850 = -1;
-    failedRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
+    (void)failedRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
     RecordingGameEngineScriptEventHost failedHost;
     failedHost.otherPredicate = false;
     const auto failed = failedRuntime.runScriptEventCheck(request, failedHost);
@@ -2608,7 +2608,7 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     engine::GameEngineRuntime unknownRuntime(game::MapState{}, 0);
     unknownRuntime.restoreNativeScriptEventSnapshot(eventSnapshot);
     unknownRuntime.state().stateLoopGateA850 = -1;
-    unknownRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
+    (void)unknownRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
     RecordingGameEngineScriptEventHost unknownHost;
     unknownHost.otherPredicate = std::nullopt;
     const auto unknown = unknownRuntime.runScriptEventCheck(request, unknownHost);
@@ -2633,7 +2633,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                 "ArmyInit lifecycle test imports complete ARMY_DATA")) {
         return false;
     }
-    runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     runtime.applyNativeGameStart(true);
     if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6},
                 "GameStart(true) retains the suspend-restored event-army selector")) {
