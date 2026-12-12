@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — BetrayFunc pre-loop Sally merge classified — 2026-12-12
+## Latest Sally offset audit checkpoint — suspendSave staged-copy normalization classified — 2026-12-12
 
-Current main before this checkpoint: `313e776eef1d265ffdc9ac360a14bd4e286527f5`; exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed native progression, Python and SDL3.
+Current main before this checkpoint: `ae31ef73563c046751c8a556d6ff210696acd628`; exact-SHA CI [#2352](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016524064) passed native progression, Python and SDL3.
 
-`BetrayFunc()` (ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9EC`) makes one pre-loop `IsSallyBase(0)` call, not one predicate call for each BASE_DATA row. On that base-0 Sally path it temporarily writes the requested team to `STATE_DATA[stateIndex]`, compares active-state and base-owner teams, and only if they differ merges `ARMY_DATA[Game +0xABB8].+0x08` into BASE_DATA[0]'s active-state soldier slot, calls ArmyInit and clears A698. The temporary team is restored inside BetrayFunc; outer selector-3's persistent write remains in the caller. Paired offsets and V6 pool words are in Sally audit section 25 and `BETRAY_FUNC_NOTES.md`.
+`suspendSave()` (ARMv7 `0x2BBAC–0x2C8CC`; ARMv6 `0x2CAEC–0x2D80C`) copies BASE_DATA (`0x4650` bytes) and ARMY_DATA (`0x690` bytes) to stack staging buffers before reading `Game +0xA698`. When active, it normalizes only the copied BASE_DATA and provisional ARMY_DATA row: saved selected-base soldier is copied from dispatch, pending send is zeroed, staged ARMY owner/source become -1/-1. It does not modify live arrays, call ArmyInit, clear A698, or serialize/clear scalar ABB8. The only separate live pre-copy transition is ABBC/Teleporter arrival. Exact paired direct xrefs and V6 literal pool are in Sally audit section 26 and suspend serialization section 7.4.1.
 
-**Next active audit:** `suspendSave()` paired ARMv6/ARMv7 A698/ABB8 reads and row-normalization writes, with explicit distinction between staged snapshot copies and live runtime objects.
+**Next active audit:** `SetBaseUser()` paired ARMv6/ARMv7 Sally row and SetBattle caller references; distinguish its A698 clear after SetBattle from SetBattle's internal ArmyInit.
 
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 

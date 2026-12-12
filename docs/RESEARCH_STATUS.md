@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
-## Current Sally-mode offset audit checkpoint — BetrayFunc Sally prelude classified — 2026-12-12
+## Current Sally-mode offset audit checkpoint — suspendSave staged-copy normalization classified — 2026-12-12
 
-Exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed on `313e776eef1d265ffdc9ac360a14bd4e286527f5`: native progression, Python and SDL3.
+Exact-SHA CI [#2352](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016524064) passed on `ae31ef73563c046751c8a556d6ff210696acd628`: native progression, Python and SDL3.
 
-`BetrayFunc()` performs one pre-loop `IsSallyBase(0)` check on owned BASE_DATA[0], temporarily changes `STATE_DATA[stateIndex] +0x00`, and compares the active state's team to the base-0 owner's team. Only on mismatch does it merge provisional `ARMY_DATA +0x08` via `Game +0xABB8` into BASE_DATA[0]'s active-state soldier slot, call ArmyInit and clear A698. It restores the temporary STATE_DATA value; outer selector-3 owns the later persistent team write. Paired V7/V6 offsets and literal pool words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 25, and `BETRAY_FUNC_NOTES.md`.
+`suspendSave()` stages full BASE_DATA and ARMY_DATA arrays before its direct A698 read. The Sally branch then changes only stack-backed save copies: staged BASE_DATA soldier from dispatch, pending zero, staged ARMY owner/source -1/-1. Live arrays remain unchanged; no ArmyInit, direct A698 clear, or ABB8 scalar serialization occurs. Separate ABBC/Teleporter arrival is resolved live before the copies. Paired ARMv6/ARMv7 xrefs and the complete V6 literal pool are recorded in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 26, and `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`, section 7.4.1.
 
-Next bounded task: classify `suspendSave()` A698/ABB8 accesses and prove which writes target staged save copies versus live runtime objects in both ARM slices.
+Next bounded task: classify `SetBaseUser()` Sally handling in both slices, separating the caller's A698 clear from `SetBattle`'s ArmyInit and presentation calls.
 
 
 ## Confirmed

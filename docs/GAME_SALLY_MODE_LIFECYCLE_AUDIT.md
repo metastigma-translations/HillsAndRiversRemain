@@ -358,3 +358,45 @@ Therefore `troop()` has one direct `+0xABB8` read for the `SetArmyMove` argument
 ### Correction to the previous loop description
 
 The earlier wording that said BetrayFunc evaluates `IsSallyBase(baseIndex)` for each occupied BASE_DATA row was too broad. The binary shows one pre-loop `IsSallyBase(0)` call tied to `BASE_DATA[0]`; the later 0..99 base scan is a distinct Branch-A/Branch-B algorithm and does not repeat the Sally predicate per row. The Sally provisional-count merge described here is therefore a one-time base-0 prelude, not a per-base Sally side effect.
+
+## 26. suspendSave — Sally mode is inspected after full BASE_DATA/ARMY_DATA staging copies
+
+`Scene::Game::suspendSave(bool)` is ARMv7 `0x2BBAC–0x2C8CC` and ARMv6 `0x2CAEC–0x2D80C`. The Sally-specific normalization occurs after both record arrays have been copied to stack staging buffers. It edits the staged serialized copies, not the live Game/BASE_DATA/ARMY_DATA records.
+
+### Pre-copy Teleporter handling is separate
+
+- ARMv7 reads live `Game +0xABBC` at `0x2BC20`; when it is not -1, the staged saved Game scalar is set to -1 at `0x2BC3C`, then live `teleportArmyArrival()` is called at `0x2BC44` before the array copies.
+- ARMv6 reads ABBC at `0x2CB60` via literal-pool word `0x2D824 = 0x0000ABBC`; it writes -1 into the saved scalar at `0x2CB7C`, then calls live `teleportArmyArrival()` at `0x2CB84`.
+- This pre-copy operation resolves the separate Teleporter owner `+0xABBC`; it is not the later Sally `+0xA698/+0xABB8` snapshot-normalization branch.
+
+### Array staging copies
+
+- BASE_DATA: copy `0x4650` bytes (100 × `0xB4`) from live `Game +0x5700` to a stack buffer rooted at `sp+0x10`. ARMv7 memcpy call `0x2BC64`; ARMv6 `0x2CBA4` (V6 pool word `0x2D820 = 0x00004650`).
+- ARMY_DATA: copy `0x690` bytes (30 × `0x38`) from the live Game ARMY_DATA data pointer (`Game +0x9DA0`, array object begins at `+0x9D50`) to a stack buffer rooted at `sp+0x8`. ARMv7 memcpy call `0x2BC8C`; ARMv6 `0x2CBCC`.
+- Only after both copies does the Sally gate run. Therefore subsequent BASE_DATA and ARMY_DATA writes described below address the staging buffers, not the live arrays.
+
+### Sally gate and exact direct references
+
+- ARMv7 directly reads live byte `Game +0xA698`: materializes the offset at `0x2BC94`, `LDRB` at `0x2BC98`, compare/zero branch at `0x2BC9C–0x2BCA0`.
+- ARMv6 uses literal-pool word `0x2D830 = 0x0000A698`; the literal load is at `0x2CBD0`, byte read at `0x2CBD8`, and zero compare/branch at `0x2CBDC–0x2CBE0`.
+- There is no `IsSallyBase()` call, no direct A698 store/clear, and no `ArmyInit()` call in this suspend normalization block. A698 is a direct read-only gate here.
+
+### BASE_DATA normalization in the saved copy
+
+- The live selected-base scalar `Game +0xA620` is read and used to index the **staged BASE_DATA** copy. ARMv7 reads it at `0x2BCB4` and again at `0x2BCD8`; V6 loads through pool word `0x2D834 = 0x0000A620` at `0x2CBF4` and `0x2CC18`.
+- The saved Game scalar copy of `+0xA620` is replaced with -1 (ARMv7 `0x2BCB8–0x2BCBC`; ARMv6 `0x2CBF4–0x2CBFC`, with staged scalar destination resolved through pool word `0x2D828 = 0xFFFFB28C`). The live Game +0xA620 is not overwritten.
+- Active state is read from live `Game +0xA7E8` (ARMv7 `0x2BCEC` and `0x2BD24`; ARMv6 via pool `0x2D838 = 0x0000A7E8` at `0x2CC2C` and `0x2CC64`).
+- In the staged selected BASE_DATA row, the active state's dispatch word `+0x8C + 4*state` is copied into its soldier word `+0x08 + 4*state` (ARMv7 read/store `0x2BD00/0x2BD04`; ARMv6 `0x2CC40/0x2CC44`). The staged pending-send word `+0xA0 + 4*state` is set to zero (ARMv7 `0x2BD34`; ARMv6 `0x2CC74`).
+- These stores affect only the temporary BASE_DATA snapshot. The live selected base's soldier, dispatch and pending-send fields remain unchanged by this suspend normalization.
+
+### ARMY_DATA normalization in the saved copy
+
+- The provisional row index is read from live `Game +0xABB8` and used to index the **staged ARMY_DATA** buffer: ARMv7 materializes ABB8 at `0x2BD20`, reads the row index at `0x2BD3C`, then resolves the row against `sp+0x8`.
+- ARMv6 uses pool word `0x2D83C = 0x0000ABB8`; the staged-row index load occurs at `0x2CC7C` and resolves against the `sp+0x8` staging buffer.
+- The staged row owner `ARMY_DATA +0x00` is set to -1 (ARMv7 `0x2BD4C`; ARMv6 `0x2CC8C`); the staged source snapshot `ARMY_DATA +0x04` is set to -1 (ARMv7 `0x2BD64`; ARMv6 `0x2CCA4`).
+- No staged `ARMY_DATA +0x08` troop-count store is made; the remaining twelve row words retain their copied values. Neither the live row nor the scalar `Game +0xABB8` is cleared or rewritten in this branch.
+- ARMv6 literal-pool aliases used by this branch are `0x2D820=0x4650`, `0x2D824=0xABBC`, `0x2D828=0xFFFFB28C` (saved Game scalar slot), `0x2D830=0xA698`, `0x2D834=0xA620`, `0x2D838=0xA7E8`, and `0x2D83C=0xABB8`.
+
+### Load-side result
+
+`suspendLoad()` restores the saved Game/BASE_DATA/ARMY_DATA images as serialized; it does not rerun this Sally normalization and does not reconstruct an active Sally mode from an ABB8 scalar. `Game +0xABB8` is not present in the scalar prefix. The restored selected base therefore has the staged soldier/dispatch/pending normalization, and the provisional ARMY row has owner/source `-1/-1` while its copied troop count remains unchanged. This represents a cancelled/uncommitted preparation in the save, not a live provisional Sally army.

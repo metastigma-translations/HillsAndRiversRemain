@@ -1,18 +1,18 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset audit — BetrayFunc Sally prelude classified
+## Verified Sally offset audit — suspendSave snapshot-only normalization classified
 
-- Current main before this checkpoint: `313e776eef1d265ffdc9ac360a14bd4e286527f5` (`Classify troop Sally transfer into ordinary moving army`).
-- Exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed native progression, Python and SDL3 on that exact SHA.
-- Sally sections 9–24 classify the update-loop reader, gauge writers, draw/input consumers, constructor defaults, Teleporter handoff, AddSoldier, updateBombItem, cancelArmy, BombardFunc and troop().
-- New section 25 records BetrayFunc's one pre-loop `IsSallyBase(0)` and conditional base-0 Sally provisional merge. It distinguishes its temporary STATE_DATA store/restore from outer selector-3's persistent store, and records the exact ARMv6/ARMv7 ABB8/A698 accesses.
+- Current main before this checkpoint: `ae31ef73563c046751c8a556d6ff210696acd628` (`Correct ARMv6 BetrayFunc epilogue address in evidence table`).
+- Exact-SHA CI [#2352](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016524064) passed native progression, Python and SDL3 on that exact SHA.
+- Sally sections 9–25 classify the update/draw/input consumers, gauge writes, `updateBombItem`, `cancelArmy`, `BombardFunc`, `troop`, and BetrayFunc's one pre-loop base-0 Sally merge.
+- New section 26 and `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` section 7.4.1 prove `suspendSave()` reads A698/ABB8 only after staging full BASE_DATA/ARMY_DATA copies. BASE_DATA pending/owner-related fields and ARMY_DATA owner/source are normalized only in those stack copies; live arrays are not changed, ABB8 is not serialized as a scalar, and there is no ArmyInit/A698 clear in this branch.
 
-## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
+## Active workstream — remaining Sally callers
 
-- Do not repeat activation, `IsSallyBase` predicate internals, draw/input readers, gauge writers, constructor sentinels, ArmyInit/reset callers, stale-index behavior, suspend normalization, or Sally sections 22–25.
-- **Next bounded task: `suspendSave()`**. Record the exact reads of A698/ABB8, the array-copy and row-normalization stores, active-state/base/pending/dispatch accesses, whether the live Game/BASE_DATA/ARMY_DATA objects are modified or only the staged snapshot, paired V7/V6 ranges and literal-pool aliases. Keep ABB8 scalar serialization separate from the copied ARMY_DATA row.
-- After suspendSave, continue `SetBaseUser` and `DamageCalculate`, then `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Finish the compact paired reader/writer/caller matrix with Open indirect/bulk aliases explicit.
-- For each confirmed result: update `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, the relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify the resulting main SHA and exact-SHA CI; then continue automatically.
+- The direct `suspendSave()` A698/ABB8 audit is complete; do not repeat it or the already closed Sally sections 9–26.
+- **Next bounded task: `SetBaseUser()`**. Record its one Sally predicate/call route, direct `+0xABB8` accesses, provisional ARMY row `+0x14` write and `SetBattle(base, ABB8)` argument, A698 clear timing relative to SetBattle's internal ArmyInit, plus any other direct A698/ABB8 reads/writes. Keep caller vs callee effects separate.
+- After `SetBaseUser`, continue `DamageCalculate`, then `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Finish the compact paired ARMv6/ARMv7 reader/writer/caller matrix with indirect/bulk aliases explicit.
+- For each confirmed fact, update the lifecycle note, relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

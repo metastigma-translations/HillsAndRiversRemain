@@ -559,6 +559,25 @@ The live Game-owned ARMY_DATA row is not overwritten by these two stores. The su
 
 This is a snapshot normalization, not an `ArmyInit()` or live deallocation. `Game +0xABB8` itself is not included in the scalar prefix; `ARMY_DATA_NOTES.md` separately records that the saved Sally row is normalized rather than resumed as an active provisional army.
 
+#### 7.4.1 Paired direct-offset and snapshot-owner audit
+
+The exact direct Sally gate is a read of the **live** Game byte after both record arrays have been staged:
+
+| Access | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Game +0xA698` byte read | `0x2BC98` (`LDRB`; offset at `0x2BC94`) | `0x2CBD8` (`LDRB`; literal `0x2D830`) |
+| `Game +0xA620` selected-base read | `0x2BCB4`, `0x2BCD8` | `0x2CBF4`, `0x2CC18` (literal `0x2D834`) |
+| `Game +0xA7E8` active-state read | `0x2BCEC`, `0x2BD24` | `0x2CC2C`, `0x2CC64` (literal `0x2D838`) |
+| `Game +0xABB8` provisional-row index read | `0x2BD3C`, `0x2BD58` | `0x2CC7C`, `0x2CC98` (literal `0x2D83C`) |
+| staged `BASE_DATA` dispatch → soldier copy | `0x2BD00` → `0x2BD04` | `0x2CC40` → `0x2CC44` |
+| staged `BASE_DATA` pending-send clear | `0x2BD34` | `0x2CC74` |
+| staged `ARMY_DATA +0x00=-1` | `0x2BD4C` | `0x2CC8C` |
+| staged `ARMY_DATA +0x04=-1` | `0x2BD64` | `0x2CCA4` |
+
+The full array copies precede this branch: BASE_DATA `0x4650` bytes from `Game+0x5700` to `sp+0x10` (V7 memcpy `0x2BC64`, V6 `0x2CBA4`); ARMY_DATA `0x690` bytes from live `Game+0x9DA0` to `sp+0x8` (V7 memcpy `0x2BC8C`, V6 `0x2CBCC`). Every subsequent BASE_DATA/ARMY_DATA store in the Sally branch uses those stack staging bases. There is no live BASE_DATA/ARMY_DATA mutation, no `ArmyInit`, no direct A698 clear, and no scalar ABB8 serialization/clear here.
+
+The V6 literal-pool words are `0x2D820=0x4650`, `0x2D824=0xABBC`, `0x2D828=0xFFFFB28C` (saved scalar slot), `0x2D830=0xA698`, `0x2D834=0xA620`, `0x2D838=0xA7E8`, and `0x2D83C=0xABB8`. The separate ABBC/Teleporter resolution occurs **before** the copies and calls live `teleportArmyArrival()`; it is not part of Sally's post-copy normalization.
+
 ### 7.5 Restore into the live ARMY_DATA array
 
 `suspendLoad()` restores 30 rows to `[Game +0x9D50, Game +0xA3E0)`, using the same `0x38` row stride and all fourteen word offsets. For each row, it reads fourteen consecutive saved words from the payload and stores them to `+0x00,+0x04,...,+0x34`. There is no additional normalization on the restore side: the Sally `-1/-1` values described above are restored as the saved words.
