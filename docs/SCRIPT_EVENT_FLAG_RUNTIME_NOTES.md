@@ -183,3 +183,33 @@ The owner data already exists:
 Portable fallback boundary:
 - `baseIndex >= 100` for subtype 0/2 and `stateIndex >= 4` or unavailable STATE_DATA for subtype 1 stay on the injected host path. Native boost::array uses checked indexing and throws outside these extents; the portable runtime must not reproduce undefined or exception-prone reads.
 - For subtype 0 and subtype 2, the base records exist in the 100-element BASE_DATA owner. An empty record still carries its stored ownerStateIndex; subtype 0 compares it without occupancy gating.
+
+
+## ConditionCheck category 3 — BASE_DATA / STATE_DATA predicates — implemented and CI verified — 2026-12-12
+
+The paired ARMv6/ARMv7 category-3 predicates are now implemented by `evaluateConditionCheckType3()` and connected to both EventDataInit and runtime EventCheck.
+
+Script receives a narrow read-only projection of the two owner tables:
+- 100 optional raw BASE_DATA `ownerStateIndex` values and `baseTypeIndex` values;
+- four optional STATE_DATA `mainHeadBaseIndex` values.
+
+Exact subtype behavior:
+- Subtype 0 compares the raw BASE_DATA owner state at payload +8 against unsigned payload +10 minus one. The native callee has no occupancy gate; an unoccupied base's raw owner value is still compared.
+- Subtype 1 compares STATE_DATA `mainHeadBaseIndex[payload[+10]]` against payload +8. Payload +8 is a comparison value in this subtype, not a BASE_DATA index.
+- Subtype 2 tests BASE_DATA `baseTypeIndex[payload[+8]] == -1` and compares that boolean with `payload[+10] == 1`. Expected bytes greater than one return false.
+- Any unrecognized signed subtype returns true, matching the native ARM default return block.
+
+The helper returns `nullopt` for missing owner inputs, BASE_DATA indexes outside 0..99, STATE_DATA indexes outside 0..3, or unavailable head values. Those cases retain the injected host path rather than indexing outside the portable owners.
+
+Wiring:
+- Free Map `initializeFreeMapScriptEvents()` receives initial BASE_DATA and STATE_DATA projections built from the same copied MapState used for GameApplication. The long-lived MapRouteRuntime is then built from that same MapState.
+- Runtime EventCheck builds the projection from current `MapRouteRuntime::baseRuntime()` and `stateDataRuntime()` records on each call.
+- No Script/STATE_DATA/BASE_DATA owner data is mutated by the predicate.
+
+Tests:
+- `tests/cpp/test_script_event_flag_condition.cpp`: 17 groups covering all category-3 subtypes, owner -1 arithmetic, empty-base behavior, expected 0/1/>1, unrecognized subtype default true, and missing/out-of-range input fallback.
+- `tests/cpp/test_free_map_script_events.cpp`: 35 groups; EventDataInit checks immediate type-0 and deferred type-1 scheduling from category-3 data, plus host fallback for BASE_DATA index 100.
+- `tests/cpp/test_game_engine_runtime.cpp`: 51 groups; engine EventCheck reads live MapRouteRuntime owners for subtypes 0/1/2, preserves unoccupied owner data, and keeps invalid-index fallback.
+
+GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) passed exact main SHA `380c7693108c0dc5d89cefeeb86297fca6977560`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 17 ConditionCheck predicate groups, 35 Free Map Script event groups and 51 GameEngineRuntime groups.
+
