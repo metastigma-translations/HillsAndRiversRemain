@@ -242,6 +242,12 @@ public:
     scriptInitialArmyDataSnapshot() const {
         return std::nullopt;
     }
+    // The four Game globals used by IsSallyBase/substituteScript remain
+    // optional until the initial Game/save owner imports them.
+    [[nodiscard]] virtual std::optional<game::SallyModeRawFields>
+    scriptInitialSallyModeRawFields() const {
+        return std::nullopt;
+    }
     // Group-2 EventFlag mutations persist the sixteen Script words through
     // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
     virtual script::ScriptEventFlagPersistenceHost*
