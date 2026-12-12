@@ -76,6 +76,19 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // selector is exactly 1; the generic GameEngineRuntime default remains
     // separate for Story/other launch paths.
     application->gameRuntime().state().dialogExceptionValue = 1;
+
+    // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
+    // from section bytes +3..+6. Without this exact native gate, leave all
+    // user-selected TeamConfig general IDs unknown rather than inventing them.
+    const auto& rawPrefix =
+        application->gameRuntime().mapRuntime().map().rawPrefix;
+    if (rawPrefix[0] == 0x31u && (rawPrefix[11] & 0x02u) != 0u) {
+        for (std::size_t stateIndex = 0; stateIndex < 4u; ++stateIndex) {
+            application->gameRuntime().state().stateGeneralIdsA14[stateIndex] =
+                static_cast<std::int32_t>(rawPrefix[3u + stateIndex]);
+        }
+    }
+
     application->gameRuntime().restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
 
     result.application = std::move(application);
