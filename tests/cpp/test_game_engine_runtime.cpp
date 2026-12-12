@@ -1447,10 +1447,10 @@ bool testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed() {
     generalMessage.markerByte = 1;
     generalMessage.signedPayloadLength = 12;
     generalMessage.payloadBytes = {
-        21, 0, 4, 2, 0, 0, 0, 0, 20, 0, 0, 0
+        21, 0, 4, 2, 0, 0, 0, 20, 0, 0, 0, 0
     };
     generalMessage.rawWireBytes = {
-        1, 12, 21, 0, 4, 2, 0, 0, 0, 0, 20, 0, 0, 0
+        1, 12, 21, 0, 4, 2, 0, 0, 0, 20, 0, 0, 0, 0
     };
     snapshot.nestedCommandsByEvent.push_back({generalMessage});
     runtime.restoreNativeScriptEventSnapshot(snapshot);
