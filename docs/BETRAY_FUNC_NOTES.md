@@ -15,7 +15,7 @@ Entry points:
 | Function | ARMv6 | ARMv7 |
 |---|---:|---:|
 | `Scene::Game::BetrayFunc(int,int)` | `0x2C3F4` | `0x2B4C8` |
-| Function end / return sequence | `0x2C9BC` | `0x2BAC0` |
+| Loop-tail / epilogue-return range | loop tail `0x2C9BC`; epilogue/return `0x2C9E4–0x2C9EC` | function end `0x2BAC0` |
 | Outer `expressionScript` selector-3 BetrayFunc call | `0x71D60` | `0x70530` |
 
 The two slices have the same control-flow and data effects for the paths described below; the address differences are compiler/layout differences, not alternate gameplay behavior.
@@ -232,3 +232,7 @@ The single pre-loop `IsSallyBase(0)` is called at ARMv7 `0x2B52C` / ARMv6 `0x2C4
 The provisional row is read from `Game +0xABB8` at ARMv7 `0x2B590` and reloaded for `ArmyInit` at `0x2B5AC`; the `ARMY_DATA +0x08` count is read at `0x2B59C`. ARMv6 uses literal-pool word `0x2C9F4 = 0x0000ABB8`, with index loads at `0x2C4C0` and `0x2C4D8`, and count read at `0x2C4C8`. The active state's BASE_DATA soldier slot is updated at ARMv7 `0x2B594/0x2B5A8` and ARMv6 `0x2C4BC/0x2C4D4`.
 
 `ArmyInit` is called at ARMv7 `0x2B5B0` / ARMv6 `0x2C4DC`; the subsequent direct A698 zero stores are ARMv7 `0x2B5BC` and ARMv6 `0x2C4E8` (pool word `0x2C9F8 = 0x0000A698`). There is no direct A698 read and no ABB8 scalar write in BetrayFunc. Outer selector-3's persistent STATE_DATA write remains at ARMv7 `0x707EC` / ARMv6 `0x71FDC`, outside the function.
+
+### Function-end address correction
+
+The earlier evidence table labelled ARMv6 `0x2C9BC` as the function end/return. That address is the common BASE_DATA loop-tail (increment/compare/back-edge), not the epilogue. The ARMv6 epilogue begins at `0x2C9E4`, restores the stack/registers, and returns at `0x2C9EC`; the function range recorded in the Sally lifecycle audit is therefore `0x2C3F4–0x2C9EC`. ARMv7 returns at `0x2BAC0`.

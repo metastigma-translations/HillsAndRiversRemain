@@ -33,7 +33,7 @@
 - It temporarily writes the requested team into the selected `STATE_DATA +0x00` while evaluating Sally and SetBattle branches, then restores the original value. The outer selector-3 caller performs the final persistent +0x00 write.
 - In the existing-marker path, converted garrisons are dispatched from the first occupied neighboring base toward the current base, using `GetChain(neighbor,currentBase)` and `SetArmyMove(...,false)`. The source is the neighbor, not the current base.
 - In the no-marker path, `Game +0xA7EC` selects entered-state garrisons. Its portable owner is now the optional `GameEngineState::enteredStateMaskA7EC`; absence remains unknown.
-- Selector-3 caller facts in both slices: ARMv7 outer selector branch `0x704F8–0x70548`; ARMv6 equivalent `0x71D28–0x71D78`, conditional call `0x71D60`, shared final store `0x71FDC`. `Scene::Game::BetrayFunc(int,int)`: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9BC`.
+- Selector-3 caller facts in both slices: ARMv7 outer selector branch `0x704F8–0x70548`; ARMv6 equivalent `0x71D28–0x71D78`, conditional call `0x71D60`, shared final store `0x71FDC`. `Scene::Game::BetrayFunc(int,int)`: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9EC` (the `0x2C9BC` address is the common loop tail, not the epilogue).
 - The selector command, two MapRoute branches, Sally provisional path, no-neighbor allocation, mask-unavailable failure path and GameEngine EventCtrl adapter are now implemented and covered. Only the presentation consumers listed in the active task remain open.
 
 ## Historical handoff records
