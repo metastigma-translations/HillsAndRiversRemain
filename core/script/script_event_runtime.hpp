@@ -137,9 +137,10 @@ public:
         return result;
     }
 
-    // ScriptStackClear clears the pending queue, active event, operation state
-    // and deferred-start word. The current command cursor is not in its write
-    // set and is deliberately preserved.
+    // LoadMapEvent's setup sequence calls ScriptStackClear (queue, active
+    // event, operation state and deferred-start word), then separately stores
+    // -1 to Script +0x11C before ScriptInit. The current +0x10C cursor is not
+    // in the ScriptStackClear write set and is deliberately preserved.
     void resetForMapLoad() noexcept {
         state_.activeEventIndex = -1;
         state_.pendingEventIndices.fill(-1);
