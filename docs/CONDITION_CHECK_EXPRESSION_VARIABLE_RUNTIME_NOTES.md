@@ -93,3 +93,56 @@ Other remaining owner gaps stay explicit:
 - type5: event-army accessors not projected in GameEngineState.
 - type6: Script +0x78 values not yet owned/projected by ScriptEventRuntime; producers are known but not wired.
 
+
+
+## ConditionCheck category 0 — partial runtime implementation — 2026-12-12
+
+The earlier statement above that no category-0 evaluator was added is superseded by the implementation now present on main.
+
+### Runtime projection
+
+`core/script/script_event_runtime.hpp` now defines `ScriptExpressionVariableInputs`, `resolveScriptExpressionVariable()`, and `evaluateConditionCheckType0()`.
+
+The evaluator preserves the confirmed wire layout:
+- signed +8 selector and signed BE16 +9..+10 first argument;
+- signed +11 operator, with all six signed comparisons (0 ==, 1 !=, 2 <, 3 >, 4 <=, 5 >=);
+- signed +12 enables the second lookup only when exactly 1;
+- signed +13 second selector and signed BE32 +14..+17 second argument, or +14..+17 as immediate signed BE32 otherwise.
+
+The same resolver is applied to both the left and optional right operands. Missing runtime owner data returns unavailable and continues to the injected whole-predicate host. Confirmed unsupported selector/type combinations return the native zero default only where that behavior is established.
+
+### Wired owners
+
+The current engine-owned input builder in `GameEngineRuntime::runScriptEventCheck()` and the matching Free Map EventDataInit bootstrap path supply these concrete providers:
+
+| GetExpressionVariable selector | Current runtime source |
+|---|---|
+| type 0, argument 1 | optional `GameEngineState::turnCountA7F8` |
+| type 1, argument 0 | `MapRouteRuntime::neutralBaseCount()` |
+| type 1, arguments 1..4 | four `MapRouteRuntime::baseCountForState()` values |
+| type 3, valid state index | `StateDataRuntime::teamIndex()` |
+| type 4, valid state index | regulation-seeded `stateGeneralIdsA14`, otherwise raw `StateDataRuntime::generalIndex()` |
+
+Both paths evaluate the native category-0 result before trying the injected predicate. A native false is final and cannot be overridden by host true. The same applies to the host fallback when a valid source is not owned.
+
+### Still unavailable — do not alias similarly named APIs
+
+- type 0, argument 0: `Game::getAliveStateCount()`; its precise population rule is not yet owned by the runtime.
+- type 0, argument 2: `(Game +0x10) / 30`; this Game field is not represented by a confirmed distinct engine input.
+- type 2, arguments 0..4: `Game::getSoldierCount(argument - 1)`. Existing `GetSoldier` and `GetBaseSoldier` projections are distinct native methods; the exact `getSoldierCount` body has not yet been shown equivalent to either.
+- type 5, arguments 0..2: current event-army user/soldier/destination getters; the event-army owner is not yet projected in `GameEngineState`.
+- type 6, arguments 0..19: Script +0x78 array. Its opcode-5 and expressionScript action-6 producers are documented, but the array and those producer commands are not yet owned by the current Script runtime.
+
+These cases remain injected-host fallback. Do not substitute MapRoute soldier counters for type 2, derive alive-state count from ownership, alias Game +0x10 to a Script timer, invent an event army, or default Script +0x78 entries to zero.
+
+### Test and CI correction history
+
+The category-0 EventDataInit false fixture originally wrote its immediate value 4 at descriptor +14 (the most significant byte of the BE32), unintentionally testing `0x04000000`. It now writes at +17. The same test also had an early return that made the unknown-source host-fallback assertions unreachable; the test was split into reachable assertions and now encodes unowned type-0/argument-0 GetAliveStateCount input.
+
+The following GameEngine test compile failure was independent: the new `makeEngineCategoryZeroEvent()` fixture called `makeNativeTimerEventDescriptor()` before its definition. A matching forward declaration was added before the helper.
+
+Fix commits:
+- `dbf88c716fb87f67fbc709a4e1e7981c33a14e32` — correct BE32 fixture offset and restore reachable fallback assertions.
+- `34fc1d3aeb6fd50463cd7f53420efe0366f6e26d` — forward-declare the shared timer descriptor fixture.
+
+Workflow #2166 failed at the incorrect Free Map fixture assertion. #2167 then passed the Free Map Script test step but failed to compile GameEngineRuntime tests due the helper declaration order. Workflow #2168 is the exact-SHA validation for the declaration fix; do not mark this checkpoint CI-green until #2168 completes all three jobs.
