@@ -5601,6 +5601,86 @@ bool testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder(
                   "each ArmyInit releases row 0 for the next candidate and outer selector commits the final team write");
 }
 
+bool testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 20, 1, -1);
+
+    // All four mask bits are present. State 1 is the changed state;
+    // state 0 already has newTeam; state 2 has no garrison; only state 3
+    // is an entered hostile candidate with a positive garrison.
+    setBetraySoldiers(snapshot, 20, 0, 19);
+    setBetraySoldiers(snapshot, 20, 1, 18);
+    setBetraySoldiers(snapshot, 20, 2, 0);
+    setBetraySoldiers(snapshot, 20, 3, 24);
+    setBetrayDispatchPool(snapshot, 20, 0, 80);
+    setBetrayDispatchPool(snapshot, 20, 1, 60);
+    setBetrayDispatchPool(snapshot, 20, 2, 50);
+    setBetrayDispatchPool(snapshot, 20, 3, 70);
+
+    game::MapRouteRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Branch B candidate-filter fixture imports the complete native world")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::uint32_t{0x0F}, sally, std::int32_t{7});
+    const auto* base = runtime.baseRuntime().base(20);
+    const auto* army = runtime.armyRoute(0);
+    game::NativeMapWorldSnapshot after{};
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots ==
+                          std::vector<std::size_t>{0}
+                      && result.armyInitIndices ==
+                          std::vector<std::size_t>{0}
+                      && result.battleHandoffRequests ==
+                          std::vector<game::BetrayBattleHandoffRequest>{
+                              {0, 20, 3, 24}}
+                      && result.routeAnimationRequests.empty()
+                      && result.matchArmyIndexA800After ==
+                          std::optional<std::int32_t>{7},
+                  "Branch B creates one SetBattle/ArmyInit only for the eligible entered hostile positive-garrison candidate")
+        && expect(base != nullptr
+                      && base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{3}
+                      && base->soldierCounts[0] == 19
+                      && base->soldierCounts[1] == 18
+                      && base->soldierCounts[2] == 0
+                      && base->soldierCounts[3] == 24
+                      && runtime.baseDispatchPool(20, 0) ==
+                          std::optional<std::int32_t>{80}
+                      && runtime.baseDispatchPool(20, 1) ==
+                          std::optional<std::int32_t>{60}
+                      && runtime.baseDispatchPool(20, 2) ==
+                          std::optional<std::int32_t>{50}
+                      && runtime.baseDispatchPool(20, 3) ==
+                          std::optional<std::int32_t>{-24},
+                  "changed-state, same-team and zero-garrison candidates are left untouched while state 3 receives the SetBattle marker and dispatch debit")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == -1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 0
+                      && army->nextBaseIndex == 20
+                      && runtime.stateDataRuntime().teamIndex(0) ==
+                          std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().teamIndex(1) ==
+                          std::optional<std::int32_t>{0}
+                      && runtime.stateDataRuntime().teamIndex(2) ==
+                          std::optional<std::int32_t>{2}
+                      && runtime.stateDataRuntime().teamIndex(3) ==
+                          std::optional<std::int32_t>{3},
+                  "the changed state alone receives the final team write and skipped candidates keep their original teams")
+        && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
+                      && after.armyData[0] == snapshot.armyData[0],
+                  "candidate filtering does not mutate skipped STATE_DATA/ARMY_DATA rows");
+}
+
 bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
     auto snapshot = makeBetrayWorldSnapshot();
     setBetrayOccupiedBase(snapshot, 40, 1, -1);
@@ -5774,9 +5854,10 @@ int main() {
         && testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder()
+        && testExpressionSelector3BranchBFiltersChangedSameTeamAndEmptyCandidates()
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 132 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 133 MapRouteRuntime test groups\n";
     return 0;
 }
