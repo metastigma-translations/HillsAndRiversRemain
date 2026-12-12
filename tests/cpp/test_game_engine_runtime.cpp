@@ -2436,6 +2436,32 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
                 "type 5 resolves user/soldier/destination from the selected ARMY_DATA row")) {
         return false;
     }
+
+    engine::GameEngineRuntime conditionRuntime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!conditionRuntime.mapRuntime().restoreNativeArmyDataSnapshot(armySnapshot)) {
+        return false;
+    }
+    conditionRuntime.state().stateLoopGateA850 = -1;
+    conditionRuntime.state().turnCountA7F8 = 5;
+    conditionRuntime.state().eventArmyIndexA800 = 6;
+    conditionRuntime.restoreNativeScriptEventSnapshot(
+        makeEngineCategoryZeroEvent(5, 1, 0, 47));
+    RecordingGameEngineScriptEventHost conditionHost;
+    conditionHost.appearance = {false};
+    script::ScriptEventCheckRequest conditionRequest{};
+    conditionRequest.eventType = 4;
+    conditionRequest.descriptorSelector = 1;
+    const auto conditionResult =
+        conditionRuntime.runScriptEventCheck(conditionRequest, conditionHost);
+    if (!expect(conditionResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                && conditionResult.matchedEventIndex ==
+                    std::optional<std::size_t>{0}
+                && conditionHost.appearanceCalls.empty(),
+                "live ConditionCheck type 0 resolves type-5 argument 1 from the owned current army")) {
+        return false;
+    }
     if (!expect(script::resolveScriptExpressionVariable(5, 3, inputs) ==
                     std::optional<std::int32_t>{0}
                 && script::resolveScriptExpressionVariable(5, -1, inputs) ==
