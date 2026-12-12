@@ -1205,3 +1205,10 @@ Implemented the native Game::getSoldierCount aggregate over existing BASE_DATA a
 Category-0 type-2 arguments 0..4 now resolve from owned MapRouteRuntime data in GameEngine EventCheck and Free Map EventDataInit. The factory can receive an optional raw initial army snapshot from GameEngineHost; otherwise faction-dependent values remain unavailable and use host fallback, while neutral values remain computable.
 
 GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`: all native, Python and SDL3 jobs succeeded. Test outputs include 123 MapRouteRuntime groups and 56 GameEngineRuntime groups.
+
+
+## ConditionCheck type-0 argument 0 — native owner traced — 2026-12-12
+
+Resolved the exact `GetAliveStateCount()` implementation and four-flag lifecycle from both ARM slices. It counts only mask-selected states whose Game-owned ruin flag is false. SetGameEnd marks a state ruined when GetSoldier returns zero; GameStart(false) clears four bytes, while GameStart(true) preserves them. suspendSave serializes all four and suspendLoad restores them after GameStart(true).
+
+The portable runtime still needs an owned optional four-bool ruin-state snapshot. Unknown flags must remain unavailable and use the injected appearance predicate; no default all-alive state is allowed.
