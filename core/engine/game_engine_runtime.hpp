@@ -511,11 +511,16 @@ public:
         script::ScriptExpressionVariableInputs expressionVariables{};
         expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
         expressionVariables.neutralBaseCount = mapRuntime_.neutralBaseCount();
+        expressionVariables.soldierCountByExpressionArgument[0] =
+            mapRuntime_.nativeGetSoldierCount(-1);
         for (std::size_t stateIndex = 0;
              stateIndex < game::kStateCount;
              ++stateIndex) {
             expressionVariables.baseCountByState[stateIndex] =
                 mapRuntime_.baseCountForState(static_cast<std::int32_t>(stateIndex));
+            expressionVariables.soldierCountByExpressionArgument[stateIndex + 1u] =
+                mapRuntime_.nativeGetSoldierCount(
+                    static_cast<std::int32_t>(stateIndex));
             expressionVariables.teamIndexByState[stateIndex] =
                 mapRuntime_.stateDataRuntime().teamIndex(
                     static_cast<std::int32_t>(stateIndex));
