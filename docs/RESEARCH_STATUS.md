@@ -2024,3 +2024,26 @@ The available portable owners are:
 - partial row reset and current selector clear: `GameEngineRuntime::applyNativeArmyInit(index)`.
 
 The next implementation must preserve parser/RNG order, exact signed wrap/clamp behavior, use the canonical +0xA800 owner, and make the post-command type-5 expression read observe the changed row. The row mutation, reservation release and ArmyInit must not be partially committed when any required owner/input is unavailable.
+
+
+## Script::expressionScript outer selector 5 — portable GameEngine implementation — CI #2301 — 2026-12-12
+
+The previously open outer selector-5 current EventArmy branch is implemented and CI-verified. A dedicated opcode-3 host preserves the common parser and RNG prelude and implements:
+- subselector 0: ARMY_DATA owner +0x00 assignment/add/subtract with native caps;
+- subselector 1: ARMY_DATA soldier +0x08 update with the native 999 state-wide `Game::GetSoldier` limit, selective route reservation release and partial `ArmyInit` when final soldiers <=0;
+- subselector 2: route reversal (+0x04=-1, +0x0C/+0x10/+0x14/+0x18 swap pattern and +0x1C=old +0x20-old +0x1C).
+
+The Action5 host is routed separately from Action6. They share mutable expression inputs; after selector-5 row writes the host refreshes the same values so a subsequent selector-6 RHS can read the changed ARMY_DATA through GetExpressionVariable type 5. Game +0xA800 remains unified with `BombItemRuntimeState::matchArmyIndex`.
+
+The GameEngine adapter commits against the MapRoute-owned 30-row projection and native GetSoldier calculation. On zero soldiers it clears only the selected owner's source/direction reservation bit, then applies the native partial ArmyInit. The mask-clear operation is idempotent for a known valid route key; the new test proves a previously clear owner bit does not block ArmyInit.
+
+Tests:
+- 20 expressionScript action-5/action-6 command groups.
+- 74 GameEngineRuntime groups.
+- Selective reservation release with a second owner preserved.
+- Already-clear reservation bit still completes ArmyInit.
+- Sequential selector 5 -> selector 6 with type-5 RHS observes the new owner.
+
+Exact-SHA CI [#2301](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48976379968) passed `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 all succeeded.
+
+Next bounded Script expression work: audit the remaining outer selectors 3 and 4. Native branch notes identify selector 3 as conditional `Game::BetrayFunc(stateIndex, value)` plus a STATE_DATA write, and selector 4 as a STATE_DATA +0x14 write. Confirm both exact ARMv6/ARMv7 field semantics and caller state owner before implementing.

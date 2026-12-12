@@ -1293,3 +1293,19 @@ The cross-system regression proves one owner is shared by the expression resolve
 CI #2287 passed exact current main/test SHA `57018eff6e72f7a372bc1480429281a62d8feac5`: native progression, Python and SDL3 jobs all succeeded. The native log includes `[PASS] 71 GameEngineRuntime test groups`.
 
 **Next distinct Script task:** implement `Script::expressionScript` outer selector 5 against the current event-army owner. This is separate from outer selector 6 (Script +0x78 array) and from opcode 5 `substituteScript`. Its three subselectors mutate ARMY_DATA owner +0x00, soldiers +0x08 with Game::GetSoldier's 999 cap / reservation release / ArmyInit path, and route reversal (+0x0C/+0x10/+0x14/+0x18/+0x1C). Paired ARM disassembly and exact transformations are recorded in `docs/MAP_EVENT_NOTES.md`. Research-only estimate remains frozen near 70%.
+
+
+## Script expression outer selector 5 — current EventArmy mutation integrated — CI #2301 — 2026-12-12
+
+The portable `Script::expressionScript` outer selector 5 path is now implemented. This is separate from Script +0x78 selector 6 and opcode-5 `substituteScript`.
+
+- Dedicated `ScriptExpressionAction5CommandHost` is wired through `ScriptEventTextCommandRouter` and GameEngine EventCtrl.
+- Subselector 0 mutates current ARMY_DATA owner +0x00; subselector 1 mutates soldiers +0x08 and enforces the Game::GetSoldier state-wide cap of 999; subselector 2 reverses the ARMY_DATA route and progress.
+- Zero/negative final soldiers release only the selected route owner's reservation bit, then call the same partial ArmyInit path that clears Game +0xA800 only for the matching current army.
+- The reservation release is idempotent for a valid key. A GameScene regression verifies the case where the owner bit is already clear and the ArmyInit still completes.
+- Selector 5 and selector 6 share a mutable expression-variable input object. After an army mutation, a following selector-6 expression RHS using type 5 sees the new owner value.
+- All three paths use the canonical Game +0xA800 source: `BombItemRuntimeState::matchArmyIndex`.
+
+CI #2301 passed exact source/test SHA `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 all succeeded. Native test logs report 20 expressionScript action-5/action-6 command groups and 74 GameEngineRuntime groups.
+
+Next adjacent expressionScript paths are the state-record actions 3 and 4: native notes show action 3 conditionally calls Game::BetrayFunc and stores a STATE_DATA word, while action 4 writes a STATE_DATA +0x14 field. Trace the paired ARM callers and exact state-data ownership before adding those command hosts. Research-only estimate remains frozen around 70%.

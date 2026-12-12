@@ -1,28 +1,31 @@
 # Current handoff — 2026-12-12
 
-## Verified checkpoint — GetExpressionVariable type 5 shares canonical Game +0xA800 — CI #2287
+## Verified checkpoint — Script::expressionScript outer selector 5 integrated — CI #2301
 
-- Current `main` SHA: `57018eff6e72f7a372bc1480429281a62d8feac5`.
-- Exact-SHA workflow [#2287](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48973755014) completed successfully on that SHA. All three jobs passed: native progression, Python and SDL3 platform build/integration.
-- Native `GameEngineRuntime`: `[PASS] 71 GameEngineRuntime test groups`.
-- Script +0x78 type-6 reader/suspend, expressionScript outer selector 6 writer and opcode 5 `substituteScript` writer remain implemented; both writers are routed through GameEngine EventCtrl.
-- `GetExpressionVariable` type 5 now resolves current event-army row +0x00/+0x08/+0x14 using `BombItemRuntimeState::matchArmyIndex` as the **single canonical Game +0xA800 owner**. No duplicate `GameEngineState` field exists. The successful type-3 EventCheck writer, GameStart(false), matching-index ArmyInit helper and BombItem post-lava path all update/read this same scalar.
-- The cross-system regression reads the type-5 owner and soldier count from a selected Sally provisional row, executes post-lava BombItem until its ArmyInit path zeros the row, and verifies the next type-5 read sees the cleared -1 selector.
-- Earlier failed CI #2283 (compile-time missing bound constant) was corrected; #2284 and #2285 passed. The owner unification in #2286 required explicit acknowledgement of eight `[[nodiscard]]` test setter returns; corrected commit passed in #2287. Use #2287 as the current verified checkpoint.
+- Current `main` SHA: `552f375220821f97806a9ac6a97dda83d49b6aad`.
+- Exact-SHA workflow [#2301](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48976379968) completed successfully: native progression, Python and SDL3 platform jobs all passed.
+- Native test logs report `[PASS] 20 expressionScript action-5/action-6 command groups` and `[PASS] 74 GameEngineRuntime test groups`.
+- Previously completed Script +0x78 type-6 reader/suspend, outer selector 6 writer and opcode-5 `substituteScript` writer remain integrated.
+- `GetExpressionVariable` type 5 and outer selector 5 both use the canonical Game +0xA800 owner, `BombItemRuntimeState::matchArmyIndex`. Do not add a duplicate Game field.
+- Selector-5 subselectors 0/1/2 are now wired into GameEngine EventCtrl; they implement owner mutation, soldier mutation/999 global cap/reservation release/ArmyInit, and route reversal.
+- Action5 and Action6 share the same mutable expression inputs. The GameScene sequential regression proves an outer selector-5 owner write is visible to the following selector-6 command when its RHS reads GetExpressionVariable type 5.
+- The zero-soldier ArmyInit path clears only the selected reservation bit; another owner bit is preserved. A second regression verifies clearing an already-clear bit is idempotent for a valid route key.
+- Do not revisit the superseded EventFlag task, the completed opcode-5 writer, or the completed GetExpressionVariable type-5 owner trace.
 
-## Next bounded implementation — Script::expressionScript outer selector 5 current-army mutation
+## Next bounded implementation — expressionScript outer selectors 3 and 4 (STATE_DATA)
 
-This is **not** Script +0x78 action selector 6 and **not** opcode 5 `substituteScript`. It mutates the selected ARMY_DATA row addressed by the canonical Game +0xA800 index.
+Native table in `docs/MAP_EVENT_NOTES.md` records:
+- Outer selector 3 uses BE16 +2 as a STATE_DATA index; if the first 32-bit field differs from the resolved RHS, calls `Game::BetrayFunc(stateIndex, value)`, then stores the value in that field.
+- Outer selector 4 uses BE16 +2 as a STATE_DATA index and writes the resolved RHS to that row at +0x14.
 
-1. Add a dedicated opcode-3 expression command host for outer selector 5; share the Script-local RNG source and exact parser read order with selector 6. Operation 3 consumes `Common::Random(rhs+1)` before outer selector dispatch, including route reversal subselector 2.
-2. Subselector 0: owner +0x00 set / add / subtract with native upper cap 3 for set/add and lower clamp 0 for subtract.
-3. Subselector 1: soldier +0x08 assignment/add/subtract; op1 caps the intermediate row at 999, then call `MapRouteRuntime::nativeGetSoldierCount(owner)`. If global total >=1000, subtract total-999 from the selected row. If final row <=0, release its source/direction/owner bit via `completeRouteSegment(index)`, then call `applyNativeArmyInit(index)` so +0x00/+0x04/+0x08 and the matching +0xA800 selector are reset in native order.
-4. Subselector 2: route reversal: +0x04=-1; +0x0C=old +0x14; +0x10=old +0x18; +0x14=old +0x0C; +0x18=old +0x10; +0x1C=old +0x20-old +0x1C; retain +0x20 and all unspecified words.
-5. Preserve unknown row/selector/global totals as unavailable; do not partly commit a row or reservation. Keep the 30-row range check before raw access.
-6. Add tests for signed operation semantics, owner caps, total soldier cap, route reversal, random ordering, selective reservation bit release, ArmyInit/+0xA800 clearing, and subsequent type-5 reads. Integrate the host into `ScriptEventTextCommandRouter` and GameEngineRuntime EventCtrl.
-7. Keep the canonical +0xA800 owner unified with BombItem; keep Sally provisional +0xABB8 and teleporter +0xABBC separate. Do not restart the superseded EventFlag task.
+Next steps:
+1. Trace the full ARMv6/ARMv7 selector-3 and selector-4 branch instructions, including signedness, bounds, order of state writes and the complete `Game::BetrayFunc` side effects.
+2. Identify existing STATE_DATA raw/typed owners and their lifecycle/suspend snapshot representations; do not make a parallel state projection if the existing owner is authoritative.
+3. Add a dedicated selector-3/4 host using the shared expression parser/RNG order and exact STATE_DATA mutation API. Preserve no-op selectors 1/2 and unsupported selectors.
+4. Test equal-value branch (no BetrayFunc), changed-value branch (one BetrayFunc call), out-of-range/unowned state, selector-4 +0x14 write, native RNG order, GameEngine EventCtrl dispatch and snapshot consistency.
+5. Update the action selector notes and handoff only after paired-architecture evidence and exact-SHA CI.
 
-Paired ARMv6/ARMv7 addresses, field transforms and native caller order are recorded in `docs/MAP_EVENT_NOTES.md`. This is the active source trace; portable selector-5 implementation is not yet claimed.
+The native selector-5 implementation and test details are recorded in `docs/MAP_EVENT_NOTES.md`, `docs/PROJECT_STATUS.md`, and `docs/RESEARCH_STATUS.md`. Research-only estimate remains frozen near 70%.
 
 
 ## Historical handoff records — earlier checkpoints retained for provenance

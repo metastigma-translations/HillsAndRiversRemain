@@ -2755,3 +2755,25 @@ The next implementation must preserve parser/RNG order, exact signed wrap/clamp 
 ## Type-5 runtime implementation correction — CI #2287
 
 The earlier portable-gap paragraph under the GetExpressionVariable type-5 notes is historical and superseded. Type 5 is implemented and CI-verified on SHA `57018eff6e72f7a372bc1480429281a62d8feac5` (workflow #2287). Its canonical Game +0xA800 owner is `BombItemRuntimeState::matchArmyIndex`; do not introduce a duplicate `GameEngineState` scalar. The current portable next task is the separate `Script::expressionScript` outer selector 5 operation documented above.
+
+## Script::expressionScript outer selector 5 — portable implementation verified — CI #2301 — 2026-12-12
+
+Outer selector 5 is now implemented and routed independently from selector 6 and opcode-5 `substituteScript`.
+
+Implementation:
+- `ScriptExpressionAction5CommandHost` parses the native opcode-3 expression bytes, resolves the RHS before dispatch, and preserves the common operation-3 Script RNG prelude even for route reversal.
+- Subselector 0 mutates the selected ARMY_DATA +0x00 owner with the native set/add/subtract rules and caps.
+- Subselector 1 mutates +0x08 soldiers, applies the state-wide `Game::GetSoldier` 999 cap, and when the result is <=0 releases the selected route owner's direction bit before the native partial `ArmyInit` and matching +0xA800 clear.
+- Subselector 2 reverses the selected route fields and reflects progress as old +0x20 minus old +0x1C, retaining all other raw words.
+- The router dispatches selector 5 to its own host. It shares the same mutable `ScriptExpressionVariableInputs` object with selector 6, and refreshes it after a successful row mutation, so the following expression command sees the updated type-5 values without a stale copy.
+- GameEngine's adapter uses `BombItemRuntimeState::matchArmyIndex` as the sole Game +0xA800 owner, `MapRouteRuntime::armyRecordRawWords`, `nativeGetSoldierCount`, `completeRouteSegment` and `applyNativeArmyInit`. No second +0xA800 state was introduced.
+
+Verification:
+- `tests/cpp/test_script_expression_action6.cpp`: `[PASS] 20 expressionScript action-5/action-6 command groups`.
+- `tests/cpp/test_game_engine_runtime.cpp`: `[PASS] 74 GameEngineRuntime test groups`.
+- The GameScene zero-soldier regression proves that only the selected owner's reservation bit is removed while another army's bit on the same direction remains.
+- A separate GameScene regression starts with the valid reservation bit already clear and confirms the native mask-clear is idempotent: selector 5 still completes ArmyInit and clears the current selector.
+- A sequential GameScene regression runs outer selector 5 followed by selector 6 with RHS `GetExpressionVariable(5,0)`; selector 6 stores the updated owner value, proving the mutable expression inputs are refreshed.
+- CI [#2301](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48976379968) passed the exact current `main` SHA `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 platform jobs all succeeded.
+
+The earlier "Portable implementation boundary" above is historical and superseded by this verified implementation. The native ARMv6/ARMv7 trace remains the source of truth for field semantics.
