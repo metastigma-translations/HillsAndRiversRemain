@@ -3300,8 +3300,8 @@ bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
     script::ScriptEventNestedCommandRaw readOwner{};
     readOwner.markerByte = 3;
     readOwner.signedPayloadLength = 10;
-    readOwner.payloadBytes = {6, 0, 4, 0, 0, 1, 5, 0, 0, 0};
-    readOwner.rawWireBytes = {3, 10, 6, 0, 4, 0, 0, 1, 5, 0, 0, 0};
+    readOwner.payloadBytes = {6, 0, 4, 0, 1, 5, 0, 0, 0, 0};
+    readOwner.rawWireBytes = {3, 10, 6, 0, 4, 0, 1, 5, 0, 0, 0, 0};
     snapshot.nestedCommandsByEvent.push_back({changeOwner, readOwner});
     runtime.restoreNativeScriptEventSnapshot(snapshot);
     runtime.state().processSelector = 7;
