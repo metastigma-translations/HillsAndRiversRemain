@@ -134,3 +134,15 @@ A complete direct-reference inventory found an additional `Game +0xA698` reader 
 - This is a read/use of the Sally mode byte in the update path, **not** an additional Sally activation/deactivation write and not evidence that the provisional army row is allocated or freed here.
 
 The prior section-6 summary of read-only uses was incomplete because it did not name this update-loop gate. The direct lifecycle writer table remains unchanged; this reader is now included in the offset census. Do not assign a stronger semantic name to +0xA614/+0xA618 from this function alone.
+
+## 10. touchGauge writes the selected count into the provisional ARMY_DATA row
+
+`Scene::Game::touchGauge(CGPoint)` is a direct writer to the Sally provisional row, not merely a reader of its index.
+
+- Function entries: ARMv7 `0x2070C`; ARMv6 `0x21450`.
+- ARMv7 loads `Game +0xABB8` at `0x20858`, resolves the indexed `ARMY_DATA` record, and stores the selected gauge amount `r5` into its `+0x08` troop-count word at `0x20860`.
+- ARMv6 performs the paired index load at `0x2159C`, resolves the same 30-row array, and stores the selected amount `r5` into `ARMY_DATA +0x08` at `0x215A4`.
+- In the same path the amount is also written to the selected base's pending-send slot at `BASE_DATA +0xA0 + 4*activeState` (ARMv7 `0x2082C`; ARMv6 `0x21570`). The provisional-row write follows that pending slot update.
+- This path changes the live provisional army amount. It does not call `ArmyInit`, does not clear `Game +0xA698`, and therefore is not a Sally exit/rollback. The existing note's activation/rollback table should be read together with this in-mode amount-update writer.
+
+ARMv6 and ARMv7 instruction order and selected-row behavior agree. This closes the direct `touchGauge` writer classification only; `longTapGauge` has a separate provisional-row write and remains to be classified in the next checkpoint.

@@ -1,44 +1,25 @@
 # Current handoff — 2026-12-12
 
-## Verified checkpoints through original archive audit — CI #2335 running
+## Verified Sally offset checkpoints — CI #2336
 
-- Current main SHA: `ded8894217531ca38d2fda79a6f2d6936e646131` (`Document original archive source-code absence and required Game host input`).
-- Exact-SHA workflow [#2334](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000478911) passed native progression, Python and SDL3 on the predecessor documentation checkpoint `149cf09f0143d757397c31d291ce8dab43300b78`.
-- Exact-SHA workflow [#2335](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49001917795) is running on current `ded8894…`; Python has passed, native and SDL3 are still running.
-- The implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` passed [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
-- The original Library ZIP audit is machine-verified and recorded in `docs/SOURCE_MATERIALS.md`: 337 files, zero C/C++/Objective-C/Swift source files; the only application implementation is the universal Mach-O executable plus resources.
+- Current main before this checkpoint: `c507c53a0b71314bdc82a4bbc79c9d638b1252b2` (`Record additional Sally updateSelectableBase reader and audit stream`).
+- Exact-SHA workflow [#2336](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002435259) passed all jobs: native progression, Python and SDL3.
+- Predecessor archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI [#2335](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49001917795); the original ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
+- Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
-- Do not repeat the already established manual-send activation, IsSallyBase predicate, direct Sally-byte stores, ArmyInit/reset callers, stale-index behavior, or suspend normalization.
-- First new confirmed reader: `Scene::Game::updateSelectableBase()` reads `Game +0xA698` as a byte gate and returns on zero. Exact paired ARMv7/ARMv6 entries and the guarded +0xA614/+0xA618 update are in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
-- Continue the exhaustive direct xref classification of both offsets in both ARM slices. Separate actual Sally readers/writers from arithmetic/literal-pool false positives; trace each `Game +0xABB8` read to the specific ARMY_DATA fields it consumes and each write to its source/sentinel. Keep bulk memcpy/fill aliases Open unless the destination range is proven.
+- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, direct Sally-byte stores, `ArmyInit`/reset callers, stale-index behavior, or suspend normalization.
+- New reader: `Scene::Game::updateSelectableBase()` reads `Game +0xA698` as a byte gate and returns on zero. ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`; it then advances/clamps `Game +0xA618` under `Game +0xA614`. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
+- New in-mode writer: `touchGauge()` reads `Game +0xABB8` and writes the selected troop amount into the indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`). It also writes BASE_DATA's pending-send slot; it does not exit Sally. See section 10.
+- Next, classify the separate `longTapGauge()` provisional-row writer in both slices, then continue the exhaustive direct xref inventory for both offsets. Separate actual field accesses from literal-pool false positives; trace each `+0xABB8` read/write to ARMY_DATA members and lifecycle owner. Keep unidentified bulk aliases Open unless the destination range is proven.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source
 
-- The existing selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.
+- Selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.
 - The supplied original archive has been checked and contains no production Game/Scene source or binding. Do not re-upload/re-search that ZIP or invent portable callbacks.
 - Reopen presentation integration only when a separate production `Game/Scene` source tree or binding/host implementation that actually owns `Scene::Game`, `AttackAnimationList`, `SetArmyAnim` and `SetBattle` is available.
-- Native log confirms **134 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
-- GameEngineRuntime::runNativeEventCtrl dispatches selector 3 through EngineExpressionAction3RuntimeHost, reusing STATE_DATA, BASE_DATA, ARMY_DATA, Sally and BombItem owners. Optional Game +0xA7EC remains unknown if absent; +0xA800 is committed only through BombItemRuntimeState. All results from one synchronous EventCtrl pass are retained in order by nativeExpressionAction3Results().
-- Four live GameEngine EventCtrl regressions cover changed team with RHS substitution/Script-local RNG, equal team, missing-mask failure atomicity, and two selector-3 commands in one pass. The sequential test proves base 20's no-neighbor Branch-A conversion consumes ARMY_DATA row 0 before base 21's SetBattle handoff uses row 1.
-- MapRoute tests cover both GetFreeArmy() == -1 fallbacks with all 30 ARMY_DATA rows occupied, Branch-B multi-candidate ordering (states 2 then 3, with row 0 reused after ArmyInit), and candidate filters for changed state, same-team, zero garrison, and positive garrison with a clear +0xA7EC bit. Only eligible entered foreign positive-garrison candidates produce SetBattle/ArmyInit. The mask-clear test preserves state2's 18 soldiers and dispatch 60 while state3 alone creates handoff {row 0, base 20, state 3, 24} and dispatch -24.
-- The old branch agent/expression-selector3-betray-runtime, commit 9a57e04de71ece20cfbe879a115ebd9234b6d6ef, remains quarantined. CI #2307 failed native compilation and later disassembly review found incorrect persistent team write and neighbor/source route direction. Do not cherry-pick or merge it.
-
-## Confirmed presentation-owner boundary — not implementable from current production tree
-
-- GameEngineHost in core/engine/game_engine_runtime.hpp is an abstract dependency. It supplies event/script and initial snapshot seams plus scene drawing; it does not expose an AttackAnimationList, SetArmyAnim, or a concrete SetBattle owner.
-- GamePlayProcess9Host is also only an abstract caller contract. Its updateCharacter() method represents the preceding BattleFunc/AttackAnimation work as one opaque call; no sub-operation or list owner is available to the portable core.
-- GameEngineScene forwards update/draw; GameApplication receives GameEngine/platform services by reference; GamePlatformServices handles platform events, transient input cancellation and surface restoration. These adapters do not own Scene::Game or the presentation lists.
-- The only concrete derived hosts found in this repository are test recording fakes. No production Game/Scene implementation or native binding layer was found. Consequently route-animation, battle-handoff and AttackAnimation erase requests remain returned data, not executed presentation. BASE_DATA +0x1C marker cleanup must not be equated with AttackAnimationList::erase_key.
-- The original Library archive has now been independently re-audited: ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`, 337 files, zero C/C++/Objective-C/Swift source files. Its only application implementation is the 4,047,536-byte universal Mach-O executable (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`) plus resources. The same ZIP does not contain the missing production owner.
-- Required external input to close this boundary: a separate production `Game/Scene` source tree, or a binding/host implementation that actually owns `Scene::Game`, `AttackAnimationList`, `SetArmyAnim`, and `SetBattle`. Do not re-upload or re-search the same Library ZIP; do not invent callbacks in the portable core.
-
-## Next required input — production Game/Scene presentation owner
-
-The portable selector-3 projection, command routing, GameEngine adapter, both Betray branches, Army exhaustion, entered-state ordering and candidate filters have regression coverage. The supplied original archive has been checked and contains only the universal Mach-O executable and resources, not the required production Game/Scene code. The remaining gap is the real consumer for route-animation, battle and AttackAnimation-list operations. Resume implementation only when a separate production Game/Scene source tree or binding layer that owns Scene::Game, AttackAnimationList, SetArmyAnim and SetBattle is available. Until then, retain requests as explicit outputs and do not claim animation/battle presentation parity or add speculative callback interfaces.
-
 ## Historical checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 
 - Historical `main` SHA at that checkpoint: `e7179a89c01fe437e526b846a4739a5332a7048e`.

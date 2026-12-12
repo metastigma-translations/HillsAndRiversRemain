@@ -2,20 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest verified main and current research stream — 2026-12-12
+## Latest Sally offset audit checkpoint — CI #2336 — 2026-12-12
 
-Current main is `ded8894217531ca38d2fda79a6f2d6936e646131`. CI #2335 for this exact documentation SHA is running: Python passed; native progression and SDL3 remain in progress. Its predecessor documentation checkpoint `149cf09f0143d757397c31d291ce8dab43300b78` passed all three jobs in CI #2334. The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` passed CI #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups.
+Current main before this checkpoint was `c507c53a0b71314bdc82a4bbc79c9d638b1252b2`. Exact-SHA CI [#2336](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002435259) passed native progression, Python and SDL3. Previous original-archive source audit SHA `ded8894217531ca38d2fda79a6f2d6936e646131` passed #2335.
 
-The original Library ZIP was machine-enumerated and hash-checked. It has 337 files, zero C/C++/Objective-C/Swift source files, and only the universal Mach-O executable plus resources as application payload. The selector-3 presentation owner therefore remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
+`Scene::Game::updateSelectableBase()` reads `Game +0xA698` as an update gate (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`). `Scene::Game::touchGauge()` reads `Game +0xABB8` and stores the selected gauge troop count into indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`), while also writing BASE_DATA's pending-send slot. This mutates the active provisional row, without clearing Sally or calling ArmyInit.
 
-Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
+The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains green in #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups. The production presentation owner remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
 
-MapRoute regression coverage now includes both Branch-A/Branch-B GetFreeArmy() == -1 fallbacks with all 30 rows occupied; Branch-B two-entered-candidate ordering and ArmyInit row reuse; candidate filters for changed state, same-team, zero garrison and positive-but-unentered mask-clear candidates. Only positive hostile candidates with an entered mask bit create SetBattle/ArmyInit projections.
-
-**Presentation boundary remains Open and requires a separate production artifact:** the original Library ZIP was rechecked (SHA-256 a4820bdb…, 337 files) and contains zero C/C++/Objective-C/Swift source files; it carries only the compiled universal Mach-O and resources. The current repository likewise has no production Game/Scene binding owner for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Further portable selector-3 API work would be speculative until a separate Game/Scene source tree or binding implementation is supplied. See [docs/HANDOFF.md](HANDOFF.md) and [docs/SOURCE_MATERIALS.md](SOURCE_MATERIALS.md).
-
-The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
-
+Next active offset task: classify the separate `longTapGauge()` writer and continue the complete ARMv6/ARMv7 reader/writer census for `+0xA698/+0xABB8`.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

@@ -2106,3 +2106,9 @@ Commit `258a9b971d4b8cd6a6585ae52836ac14e99742d9` added the dedicated `ScriptExp
 `Scene::Game::updateSelectableBase()` is an additional reader of `Game +0xA698` in both slices (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`). It performs an unsigned-byte read and returns immediately when zero. When nonzero, it updates the adjacent `Game +0xA618` binary32 value in 0.1 steps and changes `Game +0xA614` at the endpoints. This call does not write the Sally byte or own/free the provisional ARMY_DATA row. Exact instruction evidence is in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
 
 Next bounded task: classify all direct xrefs to `Game +0xA698` and `Game +0xABB8` in both ARM slices, separating true field accesses from literal-pool uses; then follow each provisional-row read/write to ARMY_DATA members and its lifecycle owner. Already confirmed activation, direct Sally-byte stores, ArmyInit callers, stale-index behavior and suspend normalization must not be repeated.
+
+## Sally-mode offset audit — touchGauge provisional-row writer confirmed — 2026-12-12
+
+`Scene::Game::touchGauge(CGPoint)` reads the provisional row index from `Game +0xABB8` and stores the selected troop amount into its `ARMY_DATA +0x08` field in both slices: ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`. It also updates the selected BASE_DATA pending-send slot at `+0xA0 + 4*activeState` (ARMv7 `0x2082C`; ARMv6 `0x21570`). This mutates the active provisional row without clearing `Game +0xA698` or calling `ArmyInit`; it is not an exit path. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 10.
+
+Next bounded task: classify `longTapGauge()`'s separate in-mode `ARMY_DATA +0x08` writer and continue the complete direct reader/writer inventory of `Game +0xA698/+0xABB8` across ARMv6/ARMv7. Do not repeat the activation, direct flag-store, ArmyInit, stale-index, or suspend findings.
