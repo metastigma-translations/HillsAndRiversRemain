@@ -3946,7 +3946,7 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
             std::vector<game::BetrayBattleHandoffRequest>{{0, 21, 3, 24}};
     if (!bothRequestsMatch) {
         std::cerr << "[DEBUG] selector-3 retained projections: count="
-                  << projections.size() << '\\n';
+                  << projections.size() << '\n';
         for (std::size_t i = 0; i < projections.size(); ++i) {
             const auto& item = projections[i];
             std::cerr << "[DEBUG] projection[" << i << "] status="
@@ -3959,21 +3959,21 @@ bool testEngineEventCtrlRetainsEveryExpressionAction3PresentationRequest() {
                       << " battle=" << item.battleHandoffRequests.size()
                       << " route=" << item.routeAnimationRequests.size()
                       << " erase=" << item.attackAnimationEraseRequests.size()
-                      << '\\n';
+                      << '\n';
             for (const auto& request : item.battleHandoffRequests) {
                 std::cerr << "[DEBUG] battle army=" << request.armySlot
                           << " base=" << request.baseIndex
                           << " state=" << request.attackerStateIndex
-                          << " soldiers=" << request.soldierCount << '\\n';
+                          << " soldiers=" << request.soldierCount << '\n';
             }
         }
         if (base20 != nullptr) {
             std::cerr << "[DEBUG] base20 attacker="
-                      << base20->battleAttackerStateIndex.value_or(-99) << '\\n';
+                      << base20->battleAttackerStateIndex.value_or(-99) << '\n';
         }
         if (base21 != nullptr) {
             std::cerr << "[DEBUG] base21 attacker="
-                      << base21->battleAttackerStateIndex.value_or(-99) << '\\n';
+                      << base21->battleAttackerStateIndex.value_or(-99) << '\n';
         }
     }
 
