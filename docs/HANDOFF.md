@@ -6,24 +6,26 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — source audit
+### Verified implementation checkpoint — conditional EventDataInit complete
 
-- Parent source/test HEAD audited before this documentation checkpoint: `7a294d0bb0dfebd1aa11736c8a9c8a681dfdb3a3`.
-- Do not treat older green CI checkpoints (including `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`) as validation of this newer HEAD. CI for the exact parent HEAD has not been established in this audit.
-- `core/script/free_map_event_loader.hpp` contains both the Free Map section-tail loader and `initializeFreeMapScriptEvents()`. The initializer currently implements queue reset, unconditional type-0 reservation/type-1 deferred last-writer behavior for descriptor +6 == 0, and type-3/type-5 descriptor mutations. Nonzero +6 currently fails explicitly because the conditional appearance predicate is not yet wired into this initialization path.
-- `GameEngineRuntime` owns the Script event snapshot and EventText runtime; `runNativeEventCtrl()` invokes the portable Script/EventCtrl coordinator through injected command and controller services. `runScriptEventCheck()` is a separate projection with native predicates still supplied by the host.
-- This replaces the earlier loader-only status in this file and in the opening status of `FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`. The current source therefore already includes substantial EventDataInit/EventCtrl/Script integration; do not restart those stages from scratch.
+- Verified source/test main SHA: 4d039c5aa828506db90d05ee28c0961c2d63efba.
+- GitHub Actions [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
+- initializeFreeMapScriptEvents() now accepts the existing tri-state ScriptEventPredicateHost. Type 0/1 with descriptor +6==0 remains unconditional true and does not require the host. For nonzero +6, true follows the existing immediate/deferred path; false suppresses the event; absent host and nullopt return distinct errors. The candidate snapshot makes both unknown and queue-full failures atomic.
+- GameEngineHost::scriptEventPredicateHost() is the optional service seam. GameApplication::createFromFreeMapFile() wires it into EventDataInit. Test coverage includes both EventDataInit type branches, false, unknown, missing host, queue-full, raw descriptor preservation, and GameApplication true/unknown bootstrap integration.
+- CI logs explicitly report 28 Free Map Script loader/init/ScriptFunc/skip groups and 40 GameEngineRuntime groups. The opcode-1 integration fixture's dynamic byte was also corrected to the actual native index cmd[6 + generalId]; the runtime formula was not changed.
+- This remains a portable implementation checkpoint, not a fully implemented ConditionCheck or playable game. The research-only estimate remains frozen at approximately 70%.
 
-### Next bounded implementation task — conditional EventDataInit appearance
+### Next bounded implementation task — native IsEventAppear fast path in EventCheck
 
-1. Reuse the existing `ScriptEventPredicateHost` appearance predicate if its contract provides the required tri-state result for an event index and raw descriptor.
-2. Extend `initializeFreeMapScriptEvents()` to accept that predicate seam. For type 0/1 descriptors with +6 == 0, preserve the current unconditional-true path without requiring a host. For nonzero +6: true follows the existing reservation/deferred path; false makes no queue/deferred write; missing host or unknown result returns an explicit error.
-3. Preserve failure atomicity: on unknown/error/queue-full, neither descriptor bytes nor the caller's queue state may be partially committed.
-4. Add focused tests for type 0 and type 1, true/false/unknown, missing host, later deferred overwrite, queue-full, and no-mutation on failure.
-5. Wire the predicate only at an owner that can supply the native inputs. Do not invent a default predicate or fabricate missing Game/STATE fields.
-6. Verify tests and the exact GitHub Actions run against the resulting SHA. Then update this handoff with the verified SHA and continue automatically to the next bounded implementation task.
+Native evidence in docs/MAP_EVENT_NOTES.md establishes that Script::IsEventAppear reads descriptor +6 first and returns true immediately when it is zero; only nonzero +6 reads the condition fields and calls ConditionCheck.
 
-The supplied 40-section Free Map archive has all type-0/type-1 descriptor +6 fields at zero, so this generic conditional path must be implemented without destabilizing the proven archive path. The current research-only estimate remains frozen at approximately 70%; implementation does not imply a playable port.
+1. In ScriptEventRuntime::eventCheck(), use retained rawDescriptorBytes[6] when present. If it is zero, treat appearance as true without invoking ScriptEventPredicateHost::isEventAppearing().
+2. If raw bytes are present and +6 is nonzero, preserve the current injected tri-state call and explicit unknown-result behavior.
+3. For synthetic descriptor states without raw bytes, retain the current host call; do not assume the fast-path condition.
+4. Add tests proving +6==0 bypasses a host returning false/nullopt, nonzero +6 still invokes the host, and no-raw-byte synthetic inputs preserve legacy behavior. Cover the engine-owned EventCheck route as well as the core runtime where appropriate.
+5. Commit the first confirmed behavior, run the exact GitHub Actions workflow, update this handoff, and continue automatically.
+
+This is deliberately narrower than implementing all six ConditionCheck types. Expression-variable resolution and Game/STATE_DATA/EventFlag dependencies remain outside the current evidence-backed step.
 
 ### Parked reverse-engineering findings — not the active workstream
 
