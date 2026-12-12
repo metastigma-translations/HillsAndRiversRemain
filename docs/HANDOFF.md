@@ -1,5 +1,38 @@
 # Current handoff
 
+
+
+## Verified checkpoint — ConditionCheck type-0 GetAliveStateCount integration and bootstrap fixture repair — CI #2210 — 2026-12-12
+
+- Exact main/source/test SHA: `df96908a3eaee7d29948baa3b79f63f2bb4f276a`.
+- GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) completed with `success` on that exact SHA. All jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`.
+- Native logs report `[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 27 Script ConditionCheck predicate groups`, and `[PASS] 59 GameEngineRuntime test groups`.
+- SDL3 CTest reports 3/3 passed, including `game-application-bootstrap`. This closes the #2207/#2209 SDL bootstrap assertion.
+- ConditionCheck category-0 expression type 0 / argument 0 now uses the exact native `Game::getAliveStateCount()` rule: among bits 0..3 selected by Game +0xA7EC, count states whose Game +0xA810 ruin flag is false. It does not derive this value from base or army counts.
+- `GameEngineState` owns the four ruin flags as optional `std::array<bool,4>`; `GameEngineGlobalsSnapshot` copies the whole GameEngineState. `GameEngineHost::scriptRuinStateFlagsA810()` provides the initial fresh-game or resume-restored values. The mask and ruin flags are wired into both Free Map EventDataInit expression inputs and runtime Script EventCheck.
+- Unknown mask/ruin owner remains unavailable; native false is final and cannot be replaced by an injected host true. The zero-relevant-mask branch returns native zero without reading ruin flags.
+- Failure history: #2206 native fixture lacked the alive-count turn input and SDL fixture assumed events across all 40 file sections would be loaded. #2207 corrected the native input but SDL still failed because FreeMapScenario loads only the selected section. #2208 added a 40-descriptor fixture but omitted `eventCount` from the DAT helper signature, causing an SDL compile failure. #2209 compiled but one fallback test still built one descriptor while asserting forty host calls. #2210 passes `eventCount=40` in all three alive-state fixtures and independently asserts selected-section descriptor count, host call range/count, and final deferred index. Production section selection/loading was not changed.
+- This is a test-fixture correction plus completed type-0/argument-0 runtime projection. It is not a full native GameStart/suspend loader; the host must still distinguish fresh `GameStart(false)` all-false flags from the four saved flags restored by `suspendLoad`.
+- Research-only estimate stays frozen around 70%. No full playable port is claimed. The concrete `SaveData::Skip` disk adapter remains outside this repository.
+
+### Next bounded implementation — inspect the remaining proven ExpressionVariable providers
+
+The current `resolveScriptExpressionVariable()` implementation has owned values for:
+- type 0 args 0/1: alive-state count and turn count;
+- type 1 args 0..4: neutral/per-state BASE_DATA counts;
+- type 2 args 0..4: `GetSoldierCount(-1..3)`, using BASE_DATA and complete ARMY_DATA;
+- type 3 args 0..3: STATE_DATA team indices;
+- type 4 args 0..3: STATE_DATA general indices including the SetRegulation override.
+
+Remaining candidates recorded in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md` are type 0 arg 2 (Game +0x10 / 30), type 5 args 0..2 (current event army), and type 6 args 0..19 (Script +0x78). Do not code them from the names alone.
+
+1. Audit existing native writer/call-site evidence for Game +0x10 and Script +0x78 already recorded in the note; compare all producer writes and consumers in both ARM slices.
+2. First implement only the smallest value whose owner, width, lifecycle and initialization are fully proven and can be represented in the existing Game/Script snapshot.
+3. If an input lacks an authoritative provider or its writer/restore order is not fully proven, leave it unavailable and switch to another self-contained task. Do not initialize unknown words to zero.
+4. For any implemented value, wire both Free Map EventDataInit and runtime EventCheck from the same authoritative owner, then test fresh state, unknown state, suspend copy/restore and native arithmetic.
+5. Commit the first confirmed fact/implementation, verify exact-SHA CI, update this handoff, and continue automatically.
+
+
 Last updated: 2026-12-12
 
 ## Active workstream — portable GameEngine / Script event integration
