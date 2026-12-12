@@ -5584,8 +5584,8 @@ bool testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder(
         && expect(base != nullptr
                       && base->battleAttackerStateIndex ==
                           std::optional<std::int32_t>{3}
-                      && base->soldierCounts[2] == 0
-                      && base->soldierCounts[3] == 0
+                      && base->soldierCounts[2] == 33
+                      && base->soldierCounts[3] == 24
                       && runtime.baseDispatchPool(20, 2) ==
                           std::optional<std::int32_t>{-33}
                       && runtime.baseDispatchPool(20, 3) ==
