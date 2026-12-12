@@ -1731,3 +1731,10 @@ Added `core/script/free_map_event_loader.hpp`. It consumes the owned `MapState.b
 `GameApplication::createFromFreeMapFile()` now loads this descriptor/command snapshot before returning a successful app and installs it into `GameEngineRuntime`. `tests/cpp/test_free_map_script_events.cpp` adds seven strict native test groups; the GameApplication bootstrap test exercises the full resource→MapState→Script snapshot path. The original source archive's 40 Free Map sections were checked: 350 descriptors, 7,971 nested commands, no unconsumed section bytes. Archive/resource hashes and exact parsing boundary are in `FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`. GitHub Actions [#1916](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48911876629) passed source/test SHA `d923717aa33d8d35f7570a02c6b80fcf7da2af9c`: Python tests, native progression tests and SDL3 build/CTest.
 
 Next implementation boundary: `EventDataInit` and `ScriptStackClear` semantics over this snapshot. EventCtrl, ScriptFunc, command execution and live Game/Script ownership remain unimplemented.
+
+
+## Implementation audit correction — 2026-12-12
+
+Source audit at parent HEAD `7a294d0bb0dfebd1aa11736c8a9c8a681dfdb3a3` confirmed that the portable Script work has advanced beyond the old loader-only status: EventDataInit's unconditional type-0/type-1 paths and type-3/type-5 mutations exist; GameEngineRuntime owns Script/EventText state and exposes the native EventCtrl coordinator; Script EventCheck is also projected. The earlier loader-only description is superseded by `docs/FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`'s implementation audit section.
+
+**Still open for the active implementation:** conditional EventDataInit appearance when a type-0/type-1 descriptor has nonzero +6. Preserve unknown predicate results as explicit errors and keep initialization failure-atomic. This is an implementation gap, not a reason to reopen broad native research. Research-only progress remains frozen at approximately 70%; implementation work does not change that percentage.
