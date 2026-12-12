@@ -1152,6 +1152,8 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
     snapshot.eventFlags.group0[7] = 0xA5A55A5Au;
     snapshot.eventFlags.group1[0] = 0x80000001u;
     snapshot.eventFlags.group2[15] = 0xFEDCBA98u;
+    snapshot.scriptSubstitutionSlots[0] = -1234567;
+    snapshot.scriptSubstitutionSlots[19] = 0;
     auto first = makeNativeTimerEventDescriptor(5, 2, 0x1234, 1);
     auto second = makeNativeTimerEventDescriptor(4, 1, 0x270F, 0);
     second[0] = 0x10;
@@ -1187,7 +1189,15 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
         && expect(copied->eventFlags.group0 == snapshot.eventFlags.group0
                       && copied->eventFlags.group1 == snapshot.eventFlags.group1
                       && copied->eventFlags.group2 == snapshot.eventFlags.group2,
-                  "GameEngineGlobalsSnapshot preserves all 25 native EventFlag words across suspend copy/restore");
+                  "GameEngineGlobalsSnapshot preserves all 25 native EventFlag words across suspend copy/restore")
+        && expect(copied->scriptSubstitutionSlots ==
+                      snapshot.scriptSubstitutionSlots
+                      && copied->scriptSubstitutionSlots[0] ==
+                          std::optional<std::int32_t>{-1234567}
+                      && copied->scriptSubstitutionSlots[19] ==
+                          std::optional<std::int32_t>{0}
+                      && !copied->scriptSubstitutionSlots[1].has_value(),
+                  "GameEngineGlobalsSnapshot preserves signed values, known zero and unknown Script +0x78 slots");
 }
 
 bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
@@ -2354,6 +2364,85 @@ bool testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue() {
                   "a failed appearance condition does not mutate the Script-owned flag");
 }
 
+bool testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 0;  // ConditionCheck category 0.
+    raw[8] = 6;  // GetExpressionVariable type 6.
+    raw[9] = 0;
+    raw[10] = 4; // Script substitution slot 4.
+    raw[11] = 0; // equality.
+    raw[12] = 0; // immediate second operand.
+    raw[14] = 0;
+    raw[15] = 0;
+    raw[16] = 0;
+    raw[17] = 42;
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    snapshot.scriptSubstitutionSlots[4] = 42;
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {false}; // Known native true must bypass this result.
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    if (!expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                    && result.matchedEventIndex == std::optional<std::size_t>{0},
+                "runtime EventCheck resolves condition category 0 from its Script-owned type-6 slot")) {
+        return false;
+    }
+    return expect(host.appearanceCalls.empty(),
+                  "a known Script substitution value is final and bypasses the host")
+        && expect(after.has_value()
+                      && after->scriptSubstitutionSlots ==
+                          snapshot.scriptSubstitutionSlots,
+                  "EventCheck leaves its source substitution slot unchanged");
+}
+
+bool testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().stateLoopGateA850 = -1;
+    runtime.state().turnCountA7F8 = 5;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+    raw[6] = 1;
+    raw[7] = 0;
+    raw[8] = 6;
+    raw[9] = 0;
+    raw[10] = 4; // Slot remains unknown.
+    raw[11] = 0;
+    raw[12] = 0;
+    raw[17] = 42;
+    raw[19] = 0;
+    raw[20] = 5;
+    snapshot.descriptorTable.descriptors.push_back(raw);
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingGameEngineScriptEventHost host;
+    host.appearance = {true};
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    const auto result = runtime.runScriptEventCheck(request, host);
+    return expect(result.status == script::ScriptEventCheckStatus::reserved_active
+                      && result.matchedEventIndex == std::optional<std::size_t>{0},
+                  "unknown type-6 source does not become zero and can be resolved by the external predicate host")
+        && expect(host.appearanceCalls == std::vector<std::size_t>{0},
+                  "runtime EventCheck invokes the host exactly once for an untouched Script slot");
+}
+
 bool testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance() {
     script::ScriptEventRuntime runtime{};
     script::ScriptEventDescriptorState descriptor{};
@@ -3035,6 +3124,8 @@ int main() {
         && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
         && testEngineScriptEventCheckConditionType2UsesOwnedInventoryAndFallbacks()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
+        && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
+        && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
@@ -3050,5 +3141,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 61 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 63 GameEngineRuntime test groups\n";
 }
