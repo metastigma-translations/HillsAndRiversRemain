@@ -192,3 +192,17 @@ All registered `Event::Map::getNameId(mode,mapIndex,field2)` vectors, exact valu
 ## 10. Actual DAT EventData name-ID corpus join
 
 [EVENT_NAME_ID_CORPUS_AUDIT.md](EVENT_NAME_ID_CORPUS_AUDIT.md) records the current runtime-domain join: 839 opcode-0 records resolve through Story/Tutorial/Free Map vectors (838 vector reads plus one negative-index no-name result); 24 Free Map opcode-1 records are fully resolved from the section33 seeded general IDs; 573 Free Map opcode-1 records retain their exact `FreeModeData`-dependent formula. The 711 opcode-0 records outside proven runtime resource domains and eight TGS archive opcode-1 records are explicitly kept separate. Network selector5 is not aliased to mode1.
+
+## 11. Network selector 5 — reachable EventText route and missing dictionary key
+
+The Network call path is statically confirmed in both ARM slices, conditional on a loaded Script dispatching opcode 0 or opcode 1:
+
+1. ARMv7 Scene::Game::startNetworkGame() at 0x39C78 sets Game +0xA7E4 = 5 at 0x39C94, retains the selected map ID at Game +0xA7E0, loads the ordinary freemap.dat section, and enters the common GameStart(false)/GameSceneInit path.
+2. Game::GameScene() (V7 0x387C8 / V6 0x3998C) does not take its updateDialog() early return for selector 5. Unless Game +0xA844 == 8, it calls Script::EventCtrl() (V7 call 0x38810; V6 call 0x399D4). EventCtrl is V7 0x73BF8 / V6 0x7543C and invokes ScriptFunc/MessageFunc. ScriptFunc dispatches opcode 0 messageScript and opcode 1 generalMessageScript.
+3. Both producers call Game::addEventText() (V7 0x146C4 / V6 0x15164). If the dialog process is not already 7, this passes Game +0xA7E4 and Game +0xA7E0 unchanged to EventText::show(); then EventText::add() is called in either case.
+4. EventText::show() (V7 0x82E60 / V6 0x84748) stores mode/map at +0x1AC/+0x1B0 and calls getMessage(100) (V7 call 0x82EC4; V6 call 0x847AC). EventText::add() (V7 0x85004 / V6 0x86914) immediately invokes change() (V7 0x8467C / V6 0x85F88), which resolves getMessage(field1) before getName(field2,field1).
+5. Both Event::Map dictionaries are constructed from the same Story/FreeMap/Tutorial/Epilogue creator family (constructor V7 0xAB6B0 / V6 0xAD0D8). There is no Network/mode-5 creator. getMessageId() and getNameId() both form direct key (5,mapId) for selector 5 and call the corresponding unordered_map::at(); only getNameId(field2 < 0) has an earlier -1 sentinel.
+
+Thus selector 5 can reach the same dialogue path, and the first EventText::show() message lookup already requests an unregistered (5,mapId) key. This is a static native lookup hazard, not a live crash capture. The actual runtime event trigger remains conditional on the loaded map's Script/EventData path; this does not assert every Network map/session reaches an opcode-0/1 message.
+
+See EVENT_NAME_ID_MAPPING_NOTES.md section 7 for the exact dual-table registration evidence and lookup routing. Do not reuse the mode-1 Free Map vectors for selector 5.
