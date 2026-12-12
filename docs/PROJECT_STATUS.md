@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest selector-3 GameEngine EventCtrl integration — source CI #2321; documentation CI #2322 — 2026-12-12
+## Latest selector-3 GameEngine integration and GetFreeArmy exhaustion — CI #2325 — 2026-12-12
 
-Current `main` is `6f487bd8d550aaf413cdf4bcf436af676ba0e8ed`. Documentation checkpoint [#2322](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998597886) passed all exact-SHA jobs: native progression, Python and SDL3 platform build/integration. Selector-3 code/test checkpoint `ec0e6ad81a9b5dbefe66be93103ef91d078125a5` passed [#2321](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998255974), with 129 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
+Current main is da2604b45d3436ee1f26afe119a99c3ceaf99364. Exact-SHA GitHub Actions [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **131 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
 
-`GameEngineRuntime::runNativeEventCtrl` now dispatches selector 3 through `EngineExpressionAction3RuntimeHost`, preserving optional Game +0xA7EC, canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, failure atomicity and refreshed expression inputs. All selector-3 result projections in one synchronous EventCtrl pass are retained in command order. Four GameEngine EventCtrl regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multiple selector-3 commands.
+Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
 
-**Presentation boundary confirmed Open:** production `GameEngineHost` and `GamePlayProcess9Host` are abstract contracts; `GameEngineScene` forwards update/draw; SDL3 services only own platform events/input/surface. The current production tree has no concrete `Scene::Game`, `AttackAnimationList`, `SetArmyAnim` or `SetBattle` owner. Returned presentation requests are not executed effects. Close this only when the actual Game/Scene source or binding owner is available; do not invent portable callbacks.
+Two additional MapRoute regressions now verify both Branch-A and Branch-B GetFreeArmy() == -1 behavior with all 30 ARMY_DATA rows occupied. Positive BASE_DATA garrisons and dispatch values remain unchanged, no allocation/route/battle/ArmyInit requests are fabricated, and selector 3 still performs its final STATE_DATA team write. Full ARMY_DATA and BASE_DATA raw images remain identical.
 
-**Next portable regression task:** add Branch A and Branch B tests for fully occupied 30-row ARMY_DATA / `GetFreeArmy() == -1`, verifying garrison/dispatch preservation and absence of fabricated route/SetBattle requests. Exact continuation is in [docs/HANDOFF.md](HANDOFF.md).
+**Presentation boundary remains Open:** no concrete production Game/Scene or binding owner exists in the current repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. The next supported portable test is Branch B with two entered foreign candidates on one base, verifying ordered SetBattle allocations/requests. See [docs/HANDOFF.md](HANDOFF.md).
 
 The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
 

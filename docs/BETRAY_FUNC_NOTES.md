@@ -169,3 +169,16 @@ The production-independent next step is to exercise the already-implemented `Get
 
 These are untested branch fallbacks in the current portable projection and do not claim anything about native presentation execution.
 
+
+## GetFreeArmy exhaustion — implemented and CI verified — 2026-12-12
+
+Two direct MapRouteRuntime::applyExpressionSelector3 regressions now cover the explicit no-free-row fallbacks in both Betray branches. Each fixture supplies a complete 30-row ARMY_DATA snapshot with all rows occupied.
+
+- Branch A existing-marker path: a foreign positive garrison remains in BASE_DATA and its dispatch pool remains unchanged; no ARMY row is allocated and no route, battle or erase request is fabricated. The outer selector's final STATE_DATA team write still completes.
+- Branch B no-marker path with owner equal to changed state: an entered foreign garrison and dispatch pool remain unchanged; no SetBattle handoff or ArmyInit is fabricated. The final selector team write still completes.
+- Both tests compare the exported full ARMY_DATA and BASE_DATA raw images byte-for-byte against their input fixtures.
+
+Exact-SHA workflow [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) passed on da2604b45d3436ee1f26afe119a99c3ceaf99364. Native logs report 131 MapRouteRuntime groups, alongside 28 expressionScript command and 79 GameEngineRuntime groups; Python and SDL3 also passed.
+
+Next portable regression: Branch B with two entered foreign candidates on one base, verifying state-index order, two ARMY row allocations, sequential SetBattle projections and final state/team/base/dispatch values. Actual presentation remains Open because no production Game/Scene binding owner is present.
+

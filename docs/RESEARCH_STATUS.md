@@ -10,11 +10,13 @@ Last updated: 2026-12-12
 
 ## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
 
-On code/test SHA `ec0e6ad81a9b5dbefe66be93103ef91d078125a5`, exact-SHA CI #2321 passed native progression, Python and SDL3 (129 MapRouteRuntime, 28 expressionScript command, 79 GameEngineRuntime groups). The documentation-only `main` checkpoint `6f487bd8d550aaf413cdf4bcf436af676ba0e8ed` was independently verified by CI #2322, all jobs success.
+Exact-SHA CI [#2325](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999149699) passed on da2604b45d3436ee1f26afe119a99c3ceaf99364: native progression, Python and SDL3. Native logs report 131 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
 
-Selector 3 reaches GameEngine EventCtrl through its dedicated runtime host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
+Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
 
-The presentation boundary is confirmed Open in the current repository: GameEngine/GamePlay hosts are abstract, SDL3 owns only platform services, and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not equate returned requests with executed effects or invent callbacks. The next supported portable task is to test Branch A and Branch B when all 30 ARMY_DATA rows are occupied and GetFreeArmy returns -1.
+Two new MapRoute regressions prove both Branch-A and Branch-B GetFreeArmy() == -1 fallbacks with all 30 Army rows occupied: BASE_DATA garrisons/dispatch remain unchanged, no army/presentation request is fabricated, and the final selector team write still occurs. Raw BASE_DATA and ARMY_DATA images remain unchanged.
+
+The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is Branch B with two entered-state candidates to verify sequential allocation and handoff order.
 
 This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 
