@@ -1,29 +1,26 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2346
+## Verified Sally offset audit — CI #2347
 
-- Current main before this checkpoint: `12f9b8d5b61e2a3c1c91c3c5e492466aee19ed95` (`Classify singleTapEnd Sally allocation and Teleporter index transfer`).
-- Exact-SHA workflow [#2346](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005423023) completed **success** on that SHA: native progression, Python and SDL3.
-- Exact-SHA workflow [#2345](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004851042) also passed all three jobs on predecessor `f6d937543afab7228e7c477c37aa433099f0c30a`.
-- Archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
-- Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
+- Current main SHA before this checkpoint: `4268accc48ec537834e654d784b0f87b6a169bb7` (`Classify AddSoldier Sally provisional-count reader`).
+- Exact-SHA workflow [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) completed **success** on that SHA: native progression, Python, and SDL3.
+- The supplied archive is machine-verified in `docs/SOURCE_MATERIALS.md`: 337 files, zero C/C++/Objective-C/Swift sources; only the universal Mach-O executable and resources are present.
+- Sally sections 9–21 classify `updateSelectableBase`, gauge writers, constructor defaults, draw/input consumers, Sally→Teleporter transfer, and `AddSoldier` provisional-count reads.
+- New section 22 classifies `updateBombItem` and `cancelArmy` across ARMv7/ARMv6, including exact direct `+0xABB8` reads, `+0xA698` zero-count/rollback stores, the `IsSallyBase` helper gate, and the separate `Game +0x5014` transient byte in `cancelArmy`.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
-- Sections 9–12 record `updateSelectableBase`, `touchGauge`, `longTapGauge`, and fresh-object constructor defaults.
-- Sections 13–17 classify `drawGauge`, `drawStopIcon`, `drawArrow`, `drawCharacterCount`, and `drawSelectableBase`. `drawCharacterCount` displays BASE_DATA pending amount; stop/arrow/selectable overlays dereference provisional ARMY_DATA +0x08.
-- Section 18 classifies `touchBegin`, `touchEnd`, and `updateItemSelect`: each reads +0xA698; the latter reads BASE_DATA pending amount but does not directly read +0xABB8.
-- Sections 19–20 classify `singleTapEnd` allocation ordering and the Sally→Teleporter transfer `+0xABB8 → +0xABBC`.
-- New gameplay reader: `AddSoldier()` reads `+0xA698`, then (only when active) `+0xABB8` and provisional `ARMY_DATA +0x08` under `Game +0xA7E4 == 2`, using that amount in the 100-soldier cap adjustment. V7 `0x13578/0x13590/0x1359C`; V6 `0x13FC0/0x13FDC/0x13FE4`. Section 21.
-- Next, classify the remaining direct xrefs grouped under `updateBombItem`, `cancelArmy`, `BombardFunc`, `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`; existing notes describe much of the behavior but the final xref matrix still needs exact ARMv6/ARMv7 address pairs and direct/callee distinctions.
-- After those, inspect `Script::substituteScript` and `Script::setBaseSoldierScript` consumers near the end of the executable and the GameSceneInit/constructor reset sites; finish with a compact direct reader/writer/caller matrix and explicit unresolved indirect/bulk aliases.
-- Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
+- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, draw/input readers, gauge writers, direct Sally-byte stores, constructor sentinels, ArmyInit/reset callers, stale-index behavior, or suspend normalization.
+- **Next bounded task: `BombardFunc()`**. Record its paired ARMv7/ARMv6 function boundaries, every direct `Game +0xABB8` row-index access, each `ARMY_DATA +0x08` read/write, any direct `Game +0xA698` read/write, the `ArmyInit` and `IsSallyBase` callee edges, and whether the mode-byte access is direct or helper-mediated. Keep adjacent Sally cleanup fields distinct from A698/ABB8.
+- After `BombardFunc`, continue the remaining handoff groups in order: `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`; then classify `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, and constructor/reset sites. Finish with one compact paired reader/writer/caller matrix and explicit Open indirect/bulk aliases.
+- For each independently confirmed result: update `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, `docs/RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify the resulting main SHA and exact-SHA CI; then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 
 - Selector-3 portable projection and tests are complete, but the real consumer for `AttackAnimationList`, `SetArmyAnim` and presentation `SetBattle` is absent.
 - The supplied original archive has been checked and contains no production Game/Scene source or binding. Do not re-upload/re-search that ZIP or invent portable callbacks.
 - Reopen presentation integration only when a separate production `Game/Scene` source tree or binding/host implementation that actually owns `Scene::Game`, `AttackAnimationList`, `SetArmyAnim` and `SetBattle` is available.
+
 ## Historical checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 
 - Historical `main` SHA at that checkpoint: `e7179a89c01fe437e526b846a4739a5332a7048e`.

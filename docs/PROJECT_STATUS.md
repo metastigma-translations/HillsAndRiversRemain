@@ -2,15 +2,16 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — AddSoldier provisional-count reader classified — 2026-12-12
+## Latest Sally offset audit checkpoint — updateBombItem and cancelArmy classified — 2026-12-12
 
-Current main before this checkpoint: `12f9b8d5b61e2a3c1c91c3c5e492466aee19ed95`; exact-SHA CI #2346 passed native progression, Python and SDL3.
+Current main before this checkpoint: `4268accc48ec537834e654d784b0f87b6a169bb7`; exact-SHA CI [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) passed native progression, Python and SDL3.
 
-`AddSoldier()` is a Sally-aware gameplay reader only when `Game +0xA7E4 == 2`: it checks `+0xA698`, and if active reads `+0xABB8` → `ARMY_DATA +0x08` to include provisional troops in its 100-soldier cap adjustment. Paired ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 21.
+`updateBombItem()` directly resolves `Game +0xABB8` to read and update the Sally provisional row's `ARMY_DATA +0x08`; if the updated count reaches zero it calls `ArmyInit(+0xABB8)` and clears `Game +0xA698`. Its active Sally check is through `IsSallyBase()`, not a direct A698 read. Paired ARMv7/ARMv6 xrefs and V6 literal pool are recorded in Sally lifecycle audit section 22.
 
-The exact xref census continues through Game item/battle/army callers and Script opcode-5 consumers; known call-through behavior is being separated from direct field access.
+`cancelArmy()` enters its rollback path under `Game +0xA7E4 == 2`, restores the selected base soldier slot from dispatch, clears the pending-send amount, calls `ArmyInit(Game +0xABB8)`, and clears `Game +0xA698`. It does not directly read the Sally byte; its direct mode gate is A7E4. The adjacent `Game +0x5014` byte is a separate transient flag, not A698.
 
-Next active offset task: classify the `updateBombItem`, `cancelArmy`, `BombardFunc`, `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate` direct reference groups.
+**Next active audit:** paired ARMv6/ARMv7 xrefs for `BombardFunc()`, then `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate`. Selector-3 presentation remains separately blocked on external Game/Scene source; original ZIP is already proven not to contain that source.
+
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

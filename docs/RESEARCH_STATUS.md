@@ -8,17 +8,14 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
-## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
+## Current Sally-mode offset audit checkpoint — updateBombItem and cancelArmy — 2026-12-12
 
-Exact-SHA CI [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) passed on c24648bcf55085cae566c6b10a2b887f124b6f70: native progression, Python and SDL3. Native logs report 134 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
+Exact-SHA CI [#2347](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49005896095) passed on `4268accc48ec537834e654d784b0f87b6a169bb7`: native progression, Python and SDL3.
 
-Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
+`updateBombItem()` reads/writes the provisional `ARMY_DATA +0x08` through `Game +0xABB8`; zero-count cleanup calls ArmyInit then clears `Game +0xA698`. The Sally predicate is checked through `IsSallyBase()` rather than a direct A698 read. `cancelArmy()` is gated by `Game +0xA7E4 == 2`, restores BASE_DATA from dispatch, clears pending send, frees `+0xABB8`, and clears A698; it does not directly read A698. Exact V7/V6 addresses and V6 literal words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 22.
 
-MapRoute regressions cover both GetFreeArmy() == -1 fallbacks with all 30 Army rows occupied, multiple entered Branch-B candidates and ArmyInit row reuse, plus filters for changed state, same-team, zero garrison and a positive hostile candidate whose entered mask bit is clear. Only eligible positive entered hostile candidates create SetBattle/ArmyInit projections.
+Next bounded task: classify the `BombardFunc()` Sally references in both slices, separating direct field accesses from `IsSallyBase` and ArmyInit callee behavior. Continue the existing Sally offset census; do not repeat already documented activation, draw/input gates, gauge writers, constructor defaults, ArmyInit census or suspend normalization.
 
-The actual presentation owner remains Open and requires a separate production Game/Scene or binding artifact: the supplied Library ZIP (SHA-256 a4820bdb…, 337 files) was independently enumerated and contains no C/C++/Objective-C/Swift source files, only the universal Mach-O executable and resources. No concrete Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists in the portable tree. Do not invent callbacks or treat returned requests as executed effects. Further portable selector-3 presentation work is blocked until that separate source/binding input exists.
-
-This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 
 ## Confirmed
 

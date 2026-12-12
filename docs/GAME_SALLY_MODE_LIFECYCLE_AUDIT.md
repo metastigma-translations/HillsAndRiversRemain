@@ -273,3 +273,31 @@ This closes the direct Sally→Teleporter scalar transfer in both slices: after 
 - The method then combines the provisional amount with the base soldier count and uses the existing 100-soldier cap/redistribution path. This is a read of the provisional row only; `AddSoldier` does not write `Game +0xA698`, does not allocate/clear `+0xABB8`, and does not `ArmyInit` the Sally row.
 
 This consumer is distinct from `updateItemSelect()` and `drawCharacterCount()`: it reads the provisional ARMY_DATA soldier word as a gameplay cap input, whereas those wrappers read BASE_DATA pending-send amount or only route control flow.
+
+## 22. updateBombItem and cancelArmy — paired Sally-row references and direct/helper distinction
+
+These two cleanup/update functions were checked instruction-by-instruction in both ARM slices. They share the `Game +0xABB8` provisional row, but they do not use `Game +0xA698` in the same way.
+
+### updateBombItem
+
+`Scene::Game::updateBombItem()` is ARMv7 `0x15F28–0x16364` and ARMv6 `0x16A48–0x16E7C`.
+
+- The function itself does **not** load `Game +0xA698` as a direct gate. It calls `IsSallyBase(baseIndex)` before reading the provisional row; that helper owns the Sally-byte predicate. The first Sally-specific calls are ARMv7 `0x15FEC` and ARMv6 `0x16B0C`; another Sally-base check later in the update path is ARMv7 `0x16180` and ARMv6 `0x16CA0`.
+- ARMv7 directly loads `Game +0xABB8` for the initial provisional-count read at `0x16004`, then for subsequent row accesses at `0x1621C`, `0x16224`, `0x1626C`, `0x1628C`, and the cleanup argument at `0x162A8`. The initial row's `ARMY_DATA +0x08` count is read at `0x1600C` and added to the selected base's working soldier value.
+- ARMv6 has the paired direct row-index loads at `0x16B24`, `0x16D3C`, `0x16D48`, `0x16D8C`, `0x16D9C`, and `0x16DC8`. Its literal pool confirms `0x16E8C = 0x0000ABB8`; the `+0xABB8` load at `0x16B18` resolves through this word. The later loads at `0x16D24`, `0x16D5C`, `0x16D98`, and `0x16DC0` also resolve to `0x16E8C`.
+- In the in-mode update, the computed amount is written back to the provisional row's `ARMY_DATA +0x08` (ARMv7 `0x16268`; ARMv6 `0x16D88`). The corresponding BASE_DATA dispatch slot is then updated from the provisional amount and existing base value (`+0x8C` write ARMv7 `0x16288`, ARMv6 `0x16DA8`). A later read tests the row's resulting `+0x08` (ARMv7 `0x16294–0x16298`; ARMv6 `0x16DB4–0x16DB8`).
+- If that resulting troop word is zero, the function reloads the same `Game +0xABB8` index and calls `ArmyInit` (ARMv7 `0x162A8–0x162AC`; ARMv6 `0x16DC8–0x16DCC`), then clears `Game +0xA698` (ARMv7 store `0x162B4`; ARMv6 store `0x16DD4`). The ARMv6 literal pool word `0x16E94` contains `0x0000A698`, confirming the final `strb` destination.
+
+Therefore `updateBombItem()` is both a provisional-count reader/writer and a zero-count cleanup caller. Its active-mode check is **indirect through `IsSallyBase()`**, whereas its mode-byte clear on the zero-count branch is a direct store. Do not list it as a direct A698 reader.
+
+### cancelArmy
+
+`Scene::Game::cancelArmy()` is ARMv7 `0x1850C–0x185F4` and ARMv6 `0x19114–0x19218`.
+
+- The function first checks `Game +0xA7E4`; a selector-5 branch calls `sendDisposeArmy`, then the explicit rollback branch is entered only when the selector equals 2 (ARMv7 compare `0x18544`; ARMv6 compare `0x1914C`). It does **not** directly read `Game +0xA698` to decide whether Sally is active.
+- In the selector-2 rollback branch it resolves the selected base from `Game +0xA620` and the active state from `Game +0xA7E8`, copies that state's dispatch-pool value (`BASE_DATA +0x8C + 4*state`) back into its soldier slot (`BASE_DATA +0x08 + 4*state`), then zeroes the selected state's pending-send word (`BASE_DATA +0xA0 + 4*state`). ARMv7 restore is `0x185A4–0x185AC`, pending clear `0x185D0`; ARMv6 restore is `0x191AC–0x191B4`, pending clear `0x191D8`.
+- It reads the provisional row index directly from `Game +0xABB8` and passes it to `ArmyInit`: ARMv7 load/call `0x185D4` / `0x185D8`; ARMv6 `0x191DC` / `0x191E0`.
+- It then clears `Game +0xA698`: ARMv7 direct store `0x185E0`; ARMv6 direct store `0x191EC`. The ARMv6 literal pool resolves the store offset at `0x19214 = 0x0000A698`; its `+0xABB8` index literal is `0x19210 = 0x0000ABB8`.
+- The byte at `Game +0x5014`, read at ARMv7 `0x18550` / ARMv6 `0x19158`, is a separate transient flag. Its conditional clear and the `Game +0x5018=-1` write (`0x1855C–0x18568`; `0x19164–0x19170`) are not accesses to the Sally byte at `+0xA698`.
+
+Thus `cancelArmy()` is the explicit rollback callee: it restores soldier/dispatch state, clears the pending-send amount, frees the provisional row, and clears Sally mode. Its direct Sally xrefs are one `+0xABB8` row-index read and one `+0xA698` write in each slice; it has no direct `+0xA698` read. Callers such as `singleTapEnd()` and `updateItemSelect()` decide when to invoke it; do not transfer their Sally-byte reads into the callee's xref list.
