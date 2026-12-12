@@ -831,7 +831,16 @@ public:
 
         for (std::size_t eventIndex = 0; eventIndex < descriptors.size(); ++eventIndex) {
             auto& descriptor = descriptors[eventIndex];
-            const auto appears = host.isEventAppearing(eventIndex, descriptor);
+            // IsEventAppear returns true before calling ConditionCheck when
+            // the owned native descriptor byte +6 is zero. Only nonzero
+            // conditions (or synthetic projections without raw bytes) need
+            // the injected predicate service.
+            const bool unconditionalAppearance =
+                descriptor.rawDescriptorBytes.has_value() &&
+                (*descriptor.rawDescriptorBytes)[6] == 0u;
+            const std::optional<bool> appears = unconditionalAppearance
+                ? std::optional<bool>{true}
+                : host.isEventAppearing(eventIndex, descriptor);
             if (!appears.has_value()) {
                 result.status = ScriptEventCheckStatus::unknown_appearance_result;
                 return result;
