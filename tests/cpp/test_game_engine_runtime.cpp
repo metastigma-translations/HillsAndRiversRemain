@@ -3331,9 +3331,37 @@ bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
                 "selector-5 command completes without a retained runtime error")) {
         return false;
     }
-    if (!expect(!runtime.lastNativeExpressionAction6Error().has_value(),
-                "selector-6 RHS expression completes without a retained resolver error")) {
+    const auto liveInputs = runtime.currentScriptExpressionVariableInputs();
+    if (!expect(script::resolveScriptExpressionVariable(5, 0, liveInputs) ==
+                    std::optional<std::int32_t>{3},
+                "the engine-owned type-5 resolver sees the post-selector-5 army owner")) {
         return false;
+    }
+    const auto action6Error = runtime.lastNativeExpressionAction6Error();
+    if (action6Error.has_value()) {
+        switch (*action6Error) {
+        case script::ScriptExpressionAction6Error::expression_rhs_unavailable:
+            return expect(false, "selector-6 recorded expression_rhs_unavailable");
+        case script::ScriptExpressionAction6Error::script_command_cursor_mismatch:
+            return expect(false, "selector-6 recorded script_command_cursor_mismatch");
+        case script::ScriptExpressionAction6Error::script_command_cursor_unavailable:
+            return expect(false, "selector-6 recorded script_command_cursor_unavailable");
+        case script::ScriptExpressionAction6Error::command_too_short:
+            return expect(false, "selector-6 recorded command_too_short");
+        case script::ScriptExpressionAction6Error::wrong_opcode:
+            return expect(false, "selector-6 recorded wrong_opcode");
+        case script::ScriptExpressionAction6Error::destination_value_unknown:
+            return expect(false, "selector-6 recorded destination_value_unknown");
+        case script::ScriptExpressionAction6Error::script_rng_host_missing:
+            return expect(false, "selector-6 recorded script_rng_host_missing");
+        case script::ScriptExpressionAction6Error::script_rng_output_unavailable:
+            return expect(false, "selector-6 recorded script_rng_output_unavailable");
+        case script::ScriptExpressionAction6Error::script_command_cursor_overflow:
+            return expect(false, "selector-6 recorded script_command_cursor_overflow");
+        case script::ScriptExpressionAction6Error::not_handled:
+        case script::ScriptExpressionAction6Error::none:
+            return expect(false, "selector-6 router retained an unexpected non-command result");
+        }
     }
     return expect(after.has_value()
                     && after->scriptSubstitutionSlots[4] ==
