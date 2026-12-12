@@ -219,3 +219,20 @@ The EventText raw-record owner now derives its numeric name result from the alre
 This connects the mode/map/field1/field2 calculations to the GameEngine-owned EventText runtime. It does not resolve message strings, execute the independent Event::Data getMessageId table, create face textures, or render dialogue. The separate message dictionary lacks a complete typed data table in the current notes and remains explicit-unimplemented; do not alias it to the name-ID vectors.
 
 CI [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact main SHA `3b4b833659e71e77950473383daae93340b1ff93`; native logs show 13 EventText runtime and 7 standalone name-ID test groups.
+
+
+## Numeric face-coordinate projection — implemented and CI verified — 2026-12-12
+
+The ARMv6/ARMv7-confirmed `Scene::EventText::getFaceCoord(field3,nameId)` formula from section 8 now has a portable projection in `core/events/event_face_coordinates.hpp` and is integrated into the owned EventText runtime.
+
+- Low IDs 0..6 use the exact offset table `[0,5,10,15,24,29,34]`; `delta = field3 - offset[nameId]`.
+- High IDs greater than 6 use `delta = nameId - 7`; `field3` is not read.
+- Both branches use C/C++ signed remainder and division truncated toward zero to form the two-column cell coordinates. The low-ID negative-delta behavior is retained rather than normalized by floor division or positive modulo.
+- Rectangle width and height use the exact native binary32 bit patterns `0x3EFDFEFE` and `0x3E940000`.
+- `ScriptEventTextRuntime::resolveFaceCoordinatesAt()` and `resolveCurrentFaceCoordinates()` consume the post-override name ID and record word 3. They distinguish `no_name` from `name_id_unavailable`; no rectangle is fabricated for either state.
+
+The new strict standalone target has four groups for all low-ID offsets, signed negative deltas, high-ID grid positions, and exact float bits. Runtime coverage is now 17 groups, including the selected/seek-bar record path and map-29 post-override ID 12.
+
+GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact main SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs include 17 EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups, and 43 GameEngineRuntime groups.
+
+This is numeric face-atlas rectangle selection only. It does not create/load face textures or implement localized messages, animation, or rendering. The independent `getMessageId()` Event::Data dictionary remains without a full transcribed set of message vectors in the current notes and is intentionally not guessed.
