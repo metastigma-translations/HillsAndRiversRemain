@@ -1714,4 +1714,12 @@ Closed the selection-to-runtime data flow in both ARMv6 and ARMv7. TeamConfig::g
 
 The selected IDs pass through Scene::Game::startFreeGame() into Game::STATE_DATA[0..3] +0x14. Free-mode initState(int) preserves those words. Later Scene::Game::LoadMapData() copies STATE_DATA into temporary MapData state, calls MapData::LoadMapData(), then copies state back. If section byte 0 is ASCII '1', SetRegulation() is called; if the section flag byte +0x0B also has bit 0x02, its bytes +0x03..+0x06 overwrite all four runtime general IDs. This override changes Game STATE_DATA, not the original FreeModeData array. ARMv6/ARMv7 instruction spans and the special map-24 slot swap are recorded in the technical note.
 
-Remaining: identify the initFixGenerals() global-pointer guard, verify UI mutation/duplicate-slot precedence if needed, then continue the distinct Network selector-5 → EventText route. Do not redo the candidate list or the closed SetRegulation dataflow.
+Remaining: identify the initFixGenerals() global-pointer guard and verify UI mutation/duplicate-slot precedence only if needed. The Network selector-5 → GameScene/EventCtrl → messageScript/generalMessageScript → Game::addEventText → EventText path is now statically proven in both ARM slices. Both Event::Map dictionaries lack mode-5 keys, and their lookup functions request (5,mapId) directly; live event triggering/exception capture remains open. Do not redo the candidate list, Piece copy, or SetRegulation dataflow.
+
+## Network selector 5 — EventText reachability and missing lookup keys — 2026-12-12
+
+Closed statically in ARMv6 and ARMv7: GameScene does not early-return for active dialogs in selector 5 and dispatches Script::EventCtrl() while process != 8. EventCtrl invokes ScriptFunc; opcodes 0/1 call Game::addEventText(). The adapter forwards selector/map unchanged to EventText. EventText::show() calls getMessage(100), and add()/change() resolve the message before name.
+
+Event::Map constructs two independent pair-keyed tables (name vectors and Event::Data messages) and populates them only through Story 0–9, Free Map, Tutorial and Epilogue creators. There is no mode-5 creator. Both getMessageId() and getNameId() take generic direct key (5,mapId) for selector 5 and call unordered_map::at(); no Free Map mode-1 fallback applies. The negative field2 sentinel short-circuits name lookup only, not the earlier message lookup.
+
+Evidence details and paired-slice addresses are in EVENT_NAME_ID_MAPPING_NOTES.md section 7 and EVENT_TEXT_DATA_LIFECYCLE_NOTES.md section 11. Live Network session, exact per-map event trigger, and an observed runtime exception remain unverified.
