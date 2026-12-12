@@ -412,14 +412,30 @@ public:
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
-        return script::runScriptEventController(
+        auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
             maxSynchronousSteps);
+        const script::ScriptEventFlagCommandError flagError =
+            router.lastFlagCommandError();
+        if (flagError == script::ScriptEventFlagCommandError::none) {
+            lastNativeEventFlagCommandError_.reset();
+        } else {
+            lastNativeEventFlagCommandError_ = flagError;
+        }
+        return result;
     }
 
     [[nodiscard]] const std::optional<script::ScriptEventControllerResult>&
     lastNativeEventCtrlResult() const noexcept {
         return lastNativeEventCtrlResult_;
+    }
+
+    // Retains the exact reason an opcode-4 mutation could not complete its
+    // SaveData::Skip tail; callers need not infer it from the generic
+    // ScriptFunc command-handler-unavailable status.
+    [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
+    lastNativeEventFlagCommandError() const noexcept {
+        return lastNativeEventFlagCommandError_;
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
@@ -788,6 +804,8 @@ private:
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEventSnapshot_{};
     script::ScriptEventTextRuntime eventTextRuntime_{};
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
+    std::optional<script::ScriptEventFlagCommandError>
+        lastNativeEventFlagCommandError_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 
