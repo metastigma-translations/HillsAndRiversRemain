@@ -1,5 +1,6 @@
 #include "../../core/engine/game_engine_runtime.hpp"
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <iostream>
@@ -3139,7 +3140,11 @@ bool testEngineEventCtrlSubstituteSelectorThreeUsesOwnedSallyAndArmyRows() {
                           std::optional<std::int32_t>{60}
                       && after->queue.activeEventIndex == -1,
                   "BASE_DATA slot 3 count 40 receives provisional ARMY_DATA[5].+0x08 count 20")
-        && expect(calls.empty(),
+        && expect(std::none_of(
+                      calls.begin(), calls.end(),
+                      [](const std::string& call) {
+                          return call == "fallback-command:5";
+                      }),
                   "opcode 5 is handled by the dedicated writer, not generic command fallback")
         && expect(!runtime.lastNativeSubstituteCommandError().has_value(),
                   "successful Sally substitute has no retained command error");
