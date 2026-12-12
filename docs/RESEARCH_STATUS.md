@@ -1840,3 +1840,12 @@ The repository-owned inventory source is confirmed and integrated. It is the fiv
 The category-2 evaluator now matches exact stored item IDs, supports selector -1 across all four inventories or selectors 0..3 individually, and applies the native strict greater-than threshold. It is wired to EventDataInit and runtime EventCheck. The Free Map factory accepts an optional raw STATE_DATA snapshot from GameEngineHost and installs that exact image into both the bootstrap owner and live MapRouteRuntime.
 
 CI [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) passed exact SHA `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`; native progression, Python, SDL3 build and SDL3 Application tests all succeeded. The research-only estimate remains frozen near 70%.
+
+
+## ConditionCheck category 0 — partial implementation checkpoint — 2026-12-12
+
+The category-0 descriptor evaluator is now present and wired into Free Map EventDataInit and runtime Script EventCheck. It reads signed selectors/operands, supports all six signed comparison operators, and enables the second GetExpressionVariable lookup only when descriptor +12 equals 1. Engine-owned providers currently cover turn count, neutral/per-state base counts, team index and general index. A native false is final; unavailable source owners use the injected host path.
+
+Still unavailable: GetAliveStateCount, Game +0x10, GetExpressionVariable type-2 GetSoldierCount, current event-army getters (type 5), and Script +0x78 array (type 6). In particular, type 2 is not substituted with the similarly named GetSoldier/GetBaseSoldier APIs until the exact native getSoldierCount body is established.
+
+The test fixture for signed BE32 immediate comparison and unknown-source fallback was corrected in `dbf88c716fb87f67fbc709a4e1e7981c33a14e32`; the GameEngine fixture forward declaration was corrected in `34fc1d3aeb6fd50463cd7f53420efe0366f6e26d`. CI #2166 failed on the bad fixture, #2167 passed Free Map tests but failed to compile GameEngine tests due the declaration order, and #2168 is running against the declaration fix. No green CI claim is made yet.
