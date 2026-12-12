@@ -192,6 +192,12 @@ public:
     scriptEnteredStateMaskA7EC() const {
         return std::nullopt;
     }
+    // Initial Game +0xA7F8 is supplied only when the application owner has
+    // observed it; EventDataInit category 0 otherwise remains host-delegated.
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    scriptInitialTurnCountA7F8() const {
+        return std::nullopt;
+    }
     // The full four-row STATE_DATA image is owned by the application/save
     // adapter. Without it, inventory-dependent EventDataInit uses the
     // injected predicate host rather than treating an unknown inventory empty.
@@ -502,11 +508,29 @@ public:
 
         const auto itemInventories =
             mapRuntime_.stateDataRuntime().copyItemInventorySnapshot();
+        script::ScriptExpressionVariableInputs expressionVariables{};
+        expressionVariables.turnCountA7F8 = state_.turnCountA7F8;
+        expressionVariables.neutralBaseCount = mapRuntime_.neutralBaseCount();
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            expressionVariables.baseCountByState[stateIndex] =
+                mapRuntime_.baseCountForState(static_cast<std::int32_t>(stateIndex));
+            expressionVariables.teamIndexByState[stateIndex] =
+                mapRuntime_.stateDataRuntime().teamIndex(
+                    static_cast<std::int32_t>(stateIndex));
+            expressionVariables.generalIndexByState[stateIndex] =
+                state_.stateGeneralIdsA14[stateIndex].has_value()
+                    ? state_.stateGeneralIdsA14[stateIndex]
+                    : mapRuntime_.stateDataRuntime().generalIndex(
+                          static_cast<std::int32_t>(stateIndex));
+        }
         auto result = runtime.eventCheck(
             descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
             state_.enteredStateMaskA7EC, &mainHeadBaseIndices,
             &basePredicateInputs,
-            itemInventories.has_value() ? &*itemInventories : nullptr);
+            itemInventories.has_value() ? &*itemInventories : nullptr,
+            &expressionVariables);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
