@@ -1156,3 +1156,14 @@ Next candidate: ConditionCheck category 3, using the existing MapRouteRuntime BA
 ARMv6/ARMv7 category-3 callee bodies are now audited. Subtype 0 compares BASE_DATA +0x04 ownerStateIndex with payload +10 minus one (without checking occupancy); subtype 1 compares STATE_DATA +0x04 mainHeadBaseIndex against payload +8; subtype 2 checks BASE_DATA +0x00 baseTypeIndex == -1 and compares that boolean with payload +10==1. Unknown subtype values return true in both ARM versions, correcting the old note which said false. Exact instruction addresses are recorded in SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md.
 
 The required data already belongs to MapRouteRuntime (BaseRuntimeState and StateDataRuntime), so category 3 can be implemented without adding a fake predicate service. Invalid owner array indices remain host fallback.
+
+
+## ConditionCheck category 3 — BASE_DATA / STATE_DATA integration — CI #2120 — 2026-12-12
+
+Implemented all native category-3 subtypes with paired ARMv6/ARMv7 semantics. The Script predicate receives only 100 raw BASE_DATA owner/type values and four optional STATE_DATA main-head indices. Subtype 0 compares raw owner to payload +10 minus one without an occupancy gate; subtype 1 compares a STATE_DATA head-base with payload +8; subtype 2 tests baseTypeIndex == -1 against payload +10 == 1. Expected values >1 are false for subtype 2, and unknown signed subtype values return the native default true.
+
+The predicate is integrated into Free Map EventDataInit and runtime EventCheck. Bootstrap builds the owner projection from the same MapState that the long-lived MapRouteRuntime later owns; runtime EventCheck reads current BaseRuntimeState and StateDataRuntime values. Missing owner data and indices outside native array extents remain injected-host paths.
+
+GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) passed exact SHA `380c7693108c0dc5d89cefeeb86297fca6977560`: native progression, Python and SDL3 jobs all succeeded. Logs: 17 predicate groups, 35 Free Map Script groups and 51 GameEngineRuntime groups.
+
+Still open: category 2 needs a real owned inventory/item-count source; SaveData::Skip disk persistence remains an external injected host. No data or save behavior is fabricated.
