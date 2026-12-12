@@ -29,6 +29,8 @@ enum class ScriptEventTextBuildError {
     negative_general_id,
     general_offset_index_out_of_range,
     native_dynamic_command_read_out_of_bounds,
+    script_command_cursor_mismatch,
+    script_command_cursor_overflow,
 };
 
 struct ScriptEventTextBuildResult {
@@ -169,7 +171,10 @@ public:
         if (!snapshot.queue.commandCursor.has_value() ||
             *snapshot.queue.commandCursor != commandIndex ||
             commandIndex == std::numeric_limits<std::int32_t>::max()) {
-            lastBuildError_ = ScriptEventTextBuildError::command_too_short;
+            lastBuildError_ = !snapshot.queue.commandCursor.has_value() ||
+                    *snapshot.queue.commandCursor != commandIndex
+                ? ScriptEventTextBuildError::script_command_cursor_mismatch
+                : ScriptEventTextBuildError::script_command_cursor_overflow;
             return std::nullopt;
         }
 
