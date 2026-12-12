@@ -468,9 +468,9 @@ bool testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback() {
     falseEvent[7] = 0;
     falseEvent[8] = 0;
     falseEvent[9] = 0;
-    falseEvent[10] = 1; // Game::getTurnCount
-    falseEvent[11] = 2; // less-than.
-    falseEvent[14] = 4;
+    falseEvent[10] = 1; // GetExpressionVariable type 0, argument 1: turn count.
+    falseEvent[11] = 2; // signed less-than.
+    falseEvent[17] = 4; // immediate signed BE32 value 4 at +14..+17.
     falseSnapshot.descriptorTable.descriptors.push_back(falseEvent);
 
     script::ScriptExpressionVariableInputs expression{};
@@ -478,7 +478,7 @@ bool testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback() {
     const auto directFalse = script::evaluateConditionCheckType0(
         falseEvent, &expression);
     if (!expect(directFalse == std::optional<bool>{false},
-                "category-0 descriptor decodes turn count 5 < immediate 4 as false")) {
+                "category-0 descriptor decodes turn count 5 < immediate BE32 4 as false")) {
         return false;
     }
 
@@ -493,12 +493,15 @@ bool testEventDataInitConditionType0FalseIsFinalAndUnknownUsesHostFallback() {
                 "native category-0 false suppresses the type-0 reservation")) {
         return false;
     }
-    return expect(hostTrue.calls.empty(),
-                  "native category-0 false is final and cannot be overridden by host true");
+    if (!expect(hostTrue.calls.empty(),
+                "native category-0 false is final and cannot be overridden by host true")) {
+        return false;
+    }
 
     script::ScriptEventRuntimeSnapshot unknownSnapshot{};
     auto unknownEvent = falseEvent;
-    unknownEvent[8] = 0; // getAliveStateCount source is not owned yet.
+    unknownEvent[9] = 0;
+    unknownEvent[10] = 0; // GetExpressionVariable type 0, argument 0: unowned alive-state count.
     unknownSnapshot.descriptorTable.descriptors.push_back(unknownEvent);
     ScriptEventInitPredicateHost hostFallback({true});
     const auto fallback = script::initializeFreeMapScriptEvents(
