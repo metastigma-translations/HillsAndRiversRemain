@@ -1,0 +1,128 @@
+#pragma once
+
+#include "script_event_text_command.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace hills_and_rivers::script {
+
+inline constexpr std::size_t kNativeEventDataWordCount = 4;
+inline constexpr std::size_t kNativeEventDataStrideBytes =
+    kNativeEventDataWordCount * sizeof(std::int32_t);
+
+using NativeEventDataRecord = std::array<std::int32_t, kNativeEventDataWordCount>;
+
+enum class ScriptEventTextStatus {
+    success,
+    record_index_out_of_range,
+};
+
+struct ScriptEventTextResult {
+    ScriptEventTextStatus status{ScriptEventTextStatus::success};
+    std::optional<std::size_t> selectedIndex{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ScriptEventTextStatus::success;
+    }
+};
+
+// Owns the raw Scene::EventText EventData vector and its native mode/map/
+// cursor/cache words. This intentionally does not resolve localized text,
+// name IDs, face coordinates, textures, animation or rendering.
+class ScriptEventTextRuntime final : public ScriptEventTextSink {
+public:
+    ScriptEventTextRuntime() noexcept {
+        cachedWords_.fill(-1);
+        cachedNameFaceKey_ = -1;
+    }
+
+    // Mirrors EventText::show(): keep the existing records, select their
+    // current end position, store mode/map, and invalidate name cache only
+    // when the map/stage index changes.
+    void show(std::int32_t modeSelector, std::int32_t mapIndex) noexcept {
+        if (!mapIndex_.has_value() || *mapIndex_ != mapIndex) {
+            cachedNameFaceKey_ = -1;
+        }
+        modeSelector_ = modeSelector;
+        mapIndex_ = mapIndex;
+        currentRecordCursor_ = records_.size();
+    }
+
+    // EventText::add(): append the exact four raw words and immediately apply
+    // change(back()), which mirrors all four words and updates the name key.
+    void addEventText(const ScriptEventTextArguments& arguments) override {
+        NativeEventDataRecord record = arguments.fields;
+        records_.push_back(record);
+        (void)change(records_.size() - 1u);
+    }
+
+    // touchSeekBar selects an existing record and calls change(); it never
+    // edits the selected EventData or changes the vector length.
+    [[nodiscard]] ScriptEventTextResult touchSeekBar(
+        std::size_t recordIndex) noexcept {
+        return change(recordIndex);
+    }
+
+    // EventText::end(): set logical vector length to zero but retain capacity.
+    void end() noexcept {
+        records_.clear();
+        currentRecordCursor_ = 0;
+    }
+
+    // EventText::update()/skip/draw do not mutate the EventData vector; their
+    // presentation/page state is deliberately left to a separate host.
+    [[nodiscard]] std::size_t recordCount() const noexcept {
+        return records_.size();
+    }
+    [[nodiscard]] std::size_t recordCapacity() const noexcept {
+        return records_.capacity();
+    }
+    [[nodiscard]] const std::vector<NativeEventDataRecord>& records() const noexcept {
+        return records_;
+    }
+    [[nodiscard]] std::optional<NativeEventDataRecord> record(
+        std::size_t index) const noexcept {
+        if (index >= records_.size()) return std::nullopt;
+        return records_[index];
+    }
+    [[nodiscard]] std::optional<std::size_t> currentRecordCursor() const noexcept {
+        return currentRecordCursor_;
+    }
+    [[nodiscard]] std::optional<std::int32_t> modeSelector() const noexcept {
+        return modeSelector_;
+    }
+    [[nodiscard]] std::optional<std::int32_t> mapIndex() const noexcept {
+        return mapIndex_;
+    }
+    [[nodiscard]] const NativeEventDataRecord& cachedWords() const noexcept {
+        return cachedWords_;
+    }
+    [[nodiscard]] std::int32_t cachedNameFaceKey() const noexcept {
+        return cachedNameFaceKey_;
+    }
+
+private:
+    [[nodiscard]] ScriptEventTextResult change(
+        std::size_t recordIndex) noexcept {
+        if (recordIndex >= records_.size()) {
+            return {ScriptEventTextStatus::record_index_out_of_range, std::nullopt};
+        }
+        currentRecordCursor_ = recordIndex;
+        cachedWords_ = records_[recordIndex];
+        cachedNameFaceKey_ = records_[recordIndex][2];
+        return {ScriptEventTextStatus::success, recordIndex};
+    }
+
+    std::vector<NativeEventDataRecord> records_{};
+    std::optional<std::int32_t> modeSelector_{};
+    std::optional<std::int32_t> mapIndex_{};
+    std::optional<std::size_t> currentRecordCursor_{};
+    NativeEventDataRecord cachedWords_{{-1, -1, -1, -1}};
+    std::int32_t cachedNameFaceKey_{-1};
+};
+
+} // namespace hills_and_rivers::script
