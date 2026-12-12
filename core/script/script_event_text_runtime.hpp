@@ -16,6 +16,16 @@ inline constexpr std::size_t kNativeEventDataStrideBytes =
 
 using NativeEventDataRecord = std::array<std::int32_t, kNativeEventDataWordCount>;
 
+struct ScriptEventTextSnapshot {
+    std::vector<NativeEventDataRecord> records{};
+    std::optional<std::int32_t> modeSelector{};
+    std::optional<std::int32_t> mapIndex{};
+    std::optional<std::size_t> currentRecordCursor{};
+    NativeEventDataRecord cachedWords{{-1, -1, -1, -1}};
+    std::int32_t cachedNameFaceKey{-1};
+};
+
+
 enum class ScriptEventTextStatus {
     success,
     record_index_out_of_range,
@@ -104,6 +114,26 @@ public:
     }
     [[nodiscard]] std::int32_t cachedNameFaceKey() const noexcept {
         return cachedNameFaceKey_;
+    }
+
+    [[nodiscard]] ScriptEventTextSnapshot copyState() const {
+        return {
+            records_,
+            modeSelector_,
+            mapIndex_,
+            currentRecordCursor_,
+            cachedWords_,
+            cachedNameFaceKey_
+        };
+    }
+
+    void restoreState(const ScriptEventTextSnapshot& snapshot) {
+        records_ = snapshot.records;
+        modeSelector_ = snapshot.modeSelector;
+        mapIndex_ = snapshot.mapIndex;
+        currentRecordCursor_ = snapshot.currentRecordCursor;
+        cachedWords_ = snapshot.cachedWords;
+        cachedNameFaceKey_ = snapshot.cachedNameFaceKey;
     }
 
 private:
