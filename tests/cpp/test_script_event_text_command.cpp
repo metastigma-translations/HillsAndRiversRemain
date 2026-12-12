@@ -22,9 +22,11 @@ bool expect(bool condition, const std::string& message) {
 
 class RecordingEventTextSink final : public script::ScriptEventTextSink {
 public:
+    void setSkipable(bool value) override { skipable = value; }
     void addEventText(const script::ScriptEventTextArguments& arguments) override {
         requests.push_back(arguments);
     }
+    bool skipable{false};
     std::vector<script::ScriptEventTextArguments> requests{};
 };
 
@@ -193,6 +195,23 @@ bool testTextCommandHostExposesBuildErrorsWithoutQueueOrSinkMutation() {
                   "a rejected EventText build does not queue text or mutate Script state");
 }
 
+bool testTextCommandHostPassesNativeSkipableFlag() {
+    RecordingEventTextSink sink;
+    auto generals = unknownGenerals();
+    script::ScriptEventTextCommandHost host(generals, sink);
+    auto snapshot = activeSnapshot(command(0, {12, 0, 7, 0, 0, 0}));
+    snapshot.queue.skipTarget11C = 17;
+    const auto result = script::runScriptFuncStep(snapshot, &host);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && sink.skipable,
+                  "Game::addEventText receives Script::isSkipable true when +0x11C is nonnegative")
+        && expect(sink.requests.size() == 1
+                      && sink.requests[0].fields ==
+                          std::array<std::int32_t, 4>{{7, 12, 0, 0}},
+                  "skipability import does not alter the EventData argument words");
+}
+
 bool testTextCommandHostRejectsCursorMismatchBeforeQueueing() {
     RecordingEventTextSink sink;
     auto generals = unknownGenerals();
@@ -220,7 +239,8 @@ int main() {
         && testOpcodeOnePreservesNativeDynamicOutOfStringReadAsError()
         && testTextCommandHostUsesNativeOpcodeReturnAndCursorContracts()
         && testTextCommandHostExposesBuildErrorsWithoutQueueOrSinkMutation()
+        && testTextCommandHostPassesNativeSkipableFlag()
         && testTextCommandHostRejectsCursorMismatchBeforeQueueing();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 Script EventText command tests\\n";
+    std::cout << "[PASS] 9 Script EventText command tests\\n";
 }
