@@ -314,3 +314,22 @@ Thus `cancelArmy()` is the explicit rollback callee: it restores soldier/dispatc
 - The function leaves scalar `Game +0xABB8` untouched after `ArmyInit`, consistent with the previously confirmed stale-index rule. The Sally mode byte is cleared only in the zero-result cleanup path.
 
 Thus `BombardFunc()` is another in-mode `ARMY_DATA +0x08` reducer, not a direct Sally-mode reader. Its A698 decision is helper-mediated, and its direct A698 reference is only the conditional zero-count store after `ArmyInit`. The caller-side process-9 ordering remains separately documented in the Game update notes; it must not be conflated with these callee-local field references.
+
+## 24. troop() commits the Sally row to ordinary movement
+
+`Scene::Game::troop(int direction)` is ARMv7 `0x22E80–0x22F80` and ARMv6 `0x23C84–0x23D84` (the ARMv6 literal pool for this function follows at `0x23D84–0x23D90`).
+
+- The function itself does **not** read `Game +0xA698`. It first checks `IsTroops(sourceBase, activeState, direction, 0)` (ARMv7 call `0x22EB4`; ARMv6 `0x23CB8`) and then requires the selected base's pending-send word `BASE_DATA +0xA0 + 4*activeState` to be positive (ARMv7 load/compare `0x22ED8–0x22EDC`; ARMv6 `0x23CDC–0x23CE0`). A failed route/pending check returns without clearing Sally mode.
+- For resource selector `Game +0xA7E4 == 5`, the function has an additional `sendStartArmyMove` notification path. It derives the provisional index offset from `Game +0xA7E8 + 0x3D0 = 0xABB8`, resolves the row, reads `ARMY_DATA +0x08`, and calls `sendStartArmyMove(index,direction,count)` (ARMv7 index/row amount/call `0x22EFC` / `0x22F10` / `0x22F18`; ARMv6 `0x23D04` / `0x23D14` / `0x23D1C`). This selector-5 notification is separate from the actual movement commit.
+- The movement commit passes the Sally row index, direction, and boolean `true` to `SetArmyMove`. ARMv7 explicitly materializes `+0xABB8` at `0x22F1C`, loads the index at `0x22F20`, and calls `SetArmyMove` at `0x22F30`. ARMv6 uses literal-pool word `0x23D8C = 0x0000ABB8`; it loads the index at `0x23D30` and calls `SetArmyMove` at `0x23D34` with the same argument order and `r3=1`.
+- Only after `SetArmyMove` returns does the function clear byte `Game +0xA698`: ARMv7 `strb` at `0x22F3C` (offset materialized at `0x22F38`); ARMv6 `strb` at `0x23D44`, with literal-pool word `0x23D90 = 0x0000A698`.
+- The function does **not** call `ArmyInit`. The provisional ARMY_DATA row is transferred to ordinary moving-army ownership by `SetArmyMove`; clearing the Sally byte ends the manual-send mode, but `Game +0xABB8` may remain as a stale scalar index. This matches the earlier lifecycle classification of successful `troop()` as a transfer, not destruction.
+
+### Caller-side Sally gates (not direct troop() references)
+
+`singleTapEnd(CGPoint const&)` owns the Sally byte checks that route input into `troop()`; these reads must not be attributed to the callee:
+
+- ARMv7 `singleTapEnd` reads `+0xA698` at `0x2FEC0` before the directional-arrow/troop path and calls `troop()` at `0x30040` for the right-direction tap. The later selected-destination branch reads `+0xA698` at `0x30084` and calls `troop()` at `0x30104` when the selected destination is accepted.
+- ARMv6 paired reads are `0x30E88` and `0x3104C`; the corresponding `troop()` call sites are `0x31008` and `0x310CC`.
+
+Therefore `troop()` has one direct `+0xABB8` read for the `SetArmyMove` argument (plus the selector-5 row lookup), one direct `+0xA698` clear after successful commit, and no direct Sally-byte read or ArmyInit. The active-mode predicate is in its caller's control flow; the commit itself is the transition from provisional to ordinary movement.

@@ -2,15 +2,13 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — updateBombItem, cancelArmy, and BombardFunc classified — 2026-12-12
+## Latest Sally offset audit checkpoint — troop() movement commit classified — 2026-12-12
 
-Current main before this checkpoint: `75f1d01993dd0760ab41551a3c0f6833ba34f3b0`; exact-SHA CI #2348 is running on that SHA (native and Python passed; SDL3 still in progress). Its predecessor #2347 passed all three jobs.
+Current main before this checkpoint: `dce4f801e1e2e3d69e721caa17d502e5c52c10bf`; CI #2349 on that SHA has passed native progression and Python, with SDL3 still in progress. Its predecessor #2348 passed all three jobs.
 
-`BombardFunc()` (ARMv7 `0x1BE44–0x1C9B4`; ARMv6 `0x1CABC–0x1D648`) uses `IsSallyBase()` as an indirect mode gate. It reduces the provisional `ARMY_DATA +0x08` by the computed bombard remainder and clamps to zero. At zero it calls `ArmyInit(Game +0xABB8)` then clears `Game +0xA698`; it does not directly read the Sally byte. Exact row-index loads, row member accesses, calls and V6 literal-pool words are in Sally audit section 23.
+`troop()` (ARMv7 `0x22E80–0x22F80`; ARMv6 `0x23C84–0x23D84`) checks `IsTroops` and a positive BASE_DATA pending-send amount, optionally sends the selector-5 `sendStartArmyMove` notification, then commits the provisional row through `SetArmyMove(Game +0xABB8, direction, true)`. Only after the movement commit does it clear `Game +0xA698`. It does not call `ArmyInit`; the row becomes an ordinary moving army and the scalar +0xABB8 may remain stale. The Sally-byte reads are in caller `singleTapEnd`, not in `troop()` itself. Paired ARMv6/ARMv7 offsets and literal pool are recorded in Sally audit section 24.
 
-Section 22 separately records `updateBombItem()` and `cancelArmy()`: updateBombItem updates the provisional row and clears Sally after zero-count ArmyInit; cancelArmy restores soldier/dispatch/pending values under selector 2, reads ABB8 for ArmyInit and clears A698 without reading A698 as a gate.
-
-**Next active audit:** paired ARMv6/ARMv7 `troop()` references, with special focus on commit to SetArmyMove versus rollback/cancel. Selector-3 presentation remains separately blocked on external production Game/Scene source.
+**Next active audit:** paired ARMv6/ARMv7 `BetrayFunc()` references, separating its Sally merge/ArmyInit path from the outer selector-3 caller's temporary and final STATE_DATA team writes.
 
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 

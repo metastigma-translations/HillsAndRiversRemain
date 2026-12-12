@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
-## Current Sally-mode offset audit checkpoint — BombardFunc classified — 2026-12-12
+## Current Sally-mode offset audit checkpoint — troop() movement commit classified — 2026-12-12
 
-`BombardFunc()` has paired ARMv7/ARMv6 entries `0x1BE44` / `0x1CABC`. After `IsSallyBase()` succeeds and the computed reduction is positive, it reduces the provisional `ARMY_DATA +0x08` through `Game +0xABB8`, clamps at zero, and if zero calls `ArmyInit` followed by an A698 clear. The Sally byte is not a direct read in this function; the active-mode gate is helper-mediated. Full xrefs and V6 pool words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 23.
+`troop()` (ARMv7 `0x22E80–0x22F80`; ARMv6 `0x23C84–0x23D84`) requires `IsTroops` and a positive BASE_DATA pending-send amount, then passes `Game +0xABB8`, direction and `true` to `SetArmyMove`. In selector 5 it additionally calls `sendStartArmyMove` with the provisional troop amount. After a successful SetArmyMove it clears `Game +0xA698`; it does not call ArmyInit, because the provisional row becomes ordinary moving-army state. The Sally-byte gates are in `singleTapEnd` caller, not in this callee. See `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 24.
 
-The preceding section 22 already distinguishes `updateBombItem()`'s provisional-count update/zero cleanup from `cancelArmy()`'s selector-2 rollback. CI #2348 on predecessor SHA `75f1d01993dd0760ab41551a3c0f6833ba34f3b0` is running; #2347 passed all jobs.
+CI #2349 for predecessor SHA `dce4f801e1e2e3d69e721caa17d502e5c52c10bf` has native progression and Python passed; SDL3 remained in progress at checkpoint time.
 
-Next bounded task: classify `troop()` in both slices, distinguishing Sally commit to `SetArmyMove` from rollback/cancel and recording direct field accesses versus helper gates.
+Next bounded task: classify `BetrayFunc()` in both ARM slices, separating Sally provisional-row merge/ArmyInit from outer selector-3 temporary and final STATE_DATA writes.
 
 
 ## Confirmed
