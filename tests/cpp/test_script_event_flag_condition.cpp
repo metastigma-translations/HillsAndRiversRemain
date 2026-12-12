@@ -110,6 +110,94 @@ bool testCondition1IsReadOnlyAndNeverRunsPersistenceTail() {
                   "condition evaluation cannot mutate any Script EventFlag word");
 }
 
+script::ScriptEventDescriptorRaw makeCondition4(
+    std::uint8_t stateIndex,
+    std::uint8_t expectedHeadPresent) {
+    script::ScriptEventDescriptorRaw descriptor{};
+    descriptor[6] = 1;
+    descriptor[7] = 4;
+    descriptor[8] = stateIndex;
+    descriptor[9] = expectedHeadPresent;
+    return descriptor;
+}
+
+bool testCondition4UsesFourStateHeadPresenceAndBothSentinels() {
+    script::ScriptEventMainHeadBaseIndices headBases{};
+    headBases[0] = -1;
+    headBases[1] = 7;
+    headBases[2] = -1;
+    headBases[3] = 11;
+
+    const auto state0NoHead = script::evaluateConditionCheckType4(
+        makeCondition4(0, 0), &headBases);
+    const auto state0ExpectedHead = script::evaluateConditionCheckType4(
+        makeCondition4(0, 1), &headBases);
+    const auto state1ExpectedNoHead = script::evaluateConditionCheckType4(
+        makeCondition4(1, 0), &headBases);
+    const auto state1HasHead = script::evaluateConditionCheckType4(
+        makeCondition4(1, 1), &headBases);
+    const auto state2NoHead = script::evaluateConditionCheckType4(
+        makeCondition4(2, 0), &headBases);
+    const auto state3HasHead = script::evaluateConditionCheckType4(
+        makeCondition4(3, 1), &headBases);
+
+    return expect(state0NoHead == std::optional<bool>{true}
+                      && state1HasHead == std::optional<bool>{true}
+                      && state2NoHead == std::optional<bool>{true}
+                      && state3HasHead == std::optional<bool>{true},
+                  "category 4 reads head presence independently for all four STATE_DATA records")
+        && expect(state0ExpectedHead == std::optional<bool>{false}
+                      && state1ExpectedNoHead == std::optional<bool>{false},
+                  "a present/absent head mismatch returns false for either sentinel branch");
+}
+
+bool testCondition4ClampsNonBooleanExpectedBytesToFalse() {
+    script::ScriptEventMainHeadBaseIndices headBases{};
+    headBases[0] = -1; // isHeadEmpty = 1
+    headBases[1] = 12; // isHeadEmpty = 0
+
+    const auto emptyExpectedTwo = script::evaluateConditionCheckType4(
+        makeCondition4(0, 2), &headBases);
+    const auto emptyExpected255 = script::evaluateConditionCheckType4(
+        makeCondition4(0, 255), &headBases);
+    const auto presentExpectedTwo = script::evaluateConditionCheckType4(
+        makeCondition4(1, 2), &headBases);
+
+    return expect(emptyExpectedTwo == std::optional<bool>{false}
+                      && emptyExpected255 == std::optional<bool>{false}
+                      && presentExpectedTwo == std::optional<bool>{false},
+                  "native category-4 subtract/unsigned-borrow clamp rejects every expected byte above one");
+}
+
+bool testCondition4MissingAndOutOfRangeStateInputsDelegate() {
+    script::ScriptEventMainHeadBaseIndices headBases{};
+    headBases[0] = -1;
+    headBases[1] = 9;
+    headBases[2] = std::nullopt;
+    headBases[3] = 5;
+
+    const auto missingValue = script::evaluateConditionCheckType4(
+        makeCondition4(2, 0), &headBases);
+    const auto outOfRangeState = script::evaluateConditionCheckType4(
+        makeCondition4(4, 0), &headBases);
+    const auto missingArray = script::evaluateConditionCheckType4(
+        makeCondition4(0, 0), nullptr);
+    auto unconditional = makeCondition4(0, 0);
+    unconditional[6] = 0;
+    auto wrongCategory = makeCondition4(0, 0);
+    wrongCategory[7] = 5;
+
+    return expect(!missingValue.has_value()
+                      && !outOfRangeState.has_value()
+                      && !missingArray.has_value(),
+                  "unknown owner data and STATE_DATA indexes outside 0..3 retain the injected-host path")
+        && expect(!script::evaluateConditionCheckType4(
+                      unconditional, &headBases).has_value()
+                      && !script::evaluateConditionCheckType4(
+                          wrongCategory, &headBases).has_value(),
+                  "category 4 does not override IsEventAppear's +6 zero fast path or other condition types");
+}
+
 script::ScriptEventDescriptorRaw makeCondition5(
     std::uint8_t bitIndex,
     std::uint8_t expectedValue) {
@@ -203,7 +291,10 @@ int main() {
         && testCondition5ReadsEntryMaskBitsZeroAndThirtyOne()
         && testCondition5ComparesNativeBitReturnToRawExpectedByte()
         && testCondition5UnknownInputsAndUnprovenShiftRangeDelegate()
+        && testCondition4UsesFourStateHeadPresenceAndBothSentinels()
+        && testCondition4ClampsNonBooleanExpectedBytesToFalse()
+        && testCondition4MissingAndOutOfRangeStateInputsDelegate()
         && testNonCategoryOneAndUnconditionalDescriptorsDelegate();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 Script ConditionCheck predicate groups\n";
+    std::cout << "[PASS] 11 Script ConditionCheck predicate groups\n";
 }
