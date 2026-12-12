@@ -1,18 +1,20 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset audit — SetBaseUser paired caller xrefs classified
+## Verified Sally lifecycle audit — DamageCalculate classified; pending reset corrected
 
-- Code checkpoint `59d4b5cd03194e68b26dff1bc89c4bd7eb18c77c` passed exact-SHA CI [#2353](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49017120436): native C++, Python and SDL3. Later documentation commits update the evidence/handoff only; verify their latest CI separately.
-- Sally lifecycle sections 9–26 remain closed. New section 27 records the direct SetBaseUser Sally call chain in both ARM slices: old-owner guard, one IsSallyBase call, two +0xABB8 reads, ARMY_DATA +0x14 target write, SetBattle call, and A698 clear after return.
-- SetBattle calls ArmyInit internally before returning (V7 0x2B43C / V6 0x2C364); SetBaseUser itself does not directly call ArmyInit. The ABB8 scalar may remain stale after the row has been reset. The misleading ownership-note wording has been corrected.
-- Exact paired instruction addresses, the V6 literal-pool words, and evidence-source hash are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27.
+- Starting main SHA: `ecba0d3f6ec7b4c5412ab322f20e5b8198cab7cc`; exact-SHA CI #2361 passed Python, native C++ and SDL3 platform jobs before this checkpoint.
+- Sally lifecycle section 28 now classifies `DamageCalculate()` direct `+0xA698/+0xABB8` access patterns, temporary army-count contribution, both pending settlement branches, direct `ArmyInit` calls and capture ordering in ARMv6/ARMv7.
+- Important correction: for Sally `pending != 0`, native code copies the raw pending value to the soldier slot, overwrites dispatch from soldier, then writes **zero** (not `-1`) to the pending slot before `ArmyInit`. The portable battle planner/runtime and the direct and end-to-end tests now match that store.
+- `DamageCalculate` has no direct A698 read (its Sally test is via `IsSallyBase`) and does not clear scalar ABB8; the scalar may remain stale after the army row reset. Section 28 records exact paired instruction addresses and the executable SHA-256.
 
 ## Active workstream — remaining Sally callers
 
-- Do not repeat SetBaseUser or the closed Sally sections 9–27.
-- **Next bounded task: `DamageCalculate()`**. Classify its Sally-specific direct +0xA698/+0xABB8 accesses in ARMv6/ARMv7: branch gates, pending-send nonzero/zero settlement, BASE_DATA soldier/dispatch/pending writes, ArmyInit argument/source and exact ordering relative to ownership/capture events. Keep caller/callee effects and inferred versus confirmed effects separate.
-- After DamageCalculate, continue only the already queued bounded callers: `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, then constructor/reset sites. Do not start adjacent audits “for completeness”.
-- For each confirmed fact, update the lifecycle note, relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the resulting HEAD and exact-SHA CI, then continue automatically.
+- Sections 9–28, including SetBaseUser and DamageCalculate, are closed; do not repeat them.
+- **Next bounded task: `Script::substituteScript()`**. Trace only its Sally-specific `+0xA698/+0xABB8` checks, BASE_DATA soldier/pending writes, provisional ARMY_DATA accesses, ArmyInit/zero-count conditions and caller/callee ordering across both slices.
+- Then continue the existing queued bounded items in order: `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Do not start adjacent audits “for completeness”.
+- For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
+
+## Presentation-owner boundary — independently blocked on external production source
 
 ## Presentation-owner boundary — independently blocked on external production source
 

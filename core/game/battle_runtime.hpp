@@ -1185,7 +1185,7 @@ struct BattleSettlementPlan {
                 !append(BattleSettlementActionKind::overwrite_dispatch_from_soldier_slot,
                         outcome.baseIndex, activeStateIndex) ||
                 !append(BattleSettlementActionKind::clear_pending_send,
-                        outcome.baseIndex, activeStateIndex, -1) ||
+                        outcome.baseIndex, activeStateIndex, 0) ||
                 !append(BattleSettlementActionKind::army_init, currentArmyIndex) ||
                 !appendGameCleanup() ||
                 !append(BattleSettlementActionKind::write_base_word,
@@ -1363,7 +1363,7 @@ applySallyNonzeroPendingSettlementTransfer(
         !runtime.setBaseDispatchPool(
             plan.baseIndex, plan.activeStateIndex, plan.rawPendingSendWord) ||
         !runtime.setPendingBaseSendAmount(
-            plan.baseIndex, plan.activeStateIndex, -1) ||
+            plan.baseIndex, plan.activeStateIndex, 0) ||
         !runtime.applyArmyInitPartialReset(
             static_cast<std::size_t>(plan.currentArmyIndex))) {
         rollback();

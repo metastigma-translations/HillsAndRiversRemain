@@ -4,6 +4,8 @@ Date: 2026-12-10
 
 Status: base-local application, calculation/application of dual-side rounds, outcome classification, non-settlement flag transitions, ordered settlement planning, and both Sally pending internal runtime branches implemented; ordinary-capture execution remains the next integration boundary.
 
+Native binary correction (2026-12-12): the Sally nonzero-pending DamageCalculate branch stores 0 to BASE_DATA +0xA0 + 4*activeState, not -1. The portable planner and runtime write now use zero, and both direct and end-to-end transfer tests assert it. Paired ARMv6/ARMv7 evidence is in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
+
 ## Confirmed existing components
 
 - `core/battle/battle_math.hpp` exposes `resolveCasualtyLossPartnerSelection` and `tryApplyCoalitionLosses`.
@@ -147,7 +149,7 @@ The planner:
 - accepts the two IsSallyBase branch results explicitly rather than inferring them from a partial Game model;
 - preserves raw pending-send != 0 semantics, including negative values;
 - emits an ordered action array for ordinary capture, Sally nonzero transfer, Sally zero-pending cleanup then ordinary capture, or failed zero-path recheck then ordinary capture;
-- preserves optional SetBaseUser(active) only when owner differs, direct pending→soldier and soldier→dispatch overwrites, pending=-1, ArmyInit, raw Game transient resets and +0x20=0;
+- preserves optional SetBaseUser(active) only when owner differs, direct pending→soldier and soldier→dispatch overwrites, pending=0, ArmyInit, raw Game transient resets and +0x20=0;
 - emits ordinary sound/ItemDrop/EventCheck/marker clear/SetBaseUser/head-base/EventCheck ordering only on branches that reach ordinary capture;
 - invokes no callbacks and mutates no state.
 
@@ -158,7 +160,7 @@ Five new integration groups cover ordinary order, negative nonzero pending trans
 Implement the internal runtime projection for the nonzero transfer branch after the optional SetBaseUser(active) has been completed by its caller. Require current base owner == active state. Validate the plan/current pending and all affected runtime values first; then stage and atomically apply:
 - active soldier slot = exact raw pending-send value;
 - active dispatch-pool slot = that soldier value (overwrite, not addition);
-- pending-send slot = -1;
+- pending-send slot = 0;
 - ArmyInit partial reset on the supplied 30-row army slot;
 - Sally mode byte +0xA698 = 0;
 - BASE_DATA +0x20 = 0.
@@ -173,7 +175,7 @@ Added \`applySallyNonzeroPendingSettlementTransfer\` to \`core/game/battle_runti
 After the caller has completed the optional \`SetBaseUser(active)\` owner transition, this adapter revalidates the settlement plan, owner, attacker marker, Sally mode/base/active/provisional-army identity, raw pending word and army owner. It then projects the exact branch-local runtime writes:
 - active soldier slot = the raw pending word, including negative nonzero values;
 - matching dispatch pool = the same soldier value by overwrite;
-- pending-send slot = -1;
+- pending-send slot = 0;
 - the supplied army row receives the documented partial \`ArmyInit\` reset of its first three words only;
 - Sally mode +0xA698 = 0 and \`BASE_DATA +0x20 = 0\`;
 - raw Game fields +0xA61C=0, +0xA6C8=0 and +0xA6AC=-1 are retained as raw projections; +0xABB8 remains unchanged.
@@ -268,7 +270,7 @@ The test treats callback acknowledgement booleans as caller-provided inputs; it 
 
 ## Sally nonzero-pending full handoff test — 2026-12-10
 
-Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`. It drives the plan's SetBaseUser(active) through the existing notification/phase-two/phase-three path, verifies the Sally SetBattle same-owner/no-battle outcome and owner type-counter transfer, then applies the raw nonzero pending transfer. It checks pending=-1, soldier/dispatch overwrite (including a negative raw word), partial ArmyInit, +0x20 clear, preserved +0xABB8 and attacker marker, and verifies that the plan contains no Sound/ItemDrop/EventCheck or second capture transition. The BattleRuntime test target now reports 43 integration groups. Test commit: \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`. CI #1459 showed the initial test fixture had not zeroed defender soldier slots 0 and 1, so it did not describe an eliminated defender. The fixture now explicitly zeros those two slots in commit `71cd1f2032042578180c5bc78cced029bda4a670`; CI rerun pending.
+Added \`testSallyNonzeroPendingCompletesHandoffAndBypassesCapture\`. It drives the plan's SetBaseUser(active) through the existing notification/phase-two/phase-three path, verifies the Sally SetBattle same-owner/no-battle outcome and owner type-counter transfer, then applies the raw nonzero pending transfer. It checks pending=0, soldier/dispatch overwrite (including a negative raw word), partial ArmyInit, +0x20 clear, preserved +0xABB8 and attacker marker, and verifies that the plan contains no Sound/ItemDrop/EventCheck or second capture transition. The BattleRuntime test target now reports 43 integration groups. Test commit: \`29ecf78d087b42dbe91a65d0234e5786e13f17e3\`. CI #1459 showed the initial test fixture had not zeroed defender soldier slots 0 and 1, so it did not describe an eliminated defender. The fixture now explicitly zeros those two slots in commit `71cd1f2032042578180c5bc78cced029bda4a670`; CI rerun pending.
 
 ## Game-loop callback owner investigation — 2026-12-10
 

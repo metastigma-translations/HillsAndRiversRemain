@@ -312,7 +312,7 @@ ARMv7 0x2EA58–0x2EAE0; ARMv6 0x2FA04–0x2FA8C:
 1. If the current owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`; otherwise skip it.
 2. Assign the raw pending-send word to the active state's soldier slot: `BASE_DATA +0x08 + 4*activeState = BASE_DATA +0xA0 + 4*activeState`.
 3. Assign that soldier-slot value to the active state's dispatch pool: `BASE_DATA +0x8C + 4*activeState = BASE_DATA +0x08 + 4*activeState`. This is a direct overwrite, not an addition to the prior pool.
-4. Write -1 to the pending-send word.
+4. Write zero to the pending-send word (the store uses r4, proven zero by the preceding GetTotalSoldier()==0 branch; see GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28).
 5. Call `ArmyInit(Game +0xABB8)`.
 6. Reset Game byte fields +0xA698, +0xA61C, and +0xA6C8 to zero; write -1 to Game +0xA6AC. Their semantic names remain unknown.
 7. Clear `BASE_DATA +0x20` to zero.
@@ -321,7 +321,7 @@ This branch jumps to the later battle cleanup at ARMv7 0x2EC40 / ARMv6 0x2FBEC a
 
 #### Zero pending-send word: clean up the army, then use ordinary capture
 
-The zero path first reaches a second `IsSallyBase` check (ARMv7 0x2EEBC–0x2EED0; ARMv6 0x2FE68–0x2FE7C). If it is Sally, the alternate cleanup block is ARMv7 0x2EAE4–0x2EB5C / ARMv6 0x2FA90–0x2FB08:
+The zero path first reaches a second IsSallyBase call (ARMv7 0x2EEC4; ARMv6 0x2FE70), followed by the branch selecting ordinary capture or the cleanup block. If it is Sally, the alternate cleanup block is ARMv7 0x2EAE4–0x2EB5C / ARMv6 0x2FA90–0x2FB08:
 1. If the current owner differs from the active state, call `SetBaseUser(baseIndex, activeState)`.
 2. Leave the pending-send word at zero.
 3. Call `ArmyInit(Game +0xABB8)`.
@@ -366,7 +366,7 @@ Thus the normal activation route explains why DamageCalculate can use +0xABB8 af
 
 ### Remaining limits
 
-- The exact meaning of Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC remains unresolved.
+- The exact meaning of Game +0xA698/+0xA61C/+0xA6C8/+0xA6AC remains unresolved. Their direct stores and the paired Sally field references in DamageCalculate are enumerated in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28.
 - The allowed runtime domain of the pending-send word (especially negative nonzero values) is not established. The machine-code branch is simply `!= 0`.
 - The normal Sally activation path guarantees a valid allocator result before setting +0xA698; stale +0xABB8 values can remain after the mode is disabled. A fully exhaustive temporal proof against every intervening invalidation path is not yet established.
 - BASE_DATA +0x20 remains an opaque word.
@@ -493,7 +493,7 @@ core/game/battle_runtime.hpp now provides buildBattleSettlementPlan. It is a rea
 
 The plan keeps the first and zero-path second IsSallyBase predicates explicit caller inputs and preserves raw pending semantics:
 - non-Sally uses the ordinary capture sequence;
-- Sally pending != 0 (negative included) optionally changes owner, copies pending directly into the active soldier slot and then overwrites dispatch from that soldier value, clears pending to -1, ArmyInit, resets the observed raw Game fields, clears +0x20, and bypasses ordinary capture events;
+- Sally pending != 0 (negative included) optionally changes owner, copies pending directly into the active soldier slot and then overwrites dispatch from that soldier value, writes zero to pending, ArmyInit, resets the observed raw Game fields, clears +0x20, and bypasses ordinary capture events;
 - Sally pending == 0 plus true second predicate does ArmyInit/Game cleanup/+0x20 clear before ordinary capture;
 - false second predicate falls through to ordinary capture.
 

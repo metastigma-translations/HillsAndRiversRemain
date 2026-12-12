@@ -430,3 +430,56 @@ The call order is synchronous and identical in both slices:
 This corrects the imprecise earlier wording in section 5 that called the handoff “not an ArmyInit/free operation”: the caller does not perform ArmyInit, but its synchronous `SetBattle` callee does so before returning. Detailed SetBattle row-consumption writes and the temporal proof remain in section 8 above.
 
 Evidence source: original archive executable `Payload/国破れて山河.app/国破れて山河`, universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; ARMv7 and ARMv6 disassembly of the ranges listed in the table. The exact xrefs are independent of CI; CI validates portable tests only.
+
+
+## 28. DamageCalculate — paired Sally reads, settlement stores and capture ordering
+
+Confirmed from the supplied universal Mach-O (SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de). Function starts: ARMv7 0x2DEFC; ARMv6 0x2EEA8.
+
+### Sally contribution to the temporary five-slot battle input
+
+Before calculating the sample count N, DamageCalculate copies the five BASE_DATA soldier words into a temporary five-element array. The Sally contribution is conditional on both the base owner matching the active state and IsSallyBase(baseIndex) returning true. The helper owns the Game +0xA698 predicate; this function has no direct A698 load.
+
+- ARMv7: owner/active-state comparison 0x2DF44; IsSallyBase(baseIndex) call 0x2DF54. The five conditional provisional-index materialization/read pairs are 0x2DFC0/0x2DFC4, 0x2E030/0x2E034, 0x2E0A0/0x2E0A4, 0x2E110/0x2E114, and 0x2E180/0x2E184. Each selected Game +0xABB8 index resolves an ARMY_DATA row and reads its +0x08 troop word before adding it to that temporary slot.
+- ARMv6: owner/active-state comparison 0x2EEF0; IsSallyBase(baseIndex) call 0x2EF00. The five literal-pool/index-read pairs are 0x2EF68/0x2EF70, 0x2EFD8/0x2EFE0, 0x2F048/0x2F050, 0x2F0B8/0x2F0C0, and 0x2F128/0x2F130. Literal-pool word 0x2FE84 is 0x0000ABB8; each selected row's +0x08 value is added to the temporary slot.
+
+This contribution changes the temporary five-slot sum used for N = max(5, floor(sum/5)). It does not enter GetTotalSoldier() coalition totals, is not a sixth loss-allocation slot, and DamageCalculate does not write a casualty amount to ARMY_DATA +0x08.
+
+### Settlement gate and the pending-send test
+
+The Sally settlement block is reached after GetTotalSoldier(baseIndex, true) returns zero; a nonzero result branches to the common battle cleanup instead. The first settlement IsSallyBase(baseIndex) gate is ARMv7 0x2EA30, ARMv6 0x2F9DC. If false, control proceeds to ordinary capture.
+
+For a Sally base, Game +0xA7E8 selects the active state and BASE_DATA +0xA0 + 4*activeState is loaded. The comparison is exactly against zero:
+- ARMv7 pending load/compare/zero branch: 0x2EA4C–0x2EA54.
+- ARMv6 pending load/compare/zero branch: 0x2F9F8–0x2FA00.
+
+Every nonzero word, including a negative signed value, enters the transfer branch. This is not a pending > 0 test.
+
+### Nonzero pending: transfer and bypass ordinary capture
+
+- If the base owner differs from the active state, SetBaseUser(baseIndex, activeState) is called at ARMv7 0x2EA6C / ARMv6 0x2FA18.
+- The raw pending word is copied to the active soldier slot: ARMv7 load/store 0x2EA7C/0x2EA80; ARMv6 0x2FA28/0x2FA2C.
+- The resulting soldier word overwrites the active dispatch slot, rather than being added to its old value: ARMv7 0x2EA94/0x2EA98; ARMv6 0x2FA40/0x2FA44.
+- The pending slot is then written with zero, not -1. ARMv7 store is 0x2EAB0; ARMv6 store is 0x2FA5C. This is not inferred from a semantic name: r4 is assigned by subs r4,r0,#0 after GetTotalSoldier at ARMv7 0x2EA18 / ARMv6 0x2F9C4; the corresponding bne at 0x2EA24 / 0x2F9D0 bypasses this block when the result is nonzero. Thus r4 == 0 on this path and remains in the callee-saved register across the intervening calls.
+- Game +0xABB8 is loaded as the ArmyInit argument at ARMv7 0x2EAB4 / ARMv6 0x2FA60; direct calls are 0x2EAB8 / 0x2FA64.
+- The branch then resets raw Game fields: +0xA698=0 at ARMv7 0x2EAC8 / ARMv6 0x2FA78; +0xA61C=0 at 0x2EAD0 / 0x2FA80; +0xA6AC=-1 at 0x2EAD4 / 0x2FA7C; and +0xA6C8=0 at 0x2EAD8 / 0x2FA84. It also writes BASE_DATA +0x20=0 at 0x2EADC / 0x2FA88.
+- It branches to common battle cleanup (0x2EC40 / 0x2FBEC) and bypasses the ordinary sound, ItemDrop, EventCheck and capture/ownership sequence.
+
+### Zero pending: second predicate, cleanup, then ordinary capture
+
+The zero path performs a second IsSallyBase(baseIndex) recheck: ARMv7 call 0x2EEC4, ARMv6 call 0x2FE70. If this recheck is false, execution goes directly to ordinary capture (0x2EB60 / 0x2FB0C) without the Sally ArmyInit cleanup block. If true:
+
+- If owner differs from active state, SetBaseUser is called at ARMv7 0x2EB14 / ARMv6 0x2FAC0.
+- The already-zero pending slot is explicitly written with zero again: ARMv7 0x2EB30; ARMv6 0x2FADC.
+- The provisional row index is reloaded from Game +0xABB8 at ARMv7 0x2EB34 / ARMv6 0x2FAE0, then the direct ArmyInit call occurs at 0x2EB38 / 0x2FAE4.
+- The same raw fields are reset: A698 zero at 0x2EB4C / 0x2FAF8; A6AC -1 at 0x2EB50 / 0x2FAFC; A61C zero at 0x2EB54 / 0x2FB00; A6C8 zero at 0x2EB58 / 0x2FB04; BASE_DATA +0x20 zero at 0x2EB5C / 0x2FB08.
+- Unlike the nonzero branch, this path falls through into ordinary capture at 0x2EB60 / 0x2FB0C: sound effect 4, ItemDrop, EventCheck(2,4), attacker marker BASE_DATA +0x1C clear, SetBaseUser capture, EventCheck(2,6), and the conditional head-base/EventCheck(2,5) continuation.
+
+### Direct-field classification and caller/callee boundary
+
+- Game +0xA698: no direct read in DamageCalculate; its Sally state checks are helper-mediated through IsSallyBase. The direct references within the settlement paths are the zero stores listed above.
+- Game +0xABB8: read for the temporary Sally contribution and re-read as the direct ArmyInit argument in each mutually exclusive settlement branch. No scalar store to ABB8 occurs in DamageCalculate. After the row reset it can therefore remain a stale integer and is not proof of an active ARMY_DATA record.
+- ArmyInit is called directly by DamageCalculate after the branch's pending write. If the preceding conditional SetBaseUser takes its Sally handoff branch, that callee synchronously invokes SetBattle, which itself calls ArmyInit before returning (section 27). The subsequent DamageCalculate-local ArmyInit is a separate later call; do not attribute either callee call to the caller's direct-call census.
+- The ARMv6 and ARMv7 branches agree in test semantics and effect ordering. Addresses above are instruction addresses in the corresponding executable slice; these binary findings are independent of CI.
+
+Correction to the previous portable model: the nonzero-pending Sally transfer writes zero to the BASE_DATA pending slot. The former portable -1 write and its corresponding test expectation were inconsistent with the native store. The implementation and tests are corrected to zero in the same checkpoint as this audit.

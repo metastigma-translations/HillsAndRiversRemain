@@ -951,8 +951,8 @@ bool testSallyNonzeroPendingTransferAppliesInternalRuntimeWrites() {
         && expect(applied.transferredPendingWord == -7 &&
                       runtime.baseSoldierSlot(8, 2) == -7 &&
                       runtime.baseDispatchPool(8, 2) == -7 &&
-                      runtime.pendingBaseSendAmount(8, 2) == -1,
-                  "raw negative pending word overwrites soldier and dispatch then clears pending")
+                      runtime.pendingBaseSendAmount(8, 2) == 0,
+                  "raw negative pending word overwrites soldier and dispatch then writes zero to pending")
         && expect((*armyAfter)[0] == -1 && (*armyAfter)[1] == -1 &&
                       (*armyAfter)[2] == 0,
                   "ArmyInit performs its exact three-word partial reset")
@@ -1624,8 +1624,8 @@ bool testSallyNonzeroPendingCompletesHandoffAndBypassesCapture() {
         && expect(transfer.transferredPendingWord == -7 &&
                       runtime.baseSoldierSlot(8, 2) == -7 &&
                       runtime.baseDispatchPool(8, 2) == -7 &&
-                      runtime.pendingBaseSendAmount(8, 2) == -1,
-                  "the raw negative pending word overwrites soldier/dispatch and pending clears to -1")
+                      runtime.pendingBaseSendAmount(8, 2) == 0,
+                  "the raw negative pending word overwrites soldier/dispatch and pending is written to zero")
         && expect((*armyAfter)[0] == -1 && (*armyAfter)[1] == -1 &&
                       (*armyAfter)[2] == 0 &&
                       std::equal(armyBefore->begin() + 3, armyBefore->end(),

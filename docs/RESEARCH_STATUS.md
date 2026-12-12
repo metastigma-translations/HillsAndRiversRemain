@@ -4,9 +4,7 @@ Last updated: 2026-12-12
 
 ## Current research coverage — re-evaluated 2026-12-12
 
-**Reverse-engineering coverage: approximately 75%. This is a current qualitative estimate, not a frozen baseline.** The previous approximately 70% figure was an assistant-imposed snapshot from 2026-12-10; it was not approved by the project owner and must not be treated as a permanent ceiling. Reassess the estimate at verified checkpoints against the same finite research scope already laid out in ROADMAP stages 0–3. Do not silently enlarge that denominator by adding newly discovered adjacent questions.
-
-Basis for the current estimate: Stage 0 archive/source inventory and binary reconnaissance are complete; Stage 1 symbol extraction is complete and function-level analysis is extensive but still has open paths; Stage 2 YAS/DAT/map/resource formats and PVR header behavior are largely decoded, with selected opaque fields and production GPU validation still open; Stage 3 covers most major map, army, ownership, combat, turn, item, AI, Script/event and suspend rules, while live native RNG capture, full-state battle fixtures, the Story parser stall and several bounded Sally/script/reset paths remain open. The estimate measures research coverage only; it is not a percentage of playable-port readiness.
+**No aggregate research percentage is published at this checkpoint.** The previous approximately 75% headline was not calculated against an enumerated, repeatable milestone denominator and must not be carried forward as a measured result. Reintroduce a percentage only after the finite ROADMAP stages 0–3 milestone set has been counted consistently as complete / partial / open. Never combine research coverage with runtime implementation or playable-port readiness.
 
 **Portable runtime / playable build:** no single overall percentage is assigned. The repository contains tested C++ reference/resource/progression/runtime projections and an SDL3 application shell, but the full game-state simulation, production Game/Scene presentation owner, full rendering/UI, save manager and release-grade Windows/Linux/Android builds are not integrated. Research coverage must not be presented as port readiness.
 
@@ -16,7 +14,7 @@ The code checkpoint before the current documentation updates is `59d4b5cd03194e6
 
 `SetBaseUser()` has one Sally predicate/call route in the core routine in each slice. ARMv7: old-owner guard `0x2D124–0x2D12C`, `IsSallyBase` call `0x2D138`, `Game +0xABB8` reads `0x2D150/0x2D168`, provisional row destination write `ARMY_DATA +0x14` at `0x2D15C`, `SetBattle` call `0x2D174`, and `Game +0xA698=0` at `0x2D180`. ARMv6: old-owner guard `0x2E09C–0x2E0A4`, `IsSallyBase` call `0x2E0B0`, literal-pool word `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row destination write at `0x2E0D4`, `SetBattle` call `0x2E0EC`, and A698 zero store at `0x2E0F8` using pool word `0x2E80C=0xA698`. `SetBattle` calls `ArmyInit(armyIndex)` internally at ARMv7 `0x2B43C` / ARMv6 `0x2C364`, before returning; the caller clears A698 only after that return. The scalar ABB8 itself can remain stale. Full xref table and evidence source are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27; the earlier imprecise ownership-note wording is corrected.
 
-Next bounded task: classify the Sally-specific direct +0xA698/+0xABB8 accesses and branch ordering in `DamageCalculate()` in both slices, keeping settlement, ArmyInit, pending-send and capture side effects distinct.
+DamageCalculate Sally lifecycle audit is complete in both ARMv6/ARMv7 slices and documented in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28. Its nonzero-pending branch writes zero to the pending slot; the portable planner/runtime and tests have been corrected to match. The next bounded task is Script::substituteScript() from the existing caller queue.
 
 
 ## Confirmed
@@ -46,7 +44,7 @@ Next bounded task: classify the Sally-specific direct +0xA698/+0xABB8 accesses a
 
 - `TeamConfig::createGenerals()` builds the available-general candidate list from StorySave eligibility: IDs `0` and `1` are unconditional; IDs `2, 9, 3, 10, 4, 5, 6` are appended only when `SaveData::Stage::isUsableCharacter(id)` is true. This is the available list only, not proof of the four selected IDs stored at `FreeModeData +0x10`. See [FREE_MODE_GENERAL_SELECTION_NOTES.md](FREE_MODE_GENERAL_SELECTION_NOTES.md).
 - Free Map general selection and Network selector-5 EventText reachability were subsequently closed as static ARMv6/ARMv7 research checkpoints on 2026-12-12; see `FREE_MODE_GENERAL_SELECTION_NOTES.md`, `EVENT_NAME_ID_MAPPING_NOTES.md` section 7, and `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` section 11. Only live Network triggering/runtime capture and the conditional Piece guard/UI mutation questions remain Open and parked; they are not the active implementation workstream.
-- The approximately 70% estimate cited at this dated checkpoint was an unapproved historical snapshot. It is superseded by the current approximately 75% research-coverage assessment at the top of this file.
+- The approximately 70% estimate cited at this dated checkpoint was an unapproved historical snapshot. A later approximately 75% headline was also not calculated against a repeatable milestone denominator and has been withdrawn; see the current no-aggregate-percentage policy at the top of this file.
 
 ## Completed: Story IntroductionText and Story transition research
 
