@@ -135,3 +135,25 @@ Exact truth table:
 Equivalent portable rule: payload +9 must be boolean 0/1 and equal `(mainHeadBaseIndex != -1)`. The old statement that the raw inequality alone gives false for payload >1 was incomplete; that outcome comes from the explicit native subtract/unsigned-borrow clamp.
 
 This is now sufficient to implement category 4 without guessing. The four state indices are the native STATE_DATA array extent; outside 0..3 or unavailable owner values remain on the host-fallback path in the portable runtime.
+
+
+## ConditionCheck category 4 — STATE_DATA head presence — implemented and CI verified — 2026-12-12
+
+The paired ARMv6/ARMv7 category-4 predicate now has a portable implementation in `evaluateConditionCheckType4()` and is connected to both EventDataInit and runtime EventCheck.
+
+- Only nonzero descriptor +6 and category byte +7==4 enter this helper.
+- Descriptor +8 selects one of the four native STATE_DATA records; descriptor +9 is the expected head-presence byte.
+- The four optional `mainHeadBaseIndex` values are the only Script-facing input. Native `isHeadEmpty` returns 1 exactly when the STATE_DATA +0x04 field is -1.
+- The ConditionCheck result is true exactly when expected byte is 0/1 and equals `mainHeadBaseIndex != -1`. Expected bytes 2..255 are always false, matching the paired ARM subtract/unsigned-borrow clamp.
+- A missing head-base value or state index outside 0..3 remains on the injected predicate path. No default empty state is fabricated.
+- Runtime EventCheck constructs the four inputs from its current `MapRouteRuntime::stateDataRuntime()`; Free Map EventDataInit creates a temporary `StateDataRuntime` from the exact same `MapState` and passes those four values to the initializer. The long-lived MapRouteRuntime is then built from that same MapState.
+- The condition path is read-only and does not alter STATE_DATA or Script EventFlag words.
+
+Coverage:
+- `tests/cpp/test_script_event_flag_condition.cpp`: 11 strict groups, including four states, both `-1`/nonnegative head-base cases, expected 0/1, expected 2/255 rejection, missing values and state-index fallback.
+- `tests/cpp/test_free_map_script_events.cpp`: EventDataInit type-0 immediate and type-1 deferred scheduling using the initial StateData head values; mismatch and out-of-range host fallback.
+- `tests/cpp/test_game_engine_runtime.cpp`: engine-owned StateDataRuntime is queried on each EventCheck; head present/absent, mismatch, invalid expected and out-of-range host fallback. Existing STATE_DATA values are checked unchanged.
+- `tests/cpp/test_game_application.cpp`: factory supplies the same Free Map head seeds to EventDataInit and the long-lived MapRouteRuntime.
+
+GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact main SHA `d6548666e19ef7561797998933907a41319fb4fd`: native progression, Python and SDL3 platform jobs all succeeded. Native logs report 34 Free Map Script event groups, 11 ConditionCheck groups and 50 GameEngineRuntime groups.
+
