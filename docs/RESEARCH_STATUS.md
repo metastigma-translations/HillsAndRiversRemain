@@ -10,13 +10,13 @@ Last updated: 2026-12-12
 
 ## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
 
-Exact-SHA CI [#2331](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000030888) passed on f0b678a164accdc90d485dd37da601a7e299b43e: native progression, Python and SDL3. Native logs report 133 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
+Exact-SHA CI [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) passed on c24648bcf55085cae566c6b10a2b887f124b6f70: native progression, Python and SDL3. Native logs report 134 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
 
 Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
 
-Both GetFreeArmy() == -1 fallbacks are tested with all 30 Army rows occupied. Branch B has ordered multiple-candidate SetBattle/ArmyInit coverage and a candidate-filter test that excludes changed state, same-team and zero-garrison candidates while selecting one eligible hostile positive-garrison state. Skipped STATE_DATA and unused ARMY_DATA rows remain unchanged.
+MapRoute regressions cover both GetFreeArmy() == -1 fallbacks with all 30 Army rows occupied, multiple entered Branch-B candidates and ArmyInit row reuse, plus filters for changed state, same-team, zero garrison and a positive hostile candidate whose entered mask bit is clear. Only eligible positive entered hostile candidates create SetBattle/ArmyInit projections.
 
-The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is a positive hostile candidate excluded by a clear +0xA7EC bit while another entered positive hostile candidate is selected.
+The actual presentation owner remains Open and requires the production Game/Scene or binding layer: no concrete Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Further portable selector-3 API work is blocked on this external source boundary.
 
 This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 

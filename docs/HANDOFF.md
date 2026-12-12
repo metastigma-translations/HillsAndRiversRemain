@@ -1,15 +1,13 @@
 # Current handoff — 2026-12-12
 
-## Verified selector-3 GameEngine integration and Branch-B candidate filtering — CI #2331
+## Verified selector-3 GameEngine integration and Branch-B candidate filtering — CI #2333
 
-- Verified main SHA: f0b678a164accdc90d485dd37da601a7e299b43e (Check only skipped rows remain unchanged in Branch-B filtering test).
-- Exact-SHA workflow [#2331](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000030888) completed **success** on this SHA; native progression, Python and SDL3 platform jobs all passed.
-- Native log confirms **133 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
+- Verified main SHA: c24648bcf55085cae566c6b10a2b887f124b6f70 (Test Branch-B exclusion for positive unentered candidate).
+- Exact-SHA workflow [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) completed **success** on this SHA; native progression, Python and SDL3 platform jobs all passed.
+- Native log confirms **134 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
 - GameEngineRuntime::runNativeEventCtrl dispatches selector 3 through EngineExpressionAction3RuntimeHost, reusing STATE_DATA, BASE_DATA, ARMY_DATA, Sally and BombItem owners. Optional Game +0xA7EC remains unknown if absent; +0xA800 is committed only through BombItemRuntimeState. All results from one synchronous EventCtrl pass are retained in order by nativeExpressionAction3Results().
 - Four live GameEngine EventCtrl regressions cover changed team with RHS substitution/Script-local RNG, equal team, missing-mask failure atomicity, and two selector-3 commands in one pass. The sequential test proves base 20's no-neighbor Branch-A conversion consumes ARMY_DATA row 0 before base 21's SetBattle handoff uses row 1.
-- Two MapRoute regressions cover GetFreeArmy() == -1 in both Betray branches with all 30 ARMY_DATA rows occupied. Branch A leaves the positive foreign garrison and dispatch pool untouched and emits no route/battle/erase request; Branch B leaves the entered garrison and dispatch pool untouched and emits no SetBattle/ArmyInit request.
-- A Branch-B multi-candidate regression selects entered foreign states 2 and 3 in ascending STATE_DATA order. Both SetBattle requests are retained as {row 0, base 20, state 2, 33} then {row 0, base 20, state 3, 24}; ArmyInit releases row 0 after each handoff, so it is reused for the second candidate. BASE_DATA retains garrisons 33 and 24, dispatch pools become -33 and -24, final attacker marker is state 3.
-- A candidate-filter regression turns on all four Game +0xA7EC bits. Changed state 1 is skipped even though its bit is set; state 0 is skipped because it already has newTeam; state 2 is skipped because its garrison is zero; only hostile state 3 with 24 soldiers receives SetBattle/ArmyInit. STATE_DATA for skipped candidates and unused ARMY_DATA rows remain unchanged.
+- MapRoute tests cover both GetFreeArmy() == -1 fallbacks with all 30 ARMY_DATA rows occupied, Branch-B multi-candidate ordering (states 2 then 3, with row 0 reused after ArmyInit), and candidate filters for changed state, same-team, zero garrison, and positive garrison with a clear +0xA7EC bit. Only eligible entered foreign positive-garrison candidates produce SetBattle/ArmyInit. The mask-clear test preserves state2's 18 soldiers and dispatch 60 while state3 alone creates handoff {row 0, base 20, state 3, 24} and dispatch -24.
 - The old branch agent/expression-selector3-betray-runtime, commit 9a57e04de71ece20cfbe879a115ebd9234b6d6ef, remains quarantined. CI #2307 failed native compilation and later disassembly review found incorrect persistent team write and neighbor/source route direction. Do not cherry-pick or merge it.
 
 ## Confirmed presentation-owner boundary — not implementable from current production tree
@@ -20,11 +18,9 @@
 - The only concrete derived hosts found in this repository are test recording fakes. No production Game/Scene implementation or native binding layer was found. Consequently route-animation, battle-handoff and AttackAnimation erase requests remain returned data, not executed presentation. BASE_DATA +0x1C marker cleanup must not be equated with AttackAnimationList::erase_key.
 - Required external input to close this boundary: the actual Game/Scene implementation or a binding layer that owns Scene::Game, AttackAnimationList, SetArmyAnim, and SetBattle. Do not invent callbacks in the portable core.
 
-## Next bounded implementation — positive candidate excluded by a clear entered-state mask bit
+## Next required input — production Game/Scene presentation owner
 
-The candidate-filter regression now covers changed-state, same-team and non-positive-garrison skips. Add a focused Branch-B test where one hostile candidate has positive soldiers but its Game +0xA7EC bit is clear, while a different hostile candidate has a set bit and positive soldiers. Assert that only the mask-selected candidate produces SetBattle/ArmyInit, that the unentered positive garrison and dispatch pool remain unchanged, and that final STATE_DATA team write remains correct.
-
-Keep the confirmed production presentation-owner boundary Open. Do not invent SetBattle presentation callbacks. Commit the regression to main, verify exact-SHA CI, then continue from the single active handoff.
+The portable selector-3 projection, command routing, GameEngine adapter, both Betray branches, Army exhaustion, entered-state ordering and candidate filters have regression coverage. The remaining gap is not another data projection: it is the real consumer for route-animation, battle and AttackAnimation-list operations. Continue only when the production Game/Scene source or binding layer that owns Scene::Game, AttackAnimationList, SetArmyAnim and SetBattle is available. Until then, retain requests as explicit outputs and do not claim animation/battle presentation parity or add speculative callback interfaces.
 
 ## Historical checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 

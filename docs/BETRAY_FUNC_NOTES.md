@@ -210,3 +210,17 @@ Exact-SHA workflow [#2331](https://github.com/metastigma-translations/HillsAndRi
 
 Next portable regression: a hostile positive-garrison candidate whose bit is **clear** in +0xA7EC must be skipped when another hostile positive candidate has its bit set. Actual presentation remains Open because no production Game/Scene binding owner is present.
 
+
+## Branch-B candidate filters including positive-but-unentered garrison — implemented and CI verified — 2026-12-12
+
+Exact-SHA workflow [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123) passed on c24648bcf55085cae566c6b10a2b887f124b6f70. Native logs report 134 MapRouteRuntime groups, alongside 28 expressionScript command and 79 GameEngineRuntime groups; Python and SDL3 also passed.
+
+Coverage:
+- Changed state is skipped even when its bit is set.
+- A candidate already on newTeam is skipped.
+- A hostile candidate with zero soldiers is skipped.
+- A hostile positive-garrison candidate with its +0xA7EC bit clear is skipped while another entered positive candidate is selected.
+- The selected positive entered candidate alone creates SetBattle/ArmyInit; the unentered positive garrison/dispatch remain unchanged.
+
+The actual presentation owner is still external to this repository. No production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle implementation or binding layer is present, so returned requests remain explicit outputs rather than executed presentation effects.
+
