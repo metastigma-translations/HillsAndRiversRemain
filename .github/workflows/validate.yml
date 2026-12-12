@@ -180,6 +180,13 @@ jobs:
           -o /tmp/test_script_event_text_runtime
       - name: Run Script EventText runtime tests
         run: /tmp/test_script_event_text_runtime
+      - name: Build Script EventText runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_script_event_text_runtime.cpp
+          -o /tmp/test_script_event_text_runtime
+      - name: Run Script EventText runtime tests
+        run: /tmp/test_script_event_text_runtime
       - name: Build native event flag tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
