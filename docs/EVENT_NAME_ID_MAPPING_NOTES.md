@@ -166,9 +166,32 @@ The three tables that use stack-built vectors were reconstructed from their cons
 
 Original universal executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. Numeric mappings are static ARMv6/ARMv7 evidence; human-facing character names are not inferred.
 
-## 7. Network selector 5 — deliberately not aliased to Free Map
+## 7. Network selector 5 — common EventText path reaches unregistered dictionary keys
 
-`Game::startNetworkGame()` sets `Game +0xA7E4 = 5` and loads the selected `freemap.dat` section, but this resource reuse does not change the mode selector passed into EventText. `Game::addEventText()` is the adapter that forwards mode/mapIndex to `EventText::show()` (ARMv7 `0x146C4`, ARMv6 `0x15164`); `EventText::show()` stores those values, and `getNameId()` receives the stored mode unchanged.
+The Network selector-5 route is now statically closed through the common Script/EventText path in both retained executable slices; it is not merely an inference from reuse of freemap.dat.
 
-The `Event::Map` constructor registers Story mode 0, Tutorial mode 2, Epilogue mode 3, and Free Map mode 1 keys. It has no registered mode-5 keys. Thus the current executable does not provide evidence that Network should be normalized to mode 1. Preserve this distinction until the Network EventText caller path or a separate mode-5 table is proven. The 597 Free Map opcode-1 DAT records below are resolved/symbolically analyzed under selector 1 only; they are not claimed resolved for selector 5.
+### Entry and dispatch
 
+- ARMv7 Scene::Game::startNetworkGame() begins at 0x39C78. It writes selector 5 to Game +0xA7E4 at 0x39C94, copies the selected FreeModeData map ID to Game +0xA7E0, and later uses the common GameStart(false)/GameSceneInit path. Resource reuse remains freemap.dat; it does not normalize the selector.
+- Scene::Game::GameScene() is ARMv7 0x387C8 / ARMv6 0x3998C. Its updateDialog() early-return is bypassed when selector == 5. Unless Game +0xA844 (process) equals 8, it calls Script::EventCtrl() at ARMv7 0x38810 / ARMv6 0x399D4.
+- Script::EventCtrl() is ARMv7 0x73BF8 / ARMv6 0x7543C. It invokes ScriptFunc() and MessageFunc() and the relevant update handlers. ScriptFunc dispatches opcode 0 to messageScript() and opcode 1 to generalMessageScript(); both handlers call Game::addEventText(). This proves the selector-5 GameScene path can reach the same message producer when a loaded script dispatches one of those commands. It does not claim that every Network map or every session necessarily contains/triggers such a command.
+
+### EventText preserves selector 5
+
+- Game::addEventText() is ARMv7 0x146C4 / ARMv6 0x15164. If process != 7, it calls EventText::show() with the current Game selector and map ID, then sets process 7. Whether or not show() is called on that invocation, it calls EventText::add().
+- EventText::show() is ARMv7 0x82E60 / ARMv6 0x84748. It stores the passed selector at EventText +0x1AC and map ID at +0x1B0 without mode normalization. It then calls getMessage(100) (V7 0x82EC4; V6 0x847AC).
+- EventText::add() is ARMv7 0x85004 / ARMv6 0x86914; it pushes the four-word EventData and immediately calls change(). EventText::change() is ARMv7 0x8467C / ARMv6 0x85F88; it calls getMessage(field1) before the name lookup.
+
+### Both dictionaries lack Network keys
+
+Event::Map::Map() constructs two independent pair-keyed tables: pair<int,int> → vector<int> for name/portrait IDs and pair<int,int> → vector<Event::Data> for message records. Constructor addresses: ARMv7 0xAB6B0; ARMv6 0xAD0D8. In both slices, the full constructor call sequence is Story 0–9, FreeNoEvent, FreeOfStory, the dedicated Free Map creators, Tutorial, and Epilogue. There is no Network creator or mode-5 registration call.
+
+The creators populate both tables. In the ARMv7 createStory0() body, the name-vector insertion is at 0x9EC38 and the Event::Data-vector insertion is at 0x9ECFC. The paired constructor/creator sequence is mirrored in ARMv6.
+
+- Event::Map::getNameId() (V7 0x9E754 / V6 0xA017C) returns -1 immediately only when field2 < 0. For a nonnegative field2, selector 5 bypasses the mode-1/3 special routing and forms the direct key (5,mapId), then calls the name table's unordered_map::at().
+- Event::Map::getMessageId() (V7 0x9E840 / V6 0xA0268) also sends selector 5 through the generic branch and forms (5,mapId), then calls the Event::Data table's unordered_map::at(). It has no Free Map mode-1 fallback for selector 5.
+- Therefore both requested keys are absent from the constructor-populated tables. In the normal EventText path, show() tries the message dictionary with field 1 = 100 immediately; later change() also resolves the message before name. A negative EventData field2 can short-circuit getNameId(), but it cannot bypass the earlier message-dictionary lookup.
+
+**Conclusion / evidence boundary:** this is a statically confirmed native missing-key lookup path for Network selector 5 in both ARMv6 and ARMv7. Do not silently alias it to Free Map selector 1, use (1,99), or invent a mode-5 vector. No live Network session or caught runtime exception has been captured; this note establishes the exact unregistered-key access path, not an observed crash.
+
+The 597 Free Map opcode-1 DAT records remain analyzed only under ordinary Free Map selector 1. Their symbolic general-ID formulas and the eight archive-only TGS records are unchanged; do not reinterpret those rows as Network results.
