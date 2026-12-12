@@ -216,3 +216,72 @@ Strict regression coverage:
 
 GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact main SHA `7f33e0067ff4970559fb08040851c0c21207b399`. All three jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. Native logs confirm `[PASS] 123 MapRouteRuntime test groups` and `[PASS] 56 GameEngineRuntime test groups`.
 
+
+
+## Resolved native owner: Game::getAliveStateCount() — four selected states minus ruin flags — 2026-12-12
+
+The original universal Mach-O was retrieved from the existing project Library and both ARM slices were compared. The executable provenance is unchanged:
+- ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- main executable SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+
+### Exact count function
+
+| Routine | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::Game::getAliveStateCount() const` | `0x1029C` | `0xF8C8` |
+| `Scene::Game::isRuinState(int) const` | corresponding paired symbol | `0xF7D0` |
+| `Scene::Game::getAliveState() const` | corresponding paired symbol | `0xF7EC` |
+| `Scene::Game::SetGameEnd()` | `0x167B8` | `0x15CA4` |
+
+Both `getAliveStateCount()` bodies are the same four-state loop. For i=0..3:
+1. Test bit i in Game +0xA7EC.
+2. If the bit is clear, skip the state.
+3. Otherwise read `boost::array<bool,4>[i]` at Game +0xA810+i.
+4. Increment the result only when that bool byte equals zero.
+
+Therefore the exact calculation is:
+
+`aliveCount = count(i in 0..3 where (Game+0xA7EC & (1<<i)) != 0 && ruinState[i] == false)`.
+
+This is not a base count or army count. It uses only the Game entry-state mask and four Game-owned ruin booleans. Mask bits above bit 3 are not read by this function.
+
+The type-0/argument-0 GetExpressionVariable branch calls this method directly:
+- ARMv6 caller: 0x71ACC..0x71AD4.
+- ARMv7 caller: 0x70294..0x7029C.
+That establishes the ConditionCheck category-0 source without deriving it from unrelated counters.
+
+### Ruin-state writer and new-game/resume initialization
+
+`Game::SetGameEnd()` is called from the main Game update immediately after `TurnEndFunc` and before the subsequent Bombard tail:
+- ARMv7 Game update call site: 0x30DD4 to `SetGameEnd()`.
+- ARMv6 paired call site is in the corresponding Game update body.
+
+For each selected state i=0..3:
+- if ruinState[i] is already nonzero, no new work is performed;
+- otherwise call `GetSoldier(i)`;
+- if the result is nonzero, keep ruinState[i] false;
+- if the result is zero, write ruinState[i]=true and then issue the two native Script EventCheck calls present at the SetGameEnd callsite.
+
+This is a one-way runtime transition in SetGameEnd; the function does not clear a ruin flag.
+
+`Game::GameStart(bool)`:
+- ARMv7 entry 0x37F10; ARMv6 entry 0x39064.
+- When the bool parameter is false, calls `std::fill<bool*>` on exactly [Game +0xA810, Game +0xA814), resetting all four ruin bytes to false.
+- When the parameter is true, the conditional branch skips this four-byte fill.
+
+Suspend persistence:
+- `Game::suspendSave(bool)` ARMv7 0x2BBAC serializes the four-element `boost::array<bool,4>` beginning at Game +0xA810 with `ipl::copy<array<bool,4>, back_insert_iterator<vector<int>>>` (call at 0x2BFD8).
+- `Game::suspendLoad()` ARMv7 0x389E8 calls `GameStart(true)` at 0x38AE0, then copies the four saved integer values back into the four bool slots at Game +0xA810 (copy at 0x38C28). The paired ARMv6 suspend path uses the same order and storage.
+- Resume entry `startResumeGame(int)` invokes `suspendLoad()` after GameScene initialization, then clears the suspend source. The four saved ruin states therefore survive resume.
+
+### Runtime modelling constraint
+
+The mask source is already represented by `GameEngineState::enteredStateMaskA7EC`. The four ruin booleans are not yet owned by the portable engine. Implement them as one optional complete `std::array<bool,4>` (or an equivalent four-option state only if partial validity is needed) in `GameEngineState`, so the existing `GameEngineGlobalsSnapshot` copies/restores them automatically.
+
+Do not initialize these flags to four false values merely because a MapState or new GameEngineRuntime is constructed. A concrete owner must distinguish:
+- fresh `GameStart(false)`: known array of four false values;
+- resume `GameStart(true)` followed by suspendLoad: restored four saved booleans;
+- no Game/save snapshot: unknown, so ExpressionVariable type0/argument0 stays host-fallback.
+
+For runtime progression, SetGameEnd or the live Game owner can update the owned four bytes; no portable default may revive a ruin state. The SDL/platform repository currently has no concrete native GameStart/suspend loader, so supply this array through an explicit GameEngineHost state seam until that integration exists.
+
