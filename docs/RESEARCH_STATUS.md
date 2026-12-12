@@ -8,6 +8,14 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
+## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
+
+This is implementation progress, not a change to the frozen research estimate. On exact `main` SHA `ec0e6ad81a9b5dbefe66be93103ef91d078125a5`, CI [#2321](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998255974) passed native progression, Python and SDL3. Native logs report 129 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
+
+Selector 3 now reaches `GameEngineRuntime::runNativeEventCtrl` through the dedicated runtime host. The optional Game +0xA7EC mask remains optional/unknown when absent; canonical data owners are reused; every Betray result is retained in command order across a synchronous EventCtrl pass. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
+
+The remaining implementation boundary is presentation: no current host consumes the returned `SetArmyAnim`, real `SetBattle` or `AttackAnimationList::erase_key` requests. Exact next action is recorded in `docs/HANDOFF.md`. This does not imply a playable-port percentage or change the research-only ~70% baseline.
+
 ## Confirmed
 
 - Source archive identity and hashes are recorded in `docs/SOURCE_MATERIALS.md`; the supplied universal executable has ARMv6 and ARMv7 slices.

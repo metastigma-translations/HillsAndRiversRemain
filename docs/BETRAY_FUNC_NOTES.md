@@ -119,28 +119,35 @@ The function checks only the changed state's own positive garrison at the base a
 
 A missing free army row skips that candidate. The entered-state mask is a real Game input, not a default-false field: if it is unavailable in the portable Game owner, this branch must remain unavailable rather than assuming no other states are entered.
 
-## Implementation boundary and tests still required
+## Implementation state and remaining presentation boundary
 
-The existing portable owners provide the right storage locations: `StateDataRuntime`, `BaseRuntimeState`, `BaseDispatchRuntime`, `MapRouteRuntime` and `ArmyRouteState`. Do not introduce a second snapshot or write STATE_DATA +0x00 permanently inside the BetrayFunc helper.
+The selector-3 data projection and command-to-GameEngine integration are now implemented on `main`.
 
-The current data-only runtime does not by itself own every Game-side presentation service used by the native function. In particular:
+- `MapRouteRuntime::applyExpressionSelector3` stages STATE_DATA, BASE_DATA, ARMY_DATA, dispatch and Sally changes atomically. It keeps the native split between existing-marker Branch A and no-marker Branch B; the helper restores the temporary STATE_DATA team before the outer selector performs its final team write.
+- `ScriptExpressionAction3CommandHost` implements the outer selector's resolved-RHS/Script-local-RNG prelude, validates the state/team range, skips BetrayFunc when old and new teams match, and keeps the final team write on the command path.
+- `EngineExpressionAction3RuntimeHost` connects the command to the existing GameEngine owners. It passes optional Game +`0xA7EC` unchanged, retains the complete result projection, commits Game +`0xA800` through `BombItemRuntimeState`, and refreshes expression inputs after successful changes.
+- `GameEngineRuntime` retains **all** `BetrayFuncResult` objects from one synchronous EventCtrl pass in order. A single optional result was insufficient: a later selector-3 command overwrote earlier animation/battle requests. The vector is reserved before the noexcept command path; the latest-result accessor is a pointer view into it.
 
-- `AttackAnimationList::contain/erase_key` is distinct from BASE_DATA +0x1C;
-- `SetArmyMove(...,false)` includes an army-animation setup call after its data setup;
-- `SetBattle` is a native call boundary; the existing generic `handoffArmyToBattle` helper must be checked against this temporary-team caller before reuse.
+Exact-SHA CI [#2321](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998255974) passed all jobs on `ec0e6ad81a9b5dbefe66be93103ef91d078125a5`: native progression, Python and SDL3. The native log reports 129 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
 
-These must be explicit host effects or verified data-only projections. Do not claim full animation/battle parity from the army/base raw-record writes alone.
+### Sequential-command regression observation (portable runtime)
 
-Regression coverage required before selector 3 can be called integrated:
+The live GameEngine test executes two selector-3 commands in one synchronous EventCtrl pass. The first sets the existing attack marker at base 20. During the second call, Branch A processes base 20 first. With no occupied neighbor, its garrison conversion still allocates ARMY_DATA row 0 but produces no route-animation request; the later no-marker SetBattle path at base 21 then allocates row 1. The retained requests are `{army 0, base 20, state 2, soldiers 33}` followed by `{army 1, base 21, state 3, soldiers 24}`. This is confirmed behavior of the tested portable runtime fixture and protects command-order/result-retention semantics; it is not a claim that the external presentation calls have executed.
 
-- selector RHS values 0, 3 and unsigned out-of-range values; state-index bounds;
-- equal old/new team (BetrayFunc not called, final identical store);
-- changed team (one BetrayFunc call followed by one final team write);
-- Branch A with each neighbor direction, multiple garrison slots, no occupied neighbor and no free ARMY_DATA row;
-- Branch B with base owner equal/different to changed state, each entered-state bit and mask unavailable;
-- Sally provisional merge/ArmyInit/Game +0xA698 clear and no-match path;
-- marker cleanup with/without an AttackAnimationList entry;
-- raw word preservation, dispatch-pool changes and failure atomicity;
-- expression RHS and operation-3 RNG ordering through live GameEngine EventCtrl.
+### Implemented regression coverage
 
-Research facts in this note are based on the paired executable slices and the original source archive identity above. Any not-yet-owned Game presentation behavior remains explicitly Open.
+- MapRoute: Branch A first occupied-neighbor selection and source-to-current-base routing; no-neighbor army allocation; Branch B with owner equal to and different from the changed state; entered-state mask dependency; Sally provisional ArmyInit; failure atomicity.
+- expressionScript command/router: changed/equal team, invalid state and team bounds, expression-variable RHS, operation-3 Script-local RNG draw order, and selector routing.
+- GameEngine EventCtrl: changed team with RHS/RNG; equal team; missing +0xA7EC failure atomicity; two selector-3 commands with ordered retained battle requests.
+
+### Still open — actual presentation consumers
+
+The current portable result is a data projection. It does **not** by itself execute every native presentation call:
+
+- `AttackAnimationList::contain/erase_key` is distinct from BASE_DATA +`0x1C`; marker cleanup alone is not animation-list removal.
+- Branch-A `SetArmyMove(...,false)` data setup is represented, but its `SetArmyAnim` presentation operation is not executed by the current GameEngine host.
+- Branch-B `SetBattle` is represented by a data handoff request/projection; the real battle/presentation owner is not yet connected here.
+- The returned `routeAnimationRequests`, `battleHandoffRequests`, and `attackAnimationEraseRequests` must remain explicit until a concrete host consumes them in native order.
+
+Do not claim full animation or battle presentation parity from BASE_DATA/ARMY_DATA writes. The next bounded investigation is only the existing GameEngine/GamePlay host and platform adapter for concrete owners of those effects; do not invent callback signatures or add a second runtime store.
+

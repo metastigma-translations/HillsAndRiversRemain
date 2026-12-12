@@ -1,58 +1,37 @@
 # Current handoff — 2026-12-12
 
-## Active implementation checkpoint — selector-3 GameEngine EventCtrl host — CI #2314
+## Verified main checkpoint — selector-3 GameEngine EventCtrl and sequential result retention — CI #2321
 
-- Verified `main` SHA: `8a3daf2be3ad3a356a602e03ad4b4976942a7034` (`Fix selector-3 expression RHS test input synchronization`).
-- Exact-SHA GitHub Actions [#2314](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48995296763) completed **success** on this SHA. Native progression, Python, and SDL3 platform jobs all passed.
-- Native log confirms **129 MapRouteRuntime test groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **75 GameEngineRuntime test groups**. The selector-3 command test fixture now copies Script substitution slots into the expression inputs consumed by the command host; the correction was test-only.
-- `MapRouteRuntime::applyExpressionSelector3` is committed on `main`. Its focused regression coverage exercises the two BASE_DATA +0x1C branches, Sally provisional ArmyInit, SetBattle handoffs, neighbor-to-base route conversion, and failure-atomic staged updates. The runtime exposes route-animation, battle-handoff, and AttackAnimation erase requests; those requests are not yet executed by the presentation layer.
-- `ScriptExpressionAction3CommandHost` and dedicated expression-router dispatch are committed in `core/script/script_event_expression_command.hpp`. The command path preserves the common RHS/expression/Script-local RNG prelude, accepts team values 0..3, validates the four-state index, skips BetrayFunc when old/new teams are equal, and is covered by the passing command groups.
-- The remaining integration gap is precise: `GameEngineRuntime::runNativeEventCtrl` has no selector-3 runtime host yet. The entered-state mask is the optional `GameEngineState::enteredStateMaskA7EC` field; pass that exact owner value into MapRouteRuntime and preserve missing as unknown. `GameEngineHost::scriptEnteredStateMaskA7EC()` is a separate host seam, not a GameEngineRuntime accessor. Do not invent a default mask or a second STATE_DATA/ARMY_DATA store.
-- Keep the presentation boundary explicit: returning route-animation, battle-handoff, and AttackAnimation erase requests is not proof that those effects have executed. Do not claim full animation or battle presentation parity.
+- Verified `main` SHA: `ec0e6ad81a9b5dbefe66be93103ef91d078125a5` (`Assert native army slot order across sequential Betray commands`).
+- Exact-SHA GitHub Actions [#2321](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48998255974) completed **success** on this SHA. Native progression, Python, and SDL3 platform jobs all passed.
+- Native log confirms **129 MapRouteRuntime groups**, **28 expressionScript action-3/action-4/action-5/action-6 command groups**, and **79 GameEngineRuntime groups**.
+- `MapRouteRuntime::applyExpressionSelector3` and `ScriptExpressionAction3CommandHost` remain the canonical projection and command path. `GameEngineRuntime::runNativeEventCtrl` now supplies `EngineExpressionAction3RuntimeHost`, passing the optional `GameEngineState::enteredStateMaskA7EC` through unchanged; missing remains unknown. It uses the existing STATE_DATA, BASE_DATA, ARMY_DATA, Sally and BombItem owners, validates the expected old team, commits +0xA800 only through `BombItemRuntimeState`, and refreshes expression inputs after a successful transition.
+- Every selector-3 `BetrayFuncResult` in one synchronous EventCtrl pass is retained in `nativeExpressionAction3Results()` in command order. Storage is reserved before entering the noexcept command path; `lastNativeExpressionAction3Result()` remains a pointer view of the final result.
+- Four live GameEngine EventCtrl regressions cover changed team with RHS substitution and Script-local RNG, equal team (BetrayFunc skipped), missing +0xA7EC (failure-atomic), and two selector-3 commands in one pass. Native output confirms 79 GameEngineRuntime groups.
+- Sequential portable-runtime observation: the first command sets the active attack marker on base 20. The second command processes that marker before base 21; base 20's no-neighbor Branch-A conversion consumes ARMY_DATA row 0 without a route-animation request, so the subsequent SetBattle handoff for base 21 uses row 1. The regression asserts the ordered requests `{0,20,2,33}` then `{1,21,3,24}`. This is a tested GameEngine/MapRoute projection result, not a new claim about an untested native presentation callback.
+- The older branch `agent/expression-selector3-betray-runtime`, commit `9a57e04de71ece20cfbe879a115ebd9234b6d6ef`, remains quarantined. CI #2307 failed native compilation and later disassembly review found incorrect persistent team write and neighbor/source route direction. Do not cherry-pick or merge it.
 
-Next bounded action:
-1. Add an `EngineExpressionAction3RuntimeHost` inside the existing `runNativeEventCtrl` integration, using the canonical `MapRouteRuntime`, `StateDataRuntime`, Sally runtime owner, optional `enteredStateMaskA7EC`, and the current event-army index.
-2. Commit resulting Game-owned scalar changes only through their existing owners; preserve failure atomicity and refresh expression-variable inputs after a successful mutation.
-3. Add live GameEngine EventCtrl regressions for changed/equal team, RHS substitution, selector/RNG ordering, and missing required owner data. Keep presentation requests explicit and unexecuted until their actual host exists.
-4. Commit directly to `main`, verify the exact new HEAD and all exact-SHA CI jobs, then continue the next bounded task.
+## Next bounded task — selector-3 presentation boundary
 
-## Quarantined experiment — do not cherry-pick or merge
+1. Inspect only the existing GameEngine/GamePlay host and platform adapter for concrete owners of `AttackAnimationList::contain/erase_key`, `SetArmyAnim`, and `SetBattle`. Keep the request data and call ordering from `BetrayFuncResult` explicit.
+2. Connect an effect only when a real owner and exact call contract already exist in the portable tree. Do not invent callback signatures, equate BASE_DATA +0x1C cleanup with AttackAnimationList removal, or claim that a data handoff executes presentation.
+3. Add focused host integration tests for any proven effect consumer. If no concrete presentation owner exists, record that exact boundary as Open and continue the next bounded implementation task already supported by the repository.
 
-The temporary branch `agent/expression-selector3-betray-runtime`, commit `9a57e04de71ece20cfbe879a115ebd9234b6d6ef`, is not a valid implementation checkpoint. CI #2307 failed native compilation (`game::kStateCount` was unavailable in the expression header), and disassembly review found semantic errors in the draft BetrayFunc model, including the persistent team write and incorrect neighbor/source route direction. Keep it quarantined; implement from the paired evidence in `docs/BETRAY_FUNC_NOTES.md` and the already-tested `main` implementation.
+## Historical checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 
-## Verified main checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
+- Historical `main` SHA at that checkpoint: `e7179a89c01fe437e526b846a4739a5332a7048e`.
+- Exact-SHA workflow [#2305](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48978343675) completed successfully; the follow-up documentation checkpoint [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) also passed.
+- Outer selector 4 writes `STATE_DATA +0x14` through the canonical StateData/GameEngine owner. Outer selectors 5 and 6, opcode-5 `substituteScript`, Script +0x78 optional slots, and GetExpressionVariable type 5 were already integrated at that checkpoint. Do not reimplement these paths.
 
-- Current `main` SHA: `e7179a89c01fe437e526b846a4739a5332a7048e`.
-- Exact-SHA workflow [#2305](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48978343675) completed successfully on `main`: native progression, Python and SDL3 platform jobs passed.
-- The follow-up documentation checkpoint [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) passed exact SHA `1fad0e1f0f605fd833e5efd640a26af9de4a11ac`: native progression, Python and SDL3 all succeeded. This validates the paired BetrayFunc evidence/handoff documentation, not the pending selector-3 code.
-- Outer selector 4 is already implemented on `main`: `ScriptExpressionAction4CommandHost` routes the selector and writes `STATE_DATA +0x14` through the canonical `StateDataRuntime` / GameEngine mirror. Its command and live EventCtrl coverage are in `tests/cpp/test_script_expression_action6.cpp` and `tests/cpp/test_game_engine_runtime.cpp`. Do not reimplement selector 4.
-- Outer selectors 5 and 6, opcode-5 `substituteScript`, Script +0x78 optional slots, and GetExpressionVariable type 5 are also integrated and covered by the preceding exact-SHA checkpoints.
-- Research-only estimate remains frozen around 70%; implementation progress is measured by working artifacts and exact-SHA tests, not by changing that estimate.
+## Historical selector-3 evidence checkpoint — before GameEngine integration
 
-## Active bounded implementation — outer selector 3 / BetrayFunc
-
-The paired ARMv6/ARMv7 function trace is now recorded in [`docs/BETRAY_FUNC_NOTES.md`](BETRAY_FUNC_NOTES.md). Key corrections to the earlier shorthand:
-
-- `BetrayFunc` has two materially different paths selected by `BASE_DATA +0x1C`: existing-attack-marker handling and no-current-attacker / SetBattle handling.
-- It temporarily writes the requested team into the selected `STATE_DATA +0x00` while evaluating Sally and SetBattle branches, then restores the original value. The outer selector-3 caller performs the final persistent +0x00 write after the function returns.
+- The paired ARMv6/ARMv7 trace is recorded in [`docs/BETRAY_FUNC_NOTES.md`](BETRAY_FUNC_NOTES.md).
+- `BetrayFunc` has two paths selected by `BASE_DATA +0x1C`: existing-attack-marker handling and no-current-attacker / SetBattle handling.
+- It temporarily writes the requested team into the selected `STATE_DATA +0x00` while evaluating Sally and SetBattle branches, then restores the original value. The outer selector-3 caller performs the final persistent +0x00 write.
 - In the existing-marker path, converted garrisons are dispatched from the first occupied neighboring base toward the current base, using `GetChain(neighbor,currentBase)` and `SetArmyMove(...,false)`. The source is the neighbor, not the current base.
-- In the no-marker path, `Game +0xA7EC` determines which entered-state garrisons are considered; this mask must remain unknown until the Game owner supplies it.
-
-Selector-3 caller facts, present in both slices:
-- ARMv7 outer selector branch: `0x704F8–0x70548`; RHS is accepted only for unsigned values 0..3. The old `STATE_DATA[index] +0x00` is compared with the resolved RHS; `BetrayFunc` is called only when they differ; the caller then writes RHS to the same +0x00 word.
-- ARMv6 equivalent: `0x71D28–0x71D78`; conditional call at `0x71D60`, shared final store at `0x71FDC`.
-- `Scene::Game::BetrayFunc(int,int)`: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9BC`.
-
-Next implementation steps:
-1. Add a dedicated selector-3 command host preserving the existing common expression/RNG prelude. Check the BE16 state index safely as 0..3 and the resolved RHS as unsigned 0..3. Equal-value input skips BetrayFunc but still completes the caller's final store; changed-value input invokes BetrayFunc once, then stores the new team.
-2. Implement the two BetrayFunc branches against the existing canonical STATE_DATA, BASE_DATA, ARMY_DATA and Sally owners. Do not write a second STATE_DATA/ARMY_DATA store.
-3. Preserve the no-attacker entered-state mask dependency, temporary team write/restore order, provisional Sally ArmyInit path, existing attack-marker cleanup, garrison/dispatch debits, neighbor-to-base route setup, and SetBattle calls. Keep unresolved animation/presentation ownership explicit rather than claiming that a data marker alone erases an AttackAnimation entry.
-4. Add focused MapRoute tests for both +0x1C branches, multiple entered-state candidates, occupied-neighbor order, no-free-army behavior, Sally provisional transfer, raw-word preservation and failure atomicity; then add selector command and live GameEngine EventCtrl tests for equal/different values, bounds, expression RHS and RNG ordering.
-5. Run native/Python/SDL3 CI on the exact new `main` SHA. Update this handoff and research status at the first next confirmed result, commit, verify `main`, then continue automatically.
-
-## Quarantined experiment — do not merge
-
-The temporary branch `agent/expression-selector3-betray-runtime`, commit `9a57e04de71ece20cfbe879a115ebd9234b6d6ef`, is not a valid implementation checkpoint. Its CI #2307 failed native compilation (`game::kStateCount` was not available in the expression header), and subsequent disassembly review found semantic errors in its draft BetrayFunc model, including the persistent team write and neighbor/source route direction. Do not cherry-pick or merge that commit; use the paired evidence in `docs/BETRAY_FUNC_NOTES.md` and implement afresh on `main`.
+- In the no-marker path, `Game +0xA7EC` selects entered-state garrisons. Its portable owner is now the optional `GameEngineState::enteredStateMaskA7EC`; absence remains unknown.
+- Selector-3 caller facts in both slices: ARMv7 outer selector branch `0x704F8–0x70548`; ARMv6 equivalent `0x71D28–0x71D78`, conditional call `0x71D60`, shared final store `0x71FDC`. `Scene::Game::BetrayFunc(int,int)`: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9BC`.
+- The selector command, two MapRoute branches, Sally provisional path, no-neighbor allocation, mask-unavailable failure path and GameEngine EventCtrl adapter are now implemented and covered. Only the presentation consumers listed in the active task remain open.
 
 ## Historical handoff records
 
