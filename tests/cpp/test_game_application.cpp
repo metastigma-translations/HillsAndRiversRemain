@@ -690,6 +690,108 @@ bool testFactoryRejectsUnknownConditionalAppearance() {
                   "the failed bootstrap actually evaluated the injected predicate");
 }
 
+bool testFactoryCategoryZeroGetSoldierNeutralNeedsNoArmySnapshot() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 2, 0, {{5, 7, 9, 11}}, 0, 3, 20)),
+                "neutral GetSoldier fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 0, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map category-0 type-2 argument 0 resolves without ARMY_DATA")) {
+        return false;
+    }
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "BASE_DATA neutral soldier slot 24 compares greater than 20 and reserves the event")
+        && expect(created.application->gameRuntime().mapRuntime()
+                      .nativeGetSoldierCount(-1) ==
+                      std::optional<std::int32_t>{24},
+                  "the long-lived MapRouteRuntime retains the same neutral GetSoldier result")
+        && expect(!created.application->gameRuntime().mapRuntime()
+                       .hasCompleteNativeArmyDataSnapshot(),
+                  "neutral GetSoldier does not require the thirty-row army table");
+}
+
+bool testFactoryCategoryZeroGetSoldierFactionUsesInitialArmySnapshot() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 2, 0, {{5, 7, 9, 11}}, 3, 3, 30)),
+                "faction GetSoldier fixture writes")) {
+        return false;
+    }
+
+    game::NativeArmyDataSnapshot armies{};
+    for (auto& row : armies) {
+        row = game::ArmyRouteState{}.rawWords();
+        row[0] = -1;
+        row[2] = 0;
+    }
+    armies[0][0] = 2;
+    armies[0][2] = 40; // expression argument 3 maps to GetSoldier(state 2).
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.nativeArmyDataSnapshot = armies;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map category-0 type-2 argument 3 resolves from supplied ARMY_DATA")) {
+        return false;
+    }
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    const auto soldierCount =
+        created.application->gameRuntime().mapRuntime().nativeGetSoldierCount(2);
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "matching owner-2 army count 40 compares greater than 30 and reserves the event")
+        && expect(soldierCount == std::optional<std::int32_t>{40}
+                      && created.application->gameRuntime().mapRuntime()
+                          .hasCompleteNativeArmyDataSnapshot(),
+                  "the same complete raw thirty-row army image is installed in the long-lived MapRouteRuntime");
+}
+
+bool testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 2, 0, {{5, 7, 9, 11}}, 3, 3, 30)),
+                "missing army GetSoldier fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    RecordingAppearanceHost predicateHost;
+    predicateHost.results = {true};
+    gameHost.appearanceHost = &predicateHost;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 30, gameHost, managerHost, platformServices);
+    return expect(static_cast<bool>(created)
+                      && predicateHost.calls == std::vector<std::size_t>{0},
+                  "unavailable faction GetSoldier source remains delegated to IsEventAppear host")
+        && expect(!created.application->gameRuntime().mapRuntime()
+                       .hasCompleteNativeArmyDataSnapshot(),
+                  "bootstrap does not synthesize thirty empty army rows to force a numeric result");
+}
+
 bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(false)),
@@ -774,10 +876,13 @@ int main() {
         && testFactoryUsesGameEntryMaskForConditionType5()
         && testFactoryUsesSameNativeStateDataInventoryForEventInitAndRuntime()
         && testFactoryWithoutNativeInventorySnapshotRetainsCategory2HostFallback()
+        && testFactoryCategoryZeroGetSoldierNeutralNeedsNoArmySnapshot()
+        && testFactoryCategoryZeroGetSoldierFactionUsesInitialArmySnapshot()
+        && testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 12 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 15 GameApplication bootstrap test groups\n";
 }
