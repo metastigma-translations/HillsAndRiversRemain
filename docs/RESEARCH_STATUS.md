@@ -1822,3 +1822,12 @@ CI [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actio
 ## ConditionCheck category 3 — implementation evidence complete — 2026-12-12
 
 All category-3 native callee comparisons are confirmed in ARMv6/ARMv7. The existing BaseRuntimeState provides BASE_DATA type/owner fields and StateDataRuntime provides four main-head base indices. The default unrecognized subtype returns true (corrected in MAP_EVENT_NOTES.md). This removes the prior need for broad data research; implementation can proceed through the same narrow predicate input used by categories 1/4/5.
+
+
+## ConditionCheck category 3 — implementation checkpoint — 2026-12-12
+
+All three category-3 branches are now integrated in EventDataInit and runtime EventCheck. They use actual MapRouteRuntime BASE_DATA/STATE_DATA values through narrow typed inputs. Subtype 0 preserves the raw owner comparison even for unoccupied bases; subtype 1 uses the four STATE_DATA head indices; subtype 2 tests baseTypeIndex == -1 and only accepts expected bytes 0/1. Unknown subtypes return native true. Missing and out-of-range owner values stay host-delegated.
+
+CI [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) passed exact SHA `380c7693108c0dc5d89cefeeb86297fca6977560`; native, Python and SDL3 jobs all succeeded. Native tests: 17 ConditionCheck groups, 35 Free Map Script groups, 51 GameEngineRuntime groups.
+
+Next research/implementation boundary: locate a real owned STATE_DATA inventory source for ConditionCheck category 2. Research-only estimate stays frozen around 70%.
