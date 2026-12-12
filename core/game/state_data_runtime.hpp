@@ -82,6 +82,21 @@ public:
         // construction plus Game::initState(int); suspend restore can override.
     }
 
+    // Game::getGeneral(stateIndex) returns the complete native STATE_DATA
+    // +0x14 word. MapState-only construction does not synthesize this value;
+    // it becomes readable only after a full four-row raw snapshot is restored.
+    [[nodiscard]] std::optional<std::int32_t> generalIndex(
+        std::int32_t stateIndex) const noexcept {
+        if (!nativeRecordsAvailable_ ||
+            stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        return state_data_native_snapshot_detail::readInt32LE(
+            nativeRecords_[static_cast<std::size_t>(stateIndex)],
+            state_data_native_snapshot_detail::kGeneralIndexOffset);
+    }
+
     [[nodiscard]] std::optional<std::int32_t> teamIndex(
         std::int32_t stateIndex) const noexcept {
         const auto* record = state(stateIndex);
