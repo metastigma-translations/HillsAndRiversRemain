@@ -46,10 +46,39 @@ struct RecordingManagerHost final : engine::ManagerRuntimeHost {
     void updateFps() override { calls.push_back("manager.fps"); }
 };
 
+struct RecordingAppearanceHost final
+    : script::ScriptEventPredicateHost {
+    std::vector<std::optional<bool>> results;
+    mutable std::vector<std::size_t> calls;
+
+    [[nodiscard]] std::optional<bool> isEventAppearing(
+        std::size_t eventIndex,
+        const script::ScriptEventDescriptorState& descriptor) const override {
+        calls.push_back(eventIndex);
+        if (!descriptor.rawDescriptorBytes.has_value() ||
+            eventIndex >= results.size()) {
+            return std::nullopt;
+        }
+        return results[eventIndex];
+    }
+
+    [[nodiscard]] std::optional<bool> checkOtherEventPredicate(
+        std::size_t,
+        const script::ScriptEventDescriptorState&,
+        const script::ScriptEventCheckRequest&) const override {
+        return std::nullopt;
+    }
+};
+
 struct RecordingGameHost final : engine::GameEngineHost {
     std::vector<std::string>& calls;
+    script::ScriptEventPredicateHost* appearanceHost{nullptr};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
+
+    script::ScriptEventPredicateHost* scriptEventPredicateHost() override {
+        return appearanceHost;
+    }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
     bool updateDialog() override {
@@ -91,7 +120,10 @@ void writeBe32(std::vector<std::uint8_t>& bytes,
 }
 
 std::vector<std::uint8_t> makeFreeMapSection(
-    std::size_t mapId, bool seedTeamIndexes) {
+    std::size_t mapId,
+    bool seedTeamIndexes,
+    std::uint8_t eventType = 4,
+    std::uint8_t appearanceCondition = 0) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -105,7 +137,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     eventTail.resize(eventTail.size() + 256u * 2u, 0); // 256 zero BE16 deltas
     eventTail.push_back(1); // one event descriptor
     std::vector<std::uint8_t> eventDescriptor(30u, 0);
-    eventDescriptor[1] = 4;
+    eventDescriptor[1] = eventType;
+    eventDescriptor[6] = appearanceCondition;
     eventDescriptor[18] = 0;
     eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
     eventTail.push_back(0);
@@ -153,13 +186,17 @@ std::vector<std::uint8_t> makeFreeMapSection(
     return bytes;
 }
 
-std::vector<std::uint8_t> makeFreeMapDat(bool seedTeamIndexes = true) {
+std::vector<std::uint8_t> makeFreeMapDat(
+    bool seedTeamIndexes = true,
+    std::uint8_t eventType = 4,
+    std::uint8_t appearanceCondition = 0) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
     sections.reserve(resources::kFreeMapSectionCount);
     for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
-        sections.push_back(makeFreeMapSection(id, seedTeamIndexes));
+        sections.push_back(makeFreeMapSection(
+            id, seedTeamIndexes, eventType, appearanceCondition));
     }
 
     const std::size_t headerSize =
@@ -374,6 +411,63 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 
 
 
+bool testFactoryPassesConditionalAppearanceThroughGameHost() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(true, 0, 1)),
+                "conditional-appearance fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    RecordingAppearanceHost predicateHost;
+    predicateHost.results = {true};
+    gameHost.appearanceHost = &predicateHost;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts a conditional descriptor when IsEventAppear returns true")) {
+        return false;
+    }
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(predicateHost.calls == std::vector<std::size_t>{0},
+                  "Free Map factory asks the supplied GameEngineHost predicate for the conditional record")
+        && expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "the predicate result reaches the engine-owned EventDataInit queue");
+}
+
+bool testFactoryRejectsUnknownConditionalAppearance() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(true, 1, 1)),
+                "unknown-appearance fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    RecordingAppearanceHost predicateHost;
+    predicateHost.results = {std::nullopt};
+    gameHost.appearanceHost = &predicateHost;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    return expect(created.error ==
+                      platform::sdl3::GameApplicationCreateError::script_event_init_failed
+                      && created.scriptEventInitError ==
+                          script::ScriptEventMapInitError::unknown_appearance_result
+                      && created.application == nullptr,
+                  "unknown IsEventAppear is reported as an explicit Free Map initialization failure")
+        && expect(predicateHost.calls == std::vector<std::size_t>{0},
+                  "the failed bootstrap actually evaluated the injected predicate");
+}
+
 bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(false)),
@@ -453,9 +547,11 @@ int main() {
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testFactoryPassesConditionalAppearanceThroughGameHost()
+        && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 6 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 8 GameApplication bootstrap test groups\n";
 }
