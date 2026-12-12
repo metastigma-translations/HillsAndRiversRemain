@@ -248,6 +248,17 @@ public:
         return result;
     }
 
+    // Performs one bounded native ScriptFunc dispatch step. The injected host
+    // executes only command handlers actually implemented by the portable
+    // integration; return-zero handlers receive the native common cursor +1.
+    [[nodiscard]] std::optional<script::ScriptFuncStepResult>
+    runNativeScriptFuncStep(script::ScriptCommandExecutionHost* host = nullptr) {
+        if (!scriptEventSnapshot_.has_value()) {
+            return std::nullopt;
+        }
+        return script::runScriptFuncStep(*scriptEventSnapshot_, host);
+    }
+
     // EventCheck's Game-owned inputs come from this engine's existing raw
     // globals. IsEventAppear and type-2/3 predicates remain required host calls.
     [[nodiscard]] script::ScriptEventCheckResult runScriptEventCheck(
