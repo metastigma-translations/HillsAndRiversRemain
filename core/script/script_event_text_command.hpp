@@ -204,13 +204,93 @@ private:
 };
 
 
+enum class ScriptSkipTargetBuildError {
+    none,
+    wrong_opcode,
+    command_too_short,
+};
+
+struct ScriptSkipTargetBuildResult {
+    ScriptSkipTargetBuildError error{ScriptSkipTargetBuildError::wrong_opcode};
+    std::int32_t target{-1};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return error == ScriptSkipTargetBuildError::none;
+    }
+};
+
+// Opcode 35 stores -1 when signed cmd[1] == 0; otherwise it stores the
+// signed BE16 at resulting native string bytes +2..+3 unchanged.
+[[nodiscard]] inline ScriptSkipTargetBuildResult buildScriptSkipTarget(
+    const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+    ScriptSkipTargetBuildResult result{};
+    if (nativeCommandBytes.empty() || nativeCommandBytes[0] != 35u) {
+        result.error = ScriptSkipTargetBuildError::wrong_opcode;
+        return result;
+    }
+    if (nativeCommandBytes.size() < 4u) {
+        result.error = ScriptSkipTargetBuildError::command_too_short;
+        return result;
+    }
+
+    const std::int32_t permission = nativeCommandBytes[1] < 0x80u
+        ? static_cast<std::int32_t>(nativeCommandBytes[1])
+        : static_cast<std::int32_t>(nativeCommandBytes[1]) - 0x100;
+    if (permission == 0) {
+        result.target = -1;
+    } else {
+        const std::uint16_t bits = static_cast<std::uint16_t>(
+            (static_cast<std::uint16_t>(nativeCommandBytes[2]) << 8u) |
+            static_cast<std::uint16_t>(nativeCommandBytes[3]));
+        result.target = bits < 0x8000u
+            ? static_cast<std::int32_t>(bits)
+            : static_cast<std::int32_t>(bits) - 0x10000;
+    }
+    result.error = ScriptSkipTargetBuildError::none;
+    return result;
+}
+
+class ScriptSkipTargetCommandHost final : public ScriptCommandExecutionHost {
+public:
+    [[nodiscard]] ScriptSkipTargetBuildError lastBuildError() const noexcept {
+        return lastBuildError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        const ScriptSkipTargetBuildResult built =
+            buildScriptSkipTarget(nativeCommandBytes);
+        lastBuildError_ = built.error;
+        if (!built || opcode != 35u) {
+            if (built && opcode != 35u) {
+                lastBuildError_ = ScriptSkipTargetBuildError::wrong_opcode;
+            }
+            return std::nullopt;
+        }
+        snapshot.queue.skipTarget11C = built.target;
+        // The native handler returns zero and relies on ScriptFunc's common
+        // +1 cursor postamble.
+        return 0;
+    }
+
+private:
+    ScriptSkipTargetBuildError lastBuildError_{ScriptSkipTargetBuildError::none};
+};
+
 class ScriptEventTextCommandRouter final : public ScriptCommandExecutionHost {
 public:
     ScriptEventTextCommandRouter(
         const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds,
         ScriptEventTextSink& sink,
-        ScriptCommandExecutionHost& fallback)
-        : textHost_(stateGeneralIds, sink), fallback_(fallback) {}
+        ScriptCommandExecutionHost& fallback,
+        ScriptSkipTargetCommandHost* skipHost = nullptr)
+        : textHost_(stateGeneralIds, sink),
+          fallback_(fallback),
+          skipHost_(skipHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -226,6 +306,10 @@ public:
             return textHost_.executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 35u && skipHost_ != nullptr) {
+            return skipHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -233,5 +317,6 @@ public:
 private:
     ScriptEventTextCommandHost textHost_;
     ScriptCommandExecutionHost& fallback_;
+    ScriptSkipTargetCommandHost* skipHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
