@@ -1738,3 +1738,12 @@ Next implementation boundary: `EventDataInit` and `ScriptStackClear` semantics o
 Source audit at parent HEAD `7a294d0bb0dfebd1aa11736c8a9c8a681dfdb3a3` confirmed that the portable Script work has advanced beyond the old loader-only status: EventDataInit's unconditional type-0/type-1 paths and type-3/type-5 mutations exist; GameEngineRuntime owns Script/EventText state and exposes the native EventCtrl coordinator; Script EventCheck is also projected. The earlier loader-only description is superseded by `docs/FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`'s implementation audit section.
 
 **Still open for the active implementation:** conditional EventDataInit appearance when a type-0/type-1 descriptor has nonzero +6. Preserve unknown predicate results as explicit errors and keep initialization failure-atomic. This is an implementation gap, not a reason to reopen broad native research. Research-only progress remains frozen at approximately 70%; implementation work does not change that percentage.
+
+
+## Conditional EventDataInit appearance — implementation checkpoint — 2026-12-12
+
+The nonzero descriptor +6 appearance seam for EventDataInit type 0/1 is implemented. initializeFreeMapScriptEvents() uses the tri-state ScriptEventPredicateHost for nonzero +6, bypasses the host for +6==0, skips false candidates, and distinguishes missing host from unknown predicate. Candidate snapshot staging keeps failures atomic. The Free Map GameApplication factory passes the optional service from GameEngineHost; end-to-end tests cover true and unknown outcomes.
+
+CI [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed on exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native progression, Python and SDL3 platform build all succeeded. This is a portable runtime integration checkpoint only; it does not change the frozen research-only estimate (~70%) or imply a playable port.
+
+Next bounded implementation: make ScriptEventRuntime::eventCheck() honor the same native IsEventAppear fast path from its retained raw descriptor (+6 == 0 means true without calling the host). Preserve explicit host evaluation for nonzero or unavailable raw descriptor bytes.
