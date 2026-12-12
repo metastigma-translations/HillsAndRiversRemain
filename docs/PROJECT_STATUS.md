@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — CI #2337 running — 2026-12-12
+## Latest Sally offset audit checkpoint — CI #2338 — 2026-12-12
 
-Current main before this checkpoint was `2829b818f867c445d9e18812d3657607d38b2621`. Exact-SHA CI [#2337](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002883529) is still running; native/SDL3 completion has not yet been claimed.
+Current main before this checkpoint was `fd8494318500af0585e76b5e0ee178076e54dc5f`. Exact-SHA CI [#2338](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003036051) passed native progression, Python and SDL3. Previous checkpoint `2829b818f867c445d9e18812d3657607d38b2621` passed #2337.
 
-`updateSelectableBase()` reads `Game +0xA698` in both slices. `touchGauge()` reads `Game +0xABB8` and writes the selected amount to indexed `ARMY_DATA +0x08`. `longTapGauge()` reads the `+0xA698` gate and `+0xABB8` index, then mirrors the newly calculated BASE_DATA pending amount to the same ARMY_DATA soldier field. Both operations are in-mode mutations; neither is a Sally teardown.
+The Sally offset audit now confirms the `updateSelectableBase()` reader, both in-mode provisional-row amount writers (`touchGauge()` and `longTapGauge()`), and the fresh Game constructor sentinel stores: `+0xABB8=-1` (ARMv7 `0x338FC`, ARMv6 `0x349E8`) and independent `+0xABBC=-1` (ARMv7 `0x33904`, ARMv6 `0x349F0`). The constructor fact is not generalized to retry/suspend reset.
 
 The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains green in #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups. The production presentation owner remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
 
-Next active offset task: classify the remaining direct `+0xA698/+0xABB8` readers and writers, without repeating the known activation/rollback/suspend behavior.
+Next active offset task: classify remaining display/input consumers of `+0xA698/+0xABB8`.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

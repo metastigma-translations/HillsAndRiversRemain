@@ -159,3 +159,14 @@ ARMv6 and ARMv7 instruction order and selected-row behavior agree. `longTapGauge
 - No `ArmyInit` call and no `Game +0xA698` clear occur in this function. It is an in-mode repeat writer, not a row free/rollback.
 
 Thus `touchGauge()` directly writes the selected amount to `ARMY_DATA +0x08`, while `longTapGauge()` mirrors the already-adjusted pending BASE_DATA amount into that same provisional word. Both are distinct from activation, cancellation and row cleanup.
+
+## 12. Game constructor initializes the Sally and Teleporter row indexes to -1
+
+The primary `Scene::Game::Game()` constructor explicitly seeds the two temporary army-index fields to the invalid sentinel `-1`; this is not inferred from allocation behavior or a later `ArmyInit()`.
+
+- ARMv7 constructor entry: `0x32400`; the `Game +0xABB8` store is at `0x338FC`.
+- ARMv6 constructor entry: `0x334D0`; the `Game +0xABB8` store is at `0x349E8`. Its PC-relative load at `0x349B4` resolves to literal-pool word `0x34368 = 0x0000ABB8`.
+- In both slices the stored value is formed as `1 - 2 = -1` immediately before the store. Thus a newly constructed Game starts with `+0xABB8 == -1`.
+- The adjacent `Game +0xABBC` field is initialized independently to `-1` by the same constructor sequence: ARMv7 store `0x33904`; ARMv6 store `0x349F0`. This is the separate Teleporter-resolution row index, not an alias of Sally's `+0xABB8`.
+
+This proves fresh-object constructor defaults only. It does not establish that retry, GameSceneInit, suspend restore, or every other lifecycle path rewrites `+0xABB8`; those must remain separately classified from their own call sites. It also must not be used to replace the already-proven possibility of a stale in-range value after `ArmyInit()`.

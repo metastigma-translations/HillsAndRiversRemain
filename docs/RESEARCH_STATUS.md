@@ -2118,3 +2118,9 @@ Next bounded task: classify `longTapGauge()`'s separate in-mode `ARMY_DATA +0x08
 `Scene::Game::longTapGauge()` reads `Game +0xA698` and `Game +0xABB8` before its repeat-send update. ARMv7 uses the `+0xA698` byte gate at `0x11790`, loads the provisional index at `0x11840`, and copies the selected BASE_DATA pending `+0xA0` amount into `ARMY_DATA +0x08` at `0x11850`. ARMv6 pairs are `0x1219C`, `0x1224C`, and `0x1225C`. This mirrors the recalculated pending amount into the provisional row; it is not a teardown. The +0xA6B0 multiplier, pending clamp and garrison floor are already detailed in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
 
 Next bounded task: classify remaining direct reader/writer references to `Game +0xA698/+0xABB8` in both ARM slices, focusing on display/input consumers and separating actual fields from literal-pool references. Do not repeat the detailed +0xA6B0 arithmetic or already proven Sally activation/ArmyInit/suspend paths.
+
+## Sally-mode offset audit — constructor sentinel defaults confirmed — 2026-12-12
+
+The primary `Scene::Game::Game()` constructor explicitly initializes `Game +0xABB8` to signed `-1` in both slices (ARMv7 store `0x338FC`; ARMv6 store `0x349E8`, using literal `0x34368 = 0xABB8`). It independently initializes Teleporter-resolution `Game +0xABBC` to `-1` (ARMv7 `0x33904`; ARMv6 `0x349F0`). This is fresh-object constructor behavior only; retry, GameSceneInit and suspend reset/restore behavior are not inferred from it. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 12.
+
+Next bounded task: classify remaining `+0xA698/+0xABB8` display and input consumers in both ARM slices, distinguishing byte-gate use from provisional-row `+0x08` reads.
