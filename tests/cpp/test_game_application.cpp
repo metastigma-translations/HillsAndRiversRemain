@@ -96,7 +96,24 @@ std::vector<std::uint8_t> makeFreeMapSection(
         static_cast<std::size_t>(extentWidth) * extentHeight * 2u;
     const std::size_t controlOffset =
         resources::kFreeMapSkippedSpanStart + spanSize * 2u;
-    std::vector<std::uint8_t> bytes(controlOffset + 3u, 0);
+    std::vector<std::uint8_t> eventTail;
+    for (std::size_t i = 0; i < 0x15u; ++i) {
+        eventTail.push_back(0); // 21 empty mode-prefix entries
+    }
+    eventTail.resize(eventTail.size() + 256u * 2u, 0); // 256 zero BE16 deltas
+    eventTail.push_back(1); // one event descriptor
+    std::vector<std::uint8_t> eventDescriptor(30u, 0);
+    eventDescriptor[1] = 4;
+    eventDescriptor[18] = 0;
+    eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
+    eventTail.push_back(0);
+    eventTail.push_back(1); // one nested command
+    eventTail.push_back(0x2A); // command marker
+    eventTail.push_back(3); // signed command payload length
+    eventTail.push_back(static_cast<std::uint8_t>(mapId));
+    eventTail.push_back(0xEE);
+    eventTail.push_back(0xB7);
+    std::vector<std::uint8_t> bytes(controlOffset + 1u + eventTail.size(), 0);
 
     for (std::size_t index = 0; index < resources::kFreeMapBaseDataCount; ++index) {
         bytes[resources::kFreeMapBaseDataOffset +
@@ -129,8 +146,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     bytes[resources::kFreeMapSkippedSpanStart + spanSize] = 0xB1;
     bytes[resources::kFreeMapSkippedSpanStart + spanSize + 1] = 0xB2;
     bytes[controlOffset] = 0x15;
-    bytes[controlOffset + 1] = static_cast<std::uint8_t>(mapId);
-    bytes[controlOffset + 2] = 0xEE;
+    std::copy(eventTail.begin(), eventTail.end(),
+              bytes.begin() + static_cast<std::ptrdiff_t>(controlOffset + 1u));
     return bytes;
 }
 
@@ -286,6 +303,8 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
     const auto soldierCount = runtime.baseSoldierSlot(7, 4);
     const auto* base = runtime.baseRuntime().base(7);
     const auto state2Type3Count = runtime.stateBaseTypeCounter(2, 3);
+    const auto scriptEvents =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
 
     return expect(created.scenarioError == resources::FreeMapScenarioError::none
                   && created.mapStateError == game::MapStateCopyError::none,
@@ -328,10 +347,19 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
                   && map.skippedSpan1.size() == 4
                   && map.skippedSpan1[0] == 0xB1,
                   "opaque section spans are copied into owned MapState vectors")
-        && expect(map.bytesAfterControl.size() == 2
-                  && map.bytesAfterControl[0] == 23
-                  && map.bytesAfterControl[1] == 0xEE,
-                  "opaque section tail survives closing the original file");
+        && expect(map.bytesAfterControl.size() == 21u + 512u + 1u + 32u + 5u
+                  && map.bytesAfterControl[0] == 0
+                  && map.bytesAfterControl[21u + 512u] == 1,
+                  "complete native event directory and payload survive closing the source file")
+        && expect(scriptEvents.has_value()
+                  && scriptEvents->descriptorTable.descriptors.size() == 1
+                  && scriptEvents->descriptorTable.descriptors[0][1] == 4
+                  && scriptEvents->nestedCommandsByEvent.size() == 1
+                  && scriptEvents->nestedCommandsByEvent[0].size() == 1
+                  && scriptEvents->nestedCommandsByEvent[0][0].markerByte == 0x2A
+                  && scriptEvents->nestedCommandsByEvent[0][0].payloadBytes ==
+                      std::vector<std::uint8_t>({23, 0xEE, 0xB7}),
+                  "GameApplication installs the parsed Script descriptors and native command strings in GameEngineRuntime");
 }
 
 
