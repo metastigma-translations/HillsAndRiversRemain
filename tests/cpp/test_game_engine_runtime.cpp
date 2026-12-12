@@ -1293,6 +1293,56 @@ bool testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged() {
 }
 
 
+class RecordingScriptFuncHost final : public script::ScriptCommandExecutionHost {
+public:
+    std::optional<std::int32_t> result{1};
+    std::size_t calls{0};
+    std::uint8_t lastOpcode{0};
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>&,
+        script::ScriptEventRuntimeSnapshot&) override {
+        ++calls;
+        lastOpcode = opcode;
+        return result;
+    }
+};
+
+bool testEngineOwnsScriptFuncStepAndCommitsHandlerYield() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw command{};
+    command.markerByte = 31;
+    command.signedPayloadLength = 1;
+    command.payloadBytes = {7};
+    snapshot.nestedCommandsByEvent.push_back({command});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    RecordingScriptFuncHost host{};
+    const auto result = runtime.runNativeScriptFuncStep(&host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptFuncStepStatus::command_handler_yielded
+                      && host.calls == 1
+                      && host.lastOpcode == 31,
+                  "GameEngineRuntime dispatches the next nested command through the injected native handler contract")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == 0
+                      && after->queue.commandCursor == 0
+                      && after->nestedCommandsByEvent[0][0].payloadBytes ==
+                          std::vector<std::uint8_t>{7},
+                  "the engine retains the handler's Script state and the original nested command bytes");
+}
+
+
 } // namespace
 
 int main() {
@@ -1329,8 +1379,9 @@ int main() {
         && testEngineScriptEventTypeFourUsesOwnedTurnAndWinnerGlobals()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
-        && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged();
+        && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
+        && testEngineOwnsScriptFuncStepAndCommitsHandlerYield();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 33 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 34 GameEngineRuntime test groups\n";
 }
