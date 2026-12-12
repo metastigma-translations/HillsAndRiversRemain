@@ -3322,15 +3322,23 @@ bool testGameSceneExpressionAction5RefreshesTypeFiveBeforeActionSixRhs() {
                 "sequential expressionScript actions finish the GameScene process")) {
         return false;
     }
-    if (!expect(after.has_value()
-                    && after->scriptSubstitutionSlots[4] ==
-                        std::optional<std::int32_t>{3},
-                "selector-5 owner mutation refreshes the shared inputs before selector-6 resolves type-5 RHS")) {
+    const game::ArmyRouteState* updatedArmy = runtime.mapRuntime().armyRoute(6);
+    if (!expect(updatedArmy != nullptr && updatedArmy->ownerStateIndex == 3,
+                "selector-5 command commits the selected ARMY_DATA +0x00 owner")) {
         return false;
     }
-    return expect(!runtime.lastNativeExpressionAction5Error().has_value()
-                    && !runtime.lastNativeExpressionAction6Error().has_value(),
-                  "sequential outer selectors 5 and 6 complete without retained command errors");
+    if (!expect(!runtime.lastNativeExpressionAction5Error().has_value(),
+                "selector-5 command completes without a retained runtime error")) {
+        return false;
+    }
+    if (!expect(!runtime.lastNativeExpressionAction6Error().has_value(),
+                "selector-6 RHS expression completes without a retained resolver error")) {
+        return false;
+    }
+    return expect(after.has_value()
+                    && after->scriptSubstitutionSlots[4] ==
+                        std::optional<std::int32_t>{3},
+                  "selector-5 owner mutation refreshes the shared inputs before selector-6 resolves type-5 RHS");
 }
 
 bool testGameSceneUpdateRoutesExpressionAction6AndWritesScriptSlot() {
