@@ -1180,3 +1180,12 @@ Free Map EventDataInit and runtime EventCheck both consume this inventory. GameA
 GitHub Actions [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) passed exact SHA `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`: native progression, Python and SDL3 platform jobs all succeeded. Native logs: 119 MapRouteRuntime, 38 Free Map Script, 21 ConditionCheck predicate and 52 GameEngineRuntime groups. SDL3 Application host integration tests also passed.
 
 Research-only estimate remains frozen around 70%. This implementation does not supply an inventory snapshot to the application by itself: the real save/game owner must provide `GameEngineHost::scriptInitialStateDataSnapshot()`; without it, category 2 stays injected-host fallback.
+
+
+## Script ConditionCheck category 0 — partial expression runtime integration — 2026-12-12
+
+Added the category-0 evaluator and connected it to both EventDataInit and runtime EventCheck. It decodes signed variable selectors, signed BE16/BE32 operands and all six comparison operators. The optional second GetExpressionVariable operand is read only when byte +12 equals exactly 1. Current engine-owned source providers cover Game turn count, neutral and per-state base counts, STATE_DATA team index, and general ID (regulation override first, raw STATE_DATA otherwise).
+
+A native false result suppresses an event and cannot be overridden by an injected host true. Missing source owners continue to use the host fallback. Types/arguments still explicitly unavailable include GetAliveStateCount, Game +0x10/30, GetSoldierCount, event-army getters and Script +0x78. No similarly named soldier-count method is substituted without proof.
+
+Validation corrections: the Free Map false fixture now places immediate BE32 value 4 at descriptor +17 rather than +14 and runs its unknown-source fallback assertions; the GameEngine category-0 fixture now sees a forward declaration for its shared timer-descriptor helper. The exact current CI is workflow #2168 on the post-fix commit; do not claim success until all jobs complete.
