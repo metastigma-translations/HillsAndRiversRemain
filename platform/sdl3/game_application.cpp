@@ -67,18 +67,24 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // below so bootstrap and runtime EventCheck read the same inventory.
     const auto initialStateDataSnapshot =
         gameHost.scriptInitialStateDataSnapshot();
-    game::StateDataRuntime initialStateData(copied.state);
-    if (initialStateDataSnapshot.has_value() &&
-        !initialStateData.restoreNativeRecordSnapshot(*initialStateDataSnapshot)) {
+    game::MapRouteRuntime initialMapRoute(copied.state, armySlotCount);
+    if (initialStateDataSnapshot.has_value()) {
         result.stateDataSnapshotStatus =
-            game::NativeStateDataSnapshotStatus::state_data_projection_failed;
-        result.error =
-            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
-        return result;
+            initialMapRoute.restoreNativeStateDataSnapshot(
+                *initialStateDataSnapshot);
+        if (result.stateDataSnapshotStatus !=
+            game::NativeStateDataSnapshotStatus::success) {
+            result.error =
+                GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
     }
+    const game::StateDataRuntime& initialStateData =
+        initialMapRoute.stateDataRuntime();
     const auto initialItemInventories =
         initialStateData.copyItemInventorySnapshot();
-    const game::BaseRuntimeState initialBaseRuntime(copied.state);
+    const game::BaseRuntimeState& initialBaseRuntime =
+        initialMapRoute.baseRuntime();
     script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
     for (std::size_t stateIndex = 0;
          stateIndex < game::kStateCount;
@@ -88,6 +94,34 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
                 static_cast<std::int32_t>(stateIndex));
     }
     script::ScriptEventBasePredicateInputs basePredicateInputs{};
+    script::ScriptExpressionVariableInputs initialExpressionVariables{};
+    initialExpressionVariables.turnCountA7F8 =
+        gameHost.scriptInitialTurnCountA7F8();
+    initialExpressionVariables.neutralBaseCount =
+        initialMapRoute.neutralBaseCount();
+    for (std::size_t stateIndex = 0;
+         stateIndex < game::kStateCount;
+         ++stateIndex) {
+        initialExpressionVariables.baseCountByState[stateIndex] =
+            initialMapRoute.baseCountForState(
+                static_cast<std::int32_t>(stateIndex));
+        initialExpressionVariables.teamIndexByState[stateIndex] =
+            initialStateData.teamIndex(static_cast<std::int32_t>(stateIndex));
+        initialExpressionVariables.generalIndexByState[stateIndex] =
+            initialStateData.generalIndex(static_cast<std::int32_t>(stateIndex));
+    }
+    // SetRegulation bit 0x02 overwrites STATE_DATA +0x14 with these four
+    // unsigned prefix bytes; it takes precedence over an older raw snapshot.
+    if (copied.state.rawPrefix[0] == static_cast<std::uint8_t>('1') &&
+        (copied.state.rawPrefix[0x0B] & 0x02u) != 0u) {
+        for (std::size_t stateIndex = 0;
+             stateIndex < game::kStateCount;
+             ++stateIndex) {
+            initialExpressionVariables.generalIndexByState[stateIndex] =
+                static_cast<std::int32_t>(
+                    copied.state.rawPrefix[3u + stateIndex]);
+        }
+    }
     for (std::size_t baseIndex = 0;
          baseIndex < game::kBaseCount;
          ++baseIndex) {
@@ -106,7 +140,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
             enteredStateMaskA7EC, &mainHeadBaseIndices,
             &basePredicateInputs,
             initialItemInventories.has_value()
-                ? &*initialItemInventories : nullptr);
+                ? &*initialItemInventories : nullptr,
+            &initialExpressionVariables);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
