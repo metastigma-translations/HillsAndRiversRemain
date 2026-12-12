@@ -33,7 +33,11 @@ Last updated: 2026-12-12
 - Categories 0 and 2 remain externally hosted. Category 2 requires a concrete inventory owner; it is not implemented by borrowing item counters or guessing quantities.
 - No complete SaveData::Skip disk persistence, full getMessageId dictionary, localized dialogue, or playable game is claimed. Research-only estimate remains frozen around 70%.
 
-### Next bounded implementation task — locate and wire an owned inventory count for ConditionCheck category 2
+### Next bounded implementation task — wire the owned STATE_DATA inventory for ConditionCheck category 2
+
+The first confirmed source audit is saved in `docs/CONDITION_CHECK_ITEM_COUNT_RUNTIME_NOTES.md`. The current repository already owns the complete four-row `NativeStateDataSnapshot` through `MapRouteRuntime::stateDataRuntime()`; the five raw item slots are at STATE_DATA +0x28..+0x38. The full raw snapshot availability flag must gate the new count accessor.
+
+
 
 Native evidence in `docs/MAP_EVENT_NOTES.md` establishes:
 - descriptor +7 selects category 2;
