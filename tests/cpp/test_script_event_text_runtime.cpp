@@ -266,6 +266,114 @@ bool testEventTextNameIdResolutionRequiresCurrentOwnedRecordAndModeMap() {
                   "logical EventText::end removes lookup eligibility without resetting the native cursor");
 }
 
+bool testEventTextResolvesLowNameFaceCoordinatesWithSignedDelta() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 0);
+    runtime.addEventText({{{0, 7, 2, 0}}}); // Free Map key (1,0): field2 2 -> name ID 1.
+
+    const auto resolution = runtime.resolveCurrentFaceCoordinates();
+    return expect(resolution.has_value()
+                      && resolution->nameId.finalNameId ==
+                          std::optional<std::int32_t>{1}
+                      && resolution->faceCoordinates.status ==
+                          events::EventFaceCoordinateStatus::resolved
+                      && resolution->faceCoordinates.lowNameIdBranch
+                      && resolution->faceCoordinates.delta ==
+                          std::optional<std::int64_t>{-5}
+                      && resolution->faceCoordinates.gridColumn ==
+                          std::optional<std::int64_t>{-1}
+                      && resolution->faceCoordinates.gridRow ==
+                          std::optional<std::int64_t>{-2}
+                      && resolution->faceCoordinates.rect.has_value()
+                      && resolution->faceCoordinates.rect->x ==
+                          -events::kEventFaceWidth
+                      && resolution->faceCoordinates.rect->y ==
+                          -2.0F * events::kEventFaceHeight,
+                  "current EventText record derives the low-ID face rectangle with native signed arithmetic");
+}
+
+bool testEventTextFaceCoordinatesUsePostOverrideNameId() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 29);
+    runtime.addEventText({{{1, 20, 10, -33}}}); // raw ID 9 -> overridden ID 12.
+
+    const auto resolution = runtime.resolveCurrentFaceCoordinates();
+    return expect(resolution.has_value()
+                      && resolution->nameId.rawLookup.nameId ==
+                          std::optional<std::int32_t>{9}
+                      && resolution->nameId.finalNameId ==
+                          std::optional<std::int32_t>{12}
+                      && resolution->faceCoordinates.status ==
+                          events::EventFaceCoordinateStatus::resolved
+                      && !resolution->faceCoordinates.lowNameIdBranch
+                      && resolution->faceCoordinates.delta ==
+                          std::optional<std::int64_t>{5}
+                      && resolution->faceCoordinates.gridColumn ==
+                          std::optional<std::int64_t>{1}
+                      && resolution->faceCoordinates.gridRow ==
+                          std::optional<std::int64_t>{2}
+                      && resolution->faceCoordinates.rect->x ==
+                          events::kEventFaceWidth
+                      && resolution->faceCoordinates.rect->y ==
+                          2.0F * events::kEventFaceHeight,
+                  "face coordinates consume the post-override name ID and high-ID branch ignores field3");
+}
+
+bool testEventTextFaceCoordinatesFollowSeekBarCurrentRecord() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 9);
+    runtime.addEventText({{{0, 0, 8, 1}}}); // raw 7 -> final 13.
+    runtime.addEventText({{{1, 0, 9, 2}}}); // raw 8 -> final 15.
+
+    const auto current = runtime.resolveCurrentFaceCoordinates();
+    if (!expect(current.has_value()
+                    && current->nameId.finalNameId ==
+                        std::optional<std::int32_t>{15}
+                    && current->faceCoordinates.delta ==
+                        std::optional<std::int64_t>{8},
+                "the appended current record resolves through map-9 name override 8-to-15")) {
+        return false;
+    }
+
+    const auto selected = runtime.touchSeekBar(0);
+    const auto selectedFace = runtime.resolveCurrentFaceCoordinates();
+    return expect(static_cast<bool>(selected)
+                      && selected.selectedIndex == std::optional<std::size_t>{0}
+                      && selectedFace.has_value()
+                      && selectedFace->nameId.finalNameId ==
+                          std::optional<std::int32_t>{13}
+                      && selectedFace->faceCoordinates.delta ==
+                          std::optional<std::int64_t>{6},
+                  "face-coordinate accessor follows the selected EventText record rather than the newest append");
+}
+
+bool testEventTextFaceResolutionDistinguishesNoNameFromMissingKey() {
+    script::ScriptEventTextRuntime noNameRuntime;
+    noNameRuntime.show(5, 32);
+    noNameRuntime.addEventText({{{0, 100, -1, 8}}});
+    const auto noName = noNameRuntime.resolveCurrentFaceCoordinates();
+
+    script::ScriptEventTextRuntime missingRuntime;
+    missingRuntime.show(5, 32);
+    missingRuntime.addEventText({{{0, 100, 1, 8}}});
+    const auto missing = missingRuntime.resolveCurrentFaceCoordinates();
+
+    return expect(noName.has_value()
+                      && noName->nameId.rawLookup.status ==
+                          events::EventNameIdLookupStatus::no_name
+                      && noName->faceCoordinates.status ==
+                          events::EventFaceCoordinateStatus::no_name
+                      && !noName->faceCoordinates.rect.has_value(),
+                  "negative field2 propagates the native no-name result without a face rectangle")
+        && expect(missing.has_value()
+                      && missing->nameId.rawLookup.status ==
+                          events::EventNameIdLookupStatus::unregistered_key
+                      && missing->faceCoordinates.status ==
+                          events::EventFaceCoordinateStatus::name_id_unavailable
+                      && !missing->faceCoordinates.rect.has_value(),
+                  "unregistered Network dictionary key does not collapse into the no-name sentinel");
+}
+
 } // namespace
 
 int main() {
@@ -282,7 +390,11 @@ int main() {
         && testEventTextCurrentResolutionTracksSeekBarSelection()
         && testEventTextPreservesUnregisteredNetworkNameIdKey()
         && testEventTextNegativeField2ReturnsNoNameBeforeDictionaryLookup()
-        && testEventTextNameIdResolutionRequiresCurrentOwnedRecordAndModeMap();
+        && testEventTextNameIdResolutionRequiresCurrentOwnedRecordAndModeMap()
+        && testEventTextResolvesLowNameFaceCoordinatesWithSignedDelta()
+        && testEventTextFaceCoordinatesUsePostOverrideNameId()
+        && testEventTextFaceCoordinatesFollowSeekBarCurrentRecord()
+        && testEventTextFaceResolutionDistinguishesNoNameFromMissingKey();
     if (!passed) return 1;
-    std::cout << "[PASS] 13 Script EventText runtime tests\n";
+    std::cout << "[PASS] 17 Script EventText runtime tests\n";
 }
