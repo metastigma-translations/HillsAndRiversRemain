@@ -75,6 +75,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     script::ScriptEventPredicateHost* appearanceHost{nullptr};
     std::optional<std::uint32_t> enteredStateMask{};
     std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
+    std::optional<game::CompleteNativeBaseDataSnapshot> nativeBaseDataSnapshot{};
     std::optional<game::NativeArmyDataSnapshot> nativeArmyDataSnapshot{};
     std::optional<std::array<bool, 4>> ruinStateFlags{};
     std::optional<std::int32_t> initialScriptTimerValue{};
@@ -90,6 +91,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeStateDataSnapshot>
     scriptInitialStateDataSnapshot() const override {
         return nativeStateDataSnapshot;
+    }
+    std::optional<game::CompleteNativeBaseDataSnapshot>
+    scriptInitialBaseDataSnapshot() const override {
+        return nativeBaseDataSnapshot;
     }
     std::optional<game::NativeArmyDataSnapshot>
     scriptInitialArmyDataSnapshot() const override {
@@ -240,6 +245,36 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::copy(eventTail.begin(), eventTail.end(),
               bytes.begin() + static_cast<std::ptrdiff_t>(controlOffset + 1u));
     return bytes;
+}
+
+game::CompleteNativeBaseDataSnapshot makeNativeBaseDataSnapshot() {
+    game::CompleteNativeBaseDataSnapshot snapshot{};
+    for (auto& record : snapshot) {
+        game::base_data_native_snapshot_detail::writeSignedByte(record, 0x00, 0);
+        game::base_data_native_snapshot_detail::writeSignedByte(record, 0x04, -1);
+        for (std::size_t direction = 0; direction < 4; ++direction) {
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x34u + direction * 4u, 0);
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x44u + direction * 4u, 0);
+        }
+        for (std::size_t drop = 0; drop < 3; ++drop) {
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x64u + drop * 4u, 0);
+            game::base_data_native_snapshot_detail::writeUInt32LE(
+                record, 0x70u + drop * 4u, 0);
+        }
+    }
+
+    auto& selected = snapshot[7];
+    game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x00, 3);
+    game::base_data_native_snapshot_detail::writeSignedByte(selected, 0x04, 2);
+    for (std::size_t slot = 0; slot < 5; ++slot) {
+        game::base_data_native_snapshot_detail::writeUInt32LE(
+            selected, 0x08u + slot * 4u,
+            static_cast<std::uint32_t>((slot + 1u) * 10u));
+    }
+    return snapshot;
 }
 
 std::vector<std::uint8_t> makeFreeMapDat(
@@ -500,6 +535,39 @@ bool testFactoryLoadsAndOwnsInitialFreeMapProjection() {
 }
 
 
+
+bool testFactoryImportsInitialNativeBaseDataForSubstituteScript() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "BASE_DATA bootstrap fixture writes freemap.dat")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.nativeBaseDataSnapshot = makeNativeBaseDataSnapshot();
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 30, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts the supplied complete BASE_DATA snapshot")) {
+        return false;
+    }
+    const auto& runtime = created.application->gameRuntime().mapRuntime();
+    const auto* base = runtime.baseRuntime().base(7);
+    return expect(runtime.hasNativeBaseDataSnapshot()
+                      && created.baseDataSnapshotStatus ==
+                          game::NativeBaseDataSnapshotStatus::success,
+                  "the full raw BASE_DATA image is installed in the persistent MapRouteRuntime")
+        && expect(base != nullptr
+                      && base->baseTypeIndex == 3
+                      && base->ownerStateIndex == 2
+                      && base->soldierCounts ==
+                          std::array<std::int32_t, 5>{{10, 20, 30, 40, 50}},
+                  "BASE_DATA owner and all five signed soldier words are available to substituteScript");
+}
 
 bool testFactoryPassesConditionalAppearanceThroughGameHost() {
     TempFile file;
@@ -1112,6 +1180,7 @@ int main() {
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
+        && testFactoryImportsInitialNativeBaseDataForSubstituteScript()
         && testFactoryPassesConditionalAppearanceThroughGameHost()
         && testFactoryUsesStateDataHeadPresenceForConditionType4()
         && testFactoryUsesGameEntryMaskForConditionType5()
@@ -1129,5 +1198,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 19 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 20 GameApplication bootstrap test groups\n";
 }
