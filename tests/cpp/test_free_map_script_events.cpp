@@ -426,6 +426,113 @@ script::ScriptEventRuntimeSnapshot makeActiveScript(
     return snapshot;
 }
 
+
+class RecordingScriptSkipHost final : public script::ScriptSkipExecutionHost {
+public:
+    std::vector<std::string> calls{};
+    float restoredX{0.0f};
+    float restoredY{0.0f};
+    bool mutateOtherState{true};
+
+    void restoreMapViewPosition(float x, float y) override {
+        calls.push_back("restore-map-view");
+        restoredX = x;
+        restoredY = y;
+    }
+
+    void scriptInit(script::ScriptEventRuntimeSnapshot& snapshot) override {
+        calls.push_back("script-init");
+        if (mutateOtherState) {
+            snapshot.queue.waitRemainder114.reset();
+        }
+    }
+};
+
+bool testScriptSkipUsesExactTargetAndNativeCallOrder() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 3;
+    snapshot.queue.operationState = 18;
+    snapshot.queue.skipTarget11C = 7;
+    snapshot.skipMapViewX754 = 125.5f;
+    snapshot.skipMapViewY758 = -32.25f;
+    snapshot.queue.waitRemainder114 = 9;
+    RecordingScriptSkipHost host{};
+
+    const auto result = script::executeScriptSkip(snapshot, host);
+    return expect(static_cast<bool>(result)
+                      && result.status == script::ScriptSkipStatus::skipped
+                      && result.targetCommandIndex == 7,
+                  "Script::skip uses the configured BE16 target as the exact command index")
+        && expect(snapshot.queue.commandCursor == 7
+                      && snapshot.queue.operationState == -1
+                      && snapshot.queue.skipTarget11C == -1
+                      && !snapshot.queue.waitRemainder114.has_value(),
+                  "skip selects the cursor, clears operation/target, then applies ScriptInit")
+        && expect(host.calls == std::vector<std::string>({
+                      "restore-map-view", "script-init"})
+                      && host.restoredX == 125.5f
+                      && host.restoredY == -32.25f,
+                  "map-view restoration precedes ScriptInit and uses the saved float32 coordinates");
+}
+
+bool testScriptSkipPreservesNegativeTargetsOtherThanMinusOne() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.skipTarget11C = -2;
+    snapshot.skipMapViewX754 = 1.0f;
+    snapshot.skipMapViewY758 = 2.0f;
+    RecordingScriptSkipHost host{};
+
+    const auto result = script::executeScriptSkip(snapshot, host);
+    return expect(result.status == script::ScriptSkipStatus::skipped
+                      && result.targetCommandIndex == -2
+                      && snapshot.queue.commandCursor == -2
+                      && snapshot.queue.skipTarget11C == -1,
+                  "the native signed target is used unchanged; only -1 is the no-target sentinel")
+        && expect(host.calls.size() == 2,
+                  "negative non-sentinel skip target still performs the native restore sequence");
+}
+
+bool testScriptSkipWithoutTargetIsANoop() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 11;
+    snapshot.queue.operationState = 28;
+    snapshot.queue.skipTarget11C = -1;
+    snapshot.skipMapViewX754 = 4.0f;
+    snapshot.skipMapViewY758 = 5.0f;
+    const auto before = snapshot;
+    RecordingScriptSkipHost host{};
+
+    const auto result = script::executeScriptSkip(snapshot, host);
+    return expect(result.status == script::ScriptSkipStatus::no_skip_target
+                      && result.targetCommandIndex == std::nullopt
+                      && snapshot.queue.commandCursor == before.queue.commandCursor
+                      && snapshot.queue.operationState == before.queue.operationState,
+                  "no skip target leaves all Script state unchanged")
+        && expect(host.calls.empty(),
+                  "Script::skip does not restore map view or run ScriptInit without a target");
+}
+
+bool testScriptSkipRequiresBothSavedMapViewCoordinatesAtomically() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 4;
+    snapshot.queue.operationState = 24;
+    snapshot.queue.skipTarget11C = 16;
+    snapshot.skipMapViewX754 = 8.0f;
+    RecordingScriptSkipHost host{};
+    const auto before = snapshot;
+
+    const auto result = script::executeScriptSkip(snapshot, host);
+    return expect(result.status ==
+                      script::ScriptSkipStatus::map_view_position_unavailable,
+                  "the map-view restore requires both native saved coordinates")
+        && expect(snapshot.queue.commandCursor == before.queue.commandCursor
+                      && snapshot.queue.operationState == before.queue.operationState
+                      && snapshot.queue.skipTarget11C == before.queue.skipTarget11C,
+                  "missing map-view input fails without partial Script mutation")
+        && expect(host.calls.empty(),
+                  "missing coordinates do not invoke either native skip side effect");
+}
+
 bool testScriptFuncIdleEarlyGatesAndContinuationEnd() {
     script::ScriptEventRuntimeSnapshot idle{};
     const auto idleResult = script::runScriptFuncStep(idle);
@@ -595,6 +702,10 @@ int main() {
         && testEventDataInitPreservesUntouchedCommandCursor()
         && testEventDataInitRejectsConditionalAppearanceAtomically()
         && testEventDataInitRejectsFullQueueWithoutOverwriting()
+        && testScriptSkipUsesExactTargetAndNativeCallOrder()
+        && testScriptSkipPreservesNegativeTargetsOtherThanMinusOne()
+        && testScriptSkipWithoutTargetIsANoop()
+        && testScriptSkipRequiresBothSavedMapViewCoordinatesAtomically()
         && testScriptFuncIdleEarlyGatesAndContinuationEnd()
         && testScriptFuncWaitState28ConsumesOnlyItsNativeWaitRemainder()
         && testScriptFuncPreservesUnprovenWaitState29()
@@ -602,6 +713,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 19 Free Map Script event loader/init/ScriptFunc test groups\n";
+    std::cout << "[PASS] 23 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
