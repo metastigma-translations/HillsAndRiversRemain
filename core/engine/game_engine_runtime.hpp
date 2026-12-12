@@ -122,10 +122,6 @@ struct GameEngineState {
     // Four Game +0xA810 ruin flags. Optional distinguishes an unowned Game /
     // suspend snapshot from a fresh GameStart(false) all-false initialization.
     std::optional<std::array<bool, 4>> ruinStateFlagsA810{};
-    // Current EventCheck army selected by Script::CheckAreaEvent. Native
-    // Game::hasEventArmy() treats exactly -1 as the known absent sentinel.
-    std::optional<std::int32_t> eventArmyIndexA800{}; // Game +0xA800
-
     // Script subobject is embedded at Game +0x04, so these fields are also
     // directly addressable as Game +0x10/+0x14. getTimerMax is the native
     // paired-slice constant owned by game_script_timer_pass.hpp.
@@ -295,7 +291,9 @@ public:
     // GameStart(false) initializes the current event-army selector to -1;
     // GameStart(true) preserves the value restored by suspendLoad().
     void applyNativeGameStart(bool resume) noexcept {
-        if (!resume) state_.eventArmyIndexA800 = -1;
+        if (!resume) {
+            (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
+        }
     }
 
     // Game::ArmyInit resets the owned row's +0x00/+0x04/+0x08 words. Its
@@ -308,8 +306,8 @@ public:
         }
         (void)mapRuntime_.applyArmyInitPartialReset(
             static_cast<std::size_t>(armyIndex));
-        if (state_.eventArmyIndexA800 == armyIndex) {
-            state_.eventArmyIndexA800 = -1;
+        if (bombItemRuntimeState_.rawFields().matchArmyIndex == armyIndex) {
+            (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
         }
     }
 
@@ -491,13 +489,15 @@ public:
             inputs.scriptSubstitutionSlots =
                 scriptEventSnapshot_->scriptSubstitutionSlots;
         }
-        inputs.eventArmyIndexA800 = state_.eventArmyIndexA800;
-        if (state_.eventArmyIndexA800.has_value() &&
-            *state_.eventArmyIndexA800 >= 0 &&
-            *state_.eventArmyIndexA800 <
+        const auto eventArmyIndexA800 =
+            bombItemRuntimeState_.rawFields().matchArmyIndex;
+        inputs.eventArmyIndexA800 = eventArmyIndexA800;
+        if (eventArmyIndexA800.has_value() &&
+            *eventArmyIndexA800 >= 0 &&
+            *eventArmyIndexA800 <
                 static_cast<std::int32_t>(game::kNativeArmyDataRecordCount)) {
             const game::ArmyRouteState* eventArmy = mapRuntime_.armyRoute(
-                static_cast<std::size_t>(*state_.eventArmyIndexA800));
+                static_cast<std::size_t>(*eventArmyIndexA800));
             if (eventArmy != nullptr) {
                 inputs.eventArmyArguments[0] = eventArmy->ownerStateIndex;
                 inputs.eventArmyArguments[1] = eventArmy->soldierCount;
@@ -722,7 +722,7 @@ public:
         // before EventCheck performs hasWinner/ReserveScript. Therefore keep
         // this side effect even when the matched event is suppressed later.
         if (request.eventType == 3 && result.matchedEventIndex.has_value()) {
-            state_.eventArmyIndexA800 = request.predicateValue;
+            (void)bombItemRuntimeState_.setMatchArmyIndex(request.predicateValue);
         }
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent

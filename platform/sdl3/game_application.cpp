@@ -254,8 +254,10 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         initialRuinStateFlagsA810;
     application->gameRuntime().state().scriptTimerValueA714 =
         initialScriptTimerValueA714;
-    application->gameRuntime().state().eventArmyIndexA800 =
-        initialEventArmyIndexA800;
+    if (initialEventArmyIndexA800.has_value()) {
+        (void)application->gameRuntime().bombItemRuntimeState()
+            .setMatchArmyIndex(*initialEventArmyIndexA800);
+    }
     if (initialSallyModeRawFields.has_value()) {
         application->gameRuntime().sallyModeRuntimeState().restoreRawFields(
             *initialSallyModeRawFields);

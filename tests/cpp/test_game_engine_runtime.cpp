@@ -978,7 +978,6 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
     source.state().processSelector = 9;
     source.state().turnCountA7F8 = -17;
     source.state().stateLoopGateA850 = -1;
-    source.state().eventArmyIndexA800 = 17;
     source.state().enteredStateMaskA7EC = 0xA5A50003u;
     source.state().scriptTimerFlagsA710 = static_cast<std::uint8_t>(0x03);
     source.state().scriptTimerValueA714 = 321;
@@ -986,7 +985,7 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
     source.bombItemRuntimeState().restoreRawFields({
         static_cast<std::uint8_t>(1),
         std::array<std::int32_t, 2>{{123, 456}},
-        27
+        17
     });
     source.sallyModeRuntimeState().restoreRawFields({
         14, static_cast<std::uint8_t>(1), 2, 6, 8,
@@ -1003,8 +1002,6 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
                       && roundTrip.game.processSelector == 9
                       && roundTrip.game.turnCountA7F8 == std::optional<std::int32_t>{-17}
                       && roundTrip.game.stateLoopGateA850 == std::optional<std::int32_t>{-1}
-                      && roundTrip.game.eventArmyIndexA800 ==
-                         std::optional<std::int32_t>{17}
                       && roundTrip.game.enteredStateMaskA7EC == std::optional<std::uint32_t>{0xA5A50003u}
                       && roundTrip.game.scriptTimerFlagsA710 ==
                          std::optional<std::uint8_t>{0x03}
@@ -1016,7 +1013,7 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
         && expect(roundTrip.bombItem.animationFlag == std::optional<std::uint8_t>{1}
                       && roundTrip.bombItem.lossCounters ==
                          std::optional<std::array<std::int32_t, 2>>{{123, 456}}
-                      && roundTrip.bombItem.matchArmyIndex == std::optional<std::int32_t>{27},
+                      && roundTrip.bombItem.matchArmyIndex == std::optional<std::int32_t>{17},
                   "Bomb Game globals +0xA806/+0xA808/+0xA80C/+0xA800 round-trip without defaults")
         && expect(roundTrip.sallyMode.selectedBaseIndex == std::optional<std::int32_t>{14}
                       && roundTrip.sallyMode.modeFlag == std::optional<std::uint8_t>{1}
@@ -2425,7 +2422,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.state().eventArmyIndexA800 = 6;
+    runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     auto inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(script::resolveScriptExpressionVariable(5, 0, inputs) ==
                     std::optional<std::int32_t>{3}
@@ -2444,7 +2441,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
     }
     conditionRuntime.state().stateLoopGateA850 = -1;
     conditionRuntime.state().turnCountA7F8 = 5;
-    conditionRuntime.state().eventArmyIndexA800 = 6;
+    conditionRuntime.bombItemRuntimeState().setMatchArmyIndex(6);
     conditionRuntime.restoreNativeScriptEventSnapshot(
         makeEngineCategoryZeroEvent(5, 1, 0, 47));
     RecordingGameEngineScriptEventHost conditionHost;
@@ -2470,7 +2467,7 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.state().eventArmyIndexA800 = -1;
+    runtime.bombItemRuntimeState().setMatchArmyIndex(-1);
     inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(script::resolveScriptExpressionVariable(5, 0, inputs) ==
                     std::optional<std::int32_t>{0}
@@ -2482,14 +2479,16 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
         return false;
     }
 
-    runtime.state().eventArmyIndexA800.reset();
+    runtime.bombItemRuntimeState().restoreRawFields({
+        std::nullopt, std::nullopt, std::nullopt
+    });
     inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(!script::resolveScriptExpressionVariable(5, 0, inputs).has_value(),
                 "unknown Game +0xA800 is not collapsed into the absent -1 sentinel")) {
         return false;
     }
 
-    runtime.state().eventArmyIndexA800 = 31;
+    runtime.bombItemRuntimeState().setMatchArmyIndex(31);
     inputs = runtime.currentScriptExpressionVariableInputs();
     if (!expect(!script::resolveScriptExpressionVariable(5, 0, inputs).has_value(),
                 "an active index outside the native thirty-row table remains unavailable")) {
@@ -2497,10 +2496,65 @@ bool testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy() {
     }
 
     engine::GameEngineRuntime missingRow(game::MapState{}, game::kNativeArmyDataRecordCount);
-    missingRow.state().eventArmyIndexA800 = 6;
+    missingRow.bombItemRuntimeState().setMatchArmyIndex(6);
     const auto missingInputs = missingRow.currentScriptExpressionVariableInputs();
     return expect(!script::resolveScriptExpressionVariable(5, 1, missingInputs).has_value(),
                   "an active selector with an unowned ARMY_DATA row remains unavailable");
+
+    game::MapState sallyMap{};
+    sallyMap.bases[15].baseTypeIndex = 1;
+    sallyMap.bases[15].ownerStateIndex = 2;
+    engine::GameEngineRuntime sallyRuntime(
+        std::move(sallyMap), game::kNativeArmyDataRecordCount);
+    const game::ArmyRouteState::RawWords provisional{{
+        0, -1, 6, -1, 3, 4, 55, 66, 900, 12, 8, 77, 88, 1
+    }};
+    if (!expect(sallyRuntime.mapRuntime().configureArmySlot(5, 0, -1)
+                    && sallyRuntime.mapRuntime().restoreArmyRecordRawWords(5, provisional)
+                    && sallyRuntime.mapRuntime().setBaseSoldierSlot(15, 0, 3)
+                    && sallyRuntime.mapRuntime().setBaseSoldierSlot(15, 1, 20)
+                    && sallyRuntime.mapRuntime().setBaseSoldierSlot(15, 2, 30)
+                    && sallyRuntime.mapRuntime().setBaseSoldierSlot(15, 3, 40)
+                    && sallyRuntime.mapRuntime().setBaseSoldierSlot(15, 4, 5)
+                    && sallyRuntime.mapRuntime().setBaseDispatchPool(15, 0, 50)
+                    && sallyRuntime.mapRuntime().setBaseDispatchPool(15, 1, 60)
+                    && sallyRuntime.mapRuntime().setBaseDispatchPool(15, 2, 70)
+                    && sallyRuntime.mapRuntime().setBaseDispatchPool(15, 3, 80)
+                    && sallyRuntime.mapRuntime().setBaseDispatchPool(15, 4, 10)
+                    && sallyRuntime.mapRuntime().setPendingBaseSendAmount(15, 0, 13)
+                    && sallyRuntime.mapRuntime().stateDataRuntime().setTeamIndex(0, 6)
+                    && sallyRuntime.mapRuntime().stateDataRuntime().setTeamIndex(2, 6)
+                    && sallyRuntime.mapRuntime().stateDataRuntime()
+                        .setBombTargetVariantAndDuration(0, 15, 2, -1),
+                "engine Bomb fixture owns the Sally provisional row and matching Game selector")) {
+        return false;
+    }
+    sallyRuntime.bombItemRuntimeState().restoreRawFields({
+        static_cast<std::uint8_t>(1), std::array<std::int32_t, 2>{{1, 2}}, 5
+    });
+    sallyRuntime.sallyModeRuntimeState().restoreRawFields({
+        15, static_cast<std::uint8_t>(1), 0, 5, -1
+    });
+    const auto beforeBomb = sallyRuntime.currentScriptExpressionVariableInputs();
+    if (!expect(script::resolveScriptExpressionVariable(5, 0, beforeBomb) ==
+                    std::optional<std::int32_t>{0}
+                && script::resolveScriptExpressionVariable(5, 1, beforeBomb) ==
+                    std::optional<std::int32_t>{6},
+                "type 5 reads the same Game +0xA800 and provisional ARMY_DATA before Bomb ArmyInit")) {
+        return false;
+    }
+    RecordingGamePlayPostLavaHost bombHost;
+    bombHost.pendingEffects = true;
+    const auto bombResult = sallyRuntime.runGamePlayPostLavaStage(bombHost);
+    const auto afterBomb = sallyRuntime.currentScriptExpressionVariableInputs();
+    return expect(bombResult.status == game::BombItemUpdateStatus::success
+                    && bombResult.armyInitIndices ==
+                        std::vector<std::int32_t>{5}
+                    && sallyRuntime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                        std::optional<std::int32_t>{-1}
+                    && script::resolveScriptExpressionVariable(5, 0, afterBomb) ==
+                        std::optional<std::int32_t>{0},
+                  "BombItem's real ArmyInit clears the one shared Game +0xA800 owner observed by type 5");
 }
 
 bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
@@ -2519,7 +2573,7 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     successHost.otherPredicate = true;
     const auto success = runtime.runScriptEventCheck(request, successHost);
     if (!expect(success.matchedEventIndex == std::optional<std::size_t>{0}
-                && runtime.state().eventArmyIndexA800 == std::optional<std::int32_t>{6},
+                && runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6},
                 "successful type-3 CheckAreaEvent stores the supplied army selector")) {
         return false;
     }
@@ -2531,7 +2585,7 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     winnerHost.otherPredicate = true;
     const auto winner = winnerRuntime.runScriptEventCheck(request, winnerHost);
     if (!expect(winner.status == script::ScriptEventCheckStatus::winner_present
-                && winnerRuntime.state().eventArmyIndexA800 ==
+                && winnerRuntime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                     std::optional<std::int32_t>{6},
                 "type-3 event-army write occurs before the later hasWinner gate")) {
         return false;
@@ -2540,12 +2594,12 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     engine::GameEngineRuntime failedRuntime(game::MapState{}, 0);
     failedRuntime.restoreNativeScriptEventSnapshot(eventSnapshot);
     failedRuntime.state().stateLoopGateA850 = -1;
-    failedRuntime.state().eventArmyIndexA800 = 5;
+    failedRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
     RecordingGameEngineScriptEventHost failedHost;
     failedHost.otherPredicate = false;
     const auto failed = failedRuntime.runScriptEventCheck(request, failedHost);
     if (!expect(failed.matchedEventIndex == std::nullopt
-                && failedRuntime.state().eventArmyIndexA800 ==
+                && failedRuntime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                     std::optional<std::int32_t>{5},
                 "failed CheckAreaEvent leaves the previous current-army selector unchanged")) {
         return false;
@@ -2554,12 +2608,12 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
     engine::GameEngineRuntime unknownRuntime(game::MapState{}, 0);
     unknownRuntime.restoreNativeScriptEventSnapshot(eventSnapshot);
     unknownRuntime.state().stateLoopGateA850 = -1;
-    unknownRuntime.state().eventArmyIndexA800 = 5;
+    unknownRuntime.bombItemRuntimeState().setMatchArmyIndex(5);
     RecordingGameEngineScriptEventHost unknownHost;
     unknownHost.otherPredicate = std::nullopt;
     const auto unknown = unknownRuntime.runScriptEventCheck(request, unknownHost);
     return expect(unknown.status == script::ScriptEventCheckStatus::predicate_unavailable
-                && unknownRuntime.state().eventArmyIndexA800 ==
+                && unknownRuntime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                     std::optional<std::int32_t>{5},
                   "unknown CheckAreaEvent result never fabricates a new selector");
 }
@@ -2579,14 +2633,14 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                 "ArmyInit lifecycle test imports complete ARMY_DATA")) {
         return false;
     }
-    runtime.state().eventArmyIndexA800 = 6;
+    runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     runtime.applyNativeGameStart(true);
-    if (!expect(runtime.state().eventArmyIndexA800 == std::optional<std::int32_t>{6},
+    if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6},
                 "GameStart(true) retains the suspend-restored event-army selector")) {
         return false;
     }
     runtime.applyNativeArmyInit(5);
-    if (!expect(runtime.state().eventArmyIndexA800 == std::optional<std::int32_t>{6}
+    if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6}
                 && runtime.mapRuntime().armyRoute(5)->ownerStateIndex == -1
                 && runtime.mapRuntime().armyRoute(5)->sourceOwnerAffiliation == -1
                 && runtime.mapRuntime().armyRoute(5)->soldierCount == 0
@@ -2595,7 +2649,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
         return false;
     }
     runtime.applyNativeArmyInit(6);
-    if (!expect(runtime.state().eventArmyIndexA800 == std::optional<std::int32_t>{-1}
+    if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1}
                 && runtime.mapRuntime().armyRoute(6)->ownerStateIndex == -1
                 && runtime.mapRuntime().armyRoute(6)->sourceOwnerAffiliation == -1
                 && runtime.mapRuntime().armyRoute(6)->soldierCount == 0
@@ -2604,7 +2658,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
         return false;
     }
     runtime.applyNativeGameStart(false);
-    return expect(runtime.state().eventArmyIndexA800 == std::optional<std::int32_t>{-1},
+    return expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1},
                   "GameStart(false) establishes the native absent -1 sentinel");
 }
 
