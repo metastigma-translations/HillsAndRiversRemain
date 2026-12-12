@@ -75,6 +75,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     script::ScriptEventPredicateHost* appearanceHost{nullptr};
     std::optional<std::uint32_t> enteredStateMask{};
     std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
+    std::optional<game::NativeArmyDataSnapshot> nativeArmyDataSnapshot{};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
@@ -87,6 +88,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeStateDataSnapshot>
     scriptInitialStateDataSnapshot() const override {
         return nativeStateDataSnapshot;
+    }
+    std::optional<game::NativeArmyDataSnapshot>
+    scriptInitialArmyDataSnapshot() const override {
+        return nativeArmyDataSnapshot;
     }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
@@ -137,7 +142,9 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::uint8_t conditionIndex = 0,
     std::uint8_t conditionExpected = 0,
     std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
-    std::uint8_t conditionThreshold = 0) {
+    std::uint8_t conditionThreshold = 0,
+    std::uint8_t expressionOperator = 0,
+    std::int32_t expressionImmediate = 0) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -157,6 +164,12 @@ std::vector<std::uint8_t> makeFreeMapSection(
     eventDescriptor[8] = conditionIndex;
     eventDescriptor[9] = conditionExpected;
     eventDescriptor[10] = conditionThreshold;
+    eventDescriptor[11] = expressionOperator;
+    const auto immediate = static_cast<std::uint32_t>(expressionImmediate);
+    eventDescriptor[14] = static_cast<std::uint8_t>(immediate >> 24u);
+    eventDescriptor[15] = static_cast<std::uint8_t>((immediate >> 16u) & 0xFFu);
+    eventDescriptor[16] = static_cast<std::uint8_t>((immediate >> 8u) & 0xFFu);
+    eventDescriptor[17] = static_cast<std::uint8_t>(immediate & 0xFFu);
     eventDescriptor[18] = 0;
     eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
     eventTail.push_back(0);
@@ -214,7 +227,9 @@ std::vector<std::uint8_t> makeFreeMapDat(
     std::uint8_t conditionIndex = 0,
     std::uint8_t conditionExpected = 0,
     std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
-    std::uint8_t conditionThreshold = 0) {
+    std::uint8_t conditionThreshold = 0,
+    std::uint8_t expressionOperator = 0,
+    std::int32_t expressionImmediate = 0) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
@@ -223,7 +238,8 @@ std::vector<std::uint8_t> makeFreeMapDat(
         sections.push_back(makeFreeMapSection(
             id, seedTeamIndexes, eventType, appearanceCondition,
             conditionType, conditionIndex, conditionExpected,
-            headBaseSeeds, conditionThreshold));
+            headBaseSeeds, conditionThreshold,
+            expressionOperator, expressionImmediate));
     }
 
     const std::size_t headerSize =
