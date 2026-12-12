@@ -417,15 +417,19 @@ bool testScriptFuncWaitState28ConsumesOnlyItsNativeWaitRemainder() {
     snapshot.queue.operationState = 28;
     snapshot.queue.waitRemainder114 = 2;
     const auto first = script::runScriptFuncStep(snapshot);
+    const auto remainderAfterFirst = snapshot.queue.waitRemainder114;
+    const auto stateAfterFirst = snapshot.queue.operationState;
     const auto second = script::runScriptFuncStep(snapshot);
+    const auto remainderAfterSecond = snapshot.queue.waitRemainder114;
+    const auto stateAfterSecond = snapshot.queue.operationState;
     const auto after = script::runScriptFuncStep(snapshot);
     return expect(first.status == script::ScriptFuncStepStatus::wait_step_completed
-                      && snapshot.queue.waitRemainder114 == 1
-                      && snapshot.queue.operationState == 28,
+                      && remainderAfterFirst == 1
+                      && stateAfterFirst == 28,
                   "state 28 decrements Script +0x114 once per ScriptFunc call")
         && expect(second.status == script::ScriptFuncStepStatus::wait_step_completed
-                      && snapshot.queue.waitRemainder114 == 0
-                      && snapshot.queue.operationState == -1,
+                      && remainderAfterSecond == 0
+                      && stateAfterSecond == -1,
                   "state 28 clears the operation state when the post-decrement reaches zero")
         && expect(after.status == script::ScriptFuncStepStatus::command_handler_unavailable
                       && snapshot.queue.commandCursor == 0,
