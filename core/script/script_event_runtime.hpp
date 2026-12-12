@@ -248,6 +248,37 @@ struct ScriptEventDescriptorTableSnapshot {
     std::vector<ScriptEventDescriptorRaw> descriptors{};
 };
 
+// IsEventAppear passes descriptor +7 as ConditionCheck's numeric condition
+// type and starts the condition payload at +8. Category 1 reads a signed BE16
+// EventFlag index from +8..+9, the group selector from +10 low 7 bits, and the
+// expected flag state from +10 high bit. Native EventFlag is called with
+// operation 3 (check only).
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType1(
+    const ScriptEventDescriptorRaw& descriptor,
+    const events::EventFlagState& eventFlags) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 1u) {
+        return std::nullopt;
+    }
+
+    const std::uint16_t rawIndex = static_cast<std::uint16_t>(
+        (static_cast<std::uint16_t>(descriptor[8]) << 8u) |
+        static_cast<std::uint16_t>(descriptor[9]));
+    const std::int32_t bitIndex = rawIndex < 0x8000u
+        ? static_cast<std::int32_t>(rawIndex)
+        : static_cast<std::int32_t>(rawIndex) - 0x10000;
+    const std::int32_t groupSelector =
+        static_cast<std::int32_t>(descriptor[10] & 0x7Fu);
+    const bool expectedSet = (descriptor[10] & 0x80u) != 0u;
+
+    // EventFlag is a non-const legacy method. A copy guarantees the
+    // operation-3 query cannot mutate engine-owned words.
+    events::EventFlagState readOnlyFlags = eventFlags;
+    const events::EventFlagResult checked = events::executeEventFlag(
+        readOnlyFlags, groupSelector, bitIndex, 3);
+    const bool actualSet = checked.nativeReturnValue != 0;
+    return actualSet == expectedSet;
+}
+
 struct ScriptEventNestedCommandRaw {
     std::uint8_t markerByte{0};
     std::int8_t signedPayloadLength{0};
