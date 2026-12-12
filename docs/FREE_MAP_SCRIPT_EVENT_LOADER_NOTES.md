@@ -73,3 +73,16 @@ GitHub Actions [#1916](https://github.com/metastigma-translations/HillsAndRivers
 ## Next bounded step
 
 Implement the post-load `EventDataInit` projection over this owned snapshot: the `ScriptStackClear` queue/deferred-slot reset and the confirmed descriptor type 0/1 appearance-gated reservation, type 3 byte move, and type 5 byte/BE16 move. Keep `IsEventAppear` injected where its runtime inputs are not owned. Preserve raw bytes and last-writer behavior for the single deferred-start slot. Do not execute nested commands or implement `EventCtrl` in that increment.
+
+
+## Implementation integration audit — 2026-12-12
+
+The earlier "resource-decoding boundary only" status above is historical and is no longer an accurate description of current source. At parent HEAD `7a294d0bb0dfebd1aa11736c8a9c8a681dfdb3a3`, source inspection confirms the following additional implementation:
+
+- `initializeFreeMapScriptEvents(ScriptEventRuntimeSnapshot&)` is present in `core/script/free_map_event_loader.hpp`. It applies a candidate-copy/failure-atomic initialization, queue reset, type-0 immediate reservation, type-1 single deferred-start last-writer behavior, and the documented type-3/type-5 descriptor mutations. A nonzero descriptor byte +6 still returns `conditional_appearance_requires_native_predicate`; it is not guessed.
+- `GameEngineRuntime` owns the Script event snapshot and EventText runtime. Its `runNativeEventCtrl()` builds the Script command router and invokes the portable EventCtrl coordinator; the engine adapter clears its owned EventText runtime at the confirmed end-event-scene point and delegates remaining presentation services.
+- `GameEngineRuntime::runScriptEventCheck()` is present as a separate projection. Its Game-owned inputs are hydrated from the runtime state, while native predicates remain host-provided.
+
+This audit corrects the former claim that EventDataInit/EventCtrl had not yet been implemented. It does not claim that every native predicate, command, presentation effect, or the complete game loop is implemented. In particular, conditional appearance for type-0/type-1 EventDataInit remains an explicit open seam.
+
+The source/test parent SHA above is the current main HEAD before this documentation checkpoint. No CI result is asserted here for that SHA.
