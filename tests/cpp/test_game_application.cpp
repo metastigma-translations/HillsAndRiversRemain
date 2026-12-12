@@ -130,7 +130,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::uint8_t appearanceCondition = 0,
     std::uint8_t conditionType = 0,
     std::uint8_t conditionIndex = 0,
-    std::uint8_t conditionExpected = 0) {
+    std::uint8_t conditionExpected = 0,
+    std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}}) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -171,10 +172,12 @@ std::vector<std::uint8_t> makeFreeMapSection(
     bytes[9] = 3;
     bytes[10] = 7;
     bytes[11] = seedTeamIndexes ? 0x04u : 0u;
-    bytes[25] = 5;
-    bytes[26] = 7;
-    bytes[27] = 9;
-    bytes[28] = 11;
+    for (std::size_t stateIndex = 0;
+         stateIndex < headBaseSeeds.size();
+         ++stateIndex) {
+        bytes[25 + stateIndex] =
+            static_cast<std::uint8_t>(headBaseSeeds[stateIndex]);
+    }
 
     const std::size_t baseOffset =
         resources::kFreeMapBaseDataOffset + 7u * resources::kFreeMapBaseDataRecordSize;
@@ -210,7 +213,7 @@ std::vector<std::uint8_t> makeFreeMapDat(
     for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
         sections.push_back(makeFreeMapSection(
             id, seedTeamIndexes, eventType, appearanceCondition,
-            conditionType, conditionIndex, conditionExpected));
+            conditionType, conditionIndex, conditionExpected, headBaseSeeds));
     }
 
     const std::size_t headerSize =
@@ -455,6 +458,45 @@ bool testFactoryPassesConditionalAppearanceThroughGameHost() {
                   "the predicate result reaches the engine-owned EventDataInit queue");
 }
 
+bool testFactoryUsesStateDataHeadPresenceForConditionType4() {
+    TempFile file;
+    const std::array<std::int8_t, game::kStateCount> headSeeds{{
+        -1, 7, 9, 11
+    }};
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 4, 0, 0, headSeeds)),
+                "category-4 STATE_DATA head fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts category-4 predicate from initial STATE_DATA")) {
+        return false;
+    }
+
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    const auto& stateData =
+        created.application->gameRuntime().mapRuntime().stateDataRuntime();
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "initial STATE_DATA head-absent result reserves the type-0 event")
+        && expect(stateData.mainHeadBaseIndex(0) ==
+                      std::optional<std::int32_t>{-1}
+                      && stateData.mainHeadBaseIndex(1) ==
+                      std::optional<std::int32_t>{7},
+                  "the EventDataInit predicate and long-lived MapRouteRuntime use the same MapState head-base seeds")
+        && expect(calls.empty(),
+                  "category-4 bootstrap does not need the injected appearance host");
+}
+
 bool testFactoryUsesGameEntryMaskForConditionType5() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(
@@ -596,11 +638,12 @@ int main() {
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
         && testFactoryPassesConditionalAppearanceThroughGameHost()
+        && testFactoryUsesStateDataHeadPresenceForConditionType4()
         && testFactoryUsesGameEntryMaskForConditionType5()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 9 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 10 GameApplication bootstrap test groups\n";
 }
