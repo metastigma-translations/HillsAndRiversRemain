@@ -1092,6 +1092,9 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
     snapshot.queue.operationState = 18;
     snapshot.queue.deferredStartIndex = 13;
     snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    snapshot.eventFlags.group0[7] = 0xA5A55A5Au;
+    snapshot.eventFlags.group1[0] = 0x80000001u;
+    snapshot.eventFlags.group2[15] = 0xFEDCBA98u;
     auto first = makeNativeTimerEventDescriptor(5, 2, 0x1234, 1);
     auto second = makeNativeTimerEventDescriptor(4, 1, 0x270F, 0);
     second[0] = 0x10;
@@ -1113,7 +1116,11 @@ bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
                   "GameEngineGlobalsSnapshot preserves the complete bounded Script queue state")
         && expect(copied->descriptorTable.descriptors ==
                       snapshot.descriptorTable.descriptors,
-                  "GameEngineGlobalsSnapshot preserves every raw byte of each 30-byte loaded descriptor");
+                  "GameEngineGlobalsSnapshot preserves every raw byte of each 30-byte loaded descriptor")
+        && expect(copied->eventFlags.group0 == snapshot.eventFlags.group0
+                      && copied->eventFlags.group1 == snapshot.eventFlags.group1
+                      && copied->eventFlags.group2 == snapshot.eventFlags.group2,
+                  "GameEngineGlobalsSnapshot preserves all 25 native EventFlag words across suspend copy/restore");
 }
 
 bool testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation() {
@@ -1489,11 +1496,27 @@ public:
     }
 };
 
+class RecordingEventFlagPersistence final
+    : public script::ScriptEventFlagPersistenceHost {
+public:
+    bool result{true};
+    std::size_t calls{0};
+    std::array<std::uint32_t, 16> lastWords{};
+
+    [[nodiscard]] bool saveSkipGroup2Words(
+        const std::array<std::uint32_t, 16>& words) override {
+        ++calls;
+        lastWords = words;
+        return result;
+    }
+};
+
 class BoundNativeScriptGameHost final : public engine::GameEngineHost {
 public:
     std::vector<std::string>& calls;
     NativeEventCtrlFallbackHost& commandHost;
     NativeEventCtrlServices& eventServices;
+    script::ScriptEventFlagPersistenceHost* flagPersistenceHost{nullptr};
 
     BoundNativeScriptGameHost(
         std::vector<std::string>& log,
@@ -1518,6 +1541,10 @@ public:
     }
     script::ScriptEventControllerServices* scriptEventControllerServices() override {
         return &eventServices;
+    }
+    script::ScriptEventFlagPersistenceHost*
+    scriptEventFlagPersistenceHost() override {
+        return flagPersistenceHost;
     }
     void drawCurrentScene() override { calls.push_back("draw"); }
 };
@@ -1575,6 +1602,65 @@ bool testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed() {
                       && after->queue.commandCursor == 1
                       && after->queue.activeEventIndex == 0,
                   "generalMessageScript resets operation state, increments its own cursor and leaves the event active");
+}
+
+bool testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+    RecordingEventFlagPersistence persistence;
+    host.flagPersistenceHost = &persistence;
+
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 7;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw flag{};
+    flag.markerByte = 4;
+    flag.signedPayloadLength = 4;
+    flag.payloadBytes = {2, 0x01, 0xFF, 1}; // group 2, bit 511, set.
+    flag.rawWireBytes = {4, 4, 2, 0x01, 0xFF, 1};
+    snapshot.nestedCommandsByEvent.push_back({flag});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for opcode-4 EventCtrl integration")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const std::array<std::uint32_t, 16> expectedWords = [] {
+        std::array<std::uint32_t, 16> words{};
+        words[15] = 0x80000000u;
+        return words;
+    }();
+
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                      && frame.update.handlerStatus ==
+                          engine::ProcessHandlerStatus::completed,
+                  "GameScene update completes after opcode-4 EventFlag command")
+        && expect(after.has_value()
+                      && after->eventFlags.group2 == expectedWords
+                      && after->queue.activeEventIndex == -1,
+                  "engine-owned Script snapshot commits group-2 flags and finishes its active event")
+        && expect(persistence.calls == 1
+                      && persistence.lastWords == expectedWords,
+                  "GameEngineHost persistence service receives all sixteen updated group-2 words exactly once")
+        && expect(callsAre(host, {
+                      "flags", "dialog", "end-event", "message", "shake",
+                      "map-scroll", "effect", "fade", "tone", "process7", "draw"
+                  }),
+                  "opcode 4 remains synchronous inside EventCtrl and preserves native update/process/draw order");
 }
 
 bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
@@ -1820,8 +1906,9 @@ int main() {
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
+        && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 43 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 44 GameEngineRuntime test groups\n";
 }
