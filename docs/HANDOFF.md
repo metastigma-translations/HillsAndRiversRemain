@@ -6,32 +6,30 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — Script EventFlag opcode 4
+### Verified implementation checkpoint — Script EventFlag opcode 4 and ConditionCheck category 1
 
-- Verified source/test main SHA: `fa9cb097274e8766f321141a2b19e0af6b80409b`.
-- GitHub Actions [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) completed with success on that exact SHA. All three jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`.
-- Native logs confirm `[PASS] 11 Script EventFlag command tests` and `[PASS] 45 GameEngineRuntime test groups`.
-- Opcode 4 is decoded as the native five-byte command (s8 group, signed BE16 bit index, s8 operation) and routed from ScriptEventTextCommandRouter to `ScriptEventFlagCommandHost`. It reuses `executeEventFlag()` and returns synchronously so ScriptFunc owns the common command-cursor postamble.
-- All 25 native EventFlag words (groups 8/1/16) belong to `ScriptEventRuntimeSnapshot` and round-trip through `GameEngineGlobalsSnapshot`.
-- Group-2 operations other than check—including unsupported operation values—require a persistence host for valid addresses. The handler stages all flag groups, supplies all sixteen updated group-2 words to the host, and commits only after success. Missing/failed persistence is explicit and leaves both flag state and command cursor unchanged. Group 0/1 and group-2 check do not save.
-- `GameEngineRuntime::lastNativeEventFlagCommandError()` exposes the exact persistence failure reason. The end-to-end GameEngine update test verifies Host → EventCtrl → opcode-4 router → persistence service.
-- **Not implemented in this repository:** a concrete `SaveData::Skip` persistence adapter. The SDL3 app host delegates game-specific services; it is not a SaveData implementation. Durable group-2 writes require an external `GameEngineHost::scriptEventFlagPersistenceHost()`. Do not claim disk persistence until a real adapter is connected.
-- EventText numeric name-ID and face-coordinate projections, and the EventDataInit/EventCheck IsEventAppear paths, remain implemented as covered by the preceding checkpoints in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` and `docs/FREE_MAP_SCRIPT_EVENT_LOADER_NOTES.md`.
-- Research-only estimate stays frozen around 70%; this is not a complete playable-port claim.
+- Verified source/test main SHA: `12b82c9056ae7512adbf25fa41cbf3b7b0837088`.
+- GitHub Actions [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
+- Native logs report 32 Free Map Script event groups and 48 GameEngineRuntime groups. The standalone `test_script_event_flag_condition.cpp` target has five passing groups.
+- Opcode 4 is decoded as the five-byte native command, uses the shared EventFlag model, owns all 25 group words in ScriptEventRuntimeSnapshot, and is dispatched through EventCtrl. Group-2 non-check operations still require the explicit SaveData::Skip persistence host; missing/failed persistence remains atomic and visible.
+- ConditionCheck category 1 is now built in for raw descriptors with nonzero +6 and +7==1: signed BE16 bit index +8..+9, group selector +10 low seven bits, expected flag state +10 high bit, native EventFlag operation 3. It reads a copy of EventFlagState, preserves invalid-address zero-return comparison semantics, and cannot mutate flags or invoke group-2 persistence.
+- Category 1 is integrated in Free Map EventDataInit and engine EventCheck. All three groups, upper valid indices, high-bit set/clear expectations, invalid group/index, host bypass, and no-write behavior are tested.
+- Categories 0 and 2–5 still fall back to the injected predicate host. Synthetic descriptor projections without raw bytes also keep their existing host path.
+- The concrete SaveData::Skip adapter and Event::Data/getMessageId dictionary remain incomplete separate boundaries; no disk-persistence or full-localization claim is made. Research-only progress remains frozen around 70%.
 
-### Next bounded implementation task — native ConditionCheck category 1
+### Next bounded implementation task — ConditionCheck category 5 (Game +0xA7EC entry-state mask)
 
-Use the engine-owned EventFlag state just added to implement the fully documented ConditionCheck type-1 branch inside the nonzero IsEventAppear path.
+The native formula is documented in `docs/MAP_EVENT_NOTES.md`: descriptor +7 selects category 5; payload byte +8 is the entry-state bit index and +9 is the expected boolean. Native `isEntryState(index)` reads Game +0xA7EC and returns the selected bit. ConditionCheck compares that 0/1 value to byte +9.
 
-1. For a raw descriptor with byte +6 nonzero and signed byte +7 equal to 1, read signed BE16 bit index from +8..+9.
-2. Read descriptor byte +10: group selector is low seven bits (`byte & 0x7F`); expected state is its high bit (`byte & 0x80`). Call the existing EventFlag model using operation 3 (check only), then compare the native 0/1 return against the expected high-bit boolean.
-3. Preserve native invalid-address behavior: EventFlag returns 0 for an invalid group/index, which is still compared to the expected state; do not turn it into an invented predicate error.
-4. Use this built-in path in both `initializeFreeMapScriptEvents()` and `ScriptEventRuntime::eventCheck()` when the descriptor has retained raw bytes. These paths already own/receive the Script EventFlagState. For condition categories 0 and 2–5, and for synthetic projections without raw bytes, keep the injected host route and explicit unknown behavior.
-5. The supplied corpus has 75 conditional appearance descriptors, all category 1, group 0, with bit indexes in the documented set; add corpus-shaped tests plus all group/expected-bit/invalid-bit boundary tests. Test both initial Free Map setup and post-load EventCheck.
-6. Ensure the operation-3 condition read never invokes the group-2 persistence callback, never mutates the EventFlag words, and never performs a save.
-7. Commit the first proven branch, verify the exact-SHA workflow, update this handoff, and continue automatically.
+1. Add a typed `evaluateConditionCheckType5()` helper over the raw descriptor and optional `GameEngineState::enteredStateMaskA7EC`. Check +6 nonzero and +7==5 before decoding the payload.
+2. For the proven 32-bit mask range, use descriptor +8 as the unsigned bit index, return its selected bit, and compare it with descriptor +9. Preserve only expected values 0/1 as recognized native boolean inputs.
+3. For an unavailable mask, keep the injected appearance host path. For a bit index outside the proven 0..31 mask width, do not invent shift behavior; leave it to the host and preserve explicit unknown handling.
+4. Wire the helper into `ScriptEventRuntime::eventCheck()` and `GameEngineRuntime::runScriptEventCheck()` using the already-owned optional Game +0xA7EC state field. Do not copy this Game global into the Script EventFlag snapshot.
+5. For Free Map EventDataInit, pass the optional mask through a separate host getter only if the Game application owner can supply it. Otherwise retain the injected host path; do not silently assume a zero mask.
+6. Add tests for bits 0 and 31, expected set/clear, mismatch, missing mask, out-of-range index, categories other than 5, and engine-owned EventCheck routing.
+7. Commit the first proven branch, verify exact-SHA CI, update this handoff, and continue automatically.
 
-The concrete SaveData::Skip adapter and the independent Event::Data/getMessageId dictionary remain separate parked boundaries. Do not guess either; continue with the proven ConditionCheck category-1 branch.
+ConditionCheck category 2 still requires a complete inventory/item-count owner; category 4 requires integrating the STATE_DATA owner. Those tasks remain parked until their data can be supplied without fabricating state.
 
 ### Parked reverse-engineering findings — not the active workstream
 
