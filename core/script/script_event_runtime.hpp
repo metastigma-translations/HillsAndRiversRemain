@@ -302,6 +302,45 @@ struct ScriptEventDescriptorTableSnapshot {
     return actual == descriptor[9];
 }
 
+// Four optional STATE_DATA +0x04 values consumed by Game::isHeadEmpty.
+// Keeping only these signed head-base indices avoids duplicating the wider
+// StateDataRuntime representation in Script.
+using ScriptEventMainHeadBaseIndices =
+    std::array<std::optional<std::int32_t>, 4>;
+
+// IsEventAppear's ConditionCheck category 4 calls Game::isHeadEmpty(state):
+// - descriptor +8: STATE_DATA index (0..3)
+// - descriptor +9: expected head-presence byte (native only accepts 0 or 1)
+//
+// Paired ARMv6/ARMv7 branches return true exactly when the expected byte is
+// boolean and equals (mainHeadBaseIndex != -1). Missing state or an index
+// outside the four native STATE_DATA records remains delegated to the host.
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType4(
+    const ScriptEventDescriptorRaw& descriptor,
+    const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 4u ||
+        mainHeadBaseIndices == nullptr) {
+        return std::nullopt;
+    }
+
+    const std::size_t stateIndex = descriptor[8];
+    if (stateIndex >= mainHeadBaseIndices->size()) {
+        return std::nullopt;
+    }
+    const auto& mainHeadBaseIndex = (*mainHeadBaseIndices)[stateIndex];
+    if (!mainHeadBaseIndex.has_value()) {
+        return std::nullopt;
+    }
+
+    const std::uint8_t expectedHeadPresent = descriptor[9];
+    if (expectedHeadPresent > 1u) {
+        return false;
+    }
+
+    const bool headPresent = *mainHeadBaseIndex != -1;
+    return headPresent == (expectedHeadPresent == 1u);
+}
+
 struct ScriptEventNestedCommandRaw {
     std::uint8_t markerByte{0};
     std::int8_t signedPayloadLength{0};
@@ -883,7 +922,8 @@ public:
         const ScriptEventCheckRequest& request,
         const ScriptEventPredicateHost& host,
         const events::EventFlagState* eventFlags = nullptr,
-        std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt) noexcept {
+        std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
+        const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -912,6 +952,10 @@ public:
                     appears = evaluateConditionCheckType5(
                         *descriptor.rawDescriptorBytes,
                         enteredStateMaskA7EC);
+                }
+                if (!appears.has_value()) {
+                    appears = evaluateConditionCheckType4(
+                        *descriptor.rawDescriptorBytes, mainHeadBaseIndices);
                 }
             }
             if (!appears.has_value()) {
