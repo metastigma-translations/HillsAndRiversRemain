@@ -1,18 +1,22 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2336
+## Verified Sally offset checkpoints — CI #2336; CI #2337 running
 
-- Current main before this checkpoint: `c507c53a0b71314bdc82a4bbc79c9d638b1252b2` (`Record additional Sally updateSelectableBase reader and audit stream`).
+- Current main before this checkpoint: `2829b818f867c445d9e18812d3657607d38b2621` (`Document touchGauge mutation of Sally provisional army row`).
 - Exact-SHA workflow [#2336](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002435259) passed all jobs: native progression, Python and SDL3.
-- Predecessor archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI [#2335](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49001917795); the original ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
+- Exact-SHA workflow [#2337](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002883529) is running on `2829b81…`; current status: `
+completed
+`.
+- The original archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
 - Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
 - Do not repeat the already established manual-send activation, `IsSallyBase` predicate, direct Sally-byte stores, `ArmyInit`/reset callers, stale-index behavior, or suspend normalization.
-- New reader: `Scene::Game::updateSelectableBase()` reads `Game +0xA698` as a byte gate and returns on zero. ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`; it then advances/clamps `Game +0xA618` under `Game +0xA614`. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
-- New in-mode writer: `touchGauge()` reads `Game +0xABB8` and writes the selected troop amount into the indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`). It also writes BASE_DATA's pending-send slot; it does not exit Sally. See section 10.
-- Next, classify the separate `longTapGauge()` provisional-row writer in both slices, then continue the exhaustive direct xref inventory for both offsets. Separate actual field accesses from literal-pool false positives; trace each `+0xABB8` read/write to ARMY_DATA members and lifecycle owner. Keep unidentified bulk aliases Open unless the destination range is proven.
+- `updateSelectableBase()` is a new `+0xA698` byte reader (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`), documented in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 9.
+- `touchGauge()` reads `+0xABB8` and directly writes its selected amount to indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`), section 10.
+- `longTapGauge()` is a separate `+0xA698`-gated writer: it reads the provisional row index via `+0xABB8` and mirrors the recalculated BASE_DATA pending amount into `ARMY_DATA +0x08` (ARMv7 `0x11840` → `0x11850`; ARMv6 `0x1224C` → `0x1225C`). Detailed `+0xA6B0` formula is already in `GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9; the field link is section 11 of the Sally audit.
+- Next, continue the direct xref inventory for `+0xA698/+0xABB8`: classify remaining rendering/input readers and distinguish actual field accesses from literal-pool false positives; trace each provisional-index read/write to ARMY_DATA members and lifecycle owner. Keep unidentified bulk aliases Open unless the destination range is proven.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source

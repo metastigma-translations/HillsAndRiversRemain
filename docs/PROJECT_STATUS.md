@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — CI #2336 — 2026-12-12
+## Latest Sally offset audit checkpoint — CI #2337 running — 2026-12-12
 
-Current main before this checkpoint was `c507c53a0b71314bdc82a4bbc79c9d638b1252b2`. Exact-SHA CI [#2336](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002435259) passed native progression, Python and SDL3. Previous original-archive source audit SHA `ded8894217531ca38d2fda79a6f2d6936e646131` passed #2335.
+Current main before this checkpoint was `2829b818f867c445d9e18812d3657607d38b2621`. Exact-SHA CI [#2337](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49002883529) is still running; native/SDL3 completion has not yet been claimed.
 
-`Scene::Game::updateSelectableBase()` reads `Game +0xA698` as an update gate (ARMv7 `0x0E5A8`, ARMv6 `0x0EEF4`). `Scene::Game::touchGauge()` reads `Game +0xABB8` and stores the selected gauge troop count into indexed `ARMY_DATA +0x08` (ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`), while also writing BASE_DATA's pending-send slot. This mutates the active provisional row, without clearing Sally or calling ArmyInit.
+`updateSelectableBase()` reads `Game +0xA698` in both slices. `touchGauge()` reads `Game +0xABB8` and writes the selected amount to indexed `ARMY_DATA +0x08`. `longTapGauge()` reads the `+0xA698` gate and `+0xABB8` index, then mirrors the newly calculated BASE_DATA pending amount to the same ARMY_DATA soldier field. Both operations are in-mode mutations; neither is a Sally teardown.
 
 The selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains green in #2333 with 134 MapRouteRuntime, 28 expressionScript and 79 GameEngineRuntime groups. The production presentation owner remains an external source/binding blocker; see HANDOFF and SOURCE_MATERIALS.
 
-Next active offset task: classify the separate `longTapGauge()` writer and continue the complete ARMv6/ARMv7 reader/writer census for `+0xA698/+0xABB8`.
+Next active offset task: classify the remaining direct `+0xA698/+0xABB8` readers and writers, without repeating the known activation/rollback/suspend behavior.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.

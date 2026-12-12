@@ -145,4 +145,17 @@ The prior section-6 summary of read-only uses was incomplete because it did not 
 - In the same path the amount is also written to the selected base's pending-send slot at `BASE_DATA +0xA0 + 4*activeState` (ARMv7 `0x2082C`; ARMv6 `0x21570`). The provisional-row write follows that pending slot update.
 - This path changes the live provisional army amount. It does not call `ArmyInit`, does not clear `Game +0xA698`, and therefore is not a Sally exit/rollback. The existing note's activation/rollback table should be read together with this in-mode amount-update writer.
 
-ARMv6 and ARMv7 instruction order and selected-row behavior agree. This closes the direct `touchGauge` writer classification only; `longTapGauge` has a separate provisional-row write and remains to be classified in the next checkpoint.
+ARMv6 and ARMv7 instruction order and selected-row behavior agree. `longTapGauge()` has a separate provisional-row write; its exact field links are classified in section 11 below, while the detailed +0xA6B0 arithmetic remains in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
+
+## 11. longTapGauge copies the recalculated pending amount into the Sally row
+
+`Scene::Game::longTapGauge()` reads both Sally fields and writes the recomputed pending-send amount into the provisional army's soldier word. The full multiplier/clamp formula is already recorded in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9; this section records the Sally-offset and row-owner linkage without duplicating that formula.
+
+- Function ranges: ARMv7 `0x11778–0x118C4`; ARMv6 `0x12184–0x122D4`.
+- ARMv7 reads `Game +0xA698` as an unsigned byte at `0x11790` after materializing the offset at `0x1178C`; zero branches directly to the return at `0x118BC`. ARMv6 loads the `+0xA698` literal at `0x12198`, reads the byte at `0x1219C`, and branches to the return at `0x122CC` when zero.
+- ARMv7 materializes `Game +0xABB8` at `0x11818` and loads the provisional row index at `0x11840`; ARMv6 loads the `+0xABB8` literal at `0x12224` (literal word `0x122EC`) and loads the index at `0x1224C`.
+- After selecting the corresponding 30-row `ARMY_DATA` record, ARMv7 loads the recalculated pending amount from the selected BASE_DATA `+0xA0` slot at `0x11848` and stores it to `ARMY_DATA +0x08` at `0x11850`. ARMv6 performs the paired load at `0x12254` and store at `0x1225C`.
+- The same function then debits the selected state's BASE_DATA soldier word using the `Game +0xA6B0` multiplier and the signed `trunc(dispatchPool/5)`-derived delta. Active-owner and non-active-owner pending clamps and the remaining-garrison floor are distinct native branches; use the existing gauge-note formula rather than deriving them again here.
+- No `ArmyInit` call and no `Game +0xA698` clear occur in this function. It is an in-mode repeat writer, not a row free/rollback.
+
+Thus `touchGauge()` directly writes the selected amount to `ARMY_DATA +0x08`, while `longTapGauge()` mirrors the already-adjusted pending BASE_DATA amount into that same provisional word. Both are distinct from activation, cancellation and row cleanup.

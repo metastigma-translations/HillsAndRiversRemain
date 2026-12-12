@@ -2112,3 +2112,9 @@ Next bounded task: classify all direct xrefs to `Game +0xA698` and `Game +0xABB8
 `Scene::Game::touchGauge(CGPoint)` reads the provisional row index from `Game +0xABB8` and stores the selected troop amount into its `ARMY_DATA +0x08` field in both slices: ARMv7 `0x20858` → `0x20860`; ARMv6 `0x2159C` → `0x215A4`. It also updates the selected BASE_DATA pending-send slot at `+0xA0 + 4*activeState` (ARMv7 `0x2082C`; ARMv6 `0x21570`). This mutates the active provisional row without clearing `Game +0xA698` or calling `ArmyInit`; it is not an exit path. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 10.
 
 Next bounded task: classify `longTapGauge()`'s separate in-mode `ARMY_DATA +0x08` writer and continue the complete direct reader/writer inventory of `Game +0xA698/+0xABB8` across ARMv6/ARMv7. Do not repeat the activation, direct flag-store, ArmyInit, stale-index, or suspend findings.
+
+## Sally-mode offset audit — longTapGauge provisional-row write classified — 2026-12-12
+
+`Scene::Game::longTapGauge()` reads `Game +0xA698` and `Game +0xABB8` before its repeat-send update. ARMv7 uses the `+0xA698` byte gate at `0x11790`, loads the provisional index at `0x11840`, and copies the selected BASE_DATA pending `+0xA0` amount into `ARMY_DATA +0x08` at `0x11850`. ARMv6 pairs are `0x1219C`, `0x1224C`, and `0x1225C`. This mirrors the recalculated pending amount into the provisional row; it is not a teardown. The +0xA6B0 multiplier, pending clamp and garrison floor are already detailed in `docs/GAME_TOUCH_GAUGE_STATE_NOTES.md`, section 9.
+
+Next bounded task: classify remaining direct reader/writer references to `Game +0xA698/+0xABB8` in both ARM slices, focusing on display/input consumers and separating actual fields from literal-pool references. Do not repeat the detailed +0xA6B0 arithmetic or already proven Sally activation/ArmyInit/suspend paths.
