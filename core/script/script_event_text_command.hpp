@@ -466,7 +466,8 @@ public:
         ScriptExpressionAction6CommandHost* expressionAction6Host = nullptr,
         ScriptSubstituteCommandHost* substituteHost = nullptr,
         ScriptExpressionAction5CommandHost* expressionAction5Host = nullptr,
-        ScriptExpressionAction4CommandHost* expressionAction4Host = nullptr)
+        ScriptExpressionAction4CommandHost* expressionAction4Host = nullptr,
+        ScriptExpressionAction3CommandHost* expressionAction3Host = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
@@ -476,7 +477,8 @@ public:
           expressionAction6Host_(expressionAction6Host),
           substituteHost_(substituteHost),
           expressionAction5Host_(expressionAction5Host),
-          expressionAction4Host_(expressionAction4Host) {}
+          expressionAction4Host_(expressionAction4Host),
+          expressionAction3Host_(expressionAction3Host) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -510,6 +512,18 @@ public:
             return std::nullopt;
         }
         return expressionAction5Host_->lastError();
+    }
+
+    [[nodiscard]] std::optional<ScriptExpressionAction3Error>
+    lastExpressionAction3Error() const noexcept {
+        if (expressionAction3Host_ == nullptr ||
+            expressionAction3Host_->lastError() ==
+                ScriptExpressionAction3Error::none ||
+            expressionAction3Host_->lastError() ==
+                ScriptExpressionAction3Error::not_handled) {
+            return std::nullopt;
+        }
+        return expressionAction3Host_->lastError();
     }
 
     [[nodiscard]] std::optional<ScriptExpressionAction4Error>
@@ -559,6 +573,12 @@ public:
             return flagHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (ScriptExpressionAction3CommandHost::handlesCommand(
+                opcode, nativeCommandBytes) &&
+            expressionAction3Host_ != nullptr) {
+            return expressionAction3Host_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         if (ScriptExpressionAction4CommandHost::handlesCommand(
                 opcode, nativeCommandBytes) &&
             expressionAction4Host_ != nullptr) {
@@ -596,5 +616,6 @@ private:
     ScriptSubstituteCommandHost* substituteHost_{nullptr};
     ScriptExpressionAction5CommandHost* expressionAction5Host_{nullptr};
     ScriptExpressionAction4CommandHost* expressionAction4Host_{nullptr};
+    ScriptExpressionAction3CommandHost* expressionAction3Host_{nullptr};
 };
 } // namespace hills_and_rivers::script

@@ -675,6 +675,58 @@ bool testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions() {
                   "other expressionScript action selectors remain delegated to the generic command host");
 }
 
+class RecordingExpressionAction3Runtime final
+    : public script::ScriptExpressionAction3RuntimeHost {
+public:
+    std::array<std::optional<std::int32_t>, 4> teamIndices{};
+    std::size_t writes{0};
+    std::size_t betrayCalls{0};
+    std::size_t refreshes{0};
+    bool allowWrite{true};
+
+    [[nodiscard]] bool applyExpressionSelector3(
+        std::int32_t stateIndex,
+        std::int32_t expectedOldTeam,
+        std::int32_t newTeam) noexcept override {
+        if (!allowWrite || stateIndex < 0 || stateIndex >= 4) return false;
+        auto& current = teamIndices[static_cast<std::size_t>(stateIndex)];
+        if (!current.has_value() || *current != expectedOldTeam) return false;
+        if (expectedOldTeam != newTeam) ++betrayCalls;
+        current = newTeam;
+        ++writes;
+        return true;
+    }
+
+    void refreshExpressionVariableInputs(
+        script::ScriptExpressionVariableInputs& inputs) override {
+        ++refreshes;
+        inputs.teamIndexByState = teamIndices;
+    }
+};
+
+std::vector<std::uint8_t> action3Command(
+    std::uint16_t stateIndex,
+    std::int8_t operation,
+    std::int32_t rhs,
+    bool rhsIsExpression = false,
+    std::int8_t expressionType = 6,
+    std::int32_t expressionArgument = 0) {
+    const std::uint32_t bits = static_cast<std::uint32_t>(
+        rhsIsExpression ? expressionArgument : rhs);
+    return {
+        3u, 3u,
+        static_cast<std::uint8_t>(stateIndex >> 8u),
+        static_cast<std::uint8_t>(stateIndex & 0xFFu),
+        static_cast<std::uint8_t>(operation),
+        static_cast<std::uint8_t>(rhsIsExpression ? 1 : 0),
+        static_cast<std::uint8_t>(expressionType),
+        static_cast<std::uint8_t>(bits >> 24u),
+        static_cast<std::uint8_t>(bits >> 16u),
+        static_cast<std::uint8_t>(bits >> 8u),
+        static_cast<std::uint8_t>(bits)
+    };
+}
+
 class RecordingExpressionAction4Runtime final
     : public script::ScriptExpressionAction4RuntimeHost {
 public:
@@ -725,6 +777,134 @@ std::vector<std::uint8_t> action4Command(
         static_cast<std::uint8_t>(bits >> 8u),
         static_cast<std::uint8_t>(bits)
     };
+}
+
+bool testActionThreeCallsBetrayOnlyForChangedTeamAndAlwaysCompletesFinalStore() {
+    RecordingExpressionAction3Runtime runtime;
+    runtime.teamIndices[1] = 0;
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.teamIndexByState = runtime.teamIndices;
+    script::ScriptExpressionAction3CommandHost host(inputs, runtime);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+
+    const auto changed = host.executeCommand(
+        0, 0, 3, action3Command(1, 0, 2), snapshot);
+    if (!expect(changed == std::optional<std::int32_t>{0}
+                    && runtime.teamIndices[1] == std::optional<std::int32_t>{2}
+                    && runtime.writes == 1
+                    && runtime.betrayCalls == 1
+                    && host.lastBetrayFuncCalled()
+                    && host.lastOldTeamIndex() == std::optional<std::int32_t>{0},
+                "selector 3 invokes BetrayFunc once when STATE_DATA +0x00 changes")) {
+        return false;
+    }
+
+    snapshot.queue.commandCursor = 1;
+    const auto unchanged = host.executeCommand(
+        0, 1, 3, action3Command(1, 0, 2), snapshot);
+    return expect(unchanged == std::optional<std::int32_t>{0}
+                    && runtime.teamIndices[1] == std::optional<std::int32_t>{2}
+                    && runtime.writes == 2
+                    && runtime.betrayCalls == 1
+                    && !host.lastBetrayFuncCalled()
+                    && host.lastWrittenValue() == std::optional<std::int32_t>{2},
+                  "equal old/new team skips BetrayFunc but retains the selector's final +0x00 store");
+}
+
+bool testActionThreeRejectsRhsAndStateIndexAfterCommonPrelude() {
+    RecordingExpressionAction3Runtime runtime;
+    runtime.teamIndices[1] = 0;
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.teamIndexByState = runtime.teamIndices;
+    RecordingScriptRandom random;
+    random.outputs = {0x20u};
+    script::ScriptExpressionAction3CommandHost host(inputs, runtime, &random);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+
+    const auto rhsOutOfRange = host.executeCommand(
+        0, 0, 3, action3Command(1, 0, 4), snapshot);
+    if (!expect(rhsOutOfRange == std::optional<std::int32_t>{0}
+                    && runtime.writes == 0,
+                "selector 3 treats unsigned RHS outside 0..3 as a synchronous no-op")) {
+        return false;
+    }
+
+    snapshot.queue.commandCursor = 1;
+    const auto invalidIndex = host.executeCommand(
+        0, 1, 3, action3Command(4, 3, 6), snapshot);
+    return expect(!invalidIndex.has_value()
+                    && host.lastError() ==
+                        script::ScriptExpressionAction3Error::invalid_state_index
+                    && random.calls() == 1
+                    && runtime.writes == 0,
+                  "selector-3 operation-three RNG runs before safe rejection of an invalid four-row index");
+}
+
+bool testActionThreeResolvesExpressionRhsAndUsesScriptLocalRandom() {
+    RecordingExpressionAction3Runtime runtime;
+    runtime.teamIndices[2] = 0;
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.teamIndexByState = runtime.teamIndices;
+    script::ScriptExpressionAction3CommandHost host(inputs, runtime);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+    snapshot.scriptSubstitutionSlots[0] = 3;
+
+    const auto expression = host.executeCommand(
+        0, 0, 3, action3Command(2, 0, 0, true, 6, 0), snapshot);
+    if (!expect(expression == std::optional<std::int32_t>{0}
+                    && runtime.teamIndices[2] == std::optional<std::int32_t>{3}
+                    && runtime.betrayCalls == 1,
+                "selector-3 resolves its RHS from the current Script substitution slot")) {
+        return false;
+    }
+
+    RecordingExpressionAction3Runtime randomRuntime;
+    randomRuntime.teamIndices[0] = 0;
+    script::ScriptExpressionVariableInputs randomInputs{};
+    randomInputs.teamIndexByState = randomRuntime.teamIndices;
+    RecordingScriptRandom random;
+    random.outputs = {0x20u};
+    script::ScriptExpressionAction3CommandHost randomHost(
+        randomInputs, randomRuntime, &random);
+    snapshot.queue.commandCursor = 1;
+    const auto randomResult = randomHost.executeCommand(
+        0, 1, 3, action3Command(0, 3, 6), snapshot);
+    return expect(randomResult == std::optional<std::int32_t>{0}
+                    && randomRuntime.teamIndices[0] ==
+                        std::optional<std::int32_t>{2}
+                    && random.calls() == 1
+                    && randomHost.lastWrittenValue() ==
+                        std::optional<std::int32_t>{2},
+                  "selector-3 operation three uses one Script-local MT output and writes its bounded team value");
+}
+
+bool testActionThreeRouterDispatchesDedicatedSelectorWithoutStealingFourFiveSix() {
+    std::array<std::optional<std::int32_t>, 4> generalIds{};
+    RecordingTextSink sink;
+    RecordingFallback fallback;
+    RecordingExpressionAction3Runtime runtime3;
+    runtime3.teamIndices[0] = 0;
+    script::ScriptExpressionVariableInputs inputs{};
+    inputs.teamIndexByState = runtime3.teamIndices;
+    script::ScriptExpressionAction3CommandHost action3(inputs, runtime3);
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.commandCursor = 0;
+
+    script::ScriptEventTextCommandRouter router(
+        generalIds, sink, fallback, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, &action3);
+
+    const auto three = router.executeCommand(
+        0, 0, 3, action3Command(0, 0, 2), snapshot);
+    return expect(three == std::optional<std::int32_t>{0}
+                    && runtime3.teamIndices[0] ==
+                        std::optional<std::int32_t>{2}
+                    && runtime3.betrayCalls == 1
+                    && fallback.calls == 0,
+                  "router sends only outer selector 3 to the dedicated Betray runtime host");
 }
 
 bool testActionFourWritesNativeGeneralIndexAndRejectsRhsOutsideZeroToEleven() {
@@ -874,7 +1054,12 @@ int main() {
         && testActionFourResolvesExpressionRhsFromCurrentGameInputs()
         && testActionFourOperationThreeUsesScriptLocalRandomBeforeStateValidation()
         && testActionFourRouterDispatchDoesNotStealActionFiveOrSix()
-        && testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions();
+        && testRouterRoutesOnlyActionSixAndFallsBackForOtherExpressionActions()
+
+        && testActionThreeCallsBetrayOnlyForChangedTeamAndAlwaysCompletesFinalStore()
+        && testActionThreeRejectsRhsAndStateIndexAfterCommonPrelude()
+        && testActionThreeResolvesExpressionRhsAndUsesScriptLocalRandom()
+        && testActionThreeRouterDispatchesDedicatedSelectorWithoutStealingFourFiveSix();
     if (!passed) return 1;
-    std::cout << "[PASS] 24 expressionScript action-4/action-5/action-6 command groups\n";
+    std::cout << "[PASS] 28 expressionScript action-3/action-4/action-5/action-6 command groups\n";
 }
