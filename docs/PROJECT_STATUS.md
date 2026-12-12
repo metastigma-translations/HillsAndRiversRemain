@@ -2,13 +2,17 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — suspendSave staged-copy normalization classified — 2026-12-12
+## Current project progress
 
-Current main before this checkpoint: `ae31ef73563c046751c8a556d6ff210696acd628`; exact-SHA CI [#2352](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016524064) passed native progression, Python and SDL3.
+**Reverse-engineering coverage: approximately 75% (reassessed 2026-12-12).** This replaces the unapproved approximately 70% snapshot from 2026-12-10; it is a qualitative assessment against the established research scope in ROADMAP stages 0–3, not a frozen ceiling. See `docs/RESEARCH_STATUS.md` for the basis.
 
-`suspendSave()` (ARMv7 `0x2BBAC–0x2C8CC`; ARMv6 `0x2CAEC–0x2D80C`) copies BASE_DATA (`0x4650` bytes) and ARMY_DATA (`0x690` bytes) to stack staging buffers before reading `Game +0xA698`. When active, it normalizes only the copied BASE_DATA and provisional ARMY_DATA row: saved selected-base soldier is copied from dispatch, pending send is zeroed, staged ARMY owner/source become -1/-1. It does not modify live arrays, call ArmyInit, clear A698, or serialize/clear scalar ABB8. The only separate live pre-copy transition is ABBC/Teleporter arrival. Exact paired direct xrefs and V6 literal pool are in Sally audit section 26 and suspend serialization section 7.4.1.
+**Portable runtime / playable build:** separate from research coverage. Tested native reference/resource/progression/runtime projections and an SDL3 application shell exist, but the complete game-state simulation, production Game/Scene presentation owner, full rendering/UI, general save manager and playable release builds remain incomplete. No playable-port percentage is claimed.
 
-**Next active audit:** `SetBaseUser()` paired ARMv6/ARMv7 Sally row and SetBattle caller references; distinguish its A698 clear after SetBattle from SetBattle's internal ArmyInit.
+## Latest Sally offset audit checkpoint — SetBaseUser paired caller xrefs classified — 2026-12-12
+
+The code checkpoint `59d4b5cd03194e68b26dff1bc89c4bd7eb18c77c` passed exact-SHA CI [#2353](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49017120436): native C++, Python and SDL3. Later documentation commits record the paired xrefs and update the handoff; check CI against the current HEAD separately.
+
+ARMv7 core `SetBaseUser`: old-owner guard `0x2D124–0x2D12C`, one `IsSallyBase` call at `0x2D138`, reads `Game +0xABB8` at `0x2D150/0x2D168`, writes provisional `ARMY_DATA +0x14` at `0x2D15C`, calls `SetBattle` at `0x2D174`, and clears `Game +0xA698` at `0x2D180`. ARMv6: guard `0x2E09C–0x2E0A4`, `IsSallyBase` at `0x2E0B0`, literal `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row target write at `0x2E0D4`, `SetBattle` at `0x2E0EC`, and A698 clear at `0x2E0F8` using `0x2E80C=0xA698`. `SetBattle` performs `ArmyInit(armyIndex)` internally before returning (V7 `0x2B43C` / V6 `0x2C364`); only then does the caller clear A698. ABB8 may remain a stale scalar. Full evidence is in Sally lifecycle audit section 27; the prior ambiguous wording in the ownership note is corrected.
 
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
