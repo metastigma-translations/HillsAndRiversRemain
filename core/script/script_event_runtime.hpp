@@ -12,6 +12,8 @@
 #include <optional>
 #include <vector>
 
+#include "../events/native_event_flags.hpp"
+
 namespace hills_and_rivers::script {
 
 inline constexpr std::size_t kNativeScriptEventQueueCapacity = 16;
@@ -282,6 +284,10 @@ struct ScriptEventDirectoryMetadata {
 struct ScriptEventRuntimeSnapshot {
     ScriptEventQueueSnapshot queue{};
     ScriptEventDescriptorTableSnapshot descriptorTable{};
+    // Embedded Script::EventFlag storage at +0x14 (8 words), +0x34
+    // (1 word), and +0x38 (16 words). Included in the owned Script snapshot
+    // so engine copy/restore preserves all 800 numeric flag bits.
+    events::EventFlagState eventFlags{};
     // One nested command vector per loaded 30-byte event descriptor.
     std::vector<std::vector<ScriptEventNestedCommandRaw>> nestedCommandsByEvent{};
     // The full post-control directory tail and each length-prefixed mode entry
