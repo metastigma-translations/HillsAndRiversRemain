@@ -548,3 +548,55 @@ For saved process 0, saved processes 2–4, and the conditional saved-process-1 
 
 For the initial \`GameStart(true)\` before suspend vector restoration, these same callee resets occur too, but the later STATE_DATA/BASE_DATA restore replaces them with saved values. Saved process 18 and saved process 1 when its false fallback is skipped do not take this second false-path overwrite. This describes this GameStart/MapData chain only; later process-specific handlers may perform their own writes.
 
+
+## 14. Saved process 1 and process 18 — RunStartScript and Result-restore side effects
+
+**Status: Confirmed in both ARMv6 and ARMv7 slices** from universal Mach-O SHA-256 \`fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de\`. This section is restricted to the process-1 \`RunStartScript()\` pass-through and the process-18 Result branch inside \`suspendLoad()\`; it does not broaden into other saved-process paths.
+
+### Saved process 1 — RunStartScript is Script-local, not a Game timer reset
+
+The process-1 branch sets process 1 and calls the embedded Script object's \`RunStartScript()\`:
+- ARMv7 callsite: \`suspendLoad 0x394AC\`.
+- ARMv6 callsite: \`suspendLoad 0x3A67C\`.
+- Function entries: ARMv7 \`0x70CD0\`; ARMv6 \`0x724FC\`.
+
+The method body:
+1. Reads \`Script +0x118\` and compares it with -1 (ARMv7 \`0x70CD8/0x70CE0\`; ARMv6 \`0x72504/0x7250C\`).
+2. If not -1, calls \`ReserveScript(id)\` (ARMv7 \`0x70CE8\`; ARMv6 \`0x72514\`).
+3. Writes -1 back to \`Script +0x118\` (ARMv7 \`0x70CF0\`; ARMv6 \`0x7251C\`).
+4. Writes byte 1 to \`Script +0xB48\` (ARMv7 \`0x70CFC\`; ARMv6 \`0x72524\`).
+
+No direct store in this method targets \`Game +0xA744\`, \`+0xA7F4\`, \`+0xA7F8\`, \`+0xA7FC\`, \`+0xA800\`, \`+0xA808\`, \`+0xA810\`, \`+0xA814\`, \`+0xA828\`, \`+0xA850\`, any \`STATE_DATA +0x3C..+0x63\` word, or \`BASE_DATA +0x30\`. The two direct writes above are relative to the embedded Script object. This negative finding is limited to \`RunStartScript()\` itself; it does not claim the transitive implementation of \`ReserveScript()\` has been exhaustively audited for unrelated effects.
+
+After \`RunStartScript()\`, process 1 checks \`Game +0xA7E4\`. When it is zero, the false-GameStart fallback is skipped. When nonzero, the stage index \`Game +0xA7E0\` is checked against 29..36 and mask \`0xBF\`; a failed check calls \`GameStart(false)\` at ARMv7 \`0x394F8\` / ARMv6 \`0x3A6C8\`, then \`GameSceneInit()\`. That fallback does overwrite the fields already mapped in sections 12–13. A passing stage check retains the restored saved fields through this process-1 branch, apart from the Script-local RunStartScript stores.
+
+### Saved process 18 — Result path and Game-owned writes
+
+The process-18 branch is selected from saved \`Game +0xA844 == 18\` (comparison ARMv7 \`0x392B0–0x392B4\`; ARMv6 \`0x3A480–0x3A484\`). Its ordered calls are:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| \`Script::RunStartScript()\` call | \`0x392BC\` | \`0x3A48C\` |
+| \`Result::setPreSuspendSaveData(int*)\` call | \`0x392D4\` | \`0x3A4A4\` |
+| \`Game::toResultScene()\` call | \`0x392DC\` | \`0x3A4AC\` |
+| \`Result::setSuspendSaveData(int*)\` call | \`0x392EC\` | \`0x3A4BC\` |
+
+\`Game::toResultScene()\` entries are ARMv7 \`0x34AB4\` and ARMv6 \`0x35BA0\`. Its relevant direct Game accesses are:
+
+- It writes a full zero word to raw \`Game +0xA87C\`: ARMv7 \`0x34B1C\`; ARMv6 \`0x35C0C\` (the ARMv6 literal-pool word at \`0x35E64\` is \`0xA87C\`). Keep A87C distinct from the timer fields listed here.
+- It reads \`Game +0xA7FC\` for the Result arithmetic, without writing A7FC: ARMv7 load \`0x34C40\`; ARMv6 load \`0x35D2C\`. This confirms that the saved raw A7FC value is consumed in the Result path; it is not reset by \`toResultScene()\`.
+- It reads \`Game +0xA7E4\` and compares with zero: ARMv7 \`0x34C80/0x34C84\`; ARMv6 \`0x35D6C/0x35D70\`. Only when this selector is zero does it write a computed value into the ten-word Game array \`+0xA854[Game +0xA7E0]\`: map-index read ARMv7 \`0x34C98\` / ARMv6 \`0x35D84\`; indexed store ARMv7 \`0x34CA4\` / ARMv6 \`0x35D90\`. This is a separate Game-owned array update, not one of the STATE_DATA timer slots or BASE_DATA Shield duration.
+- It sets process 18 at ARMv7 \`0x34CB8\` / ARMv6 \`0x35DA4\`, then calls \`Result::show(...)\` at ARMv7 \`0x34D58\` / ARMv6 \`0x35E38\`.
+
+Within the \`toResultScene()\` body there is no direct store to \`Game +0xA744\`, \`+0xA7F4\`, \`+0xA7F8\`, \`+0xA7FC\`, \`+0xA800\`, \`+0xA808\`, \`+0xA810\`, \`+0xA814\`, \`+0xA828\`, or \`+0xA850\`; no write to \`STATE_DATA +0x3C..+0x63\); and no write to \`BASE_DATA +0x30\`. The one A7FC access is a read. The confirmed non-timer writes are A87C and the conditional A854 array element described above.
+
+The two Result setters operate on the separate \`Scene::Result\` object, not the Game/STATE_DATA/BASE_DATA timer storage:
+- \`setPreSuspendSaveData(int*)\` copies the first int32 input to \`Result +0xC74\`: ARMv7 load/store \`0x5018C/0x50190\`; ARMv6 \`0x514B8/0x514BC\`.
+- \`setSuspendSaveData(int*)\` normalizes input word 0 into byte \`Result +0xC94\` (ARMv7 \`0x5019C–0x501A8\`; ARMv6 \`0x514C8–0x514D4\`). If input word 1 is nonzero it sets Result bytes \`+0xC80\`, \`+0xC88\`, and \`+0xC89\` to 1 (ARMv7 \`0x501B8/0x501BC/0x501C0\`; ARMv6 \`0x514E4/0x514E8/0x514EC\`); the zero branch does not clear those three bytes. Input word 2 becomes normalized byte \`Result +0xC9C\` (ARMv7 \`0x501D0\`; ARMv6 \`0x514FC\`).
+
+### Post-restore conclusion for these two branches
+
+- Process 1 with a passing stage gate: \`RunStartScript()\` changes Script-local fields only; it does not directly reset the saved Game/STATE_DATA/BASE_DATA timer fields. The false fallback, when taken, remains governed by sections 12–13.
+- Process 18: the Result setters update Result-owned fields. \`toResultScene()\` preserves the saved raw \`Game +0xA7FC\` for its calculation and does not directly change the saved timer fields from sections 12–13. It does normalize raw \`Game +0xA87C\` to zero and conditionally updates \`Game +0xA854[mapIndex]\`; neither is a timer slot covered by the preceding reset matrix.
+- The initial \`GameStart(true)\` and the later vector restore ordering remain as recorded in suspend sections 9–10. This section does not claim that every possible transitive helper called by Result presentation is free of unrelated Game effects.
+

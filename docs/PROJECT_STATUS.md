@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified saved-process timer overwrite checkpoint — 2026-12-13
+## Latest verified saved-process 1/18 restore checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `1cd9ca730244af7447397bd30d4b75f004a5dce0`; exact-SHA CI [#2378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49033242879) passed native C++, Python and SDL3.
+Current main before this documentation checkpoint: `f209f0b2dd5b9dcf706d9007627860d5c1a63cbc`; exact-SHA CI [#2379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034181984) passed native C++, Python and SDL3.
 
-Section 13 of `GAME_TURN_STATE_NOTES.md` records that the post-restore false GameStart callee path clears all STATE_DATA `+0x3C[0..9]` timer slots for all four states and BASE_DATA Shield duration `+0x30` for all 100 records. `initState()` also conditionally clears `Game +0xA828` except for selectors 1 and 5. This evidence is separate from the direct GameStart reset matrix in section 12.
+Section 14 classifies the process-1 Script pass-through and process-18 Result path: their direct stores do not rewrite the saved Game/STATE_DATA/BASE_DATA timer fields in sections 12–13. Process 18 additionally resets raw A87C and conditionally updates A854[mapIndex]; the saved A7FC word is read for Result calculations, not rewritten.
 
-Next bounded audit: the saved process-1 `RunStartScript` pass-through and process-18 Result restore branches, restricted to direct writes to the same saved timer fields.
+Next bounded audit: remaining generic saved-process restore branches 7–9 and 12–17, restricted to those same timer fields and paired-slice parity.
 
 ## Current project progress
 

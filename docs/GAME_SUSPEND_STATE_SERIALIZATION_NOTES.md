@@ -259,6 +259,8 @@ The `GameStart(false)` callees also overwrite saved timer state: `initState()` c
 
 `Game +0xA7E4` is not present in this saved scalar sequence. `startResumeGame(int)` supplies that mode/resource selector as its argument and establishes it before entering `suspendLoad()`. Do not add a serialized `A7E4` word to this payload.
 
+The process-1 stage fallback is the one documented in `GAME_TURN_STATE_NOTES.md`, section 11; when it does not run, no second `GameStart(false)` reset is performed by that branch. For that pass-through, `RunStartScript()` only reserves/clears the pending Script start ID and sets Script's start byte; paired call/field addresses and the direct no-timer-store classification are in section 14 of `GAME_TURN_STATE_NOTES.md`.
+
 ### Confirmed names versus raw fields
 
 - `A844` is the process selector used by `GameScene` dispatch.
@@ -751,7 +753,7 @@ The loader restores word 0 to `+0xC74` **before** calling `Game::toResultScene()
 
 This Result component starts at outer element **4204** (byte `0x41B0`) and occupies elements **4204–4207** (bytes `0x41B0–0x41BF`). It is present only for process 18. After this four-word component the Result branch bypasses EventText and OverrideMap.
 
-Restore sites: process-18 check V7 `0x392AC–0x392B4` / V6 `0x3A478–0x3A484`; pre-suspend setter V7 `0x392D4` / V6 `0x3A4A4`; `toResultScene()` V7 `0x392DC` / V6 `0x3A4AC`; remaining three Result words to setter V7 `0x392EC` / V6 `0x3A4BC`.
+Restore sites: process-18 check V7 `0x392AC–0x392B4` / V6 `0x3A478–0x3A484`; pre-suspend setter V7 `0x392D4` / V6 `0x3A4A4`; `toResultScene()` V7 `0x392DC` / V6 `0x3A4AC`; remaining three Result words to setter V7 `0x392EC` / V6 `0x3A4BC`. `toResultScene()` writes raw `Game +0xA87C=0`, reads but does not rewrite `Game +0xA7FC`, and can conditionally update `Game +0xA854[Game +0xA7E0]`; it does not directly touch the Game countdown/turn fields, STATE_DATA timer arrays or BASE_DATA Shield duration. Its exact stores and the separate Result setter destinations are in `GAME_TURN_STATE_NOTES.md`, section 14.
 
 ### 10.3 Non-18 EventText component — count-prefixed four-word records
 

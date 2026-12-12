@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified saved-process timer overwrite checkpoint — 2026-12-13
+## Latest verified saved-process 1/18 restore checkpoint — 2026-12-13
 
-Current main before this documentation checkpoint: `1cd9ca730244af7447397bd30d4b75f004a5dce0`; exact-SHA CI [#2378](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49033242879) completed successfully for native C++, Python and SDL3.
+Current main before this documentation checkpoint: `f209f0b2dd5b9dcf706d9007627860d5c1a63cbc`; exact-SHA CI [#2379](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49034181984) completed successfully for native C++, Python and SDL3.
 
-The ARMv6/ARMv7 trace in `GAME_TURN_STATE_NOTES.md`, section 13, confirms that `initState()` conditionally clears byte `Game +0xA828` (except selectors 1 and 5), while `MapData::LoadMapData` zero-fills all four STATE_DATA timer arrays `+0x3C..+0x63` and resets BASE_DATA Shield duration `+0x30` for all 100 rows. `Game::LoadMapData` copies both full arrays back after parsing. These are callee effects and are distinct from the direct GameStart(false) stores in section 12.
+Section 14 of `GAME_TURN_STATE_NOTES.md` classifies the saved process-1 pass-through and process-18 Result restore. RunStartScript changes embedded Script queue/start fields only; Result setters modify Result-owned storage; toResultScene reads but does not rewrite A7FC, clears raw A87C, and conditionally stores a result-derived value in Game A854[mapIndex]. Neither branch directly writes the Game/STATE_DATA/BASE_DATA timer fields from sections 12–13.
 
-Next bounded task: trace direct writes to the same saved timer fields in saved process-1 `RunStartScript()` pass-through and process-18 Result restore branches.
+Next bounded task: inspect the remaining saved-process generic restore branch for processes 7–9 and 12–17, restricted to direct writes/calls affecting the same Game fields, STATE_DATA timer arrays and BASE_DATA Shield duration.
 
 ## Current research coverage — re-evaluated 2026-12-12
 
