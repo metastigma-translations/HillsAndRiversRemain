@@ -19,26 +19,35 @@ Last updated: 2026-12-12
 - Group-2 EventFlag save persistence remains an external injected SaveData::Skip host; no durable-disk-save claim is made.
 - Research-only estimate stays frozen around 70%; these are portable predicate/runtime checkpoints, not a fully playable game.
 
-### Next bounded implementation task — ConditionCheck category 3 (base predicates)
+### Verified implementation checkpoint — ConditionCheck categories 1, 3, 4 and 5
 
-Native evidence is documented in `docs/MAP_EVENT_NOTES.md` under “Type 3 — base predicate selector”. Payload layout:
-- +8: base index for subtypes 0/2; second argument to subtype 1.
-- +9: subtype 0, 1 or 2.
-- +10: owner-state / expected boolean depending on subtype.
+- Verified source/test main SHA: `380c7693108c0dc5d89cefeeb86297fca6977560`.
+- GitHub Actions [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
+- Native logs report 17 ConditionCheck predicate groups, 35 Free Map Script event groups and 51 GameEngineRuntime groups.
+- EventFlag opcode 4 remains implemented and tested; its group-2 durable save still requires an external SaveData::Skip persistence host.
+- ConditionCheck category 1 reads Script-owned EventFlag groups, preserves native invalid-address zero comparison, and is read-only.
+- ConditionCheck category 5 reads optional Game +0xA7EC for bit indexes 0..31; unknown mask/out-of-range indexes remain host fallback.
+- ConditionCheck category 4 reads the four STATE_DATA main-head base indices and returns true only for expected bytes 0/1 matching `mainHeadBaseIndex != -1`; expected bytes greater than one are false.
+- ConditionCheck category 3 reads raw BASE_DATA owner/type and STATE_DATA head fields from MapRouteRuntime. Subtype 0 compares owner without occupancy gating, subtype 1 compares STATE_DATA main-head base, subtype 2 tests `baseTypeIndex == -1`; unknown signed subtype defaults true. Invalid/missing owner inputs remain host fallback.
+- Free Map EventDataInit constructs the same initial BASE_DATA/STATE_DATA projections from the MapState later used to construct the long-lived GameApplication runtime.
+- Categories 0 and 2 remain externally hosted. Category 2 requires a concrete inventory owner; it is not implemented by borrowing item counters or guessing quantities.
+- No complete SaveData::Skip disk persistence, full getMessageId dictionary, localized dialogue, or playable game is claimed. Research-only estimate remains frozen around 70%.
 
-The exact native calls are:
-- subtype 0: `isBaseUser(baseIndex=payload[0], ownerState=payload[2]-1)`;
-- subtype 1: `isHeadBase(stateIndex=payload[2], baseIndex=payload[0])`;
-- subtype 2: `isEmptyBase(baseIndex=payload[0], expected=payload[2])`.
+### Next bounded implementation task — locate and wire an owned inventory count for ConditionCheck category 2
 
-1. Recheck each callee's exact true/false and invalid-input semantics against its ARM body; do not infer subtype meaning from the method name.
-2. Confirm MapRouteRuntime has authoritative ownerState, mainHeadBaseIndex and occupied/empty information for all 100 bases. Keep unknown values explicit.
-3. Add a typed `evaluateConditionCheckType3()` input that can represent the three distinct method calls and return nullopt when a required base/state value is unavailable or outside native bounds.
-4. Wire it into EventDataInit and runtime EventCheck after the category-1/5/4 built-ins, keeping host fallback for unknown data.
-5. Tests: all three subtypes, valid/mismatching owner values, head-base state, empty-base behavior, index bounds, absent owner information, type-0/1 initialization, engine current state, no mutation.
-6. Verify exact-SHA CI, update HANDOFF, and continue automatically.
+Native evidence in `docs/MAP_EVENT_NOTES.md` establishes:
+- descriptor +7 selects category 2;
+- payload +8 is signed STATE_DATA index (−1 means global count);
+- payload +9 is item code;
+- payload +10 is a strict greater-than threshold;
+- native `Game::getItemCount(stateIndex,itemCode)` counts matching item records in the chosen STATE_DATA inventory, or across four inventories for stateIndex −1.
 
-Category 2 item-count lookup remains parked until the inventory storage and its native ownership are present in the portable engine. Do not invent an inventory count or alias another system's counters.
+1. Audit the current repository for an actual owned item/inventory representation reachable from MapRouteRuntime or GameEngineRuntime. Do not equate base soldier counts, item-drop seeds, or event command counts with carried inventory.
+2. If a concrete inventory owner exists, inspect its exact count semantics and add a narrow optional count query that can distinguish “zero items” from “inventory unavailable”.
+3. Implement category 2 only when both the selected STATE_DATA inventory and item code are represented exactly; preserve the native strict `count > threshold` comparison and global `stateIndex == -1` four-player aggregation.
+4. Wire the same source into EventDataInit and runtime EventCheck. Unavailable inventories or unsupported item encodings remain host fallback.
+5. Tests: individual STATE_DATA count, global aggregation, no-match zero, threshold equality vs greater-than, invalid state/item input, missing inventory, immediate/deferred EventDataInit, runtime EventCheck.
+6. If the repository does not contain a complete inventory owner, record the proven gap in HANDOFF and switch to another self-contained implementation slice. Do not invent item counts.
 
 ### Parked reverse-engineering findings — not the active workstream
 
