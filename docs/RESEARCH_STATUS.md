@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified GamePlay caller census — 2026-12-13
+## Latest verified GameStart countdown checkpoint — 2026-12-13
 
-Current main: `b85003cdb6603a39f676a4f820d22fab4d4d392a`; exact-SHA CI [#2373](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49027594293) completed successfully for native C++, Python and SDL3.
+Current main: `0f464b4b041226c7c03a5886c4bd376d61d57d51`; exact-SHA CI [#2376](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029049647) completed successfully for native C++, Python and SDL3.
 
-The direct-caller census in `GAME_UPDATE_DISPATCH_NOTES.md`, sections 11–12, proves an ordinary process-9 route plus four selector-5 item-screen GamePlay calls in processes 12–16. The shared GameScene dialog and Script admission gates and suspend restore mapping are recorded. TurnEndFunc and the +0xA744 counter advance per admitted GamePlay invocation, not exclusively process 9. There is still no measured device callback cadence or live native RNG state dump.
+The ARMv6/ARMv7 audit corrects the A744 contract: successful GameStart(false) writes zero; GameStart(true) does not write. suspendLoad restores vector entry 28 later, but selected saved-process branches can subsequently reset it with another false call. Portable helper and GameEngineRuntime fixtures have been corrected; CI reports 12 countdown/runtime test groups and successful GameEngineRuntime coverage.
 
-Next bounded task: continue the existing turn-state transition/timer ordering audit using this corrected caller matrix.
+Next bounded task: continue the remaining saved-process restore field/override audit.
 
 ## Current research coverage — re-evaluated 2026-12-12
 

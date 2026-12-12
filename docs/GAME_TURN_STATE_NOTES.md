@@ -6,7 +6,7 @@ This note records the counter that links the per-update GamePlay path to the log
 
 | Function | ARMv7 VA | ARMv6 VA | Role |
 |---|---:|---:|---|
-| `Scene::Game::GameStart(bool)` | `0x37F10` | `0x39064` | Seeds Game +0xA744 from its bool argument |
+| `Scene::Game::GameStart(bool)` | `0x37F10` | `0x39064` | Resets Game +0xA744 to zero only for false, after successful LoadMapData |
 | `Scene::Game::ComputerFunc(int)` | `0x2545C` | `0x26298` | Gates ComputerMoveHead / ComputerAvoidBomb on the counter and difficulty |
 | `Scene::Game::TurnEndFunc()` | `0x25658` | `0x264AC` | Advances the counter and invokes logical turn-end at zero |
 | `Scene::Game::turnEnd()` | `0x1D4D8` | `0x1E178` | Applies the logical turn-end actions |
@@ -220,7 +220,7 @@ The helper models only the instruction-confirmed countdown gates:
 - Values at or below -7 become 400 at the method tail. The result retains both the intermediate post-decrement value and the final post-pass value.
 - networkTurnEndSendRequested is true only for a network server on the exact zero pass; the caller performs this send after its per-pass work.
 
-The native test groups cover the 407-invocation fresh local interval, the repeated 407-invocation interval, Network-client early return, Network-server zero boundary, GameStart(false) reset, GameStart(true) no-op, independent suspend restoration, the -7/400 rollover and signed 32-bit wrap.
+Twelve native test groups cover the 407-invocation fresh local interval, the repeated 407-invocation interval, Network-client early return, Network-server zero boundary, GameStart(false) reset, GameStart(true) no-op, independent suspend restoration, the -7/400 rollover and signed 32-bit wrap.
 
 Explicit non-goals: the helper does not execute turnEnd(), increment displayed Game +0xA7F8, run Bomb/Field-HQ/Fort/Gold-Mine actions, decrement the separate STATE_DATA/base item timers, dispatch EventCheck or sound, run computer AI, or send network messages. Those operations remain caller responsibilities and must not be inferred from this countdown result alone.
 

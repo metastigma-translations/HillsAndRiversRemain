@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-## Latest verified GamePlay caller census — 2026-12-13
+## Latest verified GameStart countdown checkpoint — 2026-12-13
 
-Current main: `b85003cdb6603a39f676a4f820d22fab4d4d392a`; exact-SHA CI [#2373](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49027594293) passed native C++, Python and SDL3.
+Current main: `0f464b4b041226c7c03a5886c4bd376d61d57d51`; exact-SHA CI [#2376](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029049647) passed native C++, Python and SDL3.
 
-`GAME_UPDATE_DISPATCH_NOTES.md`, sections 11–12, records five GamePlay control-flow edges in both slices: process 9 plus four conditional selector-5 item-screen callers (processes 12–16). Dialog and Script gates and suspend restoration are distinguished. The native timer counter follows reached TurnEndFunc invocations; 30 Hz remains a configured interval, not a measured callback cadence. Exact replay still requires native LLDB seed/state capture.
+The corrected native contract is false→A744 zero after successful LoadMapData, true→no A744 write; suspendLoad restores the raw saved word later, with process-specific false fallbacks able to override it. The portable helper, unit tests and GameEngineRuntime fixtures now match. Item-effect counters use eligible TurnEndFunc invocations, not a process-9-only clock.
 
-Next bounded audit: remaining turn-state transition/timer ordering from `GAME_TURN_STATE_NOTES.md`.
+Next bounded audit: remaining saved-process restoration and turn-state field overwrite ordering.
 
 ## Current project progress
 

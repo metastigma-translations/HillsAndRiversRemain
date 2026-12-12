@@ -1,15 +1,16 @@
 # Current handoff — 2026-12-13
 
-## Verified GamePlay caller census — Network item-screen routes included
+## Verified GameStart countdown contract — false resets, true is no-op
 
-- Current main: `b85003cdb6603a39f676a4f820d22fab4d4d392a`; exact-SHA CI [#2373](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49027594293) completed successfully for native C++, Python and SDL3.
-- `GAME_UPDATE_DISPATCH_NOTES.md`, sections 11–12, records five GamePlay control-flow edges in both slices: ordinary process 9 plus four conditional selector-5 item-screen calls in processes 12–16. Exact ARMv7/ARMv6 caller addresses are recorded.
-- Shared GameScene admission gates apply to all routes. Selector 5 bypasses the dialog-return gate, not the active-Script return; `EventCtrl()` runs before `isRun()`. Process 20 is not a GamePlay caller.
-- `GAME_TURN_STATE_NOTES.md`, `EAGLVIEW_UPDATE_CADENCE_NOTES.md`, and `BATTLE_RNG_STREAM_NOTES.md` no longer treat process 9 as the only possible source of GamePlay/TurnEndFunc advancement. The portable/technical conclusions remain static; callback delivery and native RNG capture are not measured.
+- Current main: `0f464b4b041226c7c03a5886c4bd376d61d57d51`; exact-SHA CI [#2376](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49029049647) completed successfully for native C++, Python and SDL3.
+- Native ARMv6/ARMv7 evidence in `GAME_TURN_STATE_NOTES.md`, section 2: after successful `LoadMapData`, `GameStart(false)` stores zero to `Game +0xA744`; `GameStart(true)` branches around the reset and performs no A744 write. If LoadMapData fails, GameStart exits before the reset block.
+- Section 11 records all 11 direct calls per slice: 10 false calls and the initial true call from `suspendLoad()`. suspendLoad restores vector entry 28 afterwards; saved process 0, processes 2–4 and one process-1 fallback subsequently call GameStart(false) and replace that restored countdown with zero.
+- Portable `GameTurnCountdownRuntime::seedFromGameStart` now models false→0 and true→no-op. Seven Network/TurnEnd integration fixtures explicitly seed the intended snapshot value with `restoreSuspendValue(1)`; twelve countdown/runtime test groups and all GameEngineRuntime tests pass in CI #2376.
+- Item-duration docs now count eligible TurnEndFunc invocations, including selector-5 item-screen GamePlay routes, with the Network-client early return kept separate. The nominal `/30` display conversion is not a measured callback frequency.
 
-## Active workstream — remaining turn-state transition ordering
+## Active workstream — remaining saved-process restore state
 
-- Continue the existing `GAME_TURN_STATE_NOTES.md` transition/timer ordering questions using the corrected process-9 plus selector-5 item-screen caller matrix. Do not silently restore process-9-only assumptions.
+- **Next bounded task:** continue the suspend restore audit beyond +0xA744. Verify which remaining Game-owned turn/timer fields are restored by vector entry order and which saved-process branches overwrite them after restore. Keep fields with distinct lifetime/clock domains separate.
 - Keep runtime callback delivery and native LLDB seed/state capture explicitly open; no exact original battle replay is claimed.
 - For each confirmed fact, update technical notes, `RESEARCH_STATUS.md`, and this handoff; commit, verify exact-SHA CI, then continue automatically.
 

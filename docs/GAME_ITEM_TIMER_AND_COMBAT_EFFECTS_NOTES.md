@@ -6,7 +6,7 @@ This note consolidates the item categories, their native duration fields, affect
 
 The game uses two distinct item-duration clocks:
 
-1. **Eligible process-9 update passes.** `TurnEndFunc()` decrements positive temporary-effect counters during the ordinary gameplay update path. These values are not seconds and are not logical turns. An active script event can block ordinary process dispatch, pausing this clock.
+1. **Eligible `TurnEndFunc()` invocations.** `TurnEndFunc()` decrements positive temporary-effect counters when reached from an admitted `updateGamePlay()` route. The ordinary route is process 9; in selector 5, item-screen processes 12–16 can also reach GamePlay (see `GAME_UPDATE_DISPATCH_NOTES.md`, section 12). Network clients return before the decrement, so this clock advances only on eligible TurnEndFunc calls. These values are not seconds and are not logical turns.
 2. **Logical turn ends.** Bomb and Field HQ counters are deliberately skipped by the generic `TurnEndFunc()` per-pass loop. They are advanced by `turnEnd()`, i.e. at the logical turn boundary described in `GAME_TURN_STATE_NOTES.md` and `GAME_TURN_END_ACTIONS_NOTES.md`.
 
 The generic `STATE_DATA +0x3C[0..9]` array therefore does not have one universal unit.
@@ -17,12 +17,12 @@ For item IDs, the category is `itemId % 10`; tier is `floor(itemId / 10)` (base,
 
 | Category / item | Application target | Duration / amount | Clock and storage |
 |---:|---|---|---|
-| 0 Speed-up | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[0]` |
-| 1 Battle | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[1]` |
-| 2 Offense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[2]` |
-| 3 Defense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Process-9 passes; `STATE_DATA +0x3C[3]` |
-| 4 Hold | Every faction other than the selected faction and its union allies | Adds `450 + 150*tier`, capped at 900 per affected faction | Process-9 passes; `STATE_DATA +0x3C[4]` |
-| 5 Shield | The selected base (`Game +0xA888`) | Adds `900 + 300*tier`, capped at 1800 | Process-9 passes; `BASE_DATA +0x30` |
+| 0 Speed-up | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Eligible TurnEndFunc invocations; `STATE_DATA +0x3C[0]` |
+| 1 Battle | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Eligible TurnEndFunc invocations; `STATE_DATA +0x3C[1]` |
+| 2 Offense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Eligible TurnEndFunc invocations; `STATE_DATA +0x3C[2]` |
+| 3 Defense | The faction using the item | Adds `600 + 300*tier`, capped at 1800 | Eligible TurnEndFunc invocations; `STATE_DATA +0x3C[3]` |
+| 4 Hold | Every faction other than the selected faction and its union allies | Adds `450 + 150*tier`, capped at 900 per affected faction | Eligible TurnEndFunc invocations; `STATE_DATA +0x3C[4]` |
+| 5 Shield | The selected base (`Game +0xA888`) | Adds `900 + 300*tier`, capped at 1800 | Eligible TurnEndFunc invocations; `BASE_DATA +0x30` |
 | 6 Teleporter | Selected faction/source/destination flow | Immediate army relocation; no persistent timer | Temporary `ARMY_DATA` context and arrival resolution |
 | 7 Bomb | Selected target base | Three logical turns; variant is stored separately | Logical turns; target `STATE_DATA +0x08`, variant `+0x0C`, timer `+0x3C[7]` |
 | 8 Field HQ | Selected secondary HQ base | 3/4/5 logical turns for tiers 0/1/2 | Logical turns; target `STATE_DATA +0x10`, timer `+0x3C[8]` |
@@ -87,9 +87,9 @@ The macro trace is now complete; see `docs/ITEM_MACRO_EXPANSION_NOTES.md`. `Obje
 - Hold: 15/20/25 seconds.
 - Shield: 30/40/50 seconds.
 
-These values match the native process-9 counter additions at exactly 30 eligible process-9 updates per displayed second. The multiple-use text also inserts 30 seconds as the Hold maximum and 60 seconds for the other categories handled by the helper, matching the native caps of 900 and 1800 updates.
+These values match the native per-pass counter additions and the UI conversion of 30 counter units per displayed second. The multiple-use text also inserts 30 seconds as the Hold maximum and 60 seconds for the other categories handled by the helper, matching the native caps of 900 and 1800 updates. The counted unit is an eligible TurnEndFunc invocation, not a process-9 frame.
 
-This resolves the nominal UI conversion: `displayedSeconds = effectCounter / 30`. It does **not** prove that the original device always executes exactly 30 eligible process-9 updates per wall-clock second. Active-script guards and runtime frame pacing can pause or vary the counter's cadence. Do not describe the nominal help value as a guaranteed real-time duration under those conditions.
+This resolves the nominal UI conversion: `displayedSeconds = effectCounter / 30`. It does **not** prove that the original device always delivers exactly 30 eligible TurnEndFunc invocations per wall-clock second. The normal GamePlay route is process 9, but selector 5 adds item-screen callers in processes 12–16; an active Script can block both routes, and Network clients return from TurnEndFunc before mutating these counters. Runtime frame pacing and mode gates therefore affect wall-clock duration. Do not describe the nominal help value as a guaranteed real-time duration.
 
 
 ## EAGLView configured timer rate
