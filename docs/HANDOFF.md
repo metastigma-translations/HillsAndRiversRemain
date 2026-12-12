@@ -1,17 +1,17 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally lifecycle audit — DamageCalculate classified; pending reset corrected
+## Verified Sally lifecycle audit — substituteScript predicate order corrected
 
-- Audit/runtime commit: `ff975dd061d406000189aea08f370e904083c917`; follow-up test assertion fix: `9e64e3075f39c79320f2b9e7f4d795b1a67357fe`. Current verified main is `9e64e3075f39c79320f2b9e7f4d795b1a67357fe`; exact-SHA CI [#2363](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49022813780) completed successfully: native C++, Python, and SDL3 build/integration all passed.
-- Sally lifecycle section 28 now classifies `DamageCalculate()` direct `+0xA698/+0xABB8` access patterns, temporary army-count contribution, both pending settlement branches, direct `ArmyInit` calls and capture ordering in ARMv6/ARMv7.
-- Important correction: for Sally `pending != 0`, native code copies the raw pending value to the soldier slot, overwrites dispatch from soldier, then writes **zero** (not `-1`) to the pending slot before `ArmyInit`. The portable battle planner/runtime and the direct and end-to-end tests now match that store.
-- `DamageCalculate` has no direct A698 read (its Sally test is via `IsSallyBase`) and does not clear scalar ABB8; the scalar may remain stale after the army row reset. Section 28 records exact paired instruction addresses and the executable SHA-256.
+- Current verified main before this checkpoint: `c686df0afacb52b6d5c378ae1fcd1e4164443145`; exact-SHA CI [#2364](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49023049257) completed successfully: native C++, Python, and SDL3 build/integration all passed.
+- Sally lifecycle sections 27–28 remain closed: SetBaseUser paired call xrefs, SetBattle→ArmyInit ordering, DamageCalculate pending settlement and its corrected zero store are already recorded.
+- New section 29 classifies `Script::substituteScript()` and its `IsSallyBase` callee in both slices. Opcode 5 reads BASE_DATA soldier slots; selector 4 always checks Sally, selector -1 skips it, and selectors 0–3 check only when matching `Game +0xA7E8`. A true predicate adds the provisional `ARMY_DATA +0x08` value addressed by `Game +0xABB8`.
+- The audit confirms no pending-send `+0xA0` access, BASE_DATA write, ARMY_DATA write, `ArmyInit` or zero-count branch in this handler/callee. The portable predicate's previous selected-base-before-team order was wrong; it is corrected to native team-before-selected-base order and regression-tested.
 
 ## Active workstream — remaining Sally callers
 
-- Sections 9–28, including SetBaseUser and DamageCalculate, are closed; do not repeat them.
-- **Next bounded task: `Script::substituteScript()`**. Trace only its Sally-specific `+0xA698/+0xABB8` checks, BASE_DATA soldier/pending writes, provisional ARMY_DATA accesses, ArmyInit/zero-count conditions and caller/callee ordering across both slices.
-- Then continue the existing queued bounded items in order: `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Do not start adjacent audits “for completeness”.
+- Sections 9–29, including SetBaseUser, DamageCalculate and substituteScript, are closed; do not repeat them.
+- **Next bounded task: `Script::setBaseSoldierScript()`**. Trace only its Sally-specific +0xA698/+0xABB8 reads/writes, BASE_DATA soldier/pending slots, provisional ARMY_DATA fields, ArmyInit/zero-count guards and caller/callee ordering across both ARM slices.
+- Then continue the existing queue in order: `GameSceneInit`, constructor/reset sites. Do not start adjacent audits “for completeness”.
 - For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source

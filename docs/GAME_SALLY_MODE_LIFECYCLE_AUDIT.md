@@ -483,3 +483,43 @@ The zero path performs a second IsSallyBase(baseIndex) recheck: ARMv7 call 0x2EE
 - The ARMv6 and ARMv7 branches agree in test semantics and effect ordering. Addresses above are instruction addresses in the corresponding executable slice; these binary findings are independent of CI.
 
 Correction to the previous portable model: the nonzero-pending Sally transfer writes zero to the BASE_DATA pending slot. The former portable -1 write and its corresponding test expectation were inconsistent with the native store. The implementation and tests are corrected to zero in the same checkpoint as this audit.
+
+
+## 29. Script::substituteScript — Sally-aware substitution read and predicate order
+
+Confirmed from the supplied universal Mach-O (SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de). Handler entries: ARMv7 0x6F2C8; ARMv6 0x70AD4.
+
+### ScriptFunc caller and command-byte selection
+
+There is one direct Script::substituteScript call site in each executable slice, from Script::ScriptFunc() opcode dispatch:
+- ARMv7: ScriptFunc entry 0x73840; switch dispatch 0x738B8; opcode-5 table entry 0x738D4 branches to handler setup at 0x739BC; call is 0x739C4.
+- ARMv6: ScriptFunc entry 0x75088; switch dispatch 0x750FC; opcode-5 table entry 0x75118 branches to handler setup at 0x75200; call is 0x75208.
+
+The handler reads a four-byte command: byte +1 is the BASE_DATA index (unsigned), byte +2 is the soldier selector (signed), and byte +3 is the destination substitution slot (unsigned). It rejects destination values above 19 before the BASE_DATA lookup: ARMv7 destination load/check 0x6F2E0/0x6F2E4, early return 0x6F3A8; ARMv6 0x70AEC/0x70AF0, early return 0x70BB4. The destination is ultimately written to the Script-owned 20-int array at Script +0x78 + 4*destination (ARMv7 array selection/store 0x6F3A0/0x6F3A4; ARMv6 0x70BAC/0x70BB0).
+
+### BASE_DATA selector modes and the Sally gate
+
+The handler reads the selected BASE_DATA record first (ARMv7 array accessor 0x6F2FC; ARMv6 0x70B08), then the signed selector at ARMv7 0x6F304 / ARMv6 0x70B10.
+
+- Selector 4: sum all five signed soldier words at BASE_DATA +0x08,+0x0C,+0x10,+0x14,+0x18 (ARMv7 loads 0x6F310,0x6F314,0x6F318,0x6F31C,0x6F328; ARMv6 0x70B1C,0x70B20,0x70B24,0x70B28,0x70B34). The branch then always calls IsSallyBase(baseIndex): ARMv7 0x6F36C; ARMv6 0x70B78. This does not depend on selector 4 matching Game +0xA7E8.
+- Selector -1: read only the neutral soldier word BASE_DATA +0x18 (ARMv7 0x6F340/0x6F344; ARMv6 0x70B48/0x70B4C) and skip the Sally predicate.
+- Selectors 0..3: read BASE_DATA +0x08 + 4*selector (ARMv7 0x6F354; ARMv6 0x70B60). Compare the selector with Game +0xA7E8; a mismatch skips IsSallyBase and the provisional army addition (ARMv7 active-state read/compare/branch 0x6F35C/0x6F360/0x6F364; ARMv6 0x70B68/0x70B6C/0x70B70). A match falls through to the same helper call as selector 4.
+- If IsSallyBase returns true, read the provisional row index from Game +0xABB8, resolve the 30-entry ARMY_DATA array, read ARMY_DATA +0x08, and add it to the BASE_DATA-derived value. ARMv7 materializes ABB8 at 0x6F37C, reads the index 0x6F388, calls the ARMY_DATA array accessor 0x6F38C, reads +0x08 at 0x6F390, and adds at 0x6F394. ARMv6 literal-pool word 0x70BC4=0xABB8 is loaded at 0x70B88, the index is read at 0x70B94, array accessor called at 0x70B98, +0x08 read at 0x70B9C, and added at 0x70BA0.
+- There is no positive/nonzero troop-count gate: after the provisional +0x08 load, the value is added directly. A zero provisional count contributes zero but does not bypass the Sally path.
+
+### IsSallyBase callee order and portable correction
+
+substituteScript does not load Game +0xA698 directly. Its Sally predicate is helper-mediated through Scene::Game::IsSallyBase(baseIndex). Paired helper entries: ARMv7 0x11534; ARMv6 0x11F1C. Both execute these early-outs in this order:
+
+1. Read Game +0xA698 as a byte and return false if zero: ARMv7 materialize/load/compare at 0x11544/0x1154C/0x11550; ARMv6 literal-pool word 0x11FBC=0xA698, literal load 0x11F2C, byte read 0x11F34, compare 0x11F38.
+2. Read candidate BASE_DATA owner at +0x04 and return false if -1: ARMv7 load/compare 0x11568/0x1156C; ARMv6 0x11F4C/0x11F50.
+3. Read active-state index from Game +0xA7E8, load its STATE_DATA +0x00 team index, then load candidate owner's STATE_DATA +0x00 team index. Return false on mismatch: ARMv7 active-state load 0x1157C, active team load 0x1158C, owner team load 0x115A4, compare/branch 0x115A8/0x115AC; ARMv6 literal-pool word 0x11FC0=0xA7E8, Game read 0x11F68, active team load 0x11F74, owner team load 0x11F8C, compare/branch 0x11F90/0x11F94.
+4. Only after matching teams, compare Game +0xA620 with candidate base index: ARMv7 load/compare 0x115B4/0x115B8; ARMv6 literal-pool word 0x11FC4=0xA620, Game read 0x11F9C, compare 0x11FA0.
+
+Portable discrepancy found and corrected: evaluateIsSallyBase previously compared selectedBaseIndex before reading active/owner team indexes. That reversed native early-out order and could return false where required team data was unavailable, or unknown where a known team mismatch should already return false. The portable predicate now checks active/owner teams first and consults selected-base identity only after they match. New tests cover both boundary cases. Invalid state indexes remain a safe unknown in the portable projection rather than reproducing an out-of-range native array access.
+
+### Negative findings — no Sally settlement here
+
+Within substituteScript and its IsSallyBase callee, there is no read or write of BASE_DATA pending-send +0xA0, no BASE_DATA write, no ARMY_DATA write, and no ArmyInit call. The sole provisional-row operation is the conditional read of ARMY_DATA +0x08 described above. IsSallyBase reads +0xA698; substituteScript reads +0xABB8 only after that helper returns true. This is a read-only value-substitution path, not a pending-send settlement, row reset, or cleanup path.
+
+The handler returns zero synchronously (ARMv7 0x6F3A8; ARMv6 0x70BB4). ScriptFunc receives that result at its shared continuation and advances its own command cursor Script +0x10C (ARMv7 increment/store 0x73BB8/0x73BBC; ARMv6 0x753FC/0x75400). Cursor advancement is caller-side and occurs after the handler returns.

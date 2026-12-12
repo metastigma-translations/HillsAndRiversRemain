@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no single overall percentage is assigned. The repository contains tested C++ reference/resource/progression/runtime projections and an SDL3 application shell, but the full game-state simulation, production Game/Scene presentation owner, full rendering/UI, save manager and release-grade Windows/Linux/Android builds are not integrated. Research coverage must not be presented as port readiness.
 
-## Latest verified Sally lifecycle checkpoint — SetBaseUser and DamageCalculate — 2026-12-12
+## Latest verified Sally lifecycle checkpoint — SetBaseUser, DamageCalculate and substituteScript — 2026-12-12
 
-Current verified main SHA: `9e64e3075f39c79320f2b9e7f4d795b1a67357fe`. Exact-SHA CI [#2363](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49022813780) completed successfully for all three jobs: native C++, Python, and SDL3 build/integration. The preceding test run exposed one stale `clear_pending_send` planner assertion (`-1`); the follow-up commit corrected it to zero and the complete rerun passed.
+Current verified main SHA: `c686df0afacb52b6d5c378ae1fcd1e4164443145`. Exact-SHA CI [#2364](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49023049257) completed successfully for native C++, Python, and SDL3 build/integration. The preceding test run exposed one stale `clear_pending_send` planner assertion (`-1`); the follow-up commit corrected it to zero and the complete rerun passed.
 
 `SetBaseUser()` has one Sally predicate/call route in the core routine in each slice. ARMv7: old-owner guard `0x2D124–0x2D12C`, `IsSallyBase` call `0x2D138`, `Game +0xABB8` reads `0x2D150/0x2D168`, provisional row destination write `ARMY_DATA +0x14` at `0x2D15C`, `SetBattle` call `0x2D174`, and `Game +0xA698=0` at `0x2D180`. ARMv6: old-owner guard `0x2E09C–0x2E0A4`, `IsSallyBase` call `0x2E0B0`, literal-pool word `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row destination write at `0x2E0D4`, `SetBattle` call `0x2E0EC`, and A698 zero store at `0x2E0F8` using pool word `0x2E80C=0xA698`. `SetBattle` calls `ArmyInit(armyIndex)` internally at ARMv7 `0x2B43C` / ARMv6 `0x2C364`, before returning; the caller clears A698 only after that return. The scalar ABB8 itself can remain stale. Full xref table and evidence source are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27; the earlier imprecise ownership-note wording is corrected.
 
-DamageCalculate Sally lifecycle audit is complete in both ARMv6/ARMv7 slices and documented in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 28. Its nonzero-pending branch writes zero to the pending slot; the portable planner/runtime and tests have been corrected to match. The next bounded task is Script::substituteScript() from the existing caller queue.
+DamageCalculate Sally lifecycle audit is complete in both slices (section 28). New section 29 audits Script::substituteScript() and its IsSallyBase callee: opcode 5 reads BASE_DATA soldiers, conditionally adds ARMY_DATA +0x08 through Game +0xABB8, and performs no pending-send writes, ArmyInit or zero-count gate. The portable IsSallyBase projection now matches native team-before-selected-base early-out order, with two new regression cases. Next bounded task: Script::setBaseSoldierScript().
 
 
 ## Confirmed

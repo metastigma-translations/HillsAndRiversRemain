@@ -264,6 +264,41 @@ bool testSallyFalseOnModeOffSelectedBaseMismatchOrTeamMismatch() {
     return true;
 }
 
+bool testSallyPredicateChecksTeamsBeforeSelectedBase() {
+    auto teamMismatchWithoutSelection = makeInputs();
+    teamMismatchWithoutSelection.selectedBaseIndex.reset();
+    teamMismatchWithoutSelection.stateTeamIndices[3] = 6;
+    script::ScriptEventRuntimeSnapshot teamMismatchSnapshot{};
+    teamMismatchSnapshot.queue.commandCursor = 0;
+    script::ScriptSubstituteCommandHost teamMismatchHost(
+        teamMismatchWithoutSelection);
+    const auto teamMismatchResult = teamMismatchHost.executeCommand(
+        0, 0, 5, substituteCommand(7, 4, 4), teamMismatchSnapshot);
+    if (!expect(teamMismatchResult == std::optional<std::int32_t>{0}
+                    && teamMismatchSnapshot.scriptSubstitutionSlots[4] ==
+                        std::optional<std::int32_t>{150}
+                    && teamMismatchHost.lastSallyPredicate() ==
+                        std::optional<bool>{false},
+                "native team mismatch returns false before reading selected-base identity")) {
+        return false;
+    }
+
+    auto selectedMismatchWithUnknownTeam = makeInputs();
+    selectedMismatchWithUnknownTeam.selectedBaseIndex = 8;
+    selectedMismatchWithUnknownTeam.stateTeamIndices[2].reset();
+    script::ScriptEventRuntimeSnapshot selectedMismatchSnapshot{};
+    selectedMismatchSnapshot.queue.commandCursor = 0;
+    script::ScriptSubstituteCommandHost selectedMismatchHost(
+        selectedMismatchWithUnknownTeam);
+    const auto selectedMismatchResult = selectedMismatchHost.executeCommand(
+        0, 0, 5, substituteCommand(7, 4, 4), selectedMismatchSnapshot);
+    return expect(!selectedMismatchResult.has_value()
+                      && selectedMismatchHost.lastError() ==
+                          script::ScriptSubstituteCommandError::sally_predicate_input_unavailable
+                      && !selectedMismatchSnapshot.scriptSubstitutionSlots[4].has_value(),
+                  "selected-base mismatch cannot mask an earlier unavailable owner-team lookup");
+}
+
 bool testMissingSallyInputsDoNotBecomeFalse() {
     auto inputs = makeInputs();
     inputs.sallyModeFlag.reset();
@@ -469,6 +504,7 @@ int main() {
         && testActiveSelectorAddsTheMatchingProvisionalArmyRow()
         && testSelectorFourAddsSallyProvisionalArmyWhenIsSallyBaseTrue()
         && testSallyFalseOnModeOffSelectedBaseMismatchOrTeamMismatch()
+        && testSallyPredicateChecksTeamsBeforeSelectedBase()
         && testMissingSallyInputsDoNotBecomeFalse()
         && testMissingActiveStateForPotentiallyActiveSelectorIsExplicit()
         && testMissingBaseOwnerTeamOrActiveTeamFailsOnlyWhenNeeded()
@@ -478,5 +514,5 @@ int main() {
         && testMalformedWireAndStaleCursorAreRejected()
         && testRouterRoutesOpcodeFiveBeforeGenericFallback();
     if (!passed) return 1;
-    std::cout << "[PASS] 17 Script substituteScript command groups\n";
+    std::cout << "[PASS] 18 Script substituteScript command groups\n";
 }

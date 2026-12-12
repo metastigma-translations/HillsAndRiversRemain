@@ -85,7 +85,7 @@ enum class SallyPredicateResult {
 };
 
 // Tri-state implementation of Game::IsSallyBase(baseIndex), preserving the
-// native early-outs before asking for the active/base-owner team indexes.
+// native short-circuit order: Sally mode, valid owner, team equality, selected base.
 [[nodiscard]] inline SallyPredicateResult evaluateIsSallyBase(
     const ScriptSubstituteInputs& inputs,
     std::int32_t baseIndex) noexcept {
@@ -105,33 +105,35 @@ enum class SallyPredicateResult {
         return SallyPredicateResult::false_result;
     }
 
+    // Native IsSallyBase indexes the active state's STATE_DATA first, then
+    // the base owner's STATE_DATA. It compares team indexes before reading
+    // Game +0xA620, so selected-base absence/mismatch cannot mask an earlier
+    // unavailable team input.
+    if (!inputs.activeStateIndex.has_value() ||
+        *inputs.activeStateIndex < 0 ||
+        *inputs.activeStateIndex >= 4 ||
+        *baseOwner < 0 || *baseOwner >= 4) {
+        return SallyPredicateResult::unknown;
+    }
+
+    const auto activeTeam =
+        inputs.stateTeamIndices[static_cast<std::size_t>(*inputs.activeStateIndex)];
+    if (!activeTeam.has_value()) {
+        return SallyPredicateResult::unknown;
+    }
+    const auto ownerTeam =
+        inputs.stateTeamIndices[static_cast<std::size_t>(*baseOwner)];
+    if (!ownerTeam.has_value()) {
+        return SallyPredicateResult::unknown;
+    }
+    if (*activeTeam != *ownerTeam) {
+        return SallyPredicateResult::false_result;
+    }
+
     if (!inputs.selectedBaseIndex.has_value()) {
         return SallyPredicateResult::unknown;
     }
-    if (*inputs.selectedBaseIndex != baseIndex) {
-        return SallyPredicateResult::false_result;
-    }
-
-    if (!inputs.activeStateIndex.has_value()) {
-        return SallyPredicateResult::unknown;
-    }
-    if (*inputs.activeStateIndex < 0 ||
-        *inputs.activeStateIndex >= 4) {
-        return SallyPredicateResult::false_result;
-    }
-    if (*baseOwner < 0 || *baseOwner >= 4) {
-        return SallyPredicateResult::unknown;
-    }
-
-    const auto ownerTeam =
-        inputs.stateTeamIndices[static_cast<std::size_t>(*baseOwner)];
-    const auto activeTeam =
-        inputs.stateTeamIndices[static_cast<std::size_t>(*inputs.activeStateIndex)];
-    if (!ownerTeam.has_value() || !activeTeam.has_value()) {
-        return SallyPredicateResult::unknown;
-    }
-
-    return *ownerTeam == *activeTeam
+    return *inputs.selectedBaseIndex == baseIndex
         ? SallyPredicateResult::true_result
         : SallyPredicateResult::false_result;
 }
