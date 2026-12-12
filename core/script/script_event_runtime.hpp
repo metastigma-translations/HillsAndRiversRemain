@@ -278,7 +278,7 @@ enum class ScriptFuncStepStatus {
     command_cursor_out_of_range,
     wait_counter_unavailable,
     wait_step_completed,
-    wait_state_noop,
+    wait_state_29_requires_host,
     shared_command_advanced,
     invalid_opcode_advanced,
     opcode29_advanced_and_yielded,
@@ -300,6 +300,7 @@ struct ScriptFuncStepResult {
                status != ScriptFuncStepStatus::active_event_index_out_of_range &&
                status != ScriptFuncStepStatus::command_cursor_out_of_range &&
                status != ScriptFuncStepStatus::wait_counter_unavailable &&
+               status != ScriptFuncStepStatus::wait_state_29_requires_host &&
                status != ScriptFuncStepStatus::command_handler_unavailable;
     }
 };
@@ -355,8 +356,10 @@ public:
 
     if (operation == 28 || operation == 29) {
         if (operation == 29) {
-            // Script::wait() only decrements +0x114 while operation state is 28.
-            result.status = ScriptFuncStepStatus::wait_state_noop;
+            // The common dispatcher enters Script::wait() for state 29, but the
+            // recovered portable contract only proves the +0x114 decrement for
+            // state 28. Keep state 29 delegated until its own effect is proven.
+            result.status = ScriptFuncStepStatus::wait_state_29_requires_host;
             return result;
         }
         if (!queue.waitRemainder114.has_value()) {
