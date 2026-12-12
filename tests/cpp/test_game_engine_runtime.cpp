@@ -1415,6 +1415,128 @@ bool testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero() {
                   "invalid native group is still handled locally, not mistaken for unknown host state");
 }
 
+bool testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords() {
+    const auto makeMap = []() {
+        game::MapState map{};
+        map.bases[6].baseTypeIndex = -1;
+        map.bases[6].ownerStateIndex = 2; // Raw owner preserved while unoccupied.
+        map.bases[8].baseTypeIndex = -1;
+        map.bases[9].baseTypeIndex = 3;
+        map.stateDataSeeds[1].initialHeadBaseIndex = 7;
+        return map;
+    };
+    const auto makeSnapshot = [](
+        std::uint8_t baseIndex,
+        std::uint8_t subtype,
+        std::uint8_t ownerOrState) {
+        script::ScriptEventRuntimeSnapshot snapshot{};
+        auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+        raw[6] = 1;
+        raw[7] = 3;
+        raw[8] = baseIndex;
+        raw[9] = subtype;
+        raw[10] = ownerOrState;
+        raw[19] = 0;
+        raw[20] = 5;
+        snapshot.descriptorTable.descriptors.push_back(raw);
+        return snapshot;
+    };
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime subtype0Runtime(makeMap(), 0);
+    subtype0Runtime.state().stateLoopGateA850 = -1;
+    subtype0Runtime.state().turnCountA7F8 = 5;
+    subtype0Runtime.restoreNativeScriptEventSnapshot(makeSnapshot(6, 0, 3));
+    RecordingGameEngineScriptEventHost subtype0Host;
+    subtype0Host.appearance = {std::nullopt};
+    const auto subtype0 =
+        subtype0Runtime.runScriptEventCheck(request, subtype0Host);
+    if (!expect(subtype0.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && subtype0Host.appearanceCalls.empty(),
+                "engine EventCheck subtype 0 compares unoccupied BASE_DATA raw owner state without host fallback")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime subtype1Runtime(makeMap(), 0);
+    subtype1Runtime.state().stateLoopGateA850 = -1;
+    subtype1Runtime.state().turnCountA7F8 = 5;
+    subtype1Runtime.restoreNativeScriptEventSnapshot(makeSnapshot(7, 1, 1));
+    RecordingGameEngineScriptEventHost subtype1Host;
+    subtype1Host.appearance = {std::nullopt};
+    const auto subtype1 =
+        subtype1Runtime.runScriptEventCheck(request, subtype1Host);
+    if (!expect(subtype1.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && subtype1Host.appearanceCalls.empty(),
+                "engine EventCheck subtype 1 reads STATE_DATA head base from current MapRouteRuntime")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime subtype2Runtime(makeMap(), 0);
+    subtype2Runtime.state().stateLoopGateA850 = -1;
+    subtype2Runtime.state().turnCountA7F8 = 5;
+    subtype2Runtime.restoreNativeScriptEventSnapshot(makeSnapshot(8, 2, 1));
+    RecordingGameEngineScriptEventHost subtype2Host;
+    subtype2Host.appearance = {std::nullopt};
+    const auto subtype2 =
+        subtype2Runtime.runScriptEventCheck(request, subtype2Host);
+    if (!expect(subtype2.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && subtype2Host.appearanceCalls.empty(),
+                "engine EventCheck subtype 2 uses BASE_DATA baseTypeIndex == -1")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime mismatchRuntime(makeMap(), 0);
+    mismatchRuntime.state().stateLoopGateA850 = -1;
+    mismatchRuntime.state().turnCountA7F8 = 5;
+    mismatchRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(6, 0, 2));
+    RecordingGameEngineScriptEventHost mismatchHost;
+    mismatchHost.appearance = {true};
+    const auto mismatch = mismatchRuntime.runScriptEventCheck(request, mismatchHost);
+    if (!expect(mismatch.status == script::ScriptEventCheckStatus::not_found
+                    && mismatchHost.appearanceCalls.empty(),
+                "a native subtype-0 owner mismatch is not overridden by host true")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime unknownSubtypeRuntime(makeMap(), 0);
+    unknownSubtypeRuntime.state().stateLoopGateA850 = -1;
+    unknownSubtypeRuntime.state().turnCountA7F8 = 5;
+    unknownSubtypeRuntime.restoreNativeScriptEventSnapshot(
+        makeSnapshot(255, 0xFF, 0));
+    RecordingGameEngineScriptEventHost unknownSubtypeHost;
+    unknownSubtypeHost.appearance = {std::nullopt};
+    const auto unknownSubtype =
+        unknownSubtypeRuntime.runScriptEventCheck(request, unknownSubtypeHost);
+    if (!expect(unknownSubtype.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && unknownSubtypeHost.appearanceCalls.empty(),
+                "unrecognized signed subtypes retain the paired ARM default return true")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime outOfRangeRuntime(makeMap(), 0);
+    outOfRangeRuntime.state().stateLoopGateA850 = -1;
+    outOfRangeRuntime.state().turnCountA7F8 = 5;
+    outOfRangeRuntime.restoreNativeScriptEventSnapshot(makeSnapshot(100, 0, 1));
+    RecordingGameEngineScriptEventHost fallbackHost;
+    fallbackHost.appearance = {true};
+    const auto fallback = outOfRangeRuntime.runScriptEventCheck(request, fallbackHost);
+    return expect(fallback.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && fallbackHost.appearanceCalls == std::vector<std::size_t>{0},
+                  "BASE_DATA index 100 stays delegated to the injected predicate host")
+        && expect(outOfRangeRuntime.mapRuntime().baseRuntime().base(6)->ownerStateIndex == 2
+                      && outOfRangeRuntime.mapRuntime().baseRuntime().base(6)->baseTypeIndex == -1
+                      && outOfRangeRuntime.mapRuntime().stateDataRuntime()
+                          .mainHeadBaseIndex(1) == std::optional<std::int32_t>{7},
+                  "ConditionCheck category 3 is read-only against MapRouteRuntime BASE_DATA/STATE_DATA");
+}
+
 bool testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence() {
     auto makeRuntime = [](std::int32_t stateZeroHead,
                           std::int32_t stateOneHead) {
@@ -2260,6 +2382,7 @@ int main() {
         && testEngineScriptEventCheckUsesOwnedFlagForConditionType1True()
         && testEngineScriptEventCheckConditionType1UsesGroup2AndNativeInvalidZero()
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
+        && testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords()
         && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
@@ -2277,5 +2400,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 50 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 51 GameEngineRuntime test groups\n";
 }
