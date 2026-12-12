@@ -180,6 +180,12 @@ public:
     virtual script::ScriptSentenceEndingHost* scriptSentenceEndingHost() {
         return nullptr;
     }
+    // Free Map bootstrap uses IsEventAppear for descriptors whose +6
+    // condition byte is nonzero. No service is needed for the native +6==0
+    // unconditional-appearance path.
+    virtual script::ScriptEventPredicateHost* scriptEventPredicateHost() {
+        return nullptr;
+    }
     virtual void drawCurrentScene() = 0;
 };
 
