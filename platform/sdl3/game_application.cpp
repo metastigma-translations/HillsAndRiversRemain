@@ -61,9 +61,23 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     const std::optional<std::uint32_t> enteredStateMaskA7EC =
         gameHost.scriptEnteredStateMaskA7EC();
     // EventDataInit runs before GameApplication owns its MapRouteRuntime.
-    // Seed a temporary StateDataRuntime from this exact MapState so category
-    // 4 reads the same four native STATE_DATA head-base values at bootstrap.
-    const game::StateDataRuntime initialStateData(copied.state);
+    // Seed the temporary owner from this MapState, then overlay the exact
+    // native four-row STATE_DATA image when the application/save adapter has
+    // one. The same raw image is installed into the long-lived MapRouteRuntime
+    // below so bootstrap and runtime EventCheck read the same inventory.
+    const auto initialStateDataSnapshot =
+        gameHost.scriptInitialStateDataSnapshot();
+    game::StateDataRuntime initialStateData(copied.state);
+    if (initialStateDataSnapshot.has_value() &&
+        !initialStateData.restoreNativeRecordSnapshot(*initialStateDataSnapshot)) {
+        result.stateDataSnapshotStatus =
+            game::NativeStateDataSnapshotStatus::state_data_projection_failed;
+        result.error =
+            GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+        return result;
+    }
+    const auto initialItemInventories =
+        initialStateData.copyItemInventorySnapshot();
     const game::BaseRuntimeState initialBaseRuntime(copied.state);
     script::ScriptEventMainHeadBaseIndices mainHeadBaseIndices{};
     for (std::size_t stateIndex = 0;
@@ -90,7 +104,9 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         script::initializeFreeMapScriptEvents(
             scriptEvents.snapshot, gameHost.scriptEventPredicateHost(),
             enteredStateMaskA7EC, &mainHeadBaseIndices,
-            &basePredicateInputs);
+            &basePredicateInputs,
+            initialItemInventories.has_value()
+                ? &*initialItemInventories : nullptr);
     result.scriptEventInitError = initializedEvents.error;
     if (!initializedEvents) {
         result.error = GameApplicationCreateError::script_event_init_failed;
@@ -104,6 +120,17 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     if (!application->gameSceneRegistered()) {
         result.error = GameApplicationCreateError::game_scene_registration_failed;
         return result;
+    }
+    if (initialStateDataSnapshot.has_value()) {
+        result.stateDataSnapshotStatus =
+            application->gameRuntime().mapRuntime().restoreNativeStateDataSnapshot(
+                *initialStateDataSnapshot);
+        if (result.stateDataSnapshotStatus !=
+            game::NativeStateDataSnapshotStatus::success) {
+            result.error =
+                GameApplicationCreateError::native_state_data_snapshot_restore_failed;
+            return result;
+        }
     }
     // This factory creates the native Free Map mode, whose Game +0xA7E4
     // selector is exactly 1; the generic GameEngineRuntime default remains
