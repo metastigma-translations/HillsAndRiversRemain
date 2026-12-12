@@ -5448,6 +5448,100 @@ bool testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized() {
                   "the subsequent no-attacker path independently calls SetBattle for the changed state's merged garrison");
 }
 
+bool testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    auto occupiedArmy = game::ArmyRouteState{}.rawWords();
+    occupiedArmy[0] = 0;
+    for (auto& row : snapshot.armyData) row = occupiedArmy;
+
+    setBetrayOccupiedBase(snapshot, 10, 2, 0);
+    setBetraySoldiers(snapshot, 10, 1, 12);
+    setBetrayDispatchPool(snapshot, 10, 1, 40);
+
+    game::MapRouteRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Branch A no-free-army fixture imports all thirty occupied rows")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        10, std::uint8_t{0}, 0, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        0, 2, std::uint32_t{0x0F}, sally, std::int32_t{-1});
+    game::NativeMapWorldSnapshot after{};
+    const auto* base = runtime.baseRuntime().base(10);
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots.empty()
+                      && result.routeAnimationRequests.empty()
+                      && result.attackAnimationEraseRequests.empty()
+                      && result.battleHandoffRequests.empty(),
+                  "Branch A treats GetFreeArmy -1 as a no-op for the foreign garrison without fabricating route or battle requests")
+        && expect(base != nullptr
+                      && base->soldierCounts[1] == 12
+                      && runtime.baseDispatchPool(10, 1) ==
+                          std::optional<std::int32_t>{40}
+                      && runtime.stateDataRuntime().teamIndex(0) ==
+                          std::optional<std::int32_t>{2},
+                  "Branch A preserves BASE_DATA soldiers/dispatch and still commits selector-3's final STATE_DATA team")
+        && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
+                      && after.armyData == snapshot.armyData
+                      && after.baseData == snapshot.baseData,
+                  "Branch A leaves every occupied ARMY_DATA row and every BASE_DATA raw byte unchanged");
+}
+
+bool testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    auto occupiedArmy = game::ArmyRouteState{}.rawWords();
+    occupiedArmy[0] = 0;
+    for (auto& row : snapshot.armyData) row = occupiedArmy;
+
+    setBetrayOccupiedBase(snapshot, 20, 1, -1);
+    setBetraySoldiers(snapshot, 20, 2, 33);
+    setBetrayDispatchPool(snapshot, 20, 2, 90);
+
+    game::MapRouteRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "Branch B no-free-army fixture imports all thirty occupied rows")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::uint32_t{0x04}, sally, std::int32_t{7});
+    game::NativeMapWorldSnapshot after{};
+    const auto* base = runtime.baseRuntime().base(20);
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots.empty()
+                      && result.armyInitIndices.empty()
+                      && result.routeAnimationRequests.empty()
+                      && result.battleHandoffRequests.empty()
+                      && result.matchArmyIndexA800After ==
+                          std::optional<std::int32_t>{7},
+                  "Branch B treats GetFreeArmy -1 as a no-op without inventing SetBattle or ArmyInit work")
+        && expect(base != nullptr
+                      && base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && base->soldierCounts[2] == 33
+                      && runtime.baseDispatchPool(20, 2) ==
+                          std::optional<std::int32_t>{90}
+                      && runtime.stateDataRuntime().teamIndex(1) ==
+                          std::optional<std::int32_t>{0},
+                  "Branch B preserves the entered garrison/dispatch and still commits the final STATE_DATA team")
+        && expect(static_cast<bool>(runtime.copyNativeMapWorldSnapshot(after))
+                      && after.armyData == snapshot.armyData
+                      && after.baseData == snapshot.baseData,
+                  "Branch B leaves every occupied ARMY_DATA row and every BASE_DATA raw byte unchanged");
+}
+
 bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
     auto snapshot = makeBetrayWorldSnapshot();
     setBetrayOccupiedBase(snapshot, 40, 1, -1);
@@ -5618,9 +5712,11 @@ int main() {
         && testExpressionSelector3BranchBUsesEnteredStateAndSetBattleDataHandoff()
         && testExpressionSelector3BranchBOwnerOtherThanTargetDoesNotRequireEnteredMask()
         && testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized()
+        && testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied()
+        && testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 129 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 131 MapRouteRuntime test groups\n";
     return 0;
 }
