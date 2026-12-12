@@ -302,6 +302,14 @@ public:
         return result;
     }
 
+    [[nodiscard]] std::optional<script::ScriptSkipResult>
+    runNativeScriptSkip(script::ScriptSkipExecutionHost& host) {
+        if (!scriptEventSnapshot_.has_value()) {
+            return std::nullopt;
+        }
+        return script::executeScriptSkip(*scriptEventSnapshot_, host);
+    }
+
     // Performs one bounded native ScriptFunc dispatch step. The injected host
     // executes only command handlers actually implemented by the portable
     // integration; return-zero handlers receive the native common cursor +1.
