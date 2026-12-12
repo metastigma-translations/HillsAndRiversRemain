@@ -334,7 +334,7 @@ The complete static Story path after a non-final Result is in docs/STORY_INTRO_E
 
 ## Current execution priority — implementation, not expanding reverse engineering
 
-As of 2026-12-10, the qualitative reverse-engineering estimate is frozen at approximately 70%. Do not expand the research denominator with newly discovered questions. Keep unresolved topics in the Open/backlog sections and reopen them only when they block a specific implementation task.
+The approximately 70% research estimate recorded on 2026-12-10 was an assistant-imposed snapshot, not an owner-approved freeze. It is superseded by the current approximately 75% research-coverage assessment in `docs/RESEARCH_STATUS.md` (2026-12-12). Keep the finite research scope anchored to the pre-existing Stage 0–3 roadmap; newly discovered adjacent questions belong in Open/backlog and must not silently expand the denominator.
 
 The first integrated resource unit is `core/resources/free_map_scenario.hpp`: it composes the tested `FreeMapResource` owner with `parseFreeMapSection`, selecting by actual map ID and retaining the backing bytes for all non-owning views. CI runs its dedicated integration tests.
 
