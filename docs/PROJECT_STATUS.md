@@ -1069,3 +1069,12 @@ The portable EventDataInit implementation now honors native IsEventAppear for ty
 Five new native tests cover type-0/type-1 true, false suppression, unknown/failure atomicity and queue capacity; two GameApplication integration tests cover the supplied host and unknown-predicate failure. GitHub Actions [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native-progression-tests, python-tests and sdl3-platform-build all success. Native logs include 28 Free Map Script event test groups and 40 GameEngineRuntime groups.
 
 This is not a full ConditionCheck implementation: the semantics of the condition expression and its Game/STATE_DATA-backed dependencies remain external. Research-only progress stays frozen at approximately 70%; no playable-port claim is made.
+
+
+## Engine implementation checkpoint — EventCheck IsEventAppear fast path — CI #2023 — 2026-12-12
+
+ScriptEventRuntime::eventCheck() now checks the retained raw descriptor +6 byte before invoking the IsEventAppear host. If +6==0, the predicate succeeds immediately without a host call, matching the native IsEventAppear body. Nonzero +6 preserves injected true/false/nullopt behavior; a synthetic decoded descriptor without raw bytes continues to require the host rather than assuming an unconditional appearance.
+
+Three regression groups exercise both fast-path and injected paths. GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) passed exact SHA b903d8250b6fd526bc0948bfaf9832f9c3cee17a: native progression, Python and SDL3 platform jobs all succeeded. Native test output includes 28 Free Map Script groups and 43 GameEngineRuntime groups.
+
+Next implementation area: EventText name-ID lookup using the already documented ARMv6/ARMv7 mode/map vectors and joined DAT corpus. Keep selector 5 unregistered and return an explicit missing-key result; do not infer a fallback.
