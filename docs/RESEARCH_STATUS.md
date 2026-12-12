@@ -1767,3 +1767,12 @@ The previously documented Story/Tutorial/Epilogue/Free Map `getNameId()` vectors
 GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) passed exact SHA `3b4b833659e71e77950473383daae93340b1ff93`: native progression, Python and SDL3 jobs all succeeded. Native output confirms 7 name-ID lookup groups, 13 Script EventText runtime tests and 43 GameEngineRuntime groups.
 
 Research-only progress remains frozen at approximately 70%. This milestone is numeric name-ID integration only, not localized dialogue, message dictionary, face textures or rendering.
+
+
+## EventText face-coordinate projection — implementation checkpoint — 2026-12-12
+
+Implemented the native `getFaceCoord(field3,nameId)` numeric formula in `core/events/event_face_coordinates.hpp` and wired it to EventText record/current-selection resolution. Low IDs use the seven exact offsets, high IDs use the two-column grid, negative low-ID deltas preserve signed remainder and truncation-toward-zero, and rectangle dimensions are checked against exact binary32 constants. Name-ID overrides are applied before face selection. No-name and unregistered dictionary-key states remain distinct.
+
+GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact main SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`. Native logs show 17 EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups and 43 GameEngineRuntime groups; Python and SDL3 jobs also passed.
+
+The independent Event::Data/getMessageId table remains data-incomplete and is not aliased to the name-ID dictionary. The next implementation target is the already reconstructed EventFlag opcode-4 path. The frozen research-only estimate remains approximately 70%.
