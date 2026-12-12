@@ -548,6 +548,9 @@ public:
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
+        lastNativeExpressionAction3Error_.reset();
+        lastNativeExpressionAction3Result_.reset();
+
         class EngineEventCtrlServices final
             : public script::ScriptEventControllerServices {
         public:
@@ -606,6 +609,58 @@ public:
             flagPersistenceHost);
         script::ScriptExpressionVariableInputs expressionInputs =
             currentScriptExpressionVariableInputs();
+
+        class EngineExpressionAction3RuntimeHost final
+            : public script::ScriptExpressionAction3RuntimeHost {
+        public:
+            explicit EngineExpressionAction3RuntimeHost(
+                GameEngineRuntime& runtime) noexcept
+                : runtime_(runtime) {}
+
+            [[nodiscard]] bool applyExpressionSelector3(
+                std::int32_t stateIndex,
+                std::int32_t expectedOldTeam,
+                std::int32_t newTeam) noexcept override {
+                if (stateIndex < 0 ||
+                    stateIndex >= static_cast<std::int32_t>(game::kStateCount)) {
+                    return false;
+                }
+                const auto currentTeam =
+                    runtime_.mapRuntime().stateDataRuntime().teamIndex(stateIndex);
+                if (!currentTeam.has_value() ||
+                    *currentTeam != expectedOldTeam) {
+                    return false;
+                }
+
+                game::BetrayFuncResult result =
+                    runtime_.mapRuntime().applyExpressionSelector3(
+                        stateIndex,
+                        newTeam,
+                        runtime_.state().enteredStateMaskA7EC,
+                        runtime_.sallyModeRuntimeState(),
+                        runtime_.bombItemRuntimeState().rawFields().matchArmyIndex);
+                runtime_.lastNativeExpressionAction3Result_ = result;
+                if (!result) return false;
+
+                // MapRouteRuntime stages this Game-owned scalar alongside its
+                // ARM-derived ArmyInit requests; keep +0xA800 in its own owner.
+                if (result.matchArmyIndexA800After.has_value()) {
+                    (void)runtime_.bombItemRuntimeState().setMatchArmyIndex(
+                        *result.matchArmyIndexA800After);
+                }
+                return true;
+            }
+
+            void refreshExpressionVariableInputs(
+                script::ScriptExpressionVariableInputs& inputs) override {
+                inputs = runtime_.currentScriptExpressionVariableInputs();
+            }
+
+        private:
+            GameEngineRuntime& runtime_;
+        } expressionAction3RuntimeHost(*this);
+        script::ScriptExpressionAction3CommandHost expressionAction3Host(
+            expressionInputs, expressionAction3RuntimeHost, commonRandomHost);
 
         class EngineExpressionAction4RuntimeHost final
             : public script::ScriptExpressionAction4RuntimeHost {
@@ -726,7 +781,7 @@ public:
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost, &expressionAction6Host,
             &substituteCommandHost, &expressionAction5Host,
-            &expressionAction4Host);
+            &expressionAction4Host, &expressionAction3Host);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -738,6 +793,8 @@ public:
         } else {
             lastNativeEventFlagCommandError_ = flagError;
         }
+        lastNativeExpressionAction3Error_ =
+            router.lastExpressionAction3Error();
         lastNativeExpressionAction4Error_ =
             router.lastExpressionAction4Error();
         lastNativeExpressionAction5Error_ =
@@ -760,6 +817,18 @@ public:
     [[nodiscard]] const std::optional<script::ScriptEventFlagCommandError>&
     lastNativeEventFlagCommandError() const noexcept {
         return lastNativeEventFlagCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptExpressionAction3Error>&
+    lastNativeExpressionAction3Error() const noexcept {
+        return lastNativeExpressionAction3Error_;
+    }
+
+    // Retains the complete staged projection, including presentation requests
+    // that a future Game/presentation owner must explicitly execute.
+    [[nodiscard]] const std::optional<game::BetrayFuncResult>&
+    lastNativeExpressionAction3Result() const noexcept {
+        return lastNativeExpressionAction3Result_;
     }
 
     [[nodiscard]] const std::optional<script::ScriptExpressionAction4Error>&
@@ -1197,6 +1266,10 @@ private:
     std::optional<script::ScriptEventControllerResult> lastNativeEventCtrlResult_{};
     std::optional<script::ScriptEventFlagCommandError>
         lastNativeEventFlagCommandError_{};
+    std::optional<script::ScriptExpressionAction3Error>
+        lastNativeExpressionAction3Error_{};
+    std::optional<game::BetrayFuncResult>
+        lastNativeExpressionAction3Result_{};
     std::optional<script::ScriptExpressionAction4Error>
         lastNativeExpressionAction4Error_{};
     std::optional<script::ScriptExpressionAction5Error>
