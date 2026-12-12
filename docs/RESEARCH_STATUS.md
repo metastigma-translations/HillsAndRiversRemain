@@ -1831,3 +1831,12 @@ All three category-3 branches are now integrated in EventDataInit and runtime Ev
 CI [#2120](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48921991492) passed exact SHA `380c7693108c0dc5d89cefeeb86297fca6977560`; native, Python and SDL3 jobs all succeeded. Native tests: 17 ConditionCheck groups, 35 Free Map Script groups, 51 GameEngineRuntime groups.
 
 Next research/implementation boundary: locate a real owned STATE_DATA inventory source for ConditionCheck category 2. Research-only estimate stays frozen around 70%.
+
+
+## ConditionCheck category 2 — implementation checkpoint — 2026-12-12
+
+The repository-owned inventory source is confirmed and integrated. It is the five signed item words at STATE_DATA +0x28..+0x38 in each of four retained raw 0xAC records. The accessor is available only after complete NativeStateDataSnapshot restore; an unknown record is not silently interpreted as an empty inventory.
+
+The category-2 evaluator now matches exact stored item IDs, supports selector -1 across all four inventories or selectors 0..3 individually, and applies the native strict greater-than threshold. It is wired to EventDataInit and runtime EventCheck. The Free Map factory accepts an optional raw STATE_DATA snapshot from GameEngineHost and installs that exact image into both the bootstrap owner and live MapRouteRuntime.
+
+CI [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) passed exact SHA `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`; native progression, Python, SDL3 build and SDL3 Application tests all succeeded. The research-only estimate remains frozen near 70%.
