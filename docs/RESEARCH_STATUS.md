@@ -2130,3 +2130,9 @@ Next bounded task: classify remaining `+0xA698/+0xABB8` display and input consum
 `Scene::Game::drawGauge() const` performs an unsigned-byte read of `Game +0xA698` before gauge rendering. ARMv7 `0x20B54` branches to the return at `0x20D1C` when zero; ARMv6 `0x218E0` branches to `0x21AA8`. When nonzero, the method computes `gaugeRect()`, binds the gauge texture, and emits the gauge frame/base and Sally gauge overlay. It performs no Sally/army/base state writes. Exact paired paths are in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 13.
 
 Next bounded task: classify `drawStopIcon()` and `drawArrow()` display reads of `+0xA698/+0xABB8`, especially their use of the provisional army soldier count.
+
+## Sally-mode offset audit — drawStopIcon display gates confirmed — 2026-12-12
+
+`Scene::Game::drawStopIcon() const` reads `Game +0xA698` as a byte gate, then resolves `Game +0xABB8` into ARMY_DATA and requires `ARMY_DATA +0x08 > 0` before scanning directional BASE_DATA neighbors and emitting stop-marker icons. ARMv7 offsets: A698 byte read `0x25F98`, ABB8 index `0x25FB0`, army count `0x25FB8`; ARMv6: A698 read `0x26DF4` (literal `0x271C4`), ABB8 index `0x26E0C` (literal `0x271C8`), army count `0x26E14`. The wrapper is read-only. Exact branch/lifecycle classification is in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 14.
+
+Next bounded task: classify `drawArrow()`'s paired Sally byte/index/count gates and continue with `drawCharacterCount()` / `drawSelectableBase()`.

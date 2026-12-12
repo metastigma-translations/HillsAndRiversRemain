@@ -182,3 +182,14 @@ This proves fresh-object constructor defaults only. It does not establish that r
 - This is read-only presentation behavior. No store to `Game +0xA698`, `Game +0xABB8`, BASE_DATA, or ARMY_DATA occurs in this function.
 
 Thus `+0xA698` is not just a gameplay predicate: it also controls whether this Sally gauge presentation is emitted. Keep the rendering gate distinct from the lifecycle writer table.
+
+## 14. drawStopIcon gates directional markers on Sally mode and a positive provisional army count
+
+`Scene::Game::drawStopIcon() const` is a read-only presentation wrapper. It first requires active Sally mode, then resolves the provisional row through `Game +0xABB8` and requires its `ARMY_DATA +0x08` troop count to be positive before checking directional BASE_DATA links and invoking the coordinate/direction overload.
+
+- ARMv7 entry `0x25F80`: `LDRB Game +0xA698` at `0x25F98`, zero branch to the epilogue at `0x2635C` (`0x25FA0`); materializes `+0xABB8` at `0x25FA8`, loads the provisional row index at `0x25FB0`, resolves the 30-row ARMY_DATA array, reads `ARMY_DATA +0x08` at `0x25FB8`, and returns at `0x2635C` when the count is non-positive (`0x25FC4`).
+- ARMv6 entry `0x26DDC`: loads the `+0xA698` literal at `0x26DF0` (pool word `0x271C4`), performs `LDRB` at `0x26DF4`, and branches to the epilogue `0x271B8` when zero (`0x26DFC`). It loads the `+0xABB8` literal at `0x26E00` (pool word `0x271C8`), reads the row index at `0x26E0C`, resolves ARMY_DATA, reads `+0x08` at `0x26E14`, and branches to the epilogue when non-positive (`0x26E20`).
+- After these two gates, both wrappers inspect the selected army row's base-index field at `ARMY_DATA +0x0C`, examine the direction-specific BASE_DATA neighbor links, and call `IsTroops`/the directional `drawStopIcon(CGPoint const&, int)` overload for eligible marker positions. This is the stop-marker presentation path; the wrapper does not change the Sally byte, provisional index, ARMY_DATA, BASE_DATA, or dispatch pools.
+- The pair is structurally equivalent in ARMv6 and ARMv7. The constructor sentinel `+0xABB8=-1` is therefore excluded from dereference by the `+0xA698` mode gate under the normal fresh-object state; after mode activation the index must identify the active provisional row, whose positive count is a second independent display gate.
+
+Do not collapse these into one generic check: `+0xA698` gates the whole Sally presentation wrapper, while the provisional `+0x08 > 0` test suppresses stop markers when Sally is active but no troops are pending.

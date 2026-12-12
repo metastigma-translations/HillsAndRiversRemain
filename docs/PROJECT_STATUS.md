@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — drawGauge reader confirmed — 2026-12-12
+## Latest Sally offset audit checkpoint — drawStopIcon reader confirmed — 2026-12-12
 
-Current main before this checkpoint was `b87d7e88bc53f143c9aa1c0a9ed232bae0ab301a`. CI #2339 is still running on that predecessor; it is not the final verification of this change.
+Main before this checkpoint: `2e4a06e1520450a862f792131aea900950f45640`; exact-SHA CI #2340 passed native progression, Python and SDL3.
 
-`drawGauge()` reads `Game +0xA698` before any gauge rendering. In both ARM slices, zero exits the function before geometry/texture/frame/base/overlay work; nonzero enters the Sally gauge presentation. This is a read-only display consumer; exact instructions are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 13.
+`drawStopIcon()` is a read-only directional-marker wrapper. It first checks `Game +0xA698`; with Sally inactive it returns. When active it dereferences the provisional row at `Game +0xABB8`, reads `ARMY_DATA +0x08`, and returns if that count is non-positive. Only then does it inspect BASE_DATA neighbor links and call the directional icon overload. Exact ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 14.
 
-The Sally offset audit also covers the two provisional-row amount writers (`touchGauge()` and `longTapGauge()`) and fresh-object constructor defaults for `+0xABB8/+0xABBC`. Selector-3 implementation remains verified separately by CI #2333.
+The Sally offset audit also covers `updateSelectableBase`, `touchGauge`, `longTapGauge`, constructor defaults, and `drawGauge`. Selector-3 implementation remains verified separately by CI #2333.
 
-Next active offset task: classify `drawStopIcon()` and `drawArrow()` for their Sally byte gate and provisional-row soldier-count reads.
+Next active offset task: classify the paired `drawArrow()` wrapper and then the remaining gauge/selected-base presentation readers.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
