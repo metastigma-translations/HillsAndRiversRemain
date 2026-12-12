@@ -1,18 +1,18 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset audit — suspendSave snapshot-only normalization classified
+## Verified Sally offset audit — SetBaseUser paired caller xrefs classified
 
-- Current main before this checkpoint: `ae31ef73563c046751c8a556d6ff210696acd628` (`Correct ARMv6 BetrayFunc epilogue address in evidence table`).
-- Exact-SHA CI [#2352](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016524064) passed native progression, Python and SDL3 on that exact SHA.
-- Sally sections 9–25 classify the update/draw/input consumers, gauge writes, `updateBombItem`, `cancelArmy`, `BombardFunc`, `troop`, and BetrayFunc's one pre-loop base-0 Sally merge.
-- New section 26 and `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` section 7.4.1 prove `suspendSave()` reads A698/ABB8 only after staging full BASE_DATA/ARMY_DATA copies. BASE_DATA pending/owner-related fields and ARMY_DATA owner/source are normalized only in those stack copies; live arrays are not changed, ABB8 is not serialized as a scalar, and there is no ArmyInit/A698 clear in this branch.
+- Code checkpoint `59d4b5cd03194e68b26dff1bc89c4bd7eb18c77c` passed exact-SHA CI [#2353](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49017120436): native C++, Python and SDL3. Later documentation commits update the evidence/handoff only; verify their latest CI separately.
+- Sally lifecycle sections 9–26 remain closed. New section 27 records the direct SetBaseUser Sally call chain in both ARM slices: old-owner guard, one IsSallyBase call, two +0xABB8 reads, ARMY_DATA +0x14 target write, SetBattle call, and A698 clear after return.
+- SetBattle calls ArmyInit internally before returning (V7 0x2B43C / V6 0x2C364); SetBaseUser itself does not directly call ArmyInit. The ABB8 scalar may remain stale after the row has been reset. The misleading ownership-note wording has been corrected.
+- Exact paired instruction addresses, the V6 literal-pool words, and evidence-source hash are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27.
 
 ## Active workstream — remaining Sally callers
 
-- The direct `suspendSave()` A698/ABB8 audit is complete; do not repeat it or the already closed Sally sections 9–26.
-- **Next bounded task: `SetBaseUser()`**. Record its one Sally predicate/call route, direct `+0xABB8` accesses, provisional ARMY row `+0x14` write and `SetBattle(base, ABB8)` argument, A698 clear timing relative to SetBattle's internal ArmyInit, plus any other direct A698/ABB8 reads/writes. Keep caller vs callee effects separate.
-- After `SetBaseUser`, continue `DamageCalculate`, then `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Finish the compact paired ARMv6/ARMv7 reader/writer/caller matrix with indirect/bulk aliases explicit.
-- For each confirmed fact, update the lifecycle note, relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify exact-SHA CI, then continue automatically.
+- Do not repeat SetBaseUser or the closed Sally sections 9–27.
+- **Next bounded task: `DamageCalculate()`**. Classify its Sally-specific direct +0xA698/+0xABB8 accesses in ARMv6/ARMv7: branch gates, pending-send nonzero/zero settlement, BASE_DATA soldier/dispatch/pending writes, ArmyInit argument/source and exact ordering relative to ownership/capture events. Keep caller/callee effects and inferred versus confirmed effects separate.
+- After DamageCalculate, continue only the already queued bounded callers: `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, then constructor/reset sites. Do not start adjacent audits “for completeness”.
+- For each confirmed fact, update the lifecycle note, relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the resulting HEAD and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 
@@ -64,7 +64,7 @@ This former plan is retained only as historical context. The implementation and 
 6. Use the existing BASE_DATA raw snapshot/record and ArmyRouteRuntime owners. Add strict tests for selectors 0..4, -1, invalid selectors, signed counts/wrap, destination bounds, selector-specific Sally gate, same-team/selected-base predicate, active provisional row, missing owner/army record, host fallback/error semantics, snapshot copy and full Engine EventCtrl route.
 7. Commit the confirmed BASE_DATA selector slice first. Add the Sally provisional-army branch only after its owner inputs are verified. Run exact-SHA CI, update HANDOFF, and continue automatically.
 
-The independent current event-army getters, durable SaveData::Skip disk adapter, and separate Event::Data/getMessageId dictionary remain open. Research-only estimate stays frozen around 70%.
+The independent current event-army getters, durable SaveData::Skip disk adapter, and separate Event::Data/getMessageId dictionary remain open. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
 
 ## Verified checkpoint — Script expression variable type 0 / argument 2 — CI #2221 — 2026-12-12
 
@@ -87,7 +87,7 @@ Native writer evidence in the MAP_EVENT_NOTES opcode-5 and expression-action-6 s
 5. If untouched entries have no proven initial value or save/restore path, keep them unavailable and implement only post-write known slots. Add tests for write/read, index bounds, operation 0/1/2/3, snapshot round-trip, and unknown initial slots.
 6. Commit the first confirmed fact/implementation, verify exact-SHA CI, update this handoff, and continue automatically.
 
-The independent type-5 current event-army getters remain a separate owner/lifecycle boundary. The concrete SaveData::Skip persistence adapter also remains outside this repository. Research-only estimate stays frozen around 70%.
+The independent type-5 current event-army getters remain a separate owner/lifecycle boundary. The concrete SaveData::Skip persistence adapter also remains outside this repository. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
 
 
 ## Historical handoff archive — previous state
@@ -105,7 +105,7 @@ The independent type-5 current event-army getters remain a separate owner/lifecy
 - Unknown mask/ruin owner remains unavailable; native false is final and cannot be replaced by an injected host true. The zero-relevant-mask branch returns native zero without reading ruin flags.
 - Failure history: #2206 native fixture lacked the alive-count turn input and SDL fixture assumed events across all 40 file sections would be loaded. #2207 corrected the native input but SDL still failed because FreeMapScenario loads only the selected section. #2208 added a 40-descriptor fixture but omitted `eventCount` from the DAT helper signature, causing an SDL compile failure. #2209 compiled but one fallback test still built one descriptor while asserting forty host calls. #2210 passes `eventCount=40` in all three alive-state fixtures and independently asserts selected-section descriptor count, host call range/count, and final deferred index. Production section selection/loading was not changed.
 - This is a test-fixture correction plus completed type-0/argument-0 runtime projection. It is not a full native GameStart/suspend loader; the host must still distinguish fresh `GameStart(false)` all-false flags from the four saved flags restored by `suspendLoad`.
-- Research-only estimate stays frozen around 70%. No full playable port is claimed. The concrete `SaveData::Skip` disk adapter remains outside this repository.
+- That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`. No full playable port is claimed. The concrete `SaveData::Skip` disk adapter remains outside this repository.
 
 ### Next bounded implementation — inspect the remaining proven ExpressionVariable providers
 
@@ -156,7 +156,7 @@ Last updated: 2026-12-12
 - ConditionCheck category 3 reads raw BASE_DATA owner/type and STATE_DATA head fields from MapRouteRuntime. Subtype 0 compares owner without occupancy gating, subtype 1 compares STATE_DATA main-head base, subtype 2 tests `baseTypeIndex == -1`; unknown signed subtype defaults true. Invalid/missing owner inputs remain host fallback.
 - Free Map EventDataInit constructs the same initial BASE_DATA/STATE_DATA projections from the MapState later used to construct the long-lived GameApplication runtime.
 - Categories 0 and 2 remain externally hosted. Category 2 requires a concrete inventory owner; it is not implemented by borrowing item counters or guessing quantities.
-- No complete SaveData::Skip disk persistence, full getMessageId dictionary, localized dialogue, or playable game is claimed. Research-only estimate remains frozen around 70%.
+- No complete SaveData::Skip disk persistence, full getMessageId dictionary, localized dialogue, or playable game is claimed. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
 
 ### Verified implementation checkpoint — ConditionCheck category 2 inventory
 
@@ -166,7 +166,7 @@ Last updated: 2026-12-12
 - Category2 uses descriptor +8 signed state index (-1 = four-state aggregation, 0..3 = one row), +9 exact unsigned item value, +10 unsigned strict threshold. It counts exact stored 32-bit item values and returns `count > threshold`; no last-digit/class comparison or item-use statistic is used.
 - The same optional inventory view is wired into Free Map EventDataInit and runtime Script EventCheck. GameApplication obtains an optional initial `NativeStateDataSnapshot` from `GameEngineHost::scriptInitialStateDataSnapshot()`, applies it to the temporary bootstrap owner and then installs the same raw image into the long-lived MapRouteRuntime. Missing images and invalid state selectors remain host fallback, not zero-count assumptions.
 - Native logs report 119 MapRouteRuntime groups, 38 Free Map Script groups, 21 ConditionCheck predicate groups and 52 GameEngineRuntime groups. SDL3 platform build and Application host tests also passed.
-- The runtime implements access to an inventory image but does not manufacture one; the actual game/save adapter must supply it through the optional host service. Research-only estimate stays frozen around 70%.
+- The runtime implements access to an inventory image but does not manufacture one; the actual game/save adapter must supply it through the optional host service. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
 
 ### Working implementation checkpoint — ConditionCheck category 0 and expression owners
 
@@ -177,7 +177,7 @@ Last updated: 2026-12-12
 - Remaining unowned sources are explicit: type 0/argument 0 (GetAliveStateCount), type 0/argument 2 (Game +0x10/30), type 2 (Game::getSoldierCount), type 5 (current event army), and type 6 (Script +0x78). Do not treat GetSoldier/GetBaseSoldier as GetSoldierCount without confirming the actual native body.
 - Category-0 test corrections: commit `dbf88c716fb87f67fbc709a4e1e7981c33a14e32` moved the immediate BE32 value from +14 to +17 and restored a reachable unknown-source host-fallback assertion. Commit `34fc1d3aeb6fd50463cd7f53420efe0366f6e26d` added the missing forward declaration for the GameEngine test fixture.
 - Recent CI history: #2166 failed on the wrong BE32 fixture; #2167 passed the Free Map Script test step but failed GameEngine test compilation due fixture declaration order. Workflow #2168 is validating the declaration fix; CI is not green-confirmed yet.
-- Detailed owner map and boundaries: `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`. Research estimate remains frozen around 70%.
+- Detailed owner map and boundaries: `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`. That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`.
 
 ### Verified native evidence checkpoint — ConditionCheck type-2 source resolved
 
@@ -1006,7 +1006,7 @@ The active workstream is implementation. Do not continue broad ARM/YAS audits or
 
 **Next bounded implementation task:** keep implementing from the recorded army path contract, beginning with a pure segment-selection projection only after the existing note's equality/boundary semantics are explicit. Do not invent strict versus inclusive comparisons or implement point interpolation prematurely.
 
-The approximately 70% research baseline remains frozen. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.
+That historical checkpoint quoted an approximately 70% working estimate; it was not a project-owner-approved freeze and is superseded by the current assessment in `docs/RESEARCH_STATUS.md`. Implementation progress is measured by code, tests and integrated behavior, not by adding reverse-engineering topics.
 
 
 ## Implementation checkpoint — complete ARMY_DATA runtime record — 2026-12-10
