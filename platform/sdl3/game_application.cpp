@@ -64,6 +64,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     // from suspendLoad's restored ruin flags. Missing owner remains unknown.
     const std::optional<std::array<bool, 4>> initialRuinStateFlagsA810 =
         gameHost.scriptRuinStateFlagsA810();
+    const std::optional<std::int32_t> initialScriptTimerValueA714 =
+        gameHost.scriptInitialTimerValueA714();
     // EventDataInit runs before GameApplication owns its MapRouteRuntime.
     // Seed the temporary owner from this MapState, then overlay the exact
     // native four-row STATE_DATA image when the application/save adapter has
@@ -110,6 +112,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     script::ScriptExpressionVariableInputs initialExpressionVariables{};
     initialExpressionVariables.turnCountA7F8 =
         gameHost.scriptInitialTurnCountA7F8();
+    initialExpressionVariables.scriptTimerValueA714 =
+        initialScriptTimerValueA714;
     initialExpressionVariables.aliveStateCount =
         script::evaluateGetAliveStateCount(
             enteredStateMaskA7EC, initialRuinStateFlagsA810);
@@ -203,6 +207,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         enteredStateMaskA7EC;
     application->gameRuntime().state().ruinStateFlagsA810 =
         initialRuinStateFlagsA810;
+    application->gameRuntime().state().scriptTimerValueA714 =
+        initialScriptTimerValueA714;
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
