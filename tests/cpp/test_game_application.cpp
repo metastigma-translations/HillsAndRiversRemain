@@ -74,6 +74,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::vector<std::string>& calls;
     script::ScriptEventPredicateHost* appearanceHost{nullptr};
     std::optional<std::uint32_t> enteredStateMask{};
+    std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
@@ -82,6 +83,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     }
     std::optional<std::uint32_t> scriptEnteredStateMaskA7EC() const override {
         return enteredStateMask;
+    }
+    std::optional<game::NativeStateDataSnapshot>
+    scriptInitialStateDataSnapshot() const override {
+        return nativeStateDataSnapshot;
     }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
@@ -131,7 +136,8 @@ std::vector<std::uint8_t> makeFreeMapSection(
     std::uint8_t conditionType = 0,
     std::uint8_t conditionIndex = 0,
     std::uint8_t conditionExpected = 0,
-    std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}}) {
+    std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
+    std::uint8_t conditionThreshold = 0) {
     constexpr std::uint8_t extentWidth = 2;
     constexpr std::uint8_t extentHeight = 1;
     constexpr std::size_t spanSize =
@@ -150,6 +156,7 @@ std::vector<std::uint8_t> makeFreeMapSection(
     eventDescriptor[7] = conditionType;
     eventDescriptor[8] = conditionIndex;
     eventDescriptor[9] = conditionExpected;
+    eventDescriptor[10] = conditionThreshold;
     eventDescriptor[18] = 0;
     eventTail.insert(eventTail.end(), eventDescriptor.begin(), eventDescriptor.end());
     eventTail.push_back(0);
@@ -206,7 +213,8 @@ std::vector<std::uint8_t> makeFreeMapDat(
     std::uint8_t conditionType = 0,
     std::uint8_t conditionIndex = 0,
     std::uint8_t conditionExpected = 0,
-    std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}}) {
+    std::array<std::int8_t, game::kStateCount> headBaseSeeds = {{5, 7, 9, 11}},
+    std::uint8_t conditionThreshold = 0) {
     constexpr std::size_t fixedHeaderSize = 8;
     constexpr std::size_t offsetSize = 4;
     std::vector<std::vector<std::uint8_t>> sections;
@@ -214,7 +222,8 @@ std::vector<std::uint8_t> makeFreeMapDat(
     for (std::size_t id = 0; id < resources::kFreeMapSectionCount; ++id) {
         sections.push_back(makeFreeMapSection(
             id, seedTeamIndexes, eventType, appearanceCondition,
-            conditionType, conditionIndex, conditionExpected, headBaseSeeds));
+            conditionType, conditionIndex, conditionExpected,
+            headBaseSeeds, conditionThreshold));
     }
 
     const std::size_t headerSize =
@@ -237,6 +246,26 @@ std::vector<std::uint8_t> makeFreeMapDat(
                   bytes.begin() + static_cast<std::ptrdiff_t>(start));
     }
     return bytes;
+}
+
+game::NativeStateDataSnapshot makeStateDataSnapshotWithInventory(
+    const game::StateDataItemInventorySnapshot& inventories) {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    constexpr std::array<std::int32_t, game::kStateCount> headBases{{
+        5, 7, 9, 11
+    }};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        auto& raw = snapshot[state];
+        writeInt32LE(raw, kMainHeadBaseIndexOffset, headBases[state]);
+        for (std::size_t slot = 0; slot < kItemInventorySlotCount; ++slot) {
+            writeInt32LE(
+                raw,
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                inventories[state][slot]);
+        }
+    }
+    return snapshot;
 }
 
 struct TempFile {
@@ -532,6 +561,89 @@ bool testFactoryUsesGameEntryMaskForConditionType5() {
                   "category-5 bootstrap does not need the injected appearance or presentation host");
 }
 
+bool testFactoryUsesSameNativeStateDataInventoryForEventInitAndRuntime() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 2, 0, 42,
+                    {{5, 7, 9, 11}}, 1)),
+                "category-2 raw-inventory bootstrap fixture writes")) {
+        return false;
+    }
+
+    game::StateDataItemInventorySnapshot inventories{{
+        {{42, 42, -1, -1, -1}},
+        {{7, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.nativeStateDataSnapshot =
+        makeStateDataSnapshotWithInventory(inventories);
+    RecordingAppearanceHost predicateHost;
+    predicateHost.results = {std::nullopt};
+    gameHost.appearanceHost = &predicateHost;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts category-2 appearance from imported STATE_DATA inventory")) {
+        return false;
+    }
+
+    const auto& mapRuntime = created.application->gameRuntime().mapRuntime();
+    const auto inventory =
+        mapRuntime.stateDataRuntime().copyItemInventorySnapshot();
+    const auto scriptSnapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(mapRuntime.hasNativeStateDataSnapshot()
+                      && inventory == std::optional<game::StateDataItemInventorySnapshot>{
+                          inventories},
+                  "the same full raw inventory image is installed in long-lived MapRouteRuntime")
+        && expect(scriptSnapshot.has_value()
+                      && scriptSnapshot->queue.activeEventIndex == 0,
+                  "EventDataInit counts the imported state-0 item matches and reserves the event")
+        && expect(predicateHost.calls.empty(),
+                  "category-2 bootstrap evaluates the owned inventory without injected predicate fallback");
+}
+
+bool testFactoryWithoutNativeInventorySnapshotRetainsCategory2HostFallback() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 2, 0, 42,
+                    {{5, 7, 9, 11}}, 0)),
+                "category-2 missing-inventory bootstrap fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    RecordingAppearanceHost predicateHost;
+    predicateHost.results = {true};
+    gameHost.appearanceHost = &predicateHost;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "missing raw inventory remains supported through the injected native predicate service")) {
+        return false;
+    }
+
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(!created.application->gameRuntime().mapRuntime()
+                       .hasNativeStateDataSnapshot()
+                      && snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "host fallback reserves the initial event without inventing a native inventory")
+        && expect(predicateHost.calls == std::vector<std::size_t>{0},
+                  "the application appearance host is called exactly once for the missing inventory");
+}
+
 bool testFactoryRejectsUnknownConditionalAppearance() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(true, 1, 1)),
@@ -641,10 +753,12 @@ int main() {
         && testFactoryPassesConditionalAppearanceThroughGameHost()
         && testFactoryUsesStateDataHeadPresenceForConditionType4()
         && testFactoryUsesGameEntryMaskForConditionType5()
+        && testFactoryUsesSameNativeStateDataInventoryForEventInitAndRuntime()
+        && testFactoryWithoutNativeInventorySnapshotRetainsCategory2HostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 10 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 12 GameApplication bootstrap test groups\n";
 }
