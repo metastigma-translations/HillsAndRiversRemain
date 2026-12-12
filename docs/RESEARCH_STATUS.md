@@ -1803,3 +1803,10 @@ The built-in ConditionCheck category-5 path now reads the optional Game +0xA7EC 
 CI [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native, Python and SDL3 all success. New coverage includes category-5 helper, EventDataInit, GameApplication factory and GameEngineRuntime.
 
 Next bounded implementation: ConditionCheck category 4 using the existing MapRouteRuntime-owned StateDataRuntime mainHeadBaseIndex field. Research-only estimate stays frozen around 70%.
+
+
+## ConditionCheck category 4 — native branch ambiguity closed — 2026-12-12
+
+ARMv6 and ARMv7 ConditionCheck category-4 control flow has been inspected directly. The true predicate is `expectedByte <= 1 && (mainHeadBaseIndex != -1) == (expectedByte == 1)`. The native instructions separately implement the two head-empty branches and clamp expected byte values above one to false. The earlier unguarded-inequality wording is corrected in MAP_EVENT_NOTES.md; exact addresses and truth table are in SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md.
+
+Next implementation uses MapRouteRuntime's existing four-state StateDataRuntime head-base values. Research-only estimate remains frozen around 70%.
