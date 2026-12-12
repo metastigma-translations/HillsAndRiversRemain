@@ -6,28 +6,29 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — EventText name-ID runtime integration
+### Verified implementation checkpoint — EventText name-ID and face-coordinate projection
 
-- Verified source/test main SHA: `3b4b833659e71e77950473383daae93340b1ff93`.
-- GitHub Actions [#2033](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917654603) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
-- The prior EventDataInit conditional appearance and Script EventCheck raw +6 fast-path implementations remain present and are covered by the same native progression workflow.
-- `core/events/event_name_id_lookup.hpp` contains the exact registered Story 0–9, Tutorial, Epilogue and Free Map integer vectors, both mode-1 native bit masks, the two extended Free Map vector lengths, native forced key `(3,0)`, fallback `(1,99)`, and all five exact EventText name overrides.
-- `ScriptEventTextRuntime::resolveNameIdAt()` and `resolveCurrentNameId()` integrate the pure dictionary projection with owned EventData and seek-bar selection. Raw four-word records and suspend snapshot layout remain unchanged. Raw ID and final overridden ID stay separately observable.
-- Selector 5 remains explicit unregistered `(5,mapId)`; no selector-1 alias or invented vector exists.
-- CI native logs: 7 EventText name-ID lookup groups, 13 Script EventText runtime tests, and 43 GameEngineRuntime groups. Python and SDL3 platform jobs also succeeded.
-- This is numeric name-ID logic only. The independent `Event::Data/getMessageId()` dictionary, localized text, face textures and dialogue rendering remain unimplemented. Research-only estimate is still frozen at approximately 70%.
+- Verified source/test main SHA: `1ff62ed79abd58e7c75df78ea60be971101b38bc`.
+- GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) completed with success on that exact SHA. All three jobs succeeded: native-progression-tests, python-tests, and sdl3-platform-build.
+- The EventText numeric name-ID lookup projection is implemented in `core/events/event_name_id_lookup.hpp` and exposed through record/current-selection accessors. It preserves Story/Tutorial/Epilogue/Free Map vectors, bitmask routing, all five overrides, the negative field2 sentinel, and explicit missing-key/bounds results. Selector 5 remains unregistered.
+- The face-atlas numeric projection is implemented in `core/events/event_face_coordinates.hpp`. Low IDs use `[0,5,10,15,24,29,34]`; high IDs use the regular two-column grid; signed low-ID remainder/division and exact binary32 dimensions match the native formulas.
+- `ScriptEventTextRuntime::resolveFaceCoordinatesAt()` and `resolveCurrentFaceCoordinates()` derive face rectangles from the raw EventData record and the post-override name ID. Selection follows `touchSeekBar()`. Raw four-word EventData and suspend snapshot layout are unchanged.
+- Native logs: 17 EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups, and 43 GameEngineRuntime groups. Python and SDL3 jobs also passed.
+- This is numeric lookup/rectangle selection only, not the independent Event::Data/getMessageId dictionary, localized message resolution, face texture creation, or rendering. The full message dictionary data is not present in the notes; do not guess it. Research-only progress remains frozen around 70%.
 
-### Next bounded implementation task — EventText face-coordinate projection
+### Next bounded implementation task — connect EventFlag opcode 4 to Script runtime
 
-Native formulas are already documented in `docs/EVENT_TEXT_DATA_LIFECYCLE_NOTES.md` section 8 and cross-checked in both ARMv6 and ARMv7:
+Native behavior is documented in `docs/MAP_EVENT_NOTES.md` under “Event flag storage and opcode 4” and already has a pure core implementation in `core/events/native_event_flags.hpp`.
 
-1. Add a typed portable `getFaceCoord(field3,nameId)` projection with the exact seven low-ID offsets `[0,5,10,15,24,29,34]`.
-2. Preserve C/C++ signed division and remainder semantics for low-ID negative deltas; do not use floor division or positive modulo.
-3. For name IDs greater than 6, use `delta = nameId - 7` and ignore field3. Return the native binary32 width/height constants `0x3EFDFEFE` and `0x3E940000`.
-4. Integrate the derived face rectangle with EventText record resolution only when the numeric name ID is available; preserve the distinction between no-name sentinel and unregistered dictionary key.
-5. Add strict tests for IDs 0–6, negative low-ID deltas, high-ID grid positions, exact float bit patterns, and the engine-owned current-record/seek-bar route. Do not invent face texture or localization behavior.
-6. Do not implement the separate `getMessageId()` dictionary from incomplete evidence. The checked-in notes prove that it is a separate Event::Data table and document missing Network keys, but they do not contain the complete set of message vectors/records. Keep that task parked until the full data is proven or switch to another self-contained task.
-7. Commit the first confirmed face-coordinate slice, verify exact-SHA CI, update this handoff, and continue automatically.
+1. Route Script opcode 4 (`flagScript`) from its five-byte command string: signed group at +1, signed BE16 bit index at +2..+3, signed operation at +4.
+2. Reuse `executeEventFlag()` and the existing 8/1/16-word state groups (256/32/512 bits). Preserve invalid group/index no-op behavior and the four numeric operations clear/set/toggle/check.
+3. Put the three flag groups in the engine-owned Script state/snapshot without changing unrelated queue bytes. Ensure suspend/copy/restore round-trips all flag words exactly.
+4. For valid group-2 operations other than check (including unsupported operation values), honor the native SaveData::Skip tail: save all 16 group-2 words. Group 0/1 do not invoke this save path; group-2 check does not save. If the required persistence host is missing, fail explicitly and do not silently claim persistence.
+5. The flag command itself ignores EventFlag's return value and returns synchronously; preserve ScriptFunc's command cursor/postamble behavior. Do not infer labels for individual numeric bits.
+6. Add tests for opcode decoding, independent groups, bounds, all operations, group-2 persistence ordering and suspend round-trip. Wire an optional persistence service through the existing GameEngineHost boundary.
+7. Commit the first completed integration slice, verify exact-SHA CI, update this handoff, and continue automatically.
+
+The independent `getMessageId()` Event::Data dictionary remains parked because its complete creator vectors/records have not been transcribed into the checked-in notes. Do not alias it to the name-ID table or block other implementation work on it.
 
 ### Parked reverse-engineering findings — not the active workstream
 
