@@ -63,7 +63,7 @@ game::NativeStateDataSnapshot makeScriptSubstituteStateDataSnapshot() {
     game::NativeStateDataSnapshot snapshot{};
     for (auto& state : snapshot) {
         game::state_data_native_snapshot_detail::writeUInt32LE(
-            state, game::state_data_native_snapshot_detail::kTeamIndexOffset, 5u);
+            state, game::state_data_native_snapshot_detail::kTeamIndexOffset, 1u);
     }
     return snapshot;
 }
