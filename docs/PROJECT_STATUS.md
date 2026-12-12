@@ -1250,3 +1250,14 @@ A complete validated 72-word Script suspend component restores exactly words 31.
 GitHub Actions [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) passed exact SHA `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a): native progression, Python and SDL3 jobs all succeeded. Native logs: 43 Free Map Script groups, 7 type-6 reader/suspend groups, 63 GameEngineRuntime groups.
 
 Next: implement expressionScript outer action selector 6 writes for operations 0/1/2, then operation 3 only through the separate Script-local Common::Rand service. Opcode 5 remains blocked on the concrete BASE_DATA/Sally/event-army owner; it must not fabricate a soldier count. Research-only estimate stays frozen around 70%.
+
+
+## Script expressionScript action 6 — implementation checkpoint — CI #2250 — 2026-12-12
+
+The portable Script action-6 writer is now connected to EventCtrl. It decodes the immediate or expression-variable RHS, reads/writes only the selected optional Script +0x78 slot, requires a known old value for add/subtract, and models native signed 32-bit wrap without undefined C++ overflow. Synchronous success/no-op leaves the cursor for ScriptFunc's common postamble.
+
+Operation 3 uses a dedicated Script-local RNG host. The host supplies one raw uint32 from Script's own MT stream; the portable handler applies the native `(output >> 4) % (rhs+1)` transform. A non-positive bound returns zero without a draw. A missing positive-bound RNG service or missing raw output fails without changing the slot or cursor. The Game RNG is not reused.
+
+GitHub Actions [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) passed exact SHA `6dbb079cddd060d96b72c385f1fe82e21c99477a`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 14 expressionScript action-6 command groups and 66 GameEngineRuntime groups.
+
+Next: check if current BASE_DATA, STATE_DATA team-index, Sally raw fields and provisional ARMY_DATA row provide every input for opcode 5 `substituteScript`. Implement observed selectors 0 and -1 only where every value is owned; keep the other selector/Sally branches explicit unavailable if not. Research-only estimate stays frozen around 70%.
