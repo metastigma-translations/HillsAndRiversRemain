@@ -68,3 +68,21 @@ The native ConditionCheck type-1 path is now the next self-contained target. MAP
 - the supplied 75 conditional appearance descriptors all use category 1, group 0, and bit indices in the documented small set.
 
 Implement this from engine-owned Script EventFlag state in both EventDataInit and runtime EventCheck, while retaining the injected host path for other condition types and synthetic records without raw descriptor bytes. Do not invent labels for individual flag bits.
+
+
+## ConditionCheck category 1 — built-in EventFlag path — CI #2072
+
+The nonzero-`+6` `IsEventAppear` branch now evaluates ConditionCheck category 1 from the engine-owned Script EventFlag words rather than asking the injected appearance host:
+
+- Descriptor byte +7 must equal numeric category 1.
+- Signed BE16 bit index is read from +8..+9.
+- Descriptor byte +10 low seven bits select EventFlag group; the high bit selects expected set/clear.
+- The existing EventFlag operation 3 is used. Its native 0/1 return is compared to the expected high-bit state.
+- Invalid group/bit addresses retain native EventFlag zero-return semantics and are compared normally. They are not converted into a new error status.
+- The check operates on a copy of EventFlagState, so none of the 25 Script words can change and no group-2 SaveData::Skip tail can run.
+- Category 0, categories 2–5, and synthetic records without raw descriptor bytes still use the injected appearance host.
+
+This built-in helper is used by Free Map `EventDataInit` and runtime `ScriptEventRuntime::eventCheck()`; the engine passes its own Script snapshot flags into EventCheck.
+
+The strict test target `tests/cpp/test_script_event_flag_condition.cpp` has five groups covering all 3 groups at upper valid bits, both expected-state values, invalid group/index including signed -1, read-only behavior, and fallback categories. End-to-end EventDataInit and GameEngineRuntime tests cover category 1. GitHub Actions [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact main SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`; native progression, Python, and SDL3 jobs all succeeded. Native logs report 32 Free Map event test groups and 48 GameEngineRuntime groups.
+
