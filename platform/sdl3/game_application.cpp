@@ -60,6 +60,10 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
 
     const std::optional<std::uint32_t> enteredStateMaskA7EC =
         gameHost.scriptEnteredStateMaskA7EC();
+    // The initial Game/save owner must distinguish fresh GameStart(false)
+    // from suspendLoad's restored ruin flags. Missing owner remains unknown.
+    const std::optional<std::array<bool, 4>> initialRuinStateFlagsA810 =
+        gameHost.scriptRuinStateFlagsA810();
     // EventDataInit runs before GameApplication owns its MapRouteRuntime.
     // Seed the temporary owner from this MapState, then overlay the exact
     // native four-row STATE_DATA image when the application/save adapter has
@@ -106,6 +110,9 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     script::ScriptExpressionVariableInputs initialExpressionVariables{};
     initialExpressionVariables.turnCountA7F8 =
         gameHost.scriptInitialTurnCountA7F8();
+    initialExpressionVariables.aliveStateCount =
+        script::evaluateGetAliveStateCount(
+            enteredStateMaskA7EC, initialRuinStateFlagsA810);
     initialExpressionVariables.neutralBaseCount =
         initialMapRoute.neutralBaseCount();
     initialExpressionVariables.soldierCountByExpressionArgument[0] =
@@ -194,6 +201,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     application->gameRuntime().state().dialogExceptionValue = 1;
     application->gameRuntime().state().enteredStateMaskA7EC =
         enteredStateMaskA7EC;
+    application->gameRuntime().state().ruinStateFlagsA810 =
+        initialRuinStateFlagsA810;
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
