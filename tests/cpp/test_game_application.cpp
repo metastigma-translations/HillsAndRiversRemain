@@ -77,6 +77,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
     std::optional<game::CompleteNativeBaseDataSnapshot> nativeBaseDataSnapshot{};
     std::optional<game::NativeArmyDataSnapshot> nativeArmyDataSnapshot{};
+    std::optional<game::SallyModeRawFields> initialSallyModeRawFields{};
     std::optional<std::array<bool, 4>> ruinStateFlags{};
     std::optional<std::int32_t> initialScriptTimerValue{};
 
@@ -99,6 +100,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeArmyDataSnapshot>
     scriptInitialArmyDataSnapshot() const override {
         return nativeArmyDataSnapshot;
+    }
+    std::optional<game::SallyModeRawFields>
+    scriptInitialSallyModeRawFields() const override {
+        return initialSallyModeRawFields;
     }
     std::optional<std::array<bool, 4>>
     scriptRuinStateFlagsA810() const override {
@@ -1136,6 +1141,37 @@ bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
                   "Bomb/Field-HQ defaults come from StateData/initState, independently of SetRegulation");
 }
 
+bool testFactorySeedsInitialSallyModeGlobals() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "Sally globals fixture writes freemap.dat")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.initialSallyModeRawFields =
+        game::SallyModeRawFields{7, 1, 3, 5, std::nullopt};
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 30, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts the optional initial Sally Game owner fields")) {
+        return false;
+    }
+
+    const auto& fields =
+        created.application->gameRuntime().sallyModeRuntimeState().rawFields();
+    return expect(fields.selectedBaseIndex == std::optional<std::int32_t>{7}
+                      && fields.modeFlag == std::optional<std::uint8_t>{1}
+                      && fields.activeStateIndex == std::optional<std::int32_t>{3}
+                      && fields.provisionalArmyIndex ==
+                          std::optional<std::int32_t>{5},
+                  "Free Map bootstrap preserves Game +0xA620/+0xA698/+0xA7E8/+0xABB8 without fabricating missing fields");
+}
+
 bool testFactoryRejectsInvalidNativeBaseDataSnapshot() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat()),
@@ -1222,9 +1258,10 @@ int main() {
         && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
+        && testFactorySeedsInitialSallyModeGlobals()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 21 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 22 GameApplication bootstrap test groups\n";
 }
