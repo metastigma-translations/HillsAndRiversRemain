@@ -285,3 +285,20 @@ Do not initialize these flags to four false values merely because a MapState or 
 
 For runtime progression, SetGameEnd or the live Game owner can update the owned four bytes; no portable default may revive a ruin state. The SDL/platform repository currently has no concrete native GameStart/suspend loader, so supply this array through an explicit GameEngineHost state seam until that integration exists.
 
+
+
+## Implementation superseding earlier boundary text — GetAliveStateCount now owned — 2026-12-12
+
+The earlier `Current implementation boundary`, `Still unavailable` list, and final `Runtime modelling constraint` above are historical for type-0/argument-0 and must be read with this update.
+
+**Now implemented and CI-verified:**
+- `ScriptExpressionVariableInputs::aliveStateCount` is populated by `evaluateGetAliveStateCount(mask, ruinFlags)`.
+- The exact source is Game +0xA7EC low four selected bits and Game +0xA810..+0xA813 ruin booleans. Return the number of selected states with ruin flag false.
+- If the mask is absent, return unavailable. If the low-four-bit mask is zero, return native zero even without a ruin image. If at least one state is selected but ruin flags are absent, remain unavailable.
+- `GameEngineState::ruinStateFlagsA810` owns the optional complete four-boolean value and is captured/restored through `GameEngineGlobalsSnapshot::game`.
+- `GameEngineHost::scriptRuinStateFlagsA810()` is the import seam. It must return four false values for a confirmed fresh `GameStart(false)`, or the exact four persisted bools following `GameStart(true)` + `suspendLoad()`. No automatic default is added.
+- Both GameApplication bootstrap EventDataInit and GameEngine runtime EventCheck populate the same expression input. A native false comparison is final; injected host true cannot replace it.
+
+Tests cover exact selected-state counting, zero mask, missing mask/ruin image, fresh/resume-known values, runtime native false and host fallback. GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) passed exact main SHA `df96908a3eaee7d29948baa3b79f63f2bb4f276a`: 41 Free Map Script groups, 27 ConditionCheck groups, 59 GameEngineRuntime groups; Python and SDL3 jobs passed; SDL3 CTest 3/3.
+
+**Remaining unavailable sources** stay limited to type-0/argument-2 (Game +0x10 / 30, source/lifecycle needs an independent audit), type-5 current event-army getters, and type-6 Script +0x78 array. Type-0/argument-0 must be removed from any remaining-open checklist. The native body/writer/persistence findings remain in the preceding original-binary section above.
