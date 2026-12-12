@@ -186,6 +186,12 @@ public:
     virtual script::ScriptEventPredicateHost* scriptEventPredicateHost() {
         return nullptr;
     }
+    // The optional native Game +0xA7EC entry-state mask is read by
+    // ConditionCheck category 5. No zero/default mask is fabricated.
+    [[nodiscard]] virtual std::optional<std::uint32_t>
+    scriptEnteredStateMaskA7EC() const {
+        return std::nullopt;
+    }
     // Group-2 EventFlag mutations persist the sixteen Script words through
     // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
     virtual script::ScriptEventFlagPersistenceHost*
@@ -464,7 +470,8 @@ public:
         nativeRequest.timerValue = state_.scriptTimerValueA714;
 
         auto result = runtime.eventCheck(
-            descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags);
+            descriptors, nativeRequest, host, &scriptEventSnapshot_->eventFlags,
+            state_.enteredStateMaskA7EC);
 
         // Native CheckTimerEvent may mutate +0x22/+0x24 before the subsequent
         // hasWinner/ReserveScript gate. Commit those bytes even for winner or
