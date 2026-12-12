@@ -23,6 +23,7 @@ struct ScriptEventTextSnapshot {
     std::optional<std::size_t> currentRecordCursor{};
     NativeEventDataRecord cachedWords{{-1, -1, -1, -1}};
     std::int32_t cachedNameFaceKey{-1};
+    bool skipable{false};
 };
 
 
@@ -61,6 +62,10 @@ public:
         mapIndex_ = mapIndex;
         currentRecordCursor_ = records_.size();
     }
+
+    void setSkipable(bool skipable) override { skipable_ = skipable; }
+
+    [[nodiscard]] bool skipable() const noexcept { return skipable_; }
 
     // EventText::add(): append the exact four raw words and immediately apply
     // change(back()), which mirrors all four words and updates the name key.
@@ -123,7 +128,8 @@ public:
             mapIndex_,
             currentRecordCursor_,
             cachedWords_,
-            cachedNameFaceKey_
+            cachedNameFaceKey_,
+            skipable_
         };
     }
 
@@ -134,6 +140,7 @@ public:
         currentRecordCursor_ = snapshot.currentRecordCursor;
         cachedWords_ = snapshot.cachedWords;
         cachedNameFaceKey_ = snapshot.cachedNameFaceKey;
+        skipable_ = snapshot.skipable;
     }
 
 private:
@@ -154,6 +161,7 @@ private:
     std::optional<std::size_t> currentRecordCursor_{};
     NativeEventDataRecord cachedWords_{{-1, -1, -1, -1}};
     std::int32_t cachedNameFaceKey_{-1};
+    bool skipable_{false};
 };
 
 } // namespace hills_and_rivers::script
