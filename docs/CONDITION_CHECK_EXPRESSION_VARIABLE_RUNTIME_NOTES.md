@@ -75,3 +75,21 @@ The owner search established these additional source-to-runtime correspondences:
 
 This means category 0 need not be all-or-nothing. The owner model can safely resolve types 0/1/2/3/4 only where the corresponding source inputs are present, and leave the remaining type0 selectors plus types 5/6 explicitly unavailable for the existing injected whole-predicate fallback. However, the Game +0x10 / 30 value (type0 argument 2) is not yet mapped to a distinct typed engine field; do not alias it to Script timer flags merely because of the embedded Script offset.
 
+
+
+## Important non-equivalence: Game::getSoldierCount vs GetSoldier/GetBaseSoldier
+
+The source notes establish three separately named methods and their currently proven consumers:
+
+- Expression selector type 2 calls `Scene::Game::getSoldierCount(stateIndex)`; its expression argument 0 maps to state -1, described by the GetExpressionVariable table as the neutral soldier count.
+- AddSoldier's global cap calls `Scene::Game::GetSoldier(state)`, which for states 0..3 sums that state's garrison slot across every occupied BASE_DATA row plus all ARMY_DATA +0x08 rows owned by that state. Its current disassembly note describes only indices 0..3 and does not establish a state -1 behavior.
+- `Scene::Game::GetBaseSoldier(baseIndex)` is a different per-base getter. Its state selector comes from BASE_DATA owner +0x04; owner -1 maps to BASE_DATA soldier slot 4 (+0x18), while owners 0..3 select slots 0..3. The neutral slot is seeded from the map record input byte 2.
+
+This does **not** prove that Game::getSoldierCount is implemented by either GetSoldier or GetBaseSoldier, nor does it prove that its global count aggregates the same army records. Therefore ConditionCheck category0 expression type2 remains delegated until the exact Game::getSoldierCount body/call semantics are traced. The current MapRoute raw BASE_DATA/ARMY_DATA snapshots are not sufficient evidence to substitute a similarly named routine.
+
+Other remaining owner gaps stay explicit:
+- type0 argument 0: exact `getAliveStateCount()` population rule not recovered; do not infer it from entered/non-ruined or alive flags without a traced body.
+- type0 argument 2: reads Game +0x10 and divides by 30; do not alias it to any Script +0x0C byte/flags merely because the Script subobject begins at Game +0x04.
+- type5: event-army accessors not projected in GameEngineState.
+- type6: Script +0x78 values not yet owned/projected by ScriptEventRuntime; producers are known but not wired.
+
