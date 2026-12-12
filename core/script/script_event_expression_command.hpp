@@ -6,6 +6,7 @@
 
 #include "script_event_runtime.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -106,7 +107,12 @@ public:
     explicit ScriptExpressionAction6CommandHost(
         const ScriptExpressionVariableInputs& inputs,
         ScriptCommonRandomHost* randomHost = nullptr) noexcept
-        : inputs_(inputs), randomHost_(randomHost) {}
+        : ownedInputs_(inputs), inputs_(&ownedInputs_), randomHost_(randomHost) {}
+
+    explicit ScriptExpressionAction6CommandHost(
+        ScriptExpressionVariableInputs& inputs,
+        ScriptCommonRandomHost* randomHost = nullptr) noexcept
+        : inputs_(&inputs), randomHost_(randomHost) {}
 
     [[nodiscard]] static bool handlesCommand(
         std::uint8_t opcode,
@@ -193,7 +199,7 @@ public:
             const std::int32_t variableArgument =
                 readSignedBigEndian32(nativeCommandBytes, 7);
 
-            ScriptExpressionVariableInputs currentInputs = inputs_;
+            ScriptExpressionVariableInputs currentInputs = *inputs_;
             currentInputs.scriptSubstitutionSlots =
                 snapshot.scriptSubstitutionSlots;
             rhs = resolveScriptExpressionVariable(
@@ -278,7 +284,8 @@ public:
     }
 
 private:
-    ScriptExpressionVariableInputs inputs_{};
+    ScriptExpressionVariableInputs ownedInputs_{};
+    const ScriptExpressionVariableInputs* inputs_{nullptr};
     ScriptCommonRandomHost* randomHost_{nullptr};
     ScriptExpressionAction6Error lastError_{
         ScriptExpressionAction6Error::none};
@@ -286,5 +293,322 @@ private:
     std::optional<std::int32_t> lastWrittenValue_{};
     std::size_t rngCalls_{0};
 };
+
+
+
+enum class ScriptExpressionAction5Error {
+    none,
+    not_handled,
+    wrong_opcode,
+    command_too_short,
+    script_command_cursor_unavailable,
+    script_command_cursor_mismatch,
+    script_command_cursor_overflow,
+    expression_rhs_unavailable,
+    current_event_army_unknown,
+    current_event_army_out_of_range,
+    army_record_unavailable,
+    soldier_total_unavailable,
+    army_mutation_commit_failed,
+    script_rng_host_missing,
+    script_rng_output_unavailable,
+};
+
+using ScriptExpressionAction5ArmyWords = std::array<std::int32_t, 14>;
+
+class ScriptExpressionAction5RuntimeHost {
+public:
+    virtual ~ScriptExpressionAction5RuntimeHost() = default;
+
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    currentEventArmyIndex() const noexcept = 0;
+
+    [[nodiscard]] virtual std::optional<ScriptExpressionAction5ArmyWords>
+    armyRecordRawWords(std::size_t armyIndex) const noexcept = 0;
+
+    [[nodiscard]] virtual std::optional<std::int32_t>
+    nativeGetSoldierCount(std::int32_t ownerStateIndex) const noexcept = 0;
+
+    // Commits the selected row. When initializeArmy is true, the adapter must
+    // release only that row's source/direction/owner reservation and then run
+    // the native partial ArmyInit + matching Game +0xA800 clear. Implementations
+    // validate the full operation before changing any owner.
+    [[nodiscard]] virtual bool commitArmyMutation(
+        std::size_t armyIndex,
+        const ScriptExpressionAction5ArmyWords& words,
+        bool initializeArmy) noexcept = 0;
+
+    // Refresh all Game-owned expression inputs after a mutation so following
+    // commands in the same EventCtrl pass observe the same live owners.
+    virtual void refreshExpressionVariableInputs(
+        ScriptExpressionVariableInputs& inputs) = 0;
+};
+
+class ScriptExpressionAction5CommandHost final
+    : public ScriptCommandExecutionHost {
+public:
+    explicit ScriptExpressionAction5CommandHost(
+        ScriptExpressionVariableInputs& inputs,
+        ScriptExpressionAction5RuntimeHost& runtimeHost,
+        ScriptCommonRandomHost* randomHost = nullptr) noexcept
+        : inputs_(inputs), runtimeHost_(runtimeHost), randomHost_(randomHost) {}
+
+    [[nodiscard]] static bool handlesCommand(
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+        if (opcode != 3u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 3u) {
+            return false;
+        }
+        // A truncated opcode-3 string is routed here for an explicit error.
+        if (nativeCommandBytes.size() < 2u) return true;
+        return script_expression_action6_detail::readSignedByte(
+                   nativeCommandBytes[1]) == 5;
+    }
+
+    [[nodiscard]] ScriptExpressionAction5Error lastError() const noexcept {
+        return lastError_;
+    }
+
+    [[nodiscard]] std::optional<std::size_t> lastUpdatedArmyIndex() const noexcept {
+        return lastUpdatedArmyIndex_;
+    }
+
+    [[nodiscard]] std::size_t rngCalls() const noexcept {
+        return rngCalls_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        using namespace script_expression_action6_detail;
+
+        lastError_ = ScriptExpressionAction5Error::none;
+        lastUpdatedArmyIndex_.reset();
+        rngCalls_ = 0;
+
+        if (opcode != 3u || nativeCommandBytes.empty() ||
+            nativeCommandBytes[0] != 3u) {
+            lastError_ = ScriptExpressionAction5Error::wrong_opcode;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 2u) {
+            lastError_ = ScriptExpressionAction5Error::command_too_short;
+            return std::nullopt;
+        }
+        if (readSignedByte(nativeCommandBytes[1]) != 5) {
+            lastError_ = ScriptExpressionAction5Error::not_handled;
+            return std::nullopt;
+        }
+        if (nativeCommandBytes.size() < 11u) {
+            lastError_ = ScriptExpressionAction5Error::command_too_short;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value()) {
+            lastError_ =
+                ScriptExpressionAction5Error::script_command_cursor_unavailable;
+            return std::nullopt;
+        }
+        if (*snapshot.queue.commandCursor != commandIndex) {
+            lastError_ =
+                ScriptExpressionAction5Error::script_command_cursor_mismatch;
+            return std::nullopt;
+        }
+        if (commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastError_ =
+                ScriptExpressionAction5Error::script_command_cursor_overflow;
+            return std::nullopt;
+        }
+
+        // expressionScript obtains the RHS (and consumes its RNG prelude) before
+        // dispatching the outer selector/subselector. Even route reversal does
+        // not bypass expression evaluation or a requested operation-3 draw.
+        const std::int32_t subselector = readUnsignedBigEndian16(
+            nativeCommandBytes, 2u);
+        const std::int32_t operation = readSignedByte(nativeCommandBytes[4]);
+        std::optional<std::int32_t> rhs{};
+        if (readSignedByte(nativeCommandBytes[5]) == 1) {
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+            const std::int32_t variableType =
+                readSignedByte(nativeCommandBytes[6]);
+            const std::int32_t variableArgument =
+                readSignedBigEndian32(nativeCommandBytes, 7);
+            rhs = resolveScriptExpressionVariable(
+                variableType, variableArgument, inputs_);
+        } else {
+            rhs = readSignedBigEndian32(nativeCommandBytes, 7);
+        }
+        if (!rhs.has_value()) {
+            lastError_ = ScriptExpressionAction5Error::expression_rhs_unavailable;
+            return std::nullopt;
+        }
+
+        if (operation == 3) {
+            const std::int32_t bound = addInt32Wrapping(*rhs, 1);
+            if (bound <= 0) {
+                rhs = 0;
+            } else {
+                if (randomHost_ == nullptr) {
+                    lastError_ = ScriptExpressionAction5Error::script_rng_host_missing;
+                    return std::nullopt;
+                }
+                const auto output = randomHost_->nextScriptMt19937Output();
+                ++rngCalls_;
+                if (!output.has_value()) {
+                    lastError_ =
+                        ScriptExpressionAction5Error::script_rng_output_unavailable;
+                    return std::nullopt;
+                }
+                rhs = static_cast<std::int32_t>(
+                    (*output >> 4u) % static_cast<std::uint32_t>(bound));
+            }
+        }
+
+        const auto currentIndex = runtimeHost_.currentEventArmyIndex();
+        if (!currentIndex.has_value()) {
+            lastError_ = ScriptExpressionAction5Error::current_event_army_unknown;
+            return std::nullopt;
+        }
+        // Native hasEventArmy() returns false only for the exact -1 sentinel.
+        if (*currentIndex == -1) return 0;
+        if (*currentIndex < 0 ||
+            *currentIndex >=
+                static_cast<std::int32_t>(kNativeExpressionEventArmyRecordCount)) {
+            lastError_ = ScriptExpressionAction5Error::current_event_army_out_of_range;
+            return std::nullopt;
+        }
+
+        // The native switch has only these three selected-row operations.
+        if (subselector < 0 || subselector > 2) return 0;
+
+        const std::size_t armyIndex = static_cast<std::size_t>(*currentIndex);
+        auto words = runtimeHost_.armyRecordRawWords(armyIndex);
+        if (!words.has_value()) {
+            lastError_ = ScriptExpressionAction5Error::army_record_unavailable;
+            return std::nullopt;
+        }
+
+        if (subselector == 0) {
+            std::int32_t nextOwner = (*words)[0];
+            switch (operation) {
+            case 0:
+            case 3:
+                nextOwner = *rhs > 3 ? 3 : *rhs;
+                break;
+            case 1:
+                nextOwner = addInt32Wrapping(nextOwner, *rhs);
+                if (nextOwner > 3) nextOwner = 3;
+                break;
+            case 2:
+                nextOwner = subtractInt32Wrapping(nextOwner, *rhs);
+                if (nextOwner < 0) nextOwner = 0;
+                break;
+            default:
+                return 0;
+            }
+            (*words)[0] = nextOwner;
+        } else if (subselector == 1) {
+            std::int32_t nextSoldiers = (*words)[2];
+            switch (operation) {
+            case 0:
+            case 3:
+                nextSoldiers = *rhs;
+                break;
+            case 1:
+                nextSoldiers = addInt32Wrapping(nextSoldiers, *rhs);
+                if (nextSoldiers > 999) nextSoldiers = 999;
+                break;
+            case 2:
+                nextSoldiers = subtractInt32Wrapping(nextSoldiers, *rhs);
+                break;
+            default:
+                return 0;
+            }
+
+            // Game::GetSoldier is evaluated after storing the selected row.
+            // Reconstruct that native total from the owned pre-write total and
+            // the selected row delta; GetSoldier(-1)/invalid owner deliberately
+            // excludes ARMY_DATA and therefore receives no row delta.
+            const std::int32_t owner = (*words)[0];
+            const auto oldTotal = runtimeHost_.nativeGetSoldierCount(owner);
+            if (!oldTotal.has_value()) {
+                lastError_ = ScriptExpressionAction5Error::soldier_total_unavailable;
+                return std::nullopt;
+            }
+            std::int32_t totalAfterWrite = *oldTotal;
+            if (owner >= 0 &&
+                owner < static_cast<std::int32_t>(game::kStateCount)) {
+                totalAfterWrite = addInt32Wrapping(
+                    totalAfterWrite,
+                    subtractInt32Wrapping(nextSoldiers, (*words)[2]));
+            }
+            if (totalAfterWrite >= 1000) {
+                nextSoldiers = subtractInt32Wrapping(
+                    nextSoldiers,
+                    subtractInt32Wrapping(totalAfterWrite, 999));
+            }
+            (*words)[2] = nextSoldiers;
+
+            const bool initializeArmy = nextSoldiers <= 0;
+            if (initializeArmy) {
+                // ArmyInit follows reservation release. Refuse to commit when
+                // the route key cannot be represented by the native bit owner.
+                if ((*words)[0] < 0 ||
+                    (*words)[0] >= static_cast<std::int32_t>(game::kStateCount) ||
+                    (*words)[3] < 0 ||
+                    (*words)[3] >= static_cast<std::int32_t>(game::kBaseCount) ||
+                    (*words)[4] < 0 ||
+                    (*words)[4] >= static_cast<std::int32_t>(game::kDirectionReservationCount)) {
+                    lastError_ = ScriptExpressionAction5Error::army_mutation_commit_failed;
+                    return std::nullopt;
+                }
+            }
+
+            if (!runtimeHost_.commitArmyMutation(
+                    armyIndex, *words, initializeArmy)) {
+                lastError_ = ScriptExpressionAction5Error::army_mutation_commit_failed;
+                return std::nullopt;
+            }
+            lastUpdatedArmyIndex_ = armyIndex;
+            runtimeHost_.refreshExpressionVariableInputs(inputs_);
+            return 0;
+        } else {
+            // Turn the army around. Keep the unmentioned raw words exactly as
+            // they were, including event/visual/progress metadata.
+            const std::int32_t oldSource = (*words)[3];
+            const std::int32_t oldDirection = (*words)[4];
+            const std::int32_t oldTarget = (*words)[5];
+            const std::int32_t oldChain = (*words)[6];
+            const std::int32_t oldProgress = (*words)[7];
+            const std::int32_t oldLimit = (*words)[8];
+            (*words)[1] = -1;
+            (*words)[3] = oldTarget;
+            (*words)[4] = oldChain;
+            (*words)[5] = oldSource;
+            (*words)[6] = oldDirection;
+            (*words)[7] = subtractInt32Wrapping(oldLimit, oldProgress);
+        }
+
+        if (!runtimeHost_.commitArmyMutation(armyIndex, *words, false)) {
+            lastError_ = ScriptExpressionAction5Error::army_mutation_commit_failed;
+            return std::nullopt;
+        }
+        lastUpdatedArmyIndex_ = armyIndex;
+        runtimeHost_.refreshExpressionVariableInputs(inputs_);
+        return 0;
+    }
+
+private:
+    ScriptExpressionVariableInputs& inputs_;
+    ScriptExpressionAction5RuntimeHost& runtimeHost_;
+    ScriptCommonRandomHost* randomHost_{nullptr};
+    ScriptExpressionAction5Error lastError_{ScriptExpressionAction5Error::none};
+    std::optional<std::size_t> lastUpdatedArmyIndex_{};
+    std::size_t rngCalls_{0};
+};
+
 
 } // namespace hills_and_rivers::script
