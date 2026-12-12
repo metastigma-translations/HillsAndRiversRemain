@@ -76,6 +76,7 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<std::uint32_t> enteredStateMask{};
     std::optional<game::NativeStateDataSnapshot> nativeStateDataSnapshot{};
     std::optional<game::NativeArmyDataSnapshot> nativeArmyDataSnapshot{};
+    std::optional<std::array<bool, 4>> ruinStateFlags{};
 
     explicit RecordingGameHost(std::vector<std::string>& log) : calls(log) {}
 
@@ -92,6 +93,10 @@ struct RecordingGameHost final : engine::GameEngineHost {
     std::optional<game::NativeArmyDataSnapshot>
     scriptInitialArmyDataSnapshot() const override {
         return nativeArmyDataSnapshot;
+    }
+    std::optional<std::array<bool, 4>>
+    scriptRuinStateFlagsA810() const override {
+        return ruinStateFlags;
     }
 
     void updateFlagAnimation() override { calls.push_back("game.flags"); }
@@ -792,6 +797,101 @@ bool testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback() {
                   "bootstrap does not synthesize thirty empty army rows to force a numeric result");
 }
 
+bool testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 1)),
+                "alive-state count EventDataInit fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.enteredStateMask = 0x07u;
+    gameHost.ruinStateFlags =
+        std::array<bool, 4>{{false, true, false, true}};
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 0, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map category0/type0/argument0 resolves from the initial Game ruin state")) {
+        return false;
+    }
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == 0,
+                  "two live selected states compare greater than one and reserve type-0 event")
+        && expect(created.application->gameRuntime().state().enteredStateMaskA7EC ==
+                      std::optional<std::uint32_t>{0x07u}
+                      && created.application->gameRuntime().state().ruinStateFlagsA810 ==
+                          gameHost.ruinStateFlags,
+                  "the initial mask and four ruin bytes are retained by the long-lived GameEngine");
+}
+
+bool testFactoryCategoryZeroGetAliveStateCountFalseIsFinal() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
+                "zero-alive-state EventDataInit fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.enteredStateMask = 0x03u;
+    gameHost.ruinStateFlags =
+        std::array<bool, 4>{{true, true, false, false}};
+    RecordingAppearanceHost hostTrue;
+    hostTrue.results = {true};
+    gameHost.appearanceHost = &hostTrue;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 0, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "native false alive-state expression is a successful EventDataInit")) {
+        return false;
+    }
+    const auto snapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    return expect(snapshot.has_value()
+                      && snapshot->queue.activeEventIndex == -1,
+                  "zero alive selected states fail the native greater-than-zero comparison")
+        && expect(hostTrue.calls.empty(),
+                  "external IsEventAppear true cannot override the native alive-state count false");
+}
+
+bool testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat(
+                    true, 0, 1, 0, 0, 0, {{5, 7, 9, 11}}, 0, 3, 0)),
+                "unknown alive-state EventDataInit fixture writes")) {
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    gameHost.enteredStateMask = 0x01u;
+    RecordingAppearanceHost hostTrue;
+    hostTrue.results = {true};
+    gameHost.appearanceHost = &hostTrue;
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 0, gameHost, managerHost, platformServices);
+    return expect(static_cast<bool>(created)
+                      && hostTrue.calls == std::vector<std::size_t>{0},
+                  "selected state with no fresh/resumed ruin snapshot falls back to native predicate host")
+        && expect(!created.application->gameRuntime().state()
+                       .ruinStateFlagsA810.has_value(),
+                  "Free Map bootstrap preserves missing ruin-state ownership as unknown");
+}
+
 bool testFactoryDoesNotInventTeamIndexWithoutRegulationOverride() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat(false)),
@@ -879,10 +979,13 @@ int main() {
         && testFactoryCategoryZeroGetSoldierNeutralNeedsNoArmySnapshot()
         && testFactoryCategoryZeroGetSoldierFactionUsesInitialArmySnapshot()
         && testFactoryCategoryZeroGetSoldierMissingArmyUsesPredicateHostFallback()
+        && testFactoryCategoryZeroGetAliveStateCountUsesRuinFlags()
+        && testFactoryCategoryZeroGetAliveStateCountFalseIsFinal()
+        && testFactoryCategoryZeroGetAliveStateCountWithoutRuinSnapshotUsesHostFallback()
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 15 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 18 GameApplication bootstrap test groups\n";
 }
