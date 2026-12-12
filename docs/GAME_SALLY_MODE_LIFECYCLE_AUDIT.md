@@ -609,3 +609,39 @@ The C2 constructor explicitly initializes both the transient Sally provisional-r
 Within the Game C2 body there is no direct initialization store or read of `Game +0xA698`, no direct `ArmyInit`/`IsSallyBase` call, and no call to `GameSceneInit`. The explicit A698 zero reset is a separate `GameSceneInit` effect documented in section 31; do not infer that the Game constructor also initializes that byte.
 
 This establishes the constructor default of the ABB8 scalar only. It does not by itself identify or free any ARMY_DATA row; runtime row reset remains the separate partial `ArmyInit` operation (see section 34 and `ARMY_DATA_NOTES.md`).
+
+
+## 33. ARMY_DATA constructor and Game's thirty-row array construction
+
+Confirmed from the supplied universal Mach-O (SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`).
+
+### Full ARMY_DATA C2 constructor profile
+
+C2 entries are ARMv7 `0x6B3F4` and ARMv6 `0x6CBAC`; C1 thunks are ARMv7 `0x6B43C` and ARMv6 `0x6CBF4` (each C1 thunk branches directly to its C2 body). Both slices store the same fourteen 32-bit words:
+
+| ARMY_DATA offset | Default | ARMv7 store | ARMv6 store |
+|---:|---:|---:|---:|
+| `+0x00` | `-1` | `0x6B400` | `0x6CBB8` |
+| `+0x04` | `-1` | `0x6B404` | `0x6CBBC` |
+| `+0x08` | `0` | `0x6B408` | `0x6CBC0` |
+| `+0x0C` | `-1` | `0x6B40C` | `0x6CBC4` |
+| `+0x10` | `-1` | `0x6B410` | `0x6CBC8` |
+| `+0x14` | `-1` | `0x6B414` | `0x6CBCC` |
+| `+0x18` | `-1` | `0x6B418` | `0x6CBD0` |
+| `+0x1C` | `-1` | `0x6B41C` | `0x6CBD4` |
+| `+0x20` | `0` | `0x6B420` | `0x6CBD8` |
+| `+0x24` | `1` | `0x6B424` | `0x6CBDC` |
+| `+0x28` | `-1` | `0x6B428` | `0x6CBE0` |
+| `+0x2C` | `-1` | `0x6B42C` | `0x6CBE4` |
+| `+0x30` | `0` | `0x6B430` | `0x6CBE8` |
+| `+0x34` | `1` | `0x6B434` | `0x6CBEC` |
+
+C2 returns at ARMv7 `0x6B438` / ARMv6 `0x6CBF0`. The record size is `0x38` bytes (14 words). This is the complete constructor profile, not the smaller runtime `ArmyInit` reset described in section 34.
+
+### Game C2 constructs 30 rows in three batches of ten
+
+The `boost::array<ARMY_DATA,30>` begins at `Game +0x9D50`; each row is `0x38` bytes, giving a total extent of `30 * 0x38 = 0x690` bytes.
+- ARMv7 computes the base from `Game +0x9D00` then adds `0x50` at `0x32CC8/0x32CD0`; first C1 constructor call is `0x32CE8`. The loop's ten explicit C1 calls address offsets `0x00,0x38,...,0x1F8` from the current batch base (`0x32CE8`, then `0x33A10..0x33AB0`). It advances the batch base by `560 = 10*0x38` at `0x33ABC`, compares it with `start+1680` at `0x33AC0`, and loops to `0x32CDC` at `0x33AC8` while not at the end.
+- ARMv6 computes the same `Game +0x9D50` base at `0x33D98/0x33DA0`; first C1 call is `0x33DB8`. Ten explicit constructor calls address offsets `0x00,0x38,...,0x1F8` from each batch base (`0x33DB8`, then `0x34AFC..0x34B9C`). It advances by `560` at `0x34BA8`, compares with `start+1680` at `0x34BAC`, and loops to `0x33DAC` at `0x34BB4` until all three batches are complete.
+
+Because each ARMY_DATA constructor sets `+0x00=-1`, all thirty rows begin with the native free-row sentinel; `GetFreeArmy()` can consequently return the first row before any army is allocated. This constructor-time availability must not be conflated with a later `ArmyInit()` partial reset or with the transient `Game +0xABB8` scalar.

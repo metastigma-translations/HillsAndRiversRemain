@@ -2,15 +2,15 @@
 
 ## Verified Sally lifecycle audit — Game constructor ABB8 default classified
 
-- Starting main: `909baa0e6b3beaaeac2ca8a5acdc1740ec72559a`; exact-SHA CI [#2367](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49024901447) completed successfully: native C++, Python, and SDL3 build/integration all passed.
-- Sally lifecycle sections 27–31 remain closed: SetBaseUser, DamageCalculate, substituteScript, the portable IsSallyBase predicate order, setBaseSoldierScript and GameSceneInit are recorded.
-- New section 32 confirms that the Game C2 constructor initializes `Game +0xABB8` and adjacent `+0xABBC` to `-1` in both slices. Its body has no explicit A698 initialization and no direct ArmyInit, IsSallyBase or GameSceneInit call.
-- Exact C1/C2 entrypoints, paired scalar stores and the V6 literal-pool word are in section 32 and `ARMY_DATA_NOTES.md`.
+- Starting main: `5c19ff98fe9d071f3996d540a718e48e062495b4`; exact-SHA CI #2368 is the exact-SHA run for the preceding Game-constructor checkpoint.
+- Sections 27–32 remain closed: the Sally callers, GameSceneInit flag reset and Game C2 ABB8/ABBC defaults are documented.
+- New section 33 records the complete ARMY_DATA C2 default profile (14 words) and confirms that Game C2 constructs exactly 30 records at `Game +0x9D50`, stride `0x38`, extent `0x690`, in three batches of ten in both slices.
+- The full constructor sets every field; this is distinct from runtime `ArmyInit` partial reset. Next bounded task: enumerate ArmyInit's exact paired stores and confirm the A800-vs-ABB8 distinction.
 
 ## Active workstream — remaining Sally callers
 
-- Sections 9–32, including the GameSceneInit flag reset and Game constructor ABB8 default, are closed; do not repeat them.
-- **Next bounded task: `ARMY_DATA::ARMY_DATA()` and Game's 30-row construction**. Record all 14 default words, C1/C2 entrypoints, 30 × 0x38 array extent/loop structure and paired ARMv6/ARMv7 addresses. Keep this constructor initialization distinct from `ArmyInit` runtime cleanup, which is the following bounded subtask.
+- Sections 9–33, including Game and ARMY_DATA constructor initialization, are closed; do not repeat them.
+- **Next bounded task: `ArmyInit(int)` runtime partial reset**. Confirm its three row stores, conditional `Game +0xA800` clear, and absence of `Game +0xABB8`/`+0xA698` cleanup in both slices. Keep this bounded to the reset routine; do not reopen other army lifecycle paths.
 - For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source

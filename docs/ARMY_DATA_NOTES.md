@@ -46,6 +46,10 @@ The `ARMY_DATA::ARMY_DATA()` constructor sets the fourteen words to:
 | +0x30 | 0 |
 | +0x34 | 1 |
 
+Paired constructor evidence: C2 entry ARMv7 `0x6B3F4` / ARMv6 `0x6CBAC`; C1 thunks `0x6B43C` / `0x6CBF4`. All fourteen consecutive word stores are ARMv7 `0x6B400..0x6B434` and ARMv6 `0x6CBB8..0x6CBEC` in `+0x04` increments. Exact offset-to-store mapping is in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 33.
+
+The Game C2 constructor default-constructs the `boost::array<ARMY_DATA,30>` at `Game +0x9D50`. Its element stride is `0x38`; the constructor loop visits three batches of ten rows (`start+0x000`, `start+0x230`, `start+0x460`) across the `0x690`-byte array. Paired loop/call addresses are in lifecycle audit section 33.
+
 `GetFreeArmy()` scans records 0..29 and returns the first whose +0x00 is -1; it returns -1 when none is free. The slot is therefore considered allocated by its owner word, not by whether every other field is clean.
 
 `GetArmy(state)` counts records whose +0x00 equals the requested state and whose +0x1C movement progress is nonnegative. It does not merely count all records with a matching owner.
