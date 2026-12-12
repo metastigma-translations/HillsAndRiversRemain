@@ -1663,6 +1663,45 @@ bool testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo() {
                   "opcode 4 remains synchronous inside EventCtrl and preserves native update/process/draw order");
 }
 
+bool testEngineEventFlagReportsMissingSaveDataSkipHostAtomically() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    snapshot.eventFlags.group2[4] = 0x12345678u;
+    const auto originalFlags = snapshot.eventFlags.group2;
+
+    script::ScriptEventNestedCommandRaw flag{};
+    flag.markerByte = 4;
+    flag.signedPayloadLength = 4;
+    flag.payloadBytes = {2, 0, 7, 1}; // group 2, bit 7, set.
+    flag.rawWireBytes = {4, 4, 2, 0, 7, 1};
+    snapshot.nestedCommandsByEvent.push_back({flag});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    const auto result = runtime.runNativeEventCtrl(commandHost, services);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    return expect(result.has_value()
+                      && result->status ==
+                          script::ScriptEventControllerStatus::script_step_incomplete,
+                  "missing persistence host is reported as an incomplete native EventCtrl command")
+        && expect(runtime.lastNativeEventFlagCommandError() ==
+                      std::optional<script::ScriptEventFlagCommandError>{
+                          script::ScriptEventFlagCommandError::group_two_persistence_host_missing},
+                  "GameEngineRuntime exposes the exact missing SaveData::Skip host reason")
+        && expect(after.has_value()
+                      && after->eventFlags.group2 == originalFlags
+                      && after->queue.commandCursor == std::optional<std::int32_t>{0}
+                      && after->queue.activeEventIndex == 0,
+                  "failed group-2 persistence leaves both Script flag state and command cursor unchanged");
+}
+
 bool testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -1907,8 +1946,9 @@ int main() {
         && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
+        && testEngineEventFlagReportsMissingSaveDataSkipHostAtomically()
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 44 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 45 GameEngineRuntime test groups\n";
 }
