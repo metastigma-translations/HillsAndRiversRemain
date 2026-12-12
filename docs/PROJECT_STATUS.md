@@ -1131,3 +1131,10 @@ The same optional mask is passed from GameEngineHost into Free Map EventDataInit
 GitHub Actions [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native, Python and SDL3 jobs all succeeded. Native outputs include 8 ConditionCheck predicate groups, 33 Free Map Script groups and 49 GameEngineRuntime groups; SDL3 integration passed 9 GameApplication bootstrap groups.
 
 Next: ConditionCheck category 4 using STATE_DATA main-head data already owned by MapRouteRuntime::stateDataRuntime(). Category 2 item-count inventory and full category 3 base predicates remain open until all required inputs can be proven and supplied.
+
+
+## ConditionCheck category 4 — exact native comparison confirmed — 2026-12-12
+
+Paired ARMv6/ARMv7 instructions resolved the prior prose ambiguity. `isHeadEmpty` returns 1 exactly when STATE_DATA +0x04 is -1. ConditionCheck category 4 does not simply accept an arbitrary-byte inequality: it branches on the returned head-empty bit, accepts only expected bytes 0/1, and returns true exactly when payload +9 equals head presence (`mainHeadBaseIndex != -1`). Values 2..255 return false in both branches.
+
+Exact ARM sites and the truth table are recorded in `docs/SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md` and corrected in `docs/MAP_EVENT_NOTES.md`. This was re-read from the supplied universal executable; archive and executable SHA-256 values are documented in the technical note.
