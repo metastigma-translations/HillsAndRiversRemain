@@ -1015,6 +1015,23 @@ struct RecordingGameEngineScriptEventHost final
     }
 };
 
+game::NativeStateDataSnapshot makeStateDataWithItemInventories(
+    const game::StateDataItemInventorySnapshot& inventories) {
+    using namespace game::state_data_native_snapshot_detail;
+    game::NativeStateDataSnapshot snapshot{};
+    for (std::size_t state = 0; state < game::kStateCount; ++state) {
+        auto& raw = snapshot[state];
+        writeInt32LE(raw, kMainHeadBaseIndexOffset, -1);
+        for (std::size_t slot = 0; slot < kItemInventorySlotCount; ++slot) {
+            writeInt32LE(
+                raw,
+                kItemInventorySlotsOffset + slot * sizeof(std::int32_t),
+                inventories[state][slot]);
+        }
+    }
+    return snapshot;
+}
+
 script::ScriptEventDescriptorRaw makeNativeTimerEventDescriptor(
     std::int8_t eventType,
     std::int8_t selector,
@@ -1714,6 +1731,118 @@ bool testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks() {
                   "Game +0xA7EC is preserved in GameEngineGlobalsSnapshot copy/restore");
 }
 
+bool testEngineScriptEventCheckConditionType2UsesOwnedInventoryAndFallbacks() {
+    const game::StateDataItemInventorySnapshot inventories{{
+        {{42, 42, 7, -1, -1}},
+        {{42, 7, -1, -1, -1}},
+        {{42, -1, -1, -1, -1}},
+        {{42, 42, -1, -1, -1}}
+    }};
+    const auto stateDataSnapshot =
+        makeStateDataWithItemInventories(inventories);
+
+    const auto makeConditionSnapshot = [](
+        std::uint8_t stateIndex, std::uint8_t itemValue,
+        std::uint8_t threshold) {
+        script::ScriptEventRuntimeSnapshot snapshot{};
+        auto raw = makeNativeTimerEventDescriptor(4, 1, 0, 0);
+        raw[6] = 1;
+        raw[7] = 2;
+        raw[8] = stateIndex;
+        raw[9] = itemValue;
+        raw[10] = threshold;
+        raw[19] = 0;
+        raw[20] = 5;
+        snapshot.descriptorTable.descriptors.push_back(raw);
+        return snapshot;
+    };
+
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 4;
+    request.descriptorSelector = 1;
+
+    engine::GameEngineRuntime localRuntime(game::MapState{}, 0);
+    localRuntime.state().stateLoopGateA850 = -1;
+    localRuntime.state().turnCountA7F8 = 5;
+    if (!expect(localRuntime.mapRuntime().restoreNativeStateDataSnapshot(
+                    stateDataSnapshot) ==
+                    game::NativeStateDataSnapshotStatus::success,
+                "complete StateData source installs into the engine's existing MapRouteRuntime")) {
+        return false;
+    }
+    localRuntime.restoreNativeScriptEventSnapshot(makeConditionSnapshot(0, 42, 1));
+    RecordingGameEngineScriptEventHost localHost;
+    localHost.appearance = {std::nullopt};
+    const auto localResult = localRuntime.runScriptEventCheck(request, localHost);
+    if (!expect(localResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && localHost.appearanceCalls.empty(),
+                "engine EventCheck counts exact item 42 matches in one StateData row without host fallback")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime globalRuntime(game::MapState{}, 0);
+    globalRuntime.state().stateLoopGateA850 = -1;
+    globalRuntime.state().turnCountA7F8 = 5;
+    (void)globalRuntime.mapRuntime().restoreNativeStateDataSnapshot(
+        stateDataSnapshot);
+    globalRuntime.restoreNativeScriptEventSnapshot(makeConditionSnapshot(0xFF, 42, 4));
+    RecordingGameEngineScriptEventHost globalHost;
+    globalHost.appearance = {std::nullopt};
+    const auto globalResult = globalRuntime.runScriptEventCheck(request, globalHost);
+    if (!expect(globalResult.status ==
+                    script::ScriptEventCheckStatus::reserved_active
+                    && globalHost.appearanceCalls.empty(),
+                "engine EventCheck selector -1 aggregates exact inventory values across all four states")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime mismatchRuntime(game::MapState{}, 0);
+    mismatchRuntime.state().stateLoopGateA850 = -1;
+    mismatchRuntime.state().turnCountA7F8 = 5;
+    (void)mismatchRuntime.mapRuntime().restoreNativeStateDataSnapshot(
+        stateDataSnapshot);
+    mismatchRuntime.restoreNativeScriptEventSnapshot(makeConditionSnapshot(0, 42, 2));
+    RecordingGameEngineScriptEventHost mismatchHost;
+    mismatchHost.appearance = {true};
+    const auto mismatch = mismatchRuntime.runScriptEventCheck(request, mismatchHost);
+    if (!expect(mismatch.status == script::ScriptEventCheckStatus::not_found
+                    && mismatchHost.appearanceCalls.empty(),
+                "strict greater-than false from an owned inventory is not overridden by host true")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missingRuntime(game::MapState{}, 0);
+    missingRuntime.state().stateLoopGateA850 = -1;
+    missingRuntime.state().turnCountA7F8 = 5;
+    missingRuntime.restoreNativeScriptEventSnapshot(makeConditionSnapshot(0, 42, 0));
+    RecordingGameEngineScriptEventHost missingHost;
+    missingHost.appearance = {true};
+    const auto missing = missingRuntime.runScriptEventCheck(request, missingHost);
+    if (!expect(missing.status == script::ScriptEventCheckStatus::reserved_active
+                    && missingHost.appearanceCalls == std::vector<std::size_t>{0}
+                    && !missingRuntime.mapRuntime().hasNativeStateDataSnapshot(),
+                "without a complete raw inventory snapshot the engine delegates to its host")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime invalidStateRuntime(game::MapState{}, 0);
+    invalidStateRuntime.state().stateLoopGateA850 = -1;
+    invalidStateRuntime.state().turnCountA7F8 = 5;
+    (void)invalidStateRuntime.mapRuntime().restoreNativeStateDataSnapshot(
+        stateDataSnapshot);
+    invalidStateRuntime.restoreNativeScriptEventSnapshot(
+        makeConditionSnapshot(4, 42, 0));
+    RecordingGameEngineScriptEventHost invalidStateHost;
+    invalidStateHost.appearance = {true};
+    const auto invalidState =
+        invalidStateRuntime.runScriptEventCheck(request, invalidStateHost);
+    return expect(invalidState.status ==
+                      script::ScriptEventCheckStatus::reserved_active
+                      && invalidStateHost.appearanceCalls == std::vector<std::size_t>{0},
+                  "an out-of-range signed state selector remains delegated and is not treated as an empty row");
+}
+
 bool testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -2384,6 +2513,7 @@ int main() {
         && testEngineScriptEventCheckConditionType5UsesGameEntryMaskAndFallbacks()
         && testEngineScriptEventCheckConditionType3UsesOwnedBaseAndStateRecords()
         && testEngineScriptEventCheckConditionType4UsesOwnedStateDataHeadPresence()
+        && testEngineScriptEventCheckConditionType2UsesOwnedInventoryAndFallbacks()
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
@@ -2400,5 +2530,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 51 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 52 GameEngineRuntime test groups\n";
 }
