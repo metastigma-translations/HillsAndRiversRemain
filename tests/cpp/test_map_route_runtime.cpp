@@ -5454,7 +5454,9 @@ bool testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied() {
     occupiedArmy[0] = 0;
     for (auto& row : snapshot.armyData) row = occupiedArmy;
 
-    setBetrayOccupiedBase(snapshot, 10, 2, 0);
+    // Keep the marker unrelated to the changed state so this fixture
+    // isolates army-table exhaustion from friendly-marker erase.
+    setBetrayOccupiedBase(snapshot, 10, 2, 3);
     setBetraySoldiers(snapshot, 10, 1, 12);
     setBetrayDispatchPool(snapshot, 10, 1, 40);
 
