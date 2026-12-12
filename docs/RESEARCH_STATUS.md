@@ -8,13 +8,13 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** no honest single overall percentage is assigned yet. The repository contains isolated, tested C++ reference/resource/progression modules, but the full game-state simulation is not integrated; rendering/UI and Windows/Linux/Android shells are not implemented. Research progress must not be presented as port readiness.
 
-## Current Sally-mode offset audit checkpoint — troop() movement commit classified — 2026-12-12
+## Current Sally-mode offset audit checkpoint — BetrayFunc Sally prelude classified — 2026-12-12
 
-`troop()` (ARMv7 `0x22E80–0x22F80`; ARMv6 `0x23C84–0x23D84`) requires `IsTroops` and a positive BASE_DATA pending-send amount, then passes `Game +0xABB8`, direction and `true` to `SetArmyMove`. In selector 5 it additionally calls `sendStartArmyMove` with the provisional troop amount. After a successful SetArmyMove it clears `Game +0xA698`; it does not call ArmyInit, because the provisional row becomes ordinary moving-army state. The Sally-byte gates are in `singleTapEnd` caller, not in this callee. See `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 24.
+Exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed on `313e776eef1d265ffdc9ac360a14bd4e286527f5`: native progression, Python and SDL3.
 
-CI #2349 for predecessor SHA `dce4f801e1e2e3d69e721caa17d502e5c52c10bf` has native progression and Python passed; SDL3 remained in progress at checkpoint time.
+`BetrayFunc()` performs one pre-loop `IsSallyBase(0)` check on owned BASE_DATA[0], temporarily changes `STATE_DATA[stateIndex] +0x00`, and compares the active state's team to the base-0 owner's team. Only on mismatch does it merge provisional `ARMY_DATA +0x08` via `Game +0xABB8` into BASE_DATA[0]'s active-state soldier slot, call ArmyInit and clear A698. It restores the temporary STATE_DATA value; outer selector-3 owns the later persistent team write. Paired V7/V6 offsets and literal pool words are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 25, and `BETRAY_FUNC_NOTES.md`.
 
-Next bounded task: classify `BetrayFunc()` in both ARM slices, separating Sally provisional-row merge/ArmyInit from outer selector-3 temporary and final STATE_DATA writes.
+Next bounded task: classify `suspendSave()` A698/ABB8 accesses and prove which writes target staged save copies versus live runtime objects in both ARM slices.
 
 
 ## Confirmed

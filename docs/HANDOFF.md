@@ -1,19 +1,18 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset audit — troop() movement commit classified
+## Verified Sally offset audit — BetrayFunc Sally prelude classified
 
-- Current main before this checkpoint: `dce4f801e1e2e3d69e721caa17d502e5c52c10bf` (`Classify BombardFunc Sally provisional-row reduction and cleanup`).
-- Exact-SHA CI [#2349](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49015825101) is running on that SHA: native progression and Python passed; SDL3 adapter/event tests were still in progress when this checkpoint was prepared.
-- Predecessor exact-SHA CI [#2348](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49015627591) passed all three jobs.
-- Sally sections 9–23 classify updateSelectableBase, gauge writers, constructor defaults, draw/input consumers, Sally→Teleporter transfer, AddSoldier, updateBombItem, cancelArmy, and BombardFunc across ARMv6/ARMv7.
-- New section 24 classifies `troop()`: caller-side Sally gates in `singleTapEnd`, positive pending-send/IsTroops preconditions, optional selector-5 `sendStartArmyMove`, `SetArmyMove(index,direction,true)`, and the A698 clear after a successful movement commit. It confirms no ArmyInit in the transfer path.
+- Current main before this checkpoint: `313e776eef1d265ffdc9ac360a14bd4e286527f5` (`Classify troop Sally transfer into ordinary moving army`).
+- Exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed native progression, Python and SDL3 on that exact SHA.
+- Sally sections 9–24 classify the update-loop reader, gauge writers, draw/input consumers, constructor defaults, Teleporter handoff, AddSoldier, updateBombItem, cancelArmy, BombardFunc and troop().
+- New section 25 records BetrayFunc's one pre-loop `IsSallyBase(0)` and conditional base-0 Sally provisional merge. It distinguishes its temporary STATE_DATA store/restore from outer selector-3's persistent store, and records the exact ARMv6/ARMv7 ABB8/A698 accesses.
 
 ## Active workstream — Sally +0xA698 / +0xABB8 exact reader/writer audit
 
-- Do not repeat the already established manual-send activation, `IsSallyBase` predicate, draw/input readers, gauge writers, direct Sally-byte stores, constructor sentinels, ArmyInit/reset callers, stale-index behavior, suspend normalization, or sections 22–24.
-- **Next bounded task: `BetrayFunc()`**. Record paired ARMv7/ARMv6 function boundaries, the direct `+0xABB8` reads/writes, each `ARMY_DATA +0x08` read/merge and ArmyInit edge, Sally `IsSallyBase` branches, and exact A698 clear/read status. Separate caller's temporary STATE_DATA team write from BetrayFunc's internal changes and from outer selector-3 final store.
-- After `BetrayFunc`, continue `suspendSave`, `SetBaseUser`, and `DamageCalculate`; then classify `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, and constructor/reset sites. Finish with one compact paired reader/writer/caller matrix and explicit Open indirect/bulk aliases.
-- For each independently confirmed result: update the Sally technical note, `docs/RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify resulting main SHA and exact-SHA CI; then continue automatically.
+- Do not repeat activation, `IsSallyBase` predicate internals, draw/input readers, gauge writers, constructor sentinels, ArmyInit/reset callers, stale-index behavior, suspend normalization, or Sally sections 22–25.
+- **Next bounded task: `suspendSave()`**. Record the exact reads of A698/ABB8, the array-copy and row-normalization stores, active-state/base/pending/dispatch accesses, whether the live Game/BASE_DATA/ARMY_DATA objects are modified or only the staged snapshot, paired V7/V6 ranges and literal-pool aliases. Keep ABB8 scalar serialization separate from the copied ARMY_DATA row.
+- After suspendSave, continue `SetBaseUser` and `DamageCalculate`, then `Script::substituteScript`, `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Finish the compact paired reader/writer/caller matrix with Open indirect/bulk aliases explicit.
+- For each confirmed result: update `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, the relevant detailed note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`; verify the resulting main SHA and exact-SHA CI; then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

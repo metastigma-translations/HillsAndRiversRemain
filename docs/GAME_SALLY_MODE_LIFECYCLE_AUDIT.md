@@ -333,3 +333,28 @@ Thus `BombardFunc()` is another in-mode `ARMY_DATA +0x08` reducer, not a direct 
 - ARMv6 paired reads are `0x30E88` and `0x3104C`; the corresponding `troop()` call sites are `0x31008` and `0x310CC`.
 
 Therefore `troop()` has one direct `+0xABB8` read for the `SetArmyMove` argument (plus the selector-5 row lookup), one direct `+0xA698` clear after successful commit, and no direct Sally-byte read or ArmyInit. The active-mode predicate is in its caller's control flow; the commit itself is the transition from provisional to ordinary movement.
+
+## 25. BetrayFunc — one pre-loop Sally merge for BASE_DATA[0]
+
+`Scene::Game::BetrayFunc(int stateIndex,int newTeam)` contains a single Sally-specific check before its BASE_DATA scan. The function does **not** call `IsSallyBase(baseIndex)` for every row in the later 0..99 loop.
+
+- Function bounds: ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9EC`.
+- The function first resolves `BASE_DATA[0]` and tests its owner (`BASE_DATA[0] +0x04`) for -1. Only when base 0 is owned does it call `IsSallyBase(0)`: ARMv7 call `0x2B52C`; ARMv6 `0x2C458`. This is the only direct `IsSallyBase` call in BetrayFunc in either slice.
+- When the predicate succeeds, it resolves `STATE_DATA[stateIndex]`, saves the entry `+0x00` team word to a stack local, and temporarily stores `newTeam` into that word: ARMv7 store `0x2B54C`, saved original from stack later restored at `0x2B5D0`; ARMv6 store `0x2C478`, saved original restored at `0x2C4FC`.
+- It reads the active state index from `Game +0xA7E8` (ARMv7 load `0x2B554`; ARMv6 literal-pool load `0x2C480` via pool word `0x2C9F0 = 0x0000A7E8`). It obtains the active state's `STATE_DATA +0x00` team and the owner state's team for `BASE_DATA[0]`, then compares them: ARMv7 loads/compare at `0x2B560–0x2B570`; ARMv6 at `0x2C488–0x2C49C`.
+- If those team indexes are equal, it skips the provisional army merge, `ArmyInit`, and A698 clear, then restores the selected STATE_DATA team word. If they differ, it computes the active state's soldier slot in `BASE_DATA[0]`, reads that slot, reads the Sally provisional row selected by `Game +0xABB8`, adds its `ARMY_DATA +0x08` count, and writes the sum back to that active-state BASE_DATA soldier slot.
+- ARMv7 provisional-row references: `+0xABB8` offset materialized at `0x2B58C`; index loads at `0x2B590` and `0x2B5AC`; row `+0x08` read at `0x2B59C`. The active-state BASE_DATA soldier word is read at `0x2B594` and receives the sum at `0x2B5A8`.
+- ARMv6 uses pool word `0x2C9F4 = 0x0000ABB8`; the offset is loaded at `0x2C4B4`, and the row index is read at `0x2C4C0` and reloaded for cleanup at `0x2C4D8`. The row `+0x08` read is `0x2C4C8`; active-state BASE_DATA soldier word read/store are `0x2C4BC` / `0x2C4D4`.
+- After the merge, BetrayFunc calls `ArmyInit(Game +0xABB8)` (ARMv7 `0x2B5B0`; ARMv6 `0x2C4DC`) and clears `Game +0xA698` (ARMv7 `strb` `0x2B5BC`, offset materialized at `0x2B5B4`; ARMv6 literal-pool load `0x2C4E0` via `0x2C9F8 = 0x0000A698`, store `0x2C4E8`). The provisional index scalar itself is not cleared.
+- The temporary `STATE_DATA[stateIndex] +0x00` value is restored after either Sally comparison outcome (ARMv7 `0x2B5D0`; ARMv6 `0x2C4FC`). BetrayFunc therefore does not persist the requested team in STATE_DATA.
+
+### Direct Sally-offset classification
+
+- `Game +0xABB8`: direct read-only index loads for the provisional-row merge and the subsequent ArmyInit argument; **no scalar store** to ABB8 occurs in BetrayFunc.
+- `Game +0xA698`: no direct read in BetrayFunc. The predicate is helper-mediated by `IsSallyBase(0)`; one direct zero store occurs only after the differing-team provisional merge and ArmyInit.
+- `Game +0xA7E8`: active-state index reader, not the Sally provisional row index.
+- The function's temporary STATE_DATA team write/restore is internal to BetrayFunc. The separate outer `expressionScript` selector-3 caller invokes BetrayFunc only when old team differs, then performs the persistent team write at ARMv7 `0x707EC` / ARMv6 `0x71FDC`; do not attribute that caller-owned final store to BetrayFunc.
+
+### Correction to the previous loop description
+
+The earlier wording that said BetrayFunc evaluates `IsSallyBase(baseIndex)` for each occupied BASE_DATA row was too broad. The binary shows one pre-loop `IsSallyBase(0)` call tied to `BASE_DATA[0]`; the later 0..99 base scan is a distinct Branch-A/Branch-B algorithm and does not repeat the Sally predicate per row. The Sally provisional-count merge described here is therefore a one-time base-0 prelude, not a per-base Sally side effect.

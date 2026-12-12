@@ -54,17 +54,17 @@ The array bases visible in both slices are:
 - `BASE_DATA`: Game +`0x5700`.
 - `ARMY_DATA`: Game +`0x9D50`.
 
-For each occupied BASE_DATA row, the function first evaluates `IsSallyBase(baseIndex)`. It does not permanently change the selected team's STATE_DATA word during this work: temporary writes are restored before the base-loop proceeds.
+Before the BASE_DATA loop, the function resolves `BASE_DATA[0]`, rejects the Sally prelude when its owner is -1, and makes one `IsSallyBase(0)` call (ARMv7 `0x2B52C`; ARMv6 `0x2C458`). This check is not repeated for each later base row. If the predicate succeeds, the dedicated base-0 Sally merge described below runs first; only after it restores the temporary STATE_DATA team word does the independent BASE_DATA 0..99 loop begin.
 
 ## Sally-selected base side effect
 
-When `IsSallyBase(baseIndex)` is true:
+When the one pre-loop `IsSallyBase(0)` check is true:
 
-1. Temporarily write the requested new team value to the selected `STATE_DATA +0x00`.
-2. Read active state from Game +`0xA7E8`, compare that state's team with the selected base owner's team, and continue only when they differ.
-3. Read the provisional Sally army index from Game +`0xABB8`; add its `ARMY_DATA +0x08` soldier count to the selected base's soldier slot for the active state.
-4. Call `ArmyInit(Game +0xABB8)` and clear byte Game +`0xA698`.
-5. Restore the selected STATE_DATA +0x00 to its entry value.
+1. Temporarily write the requested new team value to `STATE_DATA[stateIndex] +0x00` (ARMv7 `0x2B54C`; ARMv6 `0x2C478`), preserving its entry value on the stack.
+2. Read active state from Game +`0xA7E8` and compare the active state's team with the owner state's team for `BASE_DATA[0]` (ARMv7 `0x2B560–0x2B570`; ARMv6 `0x2C488–0x2C49C`).
+3. Only when those team indexes differ, read the provisional Sally army index from Game +`0xABB8`, add its `ARMY_DATA +0x08` count to `BASE_DATA[0]`'s soldier slot for the active state, and store the sum.
+4. On that differing-team path only, call `ArmyInit(Game +0xABB8)` and clear byte Game +`0xA698` (ARMv7 `0x2B5B0/0x2B5BC`; ARMv6 `0x2C4DC/0x2C4E8`).
+5. Restore the original `STATE_DATA[stateIndex] +0x00` on both the equal- and differing-team outcomes (ARMv7 `0x2B5D0`; ARMv6 `0x2C4FC`).
 
 This is a distinct provisional-army transfer. It is not the same as the garrison conversions below, and it must use the existing Sally owner rather than a second army index.
 
@@ -224,3 +224,11 @@ Coverage:
 
 The actual presentation owner is still external to this repository. No production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle implementation or binding layer is present, so returned requests remain explicit outputs rather than executed presentation effects.
 
+
+### Sally offset xref addendum — paired exact locations
+
+The single pre-loop `IsSallyBase(0)` is called at ARMv7 `0x2B52C` / ARMv6 `0x2C458`. `BetrayFunc` then temporarily stores the requested team into `STATE_DATA[stateIndex] +0x00` and restores the original value at ARMv7 `0x2B54C` / `0x2B5D0`, ARMv6 `0x2C478` / `0x2C4FC`.
+
+The provisional row is read from `Game +0xABB8` at ARMv7 `0x2B590` and reloaded for `ArmyInit` at `0x2B5AC`; the `ARMY_DATA +0x08` count is read at `0x2B59C`. ARMv6 uses literal-pool word `0x2C9F4 = 0x0000ABB8`, with index loads at `0x2C4C0` and `0x2C4D8`, and count read at `0x2C4C8`. The active state's BASE_DATA soldier slot is updated at ARMv7 `0x2B594/0x2B5A8` and ARMv6 `0x2C4BC/0x2C4D4`.
+
+`ArmyInit` is called at ARMv7 `0x2B5B0` / ARMv6 `0x2C4DC`; the subsequent direct A698 zero stores are ARMv7 `0x2B5BC` and ARMv6 `0x2C4E8` (pool word `0x2C9F8 = 0x0000A698`). There is no direct A698 read and no ABB8 scalar write in BetrayFunc. Outer selector-3's persistent STATE_DATA write remains at ARMv7 `0x707EC` / ARMv6 `0x71FDC`, outside the function.

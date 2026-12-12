@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — troop() movement commit classified — 2026-12-12
+## Latest Sally offset audit checkpoint — BetrayFunc pre-loop Sally merge classified — 2026-12-12
 
-Current main before this checkpoint: `dce4f801e1e2e3d69e721caa17d502e5c52c10bf`; CI #2349 on that SHA has passed native progression and Python, with SDL3 still in progress. Its predecessor #2348 passed all three jobs.
+Current main before this checkpoint: `313e776eef1d265ffdc9ac360a14bd4e286527f5`; exact-SHA CI [#2350](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49016064906) passed native progression, Python and SDL3.
 
-`troop()` (ARMv7 `0x22E80–0x22F80`; ARMv6 `0x23C84–0x23D84`) checks `IsTroops` and a positive BASE_DATA pending-send amount, optionally sends the selector-5 `sendStartArmyMove` notification, then commits the provisional row through `SetArmyMove(Game +0xABB8, direction, true)`. Only after the movement commit does it clear `Game +0xA698`. It does not call `ArmyInit`; the row becomes an ordinary moving army and the scalar +0xABB8 may remain stale. The Sally-byte reads are in caller `singleTapEnd`, not in `troop()` itself. Paired ARMv6/ARMv7 offsets and literal pool are recorded in Sally audit section 24.
+`BetrayFunc()` (ARMv7 `0x2B4C8–0x2BAC0`; ARMv6 `0x2C3F4–0x2C9EC`) makes one pre-loop `IsSallyBase(0)` call, not one predicate call for each BASE_DATA row. On that base-0 Sally path it temporarily writes the requested team to `STATE_DATA[stateIndex]`, compares active-state and base-owner teams, and only if they differ merges `ARMY_DATA[Game +0xABB8].+0x08` into BASE_DATA[0]'s active-state soldier slot, calls ArmyInit and clears A698. The temporary team is restored inside BetrayFunc; outer selector-3's persistent write remains in the caller. Paired offsets and V6 pool words are in Sally audit section 25 and `BETRAY_FUNC_NOTES.md`.
 
-**Next active audit:** paired ARMv6/ARMv7 `BetrayFunc()` references, separating its Sally merge/ArmyInit path from the outer selector-3 caller's temporary and final STATE_DATA team writes.
+**Next active audit:** `suspendSave()` paired ARMv6/ARMv7 A698/ABB8 reads and row-normalization writes, with explicit distinction between staged snapshot copies and live runtime objects.
 
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
