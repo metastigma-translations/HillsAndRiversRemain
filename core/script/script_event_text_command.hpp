@@ -1,0 +1,199 @@
+#pragma once
+
+#include "script_event_runtime.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <vector>
+
+namespace hills_and_rivers::script {
+
+inline constexpr std::array<std::int32_t, 12> kNativeGeneralMessageOffsets{{
+    0, 5, 10, 15, 24, 29, 34, 20, 21, 22, 23, 22
+}};
+
+struct ScriptEventTextArguments {
+    // Exact four int32 values passed to Scene::Game::addEventText().
+    std::array<std::int32_t, 4> fields{};
+};
+
+enum class ScriptEventTextBuildError {
+    none,
+    wrong_opcode,
+    command_too_short,
+    selected_state_out_of_range,
+    selected_state_general_unknown,
+    negative_general_id,
+    general_offset_index_out_of_range,
+    native_dynamic_command_read_out_of_bounds,
+};
+
+struct ScriptEventTextBuildResult {
+    ScriptEventTextBuildError error{ScriptEventTextBuildError::wrong_opcode};
+    ScriptEventTextArguments arguments{};
+    std::optional<std::int32_t> selectedState{};
+    std::optional<std::int32_t> generalId{};
+    std::optional<std::size_t> dynamicCommandByteIndex{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return error == ScriptEventTextBuildError::none;
+    }
+};
+
+// Opcode 0: addEventText(cmd[3], cmd[1], signed(cmd[6]), cmd[4]).
+[[nodiscard]] inline ScriptEventTextBuildResult buildMessageScriptArguments(
+    const std::vector<std::uint8_t>& nativeCommandBytes) noexcept {
+    ScriptEventTextBuildResult result{};
+    if (nativeCommandBytes.empty() || nativeCommandBytes[0] != 0u) {
+        result.error = ScriptEventTextBuildError::wrong_opcode;
+        return result;
+    }
+    if (nativeCommandBytes.size() <= 6u) {
+        result.error = ScriptEventTextBuildError::command_too_short;
+        return result;
+    }
+
+    const std::uint8_t signedByte = nativeCommandBytes[6];
+    const std::int32_t signedValue = signedByte < 0x80u
+        ? static_cast<std::int32_t>(signedByte)
+        : static_cast<std::int32_t>(signedByte) - 0x100;
+    result.arguments.fields = {{
+        static_cast<std::int32_t>(nativeCommandBytes[3]),
+        static_cast<std::int32_t>(nativeCommandBytes[1]),
+        signedValue,
+        static_cast<std::int32_t>(nativeCommandBytes[4])
+    }};
+    result.error = ScriptEventTextBuildError::none;
+    return result;
+}
+
+// Opcode 1: the command's +4 byte selects STATE_DATA. Its +0x14 general ID
+// selects the static 12-word offset table and also chooses cmd[6 + generalId].
+// The dynamic byte access is bounds-checked here; the native handler itself
+// performs no local string-length check and some archive rows read beyond the
+// resulting native std::string.
+[[nodiscard]] inline ScriptEventTextBuildResult buildGeneralMessageScriptArguments(
+    const std::vector<std::uint8_t>& nativeCommandBytes,
+    const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds) noexcept {
+    ScriptEventTextBuildResult result{};
+    if (nativeCommandBytes.empty() || nativeCommandBytes[0] != 1u) {
+        result.error = ScriptEventTextBuildError::wrong_opcode;
+        return result;
+    }
+    if (nativeCommandBytes.size() <= 6u) {
+        result.error = ScriptEventTextBuildError::command_too_short;
+        return result;
+    }
+
+    const std::int32_t stateIndex =
+        static_cast<std::int32_t>(nativeCommandBytes[4]);
+    result.selectedState = stateIndex;
+    if (stateIndex < 0 ||
+        stateIndex >= static_cast<std::int32_t>(stateGeneralIds.size())) {
+        result.error = ScriptEventTextBuildError::selected_state_out_of_range;
+        return result;
+    }
+    if (!stateGeneralIds[static_cast<std::size_t>(stateIndex)].has_value()) {
+        result.error = ScriptEventTextBuildError::selected_state_general_unknown;
+        return result;
+    }
+
+    const std::int32_t generalId =
+        *stateGeneralIds[static_cast<std::size_t>(stateIndex)];
+    result.generalId = generalId;
+    if (generalId < 0) {
+        result.error = ScriptEventTextBuildError::negative_general_id;
+        return result;
+    }
+    if (generalId >=
+        static_cast<std::int32_t>(kNativeGeneralMessageOffsets.size())) {
+        result.error = ScriptEventTextBuildError::general_offset_index_out_of_range;
+        return result;
+    }
+
+    const std::size_t dynamicIndex = 6u + static_cast<std::size_t>(generalId);
+    result.dynamicCommandByteIndex = dynamicIndex;
+    if (dynamicIndex >= nativeCommandBytes.size()) {
+        result.error =
+            ScriptEventTextBuildError::native_dynamic_command_read_out_of_bounds;
+        return result;
+    }
+
+    const std::int32_t offset =
+        kNativeGeneralMessageOffsets[static_cast<std::size_t>(generalId)];
+    result.arguments.fields = {{
+        static_cast<std::int32_t>(nativeCommandBytes[3]),
+        static_cast<std::int32_t>(nativeCommandBytes[1]) + generalId,
+        generalId + 1,
+        static_cast<std::int32_t>(nativeCommandBytes[dynamicIndex]) + offset
+    }};
+    result.error = ScriptEventTextBuildError::none;
+    return result;
+}
+
+class ScriptEventTextSink {
+public:
+    virtual ~ScriptEventTextSink() = default;
+    virtual void addEventText(const ScriptEventTextArguments& arguments) = 0;
+};
+
+// Executes only the two confirmed text-producing handlers. Opcode 0 returns
+// zero so ScriptFunc applies the common +1 cursor postamble. Opcode 1 sets
+// Script +0x110 to zero, increments +0x10C itself, and returns nonzero so
+// ScriptFunc does not apply the common postamble a second time.
+class ScriptEventTextCommandHost final : public ScriptCommandExecutionHost {
+public:
+    ScriptEventTextCommandHost(
+        const std::array<std::optional<std::int32_t>, 4>& stateGeneralIds,
+        ScriptEventTextSink& sink) noexcept
+        : stateGeneralIds_(stateGeneralIds), sink_(sink) {}
+
+    [[nodiscard]] ScriptEventTextBuildError lastBuildError() const noexcept {
+        return lastBuildError_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t> executeCommand(
+        std::int32_t,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) override {
+        lastBuildError_ = ScriptEventTextBuildError::none;
+        if (opcode != 0u && opcode != 1u) {
+            lastBuildError_ = ScriptEventTextBuildError::wrong_opcode;
+            return std::nullopt;
+        }
+        if (!snapshot.queue.commandCursor.has_value() ||
+            *snapshot.queue.commandCursor != commandIndex ||
+            commandIndex == std::numeric_limits<std::int32_t>::max()) {
+            lastBuildError_ = ScriptEventTextBuildError::command_too_short;
+            return std::nullopt;
+        }
+
+        const ScriptEventTextBuildResult built = opcode == 0u
+            ? buildMessageScriptArguments(nativeCommandBytes)
+            : buildGeneralMessageScriptArguments(
+                nativeCommandBytes, stateGeneralIds_);
+        lastBuildError_ = built.error;
+        if (!built) return std::nullopt;
+
+        sink_.addEventText(built.arguments);
+        if (opcode == 0u) {
+            return 0;
+        }
+
+        snapshot.queue.operationState = 0;
+        ++(*snapshot.queue.commandCursor);
+        return 1;
+    }
+
+private:
+    std::array<std::optional<std::int32_t>, 4> stateGeneralIds_{};
+    ScriptEventTextSink& sink_;
+    ScriptEventTextBuildError lastBuildError_{ScriptEventTextBuildError::none};
+};
+
+} // namespace hills_and_rivers::script
