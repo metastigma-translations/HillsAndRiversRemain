@@ -33,25 +33,34 @@ Last updated: 2026-12-12
 - Categories 0 and 2 remain externally hosted. Category 2 requires a concrete inventory owner; it is not implemented by borrowing item counters or guessing quantities.
 - No complete SaveData::Skip disk persistence, full getMessageId dictionary, localized dialogue, or playable game is claimed. Research-only estimate remains frozen around 70%.
 
-### Next bounded implementation task — wire the owned STATE_DATA inventory for ConditionCheck category 2
+### Verified implementation checkpoint — ConditionCheck category 2 inventory
 
-The first confirmed source audit is saved in `docs/CONDITION_CHECK_ITEM_COUNT_RUNTIME_NOTES.md`. The current repository already owns the complete four-row `NativeStateDataSnapshot` through `MapRouteRuntime::stateDataRuntime()`; the five raw item slots are at STATE_DATA +0x28..+0x38. The full raw snapshot availability flag must gate the new count accessor.
+- Verified source/test main SHA: `ee5de4149af5d8f1db88275b1c4db9d40ac9d5e4`.
+- GitHub Actions [#2146](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48924660371) completed with success on that exact SHA. `native-progression-tests`, `python-tests`, and `sdl3-platform-build` all succeeded.
+- `StateDataRuntime::copyItemInventorySnapshot()` projects only the five signed raw item words at +0x28..+0x38 from all four imported `0xAC` STATE_DATA records. It returns unavailable until the complete raw snapshot is restored; empty slots are represented only by the actual -1 words in that snapshot.
+- Category2 uses descriptor +8 signed state index (-1 = four-state aggregation, 0..3 = one row), +9 exact unsigned item value, +10 unsigned strict threshold. It counts exact stored 32-bit item values and returns `count > threshold`; no last-digit/class comparison or item-use statistic is used.
+- The same optional inventory view is wired into Free Map EventDataInit and runtime Script EventCheck. GameApplication obtains an optional initial `NativeStateDataSnapshot` from `GameEngineHost::scriptInitialStateDataSnapshot()`, applies it to the temporary bootstrap owner and then installs the same raw image into the long-lived MapRouteRuntime. Missing images and invalid state selectors remain host fallback, not zero-count assumptions.
+- Native logs report 119 MapRouteRuntime groups, 38 Free Map Script groups, 21 ConditionCheck predicate groups and 52 GameEngineRuntime groups. SDL3 platform build and Application host tests also passed.
+- The runtime implements access to an inventory image but does not manufacture one; the actual game/save adapter must supply it through the optional host service. Research-only estimate stays frozen around 70%.
 
+### Next bounded implementation task — inspect ConditionCheck category 0 expression-variable ownership
 
+Category 0 is the only ConditionCheck category (0–5) not yet implemented natively. `docs/MAP_EVENT_NOTES.md` already proves the byte layout and comparison operators:
+- signed variable selector at descriptor +8;
+- signed BE16 first operand at +9..+10;
+- signed operator at +11 (0..5: ==, !=, <, >, <=, >=);
+- signed byte +12 enables a second variable lookup when it equals 1;
+- signed second variable selector at +13;
+- signed BE32 second operand at +14..+17; otherwise that immediate BE32 is compared directly.
 
-Native evidence in `docs/MAP_EVENT_NOTES.md` establishes:
-- descriptor +7 selects category 2;
-- payload +8 is signed STATE_DATA index (−1 means global count);
-- payload +9 is item code;
-- payload +10 is a strict greater-than threshold;
-- native `Game::getItemCount(stateIndex,itemCode)` counts matching item records in the chosen STATE_DATA inventory, or across four inventories for stateIndex −1.
+1. Find the actual owner and producer of the native expression-variable values used by ConditionCheck category 0. Search existing Game/Script state projections, source notes and command writers; do not make a speculative map of selector codes.
+2. Establish the exact lookup semantics (including signedness, missing/out-of-range selector behavior, and whether the same resolver feeds both left and optional right operands) from existing paired ARM evidence and any concrete caller-owned runtime data.
+3. Save the first confirmed selector/value mapping or precise missing-owner fact into a focused note and commit immediately.
+4. If all dependencies are represented by a current engine-owned object, add a read-only optional resolver and wire it to EventDataInit/EventCheck; compare the two resolved values using the six native operators.
+5. If the owner/value table is not present or selectors are not fully established, leave category 0 delegated to the injected predicate host and switch to another self-contained task. Do not invent selector meanings, fallback values, or arithmetic.
+6. Add tests for signed selectors/operands, all six comparisons, optional second lookup, missing data and both EventDataInit/runtime call paths; verify exact-SHA CI before changing this handoff again.
 
-1. Audit the current repository for an actual owned item/inventory representation reachable from MapRouteRuntime or GameEngineRuntime. Do not equate base soldier counts, item-drop seeds, or event command counts with carried inventory.
-2. If a concrete inventory owner exists, inspect its exact count semantics and add a narrow optional count query that can distinguish “zero items” from “inventory unavailable”.
-3. Implement category 2 only when both the selected STATE_DATA inventory and item code are represented exactly; preserve the native strict `count > threshold` comparison and global `stateIndex == -1` four-player aggregation.
-4. Wire the same source into EventDataInit and runtime EventCheck. Unavailable inventories or unsupported item encodings remain host fallback.
-5. Tests: individual STATE_DATA count, global aggregation, no-match zero, threshold equality vs greater-than, invalid state/item input, missing inventory, immediate/deferred EventDataInit, runtime EventCheck.
-6. If the repository does not contain a complete inventory owner, record the proven gap in HANDOFF and switch to another self-contained implementation slice. Do not invent item counts.
+Concrete SaveData::Skip disk persistence and the separate Event::Data/getMessageId dictionary remain external/data-incomplete boundaries. Do not reopen them while the category-0 owner audit is in progress.
 
 ### Parked reverse-engineering findings — not the active workstream
 
