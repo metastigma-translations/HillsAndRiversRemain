@@ -547,6 +547,14 @@ struct BetrayBattleHandoffRequest {
     std::int32_t baseIndex{-1};
     std::int32_t attackerStateIndex{-1};
     std::int32_t soldierCount{0};
+
+    [[nodiscard]] bool operator==(
+        const BetrayBattleHandoffRequest& other) const noexcept {
+        return armySlot == other.armySlot &&
+            baseIndex == other.baseIndex &&
+            attackerStateIndex == other.attackerStateIndex &&
+            soldierCount == other.soldierCount;
+    }
 };
 
 struct BetrayFuncResult {

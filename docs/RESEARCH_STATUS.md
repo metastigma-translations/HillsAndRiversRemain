@@ -2069,3 +2069,8 @@ Open implementation edges: the complete AttackAnimationList erase adapter, SetAr
 ## Documentation checkpoint — BetrayFunc paired-slice handoff — CI #2308 — 2026-12-12
 
 The new `docs/BETRAY_FUNC_NOTES.md` and corrected selector-3 handoff/research status were committed to `main` at `1fad0e1f0f605fd833e5efd640a26af9de4a11ac`. Exact-SHA GitHub Actions [#2308](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48993617703) passed all three jobs: native progression, Python, and SDL3 platform build. This is documentation/CI verification only; selector 3 is still the active implementation task and no BetrayFunc runtime code is claimed by this checkpoint.
+
+
+## BetrayFunc MapRoute implementation checkpoint — CI #2310 — 2026-12-12
+
+Commit `d938bddb3abcad8c947f4e78d85b0d769b9a75d3` added the staged selector-3/Betray MapRoute implementation and six regression groups for Branch A routing, Branch A without a neighbor, both Branch B owner cases, Sally provisional transfer and missing entered-mask failure atomicity. Exact-SHA CI [#2310](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994737360) failed at the new test translation unit for two C++17 test-only declaration/equality issues; these are being corrected immediately. Do not claim selector 3 integrated until the suite executes and exact-SHA CI passes. The MapRoute method still returns explicit host-side requests for AttackAnimationList erasure, route animation and battle presentation; those effects are not executed by this data-only layer.

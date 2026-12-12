@@ -113,6 +113,8 @@ game::NativeArmyDataSnapshot makeNativeArmyDataSnapshot() {
     return snapshot;
 }
 
+game::NativeStateDataSnapshot makeNativeStateDataSnapshot();
+
 game::NativeMapWorldSnapshot makeBetrayWorldSnapshot() {
     using namespace game::base_data_native_snapshot_detail;
     using namespace game::state_data_native_snapshot_detail;

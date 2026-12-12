@@ -1,5 +1,12 @@
 # Current handoff — 2026-12-12
 
+## Active implementation checkpoint — BetrayFunc MapRoute projection — CI #2310 compiling test failure
+
+- Current `main` SHA before this checkpoint: `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.
+- Added `MapRouteRuntime::applyExpressionSelector3` and six focused native map-world regressions in commit `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.
+- Exact-SHA CI [#2310](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994737360) found two test-translation compile issues only: the new Betray fixture called `makeNativeStateDataSnapshot` before its definition, and the Branch-B expected request vector needed C++17 `operator==`. The MapRoute header itself produced no compile diagnostic before that test translation unit failed.
+- Immediate correction: add a forward declaration for the fixture helper and value equality for `BetrayBattleHandoffRequest`; rerun exact-SHA CI. Do not mark the runtime validated until all six new test groups execute and pass.
+
 ## Verified main checkpoint — expressionScript selector 4 plus selectors 5/6 — CI #2305
 
 - Current `main` SHA: `e7179a89c01fe437e526b846a4739a5332a7048e`.
