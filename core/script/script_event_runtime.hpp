@@ -33,6 +33,9 @@ struct ScriptEventQueueSnapshot {
     std::optional<std::int32_t> commandCursor{};
     std::int32_t operationState{-1};       // Script +0x110
     std::int32_t deferredStartIndex{-1};   // Script +0x118
+    // Constructor seeds zero; RunStartScript sets one. ScriptInit and
+    // ScriptStackClear do not reset this Script +0xB48 byte.
+    std::uint8_t scriptFuncContinuationGateB48{0};
 };
 
 enum class ScriptEventQueueStatus {
@@ -57,6 +60,27 @@ struct ScriptEventQueueResult {
     }
 };
 
+enum class ScriptRunStartStatus {
+    started_without_deferred_event,
+    deferred_event_activated,
+    deferred_event_queued,
+    reserve_fallback_required,
+    invalid_deferred_event,
+};
+
+struct ScriptRunStartResult {
+    ScriptRunStartStatus status{ScriptRunStartStatus::invalid_deferred_event};
+    std::optional<std::int32_t> eventIndex{};
+    std::optional<std::size_t> queueSlot{};
+    bool scriptFuncContinuationGateEnabled{false};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == ScriptRunStartStatus::started_without_deferred_event ||
+               status == ScriptRunStartStatus::deferred_event_activated ||
+               status == ScriptRunStartStatus::deferred_event_queued;
+    }
+};
+
 class ScriptEventQueueRuntime {
 public:
     [[nodiscard]] const ScriptEventQueueSnapshot& state() const noexcept {
@@ -69,6 +93,39 @@ public:
 
     [[nodiscard]] ScriptEventQueueSnapshot copyState() const noexcept {
         return state_;
+    }
+
+    // RunStartScript releases the single deferred +0x118 event through the
+    // normal ReserveScript queue. It clears +0x118 and sets +0xB48 to one even
+    // when no deferred event was pending. The queue-full fallback remains
+    // explicit and leaves this snapshot unchanged.
+    [[nodiscard]] ScriptRunStartResult runStartScript() noexcept {
+        ScriptRunStartResult result{};
+        const std::int32_t deferredIndex = state_.deferredStartIndex;
+        if (deferredIndex == -1) {
+            result.status = ScriptRunStartStatus::started_without_deferred_event;
+        } else {
+            const ScriptEventQueueResult reservation = reserveScript(deferredIndex);
+            result.eventIndex = deferredIndex;
+            result.queueSlot = reservation.queueSlot;
+            if (reservation.status ==
+                ScriptEventQueueStatus::queue_full_fallback_required) {
+                result.status = ScriptRunStartStatus::reserve_fallback_required;
+                return result;
+            }
+            if (!reservation) {
+                result.status = ScriptRunStartStatus::invalid_deferred_event;
+                return result;
+            }
+            result.status = reservation.status == ScriptEventQueueStatus::activated
+                ? ScriptRunStartStatus::deferred_event_activated
+                : ScriptRunStartStatus::deferred_event_queued;
+        }
+
+        state_.deferredStartIndex = -1;
+        state_.scriptFuncContinuationGateB48 = 1;
+        result.scriptFuncContinuationGateEnabled = true;
+        return result;
     }
 
     // ScriptStackClear clears the pending queue, active event, operation state
