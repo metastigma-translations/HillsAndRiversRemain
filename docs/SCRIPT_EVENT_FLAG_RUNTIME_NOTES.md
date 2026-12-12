@@ -157,3 +157,29 @@ Coverage:
 
 GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) passed exact main SHA `d6548666e19ef7561797998933907a41319fb4fd`: native progression, Python and SDL3 platform jobs all succeeded. Native logs report 34 Free Map Script event groups, 11 ConditionCheck groups and 50 GameEngineRuntime groups.
 
+
+
+## ConditionCheck category 3 — paired ARM predicate audit — 2026-12-12
+
+All three category-3 callees have been checked directly in the supplied universal executable; ARMv6 and ARMv7 implement identical comparisons.
+
+ConditionCheck category-3 branch:
+- ARMv7 entry 0x73608; callee calls 0x73670 (isBaseUser), 0x73680 (isHeadBase), 0x73690 (isEmptyBase).
+- ARMv6 entry 0x74E50; callee calls 0x74EB8, 0x74EC8, 0x74ED8 respectively.
+- payload +8 is an unsigned base index (or base index in subtype 1), +9 is a signed subtype byte, +10 is an unsigned owner/state/expected byte.
+- Unknown signed subtype values go to a native default return of 1: ARMv7 0x73778; ARMv6 0x74FC0. Preserve this surprising true result.
+
+Callee semantics:
+- `isBaseUser`: ARMv7 0x10270 / ARMv6 0x10C4C. Loads BASE_DATA +0x04 and compares it exactly with the second argument. No occupancy check is performed.
+- `isHeadBase`: ARMv7 0xFDE0 / ARMv6 0x107B8. Loads STATE_DATA +0x04 mainHeadBaseIndex for the first argument (state index), compares it exactly with the second argument (base index).
+- `isEmptyBase`: ARMv7 0x1024C / ARMv6 0x10C28. Loads BASE_DATA +0x00 baseTypeIndex and returns 1 exactly when it equals -1.
+- subtype 2 compares the isEmptyBase 0/1 result with `payload[+2] == 1`. Payload values greater than 1 return false in both ARM slices due to the native subtract/unsigned-borrow clamp.
+
+The owner data already exists:
+- `MapRouteRuntime::baseRuntime().base(index)->ownerStateIndex/baseTypeIndex` gives the raw BASE_DATA fields, including unoccupied-record raw owner values. Do not add an occupancy gate to subtype 0.
+- `MapRouteRuntime::stateDataRuntime().mainHeadBaseIndex(stateIndex)` provides the STATE_DATA +0x04 field.
+- Free Map bootstrap can construct temporary BaseRuntimeState and StateDataRuntime from the same copied MapState, then pass the narrow predicate input to EventDataInit.
+
+Portable fallback boundary:
+- `baseIndex >= 100` for subtype 0/2 and `stateIndex >= 4` or unavailable STATE_DATA for subtype 1 stay on the injected host path. Native boost::array uses checked indexing and throws outside these extents; the portable runtime must not reproduce undefined or exception-prone reads.
+- For subtype 0 and subtype 2, the base records exist in the 100-element BASE_DATA owner. An empty record still carries its stored ownerStateIndex; subtype 0 compares it without occupancy gating.
