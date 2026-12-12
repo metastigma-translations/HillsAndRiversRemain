@@ -34,6 +34,7 @@ struct ScriptEventQueueSnapshot {
     std::optional<std::int32_t> commandCursor{};
     std::int32_t operationState{-1};       // Script +0x110
     std::int32_t deferredStartIndex{-1};   // Script +0x118
+    std::int32_t skipTarget11C{-1};        // Script +0x11C; isSkipable iff != -1
     // Constructor seeds zero; RunStartScript sets one. ScriptInit and
     // ScriptStackClear do not reset this Script +0xB48 byte.
     std::uint8_t scriptFuncContinuationGateB48{0};
@@ -139,6 +140,7 @@ public:
         state_.pendingEventIndices.fill(-1);
         state_.operationState = -1;
         state_.deferredStartIndex = -1;
+        state_.skipTarget11C = -1;
     }
 
     // ReserveScript: activate immediately when Script +0x108 is -1;
@@ -212,6 +214,7 @@ private:
         state_.operationState = -1;
         // ReserveScript has no native Script +0x118 writer. The deferred type-1
         // slot is cleared only by ScriptStackClear or RunStartScript.
+        state_.skipTarget11C = -1;
     }
 
     ScriptEventQueueSnapshot state_{};
