@@ -1120,3 +1120,14 @@ The evaluator is wired to both Free Map EventDataInit and engine EventCheck. Cat
 GitHub Actions [#2072](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919417787) passed exact SHA `12b82c9056ae7512adbf25fa41cbf3b7b0837088`: native progression, Python and SDL3 jobs all succeeded. Logs: 32 Free Map event groups, 48 GameEngineRuntime groups, and a five-group dedicated ConditionCheck/EventFlag target.
 
 Next bounded target: ConditionCheck category 5 using the already-owned optional Game +0xA7EC entry-state mask. Category 2 item-count lookup and category 4 STATE_DATA lookup remain external-owner boundaries until those data stores are connected to GameEngineRuntime.
+
+
+## ConditionCheck category 5 — Game +0xA7EC entry-state mask — CI #2084 — 2026-12-12
+
+Implemented the native category-5 predicate from the owned optional Game +0xA7EC mask. Descriptor +8 selects bit 0..31 and descriptor +9 is compared directly with its 0/1 value. The helper is active only for nonzero +6 and +7==5. Missing masks and indexes >=32 retain the injected predicate fallback; no zero default or shift rule is fabricated.
+
+The same optional mask is passed from GameEngineHost into Free Map EventDataInit and seeded into engine-owned GameEngineState; runtime EventCheck uses the same Game field. GameEngineGlobalsSnapshot copy/restore keeps it.
+
+GitHub Actions [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) passed exact SHA `53e6754d9f564c63b22fb821f325ee6e9de887ba`: native, Python and SDL3 jobs all succeeded. Native outputs include 8 ConditionCheck predicate groups, 33 Free Map Script groups and 49 GameEngineRuntime groups; SDL3 integration passed 9 GameApplication bootstrap groups.
+
+Next: ConditionCheck category 4 using STATE_DATA main-head data already owned by MapRouteRuntime::stateDataRuntime(). Category 2 item-count inventory and full category 3 base predicates remain open until all required inputs can be proven and supplied.
