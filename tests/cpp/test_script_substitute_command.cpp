@@ -24,7 +24,10 @@ bool expect(bool condition, const std::string& message) {
 class RecordingTextSink final : public script::ScriptEventTextSink {
 public:
     void setSkipable(bool) override {}
-    void addEventText(const script::ScriptEventTextArguments&) override {}
+    void addEventText(const script::ScriptEventTextArguments&) override {
+        ++calls;
+    }
+    std::size_t calls{0};
 };
 
 class RecordingFallback final : public script::ScriptCommandExecutionHost {
