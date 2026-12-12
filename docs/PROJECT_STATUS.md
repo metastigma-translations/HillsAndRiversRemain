@@ -1232,3 +1232,10 @@ Corrected the native GetExpressionVariable source to signed Script +0x10 divided
 GitHub Actions [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact main SHA `488d308212d50de6632c1ea9c8bab5ee91729087`: native progression, Python and SDL3 jobs all succeeded; SDL3 CTest 3/3. Native logs report 41 Free Map Script groups, 27 ConditionCheck groups and 61 GameEngineRuntime groups. The exact ARMv6/ARMv7 pointer/offset evidence is now in `docs/MAP_EVENT_NOTES.md`.
 
 Next owner audit: GetExpressionVariable type 6's 20 signed words at Script +0x78. Inspect constructor/reset/suspend state and all opcode-5/expression-action-6 writers before adding an owned snapshot; don't initialize unknown words to zero.
+
+
+## Script +0x78 substitution-array lifecycle — source audit checkpoint — 2026-12-12
+
+The twenty signed words are read by GetExpressionVariable type 6 and written by both opcode 5 substituteScript and expressionScript action selector 6. They are also fully included in Script getSuspendSaveData/setSuspendSaveData. However, the fresh Game allocation is not zero-filled, Base constructor only writes its vptr, and neither Script constructor nor ScriptInit writes Script +0x78..+0xC7. Therefore fresh untouched slots are uninitialized and must stay unknown in the portable runtime. The correct model is twenty optional signed words; known writes/restores establish only the proven slots.
+
+The full ARMv6/ARMv7 instruction evidence and save ordering are recorded in `docs/MAP_EVENT_NOTES.md`. Next step is to add this optional-slot model to ScriptEventRuntimeSnapshot and the expression resolver, then implement the action-6 writer without fabricating unknown slots or RNG.
