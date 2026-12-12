@@ -179,7 +179,7 @@ bool testTextCommandHostExposesBuildErrorsWithoutQueueOrSinkMutation() {
     auto generals = unknownGenerals();
     generals[0] = 10;
     script::ScriptEventTextCommandHost host(generals, sink);
-    auto snapshot = activeSnapshot(command(1, {1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0}));
+    auto snapshot = activeSnapshot(command(1, {1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
     const auto result = script::runScriptFuncStep(snapshot, &host);
     return expect(result.status ==
                       script::ScriptFuncStepStatus::command_handler_unavailable,
