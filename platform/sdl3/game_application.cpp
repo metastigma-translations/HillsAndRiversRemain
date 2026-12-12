@@ -66,6 +66,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         gameHost.scriptRuinStateFlagsA810();
     const std::optional<std::int32_t> initialScriptTimerValueA714 =
         gameHost.scriptInitialTimerValueA714();
+    const auto initialSallyModeRawFields =
+        gameHost.scriptInitialSallyModeRawFields();
     // EventDataInit runs before GameApplication owns its MapRouteRuntime.
     // Seed the temporary owner from this MapState, then overlay the exact
     // native four-row STATE_DATA image when the application/save adapter has
@@ -233,6 +235,10 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         initialRuinStateFlagsA810;
     application->gameRuntime().state().scriptTimerValueA714 =
         initialScriptTimerValueA714;
+    if (initialSallyModeRawFields.has_value()) {
+        application->gameRuntime().sallyModeRuntimeState().restoreRawFields(
+            *initialSallyModeRawFields);
+    }
 
     // MapData::SetRegulation bit 0x02 overrides the four runtime general IDs
     // from section bytes +3..+6. Without this exact native gate, leave all
