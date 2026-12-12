@@ -263,3 +263,13 @@ Important order: the returned `GetFreeArmy()` index, including sentinel `-1`, is
 - Finally the caller clears `Game +0xA698` (ARMv7 `0x21630`; ARMv6 `0x22404`) and enters process 13. It does not call `ArmyInit` in this function; the transferred row remains owned via `+0xABBC` for the later `teleportArmyArrival()` path already documented in section 3.
 
 This closes the direct Sally→Teleporter scalar transfer in both slices: after the copy, `+0xABB8` is invalidated and must not be used to resolve the in-flight Teleporter row; `+0xABBC` is its live owner until arrival cleanup.
+
+## 21. AddSoldier reads the Sally provisional count for selector-2 cap adjustment
+
+`Scene::Game::AddSoldier(int baseIndex,int stateIndex,int amount)` has a distinct Sally-aware branch, gated by the Game map/resource selector being 2. Only inside that branch does it test `Game +0xA698` and, when active, add the current provisional army troop count to the base's current soldier amount before enforcing the 100-soldier cap.
+
+- ARMv7 entry `0x13454`: the map/resource selector `Game +0xA7E4` is read at `0x13568` and compared with 2 at `0x1356C`. The Sally mode byte is read at `0x13578`; zero selects provisional addition 0 (`0x13584–0x135A0`). If nonzero, the provisional row index `Game +0xABB8` is loaded at `0x13590`, ARMY_DATA is resolved, and `ARMY_DATA +0x08` is read at `0x1359C`. That value is added to the selected base's existing soldier slot before the selector-2 cap correction.
+- ARMv6 entry `0x13E9C`: selector `Game +0xA7E4` is loaded through literal `0x14088` at `0x13FAC` and compared with 2 at `0x13FB4`. The Sally mode literal is loaded at `0x13FBC` (pool word `0x1408C=0xA698`) and the byte is read at `0x13FC0`; if nonzero, the provisional-index literal is loaded at `0x13FD0` (pool word `0x14090=0xABB8`), the indexed `Game +0xABB8` load occurs at `0x13FDC`, the row is resolved, and its `+0x08` count is read at `0x13FE4`.
+- The method then combines the provisional amount with the base soldier count and uses the existing 100-soldier cap/redistribution path. This is a read of the provisional row only; `AddSoldier` does not write `Game +0xA698`, does not allocate/clear `+0xABB8`, and does not `ArmyInit` the Sally row.
+
+This consumer is distinct from `updateItemSelect()` and `drawCharacterCount()`: it reads the provisional ARMY_DATA soldier word as a gameplay cap input, whereas those wrappers read BASE_DATA pending-send amount or only route control flow.

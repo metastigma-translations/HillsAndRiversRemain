@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — singleTapEnd and Teleporter index transfer classified — 2026-12-12
+## Latest Sally offset audit checkpoint — AddSoldier provisional-count reader classified — 2026-12-12
 
-Current main before this checkpoint: `f6d937543afab7228e7c477c37aa433099f0c30a`; exact-SHA CI #2345 passed native progression, Python and SDL3.
+Current main before this checkpoint: `12f9b8d5b61e2a3c1c91c3c5e492466aee19ed95`; exact-SHA CI #2346 passed native progression, Python and SDL3.
 
-`singleTapEnd()` directly reads +0xA698 at three points and stores the `GetFreeArmy()` result into +0xABB8 before checking for -1. For a valid index it initializes the provisional row, seeds the selected BASE_DATA pending slot, and only then sets +0xA698=1. `singleTapEndSelectItemBase()` moves the row index from +0xABB8 to +0xABBC, invalidates +0xABB8, consumes the provisional row's +0x08 count in the destination dispatch adjustment, clears pending send, and clears +0xA698. The Teleporter row remains owned by +0xABBC until arrival cleanup.
+`AddSoldier()` is a Sally-aware gameplay reader only when `Game +0xA7E4 == 2`: it checks `+0xA698`, and if active reads `+0xABB8` → `ARMY_DATA +0x08` to include provisional troops in its 100-soldier cap adjustment. Paired ARMv7/ARMv6 offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 21.
 
-Exact paired ARMv6/ARMv7 offsets and instruction ordering are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, sections 19–20. Previously documented touch/UI gates and presentation readers remain in sections 9–18.
+The exact xref census continues through Game item/battle/army callers and Script opcode-5 consumers; known call-through behavior is being separated from direct field access.
 
-Next active offset task: classify the remaining direct ARMv7 +0xA698/+0xABB8 xrefs and prove their paired ARMv6 sites/literal-pool values; then produce the final direct/indirect/unresolved matrix.
+Next active offset task: classify the `updateBombItem`, `cancelArmy`, `BombardFunc`, `troop`, `BetrayFunc`, `suspendSave`, `SetBaseUser`, and `DamageCalculate` direct reference groups.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
