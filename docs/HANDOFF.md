@@ -2,7 +2,7 @@
 
 ## Verified Sally lifecycle audit — DamageCalculate classified; pending reset corrected
 
-- Starting main SHA: `ecba0d3f6ec7b4c5412ab322f20e5b8198cab7cc`; exact-SHA CI #2361 passed Python, native C++ and SDL3 platform jobs before this checkpoint.
+- Audit/runtime commit: `ff975dd061d406000189aea08f370e904083c917`; follow-up test assertion fix: `9e64e3075f39c79320f2b9e7f4d795b1a67357fe`. Current verified main is `9e64e3075f39c79320f2b9e7f4d795b1a67357fe`; exact-SHA CI [#2363](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49022813780) completed successfully: native C++, Python, and SDL3 build/integration all passed.
 - Sally lifecycle section 28 now classifies `DamageCalculate()` direct `+0xA698/+0xABB8` access patterns, temporary army-count contribution, both pending settlement branches, direct `ArmyInit` calls and capture ordering in ARMv6/ARMv7.
 - Important correction: for Sally `pending != 0`, native code copies the raw pending value to the soldier slot, overwrites dispatch from soldier, then writes **zero** (not `-1`) to the pending slot before `ArmyInit`. The portable battle planner/runtime and the direct and end-to-end tests now match that store.
 - `DamageCalculate` has no direct A698 read (its Sally test is via `IsSallyBase`) and does not clear scalar ABB8; the scalar may remain stale after the army row reset. Section 28 records exact paired instruction addresses and the executable SHA-256.
@@ -13,8 +13,6 @@
 - **Next bounded task: `Script::substituteScript()`**. Trace only its Sally-specific `+0xA698/+0xABB8` checks, BASE_DATA soldier/pending writes, provisional ARMY_DATA accesses, ArmyInit/zero-count conditions and caller/callee ordering across both slices.
 - Then continue the existing queued bounded items in order: `Script::setBaseSoldierScript`, `GameSceneInit`, constructor/reset sites. Do not start adjacent audits “for completeness”.
 - For each confirmed fact, update the lifecycle note, relevant technical note, `RESEARCH_STATUS.md`, and this handoff; commit to `main`, verify the new main HEAD and exact-SHA CI, then continue automatically.
-
-## Presentation-owner boundary — independently blocked on external production source
 
 ## Presentation-owner boundary — independently blocked on external production source
 
