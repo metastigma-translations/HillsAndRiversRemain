@@ -1483,6 +1483,7 @@ bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
     eventText.show(5, 23);
     eventText.addEventText(script::ScriptEventTextArguments{{0, 7, -1, 4}});
     eventText.addEventText(script::ScriptEventTextArguments{{1, 9, 6, 8}});
+    eventText.setSkipable(true);
     (void)eventText.touchSeekBar(0);
     const auto expected = eventText.copyState();
 
@@ -1498,7 +1499,8 @@ bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
                       && actual.currentRecordCursor == 0,
                   "the EventText mode/map/seek cursor are owned and restored")
         && expect(actual.cachedWords == script::NativeEventDataRecord{{0, 7, -1, 4}}
-                      && actual.cachedNameFaceKey == -1,
+                      && actual.cachedNameFaceKey == -1
+                      && actual.skipable,
                   "the last changed EventData cache words and field-2 key survive engine restore");
 }
 
