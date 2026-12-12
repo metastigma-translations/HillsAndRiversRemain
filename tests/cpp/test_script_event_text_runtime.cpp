@@ -155,6 +155,117 @@ bool testEventTextRuntimeImplementsInjectedTextCommandSink() {
                   "ScriptEventTextRuntime can directly receive opcode 0/1 sink arguments");
 }
 
+bool testEventTextResolvesCurrentNameIdAndMapOverride() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 29);
+    runtime.addEventText({{{1, 20, 10, 12}}});
+
+    const auto resolution = runtime.resolveCurrentNameId();
+    const auto raw = runtime.record(0);
+    return expect(resolution.has_value()
+                      && resolution->rawLookup.status ==
+                          events::EventNameIdLookupStatus::resolved
+                      && resolution->rawLookup.selectedKey ==
+                          std::optional<events::EventNameIdKey>{
+                              events::EventNameIdKey{1, 29}}
+                      && resolution->rawLookup.nameId ==
+                          std::optional<std::int32_t>{9}
+                      && resolution->finalNameId ==
+                          std::optional<std::int32_t>{12}
+                      && resolution->overrideApplied,
+                  "current EventText record resolves map-29 raw ID 9 and its native 9-to-12 override")
+        && expect(raw == std::optional<script::NativeEventDataRecord>{
+                            script::NativeEventDataRecord{{1, 20, 10, 12}}}
+                      && runtime.cachedWords() ==
+                          script::NativeEventDataRecord{{1, 20, 10, 12}},
+                  "name-ID resolution is derived and leaves the four raw EventData words untouched");
+}
+
+bool testEventTextCurrentResolutionTracksSeekBarSelection() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(1, 9);
+    runtime.addEventText({{{0, 7, 9, 0}}});  // raw vector ID 7 -> final 13
+    runtime.addEventText({{{1, 8, 8, 0}}});  // raw vector ID 8 -> final 15
+
+    const auto current = runtime.resolveCurrentNameId();
+    const auto firstByIndex = runtime.resolveNameIdAt(0);
+    if (!expect(current.has_value()
+                    && current->finalNameId == std::optional<std::int32_t>{15}
+                    && firstByIndex.has_value()
+                    && firstByIndex->finalNameId == std::optional<std::int32_t>{13},
+                "per-record name-ID derivation uses field2 first and field1 override separately")) {
+        return false;
+    }
+
+    const auto selected = runtime.touchSeekBar(0);
+    const auto afterSelection = runtime.resolveCurrentNameId();
+    return expect(static_cast<bool>(selected)
+                      && selected.selectedIndex == std::optional<std::size_t>{0}
+                      && afterSelection.has_value()
+                      && afterSelection->rawLookup.nameId ==
+                          std::optional<std::int32_t>{7}
+                      && afterSelection->finalNameId ==
+                          std::optional<std::int32_t>{13},
+                  "current name-ID resolution follows the record selected by touchSeekBar");
+}
+
+bool testEventTextPreservesUnregisteredNetworkNameIdKey() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(5, 32);
+    runtime.addEventText({{{0, 100, 1, 0}}});
+
+    const auto resolution = runtime.resolveCurrentNameId();
+    return expect(resolution.has_value()
+                      && resolution->rawLookup.status ==
+                          events::EventNameIdLookupStatus::unregistered_key
+                      && resolution->rawLookup.selectedKey ==
+                          std::optional<events::EventNameIdKey>{
+                              events::EventNameIdKey{5, 32}}
+                      && !resolution->rawLookup.nameId.has_value()
+                      && !resolution->finalNameId.has_value(),
+                  "EventText selector 5 keeps the absent (5,32) key instead of aliasing Free Map (1,32)");
+}
+
+bool testEventTextNegativeField2ReturnsNoNameBeforeDictionaryLookup() {
+    script::ScriptEventTextRuntime runtime;
+    runtime.show(5, 32);
+    runtime.addEventText({{{0, 100, -1, 0}}});
+
+    const auto resolution = runtime.resolveCurrentNameId();
+    return expect(resolution.has_value()
+                      && resolution->rawLookup.status ==
+                          events::EventNameIdLookupStatus::no_name
+                      && resolution->rawLookup.nameId ==
+                          std::optional<std::int32_t>{-1}
+                      && resolution->finalNameId ==
+                          std::optional<std::int32_t>{-1},
+                  "negative EventData field2 returns the native no-name sentinel before missing mode-5 lookup");
+}
+
+bool testEventTextNameIdResolutionRequiresCurrentOwnedRecordAndModeMap() {
+    script::ScriptEventTextRuntime runtime;
+    if (!expect(!runtime.resolveCurrentNameId().has_value()
+                    && !runtime.resolveNameIdAt(0).has_value(),
+                "uninitialized EventText has no lookup context or current record")) {
+        return false;
+    }
+
+    runtime.show(1, 29);
+    if (!expect(!runtime.resolveCurrentNameId().has_value(),
+                "show cursor at vector end is not a valid EventData record")) {
+        return false;
+    }
+
+    runtime.addEventText({{{0, 4, 10, 0}}});
+    const auto beforeEnd = runtime.resolveCurrentNameId();
+    runtime.end();
+    return expect(beforeEnd.has_value()
+                      && beforeEnd->finalNameId ==
+                          std::optional<std::int32_t>{12}
+                      && !runtime.resolveCurrentNameId().has_value(),
+                  "logical EventText::end removes lookup eligibility without resetting the native cursor");
+}
+
 } // namespace
 
 int main() {
@@ -166,7 +277,12 @@ int main() {
         && testTouchSeekBarRejectsInvalidIndexWithoutMutation()
         && testEndClearsLogicalSizeButRetainsCapacityCursorAndCache()
         && testEventTextRuntimeImplementsInjectedTextCommandSink()
-        && testSkipableFlagIsOwnedAndSnapshotRestored();
+        && testSkipableFlagIsOwnedAndSnapshotRestored()
+        && testEventTextResolvesCurrentNameIdAndMapOverride()
+        && testEventTextCurrentResolutionTracksSeekBarSelection()
+        && testEventTextPreservesUnregisteredNetworkNameIdKey()
+        && testEventTextNegativeField2ReturnsNoNameBeforeDictionaryLookup()
+        && testEventTextNameIdResolutionRequiresCurrentOwnedRecordAndModeMap();
     if (!passed) return 1;
-    std::cout << "[PASS] 8 Script EventText runtime tests\n";
+    std::cout << "[PASS] 13 Script EventText runtime tests\n";
 }
