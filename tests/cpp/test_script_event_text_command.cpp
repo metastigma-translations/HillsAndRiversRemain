@@ -212,6 +212,59 @@ bool testTextCommandHostPassesNativeSkipableFlag() {
                   "skipability import does not alter the EventData argument words");
 }
 
+
+bool testOpcode35BuildsNativeSignedSkipTargets() {
+    const auto positive = script::buildScriptSkipTarget({35, 1, 0x12, 0x34});
+    const auto negative = script::buildScriptSkipTarget({35, 0xFF, 0xFF, 0xFE});
+    const auto disabled = script::buildScriptSkipTarget({35, 0, 0x12, 0x34});
+    return expect(static_cast<bool>(positive) && positive.target == 0x1234,
+                  "opcode 35 stores the signed BE16 target unchanged")
+        && expect(static_cast<bool>(negative) && negative.target == -2,
+                  "opcode 35 preserves non-sentinel negative signed BE16 targets")
+        && expect(static_cast<bool>(disabled) && disabled.target == -1,
+                  "signed byte +1 equal to zero disables the skip target");
+}
+
+bool testOpcode35RejectsShortOrWrongNativeStrings() {
+    const auto shortCommand = script::buildScriptSkipTarget({35, 1, 0x12});
+    const auto wrongCommand = script::buildScriptSkipTarget({34, 1, 0x12, 0x34});
+    return expect(shortCommand.error ==
+                      script::ScriptSkipTargetBuildError::command_too_short,
+                  "opcode 35 requires the two BE16 target bytes at +2..+3")
+        && expect(wrongCommand.error ==
+                      script::ScriptSkipTargetBuildError::wrong_opcode,
+                  "skip-target builder rejects markers other than 35");
+}
+
+bool testOpcode35HandlerWritesSkipTargetAndUsesCommonCursorPostamble() {
+    script::ScriptSkipTargetCommandHost skipHost{};
+    auto snapshot = activeSnapshot(command(35, {1, 0x01, 0x23}));
+    snapshot.queue.skipTarget11C = 77;
+    const auto result = script::runScriptFuncStep(snapshot, &skipHost);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && snapshot.queue.commandCursor == 1,
+                  "opcode 35 returns zero and receives exactly one ScriptFunc cursor increment")
+        && expect(snapshot.queue.skipTarget11C == 0x0123,
+                  "opcode 35 stores the target into Script +0x11C")
+        && expect(script::isScriptSkipable(snapshot),
+                  "the stored +0x11C target makes Script::isSkipable true");
+}
+
+bool testOpcode35DisableClearsSkipableFlag() {
+    script::ScriptSkipTargetCommandHost skipHost{};
+    auto snapshot = activeSnapshot(command(35, {0, 0x12, 0x34}));
+    snapshot.queue.skipTarget11C = 15;
+    const auto result = script::runScriptFuncStep(snapshot, &skipHost);
+    return expect(result.status ==
+                      script::ScriptFuncStepStatus::synchronous_command_completed
+                      && snapshot.queue.commandCursor == 1,
+                  "disabled opcode 35 is still a synchronous command")
+        && expect(snapshot.queue.skipTarget11C == -1
+                      && !script::isScriptSkipable(snapshot),
+                  "opcode 35 with zero permission clears the configured skip target");
+}
+
 bool testTextCommandHostRejectsCursorMismatchBeforeQueueing() {
     RecordingEventTextSink sink;
     auto generals = unknownGenerals();
@@ -240,7 +293,11 @@ int main() {
         && testTextCommandHostUsesNativeOpcodeReturnAndCursorContracts()
         && testTextCommandHostExposesBuildErrorsWithoutQueueOrSinkMutation()
         && testTextCommandHostPassesNativeSkipableFlag()
+        && testOpcode35BuildsNativeSignedSkipTargets()
+        && testOpcode35RejectsShortOrWrongNativeStrings()
+        && testOpcode35HandlerWritesSkipTargetAndUsesCommonCursorPostamble()
+        && testOpcode35DisableClearsSkipableFlag()
         && testTextCommandHostRejectsCursorMismatchBeforeQueueing();
     if (!passed) return 1;
-    std::cout << "[PASS] 9 Script EventText command tests\\n";
+    std::cout << "[PASS] 13 Script EventText/skip command tests\\n";
 }
