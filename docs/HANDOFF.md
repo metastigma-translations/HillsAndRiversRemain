@@ -1,58 +1,29 @@
 # Current handoff — 2026-12-12
 
-## Verified checkpoint — Script +0x78 reader and writers integrated through GameEngine EventCtrl — CI #2280
+## Verified checkpoint — GetExpressionVariable type 5 shares canonical Game +0xA800 — CI #2287
 
-- Current `main` SHA: `13c1ba56162c290602b5a39d7c3a8a7000b33b14`; preceding commit: [`4cac771`](https://github.com/metastigma-translations/HillsAndRiversRemain/commit/13c1ba56162c290602b5a39d7c3a8a7000b33b14).
-- Exact-SHA workflow: [#2280](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48968721917) ran on `13c1ba56162c290602b5a39d7c3a8a7000b33b14` and completed successfully. All three jobs passed: native progression, Python and SDL3 platform build/integration.
-- Native log groups: 43 Free Map Script, 7 type-6 reader/suspend, 14 action-6 writer, 17 opcode-5 writer and 68 GameEngineRuntime. SDL3 CTest: 3/3.
-- type-6 reads preserve the twenty optional signed words; a complete 72-word Script suspend component restores words 31..50.
-- expressionScript action 6 and opcode 5 are both routed into the Script-owned array through EventCtrl. Opcode 5 uses `ScriptSubstituteCommandHost` and current BASE_DATA/STATE_DATA/Sally/ARMY_DATA owners; missing required inputs are not fabricated. Full selector, Sally and test details are recorded in `docs/RESEARCH_STATUS.md`, `docs/PROJECT_STATUS.md` and `docs/MAP_EVENT_NOTES.md`.
-- The previous opcode-5 next-action text below is historical and superseded: opcode 5 is now integrated and CI-verified. Do not restart it or the earlier EventFlag workstream.
+- Current `main` SHA: `57018eff6e72f7a372bc1480429281a62d8feac5`.
+- Exact-SHA workflow [#2287](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48973755014) completed successfully on that SHA. All three jobs passed: native progression, Python and SDL3 platform build/integration.
+- Native `GameEngineRuntime`: `[PASS] 71 GameEngineRuntime test groups`.
+- Script +0x78 type-6 reader/suspend, expressionScript outer selector 6 writer and opcode 5 `substituteScript` writer remain implemented; both writers are routed through GameEngine EventCtrl.
+- `GetExpressionVariable` type 5 now resolves current event-army row +0x00/+0x08/+0x14 using `BombItemRuntimeState::matchArmyIndex` as the **single canonical Game +0xA800 owner**. No duplicate `GameEngineState` field exists. The successful type-3 EventCheck writer, GameStart(false), matching-index ArmyInit helper and BombItem post-lava path all update/read this same scalar.
+- The cross-system regression reads the type-5 owner and soldier count from a selected Sally provisional row, executes post-lava BombItem until its ArmyInit path zeros the row, and verifies the next type-5 read sees the cleared -1 selector.
+- Earlier failed CI #2283 (compile-time missing bound constant) was corrected; #2284 and #2285 passed. The owner unification in #2286 required explicit acknowledgement of eight `[[nodiscard]]` test setter returns; corrected commit passed in #2287. Use #2287 as the current verified checkpoint.
 
+## Next bounded implementation — Script::expressionScript outer selector 5 current-army mutation
 
+This is **not** Script +0x78 action selector 6 and **not** opcode 5 `substituteScript`. It mutates the selected ARMY_DATA row addressed by the canonical Game +0xA800 index.
 
-## Script +0x78 native writers and Engine EventCtrl integration — verified — CI #2280 — 2026-12-12
+1. Add a dedicated opcode-3 expression command host for outer selector 5; share the Script-local RNG source and exact parser read order with selector 6. Operation 3 consumes `Common::Random(rhs+1)` before outer selector dispatch, including route reversal subselector 2.
+2. Subselector 0: owner +0x00 set / add / subtract with native upper cap 3 for set/add and lower clamp 0 for subtract.
+3. Subselector 1: soldier +0x08 assignment/add/subtract; op1 caps the intermediate row at 999, then call `MapRouteRuntime::nativeGetSoldierCount(owner)`. If global total >=1000, subtract total-999 from the selected row. If final row <=0, release its source/direction/owner bit via `completeRouteSegment(index)`, then call `applyNativeArmyInit(index)` so +0x00/+0x04/+0x08 and the matching +0xA800 selector are reset in native order.
+4. Subselector 2: route reversal: +0x04=-1; +0x0C=old +0x14; +0x10=old +0x18; +0x14=old +0x0C; +0x18=old +0x10; +0x1C=old +0x20-old +0x1C; retain +0x20 and all unspecified words.
+5. Preserve unknown row/selector/global totals as unavailable; do not partly commit a row or reservation. Keep the 30-row range check before raw access.
+6. Add tests for signed operation semantics, owner caps, total soldier cap, route reversal, random ordering, selective reservation bit release, ArmyInit/+0xA800 clearing, and subsequent type-5 reads. Integrate the host into `ScriptEventTextCommandRouter` and GameEngineRuntime EventCtrl.
+7. Keep the canonical +0xA800 owner unified with BombItem; keep Sally provisional +0xABB8 and teleporter +0xABBC separate. Do not restart the superseded EventFlag task.
 
-The documentation-only follow-up on `9537f739d6335a90ba62f0fc5b68f452d550b855` passed exact-SHA workflow [#2281](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48971698055).
+Paired ARMv6/ARMv7 addresses, field transforms and native caller order are recorded in `docs/MAP_EVENT_NOTES.md`. This is the active source trace; portable selector-5 implementation is not yet claimed.
 
-The current `main` checkpoint is `13c1ba56162c290602b5a39d7c3a8a7000b33b14` (after the Script substitution writer integration). GitHub Actions [#2280](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48968721917) ran on this exact SHA and completed successfully: native progression, Python, and SDL3 platform jobs all succeeded.
-
-Confirmed native log results:
-- 43 Free Map Script event loader/init/ScriptFunc/skip groups;
-- 7 Script type-6 substitution reader/suspend groups;
-- 14 expressionScript action-6 command groups;
-- 17 Script substituteScript command groups;
-- 68 GameEngineRuntime groups;
-- SDL3 CTest 3/3, including `game-application-bootstrap`.
-
-The twenty Script words at +0x78 remain optional per-slot signed values. The type-6 reader and complete 72-word suspend restore are integrated; expressionScript outer action 6 is routed through EventCtrl with assign/add/subtract and Script-local RNG behavior; opcode 5 `substituteScript` is now also routed through the dedicated `ScriptSubstituteCommandHost`, ahead of generic fallback.
-
-The opcode-5 source owner is assembled by `GameEngineRuntime::currentScriptSubstituteInputs()` from:
-- BASE_DATA owner and soldier words in `MapRouteRuntime`; slots 0..3 remain unknown until a complete native BASE_DATA snapshot is imported, while a seeded neutral slot is retained where available;
-- STATE_DATA team indexes;
-- Game Sally fields +0xA7E8, +0xA620, +0xA698 and +0xABB8 through `SallyModeRuntimeState`;
-- the selected provisional ARMY_DATA row's +0x08 soldier count.
-
-Native command behavior is preserved: destination >19 is a synchronous no-op before BASE_DATA access; selector -1 reads neutral slot 4 and bypasses Sally; selectors 0..3 read the matching signed soldier slot and reach the Sally predicate only when the selector is the active state; selector 4 wrap-sums all five soldier words and always reaches the Sally predicate. A true `IsSallyBase` result adds the provisional army +0x08 count. Missing required input remains unavailable and does not become zero or a false Sally result. Only the destination Script slot becomes known after a successful write.
-
-The full GameEngine EventCtrl regression imports complete 100-row BASE_DATA, four-row STATE_DATA and 30-row ARMY_DATA images, runs opcode 5 through the router, and verifies the native sum plus provisional army value is written to Script slot 6. A separate regression verifies that a missing BASE_DATA soldier word leaves the slot unknown and the command cursor/event unmodified. The dedicated command suite covers selectors, destination bounds, Sally gates, missing inputs, wrapping arithmetic and fallback routing.
-
-Implementation evidence is in `core/script/script_event_substitute_command.hpp`, `core/engine/game_engine_runtime.hpp`, `platform/sdl3/game_application.cpp`, and `tests/cpp/test_script_substitute_command.cpp` / `tests/cpp/test_game_engine_runtime.cpp`. Native ARM offsets and corpus limits remain in `docs/MAP_EVENT_NOTES.md`; Sally lifecycle is in `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
-
-Corpus boundary: the supplied DAT audit found twelve opcode-5 strings in map/trial/TGS section 11, all targeting slot 0 with selector 0 (base 22 or 12); freemap.dat has no opcode-5 strings. Selector 4, selector -1 and Sally-add behavior are native-code branches covered by portable tests, not claims about observed DAT examples.
-
-Research-only estimate remains frozen around 70%; this implementation checkpoint does not imply a playable port.
-
-### Native type-5 owner trace complete — runtime implementation is next
-
-- The paired ARMv6/ARMv7 trace is now complete and recorded in `docs/MAP_EVENT_NOTES.md`: `Game +0xA800`, `hasEventArmy`, `setEventArmy`, all three getters and the full fresh-start/CheckAreaEvent/ArmyInit/suspend lifecycle.
-- Type 5 reads ARMY_DATA row fields +0x00/+0x08/+0x14 for arguments 0/1/2. Known selector -1 returns zero for every argument; active invalid argument returns zero; active valid argument requires an owned row. Unknown selector or an absent active row remains unavailable.
-- The success writer is Script::CheckAreaEvent / EventCheck type 3. It sets `Game +0xA800` on successful match before winner/queue reservation. Failed checks leave the previous selector unchanged. ArmyInit clears it only when the initialized index matches.
-- **Next implementation:** add optional `GameEngineState::eventArmyIndexA800` and matching bootstrap hook; extend `ScriptExpressionVariableInputs` with the selector and three optional row values; populate from the already-owned `MapRouteRuntime::armyRoute(index)`; reuse the same expression builder in EventCheck and action-6; commit the selector on successful type-3 match; expose the matching-index ArmyInit clear; add tests for unknown, -1, active 0..29, invalid selector, absent row, failed area check, winner/queue outcome, and native Game-global round-trip.
-- Keep this owner distinct from Sally provisional index +0xABB8. Do not infer the selector from the Sally fields or from the last spatial candidate. Free Map bootstrap must leave it unknown unless the initial Game/save owner supplies it.
-
-
----
 
 ## Historical handoff records — earlier checkpoints retained for provenance
 

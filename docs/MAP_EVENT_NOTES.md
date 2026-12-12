@@ -2687,3 +2687,71 @@ Both architecture slices construct the ARMY_DATA table address as `Game +0x9D50`
 5. The same resolver input must feed Free Map EventDataInit and live GameEngine EventCheck/action-6 RHS evaluation; suspend copy/restore must carry the Game scalar alongside the other native Game globals.
 
 The current portable expression resolver intentionally leaves type-5 arguments 0..2 unavailable because `GameEngineState` does not yet own `Game +0xA800`. The next implementation adds that optional scalar and the three optional row values from the existing `MapRouteRuntime::armyRoute(index)` owner, plus the type-3 writer and ArmyInit match-clear lifecycle. The binary trace is complete; runtime integration is not yet claimed here.
+
+
+## Script::expressionScript outer selector 5 — current EventArmy mutation — paired ARMv6/ARMv7 trace — 2026-12-12
+
+The outer `expressionScript` selector byte (+0x01) value 5 is a separate command family from selector 6 (the Script +0x78 twenty-word substitution array). It operates on the current Game event-army selected by `Game +0xA800`. It must not be conflated with `substituteScript` opcode 5, nor with Sally's provisional row selector at Game +0xABB8.
+
+### Entry points and command fields
+
+- `Script::expressionScript(std::string const&)`: ARMv7 entry `0x703A0`; ARMv6 entry `0x71BD8`.
+- Outer selector 5 dispatch: ARMv7 `0x70578`; ARMv6 `0x71DA8`.
+- The common parser reads the unsigned BE16 subselector from command bytes +0x02..+0x03, signed operation byte +0x04, signed RHS-mode byte +0x05, and when variable mode is one the signed expression type at +0x06 plus signed BE32 argument at +0x07..+0x0A. Otherwise RHS is the signed BE32 immediate at +0x07..+0x0A.
+- The common operation-3 path calls Script-local `Common::Random(rhs + 1)` before outer-selector dispatch. Therefore a selector-5 route-reversal command still consumes the same RNG draw when its encoded operation is 3, even though its route branch does not use the resulting RHS.
+
+### Current army gate and fixed native table
+
+Selector 5 first checks `Game::hasEventArmy()`, which is true exactly when `Game +0xA800 != -1`. If the selector is -1, the branch returns without mutating an army. Otherwise it indexes the fixed 30-element `ARMY_DATA` table at `Game +0x9D50` using that signed current selector. The three selector-5 field operations target the row selected by this Game scalar.
+
+The portable implementation must guard 0..29 rather than reproduce an unchecked native array access. Unknown current selector, an out-of-range active selector, or an unowned required row must remain unavailable; do not silently substitute row zero or a default army.
+
+### Subselector 0 — ARMY_DATA +0x00 owner
+
+The native branch changes the selected row's signed owner word (+0x00):
+- operation 0 and operation 3: assign RHS, capped at an upper bound of 3;
+- operation 1: add RHS to the current owner and cap the result at an upper bound of 3;
+- operation 2: subtract RHS and clamp the result to a lower bound of 0.
+
+The observed branches do not add a separate lower clamp to operations 0/1. This subselector does not call `ArmyInit`.
+
+### Subselector 1 — ARMY_DATA +0x08 soldiers and 999 global cap
+
+- operation 0 or 3 assigns RHS to the selected row's +0x08 soldier count;
+- operation 1 adds RHS and caps this row's intermediate result at 999;
+- operation 2 subtracts RHS using native 32-bit arithmetic.
+- After storing the row's soldier count, native code calls `Game::GetSoldier(army.ownerStateIndex)`. This sums occupied BASE_DATA soldier slots for that state and all ARMY_DATA +0x08 values with the same owner. If the total is at least 1000, the selected row is reduced by the excess so the resulting total is 999. The implementation uses the equivalent native arithmetic `total - 999` (the disassembly sequence loads `GetSoldier()-996`, then subtracts three).
+- If the final selected-row soldier count remains positive, the command ends without ArmyInit.
+- If the final count is zero or negative, native code releases only this army owner's reservation bit from the source BASE_DATA direction word: `BASE_DATA[sourceBase +0x54 + 4*direction]`, mask `1 << ARMY_DATA.ownerStateIndex`. This is the same operation as releasing the selected army route segment's source/direction/owner reservation, not clearing the entire direction word.
+- It then calls `Game::ArmyInit(Game +0xA800)`. ArmyInit partially resets the row (+0x00/+0x04 to -1, +0x08 to 0) and clears the Game current selector to -1 only when it matches the initialized row.
+
+### Subselector 2 — reverse ARMY_DATA route
+
+This branch reverses the selected route. The common expression parser and operation-3 RNG prelude have already run, but the route field transformation itself does not use the computed RHS:
+- +0x04 is written to -1;
+- +0x0C (source base) receives the previous +0x14 (next base);
+- +0x10 (direction) receives the previous +0x18 (chain index);
+- +0x14 (next base) receives the previous +0x0C (source base);
+- +0x18 (chain index) receives the previous +0x10 (direction);
+- +0x1C (movement progress) receives old +0x20 (progress limit) minus old +0x1C (progress);
+- +0x20 and every other field not listed above remain unchanged.
+
+Subselectors outside 0, 1, and 2 perform no selected-row mutation.
+
+### Portable implementation boundary
+
+The existing `ScriptExpressionAction6CommandHost` handles outer selector 6 only. Outer selector 5 is not the `substituteScript` opcode-5 command and currently falls through the generic Script command fallback; it remains a separate implementation task.
+
+The available portable owners are:
+- current EventArmy selector: `BombItemRuntimeState::matchArmyIndex`, the canonical owner of Game +0xA800 (do not create a duplicate `GameEngineState` member);
+- selected row: `MapRouteRuntime::armyRoute(index)` / `armyRecordRawWords(index)`;
+- native global soldier cap query: `MapRouteRuntime::nativeGetSoldierCount(ownerStateIndex)`, which mirrors Game::GetSoldier for a complete required projection;
+- route reservation release: `MapRouteRuntime::completeRouteSegment(index)`, which clears the selected army owner's source/direction reservation bit;
+- partial row reset and current selector clear: `GameEngineRuntime::applyNativeArmyInit(index)`.
+
+The next implementation must preserve parser/RNG order, exact signed wrap/clamp behavior, use the canonical +0xA800 owner, and make the post-command type-5 expression read observe the changed row. The row mutation, reservation release and ArmyInit must not be partially committed when any required owner/input is unavailable.
+
+
+## Type-5 runtime implementation correction — CI #2287
+
+The earlier portable-gap paragraph under the GetExpressionVariable type-5 notes is historical and superseded. Type 5 is implemented and CI-verified on SHA `57018eff6e72f7a372bc1480429281a62d8feac5` (workflow #2287). Its canonical Game +0xA800 owner is `BombItemRuntimeState::matchArmyIndex`; do not introduce a duplicate `GameEngineState` scalar. The current portable next task is the separate `Script::expressionScript` outer selector 5 operation documented above.
