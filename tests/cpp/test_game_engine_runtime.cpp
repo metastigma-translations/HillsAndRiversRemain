@@ -1343,6 +1343,33 @@ bool testEngineOwnsScriptFuncStepAndCommitsHandlerYield() {
 }
 
 
+bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    auto& eventText = source.eventTextRuntime();
+    eventText.show(5, 23);
+    eventText.addEventText(script::ScriptEventTextArguments{{0, 7, -1, 4}});
+    eventText.addEventText(script::ScriptEventTextArguments{{1, 9, 6, 8}});
+    (void)eventText.touchSeekBar(0);
+    const auto expected = eventText.copyState();
+
+    const auto globals = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(globals);
+    const auto actual = restored.eventTextRuntime().copyState();
+
+    return expect(actual.records == expected.records
+                      && actual.records.size() == 2,
+                  "GameEngineGlobalsSnapshot preserves all four words of every EventData record")
+        && expect(actual.modeSelector == 5 && actual.mapIndex == 23
+                      && actual.currentRecordCursor == 0,
+                  "the EventText mode/map/seek cursor are owned and restored")
+        && expect(actual.cachedWords == script::NativeEventDataRecord{{0, 7, -1, 4}}
+                      && actual.cachedNameFaceKey == -1,
+                  "the last changed EventData cache words and field-2 key survive engine restore");
+}
+
+
+
 } // namespace
 
 int main() {
@@ -1380,8 +1407,9 @@ int main() {
         && testEngineRunStartScriptConsumesDeferredIndexAndSetsContinuationGate()
         && testEngineRunStartScriptWithoutDeferredStillSetsContinuationGate()
         && testEngineRunStartScriptQueueFullKeepsDeferredStateUnchanged()
-        && testEngineOwnsScriptFuncStepAndCommitsHandlerYield();
+        && testEngineOwnsScriptFuncStepAndCommitsHandlerYield()
+        && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 34 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 35 GameEngineRuntime test groups\n";
 }
