@@ -1,0 +1,144 @@
+#include "../../core/events/event_face_coordinates.hpp"
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <optional>
+#include <string>
+
+namespace {
+
+using hills_and_rivers::events::EventFaceCoordinateStatus;
+using hills_and_rivers::events::kEventFaceOffsetByNameId;
+using hills_and_rivers::events::kEventFaceHeight;
+using hills_and_rivers::events::kEventFaceWidth;
+using hills_and_rivers::events::resolveEventFaceCoordinates;
+
+bool expect(bool condition, const std::string& message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+std::uint32_t floatBits(float value) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+bool testAllSevenLowNameOffsetsUseNativeGridArithmetic() {
+    for (std::size_t nameId = 0;
+         nameId < kEventFaceOffsetByNameId.size();
+         ++nameId) {
+        const std::int32_t field3 =
+            kEventFaceOffsetByNameId[nameId] + 5;
+        const auto result = resolveEventFaceCoordinates(
+            field3, static_cast<std::int32_t>(nameId));
+        if (!expect(result.status == EventFaceCoordinateStatus::resolved
+                        && result.lowNameIdBranch
+                        && result.delta == std::optional<std::int64_t>{5}
+                        && result.gridColumn == std::optional<std::int64_t>{1}
+                        && result.gridRow == std::optional<std::int64_t>{2}
+                        && result.rect.has_value()
+                        && result.rect->x == kEventFaceWidth
+                        && result.rect->y == 2.0F * kEventFaceHeight,
+                    "low-name offset/grid mismatch at name ID " +
+                        std::to_string(nameId))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testLowNameNegativeDeltaPreservesSignedRemainderAndTruncation() {
+    const auto minusOne = resolveEventFaceCoordinates(4, 1);
+    const auto minusThree = resolveEventFaceCoordinates(2, 1);
+    const auto minusFive = resolveEventFaceCoordinates(0, 1);
+
+    return expect(minusOne.status == EventFaceCoordinateStatus::resolved
+                      && minusOne.delta == std::optional<std::int64_t>{-1}
+                      && minusOne.gridColumn == std::optional<std::int64_t>{-1}
+                      && minusOne.gridRow == std::optional<std::int64_t>{0}
+                      && minusOne.rect->x == -kEventFaceWidth
+                      && minusOne.rect->y == 0.0F,
+                  "delta -1 keeps signed remainder -1 and quotient truncation to zero")
+        && expect(minusThree.delta == std::optional<std::int64_t>{-3}
+                      && minusThree.gridColumn == std::optional<std::int64_t>{-1}
+                      && minusThree.gridRow == std::optional<std::int64_t>{-1}
+                      && minusThree.rect->x == -kEventFaceWidth
+                      && minusThree.rect->y == -kEventFaceHeight,
+                  "delta -3 maps to column -1 and row -1, not floor(-1.5)")
+        && expect(minusFive.delta == std::optional<std::int64_t>{-5}
+                      && minusFive.gridColumn == std::optional<std::int64_t>{-1}
+                      && minusFive.gridRow == std::optional<std::int64_t>{-2},
+                  "delta -5 retains C/C++ signed division and remainder semantics");
+}
+
+bool testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3() {
+    const auto id7 = resolveEventFaceCoordinates(0, 7);
+    const auto id8 = resolveEventFaceCoordinates(255, 8);
+    const auto id9 = resolveEventFaceCoordinates(-99, 9);
+    const auto id10 = resolveEventFaceCoordinates(42, 10);
+
+    return expect(id7.status == EventFaceCoordinateStatus::resolved
+                      && !id7.lowNameIdBranch
+                      && id7.delta == std::optional<std::int64_t>{0}
+                      && id7.gridColumn == std::optional<std::int64_t>{0}
+                      && id7.gridRow == std::optional<std::int64_t>{0}
+                      && id7.rect->x == 0.0F
+                      && id7.rect->y == 0.0F,
+                  "name ID 7 selects the first high-ID grid cell")
+        && expect(id8.delta == std::optional<std::int64_t>{1}
+                      && id8.gridColumn == std::optional<std::int64_t>{1}
+                      && id8.gridRow == std::optional<std::int64_t>{0}
+                      && id8.rect->x == kEventFaceWidth
+                      && id8.rect->y == 0.0F,
+                  "name ID 8 selects column 1, row 0")
+        && expect(id9.delta == std::optional<std::int64_t>{2}
+                      && id9.gridColumn == std::optional<std::int64_t>{0}
+                      && id9.gridRow == std::optional<std::int64_t>{1}
+                      && id9.rect->x == 0.0F
+                      && id9.rect->y == kEventFaceHeight,
+                  "name ID 9 selects column 0, row 1")
+        && expect(id10.delta == std::optional<std::int64_t>{3}
+                      && id10.gridColumn == std::optional<std::int64_t>{1}
+                      && id10.gridRow == std::optional<std::int64_t>{1}
+                      && id10.rect->x == kEventFaceWidth
+                      && id10.rect->y == kEventFaceHeight,
+                  "name ID 10 selects column 1, row 1 independent of field3");
+}
+
+bool testNativeBinary32DimensionsAndMissingNameStates() {
+    const auto resolved = resolveEventFaceCoordinates(12, 8);
+    const auto noName = resolveEventFaceCoordinates(12, -1);
+    const auto unavailable = resolveEventFaceCoordinates(12, std::nullopt);
+
+    return expect(floatBits(kEventFaceWidth) == 0x3EFDFEFEu
+                      && floatBits(kEventFaceHeight) == 0x3E940000u
+                      && resolved.rect.has_value()
+                      && floatBits(resolved.rect->width) == 0x3EFDFEFEu
+                      && floatBits(resolved.rect->height) == 0x3E940000u,
+                  "rectangle dimensions preserve exact native binary32 bit patterns")
+        && expect(noName.status == EventFaceCoordinateStatus::no_name
+                      && !noName.rect.has_value(),
+                  "negative name-ID sentinel does not synthesize a face rectangle")
+        && expect(unavailable.status ==
+                      EventFaceCoordinateStatus::name_id_unavailable
+                      && !unavailable.rect.has_value(),
+                  "an unresolved dictionary key stays distinct from a no-name sentinel");
+}
+
+} // namespace
+
+int main() {
+    const bool passed =
+        testAllSevenLowNameOffsetsUseNativeGridArithmetic()
+        && testLowNameNegativeDeltaPreservesSignedRemainderAndTruncation()
+        && testHighNameIdsUseRegularTwoColumnGridAndIgnoreField3()
+        && testNativeBinary32DimensionsAndMissingNameStates();
+    if (!passed) return 1;
+    std::cout << "[PASS] 4 EventText face-coordinate test groups\n";
+}
