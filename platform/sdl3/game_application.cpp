@@ -48,6 +48,14 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         return result;
     }
 
+    script::ScriptEventMapLoadResult scriptEvents =
+        script::loadFreeMapScriptEvents(copied.state);
+    result.scriptEventError = scriptEvents.error;
+    if (!scriptEvents) {
+        result.error = GameApplicationCreateError::script_event_data_parse_failed;
+        return result;
+    }
+
     std::unique_ptr<GameApplication> application =
         std::make_unique<GameApplication>(
             gameSceneId, copied.state, armySlotCount,
@@ -56,6 +64,7 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         result.error = GameApplicationCreateError::game_scene_registration_failed;
         return result;
     }
+    application->gameRuntime().restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
 
     result.application = std::move(application);
     result.error = GameApplicationCreateError::none;
