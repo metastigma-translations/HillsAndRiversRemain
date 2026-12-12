@@ -1861,3 +1861,12 @@ Exact aggregation:
 - native 32-bit accumulation wraps.
 
 The earlier “not proven equivalent to GetSoldier” boundary is closed. Current task is to implement this exact calculation over MapRouteRuntime's already-owned records, retaining `nullopt` when the required 30-row army image is incomplete. Source and offsets are documented in MAP_EVENT_NOTES.md and CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md.
+
+
+## ConditionCheck type 2 — GetSoldierCount implemented — CI #2189 — 2026-12-12
+
+The exact native type-2 aggregate is now implemented and wired. `MapRouteRuntime::nativeGetSoldierCount()` sums the chosen BASE_DATA slot across all occupied bases, then (for states 0..3 only) all matching-owner ARMY_DATA soldier words. Neutral state -1 returns before ARMY_DATA. All arithmetic follows native 32-bit wrapping, and incomplete valid-state ARMY_DATA remains unavailable.
+
+The five type-2 expression inputs map argument 0..4 to states -1..3. Engine EventCheck and Free Map EventDataInit both use the same MapRoute owner. The Free Map host may provide a complete initial 30-row ARMY_DATA image; without it, faction values remain host-fallback. CI [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`, all native/Python/SDL3 jobs.
+
+The previously open GetSoldierCount source question is closed. Research-only estimate remains frozen around 70%.
