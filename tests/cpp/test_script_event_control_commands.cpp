@@ -91,11 +91,12 @@ bool testWaitState28DecrementsOncePerScriptFuncCallThenResumes() {
         }
         remainders.push_back(*snapshot.queue.waitRemainder114);
     }
+    const auto cursorAfterWait = snapshot.queue.commandCursor;
+    const auto stateAfterWait = snapshot.queue.operationState;
     const auto resume = script::runScriptFuncStep(snapshot);
     return expect(remainders == std::vector<std::int32_t>({3, 2, 1, 0}),
                   "the stored wait counter decrements 4→3→2→1→0")
-        && expect(snapshot.queue.operationState == -1
-                      && snapshot.queue.commandCursor == 1,
+        && expect(stateAfterWait == -1 && cursorAfterWait == 1,
                   "the wait clears operation state without advancing command cursor")
         && expect(resume.status == script::ScriptFuncStepStatus::shared_command_advanced
                       && snapshot.queue.commandCursor == 2,
