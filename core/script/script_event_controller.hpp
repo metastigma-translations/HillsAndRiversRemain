@@ -21,6 +21,7 @@ struct ScriptEventControllerResult {
     ScriptFuncStepStatus lastScriptStep{ScriptFuncStepStatus::idle_no_active_event};
     std::size_t scriptFuncStepCount{0};
     bool selectFuncCalled{false};
+    bool endEventSceneCalled{false};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == ScriptEventControllerStatus::completed;
@@ -30,6 +31,11 @@ struct ScriptEventControllerResult {
 class ScriptEventControllerServices {
 public:
     virtual ~ScriptEventControllerServices() = default;
+
+    // ScriptFuncEnd calls Game::endEventScene before EventCtrl resumes with
+    // MessageFunc. The engine bridge clears its owned raw EventText vector;
+    // the downstream host handles other Game dialog-mode/presentation effects.
+    virtual void endEventScene(ScriptEventRuntimeSnapshot& snapshot) = 0;
 
     // EventCtrl invokes these in native order after ScriptFunc.
     virtual void messageFunc(ScriptEventRuntimeSnapshot& snapshot) = 0;
@@ -81,6 +87,12 @@ public:
                 runScriptFuncStep(snapshot, &commandHost);
             result.lastScriptStep = scriptStep.status;
             ++result.scriptFuncStepCount;
+
+            if (scriptStep.endResult.has_value() &&
+                scriptStep.endResult->endEventSceneRequested) {
+                services.endEventScene(snapshot);
+                result.endEventSceneCalled = true;
+            }
 
             if (isSynchronousScriptStep(scriptStep.status)) {
                 if (step + 1u == maxSynchronousSteps) {
