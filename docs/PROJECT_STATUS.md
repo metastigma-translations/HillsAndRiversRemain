@@ -1098,3 +1098,14 @@ Added the numeric projection of native `getFaceCoord(field3,nameId)` and connect
 GitHub Actions [#2043](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918094252) passed exact SHA `1ff62ed79abd58e7c75df78ea60be971101b38bc`: native progression, Python and SDL3 platform jobs all succeeded. Native output: 17 Script EventText runtime tests, 7 name-ID lookup groups, 4 face-coordinate groups, and 43 GameEngineRuntime groups.
 
 Still open: Event::Data/getMessageId dictionary, localized strings, face texture creation and dialogue rendering. Research-only estimate stays frozen around 70%.
+
+
+## Script EventFlag opcode 4 — engine integration — CI #2058 — 2026-12-12
+
+Script opcode 4 now routes through `ScriptEventFlagCommandHost` to the shared `executeEventFlag()` implementation. The five-byte native command string is decoded as signed group, signed BE16 bit index, and signed operation. The Script-owned snapshot now contains all 8+1+16 native words and round-trips them through `GameEngineGlobalsSnapshot`.
+
+All operations and invalid-address semantics are preserved. For valid group-2 operations except check, the host receives the complete post-mutation 16-word array. The engine requires an injected persistence service and exposes explicit missing/failed-host errors; staged state and command cursor are not committed on persistence failure. The end-to-end GameEngine test covers opcode dispatch from `GameEngineRuntime::update()` through EventCtrl/router and checks persistence callback arguments/order.
+
+GitHub Actions [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) passed exact main SHA `fa9cb097274e8766f321141a2b19e0af6b80409b`: native progression, Python, and SDL3 platform jobs all succeeded. Native logs report 11 Script EventFlag command groups and 45 GameEngineRuntime groups.
+
+**Boundary:** this repository does not yet contain a concrete `SaveData::Skip` implementation. The save operation remains an explicit injected `GameEngineHost` service; group-2 mutations fail atomically without it. No disk-persistence claim is made. Numeric flag-bit meanings remain unlabeled. The research-only estimate remains frozen around 70%.
