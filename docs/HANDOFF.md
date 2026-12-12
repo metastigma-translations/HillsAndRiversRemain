@@ -1,32 +1,28 @@
 
 
-## Verified checkpoint — Script GetExpressionVariable type 6 / optional substitution slots — CI #2237 — 2026-12-12
+## Verified checkpoint — expressionScript action selector 6 writer — CI #2250 — 2026-12-12
 
-- Exact main/source/test SHA: `b54b6fa40b7349c9c347519a6b2884d1eb7fcb6a`.
-- GitHub Actions [#2237](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966363263) completed with success on that exact SHA. Native progression, Python, and SDL3 platform jobs all succeeded.
-- Native logs: `[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 7 Script type-6 substitution reader/suspend groups`, and `[PASS] 63 GameEngineRuntime test groups`.
-- `ScriptEventRuntimeSnapshot` now owns `std::array<std::optional<int32_t>,20>` for Script `+0x78..+0xC4). Fresh slots are nullopt, matching the confirmed absence of native constructor/ScriptInit writes.
-- `resolveScriptExpressionVariable(6, argument)` returns the known signed slot for indexes 0..19, preserves unknown in-range slots as unavailable, and returns native zero for indexes outside that domain.
-- Free Map EventDataInit overlays its expression inputs with the candidate Script snapshot's optional slots; runtime EventCheck uses the live engine-owned Script snapshot. Known values bypass the injected appearance predicate; unknown values retain host fallback.
-- The existing GameEngineGlobalsSnapshot copies this Script field automatically, preserving both values and the known/unavailable mask.
-- A typed restore helper accepts exactly the confirmed 72-word Script suspend vector and restores local words 31..50 to slots 0..19. A truncated or oversized vector leaves all existing slots unchanged. The words are raw signed int32; the 20-element block is not zero-filled.
-- Tests cover type-6 first/second expression operand use, native invalid indexes, known signed values, fresh unknown, suspend restore bounds, failure atomicity, snapshot copy, EventDataInit bypass/fallback, and runtime EventCheck bypass/fallback.
-- This closes the type-6 reader/owner/restore slice only. The expressionScript writer and opcode-5 writer remain not connected; no claim is made that the array can already be populated by the portable game.
+- Exact main/source/test SHA: `6dbb079cddd060d96b72c385f1fe82e21c99477a`.
+- GitHub Actions [#2250](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48966999354) completed with success on that exact SHA. All three jobs succeeded: native progression, Python, and SDL3 platform build/integration.
+- Native logs confirm `[PASS] 14 expressionScript action-6 command groups`, `[PASS] 43 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 7 Script type-6 substitution reader/suspend groups`, and `[PASS] 66 GameEngineRuntime test groups`.
+- `ScriptEventSnapshot` continues to own the 20 optional signed slots at +0x78..+0xC4. Fresh unknown values remain nullopt; full suspend restore populates words 31..50.
+- expressionScript outer action selector 6 is implemented by `ScriptExpressionAction6CommandHost`, routed only for opcode 3 / signed byte +1 == 6. Other expressionScript actions remain delegated to the generic fallback.
+- The command supports immediate/variable RHS, assign/add/subtract and randomized assign. Add/subtract require known prior slot values; 32-bit arithmetic uses defined wrap semantics. Invalid destination and unsupported operations preserve native synchronous no-write behavior.
+- Operation 3 uses the separate injected Script-local MT stream. The host provides one raw uint32 output, then the portable code computes `(output >> 4) % (rhs + 1)`. Non-positive bound returns zero without a draw; positive bound with missing RNG/output fails atomically. Game's RNG is never reused.
+- GameEngine update/ EventCtrl uses the same Game/Map expression owner inputs as runtime EventCheck and passes the optional Script-local RNG service through `GameEngineHost`. End-to-end tests cover assign, randomized operation, exactly-one draw and missing-host atomicity.
+- Remaining writer: opcode 5 `substituteScript`. The current evidence shows BASE_DATA words at +0x08..+0x1B are already owned in `BaseRuntimeRecord::soldierCounts`; current Sally fields and ArmyRouteState are also partly owned. Verify the exact provisional ARMY_DATA row accessor and team/state owners before implementing Sally addition. Do not silently skip a proven active Sally addition or fabricate an unknown army count.
 
-### Next bounded implementation — expressionScript outer action selector 6 writer
+### Next bounded implementation — opcode 5 substituteScript over owned BASE_DATA
 
-The native action-6 contract is in `docs/MAP_EVENT_NOTES.md`, subsection “Writer 2: expressionScript action selector 6”. Implement only this branch next; do not broaden to unrelated action selectors.
+1. Inspect `BaseRuntimeState::base(index)`, `MapRouteRuntime` army-row accessors, `SallyModeRuntimeState::rawFields()`, GameEngineState active state, and STATE_DATA team-index readers. Confirm which are live/optional in the current engine.
+2. Implement the native four-byte command (opcode3 marker, +1 u8 BASE_DATA index, +2 s8 soldier selector, +3 u8 destination). Destination >19 returns synchronously before any BASE_DATA read.
+3. For selector 0..3, read the matching signed BASE_DATA soldier word at +0x08 + 4*selector. For selector 4, wrap-sum all five words with native int32 semantics. For selector -1, read neutral slot 4 and skip Sally logic. Reject any other out-of-range soldier slot safely; do not make out-of-record reads.
+4. Native Sally addition is gated: selector 4 always reaches the Sally check; other selectors reach it only when selector == Game +0xA7E8. `IsSallyBase(baseIndex)` additionally requires mode byte +0xA698 nonzero, BASE_DATA owner != -1, candidate == Game +0xA620, and equal team indexes for base owner and active state. If true, add the current provisional `ARMY_DATA[Game +0xABB8].+0x08` soldier count. If any input is unknown, the command must fail atomically rather than pretend Sally=false.
+5. The native handler returns synchronously and ignores no command-cursor postamble; the portable command host should return zero and let ScriptFunc advance once. A successful write marks only its destination Script slot known.
+6. Use the existing BASE_DATA raw snapshot/record and ArmyRouteRuntime owners. Add strict tests for selectors 0..4, -1, invalid selectors, signed counts/wrap, destination bounds, selector-specific Sally gate, same-team/selected-base predicate, active provisional row, missing owner/army record, host fallback/error semantics, snapshot copy and full Engine EventCtrl route.
+7. Commit the confirmed BASE_DATA selector slice first. Add the Sally provisional-army branch only after its owner inputs are verified. Run exact-SHA CI, update HANDOFF, and continue automatically.
 
-1. Dispatch Script opcode 3 only when signed command byte +1 equals outer action selector 6. Other expressionScript selectors remain delegated to the generic command host.
-2. Resolve RHS first: if signed byte +5 equals 1, use signed byte +6 as GetExpressionVariable type and signed BE32 +7 as its argument; otherwise use signed BE32 +7 directly. Reuse `resolveScriptExpressionVariable()` and the current Script snapshot so type-6 RHS reads the latest state.
-3. BE16 +2 selects the destination slot. Native action 6 accepts 0..19; an invalid destination returns synchronously without a slot write. Preserve native cursor convention: return zero and let ScriptFunc common postamble advance +0x10C once.
-4. Signed byte +4 selects the operation: 0 assign, 1 add, 2 subtract, 3 assign a randomized value, all other values no-op. Operations 1/2 require the old destination slot to be known; an untouched slot is not zero. Use defined uint32 arithmetic to reproduce native 32-bit wrap for add/subtract.
-5. Native code calls `Common::Random(rhs+1)` before action dispatch when signed byte +4 equals 3. Its contract is recorded in `docs/BATTLE_RNG_STREAM_NOTES.md`: for bound <=0 return zero without consuming output; for positive bound consume exactly one Script-local MT output and return `(output >> 4) % bound`. Script's `Common::Rand` is a distinct local-linkage RNG object, not the Game-local stream. Provide a dedicated optional Script Common::Random host; do not use `std::rand`, a generic STL distribution, the Game RNG, or a deterministic bound. With no compatible host, operation 3 remains an explicit no-mutation error. When bound <=0, preserve native zero/no-draw behavior without requiring a host.
-6. Keep source/RHS and destination unknown behavior explicit. If an expression RHS slot is unknown or an add/subtract destination slot is unknown, fail the command without changing any slot or cursor. Assignment can establish a destination whose old value was unknown.
-7. Test immediate and variable RHS, all supported operations, wraparound edges, unknown source/destination, invalid index, unsupported operation, RNG host missing/present, bound <=0 no-draw, exactly-one draw for positive bound, snapshot round-trip, and the full GameEngine EventCtrl route.
-8. Commit the first completed action-6 slice, verify exact-SHA CI, update the handoff, and continue automatically.
-
-Opcode 5 `substituteScript` remains a separate next task after action 6. Its BASE_DATA and Sally/ARMY_DATA input owner must be supplied from proven Game state; its non-corpus soldier selectors must not be fabricated. The independent type-5 current event-army getters and concrete SaveData::Skip disk adapter remain separate open boundaries. Research-only estimate stays frozen around 70%.
+The independent current event-army getters, durable SaveData::Skip disk adapter, and separate Event::Data/getMessageId dictionary remain open. Research-only estimate stays frozen around 70%.
 
 ## Verified checkpoint — Script expression variable type 0 / argument 2 — CI #2221 — 2026-12-12
 
