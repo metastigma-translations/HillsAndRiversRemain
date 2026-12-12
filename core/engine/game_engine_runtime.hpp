@@ -177,6 +177,9 @@ public:
     virtual script::ScriptEventControllerServices* scriptEventControllerServices() {
         return nullptr;
     }
+    virtual script::ScriptSentenceEndingHost* scriptSentenceEndingHost() {
+        return nullptr;
+    }
     virtual void drawCurrentScene() = 0;
 };
 
@@ -330,7 +333,8 @@ public:
         script::ScriptCommandExecutionHost& commandHost,
         script::ScriptEventControllerServices& services,
         std::size_t maxSynchronousSteps =
-            script::kDefaultScriptFuncSynchronousStepBudget) {
+            script::kDefaultScriptFuncSynchronousStepBudget,
+        script::ScriptSentenceEndingHost* sentenceEndingHost = nullptr) {
         if (!scriptEventSnapshot_.has_value()) {
             return std::nullopt;
         }
@@ -385,9 +389,12 @@ public:
 
         script::ScriptSkipTargetCommandHost skipTargetHost;
         script::ScriptWaitCommandHost waitCommandHost;
+        script::ScriptSentenceCommandHost sentenceCommandHost(
+            state_.dialogExceptionValue, state_.mapIndexA7E0,
+            sentenceEndingHost);
         script::ScriptEventTextCommandRouter router(
             state_.stateGeneralIdsA14, *this, commandHost,
-            &skipTargetHost, &waitCommandHost);
+            &skipTargetHost, &waitCommandHost, &sentenceCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         return script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -559,7 +566,9 @@ public:
         if (scriptEventSnapshot_.has_value() &&
             commandHost != nullptr && eventCtrlServices != nullptr) {
             lastNativeEventCtrlResult_ = runNativeEventCtrl(
-                *commandHost, *eventCtrlServices);
+                *commandHost, *eventCtrlServices,
+                script::kDefaultScriptFuncSynchronousStepBudget,
+                host.scriptSentenceEndingHost());
             ranNativeEventCtrl = lastNativeEventCtrlResult_.has_value();
         }
 
