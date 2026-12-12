@@ -1,6 +1,7 @@
 #pragma once
 
 #include "script_event_text_command.hpp"
+#include "../events/event_name_id_lookup.hpp"
 
 #include <array>
 #include <cstddef>
@@ -42,8 +43,9 @@ struct ScriptEventTextResult {
 };
 
 // Owns the raw Scene::EventText EventData vector and its native mode/map/
-// cursor/cache words. This intentionally does not resolve localized text,
-// name IDs, face coordinates, textures, animation or rendering.
+// cursor/cache words. It can derive the verified numeric name-ID lookup from
+// those raw words, but does not resolve localized text, face coordinates,
+// textures, animation or rendering.
 class ScriptEventTextRuntime final : public ScriptEventTextSink {
 public:
     ScriptEventTextRuntime() noexcept {
@@ -119,6 +121,30 @@ public:
     }
     [[nodiscard]] std::int32_t cachedNameFaceKey() const noexcept {
         return cachedNameFaceKey_;
+    }
+
+    // Derive the native getNameId(mode,map,field2) result and the independent
+    // getName(field2,field1) map override without mutating raw EventData or the
+    // suspend snapshot. A missing record/context is distinct from a native
+    // dictionary miss, which is returned inside the resolution status.
+    [[nodiscard]] std::optional<events::EventTextNameIdResolution>
+    resolveNameIdAt(std::size_t recordIndex) const noexcept {
+        if (recordIndex >= records_.size() ||
+            !modeSelector_.has_value() ||
+            !mapIndex_.has_value()) {
+            return std::nullopt;
+        }
+        const auto& record = records_[recordIndex];
+        return events::resolveEventTextNameId(
+            *modeSelector_, *mapIndex_, record[1], record[2]);
+    }
+
+    [[nodiscard]] std::optional<events::EventTextNameIdResolution>
+    resolveCurrentNameId() const noexcept {
+        if (!currentRecordCursor_.has_value()) {
+            return std::nullopt;
+        }
+        return resolveNameIdAt(*currentRecordCursor_);
     }
 
     [[nodiscard]] ScriptEventTextSnapshot copyState() const {
