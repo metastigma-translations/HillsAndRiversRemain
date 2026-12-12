@@ -21,6 +21,14 @@ inline constexpr std::size_t kMainHeadBaseIndexOffset = 0x04;
 inline constexpr std::size_t kBombTargetBaseIndexOffset = 0x08;
 inline constexpr std::size_t kBombVariantOffset = 0x0C;
 inline constexpr std::size_t kFieldHqBaseIndexOffset = 0x10;
+// Five exact-value item IDs in STATE_DATA +0x28..+0x38.
+inline constexpr std::size_t kItemInventorySlotsOffset = 0x28;
+inline constexpr std::size_t kItemInventorySlotCount = 5;
+inline constexpr std::size_t kStateDataInventoryStateCount = 4;
+using StateDataItemInventorySlots =
+    std::array<std::int32_t, kItemInventorySlotCount>;
+using StateDataItemInventorySnapshot =
+    std::array<StateDataItemInventorySlots, kStateDataInventoryStateCount>;
 inline constexpr std::size_t kEffectCountersOffset = 0x3C;
 inline constexpr std::size_t kEffectCounterCount = 10;
 inline constexpr std::size_t kBaseTypeCountersOffset = 0x64;
@@ -65,6 +73,10 @@ inline void writeInt32LE(
 
 } // namespace state_data_native_snapshot_detail
 
+static_assert(kItemInventorySlotsOffset +
+                  kItemInventorySlotCount * sizeof(std::int32_t) ==
+                  kEffectCountersOffset,
+              "the five STATE_DATA inventory slots end exactly at +0x3C");
 static_assert(kNativeStateDataRecordBytes == 0xAC,
               "native STATE_DATA records must remain 0xAC bytes");
 static_assert(sizeof(NativeStateDataRecord) == 0xAC,
