@@ -1,10 +1,10 @@
 # Current handoff — 2026-12-12
 
-## Verified Sally offset checkpoints — CI #2342
+## Verified Sally offset checkpoints — CI #2343 running
 
-- Current main before this checkpoint: `97bb6aa1010b2ba450d37f9a037c228b11fb35ac` (`Document drawArrow Sally provisional-row display gates`).
-- Exact-SHA workflow [#2342](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004013946) passed all jobs: native progression, Python and SDL3.
-- Exact-SHA workflow [#2341](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49003903335) also passed all three jobs on predecessor `443807c7a8fde9b6ddd6510269f0eed6b05e63f7`.
+- Current main before this checkpoint: `8b19427efc8f32a46c8e339112df82a7ebe57695` (`Classify drawCharacterCount Sally pending-send display source`).
+- Exact-SHA workflow [#2343](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004370260) is running on that exact SHA: native progression and Python passed; SDL3 is still running.
+- Exact-SHA workflow [#2342](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49004013946) passed all three jobs on predecessor `97bb6aa1010b2ba450d37f9a037c228b11fb35ac`.
 - The original archive-source audit commit `ded8894217531ca38d2fda79a6f2d6936e646131` passed exact-SHA CI #2335. Its ZIP hash and 337-file inventory are machine-verified in `docs/SOURCE_MATERIALS.md`.
 - Selector-3 implementation/test SHA `c24648bcf55085cae566c6b10a2b887f124b6f70` remains verified by [#2333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000269123): 134 MapRouteRuntime groups, 28 expressionScript command groups and 79 GameEngineRuntime groups.
 
@@ -18,7 +18,8 @@
 - `drawGauge()` reads `+0xA698` and suppresses all gauge rendering when zero, section 13.
 - `drawStopIcon()` and `drawArrow()` both check `+0xA698`, dereference the provisional row through `+0xABB8`, and require `ARMY_DATA +0x08 > 0` before scanning directional BASE_DATA neighbors and drawing visual markers; sections 14–15.
 - `drawCharacterCount()` checks `+0xA698` but does **not** read `+0xABB8`/ARMY_DATA. It displays the selected BASE_DATA pending-send slot `+0xA0 + 4*activeState` using NumberTexture (ARMv7 `0x26EC8` read / `0x26F3C` draw; ARMv6 `0x27D54` read / `0x27DC4` draw), section 16.
-- Next, classify `drawSelectableBase()` to determine how it consumes the provisional row after its mode/count gates, then finish the remaining `touchBegin/touchEnd/updateItemSelect` readers.
+- `drawSelectableBase()` checks `+0xA698` and provisional `ARMY_DATA +0x08 > 0` through `+0xABB8`, then uses provisional `+0x0C` as the source base index for four directional BASE_DATA neighbor checks, `IsTroops`, viewport and selectable-overlay drawing. ARMv7 gates `0x270D8/0x270F0/0x270F8`; ARMv6 `0x27F88/0x27FA0/0x27FA8`; four paired `IsTroops` calls are in section 17.
+- Next, finish the direct `+0xA698/+0xABB8` readers in `touchBegin`, `touchEnd`, `updateItemSelect`, and the other item-selection/base-selection paths; distinguish mode-only byte gates from provisional-row dereferences.
 - Save each newly confirmed fact immediately in the Sally technical note, update this handoff and research status, commit to main, verify exact-SHA CI, and continue until the direct offset census is complete or a genuine proof boundary is reached.
 
 ## Presentation-owner boundary — independently blocked on external production source

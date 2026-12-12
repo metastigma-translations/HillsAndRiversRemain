@@ -2148,3 +2148,11 @@ Next bounded task: classify `drawCharacterCount()` and `drawSelectableBase()` co
 `Scene::Game::drawCharacterCount() const` reads `Game +0xA698` as its mode gate but has no direct `Game +0xABB8` or ARMY_DATA reference. It obtains selected base `Game +0xA620`, passes viewport checks, and reads the active state's pending-send amount from selected BASE_DATA `+0xA0 + 4*activeState` (ARMv7 load `0x26EC8`; ARMv6 load `0x27D54`). That value is drawn through `NumberTexture::draw` (ARMv7 `0x26F3C`; ARMv6 `0x27DC4`). This is not a direct display of `ARMY_DATA +0x08`; see `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 16.
 
 Next bounded task: classify `drawSelectableBase()`'s `+0xA698/+0xABB8` gates and its use of the provisional row/selected base.
+
+## Sally-mode offset audit — drawSelectableBase provisional-row gate and four direction passes confirmed — 2026-12-12
+
+`Scene::Game::drawSelectableBase() const` reads `Game +0xA698` as a byte gate and then reads the provisional row index from `Game +0xABB8`; `ARMY_DATA +0x08` must be positive. It uses `ARMY_DATA +0x0C` as the source base and `Game +0xA7E8` as the active state for `GetColIdx`/selectable texture resolution. ARMv7 gate/index/count offsets are `0x270D8/0x270F0/0x270F8`; ARMv6 are `0x27F88/0x27FA0/0x27FA8`.
+
+The method checks all four BASE_DATA neighbor fields (+0x34/+0x38/+0x3C/+0x40), verifies the neighbor link/occupied sentinel, calls `IsTroops` per direction, tests `inViewRange`, and draws the selected-base overlay when eligible. IsTroops calls: ARMv7 `0x27194/0x272D0/0x27414/0x2763C`; ARMv6 `0x28044/0x28180/0x282C0/0x284FC`. The method is read-only. See `docs/GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 17.
+
+Next bounded task: classify the remaining direct readers in `touchBegin`, `touchEnd`, `updateItemSelect`, and selected-base/item-selection paths. Separate the byte-only Sally gate from code that actually dereferences the provisional ARMY_DATA row.

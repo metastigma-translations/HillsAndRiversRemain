@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest Sally offset audit checkpoint — drawCharacterCount source classified — CI #2342 — 2026-12-12
+## Latest Sally offset audit checkpoint — drawSelectableBase classified — CI #2343 running — 2026-12-12
 
-Main before this checkpoint: `97bb6aa1010b2ba450d37f9a037c228b11fb35ac`; exact-SHA CI #2342 passed native progression, Python and SDL3.
+Main before this checkpoint: `8b19427efc8f32a46c8e339112df82a7ebe57695`; exact-SHA CI #2343 has passed native progression and Python; SDL3 remains in progress.
 
-`drawCharacterCount()` reads `Game +0xA698` as a Sally display gate, but not `+0xABB8` or ARMY_DATA. After the gate and viewport checks, it reads the selected BASE_DATA pending-send slot `+0xA0 + 4*activeState` and passes that number to NumberTexture. The displayed value is therefore pending send, not a second read of the provisional army count. Paired ARMv7/ARMv6 offsets are recorded in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 16.
+`drawSelectableBase()` is a read-only display consumer with two gates: `Game +0xA698 != 0` and provisional `ARMY_DATA +0x08 > 0` through `Game +0xABB8`. It takes the source base from provisional `ARMY_DATA +0x0C`, then checks four directional BASE_DATA neighbor links, applies `IsTroops` for the active owner and direction, applies viewport visibility, and draws selectable-base overlay textures. Exact ARMv7/ARMv6 offsets and all four direction passes are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 17.
 
-The Sally offset audit also covers `drawGauge`, `drawStopIcon` and `drawArrow`; selector-3 implementation remains verified separately by CI #2333.
+The Sally offset audit now distinguishes the BASE_DATA pending-send numeric label in `drawCharacterCount()` from provisional ARMY_DATA count gates in `drawStopIcon`, `drawArrow` and `drawSelectableBase`. Selector-3 implementation remains verified separately by CI #2333.
 
-Next active offset task: classify `drawSelectableBase()`'s provisional row and BASE_DATA consumers.
+Next active offset task: classify the remaining direct readers in touch, selected-base, and item-selection handlers.
 ## Latest portable runtime snapshots, process-9 composition and native Script timer constant — 2026-12-11
 
 `MapRouteRuntime` exposes lossless BASE_DATA (100 × 0xB4), STATE_DATA (4 × 0xAC) and ARMY_DATA (30 × 14 int32) images composed by `NativeMapWorldSnapshot`.
