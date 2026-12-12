@@ -232,6 +232,22 @@ public:
         return scriptEventSnapshot_;
     }
 
+    // Mirrors Script::RunStartScript against the engine-owned queue/deferred
+    // state. No nested command is executed here; EventCtrl remains external.
+    [[nodiscard]] std::optional<script::ScriptRunStartResult>
+    runNativeScriptStart() {
+        if (!scriptEventSnapshot_.has_value()) {
+            return std::nullopt;
+        }
+        script::ScriptEventQueueRuntime queue{};
+        queue.restoreState(scriptEventSnapshot_->queue);
+        const script::ScriptRunStartResult result = queue.runStartScript();
+        if (result) {
+            scriptEventSnapshot_->queue = queue.copyState();
+        }
+        return result;
+    }
+
     // EventCheck's Game-owned inputs come from this engine's existing raw
     // globals. IsEventAppear and type-2/3 predicates remain required host calls.
     [[nodiscard]] script::ScriptEventCheckResult runScriptEventCheck(
