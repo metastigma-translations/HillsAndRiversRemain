@@ -1,6 +1,20 @@
 # Current handoff — 2026-12-12
 
-## Active implementation checkpoint — BetrayFunc MapRoute projection — CI #2310 compiling test failure
+## Active implementation checkpoint — selector-3 command integration — CI #2311 native/Python verified
+
+- Verified `main` SHA before this checkpoint: `b35b6d92bdc8f241a7c71aed23784ed30c06571f`.
+- Runtime commit: `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`; immediate test-compile correction and this handoff update are subsequent `main` commits.
+- Exact-SHA CI [#2311](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994843218) has native progression **success** and Python **success**. Native output confirms `[PASS] 129 MapRouteRuntime test groups`, including all six new selector-3/Betray groups. SDL3 is still in progress and must be checked before declaring this SHA fully green.
+- `MapRouteRuntime::applyExpressionSelector3` now models both BASE_DATA +0x1C branches, Sally provisional ArmyInit, entered-state gated SetBattle data handoffs, Branch-A garrison-to-neighbor route conversion, reverse `GetChain(neighbor,currentBase)`, exact garrison/dispatch debits, and the outer selector's final STATE_DATA +0x00 store. It stages the canonical state and commits only on success.
+- The method returns explicit `routeAnimationRequests`, `battleHandoffRequests`, and `attackAnimationEraseRequests`. They are not yet executed by the platform/presentation layer. Do not describe animation parity as complete.
+- Selector 3 is not yet wired into `expressionScript` command routing or live EventCtrl. This is the single active next task.
+
+Next action:
+1. Implement `ScriptExpressionAction3CommandHost` with common RHS/expression/RNG prelude, unsigned RHS 0..3, safe four-row index, same-value no-Betray path, and exactly one runtime call on changed team.
+2. Add router dispatch and command-level tests while preserving selectors 4/5/6.
+3. Commit directly to `main`, verify the exact SHA/CI, then integrate the Engine EventCtrl host and test it.
+
+
 
 - Current `main` SHA before this checkpoint: `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.
 - Added `MapRouteRuntime::applyExpressionSelector3` and six focused native map-world regressions in commit `d938bddb3abcad8c947f4e78d85b0d769b9a75d3`.

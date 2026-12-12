@@ -2074,3 +2074,12 @@ The new `docs/BETRAY_FUNC_NOTES.md` and corrected selector-3 handoff/research st
 ## BetrayFunc MapRoute implementation checkpoint — CI #2310 — 2026-12-12
 
 Commit `d938bddb3abcad8c947f4e78d85b0d769b9a75d3` added the staged selector-3/Betray MapRoute implementation and six regression groups for Branch A routing, Branch A without a neighbor, both Branch B owner cases, Sally provisional transfer and missing entered-mask failure atomicity. Exact-SHA CI [#2310](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994737360) failed at the new test translation unit for two C++17 test-only declaration/equality issues; these are being corrected immediately. Do not claim selector 3 integrated until the suite executes and exact-SHA CI passes. The MapRoute method still returns explicit host-side requests for AttackAnimationList erasure, route animation and battle presentation; those effects are not executed by this data-only layer.
+
+
+## Selector-3 MapRoute runtime checkpoint — CI #2311 partial verification — 2026-12-12
+
+Exact-SHA CI [#2311](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48994843218) on `main` verified native progression **success** and Python **success**. The native log reports `[PASS] 129 MapRouteRuntime test groups`; the previous 24 expression action-4/5/6 groups and 75 GameEngine groups also pass. SDL3 remains in progress at the time of this record.
+
+`MapRouteRuntime::applyExpressionSelector3` and six focused tests are now implemented: changed-team Branch A neighbor route, no-neighbor allocation, entered-mask Branch B SetBattle data handoff, the alternate base-owner Branch B, Sally provisional merge/ArmyInit, and failure atomicity when Game +0xA7EC is unavailable. The raw runtime stages mutations and commits the selector's final STATE_DATA +0x00 store only after all required data operations succeed.
+
+Open: outer selector-3 Script command host/router and live GameEngine EventCtrl integration. Presentation owners for AttackAnimationList erase, SetArmyAnim, and SetBattle animation/event callbacks are still represented as explicit outputs; they are not claimed as executed.
