@@ -61,7 +61,7 @@ After writing the new owner, the routine checks whether the old owner exists and
 - calls `SetBattle(changedBase, Game +0xABB8)`;
 - clears the Sally mode byte `Game +0xA698`.
 
-This is a transfer of the provisional army into the battle state, not an ArmyInit/free operation. Its wider lifecycle is in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`.
+This is a synchronous handoff into battle state: `SetBaseUser` passes the provisional index to `SetBattle`, whose callee applies the BASE_DATA/presentation handoff and calls `ArmyInit(index)` before returning; the caller then clears `Game +0xA698`. The scalar `Game +0xABB8` itself can remain stale. Exact paired caller xrefs are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 27; callee behavior is detailed in section 8.
 
 For a valid previous owner:
 - if that state's main head-base index at `STATE_DATA +0x04` equals the changed base, call `SetNewHead(previousOwner,changedBaseIndex)`;
