@@ -77,7 +77,7 @@ These are ten distinct Story vectors. Do not reuse the Story0 vector for other s
 
 ## 4. Free Map vectors — mode 1
 
-These vectors are registered for **Free Map selector 1**. They are not automatically shared by Network selector 5. `Game::addEventText()` forwards the current Game mode selector and map/stage index unchanged to `EventText::show()`; the EventText path in turn passes the stored mode to `Event::Map::getNameId()`. The constructor registers no `(5,mapIndex)` name-ID keys. Therefore the mode-1 vectors below must not be used to claim Network name resolution. Whether Network gameplay reaches EventText, and if so what lookup domain it uses, remains a separate open question.
+These vectors are registered for **Free Map selector 1**. They are not automatically shared by Network selector 5. `Game::addEventText()` forwards the current Game mode selector and map/stage index unchanged to `EventText::show()`; the EventText path in turn passes the stored mode to `Event::Map::getNameId()`. The constructor registers no `(5,mapIndex)` name-ID keys. The Network selector-5 path through GameScene/EventCtrl/Script message dispatch to EventText is now statically confirmed in both ARM slices; the selector remains 5 and requests `(5,mapIndex)` directly. Therefore the mode-1 vectors below must not be used to claim Network name resolution. Whether any particular live Network map/session dispatches an opcode 0/1 message, and the runtime failure behavior of the absent key, remain unverified. See section 7.
 
 ### 4.1 Shared 12-entry vector
 
