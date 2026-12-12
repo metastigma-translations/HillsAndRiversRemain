@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../events/native_event_flags.hpp"
+#include "../game/state_data_native_snapshot.hpp"
 
 namespace hills_and_rivers::script {
 
@@ -277,6 +278,46 @@ struct ScriptEventDescriptorTableSnapshot {
         readOnlyFlags, groupSelector, bitIndex, 3);
     const bool actualSet = checked.nativeReturnValue != 0;
     return actualSet == expectedSet;
+}
+
+// IsEventAppear passes descriptor +7 == 2 to Game::getItemCount.
+// +8 is a signed STATE_DATA selector (-1 = all four states; 0..3 = one row),
+// +9 is an unsigned exact item value, and +10 is the strict greater-than
+// threshold. This consumes only a complete imported native inventory snapshot.
+[[nodiscard]] inline std::optional<bool> evaluateConditionCheckType2(
+    const ScriptEventDescriptorRaw& descriptor,
+    const game::StateDataItemInventorySnapshot* inventories) noexcept {
+    if (descriptor[6] == 0u || descriptor[7] != 2u ||
+        inventories == nullptr) {
+        return std::nullopt;
+    }
+
+    const std::uint8_t rawStateIndex = descriptor[8];
+    const std::int32_t stateIndex = rawStateIndex < 0x80u
+        ? static_cast<std::int32_t>(rawStateIndex)
+        : static_cast<std::int32_t>(rawStateIndex) - 0x100;
+    const std::int32_t itemValue = static_cast<std::int32_t>(descriptor[9]);
+    const std::int32_t threshold = static_cast<std::int32_t>(descriptor[10]);
+
+    std::int32_t count = 0;
+    if (stateIndex == -1) {
+        for (const auto& inventory : *inventories) {
+            for (const std::int32_t slotValue : inventory) {
+                if (slotValue == itemValue) ++count;
+            }
+        }
+    } else {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(inventories->size())) {
+            return std::nullopt;
+        }
+        for (const std::int32_t slotValue :
+             (*inventories)[static_cast<std::size_t>(stateIndex)]) {
+            if (slotValue == itemValue) ++count;
+        }
+    }
+
+    return count > threshold;
 }
 
 // IsEventAppear passes descriptor +7 == 5 to ConditionCheck for the
@@ -1016,7 +1057,8 @@ public:
         const events::EventFlagState* eventFlags = nullptr,
         std::optional<std::uint32_t> enteredStateMaskA7EC = std::nullopt,
         const ScriptEventMainHeadBaseIndices* mainHeadBaseIndices = nullptr,
-        const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr) noexcept {
+        const ScriptEventBasePredicateInputs* basePredicateInputs = nullptr,
+        const game::StateDataItemInventorySnapshot* itemInventories = nullptr) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -1054,6 +1096,10 @@ public:
                     appears = evaluateConditionCheckType3(
                         *descriptor.rawDescriptorBytes,
                         basePredicateInputs, mainHeadBaseIndices);
+                }
+                if (!appears.has_value()) {
+                    appears = evaluateConditionCheckType2(
+                        *descriptor.rawDescriptorBytes, itemInventories);
                 }
             }
             if (!appears.has_value()) {
