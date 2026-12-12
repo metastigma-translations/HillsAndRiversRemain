@@ -2083,3 +2083,8 @@ Exact-SHA CI [#2311](https://github.com/metastigma-translations/HillsAndRiversRe
 `MapRouteRuntime::applyExpressionSelector3` and six focused tests are now implemented: changed-team Branch A neighbor route, no-neighbor allocation, entered-mask Branch B SetBattle data handoff, the alternate base-owner Branch B, Sally provisional merge/ArmyInit, and failure atomicity when Game +0xA7EC is unavailable. The raw runtime stages mutations and commits the selector's final STATE_DATA +0x00 store only after all required data operations succeed.
 
 Open: outer selector-3 Script command host/router and live GameEngine EventCtrl integration. Presentation owners for AttackAnimationList erase, SetArmyAnim, and SetBattle animation/event callbacks are still represented as explicit outputs; they are not claimed as executed.
+
+
+## Selector-3 command host checkpoint — CI #2313 test-fixture failure — 2026-12-12
+
+Commit `258a9b971d4b8cd6a6585ae52836ac14e99742d9` added the dedicated `ScriptExpressionAction3CommandHost`, router dispatch and four command-level regressions. CI #2313 compiled the new command/router/test code; native failed one assertion in the type-6 expression RHS test because the test did not mirror the Script snapshot into `ScriptExpressionVariableInputs::scriptSubstitutionSlots`. The current GameEngine input builder already does this synchronization. The test fixture is corrected in the following checkpoint; runtime semantics are unchanged by this correction.

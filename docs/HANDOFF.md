@@ -1,5 +1,11 @@
 # Current handoff — 2026-12-12
 
+## Active implementation checkpoint — selector-3 command host — CI #2313 test-fixture correction
+
+- Exact-SHA CI [#2313](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48995130771) compiled the command host, router and test binary. Three of the four new selector-3 groups ran through the first failing assertion; the expression-RHS fixture failed because it populated `ScriptEventRuntimeSnapshot::scriptSubstitutionSlots` but did not copy those values into the `ScriptExpressionVariableInputs` object read by the host. Live GameEngine already performs that synchronization when building current inputs.
+- Immediate correction: synchronize the test's expression inputs from the Script snapshot before executing its type-6 RHS case. No runtime source change is required for this failure.
+- After CI verifies the corrected command test, next step is GameEngine host integration. Selector 3 must not be called fully integrated before that step passes.
+
 ## Active implementation checkpoint — selector-3 command integration — CI #2311 native/Python verified
 
 - Verified `main` SHA before this checkpoint: `b35b6d92bdc8f241a7c71aed23784ed30c06571f`.

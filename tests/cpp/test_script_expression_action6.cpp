@@ -851,6 +851,7 @@ bool testActionThreeResolvesExpressionRhsAndUsesScriptLocalRandom() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.commandCursor = 0;
     snapshot.scriptSubstitutionSlots[0] = 3;
+    inputs.scriptSubstitutionSlots = snapshot.scriptSubstitutionSlots;
 
     const auto expression = host.executeCommand(
         0, 0, 3, action3Command(2, 0, 0, true, 6, 0), snapshot);
