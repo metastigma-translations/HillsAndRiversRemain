@@ -59,3 +59,19 @@ The eventual portable resolver should be an explicit optional query for each sou
 
 Do not infer `getTeam` or `getGeneral` from similarly named UI mappings, and do not infer alive-state count from ownership counts without tracing the native callee. Do not equate Script timer/field aliases until their width and call path are checked.
 
+
+
+## Confirmed Game/MapRoute providers found in the repository
+
+The owner search established these additional source-to-runtime correspondences:
+
+- **Expression type 0, argument 1 — turn count:** the native table maps this to `Game::getTurnCount()`. The existing `GameEngineState::turnCountA7F8` field is already the optional projection of the native Game +0xA7F8 turn counter. This source can be read when that field is populated.
+- **Expression type 1, argument 0 — neutral base count:** `getNeutralBaseCount()` is total occupied BASE_DATA records minus the sum of the four player-state base totals.
+- **Expression type 1, arguments 1..4 — per-state base count:** `GetBaseNum(state)` sums the eight signed counters at each STATE_DATA +0x64..+0x83. `MapRouteRuntime` already owns the corresponding `StateBaseTypeCounters` object, initialized by the native MapData-load scan and updated by the confirmed SetBaseUser transition.
+- **Expression type 3 — team ID:** the paired map-record note confirms `Game::getTeam(stateIndex)` reads that state's STATE_DATA +0x00 team index. `StateDataRuntime::teamIndex(state)` is the current optional read-only projection.
+- **Expression type 4 — general ID:** the same note confirms `Game::getGeneral(stateIndex)` returns that state's STATE_DATA +0x14 word. `GameEngineState::stateGeneralIdsA14` is already optionally populated by the Free Map section regulation bit 0x02; complete imported STATE_DATA raw records also retain +0x14 and can back a raw accessor.
+- **Expression type 2 — soldier count:** paired AddSoldier/GetSoldier notes establish that `GetSoldier(state)` scans all 100 BASE_DATA rows, skips only empty +0x00 == -1, adds the requested base soldier slot, and then scans all 30 ARMY_DATA rows adding +0x08 whenever ARMY_DATA +0x00 matches the requested state. `MapRouteRuntime::copyAddSoldierArmySnapshot()` already returns these owner/count pairs only when all 30 army rows are present. The expression dispatch maps argument 0 to state -1 (the native neutral soldier-count case) and arguments 1..4 to states 0..3. The five BASE_DATA slots are already retained by `BaseRuntimeState`.
+- **Expression type 5 and type 6:** type 5 reads properties of the current event army, a Game-owned object not yet projected in `GameEngineState`. Type 6 reads Script +0x78; the native opcode-5 and expressionScript action-6 producers are known, but this array and those producer paths are not yet represented in the current Script runtime.
+
+This means category 0 need not be all-or-nothing. The owner model can safely resolve types 0/1/2/3/4 only where the corresponding source inputs are present, and leave the remaining type0 selectors plus types 5/6 explicitly unavailable for the existing injected whole-predicate fallback. However, the Game +0x10 / 30 value (type0 argument 2) is not yet mapped to a distinct typed engine field; do not alias it to Script timer flags merely because of the embedded Script offset.
+
