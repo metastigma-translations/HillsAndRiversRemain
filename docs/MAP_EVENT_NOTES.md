@@ -673,7 +673,14 @@ The payload uses two bytes:
 | +0 | u8 | STATE_DATA index |
 | +1 | u8 | Expected head-present boolean: 0 = no head base, 1 = head base present |
 
-Calls `Scene::Game::isHeadEmpty(stateIndex)` at ARMv7 0xFDB8. The callee indexes the four-element STATE_DATA array and returns 1 exactly when its +0x04 head-base field equals -1. The ConditionCheck branch does **not** compare that return value directly with payload[+1]: it returns true when `isHeadEmpty(stateIndex) != payload[+1]`. For payload values 0 or 1, this is equivalent to testing whether head-base presence equals payload[+1]. Values greater than 1 do not satisfy the predicate.
+Calls `Scene::Game::isHeadEmpty(stateIndex)` at ARMv7 0xFDB8 / ARMv6 0x10790. The callee indexes the four-element STATE_DATA array and returns 1 exactly when its +0x04 head-base field equals -1 (ARMv7 0xFDC8–0xFDD8; ARMv6 0x107A0–0x107B0).
+
+**Both ConditionCheck implementations were re-decoded directly from the supplied universal executable and have identical control flow:**
+
+- ARMv7 category-4 entry: 0x736B8. It reads state index +8 and expected byte +9, calls `isHeadEmpty` at 0x736FC, then tests the returned value at 0x73700. If head-empty is zero, the branch at 0x7375C returns 1 only when expected byte == 1. If head-empty is nonzero, the branch at 0x7376C computes 1 - expected and the unsigned-borrow clamp at 0x73770 forces zero when expected > 1.
+- ARMv6 category-4 entry: 0x74F00. It calls `isHeadEmpty` at 0x74F44 and branches at 0x74F48. The corresponding expected==1 branch is 0x74FA4; the head-empty branch computes 1 - expected at 0x74FB4 and clamps expected > 1 to zero at 0x74FB8.
+
+Therefore the exact portable predicate is: expected byte must be 0 or 1, and it must equal **head presence** (`mainHeadBaseIndex != -1`). Equivalently, for valid boolean bytes only, `isHeadEmpty(stateIndex) != expectedByte`. The unguarded inequality alone is not equivalent for values > 1; those always return false in the native instructions.
 
 ### Type 5 — entry-state predicate
 
