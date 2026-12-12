@@ -1849,3 +1849,15 @@ The category-0 descriptor evaluator is now present and wired into Free Map Event
 Still unavailable: GetAliveStateCount, Game +0x10, GetExpressionVariable type-2 GetSoldierCount, current event-army getters (type 5), and Script +0x78 array (type 6). In particular, type 2 is not substituted with the similarly named GetSoldier/GetBaseSoldier APIs until the exact native getSoldierCount body is established.
 
 The test fixture for signed BE32 immediate comparison and unknown-source fallback was corrected in `dbf88c716fb87f67fbc709a4e1e7981c33a14e32`; the GameEngine fixture forward declaration was corrected in `34fc1d3aeb6fd50463cd7f53420efe0366f6e26d`. CI #2166 failed on the bad fixture, #2167 passed Free Map tests but failed to compile GameEngine tests due the declaration order, and #2168 is running against the declaration fix. No green CI claim is made yet.
+
+
+## ConditionCheck type-2 source — native call resolved — 2026-12-12
+
+The original universal Mach-O was recovered from the project Library and both ARM slices inspected. `Game::getSoldierCount(int) const` is a one-instruction tail-call to `Game::GetSoldier(int) const` on ARMv6 (0x13E98 → 0x13B24) and ARMv7 (0x13450 → 0x130DC). The GetExpressionVariable type-2 caller passes `argument-1` to this method.
+
+Exact aggregation:
+- state -1: sum signed BASE_DATA slot 4 for all occupied base rows 0..99; return before ARMY_DATA;
+- states 0..3: sum corresponding BASE_DATA slots across all occupied rows, then add +0x08 from each of all 30 ARMY_DATA rows whose +0x00 owner matches the state;
+- native 32-bit accumulation wraps.
+
+The earlier “not proven equivalent to GetSoldier” boundary is closed. Current task is to implement this exact calculation over MapRouteRuntime's already-owned records, retaining `nullopt` when the required 30-row army image is incomplete. Source and offsets are documented in MAP_EVENT_NOTES.md and CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md.
