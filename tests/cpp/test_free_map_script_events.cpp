@@ -646,6 +646,107 @@ bool testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents()
                   "only the unproven bit-index path is delegated to the injected predicate host");
 }
 
+bool testEventDataInitConditionType2UsesOwnedInventoryForImmediateAndDeferredEvents() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 2;
+    type0[8] = 0;
+    type0[9] = 42;
+    type0[10] = 1; // Two copies in state 0: 2 > 1.
+
+    auto type1 = script::ScriptEventDescriptorRaw{};
+    type1[1] = 1;
+    type1[6] = 1;
+    type1[7] = 2;
+    type1[8] = 0xFF; // Signed STATE_DATA selector -1 aggregates all four rows.
+    type1[9] = 7;
+    type1[10] = 2; // Three copies globally: 3 > 2.
+
+    snapshot.descriptorTable.descriptors = {type0, type1};
+    game::StateDataItemInventorySnapshot inventories{{
+        {{42, 42, 7, -1, -1}},
+        {{7, 7, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    ScriptEventInitPredicateHost host({std::nullopt, std::nullopt});
+
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, nullptr, nullptr, &inventories);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.immediateReservations == 1
+                      && initialized.deferredStartWrites == 1
+                      && snapshot.queue.activeEventIndex == 0
+                      && snapshot.queue.deferredStartIndex == 1,
+                  "category 2 uses exact local/global item counts for immediate and deferred scheduling")
+        && expect(host.calls.empty(),
+                  "owned category-2 inventory bypasses the injected IsEventAppear host");
+}
+
+bool testEventDataInitConditionType2FalseDoesNotCallHostOrReserve() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 2;
+    type0[8] = 1;
+    type0[9] = 42;
+    type0[10] = 2; // State 1 has one 42: 1 is not greater than 2.
+    snapshot.descriptorTable.descriptors.push_back(type0);
+
+    game::StateDataItemInventorySnapshot inventories{{
+        {{42, -1, -1, -1, -1}},
+        {{42, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}},
+        {{-1, -1, -1, -1, -1}}
+    }};
+    ScriptEventInitPredicateHost host({true});
+
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, nullptr, nullptr, &inventories);
+    return expect(static_cast<bool>(initialized)
+                      && initialized.processedDescriptorCount == 1
+                      && initialized.immediateReservations == 0
+                      && snapshot.queue.activeEventIndex == -1,
+                  "native strict greater-than false result suppresses the type-0 event")
+        && expect(host.calls.empty(),
+                  "native false is final and is not overridden by host true");
+}
+
+bool testEventDataInitConditionType2UnavailableInventoryUsesHostFallback() {
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    auto type0 = script::ScriptEventDescriptorRaw{};
+    type0[1] = 0;
+    type0[6] = 1;
+    type0[7] = 2;
+    type0[8] = 4; // Not a valid STATE_DATA row.
+    type0[9] = 42;
+    type0[10] = 0;
+    snapshot.descriptorTable.descriptors.push_back(type0);
+
+    game::StateDataItemInventorySnapshot inventories{};
+    ScriptEventInitPredicateHost host({true});
+    const auto initialized = script::initializeFreeMapScriptEvents(
+        snapshot, &host, std::nullopt, nullptr, nullptr, &inventories);
+    if (!expect(!static_cast<bool>(initialized) && host.calls.empty(),
+                "invalid state row is not evaluated as an empty inventory")) {
+        return false;
+    }
+
+    ScriptEventRuntimeSnapshot missingSnapshot{};
+    missingSnapshot.descriptorTable.descriptors.push_back(type0);
+    ScriptEventInitPredicateHost missingHost({true});
+    const auto fallback = script::initializeFreeMapScriptEvents(
+        missingSnapshot, &missingHost);
+    return expect(static_cast<bool>(fallback)
+                      && fallback.immediateReservations == 1
+                      && missingSnapshot.queue.activeEventIndex == 0,
+                  "without a complete raw inventory snapshot the appearance decision uses the injected host");
+}
+
 bool testEventDataInitConditionType1FalseSuppressesCandidate() {
     script::ScriptEventRuntimeSnapshot snapshot{};
     auto type0 = script::ScriptEventDescriptorRaw{};
@@ -1136,6 +1237,9 @@ int main() {
         && testEventDataInitConditionType3UsesBaseAndStateOwnerRecords()
         && testEventDataInitConditionType4UsesInitialStateDataForBothEventTypes()
         && testEventDataInitConditionType5UsesEntryMaskForImmediateAndDeferredEvents()
+        && testEventDataInitConditionType2UsesOwnedInventoryForImmediateAndDeferredEvents()
+        && testEventDataInitConditionType2FalseDoesNotCallHostOrReserve()
+        && testEventDataInitConditionType2UnavailableInventoryUsesHostFallback()
         && testEventDataInitConditionType1FalseSuppressesCandidate()
         && testEventDataInitConditionalFalseSkipsBothEventTypes()
         && testEventDataInitUnknownAppearanceIsFailureAtomic()
@@ -1153,6 +1257,6 @@ int main() {
         && testScriptFuncDelegatesHandlersAndAppliesNativeReturnConvention()
         && testScriptFuncRejectsMissingInputsWithoutMutatingQueue();
     if (!passed) return 1;
-    std::cout << "[PASS] 35 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
+    std::cout << "[PASS] 38 Free Map Script event loader/init/ScriptFunc/skip test groups\n";
     return 0;
 }
