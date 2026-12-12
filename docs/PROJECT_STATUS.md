@@ -8,11 +8,11 @@ Last updated: 2026-12-12
 
 **Portable runtime / playable build:** separate from research coverage. Tested native reference/resource/progression/runtime projections and an SDL3 application shell exist, but the complete game-state simulation, production Game/Scene presentation owner, full rendering/UI, general save manager and playable release builds remain incomplete. No playable-port percentage is claimed.
 
-## Latest Sally offset audit checkpoint — SetBaseUser, DamageCalculate and substituteScript — 2026-12-12
+## Latest Sally offset audit checkpoint — SetBaseUser, DamageCalculate, substituteScript and setBaseSoldierScript — 2026-12-12
 
-Current verified main SHA before this checkpoint: `c686df0afacb52b6d5c378ae1fcd1e4164443145`; exact-SHA CI [#2364](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49023049257) passed native C++, Python and SDL3 build/integration.
+Current verified main before this checkpoint: `00709e65e653f335b3977da0970067bcae110871`; exact-SHA CI [#2365](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49023809828) passed native C++, Python and SDL3 build/integration.
 
-DamageCalculate's paired pending settlement and corrected zero write are documented in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 28. `Script::substituteScript()` and the native IsSallyBase early-out order are documented in section 29. The portable predicate now compares active/owner team indexes before checking selected-base identity; two regression tests pin the native short-circuit order. Next bounded audit: `Script::setBaseSoldierScript()`.
+Lifecycle section 30 and `MAP_EVENT_NOTES.md` now record the opcode-10 setter's dual path, Sally provisional-row clamp, zero-count ArmyInit/A698 cleanup, and owner-specific BASE_DATA soldier/dispatch commits. It leaves the ABB8 scalar and pending-send slots untouched. Next bounded audit: `GameSceneInit()`.
 
 ARMv7 core `SetBaseUser`: old-owner guard `0x2D124–0x2D12C`, one `IsSallyBase` call at `0x2D138`, reads `Game +0xABB8` at `0x2D150/0x2D168`, writes provisional `ARMY_DATA +0x14` at `0x2D15C`, calls `SetBattle` at `0x2D174`, and clears `Game +0xA698` at `0x2D180`. ARMv6: guard `0x2E09C–0x2E0A4`, `IsSallyBase` at `0x2E0B0`, literal `0x2E808=0xABB8` read at `0x2E0C8/0x2E0E0`, row target write at `0x2E0D4`, `SetBattle` at `0x2E0EC`, and A698 clear at `0x2E0F8` using `0x2E80C=0xA698`. `SetBattle` performs `ArmyInit(armyIndex)` internally before returning (V7 `0x2B43C` / V6 `0x2C364`); only then does the caller clear A698. ABB8 may remain a stale scalar. Full evidence is in Sally lifecycle audit section 27; the prior ambiguous wording in the ownership note is corrected.
 

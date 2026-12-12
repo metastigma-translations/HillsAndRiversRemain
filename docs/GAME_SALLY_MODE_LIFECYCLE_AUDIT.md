@@ -523,3 +523,42 @@ Portable discrepancy found and corrected: evaluateIsSallyBase previously compare
 Within substituteScript and its IsSallyBase callee, there is no read or write of BASE_DATA pending-send +0xA0, no BASE_DATA write, no ARMY_DATA write, and no ArmyInit call. The sole provisional-row operation is the conditional read of ARMY_DATA +0x08 described above. IsSallyBase reads +0xA698; substituteScript reads +0xABB8 only after that helper returns true. This is a read-only value-substitution path, not a pending-send settlement, row reset, or cleanup path.
 
 The handler returns zero synchronously (ARMv7 0x6F3A8; ARMv6 0x70BB4). ScriptFunc receives that result at its shared continuation and advances its own command cursor Script +0x10C (ARMv7 increment/store 0x73BB8/0x73BBC; ARMv6 0x753FC/0x75400). Cursor advancement is caller-side and occurs after the handler returns.
+
+
+## 30. Script::setBaseSoldierScript — Sally count split, ArmyInit and garrison/dispatch commit
+
+Confirmed from the supplied universal Mach-O (SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de). Handler entries: ARMv7 `0x6F3B4`; ARMv6 `0x70BC8`.
+
+### ScriptFunc caller and command selection
+
+There is one direct caller per slice: `Script::ScriptFunc()` opcode **10**. ARMv7 jump-table entry `0x738E8` selects the handler block at `0x73A0C`, which calls `setBaseSoldierScript` at `0x73A14`. ARMv6 jump-table entry `0x7512C` selects `0x75250`, with the call at `0x75258`. The handler returns zero synchronously (ARMv7 `0x6F5E8`; ARMv6 `0x70DFC`); the shared caller postamble increments `Script +0x10C` at ARMv7 `0x73BB8/0x73BBC` and ARMv6 `0x753FC/0x75400`.
+
+The first gate is `Game +0xA7E4 == 2`, which returns before command data is read: ARMv7 load/compare/branch `0x6F3D4/0x6F3D8/0x6F3DC`; ARMv6 literal-pool word `0x70E0C=0xA7E4`, Game load `0x70BE8`, compare/branch `0x70BEC/0x70BF0`.
+
+Command bytes are read as signed bytes where noted:
+- `+1`: if `-1`, use signed byte `+2` as the BASE_DATA index (ARMv7 `0x6F424`; ARMv6 `0x70C38`). Otherwise use `STATE_DATA[byte+1] +0x04` as the BASE_DATA index (array lookup/read ARMv7 `0x6F3FC/0x6F400`, ARMv6 `0x70C10/0x70C14`). A result of `-1` logs and returns (ARMv7 `0x6F404–0x6F420`; ARMv6 `0x70C18–0x70C34`).
+- `+3..+4`: BE16 value read by `FileManager::GetBuffTo2Byte(command,3)` (call ARMv7 `0x6F430`; ARMv6 `0x70C44`).
+- `+5`: signed branch selector (load/compare ARMv7 `0x6F438/0x6F43C`; ARMv6 `0x70C4C/0x70C50`). Nonzero calls `Game::AddSoldier(baseIndex, BASE_DATA[baseIndex].owner_state_index, value)` (ARMv7 `0x6F468`; ARMv6 `0x70C7C`) and bypasses this handler's direct Sally/ArmyInit branch. Zero enters the bounded direct-update path below.
+
+For byte `+5 == 0`, `value-1` is compared unsigned against `0x3E6`; out-of-range values return before `IsSallyBase`. This accepts values 1..999 and excludes zero and values above 999: ARMv7 subtract/limit/compare/branch `0x6F470–0x6F47C`; ARMv6 subtract `0x70C88`, literal-pool limit `0x70E14=0x3E6`, compare/branch `0x70C8C/0x70C90`.
+
+### Sally branch — clamp provisional army, then calculate only the remainder
+
+The direct `IsSallyBase(baseIndex)` calls are ARMv7 `0x6F488` and ARMv6 `0x70C9C`. The caller does not directly read `Game +0xA698`; the helper performs the predicate. If false, control skips the provisional-row work and retains the full requested value for the ordinary BASE_DATA writes. If true:
+
+1. Read the provisional row index from `Game +0xABB8` and resolve the 30-entry ARMY_DATA array. ARMv7 materializes `0xABB8` at `0x6F498`, reads it at `0x6F4A0/0x6F4B0`, and resolves rows at `0x6F4A8/0x6F4C0`. ARMv6 literal-pool word `0x70E18=0xABB8` is loaded at `0x70CAC`; the scalar is read at `0x70CB8/0x70CC4`, and rows are resolved at `0x70CBC/0x70CD4`.
+2. Read current `ARMY_DATA +0x08`, compare it with `value-1`, and store the lesser value back to the same provisional row. ARMv7 read/compare/select/store `0x6F4C8–0x6F4DC`; ARMv6 `0x70CDC–0x70CF0`. The comparison is signed (`LT`/`GE` conditional selection); the code does not add the provisional amount to the BASE_DATA value at this point.
+3. Re-read the resulting `ARMY_DATA +0x08`. If nonzero, skip cleanup. If zero, call `ArmyInit(Game +0xABB8)` and only after it returns store the zero register to byte `Game +0xA698`. ARMv7 re-read/zero test `0x6F4F8–0x6F500`, `ArmyInit` call `0x6F50C`, A698 address materialization/store `0x6F514/0x6F518`. ARMv6 re-read/zero test `0x70D0C–0x70D14`, call `0x70D20`, and A698 literal-pool word `0x70E1C=0xA698` is loaded/stored at `0x70D28/0x70D2C`. The stored register is the just-tested zero value.
+4. Re-read the same row's `+0x08` after the optional `ArmyInit`, then compute `delta = original value - resulting provisional soldierCount`. ARMv7 read/subtract `0x6F530/0x6F534`; ARMv6 `0x70D44/0x70D48`. This remainder, rather than the original full amount, is what enters the BASE_DATA soldier and dispatch slots. If `ArmyInit` ran, its documented partial reset leaves row `+0x08=0`, so the remainder becomes the full requested value.
+
+### BASE_DATA writes and untouched pending state
+
+The handler reads the selected base's owner from `BASE_DATA +0x04` (ARMv7 `0x6F548`; ARMv6 `0x70D5C`). It writes the computed amount/delta to matching soldier and dispatch slots:
+- Neutral owner `-1`: `BASE_DATA +0x18` soldier slot and `BASE_DATA +0x9C` dispatch slot (ARMv7 stores `0x6F5D4/0x6F5E4`; ARMv6 `0x70DE8/0x70DF8`).
+- Non-neutral owner: soldier slot `BASE_DATA +0x08 + 4*owner` (ARMv7 store `0x6F588`; ARMv6 `0x70D9C`) and dispatch slot `BASE_DATA +0x8C + 4*owner` (ARMv7 `0x6F5B8`; ARMv6 `0x70DCC`). The five-word dispatch family `+0x8C..+0x9F` is identified in `BASE_DATA_NATIVE_SNAPSHOT.md`; the five pending-send words begin separately at `+0xA0`.
+
+**Negative references:** this handler has no direct `Game +0xA698` load (its gate is `IsSallyBase`), no write to the scalar `Game +0xABB8`, and no access to the pending-send family `BASE_DATA +0xA0..+0xB3`. The provisional row's `+0x08` is the only ARMY_DATA field read/written in the Sally block. `ArmyInit` is called only after the resulting provisional count is zero; the byte A698 is cleared after that call. ABB8 can therefore remain a stale scalar after the row has been reset, as documented in the ARMY_DATA notes.
+
+The byte `+5 != 0` route delegates to `AddSoldier`; it must not be merged with the byte `+5 == 0` path traced here. The handler's top-level `Game +0xA7E4 == 2` early return occurs before either route. `AddSoldier`'s separate selector-2 Sally adjustment is recorded in section 21 and is not executed through this command while the top-level selector-2 guard holds.
+
+The ARMv6 and ARMv7 control flow and data effects agree. Their literal-pool differences are listed above; no scalar ABB8 clear is present in either slice.

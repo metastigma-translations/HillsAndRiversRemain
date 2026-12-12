@@ -1241,7 +1241,7 @@ The routine's selection logic and the BASE_DATA +0 write are fully traced. I am 
 
 ## Command argument layout — opcode 10 (setBaseSoldierScript)
 
-Opcode 10 dispatches to Script::setBaseSoldierScript(std::string const&) at ARMv7 address 0x6F3B4.
+Opcode 10 dispatches to `Script::setBaseSoldierScript(std::string const&)` at ARMv7 `0x6F3B4` / ARMv6 `0x70BC8`. ScriptFunc callsites are ARMv7 `0x73A14` and ARMv6 `0x75258` (section 30 of `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`).
 
 | Command string offset | Type | Confirmed native use |
 |---:|---|---|
@@ -1255,16 +1255,18 @@ Base selection matches opcode 9:
 - Otherwise the handler reads the head-base index at STATE_DATA[byte +1] +0x04. A value of -1 logs an error and returns.
 - If Game +0xA7E4 equals 2, the handler returns without changing soldier data.
 
-When byte +5 is nonzero, the handler calls Scene::Game::AddSoldier(baseIndex, BASE_DATA[baseIndex].owner_state_index, value). The argument order is confirmed by the register setup immediately before the call at ARMv7 0x6F468.
+When byte +5 is nonzero, the handler calls `Scene::Game::AddSoldier(baseIndex, BASE_DATA[baseIndex].owner_state_index, value)`. The paired calls are ARMv7 `0x6F468` and ARMv6 `0x70C7C`; this route bypasses the setter's direct `IsSallyBase`/provisional-row branch.
 
 When byte +5 is zero:
-- The BE16 value must be in the range 1..999. The native code subtracts one and rejects the command if the result is unsigned-greater than 0x3E6, which excludes zero and values above 999.
-- It calls Scene::Game::IsSallyBase(baseIndex) and takes a separate branch for that case. The Sally-base branch reads/updates the active ARMY_DATA record selected through Game +0xABB8 and uses its soldier field at ARMY_DATA +0x08 when calculating the BASE_DATA update.
-- The final BASE_DATA write depends on the record's owner_state_index:
-  - owner_state_index -1: writes the computed value to BASE_DATA +0x18 and +0x9C;
-  - owner_state_index 0..3: writes to BASE_DATA +0x08 + 4*owner_state_index and +0x8C + 4*owner_state_index.
+- The BE16 value must be in the range 1..999. The native code subtracts one and rejects the command if the result is unsigned-greater than `0x3E6`, which excludes zero and values above 999.
+- It calls `Scene::Game::IsSallyBase(baseIndex)` (ARMv7 `0x6F488`; ARMv6 `0x70C9C`). When false, the full requested value is committed. When true, the handler reads the provisional row through `Game +0xABB8`, stores `min(current ARMY_DATA +0x08, value-1)` back to that row, and computes the remainder `value - resulting ARMY_DATA +0x08` for the base update.
+- If that resulting provisional soldier count is zero, it calls `ArmyInit(Game +0xABB8)` (ARMv7 `0x6F50C`; ARMv6 `0x70D20`) and then clears `Game +0xA698` (stores `0x6F518` / `0x70D2C`). It does not clear the scalar `+0xABB8`.
+- The final BASE_DATA write depends on `owner_state_index`:
+  - owner `-1`: writes to soldier `BASE_DATA +0x18` and dispatch `BASE_DATA +0x9C`;
+  - owner `0..3`: writes to soldier `BASE_DATA +0x08 + 4*owner` and dispatch `BASE_DATA +0x8C + 4*owner`.
+- No pending-send word at `BASE_DATA +0xA0..+0xB3` is read or written. Paired store addresses and the zero-count branch are in lifecycle audit section 30.
 
-The first field family +0x08..+0x18 is consumed by GetBaseSoldier(). That getter selects the slot matching owner_state_index, or slot 4 for a neutral base. For a Sally base belonging to the currently selected state, it adds the active ARMY_DATA soldier value to the stored BASE_DATA value. The second field family +0x8C..+0x9C is written by this handler as well, but its consumers and exact meaning are not yet established.
+The first field family +0x08..+0x18 is consumed by `GetBaseSoldier()`. That getter selects the slot matching owner_state_index, or slot 4 for a neutral base. For a Sally base belonging to the currently selected state, it adds the active ARMY_DATA soldier value to the stored BASE_DATA value. The second family `+0x8C..+0x9F` is identified as the five-slot dispatch pool in `BASE_DATA_NATIVE_SNAPSHOT.md`; this handler writes the matching dispatch slot alongside the soldier slot. The five pending-send words start separately at `+0xA0` and are untouched here.
 
 Do not merge the +5 branches into one generic soldier setter: one delegates to AddSoldier, while the other performs a bounded direct update and has special Sally-base arithmetic.
 
