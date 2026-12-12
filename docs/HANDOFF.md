@@ -1,3 +1,29 @@
+
+
+## Verified checkpoint — Script expression variable type 0 / argument 2 — CI #2221 — 2026-12-12
+
+- Exact main/source/test SHA: `488d308212d50de6632c1ea9c8bab5ee91729087`.
+- GitHub Actions [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) completed with success on that exact SHA. Native progression, Python, and SDL3 platform jobs all succeeded.
+- Native logs: `[PASS] 41 Free Map Script event loader/init/ScriptFunc/skip test groups`, `[PASS] 27 Script ConditionCheck predicate groups`, and `[PASS] 61 GameEngineRuntime test groups`. SDL3 CTest: 3/3 passed, including `game-application-bootstrap`.
+- Original universal Mach-O audit corrected the GetExpressionVariable table: type 0 / argument 2 reads `Script +0x10`, not `Game +0x10`, and divides that signed 32-bit word by 30 (truncate toward zero). ARMv7 `0x702AC` and ARMv6 `0x71AE4` both execute `ldr r9,[r0,#0x10]` with the function's `this) pointer in r0. The evidence and binary SHA provenance are recorded in `docs/MAP_EVENT_NOTES.md`.
+- The value is already owned as optional `GameEngineState::scriptTimerValueA714` / `Script +0x10`. `ScriptExpressionVariableInputs` now carries that optional value; `resolveScriptExpressionVariable(0,2)` returns signed value / 30 or remains unavailable. Runtime EventCheck takes the current engine state value. GameApplication obtains an optional initial value through `GameEngineHost::scriptInitialTimerValueA714()`, supplies it to EventDataInit, and seeds the same value into the long-lived GameEngine state.
+- No timer flags are used as the value: `Script +0x0C) is the independent flag byte for timer-on/count-up. No missing value is defaulted to zero.
+- Test coverage checks positive and negative signed division, values around ±30, INT32_MIN/MAX, absent-value fallback, runtime native true/false, injected fallback, and Free Map bootstrap propagation. Existing GameEngineGlobalsSnapshot round-trip already preserves the owned Script +0x10 value.
+
+### Next bounded implementation — GetExpressionVariable type 6 / Script +0x78 array
+
+Native writer evidence in the MAP_EVENT_NOTES opcode-5 and expression-action-6 sections shows that type 6 reads the 20-element integer array at Script +0x78; opcode 5 writes a computed soldier count to an indexed slot, and expressionScript action 6 assigns/adds/subtracts a resolved value to a selected slot. Before adding it to the portable snapshot:
+
+1. Verify the Script constructor, ScriptInit, suspend save/load, and any clear/reset paths for the array. Establish whether each slot begins as a known value or remains uninitialized/opaque.
+2. Enumerate all writers to Script +0x78 in both ARM slices, including opcode 5 and expression action 6. Confirm bounds and whether signed/unsigned indices are used.
+3. Confirm whether opcode 5 is the only non-constructor writer and how the Sally addition/BASE_DATA reads are sourced; preserve unknown inputs rather than returning a fabricated soldier count.
+4. Only when initialization/lifecycle is known, add an optional 20-word owned field to ScriptEventRuntimeSnapshot, wire current engine inputs into both EventDataInit and runtime EventCheck, and route the writer through the same owner.
+5. If untouched entries have no proven initial value or save/restore path, keep them unavailable and implement only post-write known slots. Add tests for write/read, index bounds, operation 0/1/2/3, snapshot round-trip, and unknown initial slots.
+6. Commit the first confirmed fact/implementation, verify exact-SHA CI, update this handoff, and continue automatically.
+
+The independent type-5 current event-army getters remain a separate owner/lifecycle boundary. The concrete SaveData::Skip persistence adapter also remains outside this repository. Research-only estimate stays frozen around 70%.
+
+
 # Current handoff
 
 
