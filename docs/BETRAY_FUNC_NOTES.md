@@ -195,3 +195,18 @@ Exact-SHA workflow [#2328](https://github.com/metastigma-translations/HillsAndRi
 
 Next portable regression: combine candidate filters on one Branch-B base (exclude changed state even if its mask bit is set, exclude same-team candidate, exclude zero-garrison candidate, and include only an entered hostile candidate with positive garrison). Actual presentation remains Open because no production Game/Scene binding owner is present.
 
+
+## Branch-B candidate filtering — implemented and CI verified — 2026-12-12
+
+The direct regression enables all four bits of Game +0xA7EC and verifies the loop's remaining candidate filters on one base:
+- changed state 1 is skipped even when its bit is set;
+- state 0 is skipped because its team already equals newTeam;
+- hostile state 2 is skipped because its garrison is zero;
+- only hostile state 3 with a positive garrison produces SetBattle/ArmyInit.
+
+The resulting handoff is exactly {army row 0, base 20, state 3, 24}. Dispatch for state 3 is debited; the other candidate dispatch pools and garrisons remain unchanged. The final selector team write affects only changed state 1, and skipped STATE_DATA/unused ARMY_DATA rows are unchanged.
+
+Exact-SHA workflow [#2331](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000030888) passed on f0b678a164accdc90d485dd37da601a7e299b43e. Native logs report 133 MapRouteRuntime groups, alongside 28 expressionScript command and 79 GameEngineRuntime groups; Python and SDL3 also passed.
+
+Next portable regression: a hostile positive-garrison candidate whose bit is **clear** in +0xA7EC must be skipped when another hostile positive candidate has its bit set. Actual presentation remains Open because no production Game/Scene binding owner is present.
+

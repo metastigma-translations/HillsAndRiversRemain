@@ -2,15 +2,15 @@
 
 Last updated: 2026-12-12
 
-## Latest selector-3 GameEngine integration and Branch-B candidate ordering — CI #2328 — 2026-12-12
+## Latest selector-3 GameEngine integration and Branch-B candidate filtering — CI #2331 — 2026-12-12
 
-Current main is d4ca65c8fdeafda59c1e24255a9de6a8855a2fed. Exact-SHA GitHub Actions [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **132 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
+Current main is f0b678a164accdc90d485dd37da601a7e299b43e. Exact-SHA GitHub Actions [#2331](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000030888) passed all jobs: native progression, Python and SDL3 platform build/integration. Native logs confirm **133 MapRouteRuntime groups**, **28 expressionScript command groups**, and **79 GameEngineRuntime groups**.
 
 Selector 3 is integrated into GameEngineRuntime::runNativeEventCtrl through EngineExpressionAction3RuntimeHost, with canonical STATE_DATA/BASE_DATA/ARMY_DATA/Sally/BombItem owners, optional +0xA7EC preservation, +0xA800 ownership and ordered per-EventCtrl result retention. Four GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask atomicity and multi-command retention.
 
-Both Branch-A and Branch-B GetFreeArmy() == -1 fallbacks are covered with all 30 ARMY_DATA rows occupied. A further Branch-B regression covers two entered foreign candidates (states 2 then 3): the same Army row 0 is reinitialized/reused after each SetBattle, both requests are retained in state order, BASE_DATA garrisons stay 33/24, dispatch pools become -33/-24, and the final attacker marker is state 3.
+Both Branch-A and Branch-B GetFreeArmy() == -1 fallbacks are covered with all 30 ARMY_DATA rows occupied. Branch B also has ordered multi-candidate SetBattle/ArmyInit coverage (states 2 then 3, ARMY row 0 reused) and a candidate-filter regression: changed state, same-team state and zero-garrison hostile state are skipped; only the hostile positive-garrison state produces a handoff. Skipped STATE_DATA and unused ARMY_DATA rows remain unchanged.
 
-**Presentation boundary remains Open:** no concrete production Game/Scene or binding owner exists in the current repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Next supported portable test verifies Branch-B candidate filtering for changed-state, same-team, zero-garrison and eligible entered candidates. See [docs/HANDOFF.md](HANDOFF.md).
+**Presentation boundary remains Open:** no concrete production Game/Scene or binding owner exists in the current repository for AttackAnimationList, SetArmyAnim or SetBattle. Returned projection requests are not executed effects. Next supported portable test verifies a positive hostile candidate whose Game +0xA7EC mask bit is clear is excluded, while another entered positive hostile candidate is selected. See [docs/HANDOFF.md](HANDOFF.md).
 
 The research-only estimate remains frozen around 70%; this implementation checkpoint does not change it.
 

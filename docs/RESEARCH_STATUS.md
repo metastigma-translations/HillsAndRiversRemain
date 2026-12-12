@@ -10,13 +10,13 @@ Last updated: 2026-12-12
 
 ## Current implementation checkpoint — selector-3 GameEngine EventCtrl — 2026-12-12
 
-Exact-SHA CI [#2328](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48999578970) passed on d4ca65c8fdeafda59c1e24255a9de6a8855a2fed: native progression, Python and SDL3. Native logs report 132 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
+Exact-SHA CI [#2331](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49000030888) passed on f0b678a164accdc90d485dd37da601a7e299b43e: native progression, Python and SDL3. Native logs report 133 MapRouteRuntime, 28 expressionScript command and 79 GameEngineRuntime groups.
 
 Selector 3 reaches GameEngine EventCtrl through its dedicated host. The optional Game +0xA7EC mask remains unknown when absent, canonical runtime owners are reused, and all Betray projections in a synchronous pass are retained in order. Four live GameEngine regressions cover changed/equal team, RHS/RNG, missing-mask failure atomicity and multi-command retention.
 
-Both GetFreeArmy() == -1 fallbacks are tested with all 30 Army rows occupied. A further Branch-B test verifies entered candidates 2 and 3 are processed in ascending order, each gets a SetBattle projection, Army row 0 is reused after ArmyInit, BASE_DATA retains the two garrisons, dispatch pools are debited, and final attacker marker is state 3.
+Both GetFreeArmy() == -1 fallbacks are tested with all 30 Army rows occupied. Branch B has ordered multiple-candidate SetBattle/ArmyInit coverage and a candidate-filter test that excludes changed state, same-team and zero-garrison candidates while selecting one eligible hostile positive-garrison state. Skipped STATE_DATA and unused ARMY_DATA rows remain unchanged.
 
-The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is Branch-B candidate filtering (changed state, same team, zero garrison, eligible entered state).
+The actual presentation owner remains Open: GameEngine/GamePlay hosts are abstract and no concrete production Scene::Game/AttackAnimationList/SetArmyAnim/SetBattle consumer exists. Do not invent callbacks or treat returned requests as executed effects. Next supported regression is a positive hostile candidate excluded by a clear +0xA7EC bit while another entered positive hostile candidate is selected.
 
 This is implementation progress only. The research-only ~70% estimate remains frozen and is not a playable-port completion percentage.
 
