@@ -2577,3 +2577,74 @@ Exact instructions:
 - `Script::isTimerOn()` and `Script::isTimerCountUp()` read byte Script +0x0C. That byte is the timer flags and is not the value used by this expression. `Scene::Game::TurnEndFunc` reads/writes Game +0x14 (the same Script +0x10 word) as the timer value.
 
 Implementation implication: the correct owner is the already represented optional `GameEngineState::scriptTimerValueA714` field, whose comment aliases Game +0x14 / Script +0x10. The missing integration was only passing that initial optional value into the EventDataInit expression inputs; runtime EventCheck can use the current GameEngineState value directly. Do not divide Script +0x0C timer flags by 30 and do not invent a separate Game +0x10 word.
+
+
+## Script +0x78 substitution array — reader, writers, and fresh/suspend lifecycle — 2026-12-12
+
+The 20-element signed integer array occupies Script offsets `+0x78..+0xC7` (20 × 4 bytes). Its lifecycle has now been checked in both ARMv6 and ARMv7, including the fresh Game allocation path and suspend serialization.
+
+### Reader: GetExpressionVariable type 6
+
+`Script::GetExpressionVariable(char type, int argument)`:
+- ARMv7 entry `0x70240`; type-6 branch at `0x70378..0x70390`.
+- ARMv6 entry `0x71A78`; corresponding type-6 branch at `0x71BB0..`.
+
+The branch accepts argument indexes 0..19, forms `Script + 0x78`, indexes the 20-element `boost::array<int,20>`, and loads the signed 32-bit word. An index above 19 takes the function's native zero-return path; a negative signed argument also fails the unsigned upper-bound check and returns zero. This reader is the same one invoked by expressionScript when its RHS requests another expression variable.
+
+### Writer 1: opcode 5 substituteScript
+
+`Script::substituteScript(std::string const&)`:
+- ARMv7 entry `0x6F2C8`; array store at `0x6F398..0x6F3A4`.
+- ARMv6 entry `0x70AD4`; paired body in the same relative structure.
+
+The four-byte command string is decoded as:
+- +1 unsigned BASE_DATA index;
+- +2 signed soldier-word selector;
+- +3 unsigned destination slot; `>19` returns synchronously before the BASE_DATA read.
+
+The signed selector behavior and Sally addition are as documented in the opcode-5 section above. The computed signed soldier value is stored at `Script +0x78[destination]`. The checked-in DAT corpus has twelve opcode-5 strings, all targeting slot zero with selector zero; there are no observed opcode-5 strings in the Free Map DAT. Other selector branches and Sally additions are established by disassembly but are not claimed as corpus examples.
+
+### Writer 2: expressionScript action selector 6
+
+`Script::expressionScript(std::string const&)`:
+- ARMv7 entry `0x703A0`; action-6 branch begins at `0x7077C` and stores at `0x707EC`.
+- ARMv6 entry `0x71BD8`; action-6 branch begins at `0x71FA8` and reaches the matching array store before `0x7201C`.
+
+The command is decoded in this order:
+1. If signed byte +5 equals 1, signed byte +6 is the expression-variable type and BE32 at +7 is its argument; the result comes from `GetExpressionVariable(type, argument)`. Otherwise the BE32 at +7 is used as the immediate RHS.
+2. Signed byte +4 is checked before the outer action dispatch. When it equals 3, the RHS is replaced by `Common::Random(rhs + 1)`. This randomization is part of the native action-6 operation-3 path too; a portable implementation must use an injected native-compatible RNG or leave that command unavailable.
+3. BE16 at +2 selects the destination index. The action-6 branch accepts indexes 0..19 and returns synchronously for larger values.
+4. Signed byte +1 selects the outer expression action. Only value 6 accesses the substitution array. Its signed byte +4 operation table is:
+
+| Operation +4 | Native effect |
+|---:|---|
+| 0 | Assign the resolved/randomized RHS to the selected slot |
+| 1 | Add RHS to the existing slot |
+| 2 | Subtract RHS from the existing slot |
+| 3 | Assign the randomized RHS (the earlier `Common::Random(rhs+1)` step runs before dispatch) |
+| Other | No write |
+
+The add/subtract operations read the old slot before storing the result. A portable implementation must not read an untouched/unknown slot as zero. The native operation uses 32-bit integer add/subtract; the portable projection should model the same 32-bit result without introducing C++ signed-overflow undefined behavior.
+
+### Fresh-object initialization: unknown, not zero
+
+The constructor and fresh-start paths do **not** establish zero for these twenty words:
+
+- The Scene factory obtains a Game block with `operator new` (allocation size `0xAC44`) and calls `Scene::Game::Game()`; no zero-fill of the entire Game block is performed at that allocation site.
+- `Scene::Base::Base()` at ARMv7 `0xC818` only installs the vtable pointer.
+- Both ARM Script constructors were inspected. Neither writes the substitution-array range `Script +0x78..+0xC7`.
+- `Script::ScriptInit()` was inspected and likewise has no store into that range.
+- Fresh `GameStart(false)` follows ScriptInit and does not add a write to these twenty words.
+
+Consequently, a fresh Game can contain untouched, indeterminate values in the native substitution array until a writer or saved-data restore supplies them. A portable runtime must not initialise the entire array to twenty zeroes. Represent untouched slots as unknown; a successful opcode-5 or expression-action-6 write makes only the selected slot known.
+
+### Suspend save/load: all twenty words persist
+
+The existing Script suspend vector includes every slot:
+- `Script::getSuspendSaveData() const`: ARMv7 entry `0x712CC`; it pushes the words from `Script +0x78) up to but excluding `Script +0xC8` into the saved integer vector (20 words).
+- `Script::setSuspendSaveData(int*)`: ARMv7 entry `0x70F34`; the copy loop at `0x71028..0x71054` restores the twenty words to the same range.
+- Paired ARMv6 methods are `getSuspendSaveData()` at `0x72AF8` and `setSuspendSaveData(int*)` at `0x72760`; the same 20-word range is copied.
+- `Game::suspendLoad()` calls `GameStart(true)) before `Script::setSuspendSaveData()` (ARMv7 call at `0x3926C`; ARMv6 at `0x3A43C`). Thus the saved array overwrites any transient state created by the preliminary GameStart/map-load path.
+
+Portable ownership rule: use twenty optional signed words. Fresh state begins with all slots unavailable. A verified suspend restore can provide a complete twenty-word image. Opcode 5 and expression action 6 mark only their proven destination slots as known. Save/snapshot round-trips must preserve the optional-known mask as well as values until the real native save adapter is wired; do not fabricate unknown values.
+
