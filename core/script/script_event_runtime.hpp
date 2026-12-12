@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -36,6 +37,8 @@ struct ScriptEventQueueSnapshot {
     // Constructor seeds zero; RunStartScript sets one. ScriptInit and
     // ScriptStackClear do not reset this Script +0xB48 byte.
     std::uint8_t scriptFuncContinuationGateB48{0};
+    // Script +0x114; written by opcode 28 and consumed only while +0x110 == 28.
+    std::optional<std::int32_t> waitRemainder114{};
 };
 
 enum class ScriptEventQueueStatus {
@@ -265,18 +268,209 @@ struct ScriptEventDirectoryMetadata {
     std::uint8_t eventCount{0};
 };
 
-struct ScriptEventRuntimeSnapshot {
-    ScriptEventQueueSnapshot queue{};
-    ScriptEventDescriptorTableSnapshot descriptorTable{};
-    // One nested command vector per loaded 30-byte event descriptor.
-    std::vector<std::vector<ScriptEventNestedCommandRaw>> nestedCommandsByEvent{};
-    // The full post-control-byte region and each length-prefixed mode entry are
-    // retained so currently uninterpreted directory bytes are never discarded.
-    std::vector<std::uint8_t> rawMapEventDirectoryBytes{};
-    std::vector<std::vector<std::uint8_t>> rawPrefixEntries{};
-    std::uint8_t rawMapEventControlByte{0};
-    ScriptEventDirectoryMetadata eventDirectoryMetadata{};
+
+enum class ScriptFuncStepStatus {
+    idle_no_active_event,
+    blocked_by_operation_state,
+    active_script_ended,
+    command_cursor_unavailable,
+    active_event_index_out_of_range,
+    command_cursor_out_of_range,
+    wait_counter_unavailable,
+    wait_step_completed,
+    wait_state_noop,
+    shared_command_advanced,
+    invalid_opcode_advanced,
+    opcode29_advanced_and_yielded,
+    command_handler_unavailable,
+    synchronous_command_completed,
+    command_handler_yielded,
 };
+
+struct ScriptFuncStepResult {
+    ScriptFuncStepStatus status{ScriptFuncStepStatus::idle_no_active_event};
+    std::optional<std::int32_t> eventIndex{};
+    std::optional<std::int32_t> commandIndex{};
+    std::optional<std::uint8_t> opcode{};
+    std::optional<std::vector<std::uint8_t>> nativeCommandBytes{};
+    std::optional<ScriptEventQueueResult> endResult{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status != ScriptFuncStepStatus::command_cursor_unavailable &&
+               status != ScriptFuncStepStatus::active_event_index_out_of_range &&
+               status != ScriptFuncStepStatus::command_cursor_out_of_range &&
+               status != ScriptFuncStepStatus::wait_counter_unavailable &&
+               status != ScriptFuncStepStatus::command_handler_unavailable;
+    }
+};
+
+class ScriptCommandExecutionHost {
+public:
+    virtual ~ScriptCommandExecutionHost() = default;
+
+    // Execute one native command using the complete retained command string.
+    // The host may update Script snapshot fields (cursor/state/wait counter)
+    // and external Game/world projections. Return 0 for native synchronous
+    // completion (ScriptFunc applies its common +1 cursor postamble), nonzero
+    // for a yield (the postamble is skipped). Return nullopt only when the
+    // handler is unsupported; in that case the host must not mutate snapshot.
+    [[nodiscard]] virtual std::optional<std::int32_t> executeCommand(
+        std::int32_t eventIndex,
+        std::int32_t commandIndex,
+        std::uint8_t opcode,
+        const std::vector<std::uint8_t>& nativeCommandBytes,
+        ScriptEventRuntimeSnapshot& snapshot) = 0;
+};
+
+// Executes one bounded ScriptFunc micro-step. Synchronous commands return
+// synchronous_command_completed; the caller may call again in the same
+// EventCtrl pass. Async command handlers return nonzero and yield. EventCtrl,
+// MessageFunc/SelectFunc and visual/audio update services remain external.
+[[nodiscard]] inline ScriptFuncStepResult runScriptFuncStep(
+    ScriptEventRuntimeSnapshot& snapshot,
+    ScriptCommandExecutionHost* host = nullptr) {
+    ScriptFuncStepResult result{};
+    ScriptEventQueueSnapshot& queue = snapshot.queue;
+    if (queue.activeEventIndex == -1) {
+        result.status = ScriptFuncStepStatus::idle_no_active_event;
+        return result;
+    }
+    result.eventIndex = queue.activeEventIndex;
+
+    const std::int32_t operation = queue.operationState;
+    if (operation == 36 || operation == 0 ||
+        operation == 24 || operation == 18) {
+        result.status = ScriptFuncStepStatus::blocked_by_operation_state;
+        return result;
+    }
+
+    if (queue.scriptFuncContinuationGateB48 == 0u) {
+        ScriptEventQueueRuntime queueRuntime{};
+        queueRuntime.restoreState(queue);
+        result.endResult = queueRuntime.finishActiveScript();
+        queue = queueRuntime.copyState();
+        result.status = ScriptFuncStepStatus::active_script_ended;
+        return result;
+    }
+
+    if (operation == 28 || operation == 29) {
+        if (operation == 29) {
+            // Script::wait() only decrements +0x114 while operation state is 28.
+            result.status = ScriptFuncStepStatus::wait_state_noop;
+            return result;
+        }
+        if (!queue.waitRemainder114.has_value()) {
+            result.status = ScriptFuncStepStatus::wait_counter_unavailable;
+            return result;
+        }
+        --(*queue.waitRemainder114);
+        if (*queue.waitRemainder114 <= 0) {
+            queue.operationState = -1;
+        }
+        result.status = ScriptFuncStepStatus::wait_step_completed;
+        return result;
+    }
+
+    if (!queue.commandCursor.has_value()) {
+        result.status = ScriptFuncStepStatus::command_cursor_unavailable;
+        return result;
+    }
+    if (queue.activeEventIndex < 0 ||
+        static_cast<std::size_t>(queue.activeEventIndex) >=
+            snapshot.nestedCommandsByEvent.size()) {
+        result.status = ScriptFuncStepStatus::active_event_index_out_of_range;
+        return result;
+    }
+    if (*queue.commandCursor < 0) {
+        result.status = ScriptFuncStepStatus::command_cursor_out_of_range;
+        return result;
+    }
+
+    const auto& commands = snapshot.nestedCommandsByEvent[
+        static_cast<std::size_t>(queue.activeEventIndex)];
+    const std::size_t cursor = static_cast<std::size_t>(*queue.commandCursor);
+    if (cursor >= commands.size()) {
+        ScriptEventQueueRuntime queueRuntime{};
+        queueRuntime.restoreState(queue);
+        result.endResult = queueRuntime.finishActiveScript();
+        queue = queueRuntime.copyState();
+        result.status = ScriptFuncStepStatus::active_script_ended;
+        return result;
+    }
+
+    const ScriptEventNestedCommandRaw& command = commands[cursor];
+    const std::uint8_t opcode = command.markerByte;
+    result.commandIndex = *queue.commandCursor;
+    result.opcode = opcode;
+    const auto advanceCursor = [&]() {
+        if (*queue.commandCursor == std::numeric_limits<std::int32_t>::max()) {
+            result.status = ScriptFuncStepStatus::command_cursor_out_of_range;
+            return false;
+        }
+        ++(*queue.commandCursor);
+        return true;
+    };
+
+    // Seven reserved jump-table slots go to the common synchronous advance.
+    if (opcode == 15u || opcode == 16u || opcode == 17u ||
+        opcode == 19u || opcode == 27u || opcode == 34u || opcode == 41u) {
+        result.status = advanceCursor()
+            ? ScriptFuncStepStatus::shared_command_advanced
+            : ScriptFuncStepStatus::command_cursor_out_of_range;
+        return result;
+    }
+
+    if (opcode == 29u) {
+        result.status = advanceCursor()
+            ? ScriptFuncStepStatus::opcode29_advanced_and_yielded
+            : ScriptFuncStepStatus::command_cursor_out_of_range;
+        return result;
+    }
+
+    if (opcode == 42u) {
+        ScriptEventQueueRuntime queueRuntime{};
+        queueRuntime.restoreState(queue);
+        result.endResult = queueRuntime.finishActiveScript();
+        queue = queueRuntime.copyState();
+        result.status = ScriptFuncStepStatus::active_script_ended;
+        return result;
+    }
+
+    // Unknown opcodes are logged and then take the native shared advance path.
+    if (opcode > 42u) {
+        result.status = advanceCursor()
+            ? ScriptFuncStepStatus::invalid_opcode_advanced
+            : ScriptFuncStepStatus::command_cursor_out_of_range;
+        return result;
+    }
+
+    if (host == nullptr) {
+        result.status = ScriptFuncStepStatus::command_handler_unavailable;
+        return result;
+    }
+
+    const std::int32_t eventIndex = *result.eventIndex;
+    const std::int32_t commandIndex = *result.commandIndex;
+    result.nativeCommandBytes = command.nativeStringBytes();
+    const auto handlerResult = host->executeCommand(
+        eventIndex, commandIndex, opcode, *result.nativeCommandBytes, snapshot);
+    if (!handlerResult.has_value()) {
+        result.status = ScriptFuncStepStatus::command_handler_unavailable;
+        return result;
+    }
+    if (*handlerResult == 0) {
+        if (!queue.commandCursor.has_value() ||
+            *queue.commandCursor == std::numeric_limits<std::int32_t>::max()) {
+            result.status = ScriptFuncStepStatus::command_cursor_out_of_range;
+            return result;
+        }
+        ++(*queue.commandCursor);
+        result.status = ScriptFuncStepStatus::synchronous_command_completed;
+    } else {
+        result.status = ScriptFuncStepStatus::command_handler_yielded;
+    }
+    return result;
+}
 
 namespace script_event_descriptor_detail {
 
