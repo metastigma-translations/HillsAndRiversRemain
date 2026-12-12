@@ -205,6 +205,13 @@ public:
     scriptInitialStateDataSnapshot() const {
         return std::nullopt;
     }
+    // The full thirty-row ARMY_DATA image is owned by the application/save
+    // adapter. Without it, faction GetSoldierCount expression values remain
+    // unavailable; neutral state -1 needs only BASE_DATA and stays calculable.
+    [[nodiscard]] virtual std::optional<game::NativeArmyDataSnapshot>
+    scriptInitialArmyDataSnapshot() const {
+        return std::nullopt;
+    }
     // Group-2 EventFlag mutations persist the sixteen Script words through
     // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
     virtual script::ScriptEventFlagPersistenceHost*
