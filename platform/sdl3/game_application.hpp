@@ -2,6 +2,7 @@
 
 #include "game_application_host.hpp"
 #include "../../core/engine/game_engine_scene.hpp"
+#include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/map_state.hpp"
 #include "../../core/game/state_data_native_snapshot.hpp"
 #include "../../core/resources/free_map_scenario.hpp"
@@ -25,6 +26,7 @@ enum class GameApplicationCreateError {
     script_event_data_parse_failed,
     script_event_init_failed,
     native_state_data_snapshot_restore_failed,
+    native_base_data_snapshot_restore_failed,
     native_army_data_snapshot_restore_failed,
     game_scene_registration_failed
 };
@@ -121,6 +123,8 @@ struct GameApplicationCreateResult {
         script::ScriptEventMapInitError::none};
     game::NativeStateDataSnapshotStatus stateDataSnapshotStatus{
         game::NativeStateDataSnapshotStatus::success};
+    game::NativeBaseDataSnapshotStatus baseDataSnapshotStatus{
+        game::NativeBaseDataSnapshotStatus::success};
     std::unique_ptr<GameApplication> application{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
