@@ -774,7 +774,7 @@ bool testActionFourResolvesExpressionRhsFromCurrentGameInputs() {
 bool testActionFourOperationThreeUsesScriptLocalRandomBeforeStateValidation() {
     RecordingExpressionAction4Runtime runtime;
     RecordingScriptRandom random;
-    random.outputs = {0xA0u};
+    random.outputs = {0xA0u, 0xA0u};
     script::ScriptExpressionVariableInputs inputs{};
     script::ScriptExpressionAction4CommandHost host(inputs, runtime, &random);
     script::ScriptEventRuntimeSnapshot snapshot{};
