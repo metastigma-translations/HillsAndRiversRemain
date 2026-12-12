@@ -2544,3 +2544,19 @@ The exact GetSoldierCount aggregate is now exposed by `MapRouteRuntime::nativeGe
 - Expression arguments 0..4 map to native states -1..3. The engine EventCheck and Free Map EventDataInit both use this owner calculation. Free Map initial army data is supplied through an optional `GameEngineHost::scriptInitialArmyDataSnapshot()` and installed into both bootstrap and long-lived MapRouteRuntime.
 
 CI [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`: native progression, Python and SDL3 platform jobs all succeeded. Full implementation trace, source checksum and tests are in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
+
+
+## ConditionCheck type-0 argument 0 — GetAliveStateCount native owner
+
+The native `Scene::Game::getAliveStateCount() const` body is now traced in both ARM slices:
+- ARMv6: 0x1029C.
+- ARMv7: 0xF8C8.
+
+It loops over exactly four states. State i contributes one only when Game +0xA7EC bit i is set and `boost::array<bool,4>[i]` at Game +0xA810+i is false. Category-0 GetExpressionVariable type 0 argument 0 calls this function directly (ARMv6 0x71ACC..0x71AD4; ARMv7 0x70294..0x7029C). It is not a base/army counter.
+
+The four bools are ruin-state flags:
+- `SetGameEnd()` ARMv6 0x167B8 / ARMv7 0x15CA4 sets a selected false flag to true when `GetSoldier(i)==0`; it does not clear it.
+- `GameStart(false)` ARMv6 0x39064 / ARMv7 0x37F10 clears exactly four bytes [Game +0xA810, Game +0xA814). `GameStart(true)` skips the clear.
+- `suspendSave(bool)` serializes the four bools; `suspendLoad()` calls GameStart(true), then restores the four saved values. The resumed ruin state therefore survives the GameStart call.
+
+This establishes that alive-state count requires both the existing +0xA7EC mask and a complete four-bool ruin-state image. It must remain unavailable when the ruin flags have not been seeded/restored, rather than assuming all states alive. The complete owner and snapshot requirements are in `docs/CONDITION_CHECK_EXPRESSION_VARIABLE_RUNTIME_NOTES.md`.
