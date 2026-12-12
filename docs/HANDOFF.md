@@ -6,35 +6,39 @@ Last updated: 2026-12-12
 
 **This is the only active workstream.** Continue bounded C++ implementation in the portable runtime. Do not reopen broad ARM/YAS research or renderer work unless a concrete implementation blocker requires the smallest necessary native evidence path.
 
-### Verified implementation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1 and 5
+### Verified implementation checkpoint — EventFlag opcode 4 and ConditionCheck categories 1, 4 and 5
 
-- Verified source/test main SHA: `53e6754d9f564c63b22fb821f325ee6e9de887ba`.
-- GitHub Actions [#2084](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48919907795) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
-- Native logs include 8 Script ConditionCheck predicate groups, 33 Free Map Script event groups and 49 GameEngineRuntime groups. SDL3/GameApplication bootstrap reports 9 groups passed.
+- Verified source/test main SHA: `d6548666e19ef7561797998933907a41319fb4fd`.
+- GitHub Actions [#2102](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48920956274) completed with success on that exact SHA. Native progression, Python and SDL3 platform jobs all succeeded.
+- Native logs report 11 ConditionCheck predicate groups, 34 Free Map Script event groups and 50 GameEngineRuntime groups; the SDL3 job built the platform and ran GameApplication host integration tests.
 - Opcode 4 remains implemented and verified: five-byte decode, EventFlag groups 8/1/16, Script snapshot ownership, synchronous command return, group-2 persistence callback and explicit missing/failed persistence. A concrete SaveData::Skip disk adapter remains outside this repository.
-- ConditionCheck category 1 is built in for raw descriptors with nonzero +6 and +7==1: signed BE16 bit index +8..+9, group from +10 low seven bits, expected state from +10 high bit, EventFlag operation 3. Invalid native addresses compare the native zero return. All three groups are covered and reads are side-effect-free.
-- ConditionCheck category 5 is built in for raw descriptors with nonzero +6 and +7==5. Game +0xA7EC is an optional engine-owned 32-bit mask; descriptor +8 selects bit 0..31 and +9 is compared with the native 0/1 result. GameEngineHost supplies it at Free Map bootstrap, GameEngineState retains it, and runtime EventCheck uses it. Missing mask/index >=32 stays delegated to host; no zero default or unproven shift behavior is invented.
-- Category 1 and 5 paths are integrated in both Free Map EventDataInit and runtime EventCheck. Categories 0 and 2–4 still use the injected host path.
-- Research-only estimate remains frozen around 70%; no complete ConditionCheck or playable-game claim is made.
+- ConditionCheck category 1 reads the Script-owned EventFlag groups (BE16 bit +8..+9, group +10 low 7 bits, expected +10 high bit, op3); invalid EventFlag addresses compare native zero. Read-only and no-save semantics are tested.
+- ConditionCheck category 5 reads optional Game +0xA7EC for descriptor bit 0..31; descriptor +9 is expected 0/1. Missing mask/index>=32 remains host fallback.
+- ConditionCheck category 4 reads the four STATE_DATA +0x04 main-head base indices through MapRouteRuntime. Exact ARMv6/ARMv7 rule: expected byte +9 must be 0/1 and equal `mainHeadBaseIndex != -1`; expected >1 is false. EventDataInit uses values from a temporary StateDataRuntime built from the same MapState; runtime EventCheck uses current MapRouteRuntime StateData.
+- Categories 0, 2 and 3 remain host-provided. Category 2 still needs an owned inventory/item-count source; no fabricated count is used.
+- Group-2 EventFlag save persistence remains an external injected SaveData::Skip host; no durable-disk-save claim is made.
+- Research-only estimate stays frozen around 70%; these are portable predicate/runtime checkpoints, not a fully playable game.
 
-### Next bounded implementation task — ConditionCheck category 4 (STATE_DATA head-presence)
+### Next bounded implementation task — ConditionCheck category 3 (base predicates)
 
-Native evidence is documented in `docs/MAP_EVENT_NOTES.md`:
+Native evidence is documented in `docs/MAP_EVENT_NOTES.md` under “Type 3 — base predicate selector”. Payload layout:
+- +8: base index for subtypes 0/2; second argument to subtype 1.
+- +9: subtype 0, 1 or 2.
+- +10: owner-state / expected boolean depending on subtype.
 
-- Category byte is descriptor +7 == 4.
-- Payload +8 is a STATE_DATA index; payload +9 is the expected head-present byte.
-- `Scene::Game::isHeadEmpty(stateIndex)` reads STATE_DATA +0x04 and returns 1 when mainHeadBaseIndex is -1.
-- Paired ARMv6/ARMv7 branches are now decoded: ConditionCheck returns true exactly when payload +9 is 0/1 and equals head presence (`mainHeadBaseIndex != -1`); payload values 2..255 return false. See `SCRIPT_EVENT_FLAG_RUNTIME_NOTES.md` for instruction addresses and truth table.
+The exact native calls are:
+- subtype 0: `isBaseUser(baseIndex=payload[0], ownerState=payload[2]-1)`;
+- subtype 1: `isHeadBase(stateIndex=payload[2], baseIndex=payload[0])`;
+- subtype 2: `isEmptyBase(baseIndex=payload[0], expected=payload[2])`.
 
-The required owner already exists: `MapRouteRuntime` owns `StateDataRuntime`, which exposes `mainHeadBaseIndex(stateIndex)`. It is not currently passed into the Script predicate.
+1. Recheck each callee's exact true/false and invalid-input semantics against its ARM body; do not infer subtype meaning from the method name.
+2. Confirm MapRouteRuntime has authoritative ownerState, mainHeadBaseIndex and occupied/empty information for all 100 bases. Keep unknown values explicit.
+3. Add a typed `evaluateConditionCheckType3()` input that can represent the three distinct method calls and return nullopt when a required base/state value is unavailable or outside native bounds.
+4. Wire it into EventDataInit and runtime EventCheck after the category-1/5/4 built-ins, keeping host fallback for unknown data.
+5. Tests: all three subtypes, valid/mismatching owner values, head-base state, empty-base behavior, index bounds, absent owner information, type-0/1 initialization, engine current state, no mutation.
+6. Verify exact-SHA CI, update HANDOFF, and continue automatically.
 
-1. Add a narrow Script-side predicate input for the four optional STATE_DATA main-head base indices. Preserve unavailable/out-of-range state indices as host fallback.
-2. Evaluate true exactly when expected byte +9 is 0/1 and equals `(mainHeadBaseIndex != -1)`; payload values 2..255 must return false, matching the ARM subtract/unsigned-borrow clamp.
-3. Pass live values from `GameEngineRuntime::mapRuntime().stateDataRuntime()` into EventCheck. For Free Map EventDataInit, construct an initial StateDataRuntime from the same MapState and pass its values; do not assume unavailable states are empty.
-4. Test all state indices 0..3, head-base -1 vs nonnegative, expected bytes 0/1/2/255, missing/out-of-range state, EventDataInit type 0/1, engine runtime and no mutation.
-5. Verify exact-SHA CI, update HANDOFF, and continue automatically.
-
-ConditionCheck category 2 item-count lookup still lacks an owned inventory store. Category 3 requires the confirmed base/STATE_DATA predicates to be wired together. Keep those separate until inputs are fully owned; do not fabricate them.
+Category 2 item-count lookup remains parked until the inventory storage and its native ownership are present in the portable engine. Do not invent an inventory count or alias another system's counters.
 
 ### Parked reverse-engineering findings — not the active workstream
 
