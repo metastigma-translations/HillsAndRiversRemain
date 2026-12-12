@@ -1196,3 +1196,12 @@ Validation corrections: the Free Map false fixture now places immediate BE32 val
 Recovered and inspected the original universal Mach-O from the Library. In ARMv6 and ARMv7, `Game::getSoldierCount(int) const` is an unconditional tail-call to `Game::GetSoldier(int) const`; ExpressionVariable type 2 passes argument minus one. The exact native aggregation is now documented: neutral state reads BASE_DATA slot 4 across occupied rows only and returns before scanning armies; states 0..3 sum their matching BASE_DATA slot then every matching-owner ARMY_DATA +0x08 word. Signed additions use native 32-bit wrapping.
 
 This closes the earlier method-identity research question. The next code change will use MapRouteRuntime's existing 100 base records and complete 30-row army image, not a second snapshot or the distinct GetBaseSoldier API. Incomplete army rows remain unavailable rather than being treated as empty.
+
+
+## ConditionCheck type-2 GetSoldierCount integration — CI #2189 — 2026-12-12
+
+Implemented the native Game::getSoldierCount aggregate over existing BASE_DATA and ARMY_DATA projections. Its native GetSoldier semantics are preserved: neutral state -1 sums slot 4 of all occupied bases and does not scan armies; states 0..3 sum their base slot followed by +0x08 from every matching-owner row in the complete thirty-row ARMY_DATA table. Native 32-bit arithmetic and incomplete-snapshot behavior are preserved.
+
+Category-0 type-2 arguments 0..4 now resolve from owned MapRouteRuntime data in GameEngine EventCheck and Free Map EventDataInit. The factory can receive an optional raw initial army snapshot from GameEngineHost; otherwise faction-dependent values remain unavailable and use host fallback, while neutral values remain computable.
+
+GitHub Actions [#2189](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48928132090) passed exact SHA `7f33e0067ff4970559fb08040851c0c21207b399`: all native, Python and SDL3 jobs succeeded. Test outputs include 123 MapRouteRuntime groups and 56 GameEngineRuntime groups.
