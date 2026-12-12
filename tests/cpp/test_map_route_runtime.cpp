@@ -5544,6 +5544,63 @@ bool testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied() {
                   "Branch B leaves every occupied ARMY_DATA row and every BASE_DATA raw byte unchanged");
 }
 
+bool testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 20, 1, -1);
+    setBetraySoldiers(snapshot, 20, 2, 33);
+    setBetraySoldiers(snapshot, 20, 3, 24);
+    setBetrayDispatchPool(snapshot, 20, 2, 90);
+    setBetrayDispatchPool(snapshot, 20, 3, 70);
+
+    game::MapRouteRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "multi-entered Branch B imports two candidate garrisons and the complete army table")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        -1, std::uint8_t{0}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::uint32_t{0x0C}, sally, std::int32_t{7});
+    const auto* base = runtime.baseRuntime().base(20);
+    const auto* army = runtime.armyRoute(0);
+    return expect(static_cast<bool>(result)
+                      && result.betrayFuncInvoked
+                      && result.allocatedArmySlots ==
+                          (std::vector<std::size_t>{0, 0})
+                      && result.armyInitIndices ==
+                          (std::vector<std::size_t>{0, 0})
+                      && result.battleHandoffRequests ==
+                          (std::vector<game::BetrayBattleHandoffRequest>{
+                              {0, 20, 2, 33},
+                              {0, 20, 3, 24}})
+                      && result.routeAnimationRequests.empty()
+                      && result.matchArmyIndexA800After ==
+                          std::optional<std::int32_t>{7},
+                  "Branch B visits entered states 2 then 3 and retains both SetBattle projections while ArmyInit frees the same row for reuse")
+        && expect(base != nullptr
+                      && base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{3}
+                      && base->soldierCounts[2] == 0
+                      && base->soldierCounts[3] == 0
+                      && runtime.baseDispatchPool(20, 2) ==
+                          std::optional<std::int32_t>{-33}
+                      && runtime.baseDispatchPool(20, 3) ==
+                          std::optional<std::int32_t>{-24},
+                  "sequential SetBattle calls debit each candidate garrison and leave the final attacker marker on state 3")
+        && expect(army != nullptr
+                      && army->ownerStateIndex == -1
+                      && army->sourceOwnerAffiliation == -1
+                      && army->soldierCount == 0
+                      && army->nextBaseIndex == 20
+                      && runtime.stateDataRuntime().teamIndex(1) ==
+                          std::optional<std::int32_t>{0},
+                  "each ArmyInit releases row 0 for the next candidate and outer selector commits the final team write");
+}
+
 bool testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic() {
     auto snapshot = makeBetrayWorldSnapshot();
     setBetrayOccupiedBase(snapshot, 40, 1, -1);
@@ -5716,9 +5773,10 @@ int main() {
         && testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized()
         && testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied()
+        && testExpressionSelector3BranchBHandlesMultipleEnteredCandidatesInStateOrder()
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 131 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 132 MapRouteRuntime test groups\n";
     return 0;
 }
