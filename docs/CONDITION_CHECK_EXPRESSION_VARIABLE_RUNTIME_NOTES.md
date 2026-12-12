@@ -302,3 +302,18 @@ The earlier `Current implementation boundary`, `Still unavailable` list, and fin
 Tests cover exact selected-state counting, zero mask, missing mask/ruin image, fresh/resume-known values, runtime native false and host fallback. GitHub Actions [#2210](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48963808926) passed exact main SHA `df96908a3eaee7d29948baa3b79f63f2bb4f276a`: 41 Free Map Script groups, 27 ConditionCheck groups, 59 GameEngineRuntime groups; Python and SDL3 jobs passed; SDL3 CTest 3/3.
 
 **Remaining unavailable sources** stay limited to type-0/argument-2 (Game +0x10 / 30, source/lifecycle needs an independent audit), type-5 current event-army getters, and type-6 Script +0x78 array. Type-0/argument-0 must be removed from any remaining-open checklist. The native body/writer/persistence findings remain in the preceding original-binary section above.
+
+## Implementation superseding earlier type-0 argument-2 boundary — 2026-12-12
+
+The selector table's earlier “Game +0x10” label was incorrect and is corrected in `docs/MAP_EVENT_NOTES.md`. Both ARM slices show `Script::GetExpressionVariable` type 0 / argument 2 reading `[Script*,#0x10]) and signed-dividing by 30. The exact original executable SHA and instruction sites are recorded in the native note.
+
+**Now implemented and CI-verified:**
+- `ScriptExpressionVariableInputs::scriptTimerValueA714` receives the optional owned Script +0x10 word.
+- `resolveScriptExpressionVariable(0,2)` returns signed `scriptTimerValueA714 / 30), matching truncation toward zero; absent source remains unavailable.
+- Live GameEngine EventCheck passes `GameEngineState::scriptTimerValueA714`.
+- Free Map GameApplication bootstrap obtains the initial optional value from `GameEngineHost::scriptInitialTimerValueA714()`, uses it for EventDataInit and retains it in the long-lived engine state.
+- Timer flag byte Script +0x0C is not used as the expression value.
+
+CI [#2221](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48964949222) passed exact SHA `488d308212d50de6632c1ea9c8bab5ee91729087): 41 Free Map Script groups, 27 ConditionCheck groups, 61 GameEngineRuntime groups; Python and SDL3 successful; SDL3 CTest 3/3.
+
+Remaining unavailable: type 5 event-army getters and type 6 Script +0x78 array (pending initialization/save lifecycle audit). Type 0 / argument 2 is no longer an open boundary.
