@@ -13,6 +13,8 @@
 
 ## Script +0x78 native writers and Engine EventCtrl integration — verified — CI #2280 — 2026-12-12
 
+The documentation-only follow-up on `9537f739d6335a90ba62f0fc5b68f452d550b855` passed exact-SHA workflow [#2281](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48971698055).
+
 The current `main` checkpoint is `13c1ba56162c290602b5a39d7c3a8a7000b33b14` (after the Script substitution writer integration). GitHub Actions [#2280](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48968721917) ran on this exact SHA and completed successfully: native progression, Python, and SDL3 platform jobs all succeeded.
 
 Confirmed native log results:
@@ -41,14 +43,14 @@ Corpus boundary: the supplied DAT audit found twelve opcode-5 strings in map/tri
 
 Research-only estimate remains frozen around 70%; this implementation checkpoint does not imply a playable port.
 
-### Next bounded implementation — GetExpressionVariable type 5 / current event-army owner
+### Native type-5 owner trace complete — runtime implementation is next
 
-1. Trace `Game::getEventArmyUser()`, `Game::getEventArmySoldier()`, and `Game::getEventArmyDestBase()` in both ARMv6 and ARMv7. Record exact addresses, native field offsets/read order, signedness, bounds, and the confirmed no-active-event-army return path.
-2. Trace the owner lifecycle from the existing type-3 EventCheck path: `Game::setEventArmy(armyIndex)`, the field it writes, all reset/clear points, and the caller cadence in BattleFunc. Do not equate this event-army selector with the separate Sally provisional index Game +0xABB8.
-3. Check whether the required ARMY_DATA row is already represented by a complete authoritative runtime owner at the relevant EventCtrl/GetExpressionVariable call point. Use a distinct optional owner when the native event-army field is not already projected; do not infer it from the most recently matched spatial descriptor.
-4. Implement type-5 arguments 0/1/2 only from the proven active event-army owner: user, soldier count and destination base. Preserve native zero only when absence of the event army is positively known; missing owner/record remains unavailable.
-5. Wire the same resolver for Free Map EventDataInit and live GameEngine EventCheck/action-6 RHS evaluation. Add tests for each argument, known absence, unknown owner/row, index bounds, snapshot round-trip and the type-3 set/clear lifecycle.
-6. Keep unrelated SaveData::Skip disk persistence and Event::Data/getMessageId dictionary work out of this active task. Commit the first confirmed owner fact and implementation checkpoint, verify exact-SHA CI, then continue automatically.
+- The paired ARMv6/ARMv7 trace is now complete and recorded in `docs/MAP_EVENT_NOTES.md`: `Game +0xA800`, `hasEventArmy`, `setEventArmy`, all three getters and the full fresh-start/CheckAreaEvent/ArmyInit/suspend lifecycle.
+- Type 5 reads ARMY_DATA row fields +0x00/+0x08/+0x14 for arguments 0/1/2. Known selector -1 returns zero for every argument; active invalid argument returns zero; active valid argument requires an owned row. Unknown selector or an absent active row remains unavailable.
+- The success writer is Script::CheckAreaEvent / EventCheck type 3. It sets `Game +0xA800` on successful match before winner/queue reservation. Failed checks leave the previous selector unchanged. ArmyInit clears it only when the initialized index matches.
+- **Next implementation:** add optional `GameEngineState::eventArmyIndexA800` and matching bootstrap hook; extend `ScriptExpressionVariableInputs` with the selector and three optional row values; populate from the already-owned `MapRouteRuntime::armyRoute(index)`; reuse the same expression builder in EventCheck and action-6; commit the selector on successful type-3 match; expose the matching-index ArmyInit clear; add tests for unknown, -1, active 0..29, invalid selector, absent row, failed area check, winner/queue outcome, and native Game-global round-trip.
+- Keep this owner distinct from Sally provisional index +0xABB8. Do not infer the selector from the Sally fields or from the last spatial candidate. Free Map bootstrap must leave it unknown unless the initial Game/save owner supplies it.
+
 
 ---
 

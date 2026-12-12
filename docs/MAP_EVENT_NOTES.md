@@ -2648,3 +2648,42 @@ The existing Script suspend vector includes every slot:
 
 Portable ownership rule: use twenty optional signed words. Fresh state begins with all slots unavailable. A verified suspend restore can provide a complete twenty-word image. Opcode 5 and expression action 6 mark only their proven destination slots as known. Save/snapshot round-trips must preserve the optional-known mask as well as values until the real native save adapter is wired; do not fabricate unknown values.
 
+
+
+## GetExpressionVariable type 5 — current Event Army owner — paired ARMv6/ARMv7 trace — 2026-12-12
+
+The current-event-army expression source is the dedicated Game scalar `Game +0xA800`. It is not the Sally provisional-army index at `Game +0xABB8`, nor the Sally teleporter index at `Game +0xABBC`.
+
+### Native field and accessors
+
+| Operation | ARMv6 | ARMv7 | Observed operation |
+|---|---:|---:|---|
+| `Game::hasEventArmy() const` | `0xF1E8` | `0xE870` | signed word `Game +0xA800`; true exactly when value != -1 |
+| `Game::setEventArmy(int)` | `0xF214` | `0xE898` | stores the supplied signed word at `Game +0xA800` |
+| `Game::getEventArmyUser() const` | `0x10478` | `0xFAA0` | `ARMY_DATA[index] +0x00` |
+| `Game::getEventArmySoldier() const` | `0x10454` | `0xFA7C` | `ARMY_DATA[index] +0x08` |
+| `Game::getEventArmyDestBase() const` | `0x10430` | `0xFA58` | `ARMY_DATA[index] +0x14` |
+| `Script::GetExpressionVariable(char,int)` | `0x71A78` | `0x70240` | type-5 dispatch |
+
+Both architecture slices construct the ARMY_DATA table address as `Game +0x9D50` (instruction sequence uses `+40192` then `+80`). It is a 30-element array of 0x38-byte records. The three getters load the signed table index from `Game +0xA800`, call `boost::array<ARMY_DATA,30>::operator[]`, then load the field at the offsets above. The getters themselves contain no explicit bounds check. The portable runtime must never emulate an invalid index as a host out-of-bounds read.
+
+`hasEventArmy` adds one to the stored index and returns true for any value other than -1. In the type-5 branch, `GetExpressionVariable` checks this first. When false (index exactly -1), all type-5 arguments return native zero. When true, signed argument 0 selects user, 1 selects soldier count, and 2 selects destination base; all other arguments take the native default-zero path. Thus for an active index, a valid 0..2 selector needs the corresponding complete ARMY_DATA row word. An unknown index or absent row remains unavailable in the portable projection. Do not turn unavailable into zero.
+
+### Who writes and clears Game +0xA800
+
+- `Game::GameStart(bool)`: ARMv6 entry `0x39064`, ARMv7 entry `0x37F10`. After `LoadMapData(true)` succeeds, the fresh-start branch (`resume == false`) stores -1 to `Game +0xA800`. The `resume == true` branch skips this reset, preserving the value that `suspendLoad` restores.
+- `Script::CheckAreaEvent(string&,int,int,int)`: ARMv6 entry `0x7134C`, ARMv7 entry `0x6FB18`. Its successful area-match branch calls `Game::setEventArmy(armyIndex)`: ARMv6 call at `0x714E4`, ARMv7 at `0x6FCB0`. The selected index is the function's incoming fourth native argument (r3, forwarded from `Script::EventCheck`'s current army value). The setter runs on the successful predicate path before `hasWinner`/queue reservation completes.
+- The failed area-check branch calls `setArmyEvent(index,-1)` for that ARMY_DATA row, but does **not** call `setEventArmy`; a previously selected Game +0xA800 value therefore remains unchanged.
+- `Game::ArmyInit(int)`: ARMv6 entry `0x10390`, ARMv7 entry `0xF9B8`. It resets the selected ARMY_DATA record's +0x00 and +0x04 words to -1 and +0x08 to 0; when `Game +0xA800 == armyIndex`, it additionally writes -1 to the Game scalar. Other ARMY_DATA words, including +0x14, are not reset by this routine.
+- `Game::suspendSave(bool)`: ARMv6 entry `0x2CAEC`, ARMv7 entry `0x2BBAC`. Both append the signed word at `Game +0xA800` to the suspend integer vector (ARMv6 load/address at `0x2CE74`, push at `0x2CE78`; ARMv7 at `0x2BF34`/ `0x2BF38`).
+- `Game::suspendLoad()`: ARMv6 entry `0x39BB8`, ARMv7 entry `0x389E8`. Both restore the saved scalar from the same vector element to `Game +0xA800` (ARMv6 store at `0x39D48`, ARMv7 at `0x38B78`).
+
+### Portable contract and integration point
+
+1. Preserve `Game +0xA800` as `optional<int32_t>`; unknown is not the same as the known fresh-start sentinel -1. The host/save adapter may supply the initial value; do not infer -1 merely because a runtime object was constructed.
+2. Type 5: unknown selector → unavailable; known -1 → zero for every argument; active selector with argument outside 0..2 → zero; active selector with argument 0..2 → corresponding signed row field only when index is in 0..29 and the row is owned.
+3. `Script::CheckAreaEvent` changes the selector only after its predicate succeeds. The engine's type-3 EventCheck integration should commit `request.predicateValue` to `Game +0xA800` when `matchedEventIndex` proves that success, before returning winner/queue outcomes. A failed, unavailable, or non-matching check must leave the previous selector unchanged.
+4. Mirror `ArmyInit(index)` as one engine operation: perform the existing partial ARMY_DATA row reset when that row is owned, then clear the event-army selector to -1 only when it equals the initialized index. Do not conflate this with Sally +0xABB8.
+5. The same resolver input must feed Free Map EventDataInit and live GameEngine EventCheck/action-6 RHS evaluation; suspend copy/restore must carry the Game scalar alongside the other native Game globals.
+
+The current portable expression resolver intentionally leaves type-5 arguments 0..2 unavailable because `GameEngineState` does not yet own `Game +0xA800`. The next implementation adds that optional scalar and the three optional row values from the existing `MapRouteRuntime::armyRoute(index)` owner, plus the type-3 writer and ArmyInit match-clear lifecycle. The binary trace is complete; runtime integration is not yet claimed here.

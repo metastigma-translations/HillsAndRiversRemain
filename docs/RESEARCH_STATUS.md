@@ -1935,3 +1935,18 @@ The GameEngine EventCtrl integration test verifies a BASE_DATA slot value of 40 
 Detailed ARMv6/ARMv7 writer/reader offsets and the DAT corpus census remain in `docs/MAP_EVENT_NOTES.md`; the implementation is in `core/script/script_event_substitute_command.hpp` and `core/engine/game_engine_runtime.hpp`. The current integration does not claim that freemap.dat contains opcode-5 examples: the corpus census contains twelve map/trial/TGS examples, all selector 0/destination 0.
 
 The next bounded implementation is the separate GetExpressionVariable type-5 current event-army owner: trace the three native getters and the Game::setEventArmy lifecycle before adding a distinct optional engine owner. Do not reuse the Sally provisional-army index. Research-only estimate stays frozen around 70%.
+
+
+## GetExpressionVariable type 5 — Game +0xA800 owner traced — 2026-12-12
+
+Paired ARMv6/ARMv7 disassembly closes the native type-5 source and lifecycle. The Game field is a signed scalar at +0xA800. `hasEventArmy()` is true exactly when it is not -1. For the absent sentinel -1, all type-5 arguments return zero; otherwise arguments 0/1/2 read the active ARMY_DATA row's +0x00 user, +0x08 soldier count and +0x14 destination base. Out-of-selector arguments take native zero. The getters use the 30-row table at Game +0x9D50 and have no explicit native bounds check; the portable implementation must guard row indexes and leave an active missing row unavailable.
+
+Writer/lifecycle evidence:
+- Successful Script::CheckAreaEvent writes the incoming army index through Game::setEventArmy before the later hasWinner/ReserveScript gate; a failed check clears that row's army event value but leaves Game +0xA800 unchanged.
+- Fresh GameStart(false) writes -1; GameStart(true) preserves the saved scalar.
+- ArmyInit(index) resets that row's +0x00/+0x04/+0x08 and clears Game +0xA800 only when it equals the initialized index.
+- Both Game suspendSave implementations append +0xA800 to the signed integer vector; both suspendLoad implementations restore it.
+
+Key addresses and instruction evidence are recorded in `docs/MAP_EVENT_NOTES.md`. This is a separate Game owner from Sally provisional army index +0xABB8 and teleporter index +0xABBC.
+
+Current portable gap: ScriptExpressionVariableInputs::case 5 remains unavailable for valid arguments, GameEngineState has no +0xA800 projection, and runScriptEventCheck has not yet modeled CheckAreaEvent's successful event-army write. Next: add optional host/bootstrap state, resolve type-5 via the owned 30-row MapRouteRuntime ARMY_DATA row, commit the selector only on successful type-3 predicate match (before winner/queue result), mirror ArmyInit's matching-index clear, and test fresh -1/unknown/active/out-of-range/missing-row/save-restore behavior. Keep the research-only estimate frozen near 70%.
