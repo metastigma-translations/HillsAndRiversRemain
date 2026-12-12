@@ -1747,3 +1747,12 @@ The nonzero descriptor +6 appearance seam for EventDataInit type 0/1 is implemen
 CI [#2017](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48916538150) passed on exact main SHA 4d039c5aa828506db90d05ee28c0961c2d63efba: native progression, Python and SDL3 platform build all succeeded. This is a portable runtime integration checkpoint only; it does not change the frozen research-only estimate (~70%) or imply a playable port.
 
 Next bounded implementation: make ScriptEventRuntime::eventCheck() honor the same native IsEventAppear fast path from its retained raw descriptor (+6 == 0 means true without calling the host). Preserve explicit host evaluation for nonzero or unavailable raw descriptor bytes.
+
+
+## Script EventCheck appearance short circuit — implementation checkpoint — 2026-12-12
+
+ScriptEventRuntime::eventCheck() now evaluates retained raw descriptor byte +6 before consulting the injected IsEventAppear host. A zero byte is unconditional true, matching the native short circuit; nonzero bytes still require the tri-state host, and synthetic projections without raw bytes retain host-driven behavior.
+
+GitHub Actions [#2023](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48917000522) passed exact main SHA b903d8250b6fd526bc0948bfaf9832f9c3cee17a. All native progression, Python and SDL3 jobs succeeded; native logs report 43 GameEngineRuntime groups. The frozen research-only estimate remains approximately 70%.
+
+Next bounded implementation switches to EventText name-ID resolution over the already documented native lookup vectors/corpus join. Preserve selector and map-key routing exactly; selector 5 remains an unregistered Network path, not a Free Map alias.
