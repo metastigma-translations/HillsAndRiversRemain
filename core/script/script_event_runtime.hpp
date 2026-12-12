@@ -210,7 +210,8 @@ private:
         state_.activeEventIndex = eventIndex;
         state_.commandCursor = 0;
         state_.operationState = -1;
-        state_.deferredStartIndex = -1;
+        // ReserveScript has no native Script +0x118 writer. The deferred type-1
+        // slot is cleared only by ScriptStackClear or RunStartScript.
     }
 
     ScriptEventQueueSnapshot state_{};
