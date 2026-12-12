@@ -72,6 +72,10 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         result.error = GameApplicationCreateError::game_scene_registration_failed;
         return result;
     }
+    // This factory creates the native Free Map mode, whose Game +0xA7E4
+    // selector is exactly 1; the generic GameEngineRuntime default remains
+    // separate for Story/other launch paths.
+    application->gameRuntime().state().dialogExceptionValue = 1;
     application->gameRuntime().restoreNativeScriptEventSnapshot(scriptEvents.snapshot);
 
     result.application = std::move(application);
