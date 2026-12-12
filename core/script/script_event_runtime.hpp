@@ -858,7 +858,8 @@ public:
     [[nodiscard]] ScriptEventCheckResult eventCheck(
         std::vector<ScriptEventDescriptorState>& descriptors,
         const ScriptEventCheckRequest& request,
-        const ScriptEventPredicateHost& host) noexcept {
+        const ScriptEventPredicateHost& host,
+        const events::EventFlagState* eventFlags = nullptr) noexcept {
         ScriptEventCheckResult result{};
 
         if (request.eventType < 2 || request.eventType > 5) {
@@ -875,9 +876,17 @@ public:
             const bool unconditionalAppearance =
                 descriptor.rawDescriptorBytes.has_value() &&
                 (*descriptor.rawDescriptorBytes)[6] == 0u;
-            const std::optional<bool> appears = unconditionalAppearance
-                ? std::optional<bool>{true}
-                : host.isEventAppearing(eventIndex, descriptor);
+            std::optional<bool> appears{};
+            if (unconditionalAppearance) {
+                appears = true;
+            } else if (eventFlags != nullptr &&
+                       descriptor.rawDescriptorBytes.has_value()) {
+                appears = evaluateConditionCheckType1(
+                    *descriptor.rawDescriptorBytes, *eventFlags);
+            }
+            if (!appears.has_value()) {
+                appears = host.isEventAppearing(eventIndex, descriptor);
+            }
             if (!appears.has_value()) {
                 result.status = ScriptEventCheckStatus::unknown_appearance_result;
                 return result;
