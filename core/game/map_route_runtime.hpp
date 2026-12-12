@@ -589,7 +589,48 @@ public:
             totalOccupied, playerOwnedTotal);
     }
 
-    // Explicit native refresh point: SetBaseUser tail, TurnEndFunc, initBase
+        // Exact read-only projection of Game::GetSoldier(state), which the
+    // native Game::getSoldierCount(int) method tail-calls in both ARM slices.
+    // State -1 maps to BASE_DATA slot 4 and returns before any ARMY_DATA scan.
+    // States 0..3 additionally sum +0x08 from every matching-owner row in the
+    // complete 30-entry ARMY_DATA table. Missing required rows stay unknown.
+    [[nodiscard]] std::optional<std::int32_t> nativeGetSoldierCount(
+        std::int32_t stateIndex) const noexcept {
+        if (stateIndex < -1 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            // Native GetSoldier rejects values outside [-1,3] and returns zero.
+            return std::int32_t{0};
+        }
+
+        const std::int32_t soldierSlot = stateIndex == -1 ? 4 : stateIndex;
+        std::int32_t total = 0;
+        for (std::size_t baseIndex = 0; baseIndex < kBaseCount; ++baseIndex) {
+            const BaseRuntimeRecord* record =
+                baseRuntime_.base(static_cast<std::int32_t>(baseIndex));
+            if (record == nullptr) return std::nullopt;
+            if (!record->occupied()) continue;
+            total = add_soldier_detail::addNativeInt32(
+                total, record->soldierCounts[static_cast<std::size_t>(soldierSlot)]);
+        }
+
+        // GetSoldier(-1) returns immediately after the occupied BASE_DATA scan.
+        if (stateIndex == -1) return total;
+
+        std::array<AddSoldierArmyRecordSnapshot,kAddSoldierArmyRecordCount>
+            armySnapshot{};
+        if (!copyAddSoldierArmySnapshot(armySnapshot)) {
+            return std::nullopt;
+        }
+        for (const AddSoldierArmyRecordSnapshot& army : armySnapshot) {
+            if (army.ownerStateIndex == stateIndex) {
+                total = add_soldier_detail::addNativeInt32(
+                    total, army.soldierCount);
+            }
+        }
+        return total;
+    }
+
+// Explicit native refresh point: SetBaseUser tail, TurnEndFunc, initBase
     // and suspendLoad all call updateSortedBaseData. Owner writes do not
     // silently reorder the cached list before those callsites are reached.
     [[nodiscard]] SortedBaseDataUpdateStatus updateSortedBaseData() noexcept {
