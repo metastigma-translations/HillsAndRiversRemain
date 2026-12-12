@@ -4906,7 +4906,7 @@ bool testNativeGetSoldierCountUsesNeutralBaseSlotWithoutArmyTable() {
     map.bases[1].neutralSoldierCount = 20;
     map.bases[2].baseTypeIndex = -1;
     map.bases[2].ownerStateIndex = -1;
-    map.bases[2].neutralSoldierCount = 900;
+    map.bases[2].neutralSoldierCount = 200;
 
     game::MapRouteRuntime runtime(std::move(map), 30);
     return expect(runtime.nativeGetSoldierCount(-1) ==
