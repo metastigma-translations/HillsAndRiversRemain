@@ -270,3 +270,10 @@ Paired native disassembly confirms the actual transition chain; process 11 is **
 - Process 10's `updateGameEnd()` performs the recorded 30-row ArmyInit reset, writes `Game +0xA890=0`, then selects process 11: ARMv7 `0x12D0C–0x12D24`; ARMv6 `0x1374C–0x13764`.
 
 The local process-9 transition branch is gated by A850 != -1, not by an observed A698 test. This is not yet proof that A850 can be active simultaneously with Sally mode. See section 36 of `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` for the exact guard boundary and the next required A850 writer/lifecycle audit.
+
+
+## 8. Process-9 script command timing
+
+ARMv6/ARMv7 disassembly confirms that GameScene runs Script EventCtrl before its process switch for process 9. EventCtrl calls ScriptFunc first. ScriptFunc's process gate excludes selectors 0, 18, 24 and 36, but not 9. Its opcode-40 jump-table entry calls gameEndScript; that handler writes the signed command byte +1 to Game +0xA850, clears all Script parent slots and sets Script +0x108 to -1. The immediately following isRun() therefore returns false, allowing GameScene to dispatch process 9 to updateGamePlay() in the same GameScene call. Exact paired instruction addresses are listed in lifecycle audit section 38.
+
+This proves the opcode-40 → process-9 update ordering, not the Sally overlap after the intervening updateGamePlay operations. See lifecycle section 38 for the still-open same-pass reset audit.

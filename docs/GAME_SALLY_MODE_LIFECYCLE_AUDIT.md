@@ -752,3 +752,24 @@ Source: the supplied universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a
 The process-9 gate already documented in section 36 tests A850 != -1. The value is normally reset by GameStart, then can be set by the Script opcode-40 handler using its signed operand. The process-9 GameScene path calls `Script::EventCtrl()` before its per-process switch, but this alone does not yet prove that opcode 40 can execute while A698 is active or that the Sally row survives the rest of that update pass.
 
 **Open:** prove or disprove the coexistence of non--1 A850 and nonzero A698 using the bounded process-9 event path. Do not equate the ability of gameEndScript to write A850 with proof that an active Sally selection can reach process 10.
+
+
+## 38. Process-9 EventCtrl dispatch of opcode 40
+
+Source: supplied universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 disassembly.
+
+### Confirmed same-GameScene call order
+
+- In `GameScene()`, after `updateFlagAnimation()` and `updateDialog()`, the dialog gate returns only when a dialog remains active and `Game +0xA7E4 != 5`. It then reads `Game +0xA844`. Process 8 is the sole early special-case return before EventCtrl.
+- For process 9, `GameScene()` calls `Script::EventCtrl()` first, then `Script::isRun()`, and only then enters the process switch. ARMv7: EventCtrl call `0x38810`, isRun call `0x38818`, process switch `0x38834` with process-9 arm `0x38914`. ARMv6: EventCtrl call `0x39A24`, isRun call `0x39A2C`, process switch `0x39A48` with process-9 arm `0x39B28`.
+- `EventCtrl()` calls `ScriptFunc()` as its first sub-operation, before MessageFunc, optional SelectFunc and the visual/effect functions. ARMv7 `0x73C08`; ARMv6 `0x75410`.
+- `ScriptFunc()` does not exclude process 9. Its process-selector early returns are for 0, 18, 24 and 36; process 9 passes those checks. If the Script current stack/index `+0x108` is not -1 and the current command is eligible, the opcode jump table dispatches it.
+- Opcode 40's jump-table arm calls `gameEndScript()`: ARMv7 `0x73B88–0x73B90`; ARMv6 `0x753CC–0x753D4`. `gameEndScript()` sign-extends command byte +1 into `Game +0xA850`, calls `ScriptStackClear()`, and returns 1 (ARMv7 `0x6E7C0–0x6E7D4`; ARMv6 `0x6FFB8–0x6FFCC`).
+- `ScriptStackClear()` sets Script +0x108, +0x110 and +0x118 to -1 after clearing its 16 parent-stack slots (ARMv7 `0x6E79C–0x6E7AC`; ARMv6 `0x6FF94–0x6FFA4`). Thus `isRun()`, which returns true iff Script +0x108 != -1 (ARMv7 `0x6D734–0x6D740`; ARMv6 `0x6EF28–0x6EF34`), is false after opcode 40. GameScene therefore proceeds to its process-9 switch arm in that same call.
+- The process-9 arm tail-branches to `updateGamePlay()`: ARMv7 `0x38914`; ARMv6 `0x39B28`. The process selector is not changed by opcode 40 itself.
+
+### Sally boundary
+
+**Confirmed:** no A698 test appears in the described GameScene → EventCtrl → ScriptFunc → opcode-40 → isRun path. Opcode 40 can set the A850 winner selector before the process-9 `updateGamePlay()` body runs, provided the ordinary GameScene dialog gate passes and the Script cursor points at opcode 40.
+
+**Still Open:** whether a live active-Sally state is preserved through the subsequent `updateGamePlay()` same-pass operations before its A850 != -1 test. The next bounded step is to inspect only the actual Sally reset branches in `SetGameEnd()`, `BombardFunc()`, `updateBombItem()`, and `ChangeBaseUser::update()/clearQueue()`, in execution order. No claim is made yet that A698 is still nonzero at the final A850 branch.

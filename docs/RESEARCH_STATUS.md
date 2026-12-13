@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-13
 
+## Latest verified process-9 EventCtrl opcode-40 timing checkpoint — 2026-12-13
+
+Starting main: `87cb0efbfa89cbb1a994c4afe2b76bbab4e469b6`; exact-SHA CI #2389 passed native C++, Python and SDL3 for this exact SHA.
+
+Paired ARMv6/ARMv7 disassembly proves that GameScene process 9 calls EventCtrl before its process switch; EventCtrl calls ScriptFunc first; process 9 is not excluded by ScriptFunc; opcode 40 dispatches gameEndScript; gameEndScript writes signed command byte +1 to A850 and clears the Script stack; isRun then returns false and GameScene dispatches updateGamePlay in that same call. Exact addresses are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 38, and `GAME_UPDATE_DISPATCH_NOTES.md`, section 8.
+
+There is no A698 guard in this GameScene/EventCtrl/Script path. Still Open: whether one of updateGamePlay's same-pass callers necessarily clears Sally before the final A850 gate. Next bounded task: check only Sally resets in SetGameEnd, BombardFunc, updateBombItem and ChangeBaseUser::update/clearQueue, in native call order.
+
 ## Latest verified A850 writer/meaning checkpoint — 2026-12-13
 
 Starting main: `6fd84109fac057d4889107819fd8595722f49977`; exact-SHA CI #2388 completed successfully for native C++, Python and SDL3.
