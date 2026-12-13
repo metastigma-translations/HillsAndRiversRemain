@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`.
-- Exact-SHA CI #2425 for `611f93bfe7a6f21b7707bf303d58fbe8431f44ff` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
-- **New Confirmed Stage 2.7 native mapping:** `Scene::ItemUsed::show(int,int,int,int)` uses `Game.strings` key `84` (`Item used:\\r\\n[itemname]!`) and replaces exact `[itemname]` with `Object::Item::name(itemId)`. ARMv7: method `0x89EB0`, key argument/call `0x8A0BC/0x8A0CC`, token xref `0x8A0F8`, name call `0x8A108`, replacement `0x8A120`. ARMv6: `0x8B7F4`, `0x8BA00/0x8BA10`, `0x8BA3C`, `0x8BA4C`, `0x8BA64`. Selector and CFString addresses: `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- **Next:** classify the other two native `[itemname]` callers without conflating them: `Result::createItemText` (Game key `86`) and `ItemGet::show` (branches choosing keys `85` or `86`, separate key `87` Effect label). Verify each source string and paired selector/CFString callsites in both slices, then commit each independently.
-- Thereafter classify `[enemy]` (keys `65` and `159`) and parse the five BOM Settings text dictionaries separately. Achievement `[condition]`, StageConfig `[num]`, Result person-name macros and RankList stage macros remain in their technical notes.
+- Verified `main` immediately before this documentation checkpoint: `84536c3cb2a510a5afa0cb10671d12a6c12ef121`.
+- CI #2425 passed all three jobs on parent `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`. The ItemUsed documentation checkpoint `84536c3cb2a510a5afa0cb10671d12a6c12ef121` is on `main`; its exact-SHA CI run has not yet been returned by the Actions query.
+- **Confirmed `[itemname]` — ItemUsed:** `Scene::ItemUsed::show` requests Game key `84` and replaces `[itemname]` with `Object::Item::name(itemId)` in both slices. See `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- **New Confirmed `[itemname]` — Result:** `Scene::Result::createItemText()` uses Game key `86` (`You obtained an item: [itemname]!`), reads the item identifier from `Result+0xC74`, calls `Object::Item::name(int)`, and replaces exact `[itemname]` in both slices. ARMv7 entry/key/token/name/replacement: `0x50EFC/0x50F54/0x50F90/0x50F98/0x50FB0`; ARMv6: `0x5225C/0x522B4/0x522F0/0x522F8/0x52310`. See `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
+- **Next:** map `ItemGet::show`'s branch-selected key `85` or `86` independently, plus its separate key `87` (`Effect`) label. Then classify `[enemy]` values under Game keys `65` and `159`, and parse the five BOM Settings text dictionaries.
 - Static Mach-O/plist evidence only; no live original-app rendering or callback trace is claimed.
 
 ## Verified process transition checkpoint — source binary paired audit

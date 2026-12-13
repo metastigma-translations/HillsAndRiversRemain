@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`.
-- Exact-SHA CI #2425 for that SHA completed successfully: Python, native progression and SDL3 all passed.
-- **Confirmed `[itemname]` consumer — ItemUsed:** both ARMv6/ARMv7 `Scene::ItemUsed::show` implementations request `Game.strings` key `84` (`Item used:\\r\\n[itemname]!`), call `Object::Item::name(int)`, and replace the exact `[itemname]` CFString using the Objective-C replacement selector. Paired entries, selector/CFString addresses and exact callsites are documented in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- Separate Result and ItemGet callers remain to be mapped and are not conflated with this confirmed ItemUsed path. This is static binary/plist evidence, not live rendering.
+- Verified base `main` immediately before this documentation checkpoint: `84536c3cb2a510a5afa0cb10671d12a6c12ef121`.
+- **Confirmed `[itemname]` consumer — ItemUsed:** both ARMv6/ARMv7 `Scene::ItemUsed::show` methods use Game key `84` and replace `[itemname]` via `Object::Item::name(int)`; details in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- **Confirmed `[itemname]` consumer — Result:** both ARM slices' `Scene::Result::createItemText()` use Game key `86` (`You obtained an item: [itemname]!`), obtain the label from `Object::Item::name(int)` using `Result+0xC74`, and replace the same exact token. Details and paired addresses are in `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
+- `ItemGet::show` remains a separate branch-selected caller and is not conflated with either path above. This is static Mach-O/plist evidence, not live rendering.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
