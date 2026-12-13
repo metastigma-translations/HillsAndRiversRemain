@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `cc26d4ab14de2532f88af8a70dddbb8b6ad27e15`.
-- **Confirmed `[itemname]` consumer — ItemUsed:** Game key `84`, exact token replacement, ARMv6/ARMv7 selector and CFString evidence in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- **Confirmed `[itemname]` consumer — Result:** Game key `86`, item ID from `Result+0xC74`, same exact CFString replacement in both slices; see `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
-- **Confirmed `[itemname]` consumer — ItemGet:** both ARM slices compare the third input argument with `4`, choose key `85` on equality and key `86` otherwise, and replace the selected message's `[itemname]` using `Object::Item::name(int)`. A separate key `87` lookup resolves to `Effect`. Details: `docs/ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
-- All three item-name consumers are independently documented; this is static binary/plist evidence, not live rendering.
+- Verified base `main` immediately before this documentation checkpoint: `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d`.
+- Exact-SHA CI #2428 for that SHA completed successfully: Python, native progression and SDL3 all passed.
+- All three `[itemname]` consumer paths are independently confirmed and documented: ItemUsed key `84`, Result key `86`, ItemGet conditional key `85` / `86` plus separate key `87`.
+- **Confirmed negative `[enemy]` literal audit:** `Game.strings` keys `65` and `159` contain `[enemy]`; the complete universal Mach-O and ARMv6/ARMv7 `__cstring` and `__cfstring` contain no `[enemy]` or lowercase `enemy` byte sequence. Capitalized `Enemy` bytes occur only within C++ symbol names. This rules out a direct static token literal, not a dynamically assembled token or an unused/legacy dictionary entry. See `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
+- Consumer status for keys `65` and `159` remains Open; the native Game-table lookup paths and the pre-expanded attack keys `160`–`164` must be classified before concluding use or non-use.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

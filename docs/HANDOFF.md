@@ -3,11 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `cc26d4ab14de2532f88af8a70dddbb8b6ad27e15`.
-- **Confirmed `[itemname]` — ItemUsed:** `Scene::ItemUsed::show` uses Game key `84` and replaces `[itemname]` via `Object::Item::name(int)` in both slices. See `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- **Confirmed `[itemname]` — Result:** `Scene::Result::createItemText()` uses Game key `86` (`You obtained an item: [itemname]!`), reads `Result+0xC74`, and performs the exact replacement in both slices. See `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
-- **New Confirmed `[itemname]` — ItemGet:** `Scene::ItemGet::show` selects Game key `85` when its third input argument equals `4`, otherwise key `86`; it separately requests key `87` (`Effect`). The selected message replaces `[itemname]` through `Object::Item::name(int)` in both slices. Paired ARMv7 / ARMv6 branch, token, name and replacement addresses: `0x97E58/0x99818`, `0x97E60/0x99820`, `0x97E64/0x99824`, `0x97EA8/0x99868`, `0x97EB4/0x99874`, `0x97ECC/0x9988C`. See `docs/ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
-- **Next:** classify the two `[enemy]` values in Game keys `65` and `159`: trace all exact CFString references and determine whether the token is replaced by a native static string path or generated dynamically. Then parse all five BOM Settings text dictionaries separately; do not treat them as binary plists.
+- Verified `main` immediately before this documentation checkpoint: `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d`.
+- Exact-SHA CI #2428 for `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d` completed successfully: Python, native progression and SDL3 all passed.
+- The three `[itemname]` consumers are separately confirmed in ARMv6/ARMv7: ItemUsed key `84`, Result key `86`, and ItemGet key `85` or `86` selected by argument `== 4` (plus its independent key `87` lookup). See `ITEMNAME_NATIVE_EXPANSION_NOTES.md`, `RESULT_ITEMNAME_EXPANSION_NOTES.md`, and `ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
+- **New Confirmed negative `[enemy]` fact:** original `Game.strings` keys `65` and `159` contain `[enemy]`, but the complete universal Mach-O and both slices' `__cstring` / `__cfstring` contain no `[enemy]` or lowercase `enemy` literal. Capitalized `Enemy` appears only in C++ symbol names. Full input hashes, byte-scan boundary and original text values: `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
+- **Next:** trace only the native Game-table lookup path(s) capable of requesting Game keys `65` and `159`; determine whether either key is requested, assembled through a dynamic numeric-key path, or never consumed. Also inspect whether attack-message keys `160`–`164` are selected as pre-expanded alternatives. Do not infer substitution merely from the names at keys `60`–`64`.
+- After classifying those consumers, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` resources as text/OpenStep dictionaries (not binary plists).
 - Static Mach-O/plist evidence only; no live original-app rendering or callback trace is claimed.
 
 ## Verified process transition checkpoint — source binary paired audit
