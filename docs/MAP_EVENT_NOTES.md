@@ -2118,6 +2118,83 @@ Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 fl
 
 The r2/r3 stack-pointer trace, all four PC-relative literal targets and the first-vector owner calculation agree across ARMv6 and ARMv7. Selector 39 is therefore an **unconditional supplied-key append** with fixed geometry, not a vector clear or a whitelist-gated chip selector.
 
+### Selector-23 four-argument horizontal/vertical static-map toggle
+
+The separate native overload is `Scene::Game::mapReWrite(int x, int y, int mapKind, bool removeExisting)` (ARMv7 entry `0x2A23C`; ARMv6 entry `0x2B124`). It is reached only with Game mode `+0xA7E0 = 23` while the map-mode guard at `+0xA7E4` equals 1.
+
+The third argument chooses the orientation and the live vector:
+- `mapKind == 3`: horizontal map, static table `createHorizonReWriteMap` (ARMv7 `0x28828`, ARMv6 `0x29704`), first live vector Game `+0xA3E0`.
+- `mapKind == 1`: vertical map, static table `createVerticalReWriteMap` (ARMv7 `0x2765C`, ARMv6 `0x28520`), second live vector Game `+0xA3EC`.
+- Other third-argument values fall outside the two validated map branches.
+
+The bool determines lookup/toggle behavior in the selected vector:
+- `removeExisting == false`: search by supplied `(x,y)`; if already present, no mutation; if absent, obtain that key's static-map record and append it.
+- `removeExisting == true`: search by supplied `(x,y)`; if found, erase the first match; if absent, no mutation.
+- The horizontal and vertical vectors are independent, including when both maps contain the same key (for example `(0,0)`).
+
+The ARMv7 dispatcher tests the third argument at `0x2A58C` (values 1 and 3 route to separate branches); ARMv6 performs the paired branch at `0x2B474–0x2B490`. Horizontal lookup uses first-vector begin/end `+0xA3E0/+0xA3E4`; vertical lookup uses second-vector begin/end `+0xA3EC/+0xA3F0`. In either branch, false skips an existing record and appends only on a miss; true erases only a found record. The selected static-map creator is lazy-initialized, then the code indexes its `unordered_map<pair<int,int>, OverrideMapChip>` and pushes the mapped 40-byte record to the chosen vector.
+
+Both ARMv6 and ARMv7 static map creators were traced through the pair-key `unordered_map::operator[]` calls and CGRect-construction lambdas. They contain exactly 25 horizontal and 22 vertical entries. All 47 keys and all 8 float fields per record match across both architectures:
+
+**Horizontal map — 25 records; first vector `+0xA3E0`**
+
+| Key | Source CGRect (x,y,w,h) | Destination CGRect (x,y,w,h) |
+|---|---|---|
+| (`0,0`) | (`0,0,128,64`) | (`320,192,128,64`) |
+| (`1,0`) | (`128,0,128,64`) | (`480,192,128,64`) |
+| (`2,0`) | (`256,0,128,64`) | (`640,192,128,64`) |
+| (`3,0`) | (`384,0,128,64`) | (`800,192,128,64`) |
+| (`4,0`) | (`0,64,128,64`) | (`960,192,128,64`) |
+| (`2,1`) | (`0,128,96,64`) | (`657,352,96,64`) |
+| (`3,1`) | (`96,128,96,64`) | (`817,352,96,64`) |
+| (`4,1`) | (`192,128,96,64`) | (`977,352,96,64`) |
+| (`0,2`) | (`0,192,96,64`) | (`337,480,96,64`) |
+| (`1,2`) | (`96,192,96,64`) | (`497,480,96,64`) |
+| (`3,2`) | (`192,192,96,64`) | (`817,480,96,64`) |
+| (`4,2`) | (`288,192,96,64`) | (`977,480,96,64`) |
+| (`0,3`) | (`0,256,96,64`) | (`337,640,96,64`) |
+| (`1,3`) | (`96,256,96,64`) | (`497,640,96,64`) |
+| (`2,3`) | (`192,256,96,64`) | (`657,640,96,64`) |
+| (`3,3`) | (`288,256,96,64`) | (`817,640,96,64`) |
+| (`4,3`) | (`384,256,96,64`) | (`977,640,96,64`) |
+| (`0,4`) | (`0,320,96,64`) | (`337,768,96,64`) |
+| (`1,4`) | (`96,320,96,64`) | (`497,768,96,64`) |
+| (`3,4`) | (`192,320,96,64`) | (`817,768,96,64`) |
+| (`4,4`) | (`288,320,96,64`) | (`977,768,96,64`) |
+| (`0,5`) | (`0,448,128,64`) | (`320,928,128,64`) |
+| (`1,5`) | (`128,448,128,64`) | (`480,928,128,64`) |
+| (`3,5`) | (`256,448,128,64`) | (`800,928,128,64`) |
+| (`4,5`) | (`384,448,128,64`) | (`960,928,128,64`) |
+
+**Vertical map — 22 records; second vector `+0xA3EC`**
+
+| Key | Source CGRect (x,y,w,h) | Destination CGRect (x,y,w,h) |
+|---|---|---|
+| (`0,0`) | (`0,0,64,96`) | (`273,256,64,96`) |
+| (`1,0`) | (`64,0,64,96`) | (`433,256,64,96`) |
+| (`2,0`) | (`128,0,64,96`) | (`593,256,64,96`) |
+| (`3,0`) | (`192,0,64,96`) | (`753,256,64,96`) |
+| (`4,0`) | (`256,0,64,96`) | (`913,256,64,96`) |
+| (`5,0`) | (`320,0,64,96`) | (`1073,256,64,96`) |
+| (`0,1`) | (`256,96,64,128`) | (`273,384,64,128`) |
+| (`1,1`) | (`320,96,64,128`) | (`433,384,64,128`) |
+| (`2,1`) | (`384,96,64,128`) | (`593,384,64,128`) |
+| (`5,1`) | (`448,96,64,128`) | (`1073,384,64,128`) |
+| (`0,2`) | (`192,256,64,128`) | (`273,544,64,128`) |
+| (`1,2`) | (`256,256,64,128`) | (`433,544,64,128`) |
+| (`3,2`) | (`320,256,64,128`) | (`753,544,64,128`) |
+| (`4,2`) | (`384,256,64,128`) | (`913,544,64,128`) |
+| (`5,2`) | (`448,256,64,128`) | (`1073,544,64,128`) |
+| (`0,3`) | (`0,384,64,128`) | (`273,672,64,128`) |
+| (`4,3`) | (`64,384,64,128`) | (`913,672,64,128`) |
+| (`5,3`) | (`128,384,64,128`) | (`1073,672,64,128`) |
+| (`0,4`) | (`256,416,64,96`) | (`273,832,64,96`) |
+| (`1,4`) | (`320,416,64,96`) | (`433,832,64,96`) |
+| (`2,4`) | (`384,416,64,96`) | (`593,832,64,96`) |
+| (`3,4`) | (`448,416,64,96`) | (`753,832,64,96`) |
+
+**Unresolved boundary:** for a pair absent from the chosen static table, native `unordered_map::operator[]` default-constructs an `OverrideMapChip` before appending it. The default constructor copies architecture-specific static words; the ARMv6/ARMv7 default-value crosswalk has not been established as the same valid CGRect. The portable projection therefore exposes an explicit `four_argument_static_map_key_not_found` result for these unknown pairs rather than inventing a rectangle or claiming the native fallback is a no-op. All 47 known map entries are fully projected.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
