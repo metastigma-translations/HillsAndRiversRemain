@@ -3,12 +3,13 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this caller checkpoint: `${baseSha}`; exact-SHA CI #2445 completed successfully on Python, native progression and SDL3.
-- **New Confirmed `CommonConfig::load()` lifecycle:** there is one direct BL callsite per architecture, inside `-[EAGLView initWithCoder:]` (V7 entry `0x38C4`, load call `0x3B80`; V6 entry `0x4130`, load call `0x43EC`). It runs after `Manager::init`, `Manager::setView`, and `SaveData::Orientation::load`; the initializer immediately consumes the loaded BGM and SE fields. See `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
-- **Next:** classify the sole `CommonConfig::save()` direct caller in `Scene::Config::touchEnd()` in both slices: verify its guard and the `createButton()` resource/role so we can state exactly which exit action persists the preferences. Do not infer save behavior from the method body alone.
-- No live-device launch or preference persistence trace has been captured.
+- Verified `main` immediately before this save-caller checkpoint: `acda8489ee702eac126215353b73af51bf2b3c30`; CI #2446 for that exact SHA is in progress at the last query.
+- **Confirmed `CommonConfig::load()` caller:** one direct call per slice inside `-[EAGLView initWithCoder:]` (V7 `0x3B80`, V6 `0x43EC`), after Manager/view setup and `SaveData::Orientation::load`; see `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
+- **New Confirmed `CommonConfig::save()` caller:** one direct call per slice inside `Scene::Config::touchEnd` (V7 `0x90314`, V6 `0x91C98`). It is reached only when the `Control::Button` at `Config+0x1BC` is both down and in range; `createButton()` obtains `freemap_back_button.png` for this same button. The path plays SE 26, calls `save()`, then disposes the Config texture. The three switch callbacks update live Manager state but do not save directly. Details: `docs/COMMON_CONFIG_SAVE_BACK_BUTTON_CALLER_NOTES.md`.
+- **Next:** review the next still-open bounded Stage 2 resource milestone in `docs/ROADMAP.md`—unknown YAS fields only where paired native reads exist. Do not start a broad resource-format audit or infer field meaning without a native consumer.
+- Static ARM disassembly only; no live Back-button tap, OS Settings UI capture, or observed persistent write.
 
-## Sally direct writer / ArmyInit census — completed
+## Sally direct writer / ArmyInit census — completed / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
 - Lifecycle section 35 records all 24 direct ArmyInit BL sites in each slice. The 12 updateGameEnd instruction sites reset all thirty rows; the other callers are classified as Sally, Teleporter ABBC, ordinary ArmyArrival/ArmyVanish, or Script A800 row cleanup.

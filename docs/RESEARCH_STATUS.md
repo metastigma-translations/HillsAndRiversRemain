@@ -3,11 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `${baseSha}`; exact-SHA CI #2445 passed Python, native progression and SDL3.
-- **Confirmed `CommonConfig::load()` direct caller:** both ARMv6 and ARMv7 have one direct call from `-[EAGLView initWithCoder:]` (V7 `0x3B80`, V6 `0x43EC`). The call follows Manager init/setView and Orientation SaveData load; BGM/SE fields are consumed immediately afterward. Paired context in `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
-- Open: confirm the sole `CommonConfig::save()` caller's button guard and exit semantics in `Scene::Config::touchEnd()`; no live persistence trace is claimed.
+- Verified base `main`: `acda8489ee702eac126215353b73af51bf2b3c30`; exact-SHA CI #2446 was in progress at last query.
+- **Confirmed `CommonConfig::load()` caller:** one direct call from `-[EAGLView initWithCoder:]` in both slices (V7 `0x3B80`, V6 `0x43EC`); see `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
+- **Confirmed `CommonConfig::save()` caller:** one direct call per slice from `Scene::Config::touchEnd()` (V7 `0x90314`, V6 `0x91C98`), guarded by `Button::isDown()` and `Button::inRange()` on `Config+0x1BC`. `createButton()` uses `freemap_back_button.png` for that same field. The save call follows the play-SE-26 action and precedes Config texture disposal. The three switch callbacks only propagate live Manager changes. See `docs/COMMON_CONFIG_SAVE_BACK_BUTTON_CALLER_NOTES.md`.
+- This establishes the native save invocation path, not a live-device preference write or immediate disk synchronization.
 
-## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
+## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13lusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
 

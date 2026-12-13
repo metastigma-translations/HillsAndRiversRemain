@@ -152,6 +152,11 @@ Paired Manager method entries:
 
 `updateVolume()` reads the `CommonConfig +0x00` float and passes it to `BackGroundMusic::setVolume(float)` (V7 `0xDEFF0`; V6 `0xE0DBC`). `updateSeEnable()` reads `+0x05` and copies the Boolean to the global sound-effect enable byte. `updateBgmEnable()` branches on `+0x04` and calls the background-music play/stop path. `updateFixOrientation()` reads `+0x06` and passes it to its Objective-C message path. This is the app's in-game Config scene; it is separate UI from the OS Settings.bundle preference pane.
 
+## Lifecycle caller references
+
+The only direct startup call to `CommonConfig::load()` is in `-[EAGLView initWithCoder:]`; see `COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`. The only direct save call is on the Config Back-button hit path; see `COMMON_CONFIG_SAVE_BACK_BUTTON_CALLER_NOTES.md`.
+
+
 ## Evidence boundary and next step
 
 **Confirmed statically:** the four Root.plist preference key names are present in both Mach-O slices; all four have exact C-string/CFString identities; `CommonConfig::initialize()` registers typed defaults through `NSUserDefaults`; `load()` reads all four with the matching typed selector; `save()` writes all four; the in-app Config scene updates the associated fields and Manager paths; Info.plist contains none of the four as an exact key/value.
