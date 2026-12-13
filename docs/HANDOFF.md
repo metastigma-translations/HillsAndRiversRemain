@@ -3,15 +3,14 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `9ba71b224332a457518eff03256a919f13002712`.
-- Exact-SHA CI #2414 for this SHA was `in_progress` at the last query; job states are listed below.
-- Parent CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. Exact-SHA CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`) and #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) also passed all three.
-- Earlier CI #2409 and #2410 had Python-only failures while fixing trace-validator constant naming; native progression and SDL3 passed on both. The subsequent #2411–#2413 runs are fully green.
-- CI #2414 job status at last query: native-progression-tests=in_progress, sdl3-platform-build=in_progress, python-tests=completed/success.
-- The LLDB helper now uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the matching four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
+- `main` is verified at `40c693c99df8d5275dbf113954695fb2d5511e00`.
+- Exact-SHA CI #2415 for this SHA was `in_progress` at the last query; job states: sdl3-platform-build=in_progress, python-tests=completed/success, native-progression-tests=in_progress.
+- Parent CI #2414 for `9ba71b224332a457518eff03256a919f13002712` had Python `success`; native progression and SDL3 were `in_progress` at its last query.
+- Parent CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. #2412 and #2411 were also fully successful.
+- The LLDB helper uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
 - `tools/inspect_tutorial_runtime_trace.py` and six tests validate one complete `game_scene_pass`: all seven callbacks in order, Script owner consistency, process selector 9, A850 continuity, and raw STATE/BASE/ARMY table roots and shapes.
 - **Open:** helper has not yet been attached to the original Tutorial app. CI validates mocked/portable behavior only; there is still no live Tutorial process trace or memory snapshot.
-- **Next:** attach LLDB to the original app, independently verify Mach-O SHA-256 and ASLR slide, verify all ARM breakpoints resolve and callbacks install, capture JSONL, then run the offline validator. If the device/emulator is unavailable, continue other independently evidenced modules instead of stopping research.
+- **Next:** attach LLDB to the original app, independently verify Mach-O SHA-256 and ASLR slide, verify all ARM breakpoints resolve and callbacks install, capture JSONL, then run the offline validator. If the device/emulator is unavailable, continue other independently evidenced modules.
 
 
 ## Verified process transition checkpoint — source binary paired audit
