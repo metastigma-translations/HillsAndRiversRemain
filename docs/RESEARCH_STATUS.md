@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this checkpoint: `b49529cc93f3bd2e361c0b2fe9ef504fd0bc8b9b`.
-- Exact-SHA CI #2422: Python passed; native progression and SDL3 were still running at last query. Parent CI #2421 passed all three jobs.
-- **Confirmed native `Game.strings` person-name consumers:** `Scene::Result::getCharacterReplaceText()` maps key `90` and sequentially replaces `[personname]` plus `[personname2]`; `Scene::Result::getCharacterUsableText()` maps key `172` and replaces `[personname]`. Both paths exist in ARMv7 and ARMv6 and use the exact selector references documented in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
-- `getCharacterUsableText` selects `Text::getGeneralName` indices by `Game+0xA7E0` (1→9, 2→10, 8→4/5 by `Result+0xC98`, 9→6). The semantic mapping of those indices is Open.
-- No live rendering or runtime callback claim is made. Remaining placeholder families and five non-binary Settings resources are open.
+- Verified base `main` immediately before this documentation checkpoint: `7d7de4f0610530c67eb8bd6adcf229f0ea71054b`.
+- Exact-SHA CI #2423 for that base SHA completed successfully: Python, native progression and SDL3 all passed.
+- **Confirmed native stage-label expansion:** `Scene::RankList::createStageNames()` uses `kStageNoMacro = "Stage [num]"` and `kStageNameMacro = " : [stagename]"`, formats 1–10 using `%d`, then replaces `[stagename]` with `Text::getMapText(i)` for indices 0–9. ARMv7 entry `0xD0184`; ARMv6 entry `0xD1DEC`. Full addresses and exact literals: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
+- Another `[stagename]` xref exists in `MapDetail::touchEnd()` but its role is not yet documented.
+- Static binary/plist finding only; no live stage-name rendering claim.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

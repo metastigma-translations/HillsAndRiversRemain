@@ -3,12 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `b49529cc93f3bd2e361c0b2fe9ef504fd0bc8b9b`.
-- Exact-SHA CI #2422 for parent `b49529cc93f3bd2e361c0b2fe9ef504fd0bc8b9b`: Python passed; native progression and SDL3 were still running at the last query. CI #2421 for the prior StageConfig `[num]` checkpoint completed successfully on all three jobs.
-- **Confirmed Result name-token coverage now includes two static consumers in both ARM slices:** `getCharacterReplaceText()` localizes `Game.strings:90` and sequentially replaces `[personname]` / `[personname2]`; `getCharacterUsableText()` localizes `Game.strings:172` and replaces `[personname]`. Both use `Text::getGeneralName` and the same three Objective-C selectors. Full addresses and exact dictionary text: `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
-- The key-90 method selects indices 9/10 and 2/3 using `Result+0xC98`; key-172 method selects 9, 10, 4/5, or 6 according to `Game+0xA7E0` and `Result+0xC98`. Semantic names for these indices remain Open.
-- **Next:** inspect `[stagename]`, `[enemy]`, `[condition]` and `[itemname]` consumers in both ARM slices; then separately parse the five BOM Settings text dictionaries.
-- Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
+- Verified `main` immediately before this documentation checkpoint: `7d7de4f0610530c67eb8bd6adcf229f0ea71054b`.
+- Exact-SHA CI #2423 for parent `7d7de4f0610530c67eb8bd6adcf229f0ea71054b` completed successfully: Python, native progression and SDL3 all passed.
+- **New Confirmed Stage 2.7 native mapping:** `Scene::RankList::createStageNames()` uses `System.strings:kStageNoMacro = "Stage [num]"` and `kStageNameMacro = " : [stagename]"`. It formats stage numbers 1–10 via `stringWithFormat:` + exact `[num]` replacement and substitutes `Text::getMapText(0..9)` for `[stagename]`. The same path exists in ARMv7 (`0xD0184`) and ARMv6 (`0xD1DEC`). Full selector, CFString and callsite map: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
+- The `[stagename]` reference from `Scene::MapDetail::touchEnd()` is a separate static xref and remains to be classified.
+- **Next:** map `[condition]` and `[itemname]` consumers from their CFString xrefs, then check whether `[enemy]` is generated dynamically or has no native literal consumer. Parse the five BOM Settings text dictionaries separately.
+- Result `[personname]`/`[personname2]` and StageConfig `[num]` paths are already documented. Tutorial LLDB capture remains prepared; no live original-app trace has been captured.
 
 
 ## Verified process transition checkpoint — source binary paired audit

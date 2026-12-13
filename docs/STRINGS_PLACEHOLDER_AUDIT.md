@@ -124,3 +124,7 @@ The original `Game.strings` key `90` contains both `[personname2]` and `[personn
 ## Native Result key-172 person-name consumer
 
 The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mode!`. Both ARM slices' `Scene::Result::getCharacterUsableText()` load this key from the `Game` localization table and replace `[personname]` using `Text::getGeneralName`. The method dispatches on `Game+0xA7E0` (valid branches 1→9, 2→10, 8→4/5 selected by `Result+0xC98`, 9→6). Full addresses and selector/CFString evidence are in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
+
+## Native RankList stage-label consumers
+
+`System.strings:kStageNoMacro` is exactly `Stage [num]`; `kStageNameMacro` is exactly ` : [stagename]`. `Scene::RankList::createStageNames()` in both ARMv6/ARMv7 formats stage numbers 1–10 and replaces `[stagename]` with `Text::getMapText(i)` for stage indices 0–9. The original CFString objects, selectors and all callsite addresses are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. A separate `[stagename]` xref in `MapDetail::touchEnd()` remains open.
