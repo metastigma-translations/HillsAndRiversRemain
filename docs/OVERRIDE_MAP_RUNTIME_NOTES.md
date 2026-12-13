@@ -39,15 +39,23 @@ For selector 30 the source and destination CGRect values are:
 
 These values and all four key-to-rectangle pairings match in ARMv6 and ARMv7.
 
-## Explicit scope boundary for the portable owner
+## Portable implementation — opcode 25 completed
 
-This task implements the mapFill-owned overlay records as portable presentation state; it does not implement a renderer or texture upload. The operation must remain separate from:
-- opcode 27 `mapWriteScript` / `Scene::Game::mapReWrite`, which also updates a separate pair-keyed texture map at Game `+0x5110`;
-- BASE_DATA type/owner/neighbor/passability state;
-- actual map drawing and overlay texture selection.
+The renderer-independent owner is implemented:
+- `core/game/override_map_runtime.hpp` models the 40-byte `OverrideMapChip` record with a compile-time size assertion and preserves key/source/destination rectangles.
+- `core/script/script_event_map_fill_command.hpp` decodes unsigned command bytes +2/+3, validates opcode/string/cursor/scenario availability, applies the selector-specific operation and returns native synchronous result 0.
+- `core/script/script_event_text_command.hpp` routes opcode 25 through the dedicated host before the generic fallback.
+- `GameEngineRuntime` owns the override vector, supplies Game +0xA7E0 to the host, exposes the last result/error and includes the vector in `GameEngineGlobalsSnapshot` copy/restore.
+- Native tests: 7 `OverrideMapRuntime` groups, 4 opcode-25 host/router groups, and one GameEngine end-to-end EventCtrl group. The latter runs through `GameEngineRuntime::update → runNativeEventCtrl → ScriptEventTextCommandRouter` and verifies the created (3,1) chip plus synchronous event completion.
 
-The outer Game suspend adapter currently preserves two OverrideMap key streams as signed coordinate pairs. This mapFill implementation must not claim complete suspend restoration of all overlay rectangles or the separate texture map. Keep that restore/integration boundary open until the corresponding owners are connected.
+Exact-SHA GitHub Actions [#2582](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49152253538) passed native C++, Python and SDL3. Native logs report `[PASS] 7 OverrideMapRuntime test groups`, `[PASS] 4 Script opcode-25 mapFill command test groups`, and `[PASS] 81 GameEngineRuntime test groups`. SDL3 configure/build and platform event/game-host CTest passed.
 
-## Implementation target
+## Open boundary — outer suspend replay and structure reconciliation
 
-Add a platform-neutral `OverrideMapRuntime` that owns the 40-byte-chip logical records and reproduces the four selector cases above. Add a Script opcode-25 host that reads the two unsigned command bytes, validates cursor/length, applies the operation synchronously, and returns zero for ScriptFunc's common cursor postamble. Preserve the vector across the existing portable GameEngine snapshot copy/restore. Do not merge opcode 27 into this task.
+Do not equate the GameEngine snapshot with the outer Game suspend component. `MAP_EVENT_NOTES.md` establishes a 40-byte `OverrideMapChip` used by the opcode-25 mapFill owner at Game +0xA3E0. However, `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` section 10.4 describes two streams at Game +0xA3E0/+0xA3EC whose suspend record stride is 8 bytes (two int32 key values); the setter replays those pairs through selector-dependent `mapReWrite` and `mapFill` calls rather than copying 40-byte records.
+
+These are two different proven instruction-level descriptions of the same region and must be reconciled before a portable outer-suspend restore is connected. Keep the two independent count headers and the selector 23 / 29 / default replay branches. Do not reinterpret the 8-byte pair streams as direct serialization of the 40-byte chip record, and do not collapse the +0xA3E0 and +0xA3EC containers.
+
+## Explicit scope boundary
+
+This implementation does not add a renderer, texture upload, BASE_DATA mutation, opcode 27 `mapWriteScript`, or the separate pair-keyed texture map at Game +0x5110. It also does not claim that `GameSuspendOverrideMapAdapter` now restores the 40-byte presentation records. The remaining bounded task is to reconcile the 8-byte suspend replay representation with the two live map-edit owners and then connect the adapter to the appropriate engine state.
