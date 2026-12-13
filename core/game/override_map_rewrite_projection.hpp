@@ -128,6 +128,42 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 36 has two independent append-only first-vector records.
+    // Native uses Game +0xA3E0 and never looks up/erases an existing key.
+    if (savedScenarioSelector == 36 && x == 1 && y == 3) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{1, 3}},
+                    {32.0F, 224.0F, 96.0F, 288.0F},
+                    {416.0F, 384.0F, 96.0F, 288.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 36 && x == 4 && y == 5) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{4, 5}},
+                    {0.0F, 32.0F, 512.0F, 96.0F},
+                    {928.0F, 896.0F, 512.0F, 96.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 39 always appends one fixed-geometry chip, retaining the
     // caller-supplied pair without a key whitelist. Native uses first vector
     // Game +0xA3E0; repeated calls append duplicate records.
