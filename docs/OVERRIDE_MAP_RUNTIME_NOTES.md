@@ -28,7 +28,7 @@ The selector is Game `+0xA7E0`, and the two command bytes are the numeric key pa
 | 39 | Clear the first vector (+0xA3E0), leaving the second vector outside this function's clear path. |
 | Other | No mutation. |
 
-For selector 30 the source and destination CGRect values are:
+For selector 29 the source and destination CGRect values are:
 
 | Key | Source CGRect | Destination CGRect |
 |---|---|---|
@@ -54,7 +54,7 @@ Exact-SHA GitHub Actions [#2582](https://github.com/metastigma-translations/Hill
 
 Do not equate the GameEngine `mapFill` snapshot with the outer Game suspend component. The live first `OverrideMapChip` vector at Game +0xA3E0 uses 40-byte records; the adjacent second vector at +0xA3EC is a separate mapReWrite owner. The outer suspend setter clears both vector lengths and replays its two independently counted pair streams through selector-dependent native calls. For selector 23 it calls the four-argument `mapReWrite` overload with different mode values for the first and second streams; for selector 29 it calls `mapFill(x,y)` and then `mapReWrite(x,y)` for each pair; other selectors call `mapReWrite(x,y)`. This replay path is distinct from opcode-25 handling.
 
-Exact 40-byte live-vector versus 8-byte saved-pair relationship and the full getter traversal still need a paired producer/consumer cross-check. Do not raw-copy a saved pair stream into a 40-byte record, and do not collapse the +0xA3E0 and +0xA3EC vector owners.
+The paired producer/consumer cross-check is now complete: the getter at V7 0x18884 / V6 0x194B4 traverses both 40-byte live vectors at +0xA3E0 and +0xA3EC, copies only each record's two int32 key fields, and emits two independent count-prefixed 8-byte pair streams. The setter at V7 0x36C2C / V6 0x37D40 clears both vector end pointers before replaying the two streams. Do not raw-copy a saved pair stream into a 40-byte record, and do not collapse the +0xA3E0 and +0xA3EC vector owners.
 
 ## Explicit scope boundary
 
