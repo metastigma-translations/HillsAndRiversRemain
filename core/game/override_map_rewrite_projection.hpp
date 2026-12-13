@@ -94,10 +94,10 @@ projectTwoArgumentMapRewrite(
         };
     }
 
-    // Four selector-9 key pairs have been fully traced in both ARM slices:
-    // (9,4), (0,2), (0,9), and (1,7) each construct an independent 40-byte
-    // chip in the second live vector at Game +0xA3EC. Their CGRects stay
-    // separate; the remaining accepted keys need their own literal mappings.
+    // Five selector-9 key pairs have been fully traced in both ARM slices:
+    // (9,4), (0,2), (0,9), (1,7), and (6,9) each construct an independent
+    // 40-byte chip in Game's second live vector at +0xA3EC. Their CGRects stay
+    // separate; the remaining accepted key still needs its own literal map.
     if (savedScenarioSelector == 9 && x == 9 && y == 4) {
         return {
             OverrideMapRewriteProjectionStatus::chip_record_projection,
@@ -153,6 +153,21 @@ projectTwoArgumentMapRewrite(
                     {{1, 7}},
                     {32.0F, 32.0F, 224.0F, 448.0F},
                     {416.0F, 960.0F, 224.0F, 448.0F}
+                }
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 9 && x == 6 && y == 9) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::second_at_a3ec,
+                OverrideMapChipRecord{
+                    {{6, 9}},
+                    {320.0F, 32.0F, 96.0F, 320.0F},
+                    {1216.0F, 1248.0F, 96.0F, 320.0F}
                 }
             }
         };
