@@ -990,3 +990,27 @@ Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e5
 **Confirmed:** after event 3 has granted item 5 to Tutorial state 0, the category-5 Shield selection and application path contains no Sally rollback/cancel. Its UseItem EventCheck occurs before the Shield effect arm; the effect arm itself does not clear A698 or free ABB8. This closes Shield use as an immediate Sally reset edge.
 
 **Open:** after the type-4 timer script is reserved, determine whether `updateComputer()` or `TurnEndFunc()/turnEnd()` can reset Sally before `EventCheck(5,0,0,0)` reaches the section-11 type-5 event. Keep the final process-10 transition conditional until that preceding process-9 call chain is closed.
+
+
+## 46. TurnEndFunc timer-event order and turnEnd helper boundary
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 disassembly.
+
+### TurnEndFunc timer update precedes type-5 EventCheck
+
+- `TurnEndFunc()` entry: ARMv7 `0x25658`; ARMv6 `0x264AC`.
+- After its optional logical-turn call and process-state work, it reads `Script::isTimerOn()` (V7 `0x258EC`, V6 `0x26740`). If enabled, it reads `isTimerCountUp()` (V7 `0x258FC`, V6 `0x26750`), increments or decrements the current Script timer word `+0x14`, clamps against `getTimerMax()` / zero, and stores the result (V7 `0x25968`, V6 `0x267BC`).
+- It then immediately calls `Game::EventCheck(5,0,0,0)` (V7 `0x25980`, V6 `0x267D4`). This is the native type-5 timer-event poll; the call occurs before the later process-9 A850 winner gate in `updateGamePlay()`.
+
+### turnEnd() child order; correction to the false ArmyInit lead
+
+- `turnEnd()` entry: ARMv7 `0x1D4D8`; ARMv6 `0x1E178`.
+- Its final three native helper calls are in this exact order: `turnEndBombard()` V7 `0x1D9CC` / V6 `0x1E66C`; `turnEndFort()` V7 `0x1D9D4` / V6 `0x1E674`; `turnEndGoldMine()` V7 `0x1D9DC` / V6 `0x1E67C`.
+- The bounded helper bodies are: `turnEndBombard` V7 `0x1D0A8–0x1D4D4`, V6 `0x1DD3C–0x1E174`; `turnEndFort` V7 `0x1BB78–0x1BE40`, V6 `0x1C7F0–0x1CAB8`; `turnEndGoldMine` V7 `0x1B92C–0x1BB74`, V6 `0x1C5A4–0x1C7EC`.
+- `turnEndFort` calls only PopupSetIn/playSe and STATE_DATA accessors for the Fort counter transfer. `turnEndGoldMine` accesses STATE_DATA type counters. `turnEndBombard` scans BASE_DATA, calls GetBombardTarget, builds CannonAnimation position vectors and calls CannonAnimation::play. None of these bounded bodies calls `ArmyInit` or `cancelArmy`; no new direct ArmyInit site is present.
+- The `turnEnd()` body also calls `AddSoldier` twice, EventCheck and the above helper trio, but does not directly call ArmyInit. The selector-2 Sally-aware AddSoldier branch was already closed in section 42: it reads the provisional row for its cap but only writes BASE_DATA soldier/dispatch fields.
+- Correction: the previous session message that attributed an ArmyInit call to `turnEndFort` was false. It came from an overlong disassembly slice crossing the function boundary; address `0x1C1F4` is the already-classified `BombardFunc` call site, not a Fort call. Section 35's 24 direct BL sites per slice remain consistent with the raw symbol-bounded disassembly.
+
+### Still Open
+
+`TurnEndFunc()` also iterates army rows and invokes `SetArmySpeed` (V7 `0x257E0`, `0x25E3C`, `0x25E98`, `0x25EF4`; V6 `0x26634`, `0x26C8C`, `0x26CE8`, `0x26D44`). This may update ordinary army movement speed; whether the loops can select the active Sally provisional row and whether SetArmySpeed mutates any Sally-relevant word is the next bounded check. The separate `updateComputer()` caller/helper path also remains Open.

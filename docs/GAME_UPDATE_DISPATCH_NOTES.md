@@ -282,3 +282,12 @@ This proves the opcode-40 → process-9 update ordering, not the Sally overlap a
 ## 9. A698 cleanup is conditional, not a mandatory process-9 tail reset
 
 In the same-process tail after opcode 40, SetGameEnd and ChangeBaseUser::update/clearQueue have no A698 operation; ChangeBaseUser only advances or drains a popup deque. BombardFunc and updateBombItem clear A698 only in their gated zero-provisional-troop branches. A nonzero ARMY_DATA[Game+0xABB8].+0x08 branches around each A698 store. The native longTapGauge path explicitly writes a computed pending amount into that provisional row while A698 is active. Paired addresses and the remaining reachability boundary are in lifecycle audit section 39.
+
+
+## 10. Process-9 timer event poll and turn-end child order
+
+Within `TurnEndFunc()`, the Script timer is updated before the type-5 event poll: `isTimerOn` V7 `0x258EC` / V6 `0x26740`; `isTimerCountUp` V7 `0x258FC` / V6 `0x26750`; timer +0x14 store V7 `0x25968` / V6 `0x267BC`; then `EventCheck(5,0,0,0)` V7 `0x25980` / V6 `0x267D4`. This occurs before updateGamePlay's final A850 process-transition test.
+
+The logical `turnEnd()` call sequence is followed by `turnEndBombard` → `turnEndFort` → `turnEndGoldMine` in both slices (V7 calls `0x1D9CC/0x1D9D4/0x1D9DC`; V6 `0x1E66C/0x1E674/0x1E67C`). None of these symbol-bounded bodies contains an ArmyInit/cancelArmy call. See lifecycle audit section 46 for function address spans and the correction of the earlier false Fort lead.
+
+The remaining same-pass edge is TurnEndFunc's four SetArmySpeed calls over army rows and the separate updateComputer helper path.

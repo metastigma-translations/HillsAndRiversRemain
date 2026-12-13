@@ -2816,3 +2816,12 @@ The event is therefore a conditional post-Sally-settlement Shield grant, not a s
 ## Shield raw item 5 EventCheck call order
 
 The raw item-5 application path calls `EventCheck(4,0,itemId,0)` at the very start of `Game::UseItem`, before its item-category switch: ARMv7 `0x21C54`, ARMv6 `0x22A48`. For item ID 5, this is the section-11 type-4 timer descriptor match documented above. The category-5 Shield branch then configures the Shield base effect and ItemEffect positions (V7 `0x2221C–0x2233C`, V6 `0x23010–0x23130`), with no A698/ABB8 access, ArmyInit or cancelArmy. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 45.
+
+
+## Section 11 type-5 timer EventCheck timing
+
+The native poll is called from `TurnEndFunc()` after the Script timer +0x14 update/clamp:
+- ARMv7: isTimerOn `0x258EC`; isTimerCountUp `0x258FC`; timer word store `0x25968`; `EventCheck(5,0,0,0)` call `0x25980`.
+- ARMv6: isTimerOn `0x26740`; isTimerCountUp `0x26750`; timer word store `0x267BC`; `EventCheck(5,0,0,0)` call `0x267D4`.
+
+This poll is inside the process-9 `updateGamePlay()` call chain and precedes its final A850 gate. The type-5 descriptor/command contents for Tutorial section 11 are documented above; this section adds the exact poll timing, not a claim that the event has actually fired in a live session.

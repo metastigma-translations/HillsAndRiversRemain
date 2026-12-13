@@ -1,5 +1,14 @@
 # Research status
 
+## Latest verified TurnEndFunc timer poll / turnEnd helper checkpoint — 2026-12-13
+
+Starting main: `2877b930e9c66ade14d92004339447c7f05a397c`; exact-SHA CI #2397 passed all three jobs (native C++, Python, SDL3).
+
+Paired ARMv6/ARMv7 disassembly confirms that TurnEndFunc updates Script +0x14, then calls `EventCheck(5,0,0,0)` before updateGamePlay's final A850 gate (V7: timer store 0x25968, EventCheck 0x25980; V6: 0x267BC, 0x267D4). The same inspection bounds `turnEnd()` and its final helper calls: turnEndBombard → turnEndFort → turnEndGoldMine; none contains an ArmyInit/cancelArmy call. This corrects the false lead about turnEndFort: 0x1C1F4 is BombardFunc, not Fort. Details in lifecycle section 46 and GAME_UPDATE_DISPATCH_NOTES section 10.
+
+Still Open: TurnEndFunc calls SetArmySpeed four times in its army scans; whether any scan processes the active Sally provisional row and whether SetArmySpeed changes a Sally-relevant field remains to be checked. updateComputer's helper path is also Open. No final overlap conclusion yet.
+
+
 ## Latest verified category-5 Shield use / active-Sally boundary checkpoint — 2026-12-13
 
 Starting main: `6c85d638a44f1805afd2729aa0007c92e6dbfcfa`; exact-SHA CI #2396 was queued and is being polled separately.
