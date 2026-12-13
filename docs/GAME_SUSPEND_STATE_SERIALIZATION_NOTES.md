@@ -778,38 +778,47 @@ Save getter/append: V7 `0x2C6AC` / `0x2C6C8`; V6 `0x2D5EC` / `0x2D608`. Restore 
 
 For non-18 processes the EventText block begins at outer element **4204** (byte `0x41B0`). Its first word is `W`; the next component therefore begins at element `4205 + W` and byte offset `0x41B4 + 4*W`. Since `W=4*N`, this is element `4205 + 4*N`, byte offset `0x41B4 + 16*N`.
 
-### 10.4 OverrideMap component — two count-prefixed coordinate streams
+### 10.4 OverrideMap component — two key-pair projections of 40-byte chip vectors
 
-`Game::getSuspendOverrideMapData()` serializes two Game-owned `std::vector<Scene::OverrideMapChip>` containers, located at Game `+0xA3E0` and `+0xA3EC`. The native pointer-difference calculation shifts by three (`>> 3`) and the setter advances one record by 8 bytes: `OverrideMapChip` is therefore an 8-byte/two-int record in this path, not a 40-byte record.
+The live Game object owns two separate `std::vector<Scene::OverrideMapChip>` containers whose three-pointer headers begin at Game `+0xA3E0` and `+0xA3EC`. A live `Scene::OverrideMapChip` is **40 bytes**: two int32 key words at record `+0x00/+0x04`, a source CGRect at `+0x08), and a destination CGRect at `+0x18). The constructor at ARMv7 `0x3E728` copies all three components.
 
-Each container becomes a self-delimiting sub-block:
+The suspend getter does **not** copy a 40-byte record. ARMv7 `Game::getSuspendOverrideMapData() const` at `0x18884` obtains Boost foreach begin/end iterators for the first vector at `Game+0xA3E0`, then for the second at `Game+0xA3EC`. Its iteration advances by `0x28` (40 bytes) per live chip and appends exactly the two int32 key members at record offsets `+0x00` and `+0x04` to an int vector. It separately prefixes each resulting key list with its int32 word count. The `difference >> 3` calculation is part of the unrolled iterator loop; it is **not** the live element stride. The ARMv6 getter at `0x194B4` has the same two-vector/two-key projection.
 
-```text
-subBlock = [ wordCount, x0, y0, x1, y1, ... ]
-wordCount = 2 * recordCount
-```
-
-The complete OverrideMap component is:
+The serialized block is therefore exactly:
 
 ```text
-OverrideMapBlock = [ firstWordCount, firstVector x/y pairs,
-                     secondWordCount, secondVector x/y pairs ]
-component_length = 2 + firstWordCount + secondWordCount
+OverrideMapBlock = [
+    firstWordCount, firstVectorKey0, firstVectorKey1, ...,
+    secondWordCount, secondVectorKey0, secondVectorKey1, ...
+]
+firstWordCount  = 2 * firstLiveChipCount
+secondWordCount = 2 * secondLiveChipCount
+componentLength = 2 + firstWordCount + secondWordCount
 ```
 
-The pair values are the two int32 words of each 8-byte record. No additional fields are serialized by this component. Getter entries: ARMv7 `0x18884` / ARMv6 `0x194B4`; setter entries: V7 `0x36C2C` / V6 `0x37D40`.
+These are **8-byte key pairs projected from 40-byte live records**. Never reinterpret the serialized pairs as complete records or copy them directly into a 40-byte vector element.
 
-After the OverrideMap restore, saved process IDs 7–9 and 12–17 branch into the shared generic restore block, which rebuilds AttackAnimation, Hold and Shield visuals from the restored records without rewriting their timer source words. The paired-slice process table, Hold entered/ruin/timer gates, Shield-duration scan and negative store census are in `GAME_TURN_STATE_NOTES.md`, section 15.
+The paired setter is ARMv7 `Game::setSuspendOverrideMapData(int*)` at `0x36C2C`, ARMv6 at `0x37D40`. It first resets the logical end pointers of both live vectors:
+- first vector: `Game +0xA3E4 = Game +0xA3E0`;
+- second vector: `Game +0xA3F0 = Game +0xA3EC`.
 
-The setter clears the prior logical vector lengths and replays each saved pair through the native map-edit functions. Its branch behavior is keyed by `Game +0xA7E0`:
+It then consumes the first count header and its key pairs, followed by the second count header and its key pairs. Each key pair is replayed through native map-edit functions according to the saved selector `Game+0xA7E0`:
 
-- selector 23 uses the multi-argument `mapReWrite(int,int,int,bool)` overload;
-- selector 29 calls `mapFill(x,y)` and then `mapReWrite(x,y)`;
-- other values use `mapReWrite(x,y)`.
+| Saved selector | First stream (`Game+0xA3E0`) | Second stream (`Game+0xA3EC`) |
+|---:|---|---|
+| 23 | `mapReWrite(x,y,3,false)` | `mapReWrite(x,y,1,false)` |
+| 29 | `mapFill(x,y)`, then `mapReWrite(x,y)` | `mapFill(x,y)`, then `mapReWrite(x,y)` |
+| Other | `mapReWrite(x,y)` | `mapReWrite(x,y)` |
 
-Preserve the two independent count headers and the selector-specific replay. The code does not establish human-facing names for the coordinate pair beyond their use as arguments to these native map-edit operations.
+The four-argument overload is `Scene::Game::mapReWrite(int,int,int,bool)` at ARMv7 `0x2A23C`; it checks the active special-map gate `Game+0xA7E4 == 1` and selector 23. The two-argument overload is `mapReWrite(int,int)` at ARMv7 `0x351E8`. The two-argument `mapFill(int,int)` is ARMv7 `0x2A9F0`, ARMv6 `0x2B908`; it mutates only the first vector at +A3E0 for selectors 20/35 (erase), 29 (toggle), and 39 (clear). Do not attribute those three `mapFill` cases to the second vector.
 
-Save getter/append: V7 `0x2C6EC` / `0x2C724`; V6 `0x2D62C` / `0x2D664`. Restore setter: V7 `0x39320`; V6 `0x3A4F0`. The non-18 restore path then calls `updateSortedBaseData()` (V7 `0x39328` / V6 `0x3A4F8`). The OverrideMap component is the last Game-owned integer-vector component on this branch before common suspend packaging/continuation. The remaining saved-process branch routes are IDs 5/6 (BaseSelectInfo), 10/11 (Result or GameOver), and 19/20/21 (GameOver, Ending, Congraturation); the paired ARMv6/ARMv7 table entries and their timer-write classification are in `GAME_TURN_STATE_NOTES.md`, section 16. Generic IDs 7–9 and 12–17 are covered in section 15. The four named presentation callees have also been body-audited in section 17; their stores are relative to their own presentation objects and do not write the tracked Game/STATE_DATA/BASE_DATA timer fields. The remaining saved-process branch routes are IDs 5/6 (BaseSelectInfo), 10/11 (Result or GameOver), and 19/20/21 (GameOver, Ending, Congraturation); the paired ARMv6/ARMv7 table entries and their timer-write classification are in `GAME_TURN_STATE_NOTES.md`, section 16. Generic IDs 7–9 and 12–17 are covered in section 15.
+The 2-argument `mapReWrite` path has a separate selector table and effects:
+- selectors 5 and 7 update the pair-keyed texture map at Game `+0x5110`;
+- selectors 9, 18, 19, 20, 21, 26, 30, 33, 36 and 39 construct scenario-specific 40-byte chips / presentation changes;
+- other selectors take their documented default path.
+The 4-argument selector-23 overload has its own vector/cache behavior. The two live vector owners must remain separate in the portable model.
+
+The non-18 loader calls this setter at ARMv7 `0x39320` / ARMv6 `0x3A4F0`, then calls `updateSortedBaseData()` at V7 `0x39328` / V6 `0x3A4F8`. Preserve the two count headers, their order, and selector-specific replay. The saved pair values remain numeric; no human-facing names are established.
 
 ### 10.5 Outer-position formulas
 
