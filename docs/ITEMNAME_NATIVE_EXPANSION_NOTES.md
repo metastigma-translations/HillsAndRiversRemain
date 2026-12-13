@@ -32,6 +32,8 @@ The placeholder spelling is exactly `[itemname]` (10 ASCII bytes).
 
 The exact `stringByReplacingOccurrencesOfString:withString:` selector is referenced through `__objc_selrefs` at ARMv7 `0x1005DC` and ARMv6 `0x1025DC`.
 
+The lookup's table owner is confirmed from the actual Objective-C arguments: `NSBundle mainBundle` is sent at V7 `0x8A09C` / V6 `0x8B9E0`; key `84` is formatted at V7 `0x8A0CC` / V6 `0x8BA10`; the canonical `Game` CFString is materialized at V7 `0x8A0E4` / V6 `0x8BA28` and stored as the fifth stack argument at V7 `0x8A0E8` / V6 `0x8BA2C`; the `localizedStringForKey:value:table:` selector is sent at V7 `0x8A0F0` / V6 `0x8BA34`. This directly proves `Game.strings` ownership.
+
 The literal `[itemname]` is independently present in `__cstring` and represented by these `__cfstring` objects:
 
 | Role | ARMv7 | ARMv6 |
@@ -53,10 +55,14 @@ In both slices, `Scene::ItemUsed::show`:
 5. Sends `stringByReplacingOccurrencesOfString:withString:` to the localized string, using `[itemname]` as the search string and the returned item name as the replacement.
 6. Passes the replaced string to `ipl::Texture::createText`.
 
+After that first header is created, the method separately calls `Scene::getItemMessage(int,int)` (V7 `0x8A164`, V6 `0x8BAA8`) to create a second text texture. That helper uses the formatted table name `ItemMessage%d`, not `Game`; its paired callsites, argument flow, and unresolved static key-index table are in `ITEM_WRAPPER_LOCALIZATION_OWNERSHIP_NOTES.md`.
+
 This pairs the original dictionary key/value, literal and selector references, and the actual ARMv6/ARMv7 replacement callsites. The result is a static native-code finding, not an observed live display.
 
 ## Evidence boundary / remaining work
 
 **Confirmed:** key `84` is the ItemUsed string and its `[itemname]` substitution path is present in both architectures at the addresses above.
 
-**Open:** the separate `Result::createItemText` path and `ItemGet::show` path also reference the same `[itemname]` CFString. Their exact key-selection behavior is being classified separately; do not merge the three callers or infer the ItemGet key from its unrelated `Effect` label lookup. The next step is to map these remaining callsites and their exact `Game.strings` keys.
+**Confirmed:** this ItemUsed header path resolves Game key `84` through the explicit fifth `table:` argument and replaces `[itemname]` with `Object::Item::name(int)`. The secondary `getItemMessage` texture is a distinct lookup through a dynamically formatted `ItemMessage%d` table.
+
+**Open:** the static key-pointer table indexed by `itemId % 10` inside `Scene::getItemMessage` has not yet been decoded. Do not assign item-message localization keys or semantics without that data proof. The separate Result and ItemGet `[itemname]` consumers are documented independently.

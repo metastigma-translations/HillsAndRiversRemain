@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `eb584855b517c58f3e9bf932243d706d1e77fa42`. Exact-SHA CI #2436 for this base was in progress when this update was prepared.
-- **Confirmed canonical Game-table CFString xrefs:** one `Game` C-string and one matching CFString object per slice; exactly six PC-relative text references per ARM architecture: Result keys90/172/91/86, EventText dynamic Event::Data, WarInfo dynamic Event::Data. Paired function entries and xref instruction VAs: `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
-- **Correction:** `RESULT_STATE_COUNT_TEXT_NOTES.md` now uses the verified key-91 C-string VAs `0xF76B4` (ARMv7) / `0xF96B4` (ARMv6), correcting prior `0xF76B0` / `0xF96B0` values. Object VAs are unchanged.
-- The six canonical CFString references do not exclude an alternate wrapper path. ItemUsed/ItemGet table ownership and all possible `[enemy]` direct/indirect use remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `743001765ed151bdd0934236ac7e99aa9984ae12`; exact-SHA CI #2437 passed all three jobs.
+- **Corrected Game CFString xrefs:** eight materialized references are now classified per architecture, not six. In addition to Result's keys90/172/91/86 and EventText/WarInfo's Event::Data paths, ItemUsed directly requests Game key84 and ItemGet directly requests key87 plus key85/86. See `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
+- **Confirmed wrapper table ownership:** both ItemUsed and ItemGet pass the canonical `Game` CFString as the fifth argument to `localizedStringForKey:value:table:` in ARMv6 and ARMv7. `ItemUsed` then separately calls `Scene::getItemMessage`, which uses the dynamic table name `ItemMessage%d`; its static per-item key table remains Open. Full exact callsites and argument flow: `docs/ITEM_WRAPPER_LOCALIZATION_OWNERSHIP_NOTES.md`.
+- The audited ItemUsed / ItemGet Game-table branches select keys84, 87, and 85/86, not keys65 or159. This does not close other potential paths to the `[enemy]` entries.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
