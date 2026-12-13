@@ -277,3 +277,8 @@ The local process-9 transition branch is gated by A850 != -1, not by an observed
 ARMv6/ARMv7 disassembly confirms that GameScene runs Script EventCtrl before its process switch for process 9. EventCtrl calls ScriptFunc first. ScriptFunc's process gate excludes selectors 0, 18, 24 and 36, but not 9. Its opcode-40 jump-table entry calls gameEndScript; that handler writes the signed command byte +1 to Game +0xA850, clears all Script parent slots and sets Script +0x108 to -1. The immediately following isRun() therefore returns false, allowing GameScene to dispatch process 9 to updateGamePlay() in the same GameScene call. Exact paired instruction addresses are listed in lifecycle audit section 38.
 
 This proves the opcode-40 → process-9 update ordering, not the Sally overlap after the intervening updateGamePlay operations. See lifecycle section 38 for the still-open same-pass reset audit.
+
+
+## 9. A698 cleanup is conditional, not a mandatory process-9 tail reset
+
+In the same-process tail after opcode 40, SetGameEnd and ChangeBaseUser::update/clearQueue have no A698 operation; ChangeBaseUser only advances or drains a popup deque. BombardFunc and updateBombItem clear A698 only in their gated zero-provisional-troop branches. A nonzero ARMY_DATA[Game+0xABB8].+0x08 branches around each A698 store. The native longTapGauge path explicitly writes a computed pending amount into that provisional row while A698 is active. Paired addresses and the remaining reachability boundary are in lifecycle audit section 39.

@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-13
 
+## Latest verified same-pass Sally cleanup boundary checkpoint — 2026-12-13
+
+Starting main: `61854c65edbc5c27fbee1925874254f9842632f7`; exact-SHA CI #2390 completed successfully for native C++, Python and SDL3.
+
+In paired ARMv6/ARMv7 control flow, SetGameEnd and ChangeBaseUser::update/clearQueue do not write A698. BombardFunc and updateBombItem reset A698 only under their respective Bombard/Bomb gates and only if the Sally provisional row's +0x08 troop count is zero; positive count skips the reset. longTapGauge reads active A698 and writes its calculated pending troop amount into ARMY_DATA[ABB8].+0x08. Exact paired offsets and branch paths are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 39.
+
+This proves there is no unconditional Sally reset in the four targeted same-pass tail helpers, and positive provisional troops are a native state with A698 active. **Open:** prove the event-data/condition path can admit opcode 40 during that Sally interval, and finish the bounded indirect-edge check for updateComputer/TurnEndFunc. No live-device timing claim.
+
 ## Latest verified process-9 EventCtrl opcode-40 timing checkpoint — 2026-12-13
 
 Starting main: `87cb0efbfa89cbb1a994c4afe2b76bbab4e469b6`; exact-SHA CI #2389 passed native C++, Python and SDL3 for this exact SHA.

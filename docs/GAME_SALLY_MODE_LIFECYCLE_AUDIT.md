@@ -773,3 +773,25 @@ Source: supplied universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e5
 **Confirmed:** no A698 test appears in the described GameScene → EventCtrl → ScriptFunc → opcode-40 → isRun path. Opcode 40 can set the A850 winner selector before the process-9 `updateGamePlay()` body runs, provided the ordinary GameScene dialog gate passes and the Script cursor points at opcode 40.
 
 **Still Open:** whether a live active-Sally state is preserved through the subsequent `updateGamePlay()` same-pass operations before its A850 != -1 test. The next bounded step is to inspect only the actual Sally reset branches in `SetGameEnd()`, `BombardFunc()`, `updateBombItem()`, and `ChangeBaseUser::update()/clearQueue()`, in execution order. No claim is made yet that A698 is still nonzero at the final A850 branch.
+
+
+## 39. Same-pass A698 cleanup audit after opcode 40
+
+Source: the supplied universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 control-flow and direct-store comparison.
+
+The relevant order inside process-9 `updateGamePlay()` after GameScene has dispatched opcode 40 and cleared the Script stack is: optional longTap/gauge work → `updateComputer()` → `TurnEndFunc()` → `SetGameEnd()` → `BombardFunc()` → lava animation → `updateBombItem()` → `WarInfo::update()` → `Script::isRun()` → `ChangeBaseUser::update()` → A850 test → `ChangeBaseUser::clearQueue()` and `setProcess(10)` if A850 != -1. Paired calls: ARMv7 `0x30DC4, 0x30DCC, 0x30DD4, 0x30DDC, 0x30DEC, 0x30DF8, 0x30E00, 0x30E14, 0x30E30, 0x30E48`; ARMv6 `0x31DF4, 0x31DFC, 0x31E04, 0x31E0C, 0x31E1C, 0x31E28, 0x31E30, 0x31E44, 0x31E60, 0x31E78`.
+
+### Confirmed branch behavior of the four targeted helpers
+
+- `SetGameEnd()` does not reference or write A698. Its paired bodies evaluate entered-state/alive-soldier conditions, set EventCheck flags and issue EventCheck calls; its result branch may select another process and show WinAnimation, but it does not call an A698 cleanup operation. The function's complete direct A698 census is negative.
+- `BombardFunc()` has an outer Bombard gate: ARMv7 reads Game +0xA804 at `0x1BE54–0x1BE64` and exits on zero; ARMv6 equivalent is `0x1CACC–0x1CADC`. Its Sally cleanup path loads the row indexed by Game +0xABB8 and tests row +0x08. ARMv7 compares at `0x1C1E0–0x1C1E8`; nonzero branches around cleanup to `0x1C204`. Only zero calls ArmyInit at `0x1C1F4` and stores A698=0 at `0x1C200`. ARMv6: compare `0x1CE58–0x1CE60`, nonzero branch to `0x1CE7C`, zero path ArmyInit `0x1CE6C` and A698 zero store `0x1CE78`.
+- `updateBombItem()` likewise has an outer Bomb-item gate: ARMv7 reads A806 at `0x15F3C–0x15F48`; ARMv6 `0x16A5C–0x16A68`. Its Sally cleanup compares provisional army +0x08: ARMv7 `0x16294–0x1629C`; nonzero branches to `0x162B8`. Only zero calls ArmyInit `0x162AC` and stores A698=0 at `0x162B4`. ARMv6: compare `0x16DB4–0x16DBC`, nonzero branches `0x16DD8`, zero calls ArmyInit `0x16DCC` and stores A698=0 at `0x16DD4`.
+- `ChangeBaseUser::update()` and `clearQueue()` only advance/drop the popup deque's front entries and update that helper's queue cursors; their bodies do not call Game::SetBaseUser and do not read/write A698. ARMv7/ARMv6 shared addresses: update `0x9E7D0–0x9E820`; clearQueue `0x9E824–0x9E864`.
+
+### Confirmed positive provisional-row path
+
+`longTapGauge()` first checks A698 and returns when it is zero. While A698 is active, it resolves the selected base +0xA620 and active state +0xA7E8, computes pending amount, then writes that pending amount to provisional `ARMY_DATA[Game +0xABB8] +0x08`. ARMv7: A698 gate `0x11788–0x11798`; provisional-row write `0x11818–0x11850`. ARMv6: gate `0x12194–0x121A4`; row write `0x12224–0x1225C`. A positive pending amount therefore produces a positive provisional troop count while the Sally byte remains active.
+
+**Static conclusion:** the four targeted post-opcode helpers do not impose an unconditional A698 reset. The two Bomb cleanup paths clear it only when their outer feature gate is active and the provisional troop count is zero; a positive provisional count takes the branch around the clear. `longTapGauge()` proves that positive provisional count is a native state while A698 is nonzero. This removes the hypothesized mandatory same-pass Sally reset at the process-9 A850 transition.
+
+**Still Open:** this is not yet a proof that a supplied event script containing opcode 40 is actually admitted during a live Sally interval. The remaining bounded check is the process-9 `updateComputer()/TurnEndFunc()` indirect cleanup edges plus a real event-data occurrence/reachability check for opcode 40. Keep the final native overlap claim Open until that input/event path is evidenced; do not claim device/live timing.
