@@ -236,6 +236,7 @@ bool testSelectorEighteenPairSixOneProjectsFirstVectorToggleChip() {
                 game::OverrideMapLiveVectorOwner::first_at_a3e0
             && projection.chipProjection->mutation ==
                 game::OverrideMapChipMutation::toggle_first_match
+            && projection.chipProjection->insertIfMissing
             && projection.chipProjection->record.key ==
                 std::array<std::int32_t, 2>{{6, 1}}
             && projection.chipProjection->record.source.x == 0.0F
@@ -247,6 +248,23 @@ bool testSelectorEighteenPairSixOneProjectsFirstVectorToggleChip() {
             && projection.chipProjection->record.destination.width == 352.0F
             && projection.chipProjection->record.destination.height == 96.0F,
         "selector 18 key (6,1) projects its exact 40-byte toggle chip to first vector +0xA3E0");
+}
+
+bool testSelectorEighteenOtherPairStillProjectsLookupWithoutInsert() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(18, 2, 3);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::toggle_first_match
+            && !projection.chipProjection->insertIfMissing
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{2, 3}},
+        "selector 18 searches any supplied pair but only (6,1) may be inserted on a miss");
 }
 
 bool testOtherSelectorNinePairsRemainUnprojected() {
@@ -286,10 +304,11 @@ int main() {
         && testSelectorNinePairSixNineBuildsItsOwnSecondVectorChip()
         && testSelectorNinePairSevenNineBuildsItsOwnSecondVectorChip()
         && testSelectorEighteenPairSixOneProjectsFirstVectorToggleChip()
+        && testSelectorEighteenOtherPairStillProjectsLookupWithoutInsert()
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 14 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 15 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;

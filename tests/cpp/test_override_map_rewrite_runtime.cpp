@@ -238,16 +238,56 @@ bool testSelectorEighteenErasesOnlyFirstMatchingFirstVectorRecord() {
         "selector 18 mem_find/erase removes only the first matching first-vector record");
 }
 
-bool testSelectorEighteenWrongPairDoesNotMutateEitherVector() {
+bool testSelectorEighteenWrongPairMissingDoesNotMutateEitherVector() {
     game::OverrideMapRewriteRuntime runtime;
-    const auto result = runtime.applyTwoArgument(18, 6, 2);
+    const auto result = runtime.applyTwoArgument(18, 2, 3);
     return expect(
-        result.status ==
-            game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
+        result.status == game::OverrideMapRewriteRuntimeStatus::key_not_found
+            && result.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
             && !result.stateChanged
+            && result.countBefore == 0u
+            && result.countAfter == 0u
             && runtime.firstVector().empty()
             && runtime.secondVector().empty(),
-        "selector 18 only handles its exact (6,1) key and leaves other pairs untouched");
+        "selector 18 searches the supplied pair but does not insert an unsupported pair when missing");
+}
+
+bool testSelectorEighteenExistingUnsupportedPairStillErasesFirstVectorMatch() {
+    game::OverrideMapRewriteRuntime runtime;
+    auto initial = runtime.snapshot();
+    initial.firstVector.push_back(game::OverrideMapChipRecord{
+        {{2, 3}}, {11.0F, 12.0F, 13.0F, 14.0F}, {15.0F, 16.0F, 17.0F, 18.0F}
+    });
+    initial.firstVector.push_back(game::OverrideMapChipRecord{
+        {{8, 8}}, {1.0F, 1.0F, 1.0F, 1.0F}, {2.0F, 2.0F, 2.0F, 2.0F}
+    });
+    initial.secondVector.push_back(game::OverrideMapChipRecord{
+        {{2, 3}}, {21.0F, 22.0F, 23.0F, 24.0F}, {25.0F, 26.0F, 27.0F, 28.0F}
+    });
+    runtime.restoreSnapshot(initial);
+
+    const auto result = runtime.applyTwoArgument(18, 2, 3);
+    return expect(
+        result.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
+            && result.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && result.destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && result.affectedRecord.has_value()
+            && result.affectedRecord->source.x == 11.0F
+            && result.affectedRecord->destination.y == 16.0F
+            && result.countBefore == 2u
+            && result.countAfter == 1u
+            && result.stateChanged
+            && runtime.firstVector().size() == 1u
+            && runtime.firstVector()[0].key ==
+                std::array<std::int32_t, 2>{{8, 8}}
+            && runtime.secondVector().size() == 1u
+            && runtime.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{2, 3}}
+            && runtime.secondVector()[0].source.x == 21.0F,
+        "native lookup precedes the insertion-key gate, so an existing unsupported key is still erased");
 }
 
 bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
@@ -273,9 +313,10 @@ int main() {
         && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation()
         && testSelectorEighteenInsertsFirstVectorChipWhenKeyIsMissing()
         && testSelectorEighteenErasesOnlyFirstMatchingFirstVectorRecord()
-        && testSelectorEighteenWrongPairDoesNotMutateEitherVector();
+        && testSelectorEighteenWrongPairMissingDoesNotMutateEitherVector()
+        && testSelectorEighteenExistingUnsupportedPairStillErasesFirstVectorMatch();
     if (success) {
-        std::cout << "[PASS] 9 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 10 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;

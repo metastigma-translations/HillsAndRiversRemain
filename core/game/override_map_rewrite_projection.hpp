@@ -45,6 +45,9 @@ struct OverrideMapChipProjection {
         OverrideMapLiveVectorOwner::first_at_a3e0};
     OverrideMapChipRecord record{};
     OverrideMapChipMutation mutation{OverrideMapChipMutation::append};
+    // Native selectors 18/19 search first; only their exact accepted pairs
+    // are inserted when the lookup misses.
+    bool insertIfMissing{true};
 };
 
 struct OverrideMapRewriteProjection {
@@ -105,18 +108,22 @@ projectTwoArgumentMapRewrite(
     // (Game +0xA3E0). A found pair is erased; a missing pair is inserted with
     // this exact 40-byte chip. This is separate from selector-9 second-vector
     // append behavior and from opcode-25/mapFill.
-    if (savedScenarioSelector == 18 && x == 6 && y == 1) {
+    if (savedScenarioSelector == 18) {
+        const bool insertIfMissing = x == 6 && y == 1;
+        OverrideMapChipRecord record{};
+        record.key = {{x, y}};
+        if (insertIfMissing) {
+            record.source = {0.0F, 0.0F, 352.0F, 96.0F};
+            record.destination = {768.0F, 320.0F, 352.0F, 96.0F};
+        }
         return {
             OverrideMapRewriteProjectionStatus::chip_toggle_projection,
             std::nullopt,
             OverrideMapChipProjection{
                 OverrideMapLiveVectorOwner::first_at_a3e0,
-                OverrideMapChipRecord{
-                    {{6, 1}},
-                    {0.0F, 0.0F, 352.0F, 96.0F},
-                    {768.0F, 320.0F, 352.0F, 96.0F}
-                },
-                OverrideMapChipMutation::toggle_first_match
+                record,
+                OverrideMapChipMutation::toggle_first_match,
+                insertIfMissing
             }
         };
     }

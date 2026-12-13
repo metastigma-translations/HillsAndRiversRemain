@@ -22,6 +22,7 @@ struct OverrideMapRewriteRuntimeSnapshot {
 enum class OverrideMapRewriteRuntimeStatus {
     chip_added,
     chip_removed,
+    key_not_found,
     texture_request_required,
     four_argument_path_required,
     scenario_effect_not_projected,
@@ -123,6 +124,11 @@ public:
                 result.countAfter = destination.size();
                 result.stateChanged = true;
                 result.status = OverrideMapRewriteRuntimeStatus::chip_removed;
+                return result;
+            }
+            if (!chip.insertIfMissing) {
+                result.countAfter = destination.size();
+                result.status = OverrideMapRewriteRuntimeStatus::key_not_found;
                 return result;
             }
         }

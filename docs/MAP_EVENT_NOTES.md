@@ -1865,7 +1865,7 @@ The CGRect mapping matches in both architectures. The constructor receives sourc
 - source CGRect: `(0,0,352,96)`;
 - destination CGRect: `(768,320,352,96)`.
 
-`OverrideMapRewriteRuntime::applyTwoArgument()` mirrors the paired ARM `mem_find`/branch behavior: it erases only the first matching key from the first vector when present; when missing, it appends the projected record. The second vector and opcode-25 `OverrideMapRuntime` remain independent. Native tests cover exact projection, missing-key insertion, first-match removal (including a duplicate), preservation of the second vector, and rejection of other selector-18 pairs.
+`OverrideMapRewriteRuntime::applyTwoArgument()` mirrors the paired ARM `mem_find`/branch order: it searches the supplied pair in the first vector first and erases the first match even when the pair is not one of the insertion keys. Only after a miss does it gate insertion to `(6,1)`; a missing unsupported pair is a no-op. The second vector and opcode-25 `OverrideMapRuntime` remain independent. Native tests cover exact projection, missing-key insertion, first-match removal (including a duplicate), removal of an existing unsupported pair, no-op for a missing unsupported pair, and preservation of the second vector.
 
 ### Confirmed OverrideMapChip key gates
 
