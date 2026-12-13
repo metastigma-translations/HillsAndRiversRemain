@@ -1828,7 +1828,9 @@ mapReWrite switches on Game +0xA7E0. The recognised scenario IDs are 5, 7, 9, 18
 
 The function has two distinct presentation-data mechanisms:
 
-1. Scenarios 5 and 7 update the pair-keyed texture map at Game +0x5110 (an unordered_map from pair<int,int> to shared_ptr<ipl::Texture>). Scenario 5 inserts/assigns its predefined texture entry. Scenario 7 uses the command's two-byte pair as the key and loads the corresponding map texture resource. Both branches set the byte at Game +0xA88C to 1 after updating the texture map.
+1. Selectors 5 and 7 update the pair-keyed texture map at Game +0x5110 (`unordered_map<pair<int,int>, shared_ptr<ipl::Texture>>`) and then set the byte at Game +0xA88C to 1. Both ARM slices resolve the exact resource names:
+   - **Selector 5:** uses the fixed key pair `(2,1)`, loads `map_st06_2_1_02.pvr` through `ipl::loadPvrPtr(NSString*)`, and assigns the resulting texture to that map entry. The command's supplied `(x,y)` is not used as the map key in this branch.
+   - **Selector 7:** uses the supplied `(x,y)` pair as the map key, formats `map_st08_%d_%d_02.pvr` with those two signed integer values, loads that PVR through the same loader, and assigns it to the entry.
 2. Scenarios 9, 18, 19, 20, 21, 26, 30, 33, 36, and 39 construct Scene::OverrideMapChip records and add them to the vector beginning at Game +0xA3E0. These are the same 40-byte records used by drawOverrideMap: key pair at +0x00, source CGRect at +0x08, and destination CGRect at +0x18. Their rectangles and source regions are predefined in native code.
 
 The texture map at Game +0x5110 is separate from the OverrideMapChip vector at Game +0xA3E0. Do not merge opcode 27 with opcode 25: opcode 25 calls the separate Game::mapFill() helper, while opcode 27 calls Game::mapReWrite().
