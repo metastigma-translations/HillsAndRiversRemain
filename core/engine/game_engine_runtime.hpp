@@ -9,6 +9,7 @@
 #include "../script/script_event_runtime.hpp"
 #include "../script/script_event_controller.hpp"
 #include "../script/script_event_text_runtime.hpp"
+#include "../events/native_event_flags.hpp"
 
 #include <array>
 #include <cstddef>
@@ -265,9 +266,29 @@ public:
     // SaveData::Skip. Group 0/1 and group-2 check operations need no service.
     virtual script::ScriptEventFlagPersistenceHost*
     scriptEventFlagPersistenceHost() {
-        return nullptr;
+        return boundScriptEventFlagPersistenceHost_;
     }
+
+    // Application-owned SaveData::Skip services bind both halves of the
+    // startup contract: the command-time persistence callback and the
+    // pre-EventCtrl initial 8+1+16 EventFlag snapshot.
+    void bindScriptEventFlagPersistenceHost(
+        script::ScriptEventFlagPersistenceHost* persistenceHost,
+        std::optional<events::EventFlagState> initialFlags) noexcept {
+        boundScriptEventFlagPersistenceHost_ = persistenceHost;
+        initialEventFlagState_ = std::move(initialFlags);
+    }
+
+    [[nodiscard]] virtual std::optional<events::EventFlagState>
+    scriptInitialEventFlagState() const {
+        return initialEventFlagState_;
+    }
+
     virtual void drawCurrentScene() = 0;
+
+private:
+    script::ScriptEventFlagPersistenceHost* boundScriptEventFlagPersistenceHost_{nullptr};
+    std::optional<events::EventFlagState> initialEventFlagState_{};
 };
 
 class GameEngineRuntime : public script::ScriptEventTextSink {
