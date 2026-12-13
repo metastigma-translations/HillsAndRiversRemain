@@ -1,13 +1,14 @@
 # Research status
 
 
-## Current research checkpoint — code baseline 2026-12-13
+## Current research checkpoint — 2026-12-13
 
-- Last verified implementation baseline: `148a921d81ff883017e716b3477ed0f3215d81b7`; exact-SHA GitHub Actions run [#2478](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49126340933) completed successfully.
-- A documentation-only reconciliation is being committed after that code baseline. Do not describe the baseline SHA as the current HEAD after this documentation commit.
+- Last verified implementation baseline: `148a921d81ff883017e716b3477ed0f3215d81b7`; exact-SHA GitHub Actions run [#2478](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49126340933) succeeded.
+- Documentation reconciliation: `docs/ROADMAP.md` now contains the frozen Stage 0–3 point-by-point scoring crosswalk. The 61.5% score is measured against the 26 roadmap control points; it is not comparable to the old unweighted ~70% / ~75% estimates.
+- **Stage 0–3 research coverage: 61.5% (16.0 weighted points / 26 roadmap control points).** The frozen control-point split is Stage 0: 4/4 complete; Stage 1: 1 complete, 3 partial, 1 open; Stage 2: 3 complete, 4 partial, 1 open; Stage 3: 9 partial. Scoring is complete = 1, partial = 0.5, open = 0: (4 + 2.5 + 5 + 4.5) / 26 = 16/26 = 61.538…%, rounded to 61.5%. The historical ~70% and ~75% headlines were rough estimates without this frozen denominator, so they are not earlier measurements on the same scale and do not show that completed work was lost. This percentage measures only Stage 0–3 research, not implementation or release readiness. See the frozen point-by-point crosswalk in `docs/ROADMAP.md`.
 - **Save keys 0–4 are closed at the direct-caller/control-flow level:** all seven `Text::getSaveText` callsites are mapped. Keys 1/2/3 have their Save button/slot/MessageWindow guards; key 0 has Result completion/touch/free-mode and replace-item completion routes. Exact paired predicates, addresses and sinks: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Progress metric reconciliation:** the historical ~70% and ~75% headlines were explicitly marked unapproved and non-repeatable in this file. The proposed 61.5% is arithmetic over a separate 26-item inventory (8 complete, 16 partial, 2 open), but that inventory has not yet been cross-walked item-by-item to the finite Stage 0–3 ROADMAP milestones. These figures are therefore not comparable and do not demonstrate project regression. Keep the 61.5% calculation labelled provisional until that crosswalk is committed; do not mix it with Stage 4 implementation (~44%) or playable-port readiness (not implemented).
-- **Next bounded research task:** select one genuinely unmapped placeholder/resource pair from the current coverage inventory. Do not repeat Save keys 0–4, GameColor, GameOver, EventText, Network, Lite, or any other completed/bounded-negative mapping.
+- **Next bounded research task:** continue the Stage 2 placeholder reconciliation by enumerating the 77 source occurrences against per-token notes; choose the first exact source occurrence that is not already statically mapped or bounded-negative. Do not reopen already-closed Save keys 0–4, Game 35/57, [enemy], Achievement Silver/Bronze/Gold fallback, Item macros, Result time/name, Network, Lite, RankList/MapDetail or Settings evidence.
+
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
