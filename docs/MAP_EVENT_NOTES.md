@@ -1797,7 +1797,7 @@ Confirmed scenario branches:
 | 39 | Clears the first vector at Game +0xA3E0 by setting its end pointer equal to its begin pointer. |
 | Other IDs | No mutation in this function. |
 
-For scenario 30, the four accepted pairs select four hard-coded source/destination rectangle combinations. Their exact `CGRect` components are assembled from floating-point literals by `Scene::Game::mapFill` at ARMv7 0x2A9F0 and ARMv6 0x2B908. The constructor receives the source rectangle first and the destination rectangle second; `drawOverrideMap` uses the source for `Texture::uv()` and the destination for placement.
+For selector 29, the four accepted pairs select four hard-coded source/destination rectangle combinations. Their exact `CGRect` components are assembled from floating-point literals by `Scene::Game::mapFill` at ARMv7 0x2A9F0 and ARMv6 0x2B908. The constructor receives the source rectangle first and the destination rectangle second; `drawOverrideMap` uses the source for `Texture::uv()` and the destination for placement.
 
 | Command key pair | Source CGRect (x, y, width, height) | Destination CGRect (x, y, width, height) |
 |---|---|---|
