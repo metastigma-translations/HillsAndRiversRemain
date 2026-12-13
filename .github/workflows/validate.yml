@@ -353,6 +353,13 @@ jobs:
           -o /tmp/test_game_suspend_event_text_adapter
       - name: Run native EventText suspend payload adapter tests
         run: /tmp/test_game_suspend_event_text_adapter
+      - name: Build native OverrideMap suspend payload adapter tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_suspend_override_map_adapter.cpp
+          -o /tmp/test_game_suspend_override_map_adapter
+      - name: Run native OverrideMap suspend payload adapter tests
+        run: /tmp/test_game_suspend_override_map_adapter
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
