@@ -894,3 +894,36 @@ Paired ARMv6/ARMv7 trace:
 The read provisional amount is an input to the cap arithmetic only. The store at ARMv7 `0x135F4` / ARMv6 `0x1403C` targets the selected BASE_DATA soldier slot, not the ARMY_DATA row. The subsequent dispatch-pool store targets BASE_DATA +0x8C. No write to `ARMY_DATA[ABB8].+0x08`, no ArmyInit call and no A698 zero store occurs in AddSoldier.
 
 **Consequence for the active process-9 pass:** the AddSoldier calls reached from `turnEnd()` do not themselves zero the Sally provisional troop count or clear A698, even on the selector-2 Sally-aware cap path. This closes that specific indirect-clear hypothesis; it does not prove that every other operation in TurnEndFunc is Sally-neutral.
+
+
+## 43. Tutorial selector-2 event path can coexist with the Sally input path
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 control-flow comparison.
+
+### Tutorial mode selects the fixed section-11 event data
+
+- `Scene::Game::startTutorial()` writes `Game +0xA7E4 = 2` and then calls `GameStart(false)`: ARMv7 entry `0x39C20`, store `0x39C38`, GameStart call `0x39C58`; ARMv6 entry `0x3AE28`, store `0x3AE40`, call `0x3AE60`.
+- `GameStart(false)` calls `LoadMapData(true)`. The Game loader copies A7E4 to MapData +0x00; `MapData::readPackData` selector 2 chooses `map.dat`, fixed zero-based pack index 10. This is 1-based section 11, not variable map/stage index 0. The selector map and call chain are in `GAME_MAP_ZOOM_PINCH_NOTES.md`, section 8, and `DAT_FORMAT_NOTES.md`, section “MapData::readPackData — resource selector mapping”.
+- This corrects the former MAP_EVENT_NOTES qualifier that actual selector-2 fixed-section selection was not established: the normal `startTutorial()` → `GameStart(false)` → `LoadMapData(true)` path proves the selection.
+
+### Sally mode is not rejected by Tutorial mode 2
+
+- The successful provisional-row setup in `singleTapEnd()` writes `Game +0xA698 = 1` at ARMv7 `0x30420` / ARMv6 `0x313E8`.
+- The same setup then compares `Game +0xA7E4` with 2 (ARMv7 `0x3043C`); the equal branch only performs the separate +0x5018 tutorial side effect when its byte gate is set. It does not roll back A698 or reject mode 2. The A698 activation precedes that mode-specific branch.
+- Therefore the native Sally activation path is present in the mode selected by `startTutorial()`; this is static control-flow evidence, not proof of a user's live interaction.
+
+### The process-9 ItemSelect button path does not gate on A698
+
+- `Game::touchEnd()` accepts ordinary processing only for process 9 or 15, and returns to the child-control path if Script::isRun() is true. When the ItemSelect button is down, it sets process 12 and calls `ItemSelect::show()` before entering the later map-touch branch that checks A698.
+- ARMv7: process test `0x30660–0x3066C`; `isRun()` call `0x306BC`; ItemSelect button test `0x306F4`; `setProcess(12)` `0x30714`; `ItemSelect::show()` `0x30828`; only the later Sally map-touch branch reads A698 at `0x30A08`.
+- ARMv6: process test `0x31644–0x31654`; `isRun()` call `0x316A4`; ItemSelect button test `0x316DC`; `setProcess(12)` `0x316FC`; `ItemSelect::show()` `0x31810`; the later Sally branch is after this item-control branch and contains the A698 test.
+- The ItemSelect callback's category-5 Shield predicate requires the selected base to be occupied and owned by the active state. It has no A698 exclusion (see ITEM_SELECTION_NOTES.md, section 5).
+- In `updateItemSelect()`, category 5 takes the ordinary ItemUsed/process-13 route. The Sally-specific `cancelArmy()` branch belongs to category 6 Teleporter only (ARMv7 category-6 arm `0x313B8–0x31438`; ARMv6 `0x32464–0x324E8`). The normal category-5 route itself does not cancel the provisional army.
+
+### Timer event connection and remaining proof limit
+
+Section 11's type-4 descriptor matches raw item ID 5 through `Game::UseItem` → `EventCheck(4,0,5,0)`; its one-command script runs timerScript with countdown mode and value 60. After TurnEndFunc decrements that timer to zero, `EventCheck(5,0,0,0)` can reserve section 11's four-command type-5 event, whose last command is opcode 40 (operand 0). Exact data/descriptor details are already in MAP_EVENT_NOTES.md around the fixed section-11 timer-event audit.
+
+**Confirmed:** Tutorial selects the resource containing this event; Tutorial mode is not a Sally activation rejection; process-9 ItemSelect opening is not blocked by A698; Shield selection is governed by occupied/own-base eligibility; and the later selector-2 event trigger matches raw item ID 5.
+
+**Open:** the initial Tutorial STATE_DATA inventory slot containing raw item ID 5 has not yet been established from the original initialization input. Therefore do not yet claim the full item-5 → timer → opcode-40 chain is guaranteed available to a fresh Tutorial player while Sally is active. The next task is to verify the Tutorial item inventory seed (and selected own-base precondition) from the native initialization/data path, then close only any remaining Sally-clear callback between UseItem and the timer event. No live playthrough/device timing is claimed.

@@ -175,3 +175,14 @@ ARMv6 and ARMv7 agree on:
 - the separation between ItemSelect completion and the later ItemUsed/Game process.
 
 The subsequent ItemUsed/UseItem/Teleporter application path is reconstructed in [ITEM_APPLICATION_NOTES.md](ITEM_APPLICATION_NOTES.md), including the timed display, inventory-slot consumption condition, shared IsTeleport destination gate, temporary +0xABBC army, animation completion, and AddSoldier/SetBattle arrival resolution. [ITEM_DIALOG_NOTES.md](ITEM_DIALOG_NOTES.md) now resolves Game +0xA880 as the ItemDrop free-slot/replacement flag, Game +0x4788 as the ItemEffect outbound-animation completion byte, and the full process-15/16 TextWindow-to-destination-selection choreography. The remaining item-specific gap is the exact localized wording of the two system prompts. This note still does not assign unverified labels to every ItemSelect button or convert internal item counters into seconds.
+
+
+## 8. ItemSelect opening while Sally is active
+
+ARMv6/ARMv7 `Game::touchEnd()` control flow confirms that the ItemSelect button branch is reached in process 9 or 15 after the Script-idle test. It sets process 12 and calls `ItemSelect::show()` before the later map-touch branch reads `Game +0xA698` and routes active Sally input through `singleTapEnd()`.
+
+Paired addresses:
+- ARMv7: process test `0x30660–0x3066C`, Script::isRun `0x306BC`, ItemSelect button `0x306F4`, `setProcess(12)` `0x30714`, ItemSelect::show `0x30828`; later Sally gate `0x30A08`.
+- ARMv6: process test `0x31644–0x31654`, Script::isRun `0x316A4`, ItemSelect button `0x316DC`, `setProcess(12)` `0x316FC`, ItemSelect::show `0x31810`; later Sally gate occurs after that button branch.
+
+Thus A698 does not itself prevent opening the inventory selector. Shield (raw item ID 5, category 5) remains selectable only when the callback's selected base is occupied and owned by the active state; the category-5 predicate contains no Sally exclusion. The category-5 selection advances to ItemUsed/process 13. The distinct Sally-aware Teleporter cancellation is category 6 and must not be generalized to Shield. Actual raw item ID 5 presence in the Tutorial starting inventory is a separate unresolved input; this note does not assume it.

@@ -1,5 +1,14 @@
 # Research status
 
+## Latest verified Tutorial ItemSelect / Sally access boundary — 2026-12-13
+
+Starting main: `332b02ef5d31e31bf25cdb857ae86f1849e81635`; exact-SHA CI #2394 completed successfully for native C++, Python and SDL3.
+
+Paired ARMv6/ARMv7 traces confirm `startTutorial()` selects A7E4=2 and its GameStart/LoadMapData path selects map.dat fixed index 10 (section 11). The Sally setup writes A698=1 even in this selector-2 path; the post-store mode-2 branch does not reject or undo activation. In process 9, `touchEnd()` opens ItemSelect from its item button before the later Sally map-touch A698 branch; Shield raw ID 5 is subject only to the occupied/own-base predicate, while the separate category-6 Teleporter branch owns the Sally-aware `cancelArmy()` behavior. Details and paired VAs: `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` section 43 and `ITEM_SELECTION_NOTES.md` section 8.
+
+The section-11 Shield-triggered type-4 timer setup and type-5 opcode-40 event are now tied to the actual Tutorial resource path. **Open:** the fresh Tutorial STATE_DATA inventory has not yet been proven to contain raw item ID 5; do not claim a guaranteed complete item-5 → timer → opcode-40 Sally overlap until the starting inventory and same-pass clear edges are confirmed. Next bounded task: verify Tutorial inventory seed for item ID 5 and selected own-base eligibility from the source initialization/data path; then inspect only any required downstream A698 clear callbacks.
+
+
 Last updated: 2026-12-13
 
 ## Latest verified AddSoldier / Sally-row non-mutation checkpoint — 2026-12-13

@@ -1019,7 +1019,7 @@ The type-4 setup record is matched by the actual UseItem caller:
 - Game::UseItem(itemID,stateIndex) first computes the category itemID % 10.
 - Before its category switch, it calls EventCheck(4,0,itemID,0). ARMv7 call setup 0x21C44–0x21C54; ARMv6 0x22A38–0x22A48. The third argument is the raw itemID; the stateIndex is not passed to this EventCheck.
 - Extra Event selector 0 compares the signed descriptor byte +19 with that third argument. Thus the section-11 type-4 descriptor with +19 = 5 matches raw itemID == 5. itemID % 10 == 5 is the Shield category; upgraded item IDs with the same category but a different raw ID do not match this exact descriptor.
-- The matching event contains only opcode 6 timerScript: 06 00 00 00 02. It turns timer-on on, selects count-down (bit 1 clear), and sets Game +0x14 / Script +0x10 to 60. The UseItem call is the proven native trigger signature for this event; actual selector-2 fixed-section runtime selection is not established by this static archive analysis.
+- The matching event contains only opcode 6 timerScript: 06 00 00 00 02. It turns timer-on on, selects count-down (bit 1 clear), and sets Game +0x14 / Script +0x10 to 60. The UseItem call is the proven native trigger signature for this event. **Correction:** selector-2 fixed-section runtime selection is established by `startTutorial()` (A7E4=2) → `GameStart(false)` → `LoadMapData(true)` → `MapData::readPackData` selector 2 → map.dat fixed zero-based index 10 (1-based section 11); see GAME_MAP_ZOOM_PINCH_NOTES.md section 8 and GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 43.
 
 The matching type-5 record is a one-shot threshold check because initialized descriptor +21 is zero. Its four nested commands are:
 
