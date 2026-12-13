@@ -63,7 +63,7 @@ bool testOpcodeTwentyFiveReadsUnsignedBytesAndAppliesScenarioTwentyNine() {
 
 bool testRouterRoutesOpcodeTwentyFiveBeforeGenericFallback() {
     game::OverrideMapRuntime runtime;
-    script::ScriptMapFillCommandHost mapFillHost(runtime, 30);
+    script::ScriptMapFillCommandHost mapFillHost(runtime, 29);
     RecordingSink sink;
     RecordingFallback fallback;
     std::array<std::optional<std::int32_t>, 4> generalIds{};
