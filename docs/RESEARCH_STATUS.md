@@ -1,12 +1,13 @@
 # Research status
 
 
-## Current main / exact-SHA verification checkpoint — 2026-12-13
+## Current research checkpoint — code baseline 2026-12-13
 
-- Verified parent `main`: `0879345443b730e4d3342ee7d8a28b42311d6edb`; exact-HEAD CI #2477 completed successfully.
-- **Confirmed caller-control flow for Save strings:** key 2 is gated by no active MessageWindow + `Save+0x334` down/in-range + `Save+0x374==0`; key 1 by selected-slot match + `isAvaiableSlot()!=0` + flag zero; key 3 by selected-slot match + `isAvaiableSlot()==0` + flag zero, or by the `Save+0x04==1` / `Save+0xDC==1` continuation after MessageWindow update. Result key0 is gated by `Result+0xC94==0` or the two Result completion routes; caller contexts are fully listed in the Save audit.
-- Exact paired V6/V7 sites and opaque-field evidence boundary: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Next:** select one genuinely unmapped placeholder/resource pair from the coverage inventory. Do not repeat Save, GameColor, GameOver, EventText, Network, Lite, or any previously closed mapping.
+- Last verified implementation baseline: `148a921d81ff883017e716b3477ed0f3215d81b7`; exact-SHA GitHub Actions run [#2478](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49126340933) completed successfully.
+- A documentation-only reconciliation is being committed after that code baseline. Do not describe the baseline SHA as the current HEAD after this documentation commit.
+- **Save keys 0–4 are closed at the direct-caller/control-flow level:** all seven `Text::getSaveText` callsites are mapped. Keys 1/2/3 have their Save button/slot/MessageWindow guards; key 0 has Result completion/touch/free-mode and replace-item completion routes. Exact paired predicates, addresses and sinks: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Progress metric reconciliation:** the historical ~70% and ~75% headlines were explicitly marked unapproved and non-repeatable in this file. The proposed 61.5% is arithmetic over a separate 26-item inventory (8 complete, 16 partial, 2 open), but that inventory has not yet been cross-walked item-by-item to the finite Stage 0–3 ROADMAP milestones. These figures are therefore not comparable and do not demonstrate project regression. Keep the 61.5% calculation labelled provisional until that crosswalk is committed; do not mix it with Stage 4 implementation (~44%) or playable-port readiness (not implemented).
+- **Next bounded research task:** select one genuinely unmapped placeholder/resource pair from the current coverage inventory. Do not repeat Save keys 0–4, GameColor, GameOver, EventText, Network, Lite, or any other completed/bounded-negative mapping.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
