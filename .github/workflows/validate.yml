@@ -374,6 +374,13 @@ jobs:
           -o /tmp/test_game_suspend_override_map_adapter
       - name: Run native OverrideMap suspend payload adapter tests
         run: /tmp/test_game_suspend_override_map_adapter
+      - name: Build native Game suspend OverrideMap replay plan tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_suspend_override_map_replay_plan.cpp
+          -o /tmp/test_game_suspend_override_map_replay_plan
+      - name: Run native Game suspend OverrideMap replay plan tests
+        run: /tmp/test_game_suspend_override_map_replay_plan
       - name: Build native Game suspend scalar prefix adapter tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
