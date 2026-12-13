@@ -3164,7 +3164,7 @@ bool testGameSceneUpdateRoutesOpcode25AndOwnsMapFillOverrides() {
 
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().processSelector = 7;
-    runtime.state().mapIndexA7E0 = 30;
+    runtime.state().mapIndexA7E0 = 29;
 
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.activeEventIndex = 0;
@@ -4329,8 +4329,8 @@ bool testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip() {
 
 bool testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
-    const auto first = source.overrideMapRuntime().applyMapFill(30, 3, 1);
-    const auto second = source.overrideMapRuntime().applyMapFill(30, 5, 4);
+    const auto first = source.overrideMapRuntime().applyMapFill(29, 3, 1);
+    const auto second = source.overrideMapRuntime().applyMapFill(29, 5, 4);
     if (!expect(first.status == game::OverrideMapRuntimeStatus::added
                     && second.status == game::OverrideMapRuntimeStatus::added,
                 "mapFill creates two independent native OverrideMapChip records")) {
