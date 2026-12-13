@@ -3,16 +3,13 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current verified `main` before this documentation checkpoint: `35841bbeb2156f95fa25dd10a91565ecda3687c1`.
-- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
-- Parent `35841bbeb2156f95fa25dd10a91565ecda3687c1` / CI #2403 subsequently completed successfully for all three jobs.
-- Parent `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` / CI #2402 also completed successfully for all three jobs.
-- CI #2402–#2404 had no workflow artifacts at the time checked. Do not treat absence of CI artifacts as runtime evidence.
-- The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (conditional static reachability only)**; no live occurrence is claimed.
-- **Newly Confirmed repository boundary:** the tracked portable core is dependency-injected and does not attach to the original running `Scene::Game`; the SDL3 shell provides only the outer event/frame bridge. It has no production Game owner/process-9 callback binding or automatic ordered live recorder. Full BASE/STATE/30-row ARMY snapshot primitives exist, but they operate on portable projections, not original-process memory. Evidence: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
-- **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture remains separate for exact battle replay.
-- **Next:** obtain an original-app live Tutorial process-9 trace through a device/emulator debugger or instrumentation bridge. Capture callback order, Game Sally/A850 fields, all 30 ARMY_DATA rows, relevant BASE_DATA/STATE_DATA, and Script active event/queue/timer as specified in the technical note. Do not replace this with synthetic tests or another static caller census.
-- Aggregate research percentage remains unpublished: the roadmap has no stable weighted denominator; playable-port readiness is separate.
+- Current verified `main` before this documentation/tooling checkpoint: `edda7c534a2eb8a3909bddaccc5bf8fda3250b9e`.
+- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` passed Python, native progression and SDL3.
+- Parent CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` and CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` also passed all three jobs.
+- CI #2402–#2404 had no workflow artifacts. No live Tutorial trace/snapshot is claimed.
+- **New prepared tooling:** an LLDB helper with ARMv6/ARMv7 breakpoints and a synthetic-memory decoder test module are added in this checkpoint. The tests are not a live-app run.
+- **Open:** the first original-app LLDB attachment must validate the supplied ASLR slide, breakpoint installation, register values and actual table memory reads. The supplied SHA argument is checked against the known original Mach-O digest, but must be independently computed/verified by the operator.
+- **Next:** test the helper against the original Tutorial app; otherwise continue other independently evidenced work rather than stopping at the runtime blocker.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

@@ -45,3 +45,49 @@ Capture native Game RNG state separately only when exact battle replay is requir
 ## Next action
 
 Obtain that trace from a live original-app device/emulator session using an available debugger or instrumentation hook. Do not broaden the completed static caller census, register a fake process-9 handler, or label a portable test run as runtime proof. Without access to the running original process and a memory-read/trace mechanism, the live-trace task is blocked on that external runtime input.
+
+
+## Prepared LLDB live-capture helper — source committed, live capture still Open
+
+The tracked capture script is `tools/lldb_capture_tutorial_runtime.py`; its pure memory-decoding tests are `tests/test_lldb_capture_tutorial_runtime.py`. The latter are included by the existing Python `unittest discover -s tests` CI command.
+
+### Breakpoint map
+
+| Label | ARMv7 VA | ARMv6 VA | Observation |
+|---|---:|---:|---|
+| `game_scene_entry` | `0x387C8` | `0x3998C` | Record only if Game +0xA844 == 9; establishes Game pointer for that thread |
+| `eventctrl_scriptfunc_call` | `0x73C08` | `0x75410` | ScriptFunc call inside EventCtrl |
+| `script_func_entry` | `0x73840` | `0x75088` | Script command dispatcher entry |
+| `game_end_script_entry` | `0x6E7C0` | `0x6FFB8` | Opcode-40 gameEndScript handler |
+| `script_stack_clear_entry` | `0x6E79C` | `0x6FF94` | ScriptStackClear after opcode 40 |
+| `update_game_play_entry` | `0x30B2C` | `0x31B5C` | Process-9 gameplay entry |
+| `a850_gate` | `0x30E18` | `0x31E48` | Final Game +0xA850 load/gate |
+
+The callback correlates Script breakpoints to the same thread that entered GameScene with process selector 9. It records PC/LR, r0-r3, pid/thread, sequence counter, UTC and monotonic timestamps. Full table reads are limited to GameScene entry, opcode-40 handler and the A850 gate. Script callbacks also record whether r0 equals Game+0x04.
+
+### Memory included in each full snapshot
+
+- Game fields: +0xA620, +0xA698, +0xA7E4, +0xA7E8, +0xA844, +0xA850, +0xABB8, +0xA744 and +0xA7F8.
+- Embedded Script at Game+0x04: raw 0x120 bytes, timer flags/value, 16 queue slots +0xC8..+0x104, active event +0x108, command cursor +0x10C, operation state +0x110, wait +0x114, deferred +0x118, skip target +0x11C and continuation byte +0xB48.
+- STATE_DATA: Game+0x5450, 4 × 0xAC, complete raw image plus decoded team/head/Bomb/Field-HQ fields.
+- BASE_DATA: Game+0x5700, 100 × 0xB4, complete raw image plus selected A620 row's type, owner, five soldier slots, attacker and Shield duration.
+- ARMY_DATA: Game+0x9DA0, 30 × 0x38, all 14 signed int32 words per row and complete raw image. The Boost array object itself begins at Game+0x9D50; the data region read by the helper begins at +0x9DA0.
+
+### Invocation
+
+1. Attach LLDB to the original app and confirm executable identity. Independently compute SHA-256 for the original universal Mach-O; expected digest: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+2. Run `image list -o -f`. Supply the actual ASLR slide (load address minus the Mach-O preferred image base), not an arbitrary runtime address.
+3. Import and start capture:
+
+```text
+command script import /path/to/lldb_capture_tutorial_runtime.py
+tutorial-capture --arch armv7 --slide 0x... --binary-sha256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de --output /tmp/tutorial.jsonl
+continue
+tutorial-capture-stop
+```
+
+Use `--arch armv6` for the ARMv6 slice. Optional `--no-tables` disables the three full-table snapshots; `--max-events` bounds the log. The helper checks only that the supplied SHA string equals the known digest; it cannot independently hash the on-device executable from the debuggee. The operator must verify the executable file separately.
+
+### Validation boundary
+
+The helper and decoder tests are tracked. They exercise synthetic mapped memory only: exact Game/Script offsets, selected-base owner/soldier decoding, all 30×14 ARMY_DATA words, raw-table lengths and fail-closed short reads. They do **not** exercise live LLDB SBProcess/breakpoint APIs against the original app. No live trace has been captured; the first real attachment must verify ASLR slide, breakpoint resolution, register conventions and memory reads before any JSONL is treated as evidence.

@@ -3,16 +3,14 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `35841bbeb2156f95fa25dd10a91565ecda3687c1` (runtime capture boundary note committed here).
-- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
-- Parent `35841bbeb2156f95fa25dd10a91565ecda3687c1` / CI #2403 also completed successfully for all three jobs.
-- Earlier parent CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` completed successfully for all three jobs.
-- CI #2402–#2404 had no workflow artifacts at the time checked; none contains a live runtime trace/snapshot.
-- The Tutorial section-11 census and opcode-40/Sally overlap remain **Confirmed as conditional static binary/data reachability**, not as an observed live playthrough.
-- **Newly Confirmed repository boundary:** the portable GameEngineRuntime uses injected abstract Game/process-9 hosts; the tracked SDL3 application only provides an outer event/frame bridge, no original-app Game owner or live process recorder is wired. CMake builds a static SDL3 library and tests, not the original app. Full table snapshot primitives exist, but they are not attached to a live native owner. Details and exact source links: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
-- **Open:** actual Tutorial runtime occurrence, callback order and same-pass memory state have no live capture. Do not substitute native C++ tests or a populated portable snapshot.
-- **Next required input/action:** obtain an original-app Tutorial process-9 trace through a live device/emulator debugger or instrumentation bridge. Preserve executable/build identity; capture EventCtrl → ScriptFunc/opcode40 → updateGamePlay → final A850 gate, Game fields +0xA620/+0xA698/+0xA7E8/+0xA850/+0xABB8, all 30 raw ARMY_DATA rows, relevant BASE_DATA/STATE_DATA, and Script active event/queue/timer. Capture native RNG state separately only for exact battle replay.
-- Do not report a live occurrence, callback timing, or exact battle replay until corresponding runtime evidence exists. The aggregate research percentage remains unpublished because the roadmap has no stable weighted milestone denominator; playable-port progress is a separate measure.
+- `main` is verified at `edda7c534a2eb8a3909bddaccc5bf8fda3250b9e`; the LLDB capture helper and tests are the next source checkpoint in this session.
+- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: Python, native progression and SDL3 all passed.
+- Parent CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` and CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` also completed successfully for all three jobs.
+- CI #2402–#2404 had no workflow artifacts; no live Tutorial trace/snapshot is present.
+- **New prepared tooling:** `tools/lldb_capture_tutorial_runtime.py` installs ARMv6/ARMv7 breakpoints for GameScene → EventCtrl/ScriptFunc → opcode 40 → updateGamePlay → A850 gate and writes callback/memory records to JSONL. It snapshots Script, all 4 STATE_DATA records, all 100 BASE_DATA records and all 30 ARMY_DATA rows. See `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
+- `tests/test_lldb_capture_tutorial_runtime.py` exercises the memory decoder under synthetic mapped memory; this is not LLDB/live-app validation.
+- **Open:** attach to the original app, verify the executable/ASLR slide, and test actual breakpoint resolution and native memory reads. Do not mark the live trace complete until that session produces evidence.
+- **Next:** run the LLDB helper against the original Tutorial app; if the host/device is unavailable, continue other independently evidenced portable/runtime work rather than repeat the closed Sally caller census.
 
 ## Verified process transition checkpoint — source binary paired audit
 
