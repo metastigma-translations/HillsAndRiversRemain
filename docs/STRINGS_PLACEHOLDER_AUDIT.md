@@ -143,3 +143,7 @@ The five `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.st
 ## Purchase prompt placeholder follow-up — partial native result
 
 The source English System.strings entry `kBuy?` contains `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. A first paired ARMv6/ARMv7 trace of `Scene::BuyMap::createPrice()` confirms lookups for `kAdditionalScenario` and `kPrice`, but those are distinct inputs to the method's own price text; they do not yet prove that `kBuy?` is consumed. See `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`. The `kBuy?` consumer and exact `[stagename2]` / `[price]` mappings remain Open.
+
+## Purchase prompt fixed-literal scan — negative in both Mach-O slices
+
+The complete ARMv6 and ARMv7 thin Mach-O byte streams were scanned independently for exact ASCII, UTF-16LE and UTF-16BE forms of `kBuy?`, `[stagename2]`, `[price]`, and `Purchase Scenario`; no occurrences were found. Positive controls `kAdditionalScenario` and `kPrice` are present in both slices. This is a fixed-literal negative result only; it does not exclude runtime-generated or indirect string use. Full slice hashes and evidence boundary: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.

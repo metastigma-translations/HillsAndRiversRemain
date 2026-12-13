@@ -65,3 +65,27 @@ Thus `BuyMap::createPrice()` builds a separate two-map price line from these fou
 **Open:** identify whether `System.strings:kBuy?` has a native consumer in the supplied executable and, only if one is found, map the exact `[stagename2]` and `[price]` replacements and their argument owners. The adjacent `BuyMap::createPrice()` lookups above are confirmed but are not proof of that prompt consumer.
 
 The relevant purchase UI candidates include `BuyMap`, `BuyMapAll`, `BuyMapRestore`, and the MapDetail-to-purchase transition; classify actual callsites rather than inferring use from class names or English wording. Keep any no-consumer conclusion bounded to the static ARMv6/ARMv7 evidence. No live purchase flow or device UI is claimed.
+
+## Whole-slice literal scan — ARMv6 / ARMv7
+
+Date: 2026-12-13
+
+The original universal executable was extracted from the source archive and independently split into its two thin Mach-O slices.
+
+| Input | Size | SHA-256 |
+|---|---:|---|
+| ARMv6 thin Mach-O | 2,024,144 | `97232fa84b7ba0e996d4baef10592b3a8f0ca7f35aead30d8d0f287c962c1210` |
+| ARMv7 thin Mach-O | 2,015,920 | `df6dab6e59cb819fad526042c6687b5535260ecf6bf52d725ad96c865c454ce2` |
+
+A full-byte scan of each complete thin slice found **no occurrence** of these exact strings in ASCII, UTF-16LE, or UTF-16BE:
+
+- `kBuy?`
+- `[stagename2]`
+- `[price]`
+- `Purchase Scenario`
+
+Positive controls were found in both slices: `kAdditionalScenario` at V7 file offset `0xF6E2C` / V6 `0xF8E2C`, and `kPrice` at V7 `0xF6E40` / V6 `0xF8E40`. This confirms the scan sees the fixed C-string literals used by the already-confirmed BuyMap price-text constructor.
+
+**Confirmed negative result:** the supplied executable has no statically embedded fixed-key/token literal for the `kBuy?` prompt or its `[stagename2]` / `[price]` placeholders in either architecture slice.
+
+**Evidence boundary:** this excludes a direct fixed-literal reference using those exact encodings. It does not exclude an unidentified runtime-generated NSString/key, indirect resource consumer, or behavior outside the supplied executable. Do not convert this result into an unconditional runtime-unused claim.

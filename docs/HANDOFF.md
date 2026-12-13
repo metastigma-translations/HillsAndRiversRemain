@@ -3,10 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified current `main` HEAD: `125c83ccb18f34b5ab872917ec25328463a2b1f7`; exact-HEAD CI #2457 completed successfully. Previous exact-SHA CI #2456 for `ce63f694a1c29d92d44439c025b776636d556b23` also completed successfully.
-- **Confirmed BuyMap price-text constructor:** `Scene::BuyMap::createPrice()` localizes `kAdditionalScenario` and `kPrice`, then formats `%@%d, %d　%@`. The two integers are `originalFreeMapNo(BuyMap+0x480)-9` and `originalFreeMapNo(BuyMap+0x480)-8`; the final `%@` is the original `$0.99 ` string. The formatted line is rendered into `BuyMap+0x380`. Exact paired addresses: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
-- **Still Open:** whether `System.strings:kBuy?` is consumed by any native path, and whether its `[stagename2]` / `[price]` tokens are expanded anywhere. `BuyMap::createPrice()` is a separate price-line builder and must not be misreported as that prompt's consumer.
-- **Next bounded task:** classify only the possible `kBuy?` prompt consumers in `BuyMap::show/loadResource/touchEnd`, `BuyMapAll`, `BuyMapRestore`, and the MapDetail purchase transition. Trace exact text-key arguments and string-replacement sites in both ARM slices; if none exists, record the bounded negative result, leaving only dynamic/runtime use Open. Do not repeat the already-proven `kAdditionalScenario`/`kPrice` formatting chain.
+- Verified base `main` for this purchase literal-scan checkpoint: `98e99fcca2d31cbb7a9fcb1cf90ef69d6670426f`; exact-HEAD CI #2458 was queued at the last query.
+- **Confirmed whole-slice negative literal scan:** exact `kBuy?`, `[stagename2]`, `[price]`, and `Purchase Scenario` strings are absent as ASCII/UTF-16LE/UTF-16BE from both complete thin Mach-O slices. Positive controls `kAdditionalScenario` and `kPrice` are present. Thin-slice SHA-256 and exact scan scope/caveat: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+- **Still Open:** an exact fixed-literal native consumer for the `kBuy?` template is not evidenced; dynamic key construction or other indirect use is not excluded.
+- **Next bounded task:** finish the candidate caller census for BuyMap / BuyMapAll / BuyMapRestore / MapDetail. Inspect only direct `Text::getSystemText` callers and relevant string-format/replacement flows in those methods, then record whether any candidate can construct or consume the `kBuy?` template. Do not repeat the already-proven `kAdditionalScenario` / `kPrice` price-line constructor.
+- Previously closed: RankList and MapDetail stage-name popup path; Silver/Bronze; Gold V6 dispatch and V6/V7 formatter discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

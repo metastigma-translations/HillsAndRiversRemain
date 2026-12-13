@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` HEAD: `125c83ccb18f34b5ab872917ec25328463a2b1f7`; exact-HEAD CI #2457 completed successfully. CI #2456 for parent `ce63f694a1c29d92d44439c025b776636d556b23` also completed successfully.
-- **Confirmed:** ARMv6/ARMv7 `Scene::BuyMap::createPrice()` uses the exact format `%@%d, %d　%@` to combine localized `kAdditionalScenario` / `kPrice` strings with `originalFreeMapNo(BuyMap+0x480)-9` and `-8`. It renders this separate price line into `BuyMap+0x380`.
-- Exact paired references and source hashes: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
-- **Open:** whether `System.strings:kBuy?` has any static native consumer and whether `[stagename2]` / `[price]` have a replacement path. Do not conflate the separate BuyMap price line with that prompt.
+- Verified base `main`: `98e99fcca2d31cbb7a9fcb1cf90ef69d6670426f`; exact-HEAD CI #2458 was queued at the last query.
+- **Confirmed negative literal scan:** no exact `kBuy?`, `[stagename2]`, `[price]`, or `Purchase Scenario` bytes exist in ASCII/UTF-16LE/UTF-16BE in either complete thin Mach-O slice. Positive control literals `kAdditionalScenario` and `kPrice` are present. Thin-slice hashes and evidence boundary: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+- **Open:** this excludes fixed literal references, not all possible dynamic/indirect consumers. The candidate purchase methods still require a bounded call/format/replacement trace.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
