@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified current `main` HEAD: `37d0e73b60db5da2e97c0384103d06683033748f`; exact-HEAD CI #2473 completed successfully. The immediate parent chain includes successful CI #2472–#2466.
-- **Closed localization work since the earlier handoff:** Game key 35 `[influence]`, Game key 57 `[red]`/`[green ]`, GameOver `kPersons`, Result `[min]`/`[sec]`, Game numeric keys 81/82/99, Lite `PlayStage?`, and Network `IsPlay`. Their per-topic technical notes are in the current tree; do not repeat these audits.
-- **First confirmed Save resource fact:** original `Save.strings` is 201 bytes (SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`); key `4` is exactly `Items acquired: [num]`. Source-only checkpoint: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Next bounded task:** trace the real native `Save`-table consumer of key `4` in both ARM slices; identify the integer argument to `[num]`, exact replacement path and returned-string output sink. Keep this separate from the already-closed suspend-save serialization of STATE_DATA/Script. Do not infer the meaning of the counter from the English label.
-- Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement and PlayStage? audits; all `[itemname]`; Settings OpenStep/CommonConfig; RankList/MapDetail System stage labels; purchase prompt; Network WinLoseCount / WaitBaseSelect / player-name / IsPlay; Game keys 35/57/81/82/99; GameOver `kPersons`; Result `[min]`/`[sec]`.
+- Verified `main` base for this native-caller checkpoint: `07b9ab54ccc9d267dcb32486a1dda29b64abf28d`; exact-HEAD CI #2474 was in progress at the last query. CI #2473 for its parent passed.
+- **Confirmed Save resource:** `Save.strings` key `4` is exactly `Items acquired: [num]` (201 bytes; SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`).
+- **First confirmed native path:** `Scene::Save::updateItemCount()` calls `Text::getSaveText(4)` in both slices (V7 `0xC1E78`, V6 `0xC3998`). The numeric input is the count of non-`-1` entries in the selected `SaveData::StorySlot+0x08` five-int item array. The resulting NSString flows to `ipl::Texture::createText` targeting `Save+0x184`. Evidence: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Next bounded task:** resolve `Text::getSaveText(int)` itself in both slices: exact key-to-table arguments for input 4, explicit fallback, the two Objective-C selector/CFString identities in `updateItemCount`, and precise `[num]` search/replacement order. Then identify where `Save+0x184` is drawn. Do not reopen suspendSave/suspendLoad serialization or reinterpret the numeric count.
+- Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement and PlayStage? audits; all `[itemname]`; Settings OpenStep/CommonConfig; RankList/MapDetail; purchase prompt; Network macros; Game keys 35/57/81/82/99; GameOver `kPersons`; Result `[min]`/`[sec]`.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

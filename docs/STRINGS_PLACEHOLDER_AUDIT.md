@@ -195,3 +195,7 @@ Next: classify Save.strings key 4 Items acquired: [num] with its own native call
 ## Save.strings key 4 — source value confirmed, native consumer pending
 
 The original English `Save.strings` binary plist has five entries, 201 bytes, SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`. Key `4` is exactly `Items acquired: [num]`; the token is five ASCII bytes. The other four entries are the Save/overwrite/continue/next-stage confirmation strings. This is a source-resource result only; the ARMv6/ARMv7 lookup, numeric argument owner, replacement call and output sink remain to be traced. Full source entry and hash: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+
+## Save.strings key 4 — first confirmed native caller
+
+In both ARM slices, `Scene::Save::updateItemCount()` calls `Text::getSaveText(4)`. It counts the values other than `-1` in the selected `SaveData::StorySlot+0x08` five-int item array, passes that count into its subsequent Objective-C text construction, and sends the returned text to `ipl::Texture::createText` at `Save+0x184`. Exact paired addresses and the evidence boundary are in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`. The table/fallback arguments and exact replacement selector/token order inside the helper and caller are still being decoded.
