@@ -2,10 +2,10 @@
 
 ## Current Stage 4 implementation checkpoint — 2026-12-14
 
-- Current verified `main` HEAD: `e231837b5faa32e8f708ddbc94219b658e327c89`. Selector 18's dedicated first-vector toggle projection is retained; the stale generic negative-list assertion was corrected without weakening selector 19 coverage.
-- Exact-SHA GitHub Actions [#2640](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49174908002) completed **success** on `e231837b5faa32e8f708ddbc94219b658e327c89`: native progression, Python and SDL3 all passed.
-- Paired ARMv6/ARMv7 selector-19 audit is now confirmed in `docs/MAP_EVENT_NOTES.md`: first-vector lookup-before-insertion at Game `+0xA3E0`; any found supplied pair is erased; a missing pair inserts only for `(7,1)` or `(8,1)`. The independent source/destination CGRects are `(0,0,96,480)→(1376,352,96,480)` and `(96,0,96,192)→(1536,224,96,192)`; all PC-relative literal targets and IEEE-754 words agree across both slices.
-- **Next bounded implementation task:** add selector 19's dedicated projection and first-vector toggle/runtime tests using the two separate rectangles. Preserve lookup-before-insertion for arbitrary supplied pairs; do not make unsupported missing pairs insert. Do not reuse selector-18 geometry.
+- Current verified `main` HEAD: `15570781772acd208148d4d4ae416cd74083f616`. Selector 19 now has a dedicated projection onto the first OverrideMapChip vector at Game `+0xA3E0`, preserving native lookup-before-insertion for every supplied pair and inserting only the exact accepted keys `(7,1)` and `(8,1)`.
+- Exact-SHA GitHub Actions [#2643](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49175632098) completed **success** on `15570781772acd208148d4d4ae416cd74083f616`: native progression, Python and SDL3 all passed. Both native mapReWrite tests passed: 18 projection groups and 14 runtime groups.
+- Selector 19's two independent 40-byte record geometries and the paired ARMv6/ARMv7 literal/branch crosswalk are documented in `docs/MAP_EVENT_NOTES.md`: `(7,1)` source `(0,0,96,480)` to destination `(1376,352,96,480)`; `(8,1)` source `(96,0,96,192)` to destination `(1536,224,96,192)`. Both use first-vector lookup/erase; only a miss on those two keys appends.
+- **Next bounded implementation task:** independently audit selector 20 in both ARMv6/ARMv7 slices: confirm its exact accepted pair(s), append-vector owner, constructor arguments and each 40-byte record's CGRect literals. Then implement only the confirmed projection/runtime behavior and paired tests. Do not reuse selector-19 or selector-18 geometry.
 - Stage 0–3 research score remains the independently frozen 61.5% (16/26); this implementation checkpoint does not change that denominator or research score. Stage 4 implementation and playable readiness remain separately reported.
 
 
