@@ -874,3 +874,23 @@ For a requested state index 0..3, GetSoldier:
 The Sally activation path initializes the provisional row owner to the active state at `ARMY_DATA +0x00` and longTapGauge later writes its pending troop amount to `ARMY_DATA +0x08` (see sections 2 and 39). Therefore, when active Sally belongs to state 0 and its provisional troop amount is positive, `GetSoldier(0)` must include that amount and cannot return zero.
 
 This is a material exclusion for the bundled first-Story event in section 40: its `SetGameEnd()` admission path requires `GetSoldier(0)==0`. That particular state-0-loss predicate cannot reserve the event while a **positive** Sally provisional army owned by state 0 exists. The result does not exclude active Sally owned by another state index; nor does it decide the zero-pending Sally-selection case. Keep those cases separate and do not generalize this arithmetic result to all game modes or event records.
+
+
+## 42. AddSoldier's Sally cap reads, but never mutates, the provisional army row
+
+`Scene::Game::AddSoldier(baseIndex,stateIndex,amount)` has a Sally-specific branch only when the mode selector `Game +0xA7E4 == 2`. When `Game +0xA698 != 0`, it reads the troop word from `ARMY_DATA[Game +0xABB8] +0x08` and includes that value when deciding whether the selected BASE_DATA soldier slot would exceed the combined 100-soldier cap.
+
+Paired ARMv6/ARMv7 trace:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| AddSoldier entry | `0x13454` | `0x13E9C` |
+| mode selector == 2 | `0x13564–0x13570` | `0x13FAC–0x13FB8` |
+| read Sally A698 byte | `0x13574–0x13580` | `0x13FBC–0x13FC8` |
+| read provisional index ABB8 / row +0x08 | `0x13588–0x1359C` | `0x13FD0–0x13FE4` |
+| write capped BASE_DATA soldier slot | `0x135F0–0x135F4` | `0x14038–0x1403C` |
+| write BASE_DATA dispatch pool +0x8C | `0x13618–0x1362C` | `0x14060–0x14074` |
+
+The read provisional amount is an input to the cap arithmetic only. The store at ARMv7 `0x135F4` / ARMv6 `0x1403C` targets the selected BASE_DATA soldier slot, not the ARMY_DATA row. The subsequent dispatch-pool store targets BASE_DATA +0x8C. No write to `ARMY_DATA[ABB8].+0x08`, no ArmyInit call and no A698 zero store occurs in AddSoldier.
+
+**Consequence for the active process-9 pass:** the AddSoldier calls reached from `turnEnd()` do not themselves zero the Sally provisional troop count or clear A698, even on the selector-2 Sally-aware cap path. This closes that specific indirect-clear hypothesis; it does not prove that every other operation in TurnEndFunc is Sally-neutral.

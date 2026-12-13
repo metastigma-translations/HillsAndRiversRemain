@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-13
 
+## Latest verified AddSoldier / Sally-row non-mutation checkpoint — 2026-12-13
+
+Starting main: `a98d6424a3606bf9a222a768076868f81110ce42`; exact-SHA CI #2393 was running at this checkpoint.
+
+Paired ARMv6/ARMv7 AddSoldier disassembly confirms that its selector-2 Sally cap branch reads `ARMY_DATA[ABB8].+0x08` when A698 is active, but only uses the value in the cap calculation. It writes the resulting count to the selected BASE_DATA soldier slot and updates BASE_DATA +0x8C; it does not write the provisional army row, call ArmyInit or clear A698. Exact paired offsets are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 42.
+
+This closes AddSoldier as an indirect Sally clear path from turnEnd. The rest of the bounded TurnEndFunc/AI callgraph and the other opcode-40 event selectors remain under review.
+
 ## Latest verified GetSoldier / provisional-Sally overlap constraint — 2026-12-13
 
 Starting main: `9a376164f7fba07701bf43be20a134cf28412d13`; exact-SHA CI #2392 was queued at the last verification and is being checked separately.
@@ -16,7 +24,7 @@ Starting main: `8fbb278a66181a762afefe0d63844ab2b050d560`; exact-SHA CI #2391 co
 
 The original `map.dat` first Story section contains event index 4: type 4, immediate appearance (+6=0), EventCheck selector +18=4, state selector +19=0, and nested Script opcode 40 with operand 3 after wait/message/opcode30. In paired ARMv6/ARMv7, SetGameEnd calls EventCheck(4,4,0,0) when state 0 is entered, not yet marked ruined and GetSoldier(0)==0; EventCheck reserves the matching event while A850==-1. This is a concrete supplied event path to gameEndScript, not only an opcode-table possibility. Exact bytes, offsets and paired branch addresses are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 40, and `MAP_EVENT_NOTES.md`.
 
-The state-0 event is now constrained: positive provisional Sally troops are included by GetSoldier(0), so this event cannot be admitted while Sally is active for state 0 with a positive row. Cross-state coexistence and zero-count Sally remain open. The bounded updateComputer/TurnEndFunc indirect-clear audit is still active. Next bounded audit is restricted to those indirect clear edges. No live-device occurrence is claimed.
+The state-0 event is now constrained: positive provisional Sally troops are included by GetSoldier(0), so this event cannot be admitted while Sally is active for state 0 with a positive row. Cross-state coexistence and zero-count Sally remain open. AddSoldier is now closed as a reset path: its Sally-aware branch reads the provisional amount but writes only BASE_DATA soldier and dispatch-pool fields. The remaining bounded audit is ComputerUseItem/ComputerFunc/SetArmyMove and other pre-SetGameEnd indirect-clear edges. Next bounded audit is restricted to those indirect clear edges. No live-device occurrence is claimed.
 
 ## Latest verified same-pass Sally cleanup boundary checkpoint — 2026-12-13
 
