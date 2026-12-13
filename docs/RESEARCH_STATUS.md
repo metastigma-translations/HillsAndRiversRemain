@@ -3,11 +3,14 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified `main` at `ab236e5390b413d97e04a5ac34eb3c5be72d535c`; GitHub Actions Validate run [#2401](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49058343646) completed with conclusion `success` for this exact SHA. All three jobs passed: `python-tests`, `native-progression-tests`, and `sdl3-platform-build`.
-- The preceding `a75ed01ad183bfeb77cef89c8ca1b89cc542b89d` / CI #2400 is the parent checkpoint.
-- The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (static reachability only)** as detailed below. This is not a captured live occurrence.
-- **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture is a separate requirement for exact battle replay.
-- **Next:** obtain a live-process trace/snapshot spanning one GameScene process-9 pass, including the EventCtrl/Script opcode-40 path, Sally fields and provisional ARMY_DATA row, relevant moving-army rows, and the final A850 gate. Do not replace this with another broad static caller census or claim runtime proof.
+- Current verified `main` before this documentation checkpoint: `67e0a8dc080b727ef6d8aaf9185bf3704cf070af`.
+- Exact-SHA CI #2401 completed successfully for `ab236e5390b413d97e04a5ac34eb3c5be72d535c`: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
+- CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` was `in_progress` at the last status query; do not transfer that state or its eventual result to another SHA.
+- The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (conditional static reachability only)**; no live occurrence is claimed.
+- **Newly Confirmed repository boundary:** the tracked portable core is dependency-injected and does not attach to the original running `Scene::Game`; the SDL3 shell provides only the outer event/frame bridge. It has no production Game owner/process-9 callback binding or automatic ordered live recorder. Full BASE/STATE/30-row ARMY snapshot primitives exist, but they operate on portable projections, not original-process memory. Evidence: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
+- **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture remains separate for exact battle replay.
+- **Next:** obtain an original-app live Tutorial process-9 trace through a device/emulator debugger or instrumentation bridge. Capture callback order, Game Sally/A850 fields, all 30 ARMY_DATA rows, relevant BASE_DATA/STATE_DATA, and Script active event/queue/timer as specified in the technical note. Do not replace this with synthetic tests or another static caller census.
+- Aggregate research percentage remains unpublished: the roadmap has no stable weighted denominator; playable-port readiness is separate.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
