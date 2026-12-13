@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `3c00e72dde5abc160fe2ec0efa8072293364ba01`.
-- Exact-SHA CI #2419 for parent `f3c8d78dfb96808dd22ccb7752594a4515d3c87a` completed successfully for Python, native progression and SDL3.
-- **Confirmed native `[num]` path:** StageConfig `getMacroText` uses `%d` + `stringWithFormat:` followed by replacement of exact `[num]` using `stringByReplacingOccurrencesOfString:withString:`. This is confirmed at ARMv7 `0x92B38` and ARMv6 `0x944C8`, with selector refs and CFString objects identified in both slices.
-- Confirmed callers: `createInitItemCountText` consumes StageConfig +0xB00 / `kCountMacro`; `createStateCountText` consumes +0xAF8 / `kStateMacro`. Original `System.strings` values are `[num]` and `Countries: [num]`. See `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md`.
-- This is static Mach-O/plist evidence. It does not claim live execution or rendering. Other token families and the five non-binary Settings strings remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `b37bd3e8ccd676791adf325d41fdc32d3c65b23c`.
+- Exact-SHA CI #2421 for that parent: Python passed; native progression and SDL3 were still running at the last query.
+- **Confirmed native `[personname]` / `[personname2]` consumer:** `Scene::Result::getCharacterReplaceText()` at ARMv7 `0x506A8` and ARMv6 `0x519E0` loads `Game.strings` key `90` from table `Game`, then performs two ordered NSString replacements via `stringByReplacingOccurrencesOfString:withString:` and `Text::getGeneralName`.
+- `Result +0xC98 == 0`: general-name indices 9 then 2; nonzero: 10 then 3. Exact selector refs, CFString addresses/lengths and source text are in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
+- This is static Mach-O/plist evidence only. The semantic labels for the four general-name indices and live rendering remain Open.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

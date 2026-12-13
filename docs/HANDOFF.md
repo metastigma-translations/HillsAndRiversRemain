@@ -3,12 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `3c00e72dde5abc160fe2ec0efa8072293364ba01`.
-- Exact-SHA CI #2419 for parent `f3c8d78dfb96808dd22ccb7752594a4515d3c87a` passed all three jobs: Python, native progression and SDL3.
-- **New Confirmed Stage 2.7 native mapping:** `Scene::StageConfig::getMacroText(NSString*, int) const` replaces `[num]` by formatting its integer argument with Objective-C `stringWithFormat:` and replacing the exact token with `stringByReplacingOccurrencesOfString:withString:`. The same code/data flow is present in ARMv7 (`0x92B38`) and ARMv6 (`0x944C8`).
-- Its confirmed callers are `createInitItemCountText` (`StageConfig+0xB00`, key `System.strings:kCountMacro`) and `createStateCountText` (`StageConfig+0xAF8`, key `System.strings:kStateMacro`). Original English values are `[num]` and `Countries: [num]`. Full selector refs, CFString addresses and caller evidence: `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md`.
-- The distinct item-help `[num]`/`[sec]`/`[rate]` mapping remains documented in `docs/ITEM_MACRO_EXPANSION_NOTES.md`.
-- **Next:** map remaining high-use tokens (`[stagename]`, `[personname]`, `[enemy]`, `[condition]`, `[itemname]`) to their native expansion paths in both ARM slices; then parse the five BOM Settings text dictionaries separately.
+- Verified `main` immediately before this documentation checkpoint: `b37bd3e8ccd676791adf325d41fdc32d3c65b23c`.
+- Exact-SHA CI #2421 for parent `b37bd3e8ccd676791adf325d41fdc32d3c65b23c`: Python passed; native progression and SDL3 were running at the last query.
+- **New Confirmed Stage 2.7 native mapping:** `Scene::Result::getCharacterReplaceText() const` loads `Game.strings` key `90`, then sequentially replaces `[personname]` and `[personname2]` through `Text::getGeneralName`. ARMv7 entry `0x506A8`; ARMv6 entry `0x519E0`. Selector refs and exact CFString objects are verified in both slices. `Game.strings:90` contains the exact CRLF-padded original string. Full evidence: `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
+- The `[num]` StageConfig path remains documented in `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md`; item help paths remain in `docs/ITEM_MACRO_EXPANSION_NOTES.md`.
+- **Next:** continue with `Game::Result::getCharacterUsableText()` key `172` and its `[personname]` replacement, then inspect `[stagename]`, `[enemy]`, `[condition]` and `[itemname]` consumers in both ARM slices.
 - Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
 
 

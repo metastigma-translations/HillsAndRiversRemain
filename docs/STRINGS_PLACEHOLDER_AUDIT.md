@@ -116,3 +116,7 @@ The original archive run reproduced: 61 total `.strings` files, 56 binary / 5 no
 ## Native `[num]` consumer mapping — StageConfig
 
 The source archive's English `System.strings` values `kCountMacro = "[num]"` and `kStateMacro = "Countries: [num]"` are now paired with the original Mach-O's `Scene::StageConfig::getMacroText(NSString*, int) const` in ARMv6 and ARMv7. That method calls Objective-C `stringWithFormat:` with the constant `%d`, then replaces the exact `[num]` token using `stringByReplacingOccurrencesOfString:withString:`. Its callers are `createInitItemCountText()` (integer `StageConfig+0xB00`) and `createStateCountText()` (`+0xAF8`). Full addresses and selector/CFString evidence are in `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md`. This confirms the native expansion mapping statically; it is not a live runtime presentation claim.
+
+## Native Result key-90 name placeholders
+
+The original `Game.strings` key `90` contains both `[personname2]` and `[personname]` with CRLF line breaks and two trailing spaces. Both ARM slices' `Scene::Result::getCharacterReplaceText()` localize this key from the `Game` table and sequentially replace the two exact tokens using `Text::getGeneralName` and `stringByReplacingOccurrencesOfString:withString:`. The selection field is `Result+0xC98`: zero chooses name indices 9 then 2; nonzero chooses 10 then 3. Addresses and exact source text: `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
