@@ -53,8 +53,10 @@ public:
 
 bool testNativePayloadHasExactHeaderAndFieldOffsets() {
     game::SaveDataSkipSnapshot snapshot{};
-    snapshot.setIntroductionSkipMarker(0, true);
-    snapshot.setIntroductionSkipMarker(39, true);
+    if (!snapshot.setIntroductionSkipMarker(0, true) ||
+        !snapshot.setIntroductionSkipMarker(39, true)) {
+        return false;
+    }
     snapshot.group2Words[0] = 0x78563412u;
     snapshot.group2Words[15] = 0xFEDCBA98u;
 
@@ -125,7 +127,8 @@ bool testNativeLoaderIgnoresTheTwoHeaderWordsAndNormalizesBooleanInts() {
 }
 
 bool testDecodeAllowsTrailingBytesButRejectsShortOrNullBuffers() {
-    auto bytes = game::SaveDataSkipSnapshot{}.encodeLittleEndianBytes();
+    const auto fixedBytes = game::SaveDataSkipSnapshot{}.encodeLittleEndianBytes();
+    std::vector<std::uint8_t> bytes(fixedBytes.begin(), fixedBytes.end());
     bytes.push_back(0xEEu);
     game::SaveDataSkipSnapshot::DecodeError error{};
     const auto trailing = game::SaveDataSkipSnapshot::decodeLittleEndianBytes(
