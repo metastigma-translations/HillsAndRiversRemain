@@ -89,13 +89,13 @@ The per-point status is frozen as follows.
 
 **Stage 1 — one complete, three partial, one open (2.5/5):**
 - Complete: preserve the ARMv6/ARMv7 symbol tables.
-- Partial: machine-readable function inventory (symbol data exists, but a complete normalized catalogue with all required fields is not established); subsystem grouping/call relationships; bounded native-function analysis and paired-slice comparison. These analyses are substantial but remain selective rather than catalogue-wide.
-- Open: a reproducible, complete machine-readable function catalogue and a complete prioritized function/call-relationship index as a finished exit-condition artifact.
+- Partial: subsystem grouping/call relationships; bounded native-function analysis; paired ARMv6/ARMv7 comparisons. These analyses are substantial but remain selective rather than catalogue-wide.
+- Open: the complete machine-readable function catalogue with mangled/demangled name, slice, virtual address and source path. No normalized catalogue artefact is present in the repository tree.
 
 **Stage 2 — three complete, four partial, one open (5/8):**
 - Complete: YAS header/section bounds; YAS texture/frame/rectangle/flip/color records; outer big-endian indexed-DAT section-end tables.
-- Partial: remaining YAS fields (only where native reads warrant it); first map/trial-map record and event framing; freemap.dat/stage.dat payloads; localized dictionaries and placeholder-consumer coverage; PVR production-asset/GPU validation beyond the bounded parser. For scoring, the last item is one partial point: parser/header subset is implemented, production fixture/backend validation is not.
-- Open: any remaining YAS fields not yet shown to be read by native code; do not invent meanings for unread bytes.
+- Partial: first map/trial-map record and event framing; freemap.dat/stage.dat payloads; localized dictionaries and placeholder-consumer coverage; PVR production-asset/GPU validation beyond the bounded parser. The PVR parser/header subset exists, but production-fixture/backend validation does not.
+- Open: remaining YAS fields, to be decoded only if paired native reads are found; do not invent meanings for unread bytes.
 
 **Stage 3 — all nine domains partial (4.5/9):** map grid/terrain/bases/routes; factions/troops/headquarters/ownership; movement/pathfinding/arrival; battle resolution/modifiers; turn/timer processing; items/status effects; computer-player logic; scripted events/stage progression; save/suspend and win/loss. Each has substantial static evidence, but none is a complete, integrated, fully fixture-validated rules domain.
 
