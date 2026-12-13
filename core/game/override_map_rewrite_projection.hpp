@@ -5,6 +5,8 @@
 // This exposes the exact key/resource request; loading and ownership of the
 // actual ipl::Texture remain platform services outside this portable header.
 
+#include "override_map_runtime.hpp"
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -16,6 +18,7 @@ namespace hills_and_rivers::game {
 enum class OverrideMapRewriteProjectionStatus {
     texture_resource_request,
     four_argument_selector_uses_separate_path,
+    chip_record_projection,
     scenario_chip_effect_not_projected,
     selector_has_no_native_case
 };
@@ -26,10 +29,22 @@ struct OverrideMapTextureResourceRequest {
     bool setsGameMapRewriteFlagA88C{true};
 };
 
+enum class OverrideMapLiveVectorOwner {
+    first_at_a3e0,
+    second_at_a3ec
+};
+
+struct OverrideMapChipProjection {
+    OverrideMapLiveVectorOwner destination{
+        OverrideMapLiveVectorOwner::first_at_a3e0};
+    OverrideMapChipRecord record{};
+};
+
 struct OverrideMapRewriteProjection {
     OverrideMapRewriteProjectionStatus status{
         OverrideMapRewriteProjectionStatus::selector_has_no_native_case};
     std::optional<OverrideMapTextureResourceRequest> textureRequest{};
+    std::optional<OverrideMapChipProjection> chipProjection{};
 };
 
 // Project the two-argument Scene::Game::mapReWrite(int,int) texture-map
@@ -74,7 +89,27 @@ projectTwoArgumentMapRewrite(
     if (savedScenarioSelector == 23) {
         return {
             OverrideMapRewriteProjectionStatus::four_argument_selector_uses_separate_path,
+            std::nullopt,
             std::nullopt
+        };
+    }
+
+    // One selector-9 key pair has been fully traced in both ARM slices:
+    // x=9,y=4 constructs the 40-byte chip below and pushes it into the second
+    // live vector at Game +0xA3EC. Other selector-9 pairs have separate
+    // constructor/literal blocks and are not generalized from this record.
+    if (savedScenarioSelector == 9 && x == 9 && y == 4) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::second_at_a3ec,
+                OverrideMapChipRecord{
+                    {{9, 4}},
+                    {16.0F, 16.0F, 96.0F, 192.0F},
+                    {1696.0F, 672.0F, 96.0F, 192.0F}
+                }
+            }
         };
     }
 
