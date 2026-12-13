@@ -5,6 +5,7 @@
 // replaceable blob. Core headers remain free of SDL and filesystem APIs.
 
 #include "../../core/script/save_data_skip_persistence_host.hpp"
+#include "../../core/engine/game_engine_runtime.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -191,6 +192,24 @@ public:
 
     [[nodiscard]] script::SaveDataSkipLoadStatus load() {
         return persistence_.load();
+    }
+
+    // Startup helper: load the combined native blob, then bind both the
+    // EventCtrl persistence callback and the initial EventFlag words that
+    // GameApplication copies into its first Script snapshot.
+    [[nodiscard]] script::SaveDataSkipLoadStatus loadAndBind(
+        engine::GameEngineHost& gameHost) {
+        const auto status = persistence_.load();
+        if (status == script::SaveDataSkipLoadStatus::loaded ||
+            status == script::SaveDataSkipLoadStatus::defaults_used) {
+            events::EventFlagState initialFlags{};
+            initialFlags.group2 = persistence_.snapshot().group2Words;
+            gameHost.bindScriptEventFlagPersistenceHost(
+                &persistence_, initialFlags);
+        } else {
+            gameHost.bindScriptEventFlagPersistenceHost(nullptr, std::nullopt);
+        }
+        return status;
     }
 
     [[nodiscard]] script::SaveDataSkipPersistenceHost&
