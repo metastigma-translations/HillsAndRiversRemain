@@ -1779,7 +1779,7 @@ The handler calls Scene::Game::mapFill(byte[+2], byte[+3]) at ARMv7 0x2A9F0 and 
 
 ### Scene::Game::mapFill — scenario-specific override records
 
-The callee switches on Game +0xA7E0 (scenario/mode ID) and operates on the OverrideMapChip vector beginning at Game +0xA3E0.
+The callee switches on Game +0xA7E0 (scenario/mode ID) and operates on the first live OverrideMapChip vector beginning at Game +0xA3E0. Game has a second adjacent vector header at +0xA3EC, but this two-argument mapFill function's selector table and erase/insert/clear paths address only +0xA3E0. The second vector is reached by the separate mapReWrite overload path; do not infer its selector behavior from this function. ARMv6 (entry 0x2B908) and ARMv7 (entry 0x2A9F0) have matching switch tables.
 
 Each OverrideMapChip record is 40 bytes:
 - +0x00: key pair of two 32-bit integers;
@@ -1792,9 +1792,9 @@ Confirmed scenario branches:
 
 | Game +0xA7E0 | Behavior |
 |---:|---|
-| 20 or 36 | Searches the vector for the key pair (+2,+3). If found, erases that OverrideMapChip; if absent, leaves the vector unchanged. |
-| 30 | Searches for the key pair. If already present, erases it and returns. If absent, adds a predefined OverrideMapChip only for the numeric pairs (3,1), (3,7), (1,4), or (5,4). |
-| 39 | Clears the vector by setting its end pointer equal to its begin pointer. |
+| 20 or 35 | Searches the first vector at Game +0xA3E0 for key pair (+2,+3). If found, erases that OverrideMapChip; if absent, leaves the vector unchanged. |
+| 29 | Searches the first vector at Game +0xA3E0. If the key is present, erases it and returns. If absent, adds a predefined OverrideMapChip only for numeric pairs (3,1), (3,7), (1,4), or (5,4). |
+| 39 | Clears the first vector at Game +0xA3E0 by setting its end pointer equal to its begin pointer. |
 | Other IDs | No mutation in this function. |
 
 For scenario 30, the four accepted pairs select four hard-coded source/destination rectangle combinations. Their exact `CGRect` components are assembled from floating-point literals by `Scene::Game::mapFill` at ARMv7 0x2A9F0 and ARMv6 0x2B908. The constructor receives the source rectangle first and the destination rectangle second; `drawOverrideMap` uses the source for `Texture::uv()` and the destination for placement.
