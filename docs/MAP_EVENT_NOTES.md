@@ -1923,6 +1923,47 @@ Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 fl
 
 Both slices therefore agree on all eight CGRect values. This selector-20 path is an append-only first-vector behavior; do not apply the selector-18/19 toggle semantics to it.
 
+### Selector-21 five first-vector append records
+
+Selector 21 accepts exactly five key pairs: `(2,0)`, `(0,2)`, `(1,4)`, `(2,4)`, and `(4,1)`. The paired ARMv6/ARMv7 paths construct one distinct 40-byte record for each exact pair and append it to the **first** OverrideMapChip vector at Game `+0xA3E0`. These branches do not search for an existing key and do not erase; repeated matching calls append another record. Any other pair follows the default/no-mutation path.
+
+The source and destination pointers passed to `OverrideMapChip::OverrideMapChip(pair, source, destination)` were traced through the stack addresses in r2 and r3. The five independent CGRects are:
+
+| Selector-21 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(2,0)` | `(0,0,96,224)` | `(576,256,96,224)` |
+| `(0,2)` | `(96,0,256,96)` | `(320,480,256,96)` |
+| `(1,4)` | `(96,96,96,128)` | `(416,672,96,128)` |
+| `(2,4)` | `(192,96,96,128)` | `(576,672,96,128)` |
+| `(4,1)` | `(384,0,128,96)` | `(800,320,128,96)` |
+
+Branch/constructor crosswalk:
+
+| Key | ARMv7 checks → constructor → first-vector append | ARMv6 checks → constructor → first-vector append |
+|---|---|---|
+| `(2,0)` | x==2 `0x35DFC`, y==0 `0x35E14` → `0x35EAC` → `0x355E8` | x==2 `0x36F00`, y==0 `0x36F18` → `0x36FB0` → `0x366EC` |
+| `(0,2)` | x==0 dispatch `0x36B94–0x36B98`, y==2 `0x35ED0` → `0x35F5C` → `0x355E8` | x==0 dispatch `0x37CA8–0x37CAC`, y==2 `0x36FD4` → `0x37060` → `0x366EC` |
+| `(1,4)` | x==1 dispatch `0x36B9C–0x36BA0`, y==4 `0x35F80` → `0x36014` → `0x355E8` | x==1 dispatch `0x37CB0–0x37CB4`, y==4 `0x37084` → `0x37118` → `0x366EC` |
+| `(2,4)` | x==2/y!=0 route `0x36BA4–0x36BA8`, y==4 `0x36038` → `0x360C4` → `0x355E8` | x==2/y!=0 route `0x37CB8–0x37CBC`, y==4 `0x3713C` → `0x371C8` → `0x366EC` |
+| `(4,1)` | x==4 route `0x36BAC–0x36BB0`, y==1 `0x360E8` → `0x36184` → `0x355E8` | x==4 route `0x37CC0–0x37CC4`, y==1 `0x371EC` → `0x37288` → `0x366EC` |
+
+For each row, the source CGRect is the four consecutive float words at the r2 pointer and the destination CGRect is the four words at r3. The literal pools were decoded with the ARM-state PC rule (`PC = LDR address + 8`); the resulting words agree across slices:
+
+| Key | Slice | LDR instruction → literal target | Word → float |
+|---|---|---|---|
+| `(2,0)` | ARMv7 | `0x35E2C→0x3623C`, `0x35E40→0x36230`, `0x35E4C→0x361EC`, `0x35E5C→0x36228` | `0x42C00000→96`, `0x43600000→224`, `0x44100000→576`, `0x43800000→256` |
+| `(2,0)` | ARMv6 | `0x36F30→0x37350`, `0x36F44→0x37344`, `0x36F54→0x37300`, `0x36F64→0x3733C` | `0x42C00000→96`, `0x43600000→224`, `0x44100000→576`, `0x43800000→256` |
+| `(0,2)` | ARMv7 | `0x35EDC→0x3623C`, `0x35EF4→0x36228`, `0x35F08→0x361D4`, `0x35F1C→0x36254` | `0x42C00000→96`, `0x43800000→256`, `0x43A00000→320`, `0x43F00000→480` |
+| `(0,2)` | ARMv6 | `0x36FE4→0x37350`, `0x36FF8→0x3733C`, `0x37008→0x372E0`, `0x37024→0x37368` | `0x42C00000→96`, `0x43800000→256`, `0x43A00000→320`, `0x43F00000→480` |
+| `(1,4)` | ARMv7 | `0x35F88→0x3623C`, `0x35FA0→0x36238`, `0x35FC8→0x36208` | `0x42C00000→96`, `0x43D00000→416`, `0x44280000→672`; MOV immediate `0x43000000→128` |
+| `(1,4)` | ARMv6 | `0x3708C→0x37350`, `0x370AC→0x3734C`, `0x370D0→0x3731C` | `0x42C00000→96`, `0x43D00000→416`, `0x44280000→672`; MOV immediate `0x43000000→128` |
+| `(2,4)` | ARMv7 | `0x36040→0x361C0`, `0x36054→0x3623C`, `0x36068→0x361EC`, `0x36084→0x36208` | `0x43400000→192`, `0x42C00000→96`, `0x44100000→576`, `0x44280000→672`; MOV immediate `0x43000000→128` |
+| `(2,4)` | ARMv6 | `0x37144→0x372CC`, `0x37158→0x37350`, `0x3716C→0x37300`, `0x3718C→0x3731C` | `0x43400000→192`, `0x42C00000→96`, `0x44100000→576`, `0x44280000→672`; MOV immediate `0x43000000→128` |
+| `(4,1)` | ARMv7 | `0x360F8→0x36248`, `0x36118→0x3623C`, `0x36128→0x3622C`, `0x36130→0x361D4` | `0x43C00000→384`, `0x42C00000→96`, `0x44480000→800`, `0x43A00000→320`; MOV immediate `0x43000000→128` |
+| `(4,1)` | ARMv6 | `0x371FC→0x3735C`, `0x37220→0x37350`, `0x3722C→0x37340`, `0x3723C→0x372E0` | `0x43C00000→384`, `0x42C00000→96`, `0x44480000→800`, `0x43A00000→320`; MOV immediate `0x43000000→128` |
+
+The five complete CGRect pairs agree exactly between the archived ARMv6 and ARMv7 executable slices. Binary authority remains the archived ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62` and universal Mach-O `国破れて山河` SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
@@ -1933,7 +1974,7 @@ The two command bytes are compared as numeric key values. The following project-
 | 18 | (6,1) | Searches the first vector (+0xA3E0); if the key exists, erases it; otherwise constructs and appends the predefined chip |
 | 19 | (7,1), (8,1) | If the key already exists, erases its record; otherwise adds the matching predefined record |
 | 20 | (2,2), (4,2) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
-| 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Adds the corresponding predefined record |
+| 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 26 | (8,0), (0,8) | Adds the corresponding predefined record |
 | 30 | (3,3), (2,4), (4,4) | Adds the corresponding predefined record |
 | 33 | (1,1), (5,1) | Adds the corresponding predefined record |
