@@ -144,7 +144,8 @@ int main() {
         && testScenarioTwentyNineTogglesAnExistingChipOff()
         && testScenarioTwentyNineRejectsUnlistedKey()
         && testScenariosTwentyAndThirtyFiveEraseOnlyMatchingKeys()
-        && testScenarioTwentyNineNineClearsAllChips()
+        && testFormerOffByOneSelectorsThirtyAndThirtySixAreNoOps()
+        && testScenarioThirtyNineClearsAllChips()
         && testOtherScenariosDoNotMutateTheChipVector()
         && testSnapshotRoundTripPreservesAllChipFields();
     if (!passed) return 1;
