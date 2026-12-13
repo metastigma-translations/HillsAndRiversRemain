@@ -157,6 +157,99 @@ bool testTextureAndFourArgumentBranchesDoNotMutateChipVectors() {
         "texture loader and four-argument special-map effects remain external owners");
 }
 
+bool testSelectorEighteenInsertsFirstVectorChipWhenKeyIsMissing() {
+    game::OverrideMapRewriteRuntime runtime;
+    auto initial = runtime.snapshot();
+    initial.firstVector.push_back(game::OverrideMapChipRecord{
+        {{2, 2}}, {1.0F, 2.0F, 3.0F, 4.0F}, {5.0F, 6.0F, 7.0F, 8.0F}
+    });
+    initial.secondVector.push_back(game::OverrideMapChipRecord{
+        {{9, 9}}, {9.0F, 8.0F, 7.0F, 6.0F}, {5.0F, 4.0F, 3.0F, 2.0F}
+    });
+    runtime.restoreSnapshot(initial);
+
+    const auto result = runtime.applyTwoArgument(18, 6, 1);
+    return expect(
+        result.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && result.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && result.destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && result.countBefore == 1u
+            && result.countAfter == 2u
+            && result.stateChanged
+            && runtime.firstVector().size() == 2u
+            && runtime.firstVector()[0].key ==
+                std::array<std::int32_t, 2>{{2, 2}}
+            && runtime.firstVector()[1].key ==
+                std::array<std::int32_t, 2>{{6, 1}}
+            && runtime.firstVector()[1].source.width == 352.0F
+            && runtime.firstVector()[1].destination.x == 768.0F
+            && runtime.firstVector()[1].destination.y == 320.0F
+            && runtime.secondVector().size() == 1u
+            && runtime.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{9, 9}},
+        "selector 18 inserts the exact missing (6,1) chip into +0xA3E0 only");
+}
+
+bool testSelectorEighteenErasesOnlyFirstMatchingFirstVectorRecord() {
+    game::OverrideMapRewriteRuntime runtime;
+    auto initial = runtime.snapshot();
+    const game::OverrideMapChipRecord firstMatch{
+        {{6, 1}}, {10.0F, 11.0F, 12.0F, 13.0F}, {14.0F, 15.0F, 16.0F, 17.0F}
+    };
+    const game::OverrideMapChipRecord secondMatch{
+        {{6, 1}}, {20.0F, 21.0F, 22.0F, 23.0F}, {24.0F, 25.0F, 26.0F, 27.0F}
+    };
+    initial.firstVector = {
+        {{2, 2}, {1.0F, 1.0F, 1.0F, 1.0F}, {2.0F, 2.0F, 2.0F, 2.0F}},
+        firstMatch,
+        secondMatch
+    };
+    initial.secondVector.push_back(game::OverrideMapChipRecord{
+        {{6, 1}}, {30.0F, 31.0F, 32.0F, 33.0F}, {34.0F, 35.0F, 36.0F, 37.0F}
+    });
+    runtime.restoreSnapshot(initial);
+
+    const auto result = runtime.applyTwoArgument(18, 6, 1);
+    return expect(
+        result.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
+            && result.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && result.destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && result.affectedRecord.has_value()
+            && result.affectedRecord->source.x == firstMatch.source.x
+            && result.affectedRecord->destination.y == firstMatch.destination.y
+            && result.countBefore == 3u
+            && result.countAfter == 2u
+            && result.stateChanged
+            && runtime.firstVector().size() == 2u
+            && runtime.firstVector()[0].key ==
+                std::array<std::int32_t, 2>{{2, 2}}
+            && runtime.firstVector()[1].key ==
+                std::array<std::int32_t, 2>{{6, 1}}
+            && runtime.firstVector()[1].source.x == secondMatch.source.x
+            && runtime.firstVector()[1].destination.y == secondMatch.destination.y
+            && runtime.secondVector().size() == 1u
+            && runtime.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{6, 1}}
+            && runtime.secondVector()[0].source.x == 30.0F,
+        "selector 18 mem_find/erase removes only the first matching first-vector record");
+}
+
+bool testSelectorEighteenWrongPairDoesNotMutateEitherVector() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto result = runtime.applyTwoArgument(18, 6, 2);
+    return expect(
+        result.status ==
+            game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
+            && !result.stateChanged
+            && runtime.firstVector().empty()
+            && runtime.secondVector().empty(),
+        "selector 18 only handles its exact (6,1) key and leaves other pairs untouched");
+}
+
 bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
     game::OverrideMapRewriteRuntime runtime;
     const auto result = runtime.applyTwoArgument(9, 3, 3);
@@ -177,9 +270,12 @@ int main() {
         && testSelectorNinePairsPopulateIndependentSecondVectorRecords()
         && testSeparateRewriteSnapshotRoundTripsBothVectors()
         && testTextureAndFourArgumentBranchesDoNotMutateChipVectors()
-        && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation();
+        && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation()
+        && testSelectorEighteenInsertsFirstVectorChipWhenKeyIsMissing()
+        && testSelectorEighteenErasesOnlyFirstMatchingFirstVectorRecord()
+        && testSelectorEighteenWrongPairDoesNotMutateEitherVector();
     if (success) {
-        std::cout << "[PASS] 6 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 9 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;

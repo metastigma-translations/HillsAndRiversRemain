@@ -1859,6 +1859,14 @@ The selector-18 key (6,1) path has an independently confirmed first-vector owner
 The CGRect mapping matches in both architectures. The constructor receives source CGRect `(0,0,352,96)` and destination CGRect `(768,320,352,96)`. ARMv7 literal targets are `0x36210` (352), `0x3623C` (96), `0x36224` (768), and `0x361D4` (320). ARMv6 literal targets are `0x37324` (352), `0x37350` (96), `0x37338` (768), and **`0x372E0` (320)**. The last target comes from the ARM-state PC rule at the LDR instruction `0x36A94`: PC is `0x36A9C`, immediate offset is `+0x844`, so target is `0x372E0`; the word there is `0x43A00000` (float 320.0). The previously written `0x373E0` address added an erroneous extra `0x1000` and is not the LDR target.
 
 
+### Selector-18 portable first-vector toggle
+
+`core/game/override_map_rewrite_projection.hpp` now returns a dedicated `chip_toggle_projection` for exactly selector `18`, key `(6,1)`. The projection is marked `toggle_first_match`, targets `first_at_a3e0`, and carries the native 40-byte record:
+- source CGRect: `(0,0,352,96)`;
+- destination CGRect: `(768,320,352,96)`.
+
+`OverrideMapRewriteRuntime::applyTwoArgument()` mirrors the paired ARM `mem_find`/branch behavior: it erases only the first matching key from the first vector when present; when missing, it appends the projected record. The second vector and opcode-25 `OverrideMapRuntime` remain independent. Native tests cover exact projection, missing-key insertion, first-match removal (including a duplicate), preservation of the second vector, and rejection of other selector-18 pairs.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:

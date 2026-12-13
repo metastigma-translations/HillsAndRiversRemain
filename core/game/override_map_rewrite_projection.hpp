@@ -19,6 +19,7 @@ enum class OverrideMapRewriteProjectionStatus {
     texture_resource_request,
     four_argument_selector_uses_separate_path,
     chip_record_projection,
+    chip_toggle_projection,
     scenario_chip_effect_not_projected,
     selector_has_no_native_case
 };
@@ -34,10 +35,16 @@ enum class OverrideMapLiveVectorOwner {
     second_at_a3ec
 };
 
+enum class OverrideMapChipMutation {
+    append,
+    toggle_first_match
+};
+
 struct OverrideMapChipProjection {
     OverrideMapLiveVectorOwner destination{
         OverrideMapLiveVectorOwner::first_at_a3e0};
     OverrideMapChipRecord record{};
+    OverrideMapChipMutation mutation{OverrideMapChipMutation::append};
 };
 
 struct OverrideMapRewriteProjection {
@@ -91,6 +98,26 @@ projectTwoArgumentMapRewrite(
             OverrideMapRewriteProjectionStatus::four_argument_selector_uses_separate_path,
             std::nullopt,
             std::nullopt
+        };
+    }
+
+    // Selector 18 is a key toggle over the first live OverrideMap vector
+    // (Game +0xA3E0). A found pair is erased; a missing pair is inserted with
+    // this exact 40-byte chip. This is separate from selector-9 second-vector
+    // append behavior and from opcode-25/mapFill.
+    if (savedScenarioSelector == 18 && x == 6 && y == 1) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_toggle_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{6, 1}},
+                    {0.0F, 0.0F, 352.0F, 96.0F},
+                    {768.0F, 320.0F, 352.0F, 96.0F}
+                },
+                OverrideMapChipMutation::toggle_first_match
+            }
         };
     }
 

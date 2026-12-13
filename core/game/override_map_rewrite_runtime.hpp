@@ -6,6 +6,7 @@
 
 #include "override_map_rewrite_projection.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -20,6 +21,7 @@ struct OverrideMapRewriteRuntimeSnapshot {
 
 enum class OverrideMapRewriteRuntimeStatus {
     chip_added,
+    chip_removed,
     texture_request_required,
     four_argument_path_required,
     scenario_effect_not_projected,
@@ -99,13 +101,33 @@ public:
 
         const OverrideMapChipProjection& chip = *projection.chipProjection;
         result.destination = chip.destination;
-        result.affectedRecord = chip.record;
 
         auto& destination = chip.destination ==
                 OverrideMapLiveVectorOwner::first_at_a3e0
             ? state_.firstVector
             : state_.secondVector;
         result.countBefore = destination.size();
+
+        if (chip.mutation == OverrideMapChipMutation::toggle_first_match) {
+            // Native mem_find returns the first matching key in this vector;
+            // its found branch erases that one record and leaves later
+            // duplicates and the other vector unchanged.
+            const auto found = std::find_if(
+                destination.begin(), destination.end(),
+                [&](const OverrideMapChipRecord& record) {
+                    return record.key == chip.record.key;
+                });
+            if (found != destination.end()) {
+                result.affectedRecord = *found;
+                destination.erase(found);
+                result.countAfter = destination.size();
+                result.stateChanged = true;
+                result.status = OverrideMapRewriteRuntimeStatus::chip_removed;
+                return result;
+            }
+        }
+
+        result.affectedRecord = chip.record;
         destination.push_back(chip.record);
         result.countAfter = destination.size();
         result.stateChanged = true;
