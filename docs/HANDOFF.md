@@ -3,14 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this status checkpoint: `acf62328717efc310c9429adc01ec006f616d66d` (the commit created by this update will advance the branch).
-- Exact-SHA CI #2416 for that parent was `in_progress` at the last query; inspect the run before treating it as complete.
-- Parent CI #2415 for `40c693c99df8d5275dbf113954695fb2d5511e00` was `in_progress`: Python passed; native progression and SDL3 were still running.
-- CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. #2412 and #2411 also passed all three.
-- The LLDB helper uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
-- `tools/inspect_tutorial_runtime_trace.py` and six tests validate one complete `game_scene_pass`: all seven callbacks in order, Script owner consistency, process selector 9, A850 continuity, and raw STATE/BASE/ARMY table roots and shapes.
-- **Open:** helper has not yet been attached to the original Tutorial app. CI validates mocked/portable behavior only; there is still no live Tutorial process trace or memory snapshot.
-- **Next:** attach LLDB to the original app, independently verify Mach-O SHA-256 and ASLR slide, verify all ARM breakpoints resolve and callbacks install, capture JSONL, then run the offline validator. If the device/emulator is unavailable, continue other independently evidenced modules.
+- Verified `main` immediately before this documentation checkpoint: `544de00f867889b89d9990f1c8f069fd939d6d70`.
+- Exact-SHA CI #2417 for `544de00f867889b89d9990f1c8f069fd939d6d70` completed successfully: Python, native progression and SDL3 all passed.
+- **Independent Stage 2.7 work now active:** audited all 56 binary `.strings` dictionaries in the original archive. Confirmed 1,375 string entries, 77 occurrences of 19 exact bracket tokens across 10 dictionaries, 892 CRLF-bearing values, 271 values with trailing spaces and one empty value (`Network.strings:BattleHistory`). Full counts and archive SHA are in `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
+- Roadmap Stage 2.7 is now partial (`[~]`): source inventory and placeholder/whitespace census are documented; deterministic scanner/tests and native expansion-callsite mapping remain.
+- The LLDB Tutorial capture helper/validator remain committed; no live original-app trace has been captured.
+- **Next:** add the read-only binary-plist scanner and regression tests for exact placeholder spellings, CRLF, trailing spaces, empty values and URL-encoded percent escapes.
 
 
 ## Verified process transition checkpoint — source binary paired audit

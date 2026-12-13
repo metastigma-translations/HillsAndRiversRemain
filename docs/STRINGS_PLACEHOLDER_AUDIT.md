@@ -1,0 +1,98 @@
+# Binary .strings placeholder and whitespace audit
+
+Date: 2026-12-13
+
+## Input identity and scope
+
+Input: original project archive `Hills and Rivers Remain.zip`.
+
+SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+
+This audit enumerates every `.strings` resource in the supplied archive. It does not modify or reserialize source resources.
+
+## Confirmed format census
+
+| Measure | Result |
+|---|---:|
+| All `.strings` files | 61 |
+| Binary property lists (`bplist00`) | 56 |
+| Other `.strings` resources | 5 |
+| Binary plists that parsed successfully | 56 / 56 |
+| Entries across binary dictionaries | 1,375 |
+| Binary-dictionary values of type string | 1,375 / 1,375 |
+
+The five non-binary resources are localized `Settings.bundle/*/Root.strings` files; each begins with a UTF-8 BOM and text content. They are kept separate from the 56 binary app dictionaries in this report and have not yet been parsed as OpenStep text dictionaries.
+
+## Confirmed placeholder inventory
+
+The 56 binary dictionaries contain **77 bracket-placeholder occurrences**, comprising **19 exact token spellings** across **65 values in 10 dictionaries**.
+
+| Exact token | Occurrences |
+|---|---:|
+| `[num]` | 31 |
+| `[sec]` | 13 |
+| `[condition]` | 4 |
+| `[num2]` | 3 |
+| `[itemname]` | 3 |
+| `[medal]` | 2 |
+| `[rate]` | 2 |
+| `[personname]` | 2 |
+| `[enemy]` | 2 |
+| `[stagename]` | 5 |
+| `[playername]` | 2 |
+| `[red]` | 1 |
+| `[green ]` | 1 |
+| `[influence]` | 1 |
+| `[personname2]` | 1 |
+| `[num1]` | 1 |
+| `[min]` | 1 |
+| `[stagename2]` | 1 |
+| `[price]` | 1 |
+| **Total** | **77** |
+
+Important exact spelling: Game.strings key `57` contains both `[red]` and **`[green ]` with a space before the closing bracket**. A normalizer that trims token contents would change this identifier and break exact matching.
+
+Distribution by dictionary:
+
+| Dictionary | Placeholder occurrences |
+|---|---:|
+| Achievement.strings | 19 |
+| ExplainItem.strings | 10 |
+| Game.strings | 15 |
+| GameOver.strings | 1 |
+| ItemText.strings | 9 |
+| Lite.strings | 1 |
+| Network.strings | 5 |
+| Result.strings | 2 |
+| Save.strings | 1 |
+| System.strings | 14 |
+| **Total** | **77** |
+
+No bracket placeholders were found in the other 46 binary dictionaries.
+
+## Confirmed whitespace and empty-value inventory
+
+- **892** of the 1,375 values contain CRLF line breaks (`\r\n`). No LF-only or lone-CR linebreak values were observed in the scanned binary dictionaries.
+- **271** values end with one or more literal spaces. These include dialogue/presentation padding after line breaks; the audit does not classify them as accidental whitespace.
+- One value is exactly empty: `Network.strings`, key `BattleHistory`.
+- **34** values contain a percent sign: 31 are URL-encoded values in `Localizable.strings` (including `%2F`, `%3F`, `%252F` and `%253F`); three are ordinary prose percentages (two 50% descriptions and one 70% story line). These percent signs are not printf placeholders.
+
+## Preservation requirements
+
+Until a native consumer proves otherwise, extracted/reinserted dictionaries must preserve:
+
+1. Exact bracket-token bytes and spacing, including `[green ]`.
+2. CRLF sequences and the exact trailing spaces.
+3. Empty strings as present keys with empty values (do not drop them or replace them with a default).
+4. Percent-encoded URL values without decode/re-encode normalization.
+5. String key/value types and all 1,375 entries.
+
+A semantic plist round-trip test is not a byte-identical archive round-trip test. Re-encoding with a plist writer may change binary object ordering/serialization even when decoded key/value content is identical; this report makes no byte-preservation claim for the complete plist binary.
+
+## Evidence boundary and next step
+
+**Confirmed:** archive identity, format counts, dictionary/value counts, all listed placeholder spellings/frequencies, CRLF/trailing-space/empty-value counts and percent-value categories were computed from the archive bytes.
+
+**Open:** the native code paths that expand each placeholder have not all been paired with this inventory; the five Settings text dictionaries have not been parsed in this pass; no extraction/reinsertion pipeline is claimed.
+
+Next: add a deterministic read-only scanner and regression tests that assert exact token, CRLF, trailing-space, empty-value and URL-escape preservation on synthetic binary plists; then connect selected high-use tokens to their native expansion call sites without guessing missing semantics.
