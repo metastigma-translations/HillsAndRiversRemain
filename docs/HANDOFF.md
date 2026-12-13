@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `84536c3cb2a510a5afa0cb10671d12a6c12ef121`.
-- CI #2425 passed all three jobs on parent `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`. The ItemUsed documentation checkpoint `84536c3cb2a510a5afa0cb10671d12a6c12ef121` is on `main`; its exact-SHA CI run has not yet been returned by the Actions query.
-- **Confirmed `[itemname]` — ItemUsed:** `Scene::ItemUsed::show` requests Game key `84` and replaces `[itemname]` with `Object::Item::name(itemId)` in both slices. See `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- **New Confirmed `[itemname]` — Result:** `Scene::Result::createItemText()` uses Game key `86` (`You obtained an item: [itemname]!`), reads the item identifier from `Result+0xC74`, calls `Object::Item::name(int)`, and replaces exact `[itemname]` in both slices. ARMv7 entry/key/token/name/replacement: `0x50EFC/0x50F54/0x50F90/0x50F98/0x50FB0`; ARMv6: `0x5225C/0x522B4/0x522F0/0x522F8/0x52310`. See `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
-- **Next:** map `ItemGet::show`'s branch-selected key `85` or `86` independently, plus its separate key `87` (`Effect`) label. Then classify `[enemy]` values under Game keys `65` and `159`, and parse the five BOM Settings text dictionaries.
+- Verified `main` immediately before this documentation checkpoint: `cc26d4ab14de2532f88af8a70dddbb8b6ad27e15`.
+- **Confirmed `[itemname]` — ItemUsed:** `Scene::ItemUsed::show` uses Game key `84` and replaces `[itemname]` via `Object::Item::name(int)` in both slices. See `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- **Confirmed `[itemname]` — Result:** `Scene::Result::createItemText()` uses Game key `86` (`You obtained an item: [itemname]!`), reads `Result+0xC74`, and performs the exact replacement in both slices. See `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
+- **New Confirmed `[itemname]` — ItemGet:** `Scene::ItemGet::show` selects Game key `85` when its third input argument equals `4`, otherwise key `86`; it separately requests key `87` (`Effect`). The selected message replaces `[itemname]` through `Object::Item::name(int)` in both slices. Paired ARMv7 / ARMv6 branch, token, name and replacement addresses: `0x97E58/0x99818`, `0x97E60/0x99820`, `0x97E64/0x99824`, `0x97EA8/0x99868`, `0x97EB4/0x99874`, `0x97ECC/0x9988C`. See `docs/ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
+- **Next:** classify the two `[enemy]` values in Game keys `65` and `159`: trace all exact CFString references and determine whether the token is replaced by a native static string path or generated dynamically. Then parse all five BOM Settings text dictionaries separately; do not treat them as binary plists.
 - Static Mach-O/plist evidence only; no live original-app rendering or callback trace is claimed.
 
 ## Verified process transition checkpoint — source binary paired audit

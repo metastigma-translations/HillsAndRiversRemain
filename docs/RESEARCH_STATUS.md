@@ -3,10 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `84536c3cb2a510a5afa0cb10671d12a6c12ef121`.
-- **Confirmed `[itemname]` consumer — ItemUsed:** both ARMv6/ARMv7 `Scene::ItemUsed::show` methods use Game key `84` and replace `[itemname]` via `Object::Item::name(int)`; details in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
-- **Confirmed `[itemname]` consumer — Result:** both ARM slices' `Scene::Result::createItemText()` use Game key `86` (`You obtained an item: [itemname]!`), obtain the label from `Object::Item::name(int)` using `Result+0xC74`, and replace the same exact token. Details and paired addresses are in `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
-- `ItemGet::show` remains a separate branch-selected caller and is not conflated with either path above. This is static Mach-O/plist evidence, not live rendering.
+- Verified base `main` immediately before this documentation checkpoint: `cc26d4ab14de2532f88af8a70dddbb8b6ad27e15`.
+- **Confirmed `[itemname]` consumer — ItemUsed:** Game key `84`, exact token replacement, ARMv6/ARMv7 selector and CFString evidence in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- **Confirmed `[itemname]` consumer — Result:** Game key `86`, item ID from `Result+0xC74`, same exact CFString replacement in both slices; see `docs/RESULT_ITEMNAME_EXPANSION_NOTES.md`.
+- **Confirmed `[itemname]` consumer — ItemGet:** both ARM slices compare the third input argument with `4`, choose key `85` on equality and key `86` otherwise, and replace the selected message's `[itemname]` using `Object::Item::name(int)`. A separate key `87` lookup resolves to `Effect`. Details: `docs/ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
+- All three item-name consumers are independently documented; this is static binary/plist evidence, not live rendering.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
