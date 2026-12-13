@@ -415,6 +415,7 @@ projectTwoArgumentMapRewrite(
         case 9:
         case 20:
         case 21:
+        case 26:
         case 30:
         case 33:
         case 36:
