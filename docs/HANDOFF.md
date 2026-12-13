@@ -3,12 +3,13 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `7d7de4f0610530c67eb8bd6adcf229f0ea71054b`.
-- Exact-SHA CI #2423 for parent `7d7de4f0610530c67eb8bd6adcf229f0ea71054b` completed successfully: Python, native progression and SDL3 all passed.
-- **New Confirmed Stage 2.7 native mapping:** `Scene::RankList::createStageNames()` uses `System.strings:kStageNoMacro = "Stage [num]"` and `kStageNameMacro = " : [stagename]"`. It formats stage numbers 1–10 via `stringWithFormat:` + exact `[num]` replacement and substitutes `Text::getMapText(0..9)` for `[stagename]`. The same path exists in ARMv7 (`0xD0184`) and ARMv6 (`0xD1DEC`). Full selector, CFString and callsite map: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
-- The `[stagename]` reference from `Scene::MapDetail::touchEnd()` is a separate static xref and remains to be classified.
-- **Next:** map `[condition]` and `[itemname]` consumers from their CFString xrefs, then check whether `[enemy]` is generated dynamically or has no native literal consumer. Parse the five BOM Settings text dictionaries separately.
-- Result `[personname]`/`[personname2]` and StageConfig `[num]` paths are already documented. Tutorial LLDB capture remains prepared; no live original-app trace has been captured.
+- Verified `main` immediately before this documentation checkpoint: `4322442e8dd0a0e97c6de5395dd4b36d70db1e01`.
+- Exact-SHA CI #2424 for `4322442e8dd0a0e97c6de5395dd4b36d70db1e01` completed successfully: Python, native progression and SDL3 all passed.
+- **New Confirmed Stage 2.7 native mapping:** `Text::Achievement::getSilverCondition()` and `getBronzeCondition()` in both ARM slices localize the generic `Achievement.strings:Condition` template, replace `[medal]` with Silver/Bronze, then replace `[condition]` with localized numeric key `1` / `0`, respectively. Exact function entries, CFString xrefs, selector refs and source values: `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+- `Text::Achievement::getGoldCondition(int)` also references the same `[condition]` CFString in both slices. Its argument-dependent input-to-key mapping remains Open. The three Lite template occurrences (`LiteCondition`, `LiteGet0`, `LiteGet1`) remain unclassified.
+- **Next:** map exact `[itemname]` consumers and Game.strings keys in `Result::createItemText`, `ItemUsed::show` and `ItemGet::show` in both ARM slices. Then classify the two `[enemy]` values (including whether a token is built dynamically) and parse the five BOM Settings text dictionaries separately.
+- StageConfig `[num]`, Result `[personname]` / `[personname2]`, and RankList `[num]` / `[stagename]` remain documented in their existing notes. This checkpoint is static binary/plist evidence only; no live original-app trace or rendering is claimed.
+- Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
 
 
 ## Verified process transition checkpoint — source binary paired audit

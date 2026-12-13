@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `7d7de4f0610530c67eb8bd6adcf229f0ea71054b`.
-- Exact-SHA CI #2423 for that base SHA completed successfully: Python, native progression and SDL3 all passed.
-- **Confirmed native stage-label expansion:** `Scene::RankList::createStageNames()` uses `kStageNoMacro = "Stage [num]"` and `kStageNameMacro = " : [stagename]"`, formats 1–10 using `%d`, then replaces `[stagename]` with `Text::getMapText(i)` for indices 0–9. ARMv7 entry `0xD0184`; ARMv6 entry `0xD1DEC`. Full addresses and exact literals: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
-- Another `[stagename]` xref exists in `MapDetail::touchEnd()` but its role is not yet documented.
-- Static binary/plist finding only; no live stage-name rendering claim.
+- Verified base `main` immediately before this documentation checkpoint: `4322442e8dd0a0e97c6de5395dd4b36d70db1e01`.
+- Exact-SHA CI #2424 for that SHA completed successfully: Python, native progression and SDL3 all passed.
+- **Confirmed Achievement `[condition]` expansion:** Silver and Bronze methods in ARMv6/ARMv7 use `Achievement.strings:Condition`, replace `[medal]`, then substitute `[condition]` with values from numeric keys `1` and `0`, respectively. `getGoldCondition(int)` also has a direct `[condition]` reference; its full argument/key mapping remains Open. See `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+- The three Lite dictionary values containing `[condition]` remain unclassified; static xrefs found in the Gold/Silver/Bronze methods do not establish Lite consumer behavior.
+- This is static Mach-O/plist evidence; no live rendering or runtime callback claim.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
