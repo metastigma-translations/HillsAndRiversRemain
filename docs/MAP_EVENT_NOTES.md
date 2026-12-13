@@ -2825,3 +2825,22 @@ The native poll is called from `TurnEndFunc()` after the Script timer +0x14 upda
 - ARMv6: isTimerOn `0x26740`; isTimerCountUp `0x26750`; timer word store `0x267BC`; `EventCheck(5,0,0,0)` call `0x267D4`.
 
 This poll is inside the process-9 `updateGamePlay()` call chain and precedes its final A850 gate. The type-5 descriptor/command contents for Tutorial section 11 are documented above; this section adds the exact poll timing, not a claim that the event has actually fired in a live session.
+
+
+## Complete Tutorial section-11 event census and Sally-reset classification
+
+The selector-2 Tutorial path loads map.dat fixed pack index 10 (section 11). The original section is file range `[0x1622B,0x17856)`, length `0x162B`. Event count is 11 at section offset `0x1314`; the native-format parse of all descriptors and nested records ends at exactly section cursor `0x162B` with no unparsed tail.
+
+The remaining critical record is event index 1 at section offset `0x1375`:
+- descriptor `020207040101000000000000000000000000040000000000000000000000`;
+- type 2 CheckBaseEvent, one-cell rectangle (7,4) which maps to BASE_DATA index 12, immediate appearance, selector +18=4 and auxiliary +19=0;
+- nested opcode 11 payload `FF 17 00 00`: set the explicit base index 23 to owner/state 0 (head-base flag 0).
+
+This event cannot create a new Sally reset while A698 is active. The only native `EventCheck(2,4,index,BASE_DATA[index].+0x1C)` call is in the Sally-specific `DamageCalculate` path (V7 `0x2EB90`, V6 `0x2FB3C`). That path requires the damaged base owner to equal active state A7E8 and `IsSallyBase(index)` to pass (V7 entry checks `0x2DF38–0x2DF54`, V6 `0x2EEE4–0x2EF00`). Both alternative cleanup branches call ArmyInit(ABB8) and write A698=0 before the shared EventCheck (V7 ArmyInit/store pairs `0x2EAB8/0x2EAC8` and `0x2EB38/0x2EB4C`; V6 `0x2FA64/0x2FA78` and `0x2FAE4/0x2FAF8`). Event 1 therefore reserves after Sally is already cleared for the base-12 settlement. Its later SetBaseUser target is base 23; the SetBaseUser Sally branch additionally requires IsSallyBase(target), which fails when the original Sally source index was 12 (V7 IsSallyBase/SetBattle/A698-clear `0x2D138/0x2D174/0x2D180`; V6 `0x2E0B0/0x2E0EC/0x2E0F8`).
+
+The other section-11 records do not supply a mandatory active-Sally reset:
+- Event 2 contains opcode 3 expressionScript payload `04 00 00 00 02 00 00 00 00 07`; it writes STATE_DATA[0].+0x14 = 7, not A698/ABB8.
+- Events 7–10 contain opcode 10 setBaseSoldierScript, but that handler returns immediately when Game +0xA7E4 == 2 (Tutorial selector 2): V7 `0x6F3B4–0x6F3DC`, V6 `0x70BC8–0x70BF0`. Their base-soldier mutation is therefore disabled in this mode.
+- Events 0 and 5 contain waits, text/effect and yes/no presentation commands; event 4 is timerScript; event 6 is the type-5 wait/message/wait/opcode-40 winner sequence. The event index 3 Shield grant remains classified in the preceding section.
+
+See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 48 for the full 11-entry index/selector/command census and the final conditional-overlap boundary.

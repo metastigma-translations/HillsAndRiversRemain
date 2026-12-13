@@ -1,5 +1,14 @@
 # Research status
 
+## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
+
+Starting main: `4e39f889f06423c4a5cac3b6c2b077d7f30becd7`; exact-SHA CI #2399 completed successfully for native C++, Python and SDL3.
+
+The original Tutorial `map.dat` section 11 was parsed as all 11 descriptors and nested command lists; cursor terminates exactly at section length 0x162B. Event 1 (type2 selector4, base12) contains opcode11 `FF 17 00 00` targeting base23, but its only matching native EventCheck(2,4,...) is in the Sally-specific DamageCalculate path, after both alternative branches have already called ArmyInit(ABB8) and stored A698=0 (V7 ArmyInit/A698 pairs 0x2EAB8/0x2EAC8 and 0x2EB38/0x2EB4C; V6 0x2FA64/0x2FA78 and 0x2FAE4/0x2FAF8; EventCheck V7 0x2EB90 / V6 0x2FB3C). Its subsequent SetBaseUser target 23 also differs from the Sally source index12. Events7–10 use opcode10, but setBaseSoldierScript returns immediately in selector2 (V7 0x6F3B4–0x6F3DC, V6 0x70BC8–0x70BF0). Event2 changes the state0 general ID; events0/5 are presentation/control; event4 timerScript; event6 opcode40; event3 Shield reward is post-cleanup. Full detail: lifecycle section48, MAP_EVENT_NOTES complete section11 census and GAME_UPDATE_DISPATCH_NOTES section12.
+
+**Static conclusion:** no Tutorial section-11 script forces an A698 reset while a new Sally is active. Combined with section47, opcode40 can set A850 and the same GameScene invocation can reach the process-9 A850 gate with A698 still active, provided the provisional count remains positive and no ordinary incoming moving army settles a battle against the selected Sally source in that same pass. Zero-count Bomb/Bombard cleanup is another conditional reset. This is static binary/data reachability, not a captured live run. Runtime/device timing remains unverified.
+
+
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

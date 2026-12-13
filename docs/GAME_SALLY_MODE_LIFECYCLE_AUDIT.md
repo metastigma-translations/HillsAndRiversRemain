@@ -1011,9 +1011,9 @@ Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e5
 - The `turnEnd()` body also calls `AddSoldier` twice, EventCheck and the above helper trio, but does not directly call ArmyInit. The selector-2 Sally-aware AddSoldier branch was already closed in section 42: it reads the provisional row for its cap but only writes BASE_DATA soldier/dispatch fields.
 - Correction: the previous session message that attributed an ArmyInit call to `turnEndFort` was false. It came from an overlong disassembly slice crossing the function boundary; address `0x1C1F4` is the already-classified `BombardFunc` call site, not a Fort call. Section 35's 24 direct BL sites per slice remain consistent with the raw symbol-bounded disassembly.
 
-### Still Open
+### Superseded by lifecycle section 47
 
-`TurnEndFunc()` also iterates army rows and invokes `SetArmySpeed` (V7 `0x257E0`, `0x25E3C`, `0x25E98`, `0x25EF4`; V6 `0x26634`, `0x26C8C`, `0x26CE8`, `0x26D44`). This may update ordinary army movement speed; whether the loops can select the active Sally provisional row and whether SetArmySpeed mutates any Sally-relevant word is the next bounded check. The separate `updateComputer()` caller/helper path also remains Open.
+Section 47 closes the SetArmySpeed and updateComputer hypotheses: there are five SetArmySpeed calls per architecture, each gated by owner equality and progress >=0; the Sally row writes progress=-1. The active state is excluded from per-state ComputerFunc, other-state AI uses separate free army rows, and its audited call graph has no direct A698/ABB8/ArmyInit/cancelArmy path. See section 47.
 
 
 ## 47. Sally provisional row is explicitly hidden from moving-army and speed-expiry scans
@@ -1085,3 +1085,68 @@ Paired `updateComputer()` entries: V7 `0x254F4`; V6 `0x26338`.
 The Sally provisional row is now excluded from both BattleFunc and all five TurnEndFunc speed-expiry scans, and SetArmySpeed itself cannot clear Sally. updateComputer does not run ComputerFunc for the active Sally state; it may still run other states' AI, which uses other free army rows and has no direct Sally reset.
 
 This closes the previously hypothesized **mandatory** TurnEndFunc/AI reset. It does not exclude a different, already-moving army from reaching the selected Sally source base: ordinary BattleFunc processing of such an incoming army can enter the Sally-specific DamageCalculate branch and clear A698 as part of battle settlement. That is a conditional combat edge, not an unconditional per-pass reset. The final A850 transition is statically reachable with A698 still active when no such incoming battle resolves and the provisional troop amount remains positive; live-device timing/state capture remains unperformed.
+
+
+## 48. Complete Tutorial section-11 event census — no mandatory Sally reset before opcode 40
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; bundled `map.dat` SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`; paired ARMv6/ARMv7 disassembly.
+
+### Exact type-2 selector-4 boundary: events 1 and 3 are post-Sally-cleanup reservations
+
+The raw Tutorial section 11 is file range `[0x1622B,0x17856)`, section length `0x162B`. Its event-count byte at section offset `0x1314` is 11. The native-format descriptor/nested-string walk parses all 11 records and ends exactly at cursor `0x162B` with no remainder.
+
+Event index 1 is:
+- descriptor section offset `0x1375`, bytes `020207040101000000000000000000000000040000000000000000000000`;
+- type 2 (CheckBaseEvent); rectangle (7,4), size 1×1; immediate appearance (+6=0); selector +18=4; auxiliary byte +19=0;
+- geometry maps to BASE_DATA index 12 only;
+- nested opcode 11 at command index 2 has payload `FF 17 00 00`: explicit BASE_DATA index 23, new owner/state 0, optional head-base flag 0. Script::setBaseUserScript performs the base/soldier owner transition through AddSoldier and SetBaseUser.
+
+The only native type-2 selector-4 call site is in the Sally-specific branch of `DamageCalculate(index)`: `EventCheck(2,4,index,BASE_DATA[index].+0x1C)`, V7 `0x2EB90`, V6 `0x2FB3C`. The branch is admitted only after the method's entry checks that BASE_DATA[index].owner == Game +0xA7E8 and `IsSallyBase(index)` is true:
+- V7: owner compare `0x2DF38–0x2DF48`, IsSallyBase call `0x2DF54`;
+- V6: owner compare `0x2EEE4–0x2EEF4`, IsSallyBase call `0x2EF00`.
+
+Crucially, every path that reaches this selector-4 EventCheck has already freed the Sally provisional row and written A698=0:
+| Cleanup path | ARMv7 | ARMv6 |
+|---|---:|---:|
+| first ArmyInit | `0x2EAB8` | `0x2FA64` |
+| first A698=0 store | `0x2EAC8` | `0x2FA78` |
+| alternate ArmyInit | `0x2EB38` | `0x2FAE4` |
+| alternate A698=0 store | `0x2EB4C` | `0x2FAF8` |
+| type-2 selector-4 EventCheck | `0x2EB90` | `0x2FB3C` |
+
+Thus event index 1 can only be reserved after Sally cleanup for a battle at base index 12. Its later opcode-11 target is base 23, not the current Sally source index 12. `SetBaseUser()` only takes its Sally SetBattle/A698-clear branch when its target passes `IsSallyBase(target)`; paired calls are V7 IsSallyBase `0x2D138`, SetBattle `0x2D174`, A698 clear `0x2D180`; V6 `0x2E0B0`, `0x2E0EC`, `0x2E0F8`. The source-index mismatch already fails that predicate, and A698 is also already zero before this script is reserved. Event 1 is not an independent active-Sally reset edge.
+
+Event index 3 is the matching sibling case for base index 13 (lifecycle section 44): its opcode-7 Shield grant is likewise reserved only after the Sally-specific DamageCalculate cleanup. It is not an active-A698 grant.
+
+### The remaining section-11 records
+
+All records and their nested commands were decoded in order:
+
+| Index | Type / selector | Base / condition mapping | Nested commands of interest | Sally effect in Tutorial selector 2 |
+|---:|---|---|---|---|
+| 0 | type 4 / selector 2 | immediate | waits, messages, effect, yes/no | presentation/control only |
+| 1 | type 2 / selector 4 | base 12 | opcode 11 `FF 17 00 00` | SetBaseUser target 23, but event is reserved after A698 clear as above |
+| 2 | type 1 | immediate | opcode 3 expressionScript payload `04 00 00 00 02 00 00 00 00 07` | writes STATE_DATA[0].+0x14 general ID = 7; does not touch A698/ABB8 |
+| 3 | type 2 / selector 4 | base 13 | opcode 7 `00 05 01` | grants raw item 5 after A698 clear (section 44) |
+| 4 | type 4 / selector 0 | raw item ID 5 | opcode 6 timerScript `06 00 00 00 02` | starts countdown timer |
+| 5 | type 4 / selector 1 | turn-end selector | effect/wait/message/yes-no | no Sally-state write |
+| 6 | type 5 / timer target 0 | timer reaches zero | wait, message, wait, opcode 40 operand 0 | sets A850; no Sally cleanup opcode |
+| 7 | type 2 / selector 1 | base 22 | substitute/if/goto/opcode 10 `FF 16 00 64 00` | opcode 10 is ignored in selector 2 |
+| 8 | type 2 / selector 1 | base 12 | substitute/if/goto/opcode 10 `FF 0C 00 64 00` | opcode 10 is ignored in selector 2 |
+| 9 | type 2 / selector 2 | base 12 | if/substitute/if/goto/opcode 10 `FF 0C 00 64 00` | opcode 10 is ignored in selector 2 |
+| 10 | type 2 / selector 2 | base 22 | if/substitute/if/goto/opcode 10 `FF 16 00 64 00` | opcode 10 is ignored in selector 2 |
+
+The Tutorial-specific no-op is explicit at entry to `Script::setBaseSoldierScript()`: V7 `0x6F3B4` loads Game +0xA7E4 and branches directly to return when it equals 2 (`0x6F3D0–0x6F3DC)); V6 `0x70BC8` / `0x70BE4–0x70BF0`. Thus events 7–10 do not mutate a base's soldier count or the Sally provisional amount in Tutorial mode. Their opcode-5 substitute and condition/jump commands do not call the Sally rollback path.
+
+### Final static result and remaining runtime boundary
+
+No nested Tutorial section-11 script command supplies an unconditional A698/ABB8 clear while a new active Sally is in progress:
+- events 1 and 3 are admitted by the Sally-specific DamageCalculate type-2 selector-4 call only after ArmyInit(ABB8) and A698=0;
+- events 7–10 reach opcode 10, which returns without soldier mutation in selector 2;
+- event 2 writes the general ID field, not A698/ABB8;
+- events 0 and 5 are presentation/control sequences;
+- event 4 enables the timer; event 6 contains opcode 40 but no Sally cleanup opcode.
+
+Combined with section 47, this closes the hypothesized mandatory process-9 reset from SetArmySpeed, updateComputer AI, and the Tutorial event scripts. The remaining reset is conditional: an ordinary moving army may reach the selected Sally source and complete a battle, entering DamageCalculate's Sally-specific cleanup before the A850 gate. Zero-provisional-troop Bombard/Bomb branches are also conditional; a positive provisional count takes the branch around their clear.
+
+**Static conclusion:** opcode 40 can write A850 and the same GameScene invocation can reach the process-9 A850 check with A698 still active, provided the Sally provisional amount remains positive and no incoming battle settles against the selected Sally source in that pass. This is a binary/data reachability result, not a live playthrough, device timing capture, or proof that a particular Tutorial run satisfies those conditions.
