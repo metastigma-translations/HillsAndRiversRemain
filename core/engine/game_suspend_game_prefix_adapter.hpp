@@ -39,7 +39,7 @@ struct GameSuspendGamePrefixProjection {
     std::int32_t normalizedWordA87C{0};  // word 12, native 4-or-0 projection
     std::int32_t rawWordA884{0};          // word 13
     std::int32_t matchArmyIndexA800{0};   // word 14
-    std::uint8_t rawByteA804{0};          // word 15, source LDRB
+    std::uint8_t normalizedByteA804{0};   // word 15, native nonzero -> 1
     std::array<std::int32_t, 2> lossCountersA808{{0, 0}}; // words 16–17
     std::int32_t rawWordA624{0};          // word 18
     std::array<bool, 4> ruinStateFlagsA810{{false, false, false, false}};
@@ -103,7 +103,7 @@ decodeGameSuspendGamePrefix(
     projection.normalizedWordA87C = w[12];
     projection.rawWordA884 = w[13];
     projection.matchArmyIndexA800 = w[14];
-    projection.rawByteA804 = static_cast<std::uint8_t>(w[15] & 0xFF);
+    projection.normalizedByteA804 = w[15] != 0 ? 1u : 0u;
     projection.lossCountersA808 = {{w[16], w[17]}};
     projection.rawWordA624 = w[18];
 
