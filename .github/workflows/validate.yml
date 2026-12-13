@@ -388,6 +388,13 @@ jobs:
           -o /tmp/test_override_map_rewrite_projection
       - name: Run native mapReWrite texture projection tests
         run: /tmp/test_override_map_rewrite_projection
+      - name: Build native mapReWrite runtime tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_override_map_rewrite_runtime.cpp
+          -o /tmp/test_override_map_rewrite_runtime
+      - name: Run native mapReWrite runtime tests
+        run: /tmp/test_override_map_rewrite_runtime
       - name: Build native Game suspend scalar prefix adapter tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
