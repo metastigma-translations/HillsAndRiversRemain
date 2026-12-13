@@ -2,11 +2,11 @@
 
 ## Current Stage 4 implementation checkpoint — 2026-12-14
 
-- Current verified `main` HEAD: `5005c8a186c12996cc51096c8efb15c84fefdf30`. Selector 26 is implemented for exact pairs `(8,0)` and `(0,8)`, appending independent 40-byte records to the first OverrideMapChip vector at Game `+0xA3E0`. Unsupported pairs remain a native scenario no-op; the fallback classification is retained.
-- Exact-SHA GitHub Actions [#2653](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49177979924) completed **success**: native progression, Python and SDL3 all passed. Native mapReWrite tests passed with 30 projection groups and 20 runtime groups.
-- Selector 26 CGRects are `(8,0)`: source `(32,16,240,208)` to destination `(1408,176,240,208)`; `(0,8)`: source `(16,288,240,208)` to destination `(240,1216,240,208)`. Paired ARMv6/ARMv7 branch, constructor and literal evidence is in `docs/MAP_EVENT_NOTES.md`.
-- Selector 21 remains CI-verified append-only for its five keys; selector 20 append-only for `(2,2)/(4,2)`; selectors 18 and 19 retain their distinct first-vector lookup/toggle contracts. Keep project-facing selector labels distinct from the raw internal `Game +0xA7E0` dispatch-table value.
-- **Next bounded implementation task:** independently audit selector 30 in both ARMv6/ARMv7 slices: exact accepted pairs, first/second live vector owner, append versus lookup/toggle behavior, and each 40-byte record's CGRect literals. Then document the branch/constructor/literal crosswalk and implement only confirmed records/tests. Do not copy selector 20/21/26 geometry.
+- Current verified implementation HEAD before this research-note commit: `5005c8a186c12996cc51096c8efb15c84fefdf30`. Exact-SHA GitHub Actions [#2653](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49177979924) passed native progression, Python and SDL3; native mapReWrite tests passed with 30 projection groups and 20 runtime groups.
+- Selector 26 is implemented for exact pairs `(8,0)` and `(0,8)`, appending independent 40-byte records to first vector Game `+0xA3E0`; unsupported pairs retain the native scenario no-op result. Its exact CGRects and paired ARMv6/ARMv7 crosswalk are in `docs/MAP_EVENT_NOTES.md`.
+- **Selector 30 native audit is now confirmed in paired ARMv6/ARMv7 slices:** exactly `(3,3)`, `(2,4)`, and `(4,4)`; all three append independent 40-byte records to first vector Game `+0xA3E0`, without lookup/erase. Their CGRects are `(0,0,32,128)→(768,672,32,128)`, `(352,16,128,64)→(640,768,128,64)`, and `(336,112,160,64)→(800,768,160,64)`. Full dispatch/branch/constructor/literal crosswalk is in `docs/MAP_EVENT_NOTES.md`.
+- Selectors 20/21/26 remain append-only with their independent records; selectors 18/19 remain lookup-toggle paths. Preserve the project-facing selector labels separately from the raw `Game +0xA7E0` value/table slot.
+- **Next bounded implementation task:** add selector 30's three exact first-vector append projections plus tests for all three geometries, duplicate append behavior and unsupported-pair no-op. Do not copy selector 20/21/26 geometry.
 - Stage 0–3 research score remains the independently frozen 61.5% (16/26); Stage 4 implementation and playable readiness remain separate.
 
 

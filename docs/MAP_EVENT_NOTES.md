@@ -1993,6 +1993,40 @@ Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 fl
 
 The stack-to-constructor trace and each PC-relative literal target produce exactly the same two source/destination CGRects on ARMv6 and ARMv7. These records are append-only first-vector entries; do not model selector 26 as the selector 18/19 lookup-toggle path or reuse selector 20/21 geometry.
 
+### Selector-30 first-vector append records and independent geometry
+
+The project-facing two-argument selector label is `30`. In the native dispatcher, `Game +0xA7E0` is read and reduced by 5 before indexing the jump table. The `x==3` selector-30 entry is ARMv7 jump-table slot 24 at `0x352C0` → `0x3648C`; ARMv6 slot 24 is `0x363C4` → `0x375A0`. Keep the project-facing label 30 distinct from raw Game selector value 29 / table index 24.
+
+Selector 30 accepts exactly three pairs: `(3,3)`, `(2,4)`, and `(4,4)`. Each pair constructs its own 40-byte `OverrideMapChip` record and appends to the **first** live vector at Game `+0xA3E0`. These paths do not call `mem_find` or `erase`; repeated matching calls append duplicate records. Other pairs reach the selector's native no-op branch.
+
+- **ARMv7, key `(3,3)`:** x==3 compare at `0x36494`; y==3 at `0x364A4`; constructor at `0x3653C`. The built record's vector owner is prepared as `Game +0xA300 +0xE0 = Game +0xA3E0` at `0x3654C–0x36550`, then branches to shared first-vector `push_back` at `0x355E8`.
+- **ARMv6, key `(3,3)`:** x==3 at `0x375A8`; y==3 at `0x375B8`; constructor at `0x37650`. The first-vector owner is prepared at `0x37660–0x37664`, then branches to `push_back` at `0x366EC`.
+- **ARMv7, key `(2,4)`:** common x==2 gate at `0x36BC8–0x36BD0` reaches the branch at `0x36600`; y==4 is checked at `0x36604`; constructor at `0x366A0`. First-vector owner is prepared at `0x366A8–0x366B4`; shared append call path `0x355E8`.
+- **ARMv6, key `(2,4)`:** common x==2 gate at `0x37CDC–0x37CE4` reaches `0x37714`; y==4 at `0x37718`; constructor at `0x377B4`. First-vector owner is prepared at `0x377B8–0x377C8`; shared append path `0x366EC`.
+- **ARMv7, key `(4,4)`:** common x==4 gate at `0x36BD4–0x36BD8` reaches `0x366C0`; y==4 at `0x366C4`; constructor at `0x36754`. First-vector owner is prepared at `0x36758–0x36768`; shared append path `0x355E8`.
+- **ARMv6, key `(4,4)`:** common x==4 gate at `0x37CEC–0x37CF0` reaches `0x377D4`; y==4 at `0x377D8`; constructor at `0x37868`. First-vector owner is prepared at `0x3786C–0x3787C`; shared append path `0x366EC`.
+
+The constructor gets the source CGRect through r2 and destination CGRect through r3. Stack-to-constructor tracing confirms three different records:
+
+| Selector-30 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(3,3)` | `(0,0,32,128)` | `(768,672,32,128)` |
+| `(2,4)` | `(352,16,128,64)` | `(640,768,128,64)` |
+| `(4,4)` | `(336,112,160,64)` | `(800,768,160,64)` |
+
+Literal cross-check (`PC = LDR address + 8`; all words are little-endian IEEE-754 floats; immediate MOV values are noted separately):
+
+| Key | Slice | LDR instruction → literal target | Word → float / immediates |
+|---|---|---|---|
+| `(3,3)` | ARMv7 | `0x364D4→0x36224`, `0x364EC→0x36208` | `0x44400000→768`, `0x44280000→672`; MOV immediates `0x42000000→32`, `0x43000000→128`, plus `0→0` |
+| `(3,3)` | ARMv6 | `0x375EC→0x37338`, `0x37608→0x3731C` | `0x44400000→768`, `0x44280000→672`; MOV immediates `0x42000000→32`, `0x43000000→128`, plus `0→0` |
+| `(2,4)` | ARMv7 | `0x3660C→0x3620C`, `0x36618→0x36210`, `0x36634→0x36220`, `0x36644→0x36214`, `0x36650→0x36224` | `0x41800000→16`, `0x43B00000→352`, `0x42800000→64`, `0x44200000→640`, `0x44400000→768`; MOV immediate `0x43000000→128` |
+| `(2,4)` | ARMv6 | `0x37720→0x37320`, `0x3772C→0x37324`, `0x3774C→0x37334`, `0x37758→0x37328`, `0x37768→0x37338` | `0x41800000→16`, `0x43B00000→352`, `0x42800000→64`, `0x44200000→640`, `0x44400000→768`; MOV immediate `0x43000000→128` |
+| `(4,4)` | ARMv7 | `0x366CC→0x36218`, `0x366D8→0x3621C`, `0x366E0→0x3624C`, `0x366F4→0x36220`, `0x36700→0x3622C`, `0x36714→0x36224` | `0x42E00000→112`, `0x43A80000→336`, `0x43200000→160`, `0x42800000→64`, `0x44480000→800`, `0x44400000→768` |
+| `(4,4)` | ARMv6 | `0x377E0→0x3732C`, `0x377EC→0x37330`, `0x377F4→0x37360`, `0x3780C→0x37334`, `0x37814→0x37340`, `0x3782C→0x37338` | `0x42E00000→112`, `0x43A80000→336`, `0x43200000→160`, `0x42800000→64`, `0x44480000→800`, `0x44400000→768` |
+
+The literal targets and stack-passed CGRect values match between ARMv6 and ARMv7. All three are append-only first-vector records; do not model selector 30 as the selector 18/19 lookup-toggle path or reuse selector 20/21/26 geometry.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
@@ -2005,7 +2039,7 @@ The two command bytes are compared as numeric key values. The following project-
 | 20 | (2,2), (4,2) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 26 | (8,0), (0,8) | Appends each independent predefined record to the first vector (+0xA3E0); no lookup/erase |
-| 30 | (3,3), (2,4), (4,4) | Adds the corresponding predefined record |
+| 30 | (3,3), (2,4), (4,4) | Appends independent records to first vector (+0xA3E0); no lookup/erase |
 | 33 | (1,1), (5,1) | Adds the corresponding predefined record |
 | 36 | (1,3), (4,5) | Adds the corresponding predefined record |
 | 39 | Uses the supplied pair as the record key | Constructs and adds the scenario-specific record without an additional pair comparison in this branch |
