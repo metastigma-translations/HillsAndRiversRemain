@@ -504,7 +504,7 @@ The separate double-tap window uses the integer update counter at +0x74:
 
 ARMv7 addresses: +0x74 negative reset/zero exits 0x7CD6C–0x7CD7C; duration call 0x7CD80; conversion/compare 0x7CD84–0x7CD98; timer disable and branch 0x7CD9C–0x7CDBC. ARMv6: reset/zero exits 0x7E5D8–0x7E5E8; duration call 0x7E5EC; VFP compare through 0x7E604; timer disable and branch 0x7E608–0x7E628.
 
-`doubleTapEnd()` remains gated by the previously persisted `SaveData::Skip[+0x58]` bit. Thus a quick second tap is not by itself sufficient to skip the Introduction: the current stage/index must already have been marked skippable by a previous natural completion.
+`doubleTapEnd()` remains gated by the previously persisted `SaveData::Skip.boolFlags[IntroductionText.indexAtPlus0x58]` bit. Thus a quick second tap is not by itself sufficient to skip the Introduction: the current stage/index must already have been marked skippable by a previous natural completion.
 
 **Confirmed:** drag threshold is strict >1.0; final drag delta is transferred +0x64→+0x60; non-drag sets +0x70=5 and +0x6D=0; double tap accepts only a positive elapsed counter strictly below the measured duration, then disables +0x74 with -1 before calling doubleTapEnd. ARMv6/ARMv7 behavior agrees.
 
@@ -535,9 +535,9 @@ The next `update()` invocation observes +0x79 != 0, sets +0x7A=1, calls `saveSki
 - ARMv7: singleton at 0x7CB04; index load +0x58 at 0x7CB08; array access 0x7CB10; already-set early return 0x7CB18–0x7CB1C; set true at 0x7CB2C–0x7CB30; save call 0x7CB38.
 - ARMv6: singleton 0x7E368; index load 0x7E36C; array access 0x7E374; already-set early return 0x7E378–0x7E380; set true 0x7E38C–0x7E394; save call 0x7E39C.
 
-`doubleTapEnd(CGPoint)` is a separate early-completion path: it also looks up `SaveData::Skip[+0x58]`, but returns without setting +0x7A if that saved skip entry is false. When it is already true, it sets +0x7A=1 and calls `Manager::changeMultiTapEnable(true)` without calling `saveSkipData()` again (ARMv7 0x7CB40–0x7CB74; ARMv6 0x7E3A4–0x7E3D8). Thus natural completion persists the current stage's skip entry; the double-tap path is gated by a previously persisted entry.
+`doubleTapEnd(CGPoint)` is a separate early-completion path: it also looks up `SaveData::Skip.boolFlags[IntroductionText.indexAtPlus0x58]`, but returns without setting +0x7A if that saved skip entry is false. When it is already true, it sets +0x7A=1 and calls `Manager::changeMultiTapEnable(true)` without calling `saveSkipData()` again (ARMv7 0x7CB40–0x7CB74; ARMv6 0x7E3A4–0x7E3D8). Thus natural completion persists the current stage's skip entry; the double-tap path is gated by a previously persisted entry.
 
-**Confirmed:** `isEnd()` reads only +0x7A; natural scroll completion tests `+0x5C < -21×(N+1)`, latches +0x79, then commits +0x7A and the SaveData::Skip[+0x58] bit on the next update. This and the separate saved-skip-gated doubleTapEnd path match in ARMv6 and ARMv7.
+**Confirmed:** `isEnd()` reads only +0x7A; natural scroll completion tests `+0x5C < -21×(N+1)`, latches +0x79, then commits +0x7A and the SaveData::Skip.boolFlags[index = IntroductionText +0x58] bit on the next update. This and the separate saved-skip-gated doubleTapEnd path match in ARMv6 and ARMv7.
 
 **Open:** how +0x5C is animated each update, what touch gestures set/cancel its motion, the exact meaning of bytes +0x6C/+0x6D/+0x78 and integer +0x70, and object teardown of the gradation/per-line textures.true
 ### Confirmed IntroductionText update step, boundary latch and settling transition
