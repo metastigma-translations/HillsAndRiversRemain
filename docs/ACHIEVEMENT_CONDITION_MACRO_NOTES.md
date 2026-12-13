@@ -78,3 +78,78 @@ Both slices perform the corresponding sequence in `getBronzeCondition()`:
 **Confirmed statically:** original dictionary bytes and exact values; ARMv7/ARMv6 function entries; all three direct `[condition]` CFString references; the `[medal]` and `[condition]` replacement sequence for Silver and Bronze; numeric dictionary keys used by those two methods.
 
 **Open:** the `[condition]` occurrences in `LiteCondition`, `LiteGet0` and `LiteGet1` have not yet been paired with their consumer paths. The full `getGoldCondition(int)` argument-to-key mapping also remains open. No live execution, runtime callback order, or on-device rendering is claimed.
+
+## Gold follow-up — paired dispatch table and ARM-slice formatting divergence
+
+The previous statement that the Gold argument-to-key mapping was simply “not yet decoded” is now refined: the 40-entry branch table has been recovered in both slices. However, the two slices do **not** use the same format string at the point where they build the key and numeric replacements. Therefore the table is a confirmed V6 mapping, but it is not safe to project that mapping onto V7.
+
+### Entry checks and branch table
+
+`getGoldCondition(int)` compares its input with 39 and dispatches through a 40-entry jump table (V7 `0xE8FC0–0xE9068`; V6 `0xEAE3C–0xEAEE4`). Values above 39 enter the assertion path. In the V6 implementation, the normal branches put the following decimal dictionary-key candidate in r3 and optional numeric values in r12/r9:
+
+| Input | r3 key in V6 | r12 | r9 |
+|---:|---:|---:|---:|
+| 0 | 11 | — | — |
+| 1 | 2 | 40 | — |
+| 2 | 3 | 30 | — |
+| 3 | 11 | — | — |
+| 4 | 10 | — | — |
+| 5 | 7 | 40 | — |
+| 6 | 16 | 300 | — |
+| 7 | 8 | — | — |
+| 8 | 5 | 50 | 20 |
+| 9 | 5 | 50 | 25 |
+| 10 | 15 | — | — |
+| 11 | 12 | 2 | — |
+| 12 | 11 | — | — |
+| 13 | 13 | — | — |
+| 14 | 17 | 200 | — |
+| 15 | special key 14 path | — | — |
+| 16 | 8 | — | — |
+| 17 | special key 14 path | — | — |
+| 18 | 5 | 40 | 15 |
+| 19 | 17 | 400 | — |
+| 20 | 8 | — | — |
+| 21 | 12 | 1 | — |
+| 22 | special key 14 path | — | — |
+| 23 | 7 | 40 | — |
+| 24 | 17 | 150 | — |
+| 25 | 8 | — | — |
+| 26 | 17 | 200 | — |
+| 27 | 16 | 250 | — |
+| 28 | 5 | 40 | 20 |
+| 29 | 17 | 250 | — |
+| 30 | 11 | — | — |
+| 31 | 6 | 20 | — |
+| 32 | 16 | 350 | — |
+| 33 | 6 | 40 | — |
+| 34 | 17 | 150 | — |
+| 35 | 5 | 40 | 20 |
+| 36 | 6 | 40 | — |
+| 37 | 9 | 2 | — |
+| 38 | 13 | — | — |
+| 39 | 18 | — | — |
+
+The three special inputs 15, 17 and 22 branch to the same block: request Achievement key `14`, call `Text::Achievement::getLevelText(3)`, and replace the `[num]` token before the result is inserted into the outer `Condition` template. The other rows are the exact register values emitted by the jump-table target blocks; r12/r9 are recorded as raw arguments, not assigned semantic token names here.
+
+### Confirmed ARMv6 / ARMv7 format divergence
+
+The common normal-branch block invokes `NSString stringWithFormat:` twice: first to construct the dictionary key from r3, then to construct decimal replacement text from r12/r9. The format constant is different between the executable slices:
+
+| Role | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `NSString` class reference | `0x10072C` | `0x10272C` |
+| `stringWithFormat:` selector reference | `0x1005D8` | `0x1025D8` |
+| format CFString passed to both formatting calls | `0x10299C` | `0x103F9C` |
+| backing C string | `0xF8964` | `0xF96E8` |
+| exact backing text | `charaselect_face_zel.png` | `%d` |
+| byte length | 24 | 2 |
+| first formatting call | `0xE91E0` | `0xEB05C` |
+| `getText` call with formatted key | `0xE91E4` | `0xEB060` |
+| second formatting call | `0xE9208` | `0xEB084` |
+
+**Confirmed:** ARMv6 uses `%d`, so its r3 value is formatted as a decimal key and its r12/r9 values are formatted as decimal strings for the subsequent replacement calls. The candidate key/value mapping in the table above is therefore supported for V6.
+
+**Confirmed discrepancy:** ARMv7 instead passes the exact CFString `charaselect_face_zel.png` to `stringWithFormat:`. That string contains no percent-format directive, so r3/r12/r9 are not interpolated by these calls. The next `getText` receives the formatted result, not the V6 decimal key. The source English `Achievement.strings` dictionary has no key named `charaselect_face_zel.png`.
+
+**Open:** why the V7 linked binary points at this image-name CFString instead of the corresponding `%d` CFString, and what fallback value the V7 localization path ultimately returns for that missing key. Do not report the V6 numeric mapping as V7 behavior, do not silently repair the binary reference, and do not claim identical Gold-condition behavior across slices. Paired source-binary SHA and the exact instruction/cstring/CFString addresses above make this a reproducible architecture-specific discrepancy.
