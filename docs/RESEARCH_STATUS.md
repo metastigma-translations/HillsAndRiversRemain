@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d`.
-- Exact-SHA CI #2428 for that SHA completed successfully: Python, native progression and SDL3 all passed.
-- All three `[itemname]` consumer paths are independently confirmed and documented: ItemUsed key `84`, Result key `86`, ItemGet conditional key `85` / `86` plus separate key `87`.
-- **Confirmed negative `[enemy]` literal audit:** `Game.strings` keys `65` and `159` contain `[enemy]`; the complete universal Mach-O and ARMv6/ARMv7 `__cstring` and `__cfstring` contain no `[enemy]` or lowercase `enemy` byte sequence. Capitalized `Enemy` bytes occur only within C++ symbol names. This rules out a direct static token literal, not a dynamically assembled token or an unused/legacy dictionary entry. See `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
-- Consumer status for keys `65` and `159` remains Open; the native Game-table lookup paths and the pre-expanded attack keys `160`–`164` must be classified before concluding use or non-use.
+- Verified base `main` immediately before this documentation checkpoint: `a4ebacae9ccad5e490e78f741f739ad2700885e6`.
+- Exact-SHA CI #2429 for that SHA completed successfully: Python, native progression and SDL3 all passed.
+- **Confirmed EventText → Game.strings dynamic-key path:** both ARM slices' `EventText::getMessage()` obtains an `Event::Data` pair from `Event::Map::getMessageId`, formats the second integer, and passes the first integer plus formatted key to `EventText::getText()`. `getText` case 0 supplies the `Game` table CFString to `localizedStringForKey:value:table:`. Addresses and selectors: `docs/EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`.
+- This establishes a dynamic lookup mechanism but does not yet prove that source keys `65` or `159` are selected. Their consumer mapping and the key `160`–`164` alternative paths remain Open.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

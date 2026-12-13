@@ -3,13 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d`.
-- Exact-SHA CI #2428 for `d7ea989fa8cf4c53ec3c03c7bce13fdf8c1e1e1d` completed successfully: Python, native progression and SDL3 all passed.
-- The three `[itemname]` consumers are separately confirmed in ARMv6/ARMv7: ItemUsed key `84`, Result key `86`, and ItemGet key `85` or `86` selected by argument `== 4` (plus its independent key `87` lookup). See `ITEMNAME_NATIVE_EXPANSION_NOTES.md`, `RESULT_ITEMNAME_EXPANSION_NOTES.md`, and `ITEMGET_ITEMNAME_EXPANSION_NOTES.md`.
-- **New Confirmed negative `[enemy]` fact:** original `Game.strings` keys `65` and `159` contain `[enemy]`, but the complete universal Mach-O and both slices' `__cstring` / `__cfstring` contain no `[enemy]` or lowercase `enemy` literal. Capitalized `Enemy` appears only in C++ symbol names. Full input hashes, byte-scan boundary and original text values: `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
-- **Next:** trace only the native Game-table lookup path(s) capable of requesting Game keys `65` and `159`; determine whether either key is requested, assembled through a dynamic numeric-key path, or never consumed. Also inspect whether attack-message keys `160`–`164` are selected as pre-expanded alternatives. Do not infer substitution merely from the names at keys `60`–`64`.
-- After classifying those consumers, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` resources as text/OpenStep dictionaries (not binary plists).
-- Static Mach-O/plist evidence only; no live original-app rendering or callback trace is claimed.
+- Verified `main` immediately before this documentation checkpoint: `a4ebacae9ccad5e490e78f741f739ad2700885e6`.
+- Exact-SHA CI #2429 for `a4ebacae9ccad5e490e78f741f739ad2700885e6` completed successfully: Python, native progression and SDL3 all passed.
+- The `[enemy]` source strings are keys `65` and `159`, but neither token nor lowercase `enemy` occurs as a C-string/CFString in the universal Mach-O or either ARM slice. See `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`; this does not establish non-use or dynamic generation.
+- **New Confirmed consumer path:** `EventText::getMessage()` retrieves a two-word `Event::Data` mapping from `Event::Map::getMessageId`, formats its second word via `stringWithFormat:`, then calls `EventText::getText(firstWord, formattedKey)`. `getText` case 0 passes the `Game` CFString to `localizedStringForKey:value:table:`. Paired ARMv7/ARMv6 entries and callsites: getMessageId `0x9E840/0xA0268`, getMessage `0x828F4/0x841C4`, getText `0x8264C/0x83F1C`; full table/selector evidence: `docs/EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`. This confirms a dynamic key path into Game.strings, not yet specific keys 65 or 159.
+- **Next:** join `Event::Map::getMessageId`'s registered message vectors with the already-parsed Story/Tutorial/Free Map event command corpus. Recover `(tableSelector,numericKey)` for each `messageScript`/`generalMessageScript` message index and test whether keys `65`, `159`, or `160`–`164` are actually selected. Do not re-open the DAT parser or EventData lifecycle audit.
+- After that bounded join, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as text/OpenStep dictionaries, not binary plists. Static code/resource analysis only; no live rendering claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 
