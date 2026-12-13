@@ -3,9 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `0a841fe9a8faa3c0d5e2b1a7e06bef8f14ca519c`. Exact-SHA CI #2431 was in progress when this documentation update was prepared.
-- **Confirmed Free Map message consumer:** `freemap.dat` section 17 / map ID 16 contains opcode-0 message index 91 at file offset `0x1EAD9`. Paired ARMv6/ARMv7 `getMessageId(1,16,91)` performs a direct `(1,16)` lookup; `createFree16` vector index 91 yields `(Game table selector 0, key 160)`. Original `Game.strings` key 160 is `You were attacked by\r\nBear!`. Full proof in `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`. Static mapping only, not a live UI observation.
-- The message-table vector audit remains the basis for the still-open global question: no `(0,65)` or `(0,159)` entries occur in any of the 34 creators. More direct consumers, especially `WarInfo::setWinRequirementsNo`, and exact DAT command selections for the remaining pre-expanded keys must still be checked.
+- Verified base `main` immediately before this documentation checkpoint: `dfa795915c58414cbfb70f774577f32562c9f39b`. Exact-SHA CI #2431 for its parent passed all three jobs; exact-SHA CI #2432 for `dfa795915c58414cbfb70f774577f32562c9f39b` was still running when this note was prepared.
+- **Confirmed Free Map 16 message:** section 17 / map ID 16 opcode-0 index 91 resolves by the Event::Data message dictionary to `Game.strings` key 160. Evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`.
+- **Confirmed Free Map 18 message sequence:** section 19 / event 0 has opcode-0 indices 96, 92, 97; in both ARM slices `(mode=1,map=18)` directly selects `createFree18`'s Event::Data vector, which yields `(Game,161)`, `(Game,162)`, `(Game,164)`. Source values are the pre-expanded Polar Bear, Bandit and Blizzard strings. Full byte offsets and paired address evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN_18.md`.
+- These are statically present data/lookup paths, not live-playthrough or display observations. Free Map 16 index 92/93 → keys 162/163 and the separate WarInfo caller remain Open.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
