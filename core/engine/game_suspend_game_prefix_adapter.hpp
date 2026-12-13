@@ -15,9 +15,6 @@
 
 namespace hills_and_rivers::engine {
 
-inline constexpr std::int32_t kGameSuspendPrefixVersionWord0 = 1;
-inline constexpr std::int32_t kGameSuspendPrefixVersionWord1 = 0;
-
 struct GameSuspendGamePrefixProjection {
     std::array<std::int32_t, game::kGameSuspendGamePrefixWordCount> rawWords{};
 
@@ -60,7 +57,6 @@ struct GameSuspendGamePrefixProjection {
 enum class GameSuspendGamePrefixStatus {
     success,
     invalid_fixed_prefix,
-    unsupported_version_marker
 };
 
 [[nodiscard]] inline std::optional<GameSuspendGamePrefixProjection>
@@ -77,12 +73,6 @@ decodeGameSuspendGamePrefix(
         if (status != nullptr) *status = GameSuspendGamePrefixStatus::invalid_fixed_prefix;
         return std::nullopt;
     }
-    if (words[0] != kGameSuspendPrefixVersionWord0 ||
-        words[1] != kGameSuspendPrefixVersionWord1) {
-        if (status != nullptr) *status = GameSuspendGamePrefixStatus::unsupported_version_marker;
-        return std::nullopt;
-    }
-
     GameSuspendGamePrefixProjection projection{};
     for (std::size_t index = 0; index < projection.rawWords.size(); ++index) {
         projection.rawWords[index] = words[index];
