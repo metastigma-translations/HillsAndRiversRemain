@@ -129,8 +129,8 @@ bool testEmptyNon18TailIsStillSelfDelimiting() {
 }
 
 bool testAllFixedComponentRangesAreExactAndLossless() {
-    auto words = makeFixedPrefix(4);
-    words.insert(words.end(), {8, 0, 1, 2, 3, 4, 5, 6});
+    auto words = makeFixedPrefix(kGameSuspendResultProcess);
+    words.insert(words.end(), {0, 1, 2, 3});
     const auto decoded = GameSuspendPayload::decode(words.data(), words.size());
     if (!expect(decoded.has_value(), "fixed component-range test payload decodes")) {
         return false;
