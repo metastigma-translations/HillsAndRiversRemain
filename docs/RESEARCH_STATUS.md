@@ -3,11 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `07ded32d16b993df5796f81eb620886862b8cbb9`; exact-SHA CI #2444 passed Python, native progression and SDL3.
-- **Confirmed Settings keys ↔ native CommonConfig:** both ARMv6/ARMv7 slices' `CommonConfig::initialize()` registers typed defaults via `NSUserDefaults registerDefaults:`; `load()` calls `floatForKey:` / `boolForKey:` for `volume`, `bgm`, `se`, `fix_orientation`; `save()` calls `setFloat:forKey:` / `setBool:forKey:` for those same values. Exact paired callsites, selectors, CStrings/CFStrings and offsets: `docs/COMMON_CONFIG_USER_DEFAULTS_PREFERENCE_NOTES.md`.
-- **Confirmed Info.plist exclusion:** none of the four preference names occurs as an exact decoded key or value in the original Info.plist.
-- **Confirmed in-app Config propagation:** paired `Scene::Config` switch callbacks write CommonConfig fields and immediately invoke the relevant Manager update methods. This is code-derived live propagation, not a live-device capture or proof that OS Settings UI was opened.
-- Open: determine actual invocation/lifecycle of `CommonConfig::load/save` and whether in-app switch changes persist through `save()`.
+- Verified base `main`: `${baseSha}`; exact-SHA CI #2445 passed Python, native progression and SDL3.
+- **Confirmed `CommonConfig::load()` direct caller:** both ARMv6 and ARMv7 have one direct call from `-[EAGLView initWithCoder:]` (V7 `0x3B80`, V6 `0x43EC`). The call follows Manager init/setView and Orientation SaveData load; BGM/SE fields are consumed immediately afterward. Paired context in `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
+- Open: confirm the sole `CommonConfig::save()` caller's button guard and exit semantics in `Scene::Config::touchEnd()`; no live persistence trace is claimed.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 

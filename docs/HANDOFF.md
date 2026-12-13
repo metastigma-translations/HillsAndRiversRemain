@@ -3,12 +3,10 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `07ded32d16b993df5796f81eb620886862b8cbb9`; exact-SHA CI #2444 completed successfully on Python, native progression and SDL3.
-- **New Confirmed Settings preference wiring:** all four keys from `Settings.bundle/Root.plist` have exact ARMv6/ARMv7 C-string/CFString objects and are used by `CommonConfig` with `NSUserDefaults`: `initialize()` registers defaults, `load()` reads `volume` as float and `bgm`/`se`/`fix_orientation` as Boolean, and `save()` uses the matching typed setters. Paired method/callsite and CFString addresses are in `docs/COMMON_CONFIG_USER_DEFAULTS_PREFERENCE_NOTES.md`.
-- **Info.plist negative result:** the 1,063-byte original Info.plist (SHA-256 `7a440225f43c837ffcdc17175ae5daa5545347c77a5ec14e6a07ae44179deb2b`) contains none of the four names as an exact key or value.
-- **In-app Config scene link:** `Scene::Config::changeRotateSwitch/changeSeSwitch/changeBgmSwitch` write `CommonConfig +0x06/+0x05/+0x04` and call paired Manager update methods. This proves native live propagation in the in-app Config scene; it is distinct from observing the OS Settings pane itself.
-- **Next:** trace actual invocation/ownership of `CommonConfig::load()` and `save()`; determine whether in-app Config changes are persisted by `save()` or only propagated live. Do not infer lifecycle or external Settings UI behavior from method existence.
-- No live original-device Settings UI or preference-write trace has been captured.
+- Verified `main` immediately before this caller checkpoint: `${baseSha}`; exact-SHA CI #2445 completed successfully on Python, native progression and SDL3.
+- **New Confirmed `CommonConfig::load()` lifecycle:** there is one direct BL callsite per architecture, inside `-[EAGLView initWithCoder:]` (V7 entry `0x38C4`, load call `0x3B80`; V6 entry `0x4130`, load call `0x43EC`). It runs after `Manager::init`, `Manager::setView`, and `SaveData::Orientation::load`; the initializer immediately consumes the loaded BGM and SE fields. See `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
+- **Next:** classify the sole `CommonConfig::save()` direct caller in `Scene::Config::touchEnd()` in both slices: verify its guard and the `createButton()` resource/role so we can state exactly which exit action persists the preferences. Do not infer save behavior from the method body alone.
+- No live-device launch or preference persistence trace has been captured.
 
 ## Sally direct writer / ArmyInit census — completed
 
