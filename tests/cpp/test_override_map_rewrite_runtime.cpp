@@ -119,7 +119,7 @@ bool testTextureAndFourArgumentBranchesDoNotMutateChipVectors() {
 
 bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
     game::OverrideMapRewriteRuntime runtime;
-    const auto result = runtime.applyTwoArgument(9, 0, 2);
+    const auto result = runtime.applyTwoArgument(9, 0, 9);
     return expect(
         result.status ==
             game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
