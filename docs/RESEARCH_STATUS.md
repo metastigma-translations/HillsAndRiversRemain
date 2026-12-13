@@ -3,10 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `07b9ab54ccc9d267dcb32486a1dda29b64abf28d`; exact-HEAD CI #2474 was in progress at last query.
-- **Confirmed Save native caller:** `Scene::Save::updateItemCount()` in both ARM slices calls `Text::getSaveText(4)` (V7 `0xC1E78`, V6 `0xC3998`). It counts non-`-1` values in the selected StorySlot's five-int array at `+0x08`, passes the result onward, and sends the final text to texture creation at `Save+0x184`.
-- Source entry and paired function/caller addresses: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Next:** resolve the `Text::getSaveText` table/key/fallback arguments and the intervening Objective-C selector/CFString identities, then the texture draw consumer.
+- Verified parent `main`: `3249c05501a134943d537db00e1cc8bf25ce11ef`; exact-HEAD CI #2475 completed successfully.
+- **Confirmed Save caller path:** `Scene::Save::updateItemCount()` counts non-`-1` entries in the selected StorySlot's five-int item array, calls `Text::getSaveText(4)`, formats the count with `%d`, replaces `[num]`, and writes texture `Save+0x184`. `Save::drawItemCount()` binds/draws that texture.
+- **Confirmed helper mismatch:** `Text::getSaveText(int)` uses `gameover_handicap_button.png` (no format directives) as the key formatter and requests that key from table `Save`, not numeric key `4`. V6 `value:` is CFString `wholebody_damon.png`; V7 `value:` is a `__DATA,__objc_selrefs` pointer to `requestProductData:`, not a CFString. Foundation runtime behavior is Open.
+- Full paired addresses, exact CFString identities and evidence boundary: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Next:** census all direct `Text::getSaveText` callsites in both complete ARM text sections and classify any other keys 0–3. Leave key 4's caller/helper/render flow and suspend persistence closed.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

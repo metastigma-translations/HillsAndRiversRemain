@@ -3,10 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` base for this native-caller checkpoint: `07b9ab54ccc9d267dcb32486a1dda29b64abf28d`; exact-HEAD CI #2474 was in progress at the last query. CI #2473 for its parent passed.
-- **Confirmed Save resource:** `Save.strings` key `4` is exactly `Items acquired: [num]` (201 bytes; SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`).
-- **First confirmed native path:** `Scene::Save::updateItemCount()` calls `Text::getSaveText(4)` in both slices (V7 `0xC1E78`, V6 `0xC3998`). The numeric input is the count of non-`-1` entries in the selected `SaveData::StorySlot+0x08` five-int item array. The resulting NSString flows to `ipl::Texture::createText` targeting `Save+0x184`. Evidence: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Next bounded task:** resolve `Text::getSaveText(int)` itself in both slices: exact key-to-table arguments for input 4, explicit fallback, the two Objective-C selector/CFString identities in `updateItemCount`, and precise `[num]` search/replacement order. Then identify where `Save+0x184` is drawn. Do not reopen suspendSave/suspendLoad serialization or reinterpret the numeric count.
+- Verified parent `main` HEAD for this Save helper checkpoint: `3249c05501a134943d537db00e1cc8bf25ce11ef`; exact-HEAD CI #2475 completed successfully.
+- **Save.strings source:** key `4` is exactly `Items acquired: [num]` (201 bytes; SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`).
+- **Confirmed caller-side path:** `Scene::Save::updateItemCount()` counts occupied entries in the selected StorySlot five-int item array, calls `Text::getSaveText(4)`, formats the count through `%d`, replaces exact `[num]`, and creates texture `Save+0x184`. `Save::drawItemCount()` binds and draws that same texture.
+- **Confirmed helper anomaly:** `Text::getSaveText(int)` formats the input using `gameover_handicap_button.png`, which has no printf conversion; it therefore requests that filename as the key from table `Save`, not key `4`. Its explicit `value:` argument is also architecture-specific: V6 passes CFString `wholebody_damon.png`; V7 passes a `__DATA,__objc_selrefs` address for `requestProductData:`, not a CFString. Exact calls, addresses, raw object identities and evidence limits: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Evidence boundary:** native arguments and texture flow are static facts; actual Foundation fallback/runtime handling and successful on-screen text are not observed.
+- **Next bounded task:** complete the Save class's direct `Text::getSaveText` callsite census in both full ARM text sections to determine whether keys 0–3 have other callers; inspect only those actual caller methods and their source key arguments. Do not repeat the already traced key-4 caller, helper anomaly, or suspend serialization.
 - Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement and PlayStage? audits; all `[itemname]`; Settings OpenStep/CommonConfig; RankList/MapDetail; purchase prompt; Network macros; Game keys 35/57/81/82/99; GameOver `kPersons`; Result `[min]`/`[sec]`.
 ## Sally direct writer / ArmyInit census — completed
 

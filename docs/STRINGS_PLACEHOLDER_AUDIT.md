@@ -199,3 +199,7 @@ The original English `Save.strings` binary plist has five entries, 201 bytes, SH
 ## Save.strings key 4 — first confirmed native caller
 
 In both ARM slices, `Scene::Save::updateItemCount()` calls `Text::getSaveText(4)`. It counts the values other than `-1` in the selected `SaveData::StorySlot+0x08` five-int item array, passes that count into its subsequent Objective-C text construction, and sends the returned text to `ipl::Texture::createText` at `Save+0x184`. Exact paired addresses and the evidence boundary are in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`. The table/fallback arguments and exact replacement selector/token order inside the helper and caller are still being decoded.
+
+## Save key 4 — native caller/helper/render result
+
+The complete ARMv6/ARMv7 path is documented in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`: `Save::updateItemCount()` counts occupied StorySlot item entries, calls `Text::getSaveText(4)`, uses a correct `%d` formatter and exact `[num]` replacement, then creates `Save+0x184`; `Save::drawItemCount()` later binds/draws that texture. However, the helper's own key formatter is `gameover_handicap_button.png` with no format directives, so the lookup key is not `4`. The explicit fallback is V6 CFString `wholebody_damon.png` but V7 a non-CFString `__objc_selrefs` pointer. Static arguments are confirmed; Foundation runtime outcome is not.
