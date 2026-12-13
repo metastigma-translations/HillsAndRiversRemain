@@ -3,11 +3,10 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` base for this purchase-text checkpoint: `a58112968b93c7e964f933ae4d31e580e38a01d7`; `docs/PURCHASE_PROMPT_MACRO_AUDIT.md` records the first confirmed BuyMap purchase-text fact.
-- **Confirmed:** `Scene::BuyMap::createPrice()` calls `Text::getSystemText` with `kAdditionalScenario` and `kPrice` in both slices (V7 `0x67B30/0x67B40`; V6 `0x69294/0x692A4`). Exact CFString objects and original System.strings values are in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
-- **Not yet confirmed:** this is not evidence that `System.strings:kBuy?` is consumed or that its `[stagename2]` / `[price]` placeholders are expanded by this method. The method has its own separate price-text construction.
-- **Next bounded task:** continue the static consumer census for `System.strings:kBuy?`: inspect the actual BuyMap, BuyMapAll, BuyMapRestore, and MapDetail purchase-transition call paths; map any direct `Text::getSystemText`/replacement arguments that lead to this exact key. If no static consumer is found, record the bounded negative result and leave dynamic/runtime use unclaimed. Do not infer use from English text or class names.
-- Previously closed: RankList and MapDetail stage-name paths; Silver/Bronze; Gold V6 dispatch and V6/V7 formatting discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
+- Verified `main` base: `ce63f694a1c29d92d44439c025b776636d556b23`; the previous technical/status checkpoints are recorded separately.
+- **Confirmed BuyMap price-text constructor:** `Scene::BuyMap::createPrice()` localizes `kAdditionalScenario` and `kPrice`, then formats `%@%d, %d　%@`. The two integers are `originalFreeMapNo(BuyMap+0x480)-9` and `originalFreeMapNo(BuyMap+0x480)-8`; the final `%@` is the original `$0.99 ` string. The formatted line is rendered into `BuyMap+0x380`. Exact paired addresses: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+- **Still Open:** whether `System.strings:kBuy?` is consumed by any native path, and whether its `[stagename2]` / `[price]` tokens are expanded anywhere. `BuyMap::createPrice()` is a separate price-line builder and must not be misreported as that prompt's consumer.
+- **Next bounded task:** classify only the possible `kBuy?` prompt consumers in `BuyMap::show/loadResource/touchEnd`, `BuyMapAll`, `BuyMapRestore`, and the MapDetail purchase transition. Trace exact text-key arguments and string-replacement sites in both ARM slices; if none exists, record the bounded negative result, leaving only dynamic/runtime use Open. Do not repeat the already-proven `kAdditionalScenario`/`kPrice` formatting chain.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
