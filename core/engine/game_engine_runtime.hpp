@@ -9,6 +9,7 @@
 #include "../script/script_event_runtime.hpp"
 #include "../script/script_event_controller.hpp"
 #include "../script/script_event_text_runtime.hpp"
+#include "../script/save_data_skip_persistence_host.hpp"
 #include "../events/native_event_flags.hpp"
 
 #include <array>
@@ -269,14 +270,42 @@ public:
         return boundScriptEventFlagPersistenceHost_;
     }
 
-    // Application-owned SaveData::Skip services bind both halves of the
-    // startup contract: the command-time persistence callback and the
-    // pre-EventCtrl initial 8+1+16 EventFlag snapshot.
+    // Keep an embedder's non-null virtual override first; when it leaves the
+    // service unbound, fall back to the application-owned SaveData::Skip host.
+    [[nodiscard]] script::ScriptEventFlagPersistenceHost*
+    resolvedScriptEventFlagPersistenceHost() {
+        script::ScriptEventFlagPersistenceHost* host =
+            scriptEventFlagPersistenceHost();
+        return host != nullptr ? host : boundScriptEventFlagPersistenceHost_;
+    }
+
     void bindScriptEventFlagPersistenceHost(
         script::ScriptEventFlagPersistenceHost* persistenceHost,
         std::optional<events::EventFlagState> initialFlags) noexcept {
         boundScriptEventFlagPersistenceHost_ = persistenceHost;
+        boundSaveDataSkipPersistenceHost_ = nullptr;
         initialEventFlagState_ = std::move(initialFlags);
+    }
+
+    void bindSaveDataSkipPersistenceHost(
+        script::SaveDataSkipPersistenceHost* persistenceHost,
+        std::optional<events::EventFlagState> initialFlags) noexcept {
+        boundScriptEventFlagPersistenceHost_ = persistenceHost;
+        boundSaveDataSkipPersistenceHost_ = persistenceHost;
+        initialEventFlagState_ = std::move(initialFlags);
+    }
+
+    // Application teardown clears only the service it installed; an
+    // independently supplied host remains owned by its embedder.
+    void unbindSaveDataSkipPersistenceHost(
+        script::ScriptEventFlagPersistenceHost* expected) noexcept {
+        if (boundScriptEventFlagPersistenceHost_ == expected) {
+            boundScriptEventFlagPersistenceHost_ = nullptr;
+            initialEventFlagState_.reset();
+        }
+        if (boundSaveDataSkipPersistenceHost_ == expected) {
+            boundSaveDataSkipPersistenceHost_ = nullptr;
+        }
     }
 
     [[nodiscard]] virtual std::optional<events::EventFlagState>
@@ -284,10 +313,16 @@ public:
         return initialEventFlagState_;
     }
 
+    [[nodiscard]] virtual bool markIntroductionSkip(std::size_t index) {
+        return boundSaveDataSkipPersistenceHost_ != nullptr &&
+            boundSaveDataSkipPersistenceHost_->markIntroductionSkip(index);
+    }
+
     virtual void drawCurrentScene() = 0;
 
 private:
     script::ScriptEventFlagPersistenceHost* boundScriptEventFlagPersistenceHost_{nullptr};
+    script::SaveDataSkipPersistenceHost* boundSaveDataSkipPersistenceHost_{nullptr};
     std::optional<events::EventFlagState> initialEventFlagState_{};
 };
 
@@ -1099,7 +1134,7 @@ public:
                 *commandHost, *eventCtrlServices,
                 script::kDefaultScriptFuncSynchronousStepBudget,
                 host.scriptSentenceEndingHost(),
-                host.scriptEventFlagPersistenceHost(),
+                host.resolvedScriptEventFlagPersistenceHost(),
                 host.scriptCommonRandomHost());
             ranNativeEventCtrl = lastNativeEventCtrlResult_.has_value();
         }

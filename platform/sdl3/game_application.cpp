@@ -12,8 +12,11 @@ GameApplication::GameApplication(
     std::size_t armySlotCount,
     engine::GameEngineHost& gameHost,
     engine::ManagerRuntimeHost& managerHost,
-    GamePlatformServices& platformServices)
-    : gameRuntime_(std::move(initialMap), armySlotCount),
+    GamePlatformServices& platformServices,
+    std::filesystem::path saveDataSkipPreferenceDirectory)
+    : saveDataSkipServices_(std::move(saveDataSkipPreferenceDirectory)),
+      gameHost_(gameHost),
+      gameRuntime_(std::move(initialMap), armySlotCount),
       gameScene_(std::make_shared<engine::GameEngineScene>(
           gameRuntime_, gameHost)),
       host_(manager_, managerHost, platformServices),
@@ -24,6 +27,14 @@ GameApplication::GameApplication(
     } else {
         constructionError_ = "failed to register the initial Game scene";
     }
+
+    // Native Manager loads SaveData::Skip before EventCtrl. Do the same while
+    // constructing the application so the Free Map factory can seed its first
+    // Script snapshot before EventDataInit runs.
+    saveDataSkipLoadStatus_ = saveDataSkipServices_.loadAndBind(gameHost_);
+    saveDataSkipServiceBound_ =
+        saveDataSkipLoadStatus_ == script::SaveDataSkipLoadStatus::loaded ||
+        saveDataSkipLoadStatus_ == script::SaveDataSkipLoadStatus::defaults_used;
 }
 
 GameApplicationCreateResult GameApplication::createFromFreeMapFile(
@@ -33,7 +44,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     std::size_t armySlotCount,
     engine::GameEngineHost& gameHost,
     engine::ManagerRuntimeHost& managerHost,
-    GamePlatformServices& platformServices) {
+    GamePlatformServices& platformServices,
+    std::filesystem::path saveDataSkipPreferenceDirectory) {
     GameApplicationCreateResult result{};
 
     resources::FreeMapScenario scenario;
@@ -58,10 +70,30 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         return result;
     }
 
-    // SaveData::Skip::load() runs during native Manager construction before
-    // EventCtrl. A bound SDL3/application service supplies the saved group-2
-    // words here so the initial owned Script snapshot starts from the same
-    // state that its command-time persistence callback will later update.
+    // GameApplication owns the store and persistence host. Construct it before
+    // the initial Script state is sampled and before EventDataInit mutates the
+    // descriptor queues, so startup hydration and command-time saves use the
+    // same persistent object.
+    std::unique_ptr<GameApplication> application =
+        std::make_unique<GameApplication>(
+            gameSceneId, copied.state, armySlotCount,
+            gameHost, managerHost, platformServices,
+            std::move(saveDataSkipPreferenceDirectory));
+    result.saveDataSkipLoadStatus = application->saveDataSkipLoadStatus();
+    if (result.saveDataSkipLoadStatus !=
+            script::SaveDataSkipLoadStatus::loaded &&
+        result.saveDataSkipLoadStatus !=
+            script::SaveDataSkipLoadStatus::defaults_used) {
+        result.error = GameApplicationCreateError::save_data_skip_load_failed;
+        return result;
+    }
+    if (!application->gameSceneRegistered()) {
+        result.error = GameApplicationCreateError::game_scene_registration_failed;
+        return result;
+    }
+
+    // Manager loads SaveData::Skip before EventCtrl. The application-owned
+    // service supplies all 25 group words to the initial Script snapshot.
     const auto initialEventFlagState = gameHost.scriptInitialEventFlagState();
     if (initialEventFlagState.has_value()) {
         scriptEvents.snapshot.eventFlags = *initialEventFlagState;
@@ -216,14 +248,6 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         return result;
     }
 
-    std::unique_ptr<GameApplication> application =
-        std::make_unique<GameApplication>(
-            gameSceneId, copied.state, armySlotCount,
-            gameHost, managerHost, platformServices);
-    if (!application->gameSceneRegistered()) {
-        result.error = GameApplicationCreateError::game_scene_registration_failed;
-        return result;
-    }
     if (initialStateDataSnapshot.has_value()) {
         result.stateDataSnapshotStatus =
             application->gameRuntime().mapRuntime().restoreNativeStateDataSnapshot(
@@ -293,12 +317,24 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
 
 GameApplication::~GameApplication() {
     shutdown();
+    if (saveDataSkipServiceBound_) {
+        gameHost_.unbindSaveDataSkipPersistenceHost(
+            &saveDataSkipServices_.persistenceHost());
+        saveDataSkipServiceBound_ = false;
+    }
 }
 
 bool GameApplication::start(const ApplicationConfig& config) {
     if (!gameSceneRegistered_) {
         return false;
     }
+    if (saveDataSkipLoadStatus_ != script::SaveDataSkipLoadStatus::loaded &&
+        saveDataSkipLoadStatus_ != script::SaveDataSkipLoadStatus::defaults_used) {
+        constructionError_ = "failed to load SaveData::Skip preference blob";
+        return false;
+    }
+    // The constructor performs the load/bind before the first frame; this
+    // guard keeps direct construction and repeated start() calls explicit.
     return platformApplication_.start(config, host_);
 }
 

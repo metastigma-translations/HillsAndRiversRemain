@@ -1232,20 +1232,14 @@ bool testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl() {
     RecordingServices platformServices(calls);
     RecordingManagerHost managerHost(calls);
     RecordingGameHost gameHost(calls);
-    platform::sdl3::Sdl3SaveDataSkipServices skipServices(preferenceRoot);
-    if (!expect(skipServices.loadAndBind(gameHost) ==
-                    script::SaveDataSkipLoadStatus::loaded
-                    && gameHost.scriptEventFlagPersistenceHost() ==
-                        &skipServices.persistenceHost(),
-                "SDL3 startup binds the loaded Skip host through GameEngineHost")) {
-        std::filesystem::remove_all(preferenceRoot, fileError);
-        return false;
-    }
-
     auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
-        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
-    if (!expect(static_cast<bool>(created),
-                "Free Map factory accepts the bound SaveData::Skip startup state")) {
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices,
+        preferenceRoot);
+    if (!expect(static_cast<bool>(created)
+                    && created.saveDataSkipLoadStatus ==
+                        script::SaveDataSkipLoadStatus::loaded
+                    && gameHost.scriptEventFlagPersistenceHost() != nullptr,
+                "GameApplication owns, loads and binds SaveData::Skip before Free Map EventDataInit")) {
         std::filesystem::remove_all(preferenceRoot, fileError);
         return false;
     }
@@ -1261,7 +1255,7 @@ bool testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl() {
 
     auto updated = saved.group2Words;
     updated[3] = 0xAABBCCDDu;
-    auto* persistence = gameHost.scriptEventFlagPersistenceHost();
+    auto* persistence = gameHost.resolvedScriptEventFlagPersistenceHost();
     if (!expect(persistence != nullptr
                     && persistence->saveSkipGroup2Words(updated),
                 "the bound GameEngineHost service persists subsequent group-2 mutations")) {
@@ -1270,14 +1264,58 @@ bool testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl() {
     }
 
     platform::sdl3::Sdl3SaveDataSkipServices reloaded(preferenceRoot);
+    const bool introMarkerSaved = created.application->markIntroductionSkip(10u);
     const auto reloadStatus = reloaded.load();
-    const bool persisted =
-        reloadStatus == script::SaveDataSkipLoadStatus::loaded
+    const bool persisted = introMarkerSaved
+        && reloadStatus == script::SaveDataSkipLoadStatus::loaded
         && reloaded.persistenceHost().snapshot().introductionMarkers[9]
+        && reloaded.persistenceHost().snapshot().introductionMarkers[10]
         && reloaded.persistenceHost().snapshot().group2Words == updated;
     std::filesystem::remove_all(preferenceRoot, fileError);
     return expect(persisted,
                   "one shared direct_flag.dat retains Introduction markers while GameEngine saves group2");
+}
+
+bool testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "malformed Skip fixture writes freemap.dat")) {
+        return false;
+    }
+
+    const std::filesystem::path preferenceRoot =
+        file.path.string() + ".malformed-preferences";
+    std::error_code fileError{};
+    std::filesystem::remove_all(preferenceRoot, fileError);
+    std::filesystem::create_directories(preferenceRoot, fileError);
+    if (fileError) return false;
+    {
+        std::ofstream output(
+            preferenceRoot / game::kSaveDataSkipPreferenceKey,
+            std::ios::binary | std::ios::trunc);
+        const std::array<std::uint8_t, 17> shortBlob{};
+        output.write(reinterpret_cast<const char*>(shortBlob.data()),
+                     static_cast<std::streamsize>(shortBlob.size()));
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices,
+        preferenceRoot);
+    const bool rejected =
+        !created
+        && created.error ==
+            platform::sdl3::GameApplicationCreateError::save_data_skip_load_failed
+        && created.saveDataSkipLoadStatus ==
+            script::SaveDataSkipLoadStatus::malformed_blob
+        && created.application == nullptr
+        && gameHost.resolvedScriptEventFlagPersistenceHost() == nullptr;
+    std::filesystem::remove_all(preferenceRoot, fileError);
+    return expect(rejected,
+                  "malformed direct_flag.dat stops application creation before the first Script EventDataInit");
 }
 
 bool testFactoryPreservesResourceAndMapIdErrors() {
@@ -1341,6 +1379,7 @@ int main() {
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactorySeedsInitialSallyModeGlobals()
         && testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl()
+        && testFactoryRejectsMalformedSaveDataSkipBeforeEventDataInit()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors();
 

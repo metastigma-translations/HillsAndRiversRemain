@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game_application_host.hpp"
+#include "save_data_skip_file_store.hpp"
 #include "../../core/engine/game_engine_scene.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/map_state.hpp"
@@ -28,6 +29,7 @@ enum class GameApplicationCreateError {
     native_state_data_snapshot_restore_failed,
     native_base_data_snapshot_restore_failed,
     native_army_data_snapshot_restore_failed,
+    save_data_skip_load_failed,
     game_scene_registration_failed
 };
 
@@ -43,7 +45,8 @@ public:
         std::size_t armySlotCount,
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
-        GamePlatformServices& platformServices);
+        GamePlatformServices& platformServices,
+        std::filesystem::path saveDataSkipPreferenceDirectory = {});
 
     [[nodiscard]] static GameApplicationCreateResult createFromFreeMapFile(
         const std::filesystem::path& freemapPath,
@@ -52,7 +55,8 @@ public:
         std::size_t armySlotCount,
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
-        GamePlatformServices& platformServices);
+        GamePlatformServices& platformServices,
+        std::filesystem::path saveDataSkipPreferenceDirectory = {});
 
     GameApplication(const GameApplication&) = delete;
     GameApplication& operator=(const GameApplication&) = delete;
@@ -93,6 +97,13 @@ public:
     [[nodiscard]] bool gameSceneRegistered() const noexcept {
         return gameSceneRegistered_;
     }
+    [[nodiscard]] script::SaveDataSkipLoadStatus
+    saveDataSkipLoadStatus() const noexcept {
+        return saveDataSkipLoadStatus_;
+    }
+    [[nodiscard]] bool markIntroductionSkip(std::size_t index) {
+        return gameHost_.markIntroductionSkip(index);
+    }
     [[nodiscard]] std::uint64_t frameCount() const noexcept {
         return host_.frameCount();
     }
@@ -102,6 +113,12 @@ public:
     }
 
 private:
+    // The store must outlive the persistence host that holds its reference.
+    Sdl3SaveDataSkipServices saveDataSkipServices_;
+    engine::GameEngineHost& gameHost_;
+    script::SaveDataSkipLoadStatus saveDataSkipLoadStatus_{
+        script::SaveDataSkipLoadStatus::storage_failure};
+    bool saveDataSkipServiceBound_{false};
     engine::GameEngineRuntime gameRuntime_;
     std::shared_ptr<engine::GameEngineScene> gameScene_;
     engine::ManagerRuntime manager_;
@@ -125,6 +142,8 @@ struct GameApplicationCreateResult {
         game::NativeStateDataSnapshotStatus::success};
     game::NativeBaseDataSnapshotStatus baseDataSnapshotStatus{
         game::NativeBaseDataSnapshotStatus::success};
+    script::SaveDataSkipLoadStatus saveDataSkipLoadStatus{
+        script::SaveDataSkipLoadStatus::storage_failure};
     std::unique_ptr<GameApplication> application{};
 
     [[nodiscard]] explicit operator bool() const noexcept {

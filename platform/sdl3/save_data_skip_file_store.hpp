@@ -204,10 +204,8 @@ public:
             status == script::SaveDataSkipLoadStatus::defaults_used) {
             events::EventFlagState initialFlags{};
             initialFlags.group2 = persistence_.snapshot().group2Words;
-            gameHost.bindScriptEventFlagPersistenceHost(
+            gameHost.bindSaveDataSkipPersistenceHost(
                 &persistence_, initialFlags);
-        } else {
-            gameHost.bindScriptEventFlagPersistenceHost(nullptr, std::nullopt);
         }
         return status;
     }
