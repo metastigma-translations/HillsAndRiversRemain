@@ -291,3 +291,12 @@ Within `TurnEndFunc()`, the Script timer is updated before the type-5 event poll
 The logical `turnEnd()` call sequence is followed by `turnEndBombard` → `turnEndFort` → `turnEndGoldMine` in both slices (V7 calls `0x1D9CC/0x1D9D4/0x1D9DC`; V6 `0x1E66C/0x1E674/0x1E67C`). None of these symbol-bounded bodies contains an ArmyInit/cancelArmy call. See lifecycle audit section 46 for function address spans and the correction of the earlier false Fort lead.
 
 The remaining same-pass edge is TurnEndFunc's four SetArmySpeed calls over army rows and the separate updateComputer helper path.
+
+
+## 11. Sally sentinel in process-9 BattleFunc, TurnEndFunc and updateComputer
+
+The Tutorial/selector-2 Sally row is not a moving army: `singleTapEnd()` writes ARMY_DATA +0x1C=-1 at V7 `0x303A4` / V6 `0x3136C`. BattleFunc skips negative-progress rows before processing the row's route or battle fields (V7 `0x2EF70–0x2EF78`, V6 `0x2FF2C–0x2FF34`). TurnEndFunc's five SetArmySpeed call sites likewise require owner == selected state and progress +0x1C >=0; paired call list is in lifecycle section 47. SetArmySpeed only updates +0x1C/+0x20/+0x24.
+
+`updateComputer()` still runs other entered, non-ruined states after A850 is set: its A850 test only skips the no-argument ComputerUseItem overload (V7 `0x25520–0x25538`, V6 `0x26364–0x2637C`), then the state loop continues. That loop skips the active state A7E8 and ruined states. The per-state AI therefore does not run for the Sally-owned active state; other states may still run their AI. The audited no-argument/per-state ComputerUseItem functions and per-state AI helpers do not directly write A698/ABB8 or call ArmyInit/cancelArmy; AI Teleporter setup uses ABBC, distinct from ABB8.
+
+The remaining same-pass reset is conditional: an ordinary already-moving army can enter BattleFunc and, if its battle resolves at the selected Sally source, follow DamageCalculate's Sally settlement/clear branch before the final A850 test. It is not a mandatory reset on every process-9 pass. See lifecycle section 47.

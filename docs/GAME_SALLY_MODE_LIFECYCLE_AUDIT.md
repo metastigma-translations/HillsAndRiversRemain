@@ -1014,3 +1014,74 @@ Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e5
 ### Still Open
 
 `TurnEndFunc()` also iterates army rows and invokes `SetArmySpeed` (V7 `0x257E0`, `0x25E3C`, `0x25E98`, `0x25EF4`; V6 `0x26634`, `0x26C8C`, `0x26CE8`, `0x26D44`). This may update ordinary army movement speed; whether the loops can select the active Sally provisional row and whether SetArmySpeed mutates any Sally-relevant word is the next bounded check. The separate `updateComputer()` caller/helper path also remains Open.
+
+
+## 47. Sally provisional row is explicitly hidden from moving-army and speed-expiry scans
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 disassembly.
+
+### Fresh Sally row explicitly rewrites progress to -1
+
+The successful provisional row setup in `singleTapEnd()` does not rely on the prior contents left by `ArmyInit()`. After selecting the free slot by ARMY_DATA owner +0x00 == -1, it explicitly writes:
+- owner +0x00 = active state;
+- source snapshot +0x04 = -1;
+- pending troop amount +0x08 = 0;
+- source BASE_DATA index +0x0C;
+- **movement progress +0x1C = -1**;
+- +0x28 and +0x2C = -1; +0x30 = 0.
+
+Paired stores:
+| Field | ARMv7 | ARMv6 |
+|---|---:|---:|
+| +0x00 owner | `0x30354` | `0x3131C` |
+| +0x04 source snapshot = -1 | `0x30350` | `0x31314` |
+| +0x08 pending troops = 0 | `0x3034C` | `0x31318` |
+| +0x0C source base | `0x3039C` | `0x31360` |
+| +0x1C progress = -1 | `0x303A4` | `0x3136C` |
+| +0x28 / +0x2C = -1; +0x30=0 | `0x303A8–0x303B0` | `0x31370–0x31378` |
+| A698 activation | `0x30420` | `0x313E8` |
+
+This explicitly overwrites a stale +0x1C value that may have survived a previous partial `ArmyInit()`.
+
+### BattleFunc skips the provisional Sally row
+
+The first per-row gate in `BattleFunc()` requires:
+1. ARMY_DATA +0x00 != -1; and
+2. ARMY_DATA +0x1C >= 0.
+
+ARMv7 addresses: owner load/compare `0x2EF64–0x2EF6C`; progress load/compare/negative branch `0x2EF70–0x2EF78`.
+ARMv6: owner load/compare `0x2FF20–0x2FF28`; progress load/compare/negative branch `0x2FF2C–0x2FF34`.
+
+Because Sally activation writes +0x1C=-1, the provisional row is skipped by BattleFunc before any ordinary moving-army processing or route/battle resolution. This means the provisional Sally army does not itself generate a BattleFunc arrival or DamageCalculate call.
+
+### TurnEndFunc has five SetArmySpeed sites; all require a nonnegative moving row
+
+Correction to section 46: the paired disassembly has **five**, not four, direct `SetArmySpeed(index,false)` calls per slice.
+
+| Call | ARMv7 | ARMv6 |
+|---:|---:|---:|
+| 1 | `0x257E0` | `0x26634` |
+| 2 | `0x25E3C` | `0x26C8C` |
+| 3 | `0x25E98` | `0x26CE8` |
+| 4 | `0x25EF4` | `0x26D44` |
+| 5 | `0x25F50` | `0x26DA0` |
+
+Each scan first compares the row owner with the state whose speed-up timer expired, then loads ARMY_DATA +0x1C and branches around SetArmySpeed if that progress value is negative. First paired gate: V7 owner compare `0x257B0–0x257B8`, progress check `0x257C8–0x257D0`; V6 owner compare `0x26604–0x2660C`, progress check `0x2661C–0x26624`. The same owner/progress filter is repeated by the four later unrolled cases.
+
+`SetArmySpeed(int,bool)` is V7 `0x21964`, V6 `0x2275C`. It updates the selected ordinary army's +0x1C, +0x20 and +0x24 movement/speed fields. Its relevant stores are V7 `0x21AE4, 0x21B08, 0x21B50, 0x21B60, 0x21B9C`; V6 `0x228D8, 0x228FC, 0x22944, 0x22954, 0x22990`. It has no A698/ABB8 access, ArmyInit or cancelArmy call. The Sally row never reaches it because progress is -1.
+
+### updateComputer after A850 is set
+
+Paired `updateComputer()` entries: V7 `0x254F4`; V6 `0x26338`.
+
+- Both first return when Script is active or Game +0xA87C is nonzero.
+- The A850 test gates only the **no-argument** `ComputerUseItem()`: if A850 == -1, V7 calls it at `0x25534`, V6 at `0x26378`; when A850 != -1, the branch skips that call and continues into the entered-state AI loop.
+- The loop still visits entered states 0..3, but skips the current state when stateIndex == Game +0xA7E8 and skips a state whose ruined flag is set. Therefore, with Sally active for the current state, its own `ComputerFunc(state)` does not execute; other entered, non-ruined states may still execute their per-state AI.
+- `ComputerFunc(state)` may call ComputerMoveHead/ComputerAvoidBomb, ComputerInroad, ComputerSendArmy, ComputerRetreat and `ComputerUseItem(state,int)`. Those helpers use ordinary free army slots and do not directly access Sally A698/ABB8 or call ArmyInit/cancelArmy. The no-argument and per-state ComputerUseItem bodies likewise contain no direct A698/ABB8, ArmyInit or cancelArmy path. AI Teleporter preparation uses the separate temporary `Game +0xABBC` field, not Sally's +0xABB8.
+- AI-created rows use GetFreeArmy(), whose free-slot criterion is owner +0x00 == -1. The Sally row has active owner +0x00 and is therefore not available for AI allocation.
+
+### Consequence and remaining conditional edge
+
+The Sally provisional row is now excluded from both BattleFunc and all five TurnEndFunc speed-expiry scans, and SetArmySpeed itself cannot clear Sally. updateComputer does not run ComputerFunc for the active Sally state; it may still run other states' AI, which uses other free army rows and has no direct Sally reset.
+
+This closes the previously hypothesized **mandatory** TurnEndFunc/AI reset. It does not exclude a different, already-moving army from reaching the selected Sally source base: ordinary BattleFunc processing of such an incoming army can enter the Sally-specific DamageCalculate branch and clear A698 as part of battle settlement. That is a conditional combat edge, not an unconditional per-pass reset. The final A850 transition is statically reachable with A698 still active when no such incoming battle resolves and the provisional troop amount remains positive; live-device timing/state capture remains unperformed.

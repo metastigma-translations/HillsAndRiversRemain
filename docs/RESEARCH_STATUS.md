@@ -1,5 +1,14 @@
 # Research status
 
+## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
+
+Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
+
+Paired ARMv6/ARMv7 disassembly confirms that `singleTapEnd()` explicitly writes Sally provisional ARMY_DATA +0x1C=-1 (V7 0x303A4, V6 0x3136C), overwriting stale progress left by partial ArmyInit. BattleFunc skips all negative-progress rows (V7 0x2EF70–0x2EF78, V6 0x2FF2C–0x2FF34). TurnEndFunc actually contains five SetArmySpeed sites per slice (V7 0x257E0/0x25E3C/0x25E98/0x25EF4/0x25F50; V6 0x26634/0x26C8C/0x26CE8/0x26D44/0x26DA0), each gated by owner equality and progress >=0. SetArmySpeed itself only updates +0x1C/+0x20/+0x24. See lifecycle section 47 and ARMY_DATA_NOTES “Sally provisional row progress sentinel”.
+
+`updateComputer()` A850 guard skips only no-arg ComputerUseItem; per-state AI continues for other entered, non-ruined states, but skips the active state A7E8. The no-arg/per-state item routines and per-state AI helpers have no direct A698/ABB8, ArmyInit or cancelArmy path; AI Teleporter uses ABBC. This closes the mandatory AI/TurnEnd reset hypothesis. **Remaining conditional edge:** an ordinary incoming moving army can still reach the selected Sally base and trigger the Sally-specific DamageCalculate settlement/clear branch inside BattleFunc. Thus the opcode-40 → final A850 gate can retain A698 when no such battle resolves and the Sally provisional amount remains positive; this is static conditional reachability, not a live-device capture.
+
+
 ## Latest verified TurnEndFunc timer poll / turnEnd helper checkpoint — 2026-12-13
 
 Starting main: `2877b930e9c66ade14d92004339447c7f05a397c`; exact-SHA CI #2397 passed all three jobs (native C++, Python, SDL3).

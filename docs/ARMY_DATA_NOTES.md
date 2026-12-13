@@ -306,3 +306,12 @@ Important index distinction:
 - updateGameEnd bulk-resets all thirty rows but has no direct Game +0xA698 or +0xABB8 access.
 
 ArmyInit itself remains the three-word partial reset described above. The census does not upgrade it into a full fourteen-word constructor or imply that it clears Sally's byte/index.
+
+
+## Sally provisional row progress sentinel and moving-army filters
+
+The normal Sally activation path `singleTapEnd()` selects a free army slot and explicitly stores its active-state owner, source snapshot -1, pending amount 0, source base, and **progress +0x1C = -1**. ARMv7 progress store `0x303A4`; ARMv6 `0x3136C`. This rewrite is essential because the partial `ArmyInit()` routine does not clear every trailing field, including +0x1C.
+
+The normal `BattleFunc()` army loop first skips owner -1, then skips every record with progress +0x1C < 0 (V7 `0x2EF64–0x2EF78`, V6 `0x2FF20–0x2FF34`). Thus an active Sally provisional row does not enter ordinary moving-army, arrival or battle processing. The same invariant is used by the five TurnEndFunc speed-expiry scan cases before they call SetArmySpeed; see GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 47.
+
+Keep +0x1C=-1 distinct from ArmyInit's free-slot marker at +0x00=-1: Sally owns/reserves the row but deliberately keeps it outside the moving-route domain until `troop()` commits it through SetArmyMove.
