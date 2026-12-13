@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this correction: 99281513763a52db5efc01bb0900ffe74e5bc800.
-- CI #2411 is checking the complete `EXPECTED_EVENTS` rename after #2409 import failure.
-- **Additional correction from source comparison:** the capture helper emits roots with `hex()` lowercase; validator now parses root addresses numerically, and tests mirror that exact representation.
-- Root equality remains exact numeric `Game + offset`; only case-sensitive string comparison is removed.
-- No live Tutorial trace exists yet.
+- Current main before this LLDB API correction: 69dd958a05123b42349f186fc0a4c306cc1da053.
+- CI #2412 was in progress: Python passed; native progression and SDL3 were still running at last query.
+- **Newly confirmed LLDB API issue:** the one-argument `SetScriptCallbackFunction(name)` overload returns void. The old helper tested its result as a boolean, which would mark callback installation as failed. Use the two-argument `SetScriptCallbackFunction(name, SBStructuredData())` overload, check its `SBError`, and supply the documented four-argument callback signature.
+- The helper and its synthetic tests are corrected in this checkpoint. The original LLDB attachment/live-process validation remains Open.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

@@ -118,3 +118,8 @@ The first constant rename left one derived-set reference using the old name `ORD
 ## Table-root comparison correction
 
 The capture helper emits root addresses with Python `hex()`, which uses lowercase hexadecimal digits. The validator now parses each root string to an integer and compares it with the independently derived `Game + offset`. This preserves exact address verification without rejecting a correct lowercase JSONL address. The synthetic fixture now uses the helper's actual lowercase ARMY_DATA root representation (`0x109da0`).
+
+
+## Critical LLDB callback registration correction
+
+The official LLDB Python API distinguishes two overloads: `SetScriptCallbackFunction(name)` returns no value, while `SetScriptCallbackFunction(name, SBStructuredData)` returns `SBError` and passes `(frame, bp_loc, extra_args, internal_dict)` to the callback. The first helper draft incorrectly used the void overload in a boolean expression, which would reject the breakpoint. The helper now uses the error-reporting overload, checks `SBError.Fail()`, and accepts the four-argument callback. Two synthetic tests verify the successful and error-return paths. See the [official SBBreakpoint API](https://lldb.llvm.org/python_api/lldb.SBBreakpoint.html) and [SBError API](https://lldb.llvm.org/python_api/lldb.SBError.html).

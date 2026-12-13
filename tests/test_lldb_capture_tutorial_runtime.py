@@ -16,8 +16,13 @@ class FakeError:
         return "unmapped fake memory"
 
 
+class FakeStructuredData:
+    pass
+
+
 fake_lldb = types.ModuleType("lldb")
 fake_lldb.SBError = FakeError
+fake_lldb.SBStructuredData = FakeStructuredData
 sys.modules["lldb"] = fake_lldb
 helper_path = pathlib.Path(__file__).parents[1] / "tools" / "lldb_capture_tutorial_runtime.py"
 spec = importlib.util.spec_from_file_location("tutorial_capture_helper_test", helper_path)
@@ -43,6 +48,30 @@ class CaptureMemoryTests(unittest.TestCase):
     def setUp(self):
         self.game = 0x100000
         self.process = FakeProcess()
+
+    def test_breakpoint_callback_uses_error_reporting_overload(self):
+        class FakeBreakpoint:
+            def __init__(self, error):
+                self.error = error
+                self.args = None
+            def SetScriptCallbackFunction(self, *args):
+                self.args = args
+                return self.error
+
+        bp = FakeBreakpoint(FakeError())
+        self.assertTrue(helper.set_breakpoint_callback(bp))
+        self.assertEqual(len(bp.args), 2)
+        self.assertTrue(bp.args[0].endswith(".on_breakpoint"))
+        self.assertIsInstance(bp.args[1], FakeStructuredData)
+
+    def test_breakpoint_callback_reports_llbd_registration_failure(self):
+        error = FakeError()
+        error.failed = True
+        class FakeBreakpoint:
+            def SetScriptCallbackFunction(self, *args):
+                return error
+        with self.assertRaises(RuntimeError):
+            helper.set_breakpoint_callback(FakeBreakpoint())
 
     def test_game_scene_pass_ids_are_monotonic_per_thread(self):
         counters = {}

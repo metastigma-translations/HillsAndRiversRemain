@@ -3,11 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this fix: 99281513763a52db5efc01bb0900ffe74e5bc800.
-- CI #2410 is checking the first event-name correction. CI #2409's Python import failure was caused by the stale `ORDER` reference.
-- **New validator correction:** live helper emits table roots using Python `hex()` (lowercase); validator now parses root strings as integers before comparing against Game+offset. The fixture now uses the helper's actual lowercase address representation.
-- This prevents a false failure on a valid live capture; it does not relax the numeric root check.
-- Next: validate both symbol-name and root-address corrections in the next exact-SHA CI run.
+- Current main before this fix: 69dd958a05123b42349f186fc0a4c306cc1da053.
+- Exact-SHA CI #2412 is checking the JSONL validator/root-address correction; Python passed, native progression and SDL3 were still running at last query.
+- **Newly confirmed LLDB API issue:** the one-argument `SBBreakpoint.SetScriptCallbackFunction(name)` returns `void`; the helper incorrectly treated it as a boolean and would reject/delete the breakpoint. The two-argument overload with `SBStructuredData` returns `SBError` and requires a four-argument Python callback.
+- **Correction:** helper now uses the two-argument overload, checks `SBError.Fail()`, and callback accepts `(frame, location, extra_args, internal_dict)`. Two synthetic tests cover successful and failed callback registration.
+- Official API reference: https://lldb.llvm.org/python_api/lldb.SBBreakpoint.html
+- Next: validate callback installation fix through exact-SHA CI; no original app attachment/live trace has yet been obtained.
 
 
 ## Verified process transition checkpoint — source binary paired audit

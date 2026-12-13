@@ -52,6 +52,15 @@ def next_game_scene_pass(counters, thread_id):
     return counters[thread_id]
 
 
+def set_breakpoint_callback(breakpoint):
+    """Use LLDB's error-reporting overload rather than the legacy void overload."""
+    error = breakpoint.SetScriptCallbackFunction(
+        NAME + ".on_breakpoint", lldb.SBStructuredData())
+    if error.Fail():
+        raise RuntimeError(error.GetCString() or "LLDB rejected the breakpoint script callback")
+    return True
+
+
 def read_memory(process, address, size):
     error = lldb.SBError()
     data = process.ReadMemory(address, size, error)
@@ -116,7 +125,7 @@ def emit(record):
     output.flush()
 
 
-def on_breakpoint(frame, location, internal_dict):
+def on_breakpoint(frame, location, extra_args, internal_dict):
     try:
         thread = frame.GetThread()
         process, tid = thread.GetProcess(), thread.GetThreadID()
@@ -205,11 +214,16 @@ def configure(debugger, command, result, internal_dict):
                 failures.append("%s unresolved at 0x%X" % (label, state["slide"] + va))
                 continue
             bp = selected.BreakpointCreateBySBAddress(address)
-            if (not bp.IsValid() or bp.GetNumLocations() == 0 or
-                    not bp.SetScriptCallbackFunction(NAME + ".on_breakpoint")):
-                failures.append(label + " breakpoint callback setup failed")
+            if not bp.IsValid() or bp.GetNumLocations() == 0:
+                failures.append(label + " breakpoint location setup failed")
                 if bp.IsValid():
                     selected.BreakpointDelete(bp.GetID())
+                continue
+            try:
+                set_breakpoint_callback(bp)
+            except RuntimeError as exc:
+                failures.append("%s callback setup failed: %s" % (label, exc))
+                selected.BreakpointDelete(bp.GetID())
                 continue
             breakpoints.append(bp.GetID())
             state["labels"][bp.GetID()] = label
