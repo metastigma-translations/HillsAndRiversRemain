@@ -75,12 +75,12 @@ public:
         result.key = key;
         result.countBefore = chips_.size();
 
-        if (scenarioId == 20 || scenarioId == 36) {
+        if (scenarioId == 20 || scenarioId == 35) {
             return eraseFirstMatching(key, result);
         }
 
-        if (scenarioId == 30) {
-            return toggleScenarioThirtyKey(key, result);
+        if (scenarioId == 29) {
+            return toggleScenarioTwentyNineKey(key, result);
         }
 
         if (scenarioId == 39) {
@@ -116,7 +116,7 @@ private:
     }
 
     [[nodiscard]] static std::optional<OverrideMapChipRecord>
-    scenarioThirtyRecord(const std::array<std::int32_t, 2>& key) noexcept {
+    scenarioTwentyNineRecord(const std::array<std::int32_t, 2>& key) noexcept {
         if (key == std::array<std::int32_t, 2>{{3, 1}}) {
             return OverrideMapChipRecord{
                 key,
@@ -148,7 +148,7 @@ private:
         return std::nullopt;
     }
 
-    [[nodiscard]] OverrideMapRuntimeResult toggleScenarioThirtyKey(
+    [[nodiscard]] OverrideMapRuntimeResult toggleScenarioTwentyNineKey(
         const std::array<std::int32_t, 2>& key,
         OverrideMapRuntimeResult result) {
         for (auto it = chips_.begin(); it != chips_.end(); ++it) {
