@@ -3,13 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `1c069257b2224f381372013ab35718b6a0cc9ba4`. Exact-SHA CI #2439 for parent `84c06c87a52f5c6b33e78096b52122e5393929c1` completed successfully: Python, native progression and SDL3 all passed.
-- **Confirmed ItemMessage routing:** `ItemUsed::show` passes general ID from `STATE_DATA+0x14` as formal argument 4 to `getItemMessage`, which selects `ItemMessage[min(generalId,7)]`; the item's own ID selects `Attack/Defense/BeefUp` by `%10`. Details in `ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`; `STATE_DATA_NATIVE_SNAPSHOT.md` was corrected accordingly.
-- **New Confirmed `[enemy]` consumer closure:** all eight canonical Game-table materialization call paths are classified; their fixed keys are 90,172,91,86,84,87,85/86, while EventText and WarInfo use Event::Data. All 34 × 256 Event::Data vectors have no `(Game,65)` or `(Game,159)` pair. Opcode 1 `generalMessageScript` also reaches the same EventData map with index `cmd[1]+generalId`; it does not bypass it. See `docs/GAME_ENEMY_CONSUMER_CLOSURE.md`.
-- The two source `[enemy]` entries therefore have no native consumer identified in the audited Game-table/Event::Data paths of the supplied executable. Do not claim definitive global non-use; dynamic assembly or external code is outside the evidence boundary.
-- **Next:** parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` dictionaries as OpenStep text (not binary plist). Preserve the BOM and raw bytes; produce a read-only audit with keys, decoded values, resource hashes and strict regression tests or a standalone verifier if it is justified by the project structure.
-- No live rendering or runtime callback claim. — source binary paired audit
-
+- Verified `main` immediately before this documentation checkpoint: `257ebb41bce6f452a793082368470a55bbee476d`. Exact-SHA CI for this base was not yet returned by Actions when this update was prepared.
+- **Confirmed five Settings dictionaries parsed:** all `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` are UTF-8-BOM OpenStep text plist files, not binary plists. `plutil -lint` passed all five; JSON conversion produced four common keys and 20 localized values. Exact per-file sizes, SHA-256, BOM and values: `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`.
+- The earlier `STRINGS_PLACEHOLDER_AUDIT.md` census remains 56 binary dictionaries + five text Settings dictionaries; this update completes the five-file text parse without modifying source bytes.
+- **Next:** inspect how `Settings.bundle` is represented in the reduced archive and whether the corresponding `Root.plist` / preference schema is present. If the schema is absent, record that boundary and do not infer UI wiring from `Root.strings` labels alone. Then decide whether extending the reusable scanner with an explicit read-only OpenStep mode is warranted; any parser must preserve BOM/raw bytes and fail closed on unsupported syntax.
+- No live Settings UI or device presentation claim.
 - Previous main: `1c605efa3ed0ec4d43a9a583d574e1cc35be8809`; exact-SHA CI #2387 passed before this documentation checkpoint.
 - Process 9 `updateGamePlay()` selects process 10 on `Game +0xA850 != -1` (ARMv7 `0x30E18–0x30E48`, ARMv6 `0x31E48–0x31E78`); the branch does not test A698.
 - Process 10 dispatches to `updateGameEnd()` (ARMv7 `0x38920`, ARMv6 `0x39AE4`), whose tail selects process 11 (ARMv7 `0x12D0C–0x12D24`, ARMv6 `0x1374C–0x13764`). Process 11 dispatches to `updateFadeOut()` (ARMv7 `0x3892C`, ARMv6 `0x39AF0`).

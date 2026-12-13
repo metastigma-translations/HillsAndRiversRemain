@@ -128,3 +128,8 @@ The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mo
 ## Native RankList stage-label consumers
 
 `System.strings:kStageNoMacro` is exactly `Stage [num]`; `kStageNameMacro` is exactly ` : [stagename]`. `Scene::RankList::createStageNames()` in both ARMv6/ARMv7 formats stage numbers 1–10 and replaces `[stagename]` with `Text::getMapText(i)` for stage indices 0–9. The original CFString objects, selectors and all callsite addresses are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. A separate `[stagename]` xref in `MapDetail::touchEnd()` remains open.
+
+
+## Five non-binary Settings text dictionaries — parsed separately
+
+The five `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` files are UTF-8-BOM OpenStep text plists, not binary plists. They were validated separately with `plutil -lint` and converted to JSON. Each contains exactly `Volume`, `BGM`, `SE`, and `FixOrientation`; all 20 exact locale values and each file's size/hash are in `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`. The source files were not reserialized or modified.
