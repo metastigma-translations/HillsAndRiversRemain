@@ -367,6 +367,13 @@ jobs:
           -o /tmp/test_game_suspend_game_prefix_adapter
       - name: Run native Game suspend scalar prefix adapter tests
         run: /tmp/test_game_suspend_game_prefix_adapter
+      - name: Build native Result suspend projection tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_suspend_result_projection.cpp
+          -o /tmp/test_game_suspend_result_projection
+      - name: Run native Result suspend projection tests
+        run: /tmp/test_game_suspend_result_projection
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
