@@ -4352,6 +4352,48 @@ bool testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips() {
                   "GameEngineGlobalsSnapshot preserves source and destination CGRect values");
 }
 
+
+bool testNativeGameGlobalsSnapshotPreservesSeparateMapRewriteVectors() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    const auto fillResult = source.overrideMapRuntime().applyMapFill(29, 3, 1);
+    const auto rewriteResult =
+        source.overrideMapRewriteRuntime().applyTwoArgument(9, 9, 4);
+    if (!expect(fillResult.status == game::OverrideMapRuntimeStatus::added
+                    && rewriteResult.status ==
+                        game::OverrideMapRewriteRuntimeStatus::chip_added,
+                "mapFill and mapReWrite populate their separate owners")) {
+        return false;
+    }
+
+    auto rewriteSnapshot = source.overrideMapRewriteRuntime().snapshot();
+    rewriteSnapshot.firstVector.push_back(game::OverrideMapChipRecord{
+        {{7, 7}}, {1.0F, 2.0F, 3.0F, 4.0F}, {5.0F, 6.0F, 7.0F, 8.0F}
+    });
+    source.overrideMapRewriteRuntime().restoreSnapshot(rewriteSnapshot);
+
+    const auto globals = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(globals);
+
+    const auto& mapFillChips = restored.overrideMapRuntime().chips();
+    const auto& rewrite = restored.overrideMapRewriteRuntime();
+    return expect(mapFillChips.size() == 1u
+                    && mapFillChips[0].key ==
+                        std::array<std::int32_t, 2>{{3, 1}},
+                  "the GameEngine snapshot keeps mapFill +0xA3E0 state separate")
+        && expect(rewrite.firstVector().size() == 1u
+                    && rewrite.firstVector()[0].key ==
+                        std::array<std::int32_t, 2>{{7, 7}}
+                    && rewrite.secondVector().size() == 1u
+                    && rewrite.secondVector()[0].key ==
+                        std::array<std::int32_t, 2>{{9, 4}}
+                    && rewrite.secondVector()[0].source.x == 16.0F
+                    && rewrite.secondVector()[0].source.y == 16.0F
+                    && rewrite.secondVector()[0].destination.x == 1696.0F
+                    && rewrite.secondVector()[0].destination.y == 672.0F,
+                  "first/second mapReWrite vectors preserve their own 40-byte records through snapshot copy/restore");
+}
+
 bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     auto& eventText = source.eventTextRuntime();
@@ -4447,6 +4489,7 @@ int main() {
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips()
+        && testNativeGameGlobalsSnapshotPreservesSeparateMapRewriteVectors()
         && testGameSceneUpdateRoutesOpcode25AndOwnsMapFillOverrides()
         && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
@@ -4468,5 +4511,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 81 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 82 GameEngineRuntime test groups\n";
 }
