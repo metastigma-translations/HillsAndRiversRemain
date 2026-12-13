@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base main for this Lite checkpoint: 7708c22183c0c5c9ff5ca6459ca709d865133fea; CI #2452 was in progress at the last query.
-- **Confirmed Lite negative consumer result:** the source dictionary contains LiteCondition, LiteGet0, and LiteGet1, but those exact identifiers are absent in ASCII/UTF-16 forms from both ARMv6 and ARMv7 Mach-O slices. The complete direct-call inventory for Text::Achievement::getText resolves only to Silver/Bronze/Gold helpers; no Lite callsite was found. The Lite.mm path and static initializer do not establish a consumer. Full evidence/caveat: docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md.
-- **Open:** ARMv7 Gold missing-key fallback/result from the anomalous charaselect_face_zel.png format reference.
-- **Next:** classify the separate Scene::MapDetail::touchEnd() [stagename] xref already noted in RANKLIST_STAGE_NAME_MACRO_NOTES.md; leave the RankList mapping closed.
+- Verified base `main`: `791babc8777924e9b966490241727e2f16c6d42e`; exact-SHA CI #2453 completed successfully.
+- **Confirmed MapDetail `[stagename]` consumer:** paired ARMv6/ARMv7 disassembly proves that `Scene::MapDetail::touchEnd()` selects `System.strings:kPlayStage?` or `kScenarioStage?` based on `MapDetail+0x310`, formats that index as `%02d` for a `Map.strings` numeric key, replaces `[stagename]` with the localized map name, replaces `[num]` with the separately computed display number, then calls `MessageWindow::show`. Exact resource hashes, callsites and CFString addresses: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
+- **Next:** classify the separate purchase prompt `System.strings:kBuy?` occurrence of `[stagename2]` and its adjacent `[price]` token in the native Free Map purchase flow. RankList and MapDetail stage-name paths are closed and must not be repeated.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

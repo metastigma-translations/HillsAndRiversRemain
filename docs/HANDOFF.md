@@ -3,11 +3,10 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified main immediately before this Lite checkpoint: 7708c22183c0c5c9ff5ca6459ca709d865133fea; CI #2452 was still running at the last query.
-- **Confirmed Lite negative census:** LiteCondition, LiteGet0, and LiteGet1 are present in the source Achievement.strings dictionary, but their exact keys are absent from both complete Mach-O slices in ASCII/UTF-16 encodings. Every direct Text::Achievement::getText call in ARMv6/ARMv7 is accounted for in Silver/Bronze/Gold helpers; no Lite consumer was found. The Lite.mm symbol is only a static initializer, not evidence of a text consumer. Exact BL inventory and caveats: docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md.
-- **Still Open:** ARMv7 Gold passes charaselect_face_zel.png rather than %d to both stringWithFormat: calls; the actual missing-key fallback/result remains unproven.
-- **Next bounded task:** classify the already-recorded secondary [stagename] CFString xref in Scene::MapDetail::touchEnd() in both ARM slices. Resolve only its argument, source table/key, replacement sequence, and returned consumer; do not repeat the confirmed RankList path.
-- Previously closed: Silver/Bronze replacement; the Gold V6 dispatch and architecture divergence; [itemname] all callers; Settings OpenStep parser and CommonConfig preference wiring. Lite has no proven native consumer in the supplied binary.
+- Verified `main` immediately before this MapDetail checkpoint: `791babc8777924e9b966490241727e2f16c6d42e`; exact-SHA CI #2453 completed successfully.
+- **Closed MapDetail `[stagename]` consumer:** `Scene::MapDetail::touchEnd()` directly localizes its popup template from `System.strings` (key `kPlayStage?` for indices <=9, `kScenarioStage?` above 9), resolves the map name through a two-digit `Map.strings` key, replaces `[stagename]`, then replaces `[num]` with the separately computed display number and calls `MessageWindow::show`. Paired callsites and CFString identities are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. This is separate from the already-closed RankList/Text::getMapText path.
+- **Next bounded task:** classify the single `[stagename2]` occurrence (inside `System.strings:kBuy?`) and its adjacent `[price]` substitution in the native Free Map purchase confirmation path, ARMv6/ARMv7. Resolve exact lookup key/table, both replacements and consumer. Do not repeat MapDetail or RankList.
+- Previously closed: Silver/Bronze; Gold V6 branch table and V6/V7 format discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
