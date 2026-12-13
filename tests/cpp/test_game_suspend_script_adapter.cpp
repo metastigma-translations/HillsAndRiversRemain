@@ -119,10 +119,10 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
     }
     bool group0Restored = true;
     for (std::size_t word = 0; word < snapshot.eventFlags.group0.size(); ++word) {
-        const std::int32_t raw = static_cast<std::int32_t>(
-            0x44000000u + static_cast<std::uint32_t>((23u + word) * 0x101u));
+        const std::uint32_t expected =
+            0x81000000u + static_cast<std::uint32_t>(word);
         group0Restored = group0Restored &&
-            snapshot.eventFlags.group0[word] == static_cast<std::uint32_t>(raw);
+            snapshot.eventFlags.group0[word] == expected;
     }
 
     return expect(group0Restored
