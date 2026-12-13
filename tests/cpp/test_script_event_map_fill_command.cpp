@@ -41,9 +41,9 @@ public:
     std::size_t calls{0};
 };
 
-bool testOpcodeTwentyFiveReadsUnsignedBytesAndAppliesScenarioThirty() {
+bool testOpcodeTwentyFiveReadsUnsignedBytesAndAppliesScenarioTwentyNine() {
     game::OverrideMapRuntime runtime;
-    script::ScriptMapFillCommandHost host(runtime, 30);
+    script::ScriptMapFillCommandHost host(runtime, 29);
     script::ScriptEventRuntimeSnapshot snapshot{};
     snapshot.queue.commandCursor = 6;
     const auto result = host.executeCommand(
@@ -116,7 +116,7 @@ bool testMapFillRejectsWrongOpcodeShortCommandAndMissingScenario() {
 
 bool testMapFillRejectsUnavailableOrMismatchedCursorBeforeMutation() {
     game::OverrideMapRuntime runtime;
-    script::ScriptMapFillCommandHost host(runtime, 30);
+    script::ScriptMapFillCommandHost host(runtime, 29);
     script::ScriptEventRuntimeSnapshot snapshot{};
     const auto missing = host.executeCommand(
         0, 0, 25u, {25u, 0u, 3u, 1u}, snapshot);
@@ -140,7 +140,7 @@ bool testMapFillRejectsUnavailableOrMismatchedCursorBeforeMutation() {
 
 int main() {
     const bool passed =
-        testOpcodeTwentyFiveReadsUnsignedBytesAndAppliesScenarioThirty()
+        testOpcodeTwentyFiveReadsUnsignedBytesAndAppliesScenarioTwentyNine()
         && testRouterRoutesOpcodeTwentyFiveBeforeGenericFallback()
         && testMapFillRejectsWrongOpcodeShortCommandAndMissingScenario()
         && testMapFillRejectsUnavailableOrMismatchedCursorBeforeMutation();
