@@ -3,12 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this fix: 17927558f9ca9d33dc90ee62bb6b12f9f1f1ddc3.
-- CI #2409 Python failed because the validator test imported `EXPECTED_EVENTS` while one derived `SCRIPT_EVENTS` set still referenced the old `ORDER` name. Native progression passed; SDL3 was still running at last query.
-- First correction renamed the main event tuple; this checkpoint also renames the remaining derived-set reference to `EXPECTED_EVENTS[1:5]`.
-- CI #2408 for `3cd77191d043bd81bea3b5bd19b59d70927e9798` completed successfully for all three jobs.
-- CI #2410 was queued/in progress for the partial first correction; CI #2411 will check this complete correction.
-- Live original-app Tutorial trace remains Open.
+- Current main before this fix: 99281513763a52db5efc01bb0900ffe74e5bc800.
+- CI #2410 is checking the first event-name correction. CI #2409's Python import failure was caused by the stale `ORDER` reference.
+- **New validator correction:** live helper emits table roots using Python `hex()` (lowercase); validator now parses root strings as integers before comparing against Game+offset. The fixture now uses the helper's actual lowercase address representation.
+- This prevents a false failure on a valid live capture; it does not relax the numeric root check.
+- Next: validate both symbol-name and root-address corrections in the next exact-SHA CI run.
 
 
 ## Verified process transition checkpoint — source binary paired audit

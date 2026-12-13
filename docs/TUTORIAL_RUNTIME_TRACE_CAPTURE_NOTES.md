@@ -113,3 +113,8 @@ CI #2409 found a public constant name mismatch only: the test module imported `E
 
 
 The first constant rename left one derived-set reference using the old name `ORDER`. That remaining reference in `SCRIPT_EVENTS` is now changed to `EXPECTED_EVENTS[1:5]`. This is still a symbol-name consistency correction only; event validation semantics are unchanged.
+
+
+## Table-root comparison correction
+
+The capture helper emits root addresses with Python `hex()`, which uses lowercase hexadecimal digits. The validator now parses each root string to an integer and compares it with the independently derived `Game + offset`. This preserves exact address verification without rejecting a correct lowercase JSONL address. The synthetic fixture now uses the helper's actual lowercase ARMY_DATA root representation (`0x109da0`).

@@ -47,9 +47,12 @@ def validate_table(record):
     game = int(record["game"], 16)
     roots = tables.get("roots", {})
     for label, offset in ROOTS.items():
-        expected = "0x%X" % (game + offset)
-        if roots.get(label) != expected:
-            raise TraceValidationError("%s root should be %s" % (label, expected))
+        try:
+            actual = int(roots.get(label), 16)
+        except (TypeError, ValueError) as exc:
+            raise TraceValidationError("%s root is not a hexadecimal address" % label) from exc
+        if actual != game + offset:
+            raise TraceValidationError("%s root should resolve to Game+0x%X" % (label, offset))
     for label, expected_len in HEX_LENGTHS.items():
         raw = tables.get(label)
         if not isinstance(raw, str) or len(raw) != expected_len:

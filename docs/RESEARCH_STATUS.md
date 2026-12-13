@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this correction: 17927558f9ca9d33dc90ee62bb6b12f9f1f1ddc3.
-- CI #2409 Python import failed due one stale `ORDER` reference left in `SCRIPT_EVENTS` after renaming the public tuple to `EXPECTED_EVENTS`. Native progression passed; SDL3 was still in progress at last query.
-- **Complete correction:** `SCRIPT_EVENTS` now derives from `EXPECTED_EVENTS[1:5]`.
-- CI #2408 (pass-ID helper commit) passed all three jobs. CI #2411 is the exact-SHA verification for this correction.
-- No original-app runtime trace has been captured.
+- Current main before this correction: 99281513763a52db5efc01bb0900ffe74e5bc800.
+- CI #2411 is checking the complete `EXPECTED_EVENTS` rename after #2409 import failure.
+- **Additional correction from source comparison:** the capture helper emits roots with `hex()` lowercase; validator now parses root addresses numerically, and tests mirror that exact representation.
+- Root equality remains exact numeric `Game + offset`; only case-sensitive string comparison is removed.
+- No live Tutorial trace exists yet.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

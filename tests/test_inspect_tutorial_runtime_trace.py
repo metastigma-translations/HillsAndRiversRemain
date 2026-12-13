@@ -22,7 +22,7 @@ def record(event, sequence):
     }
     if event in ("game_scene_entry", "game_end_script_entry", "a850_gate"):
         item["native_tables"] = {
-            "roots": {"STATE_DATA": "0x105450", "BASE_DATA": "0x105700", "ARMY_DATA": "0x109DA0"},
+            "roots": {"STATE_DATA": "0x105450", "BASE_DATA": "0x105700", "ARMY_DATA": "0x109da0"},
             "state_raw_hex": (bytes(4 * 0xAC)).hex(),
             "base_raw_hex": (bytes(100 * 0xB4)).hex(),
             "army_raw_hex": (bytes(30 * 0x38)).hex(),
