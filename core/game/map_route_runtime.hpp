@@ -2849,6 +2849,46 @@ public:
         return stateDataRuntime_.hasNativeRecordSnapshot();
     }
 
+    // Restore the exact 160-word STATE_DATA suspend segment. The packed rows
+    // are 40 words each, not raw 0xAC records. In particular, +0x64[8]
+    // occupies packed words 22..29; keep the separate StateBaseTypeCounters
+    // owner synchronized without fabricating the omitted +0x18..+0x20 words.
+    [[nodiscard]] StateDataRuntimeStatus restoreSuspendStateDataBlock(
+        const std::int32_t* words,
+        std::size_t wordCount) noexcept {
+        if (words == nullptr ||
+            wordCount != kStateDataSuspendBlockWordCount) {
+            return StateDataRuntimeStatus::invalid_suspend_record;
+        }
+
+        MapRouteRuntime staged = *this;
+        const StateDataRuntimeStatus status =
+            staged.stateDataRuntime_.restoreSuspendBlockFromWords(
+                words, wordCount);
+        if (status != StateDataRuntimeStatus::success) return status;
+
+        for (std::size_t stateIndex = 0;
+             stateIndex < kStateCount; ++stateIndex) {
+            for (std::size_t counter = 0;
+                 counter < kStateBaseTypeCounterCount; ++counter) {
+                const auto value =
+                    staged.stateDataRuntime_.suspendRecordValueAtNativeOffset(
+                        static_cast<std::int32_t>(stateIndex),
+                        state_data_native_snapshot_detail::kBaseTypeCountersOffset
+                            + counter * sizeof(std::int32_t));
+                if (!value.has_value() ||
+                    !staged.stateBaseTypeCounters_.setValue(
+                        static_cast<std::int32_t>(stateIndex),
+                        static_cast<std::int32_t>(counter), *value)) {
+                    return StateDataRuntimeStatus::invalid_suspend_record;
+                }
+            }
+        }
+
+        *this = std::move(staged);
+        return StateDataRuntimeStatus::success;
+    }
+
     // Import all four complete 0xAC STATE_DATA records. The eight base-type
     // counters at +0x64..+0x83 are owned by StateBaseTypeCounters and are
     // synchronized from the same raw image. This full in-memory format is
@@ -3027,7 +3067,8 @@ public:
         // When no full STATE_DATA raw image has been imported, BASE_DATA
         // supplies the constructor/map-load type counts. If a complete live
         // STATE_DATA image already exists, preserve its own +0x64 words.
-        if (!staged.stateDataRuntime_.hasNativeRecordSnapshot()) {
+        if (!staged.stateDataRuntime_.hasNativeRecordSnapshot() &&
+            !staged.stateDataRuntime_.hasCompleteSuspendRecordSet()) {
             staged.stateBaseTypeCounters_ = StateBaseTypeCounters(staged.map_);
         }
         if (staged.sortedBaseData_.update(staged.baseRuntime_) !=
