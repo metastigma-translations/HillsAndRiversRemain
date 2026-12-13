@@ -4,9 +4,10 @@
 ## Current verified main / next action — 2026-12-13
 
 - `main` is verified at `35841bbeb2156f95fa25dd10a91565ecda3687c1` (runtime capture boundary note committed here).
-- Exact-SHA CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` is `in_progress`: `python-tests` is `success`; `native-progression-tests` and `sdl3-platform-build` were still running at the last query.
-- Parent `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` / CI #2402 completed successfully for all three jobs: Python, native progression and SDL3.
-- CI #2402 and #2403 had no workflow artifacts at the time checked; neither contains a live runtime trace/snapshot.
+- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
+- Parent `35841bbeb2156f95fa25dd10a91565ecda3687c1` / CI #2403 also completed successfully for all three jobs.
+- Earlier parent CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` completed successfully for all three jobs.
+- CI #2402–#2404 had no workflow artifacts at the time checked; none contains a live runtime trace/snapshot.
 - The Tutorial section-11 census and opcode-40/Sally overlap remain **Confirmed as conditional static binary/data reachability**, not as an observed live playthrough.
 - **Newly Confirmed repository boundary:** the portable GameEngineRuntime uses injected abstract Game/process-9 hosts; the tracked SDL3 application only provides an outer event/frame bridge, no original-app Game owner or live process recorder is wired. CMake builds a static SDL3 library and tests, not the original app. Full table snapshot primitives exist, but they are not attached to a live native owner. Details and exact source links: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
 - **Open:** actual Tutorial runtime occurrence, callback order and same-pass memory state have no live capture. Do not substitute native C++ tests or a populated portable snapshot.

@@ -4,9 +4,10 @@
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
 - Current verified `main` before this documentation checkpoint: `35841bbeb2156f95fa25dd10a91565ecda3687c1`.
-- Exact-SHA CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` is `in_progress`: `python-tests` passed; `native-progression-tests` and `sdl3-platform-build` were still running at the last query.
-- Parent `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` / CI #2402 subsequently completed successfully for all three jobs: Python, native progression and SDL3.
-- CI #2402 and #2403 had no workflow artifacts at the time checked. Do not treat absence of CI artifacts as runtime evidence.
+- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
+- Parent `35841bbeb2156f95fa25dd10a91565ecda3687c1` / CI #2403 subsequently completed successfully for all three jobs.
+- Parent `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` / CI #2402 also completed successfully for all three jobs.
+- CI #2402–#2404 had no workflow artifacts at the time checked. Do not treat absence of CI artifacts as runtime evidence.
 - The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (conditional static reachability only)**; no live occurrence is claimed.
 - **Newly Confirmed repository boundary:** the tracked portable core is dependency-injected and does not attach to the original running `Scene::Game`; the SDL3 shell provides only the outer event/frame bridge. It has no production Game owner/process-9 callback binding or automatic ordered live recorder. Full BASE/STATE/30-row ARMY snapshot primitives exist, but they operate on portable projections, not original-process memory. Evidence: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
 - **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture remains separate for exact battle replay.
