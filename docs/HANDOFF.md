@@ -3,10 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this MapDetail checkpoint: `791babc8777924e9b966490241727e2f16c6d42e`; exact-SHA CI #2453 completed successfully.
-- **Closed MapDetail `[stagename]` consumer:** `Scene::MapDetail::touchEnd()` directly localizes its popup template from `System.strings` (key `kPlayStage?` for indices <=9, `kScenarioStage?` above 9), resolves the map name through a two-digit `Map.strings` key, replaces `[stagename]`, then replaces `[num]` with the separately computed display number and calls `MessageWindow::show`. Paired callsites and CFString identities are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. This is separate from the already-closed RankList/Text::getMapText path.
-- **Next bounded task:** classify the single `[stagename2]` occurrence (inside `System.strings:kBuy?`) and its adjacent `[price]` substitution in the native Free Map purchase confirmation path, ARMv6/ARMv7. Resolve exact lookup key/table, both replacements and consumer. Do not repeat MapDetail or RankList.
-- Previously closed: Silver/Bronze; Gold V6 branch table and V6/V7 format discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
+- Verified `main` base for this purchase-text checkpoint: `a58112968b93c7e964f933ae4d31e580e38a01d7`; `docs/PURCHASE_PROMPT_MACRO_AUDIT.md` records the first confirmed BuyMap purchase-text fact.
+- **Confirmed:** `Scene::BuyMap::createPrice()` calls `Text::getSystemText` with `kAdditionalScenario` and `kPrice` in both slices (V7 `0x67B30/0x67B40`; V6 `0x69294/0x692A4`). Exact CFString objects and original System.strings values are in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+- **Not yet confirmed:** this is not evidence that `System.strings:kBuy?` is consumed or that its `[stagename2]` / `[price]` placeholders are expanded by this method. The method has its own separate price-text construction.
+- **Next bounded task:** continue the static consumer census for `System.strings:kBuy?`: inspect the actual BuyMap, BuyMapAll, BuyMapRestore, and MapDetail purchase-transition call paths; map any direct `Text::getSystemText`/replacement arguments that lead to this exact key. If no static consumer is found, record the bounded negative result and leave dynamic/runtime use unclaimed. Do not infer use from English text or class names.
+- Previously closed: RankList and MapDetail stage-name paths; Silver/Bronze; Gold V6 dispatch and V6/V7 formatting discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

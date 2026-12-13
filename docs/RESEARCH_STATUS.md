@@ -3,9 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `791babc8777924e9b966490241727e2f16c6d42e`; exact-SHA CI #2453 completed successfully.
-- **Confirmed MapDetail `[stagename]` consumer:** paired ARMv6/ARMv7 disassembly proves that `Scene::MapDetail::touchEnd()` selects `System.strings:kPlayStage?` or `kScenarioStage?` based on `MapDetail+0x310`, formats that index as `%02d` for a `Map.strings` numeric key, replaces `[stagename]` with the localized map name, replaces `[num]` with the separately computed display number, then calls `MessageWindow::show`. Exact resource hashes, callsites and CFString addresses: `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
-- **Next:** classify the separate purchase prompt `System.strings:kBuy?` occurrence of `[stagename2]` and its adjacent `[price]` token in the native Free Map purchase flow. RankList and MapDetail stage-name paths are closed and must not be repeated.
+- Verified `main` base: `a58112968b93c7e964f933ae4d31e580e38a01d7`; the technical note `docs/PURCHASE_PROMPT_MACRO_AUDIT.md` records the first BuyMap purchase-text fact.
+- **Confirmed:** `Scene::BuyMap::createPrice()` calls `Text::getSystemText` for `kAdditionalScenario` and `kPrice` in both ARMv6 and ARMv7. These are separate text inputs to its own price-text constructor; they do not prove a consumer for `System.strings:kBuy?`.
+- **Open:** whether `kBuy?` has any static native consumer and, if so, how `[stagename2]` / `[price]` are replaced. Continue only the purchase caller census; do not infer use from resource wording.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

@@ -139,3 +139,7 @@ The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mo
 ## Five non-binary Settings text dictionaries — parsed separately
 
 The five `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` files are UTF-8-BOM OpenStep text plists, not binary plists. They were validated separately with `plutil -lint` and converted to JSON, then covered by the strict read-only parser `tools/inspect_settings_root_strings.py` and 14 regression tests. Each contains exactly `Volume`, `BGM`, `SE`, and `FixOrientation`; all 20 exact locale values and each file's size/hash are in `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`. The source files were not reserialized or modified.
+
+## Purchase prompt placeholder follow-up — partial native result
+
+The source English System.strings entry `kBuy?` contains `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. A first paired ARMv6/ARMv7 trace of `Scene::BuyMap::createPrice()` confirms lookups for `kAdditionalScenario` and `kPrice`, but those are distinct inputs to the method's own price text; they do not yet prove that `kBuy?` is consumed. See `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`. The `kBuy?` consumer and exact `[stagename2]` / `[price]` mappings remain Open.
