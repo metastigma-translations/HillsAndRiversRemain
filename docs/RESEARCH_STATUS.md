@@ -2,11 +2,12 @@
 
 ## Current Stage 4 implementation checkpoint — 2026-12-14
 
-- Current verified `main` HEAD: `15570781772acd208148d4d4ae416cd74083f616`. Selector 19 now has a dedicated projection onto the first OverrideMapChip vector at Game `+0xA3E0`, preserving native lookup-before-insertion for every supplied pair and inserting only the exact accepted keys `(7,1)` and `(8,1)`.
-- Exact-SHA GitHub Actions [#2643](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49175632098) completed **success** on `15570781772acd208148d4d4ae416cd74083f616`: native progression, Python and SDL3 all passed. Both native mapReWrite tests passed: 18 projection groups and 14 runtime groups.
-- Selector 19's two independent 40-byte record geometries and the paired ARMv6/ARMv7 literal/branch crosswalk are documented in `docs/MAP_EVENT_NOTES.md`: `(7,1)` source `(0,0,96,480)` to destination `(1376,352,96,480)`; `(8,1)` source `(96,0,96,192)` to destination `(1536,224,96,192)`. Both use first-vector lookup/erase; only a miss on those two keys appends.
-- **Next bounded implementation task:** independently audit selector 20 in both ARMv6/ARMv7 slices: confirm its exact accepted pair(s), append-vector owner, constructor arguments and each 40-byte record's CGRect literals. Then implement only the confirmed projection/runtime behavior and paired tests. Do not reuse selector-19 or selector-18 geometry.
-- Stage 0–3 research score remains the independently frozen 61.5% (16/26); this implementation checkpoint does not change that denominator or research score. Stage 4 implementation and playable readiness remain separately reported.
+- Current verified `main` HEAD: `b697fc115447c626cbc1961763dd91ad47d86741`. Selector 20 now projects the exact `(2,2)` and `(4,2)` records into the first OverrideMapChip vector at Game `+0xA3E0`. It is append-only: no `mem_find`/erase; repeated accepted calls append duplicates. Unsupported pairs remain unprojected.
+- Exact-SHA GitHub Actions [#2646](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49176485401) completed **success**: native progression, Python and SDL3 all passed. Native mapReWrite projection/runtime tests passed with 21 projection groups and 16 runtime groups.
+- Selector 20's paired ARMv6/ARMv7 branch, constructor and literal evidence is in `docs/MAP_EVENT_NOTES.md`. The two independent CGRects are `(2,2)`: source `(0,0,96,448)` to destination `(576,512,96,448)`; `(4,2)`: source `(160,0,96,128)` to destination `(896,512,96,128)`. Both records append to +0xA3E0.
+- Selector 19 remains the separately verified first-vector toggle for `(7,1)` and `(8,1)`; selector 18 remains the toggle for `(6,1)`. The project-facing selector labels are distinct from the raw internal `Game +0xA7E0` dispatch-table index; preserve the documented naming crosswalk.
+- **Next bounded implementation task:** complete the paired ARMv6/ARMv7 audit for selector 21's five append keys `(2,0)`, `(0,2)`, `(1,4)`, `(2,4)`, `(4,1)`: validate each constructor's source/destination stack argument and all literal words/targets, then implement the confirmed independent records and tests. Do not copy selector20 geometry.
+- Stage 0–3 research score remains the independently frozen 61.5% (16/26); Stage 4 implementation and playable readiness remain separate.
 
 
 ## Current research checkpoint — 2026-12-13
