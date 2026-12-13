@@ -202,15 +202,38 @@ bool testSelectorNinePairSixNineBuildsItsOwnSecondVectorChip() {
         "selector 9 key (6,9) reconstructs its independent 40-byte second-vector chip from paired ARM literals");
 }
 
-bool testOtherSelectorNinePairsRemainUnprojected() {
+
+bool testSelectorNinePairSevenNineBuildsItsOwnSecondVectorChip() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(9, 7, 9);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{7, 9}}
+            && projection.chipProjection->record.source.x == 240.0F
+            && projection.chipProjection->record.source.y == 16.0F
+            && projection.chipProjection->record.source.width == 256.0F
+            && projection.chipProjection->record.source.height == 96.0F
+            && projection.chipProjection->record.destination.x == 1216.0F
+            && projection.chipProjection->record.destination.y == 1472.0F
+            && projection.chipProjection->record.destination.width == 256.0F
+            && projection.chipProjection->record.destination.height == 96.0F,
+        "selector 9 key (7,9) reconstructs its independent 40-byte second-vector chip from paired ARM literals");
+}
+
+bool testOtherSelectorNinePairsRemainUnprojected() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(9, 3, 3);
     return expect(
         projection.status ==
             game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
             && !projection.textureRequest.has_value()
             && !projection.chipProjection.has_value(),
-        "remaining accepted selector-9 key (7,9) stays unprojected until its own constructor and CGRect are mapped");
+        "unaccepted selector-9 pair (3,3) remains a no-op rather than inheriting an accepted chip");
 }
 
 bool testUnknownSelectorDoesNotInventAResourceRequest() {
@@ -237,10 +260,11 @@ int main() {
         && testSelectorNinePairZeroNineBuildsItsOwnSecondVectorChip()
         && testSelectorNinePairOneSevenBuildsItsOwnSecondVectorChip()
         && testSelectorNinePairSixNineBuildsItsOwnSecondVectorChip()
+        && testSelectorNinePairSevenNineBuildsItsOwnSecondVectorChip()
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 12 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 13 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;

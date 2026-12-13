@@ -57,18 +57,22 @@ bool testSelectorNinePairsPopulateIndependentSecondVectorRecords() {
     const auto third = runtime.applyTwoArgument(9, 0, 9);
     const auto fourth = runtime.applyTwoArgument(9, 1, 7);
     const auto fifth = runtime.applyTwoArgument(9, 6, 9);
+    const auto sixth = runtime.applyTwoArgument(9, 7, 9);
     return expect(
         first.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && second.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && third.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && fourth.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && fifth.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && sixth.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && first.destination ==
                 game::OverrideMapLiveVectorOwner::second_at_a3ec
             && second.destination ==
                 game::OverrideMapLiveVectorOwner::second_at_a3ec
             && runtime.firstVector().empty()
-            && runtime.secondVector().size() == 5u
+            && runtime.secondVector().size() == 6u
+            && sixth.destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
             && fifth.destination ==
                 game::OverrideMapLiveVectorOwner::second_at_a3ec
             && fourth.destination ==
@@ -100,7 +104,13 @@ bool testSelectorNinePairsPopulateIndependentSecondVectorRecords() {
             && runtime.secondVector()[4].source.x == 320.0F
             && runtime.secondVector()[4].source.y == 32.0F
             && runtime.secondVector()[4].destination.x == 1216.0F
-            && runtime.secondVector()[4].destination.y == 1248.0F,
+            && runtime.secondVector()[4].destination.y == 1248.0F
+            && runtime.secondVector()[5].key ==
+                std::array<std::int32_t, 2>{{7, 9}}
+            && runtime.secondVector()[5].source.x == 240.0F
+            && runtime.secondVector()[5].source.y == 16.0F
+            && runtime.secondVector()[5].destination.x == 1216.0F
+            && runtime.secondVector()[5].destination.y == 1472.0F,
         "both confirmed selector-9 key pairs append their distinct chips in order to the second vector");
 }
 
@@ -149,14 +159,14 @@ bool testTextureAndFourArgumentBranchesDoNotMutateChipVectors() {
 
 bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
     game::OverrideMapRewriteRuntime runtime;
-    const auto result = runtime.applyTwoArgument(9, 7, 9);
+    const auto result = runtime.applyTwoArgument(9, 3, 3);
     return expect(
         result.status ==
             game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
             && !result.stateChanged
             && runtime.firstVector().empty()
             && runtime.secondVector().empty(),
-        "remaining accepted selector-9 key (7,9) does not inherit a neighboring chip before its own projection exists");
+        "unaccepted selector-9 pair (3,3) does not inherit a neighboring chip");
 }
 
 } // namespace
