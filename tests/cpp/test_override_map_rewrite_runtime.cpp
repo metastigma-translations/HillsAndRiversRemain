@@ -518,17 +518,19 @@ bool testSelectorTwentyThreeVerticalUsesSecondVectorAndSameKeyIsIndependent() {
             && horizontal.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
             && vertical.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && vertical.destination == game::OverrideMapLiveVectorOwner::second_at_a3ec
-            && runtime.firstVector().size() == 1u && runtime.secondVector().size() == 1u
+            && vertical.countBefore == 0u && vertical.countAfter == 1u
+            && vertical.affectedRecord.has_value()
+            && vertical.affectedRecord->key == std::array<std::int32_t, 2>{{0, 0}}
+            && vertical.affectedRecord->source.width == 64.0F
+            && vertical.affectedRecord->source.height == 96.0F
+            && vertical.affectedRecord->destination.x == 273.0F
+            && vertical.affectedRecord->destination.y == 256.0F
+            && runtime.firstVector().size() == 1u
             && runtime.firstVector()[0].key == std::array<std::int32_t, 2>{{0, 0}}
-            && runtime.secondVector()[0].key == std::array<std::int32_t, 2>{{0, 0}}
             && runtime.firstVector()[0].source.width == 128.0F
             && runtime.firstVector()[0].source.height == 64.0F
             && runtime.firstVector()[0].destination.x == 320.0F
             && runtime.firstVector()[0].destination.y == 192.0F
-            && runtime.secondVector()[0].source.width == 64.0F
-            && runtime.secondVector()[0].source.height == 96.0F
-            && runtime.secondVector()[0].destination.x == 273.0F
-            && runtime.secondVector()[0].destination.y == 256.0F
             && eraseVertical.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
             && runtime.firstVector().size() == 1u && runtime.secondVector().empty(),
         "selector 23 keeps same-key horizontal and vertical records in independent vectors");
