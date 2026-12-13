@@ -99,9 +99,9 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Confirmed Settings follow-up:** the five UTF-8-BOM OpenStep Settings dictionaries are parsed separately and have their own 14-test parser and exact-value/hash report. No extraction/reinsertion pipeline is claimed for any original `.strings` resource.
 
-**Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. Game.strings key35 `[influence]` and key57 `[red]`/`[green ]` have no fixed/direct Game-table consumer or matching selector-0 Event::Data pair in either slice; see `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md` and `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+**Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. Game.strings keys35 `[influence]` and 57 `[red]`/`[green ]` have no fixed/direct Game-table consumer or matching selector-0 Event::Data pair; see their dedicated audit notes. GameOver.strings:kPersons is now mapped to the HandicapSelect count-text path in `HANDICAP_KPERSONS_MACRO_AUDIT.md`.
 
-Next: classify `GameOver.strings:kPersons = "[num] persons"` in both ARM slices. Do not reopen already-closed Achievement, `[itemname]`, Settings, Network, RankList/MapDetail or purchase-prompt work.
+Next: classify Result.strings:kMinutesSeconds = `[min]:[sec]` in both ARM slices. Do not reopen closed Achievement, `[itemname]`, Settings, Network, Game35/57, RankList/MapDetail or purchase-prompt work.
 
 
 ## Reproducible read-only scanner
@@ -167,3 +167,7 @@ The exact source value is `Game.strings:35 = "[influence] eliminated."`. The com
 ## Game.strings key 57 — alliance color placeholders
 
 The exact source value is `Game.strings:57 = "The [red] and the [green ]\\r\\nhave formed an alliance."`. The exact tokens `[red]` and `[green ]` are absent from both complete Mach-O slices in ASCII/UTF-16; the fixed Game-table xref inventory has no key57 caller, and the 34 registered Event::Data arrays contain no `(selector=0,key=57)` pair. Three `(2,57)` records address StoryTxt%02d instead. The significant inner space in `[green ]` is preserved. Full evidence: `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+
+## GameOver.strings kPersons — native HandicapSelect consumer
+
+The source `GameOver.strings:kPersons` value is exactly `[num] persons`. Both ARM slices call it through `HandicapSelect::getText` with the explicit `GameOver` table CFString. The count field at `HandicapSelect+0x284` is formatted with `%d`, replaces exact `[num]`, and renders through texture `HandicapSelect+0xE0`; initial value 5 and NumberPicker updates are paired in both slices. See `HANDICAP_KPERSONS_MACRO_AUDIT.md` for hashes, calls, selector/CFString identities and fallback boundary.
