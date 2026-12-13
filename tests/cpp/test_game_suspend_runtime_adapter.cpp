@@ -305,7 +305,7 @@ bool testInvalidBaseBaselineFailsAtomicallyAfterStagingStateData() {
     if (!expect(payload.has_value(), "atomicity fixture payload decodes")) return false;
 
     auto invalidBaseline = initializedBase;
-    writeInt32LE(invalidBaseline[0], kPassabilityRulesOffset, 9);
+    writeInt32LE(invalidBaseline[0], kItemDropCodesOffset, 999);
     game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
     const auto beforeCount = runtime.baseCountForState(0);
 
@@ -316,7 +316,7 @@ bool testInvalidBaseBaselineFailsAtomicallyAfterStagingStateData() {
                     && result.status ==
                         game::GameSuspendRuntimeRestoreStatus::base_data_restore_failed
                     && result.baseDataStatus ==
-                        game::NativeBaseDataSnapshotStatus::invalid_passability_rule
+                        game::NativeBaseDataSnapshotStatus::invalid_item_drop_code
                     && !runtime.stateDataRuntime().hasCompleteSuspendRecordSet()
                     && !runtime.hasNativeBaseDataSnapshot()
                     && !runtime.hasCompleteNativeArmyDataSnapshot()
