@@ -111,6 +111,14 @@ struct GameEngineState {
     std::int32_t processSelector{0};
     // Raw Game +0xA7E0 map/stage index, seeded from the owned MapState.
     std::optional<std::int32_t> mapIndexA7E0{};
+    // Free Map difficulty and the active STATE_DATA index are restored from
+    // separate words in the outer suspend prefix, after GameStart(true).
+    std::optional<std::int32_t> difficultyIndexA7F0{};
+    std::optional<std::int32_t> activeStateIndexA7E8{};
+    // These two serialized words are retained as raw values until their
+    // complete semantic/runtime owners are established.
+    std::optional<std::int32_t> rawWordA7F4{};
+    std::optional<std::int32_t> rawWordA7FC{};
 
     // Additional native Game globals consumed by TurnEndFunc/turnEnd().
     // Keep unavailable values optional; never fabricate a zero default.
