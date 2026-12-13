@@ -113,6 +113,21 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    if (savedScenarioSelector == 9 && x == 0 && y == 2) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::second_at_a3ec,
+                OverrideMapChipRecord{
+                    {{0, 2}},
+                    {16.0F, 304.0F, 96.0F, 192.0F},
+                    {256.0F, 384.0F, 96.0F, 192.0F}
+                }
+            }
+        };
+    }
+
     switch (savedScenarioSelector) {
         case 9:
         case 18:
