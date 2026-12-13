@@ -3,10 +3,10 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `40c693c99df8d5275dbf113954695fb2d5511e00`.
-- Exact-SHA CI #2415 for this SHA was `in_progress` at the last query; job states: sdl3-platform-build=in_progress, python-tests=completed/success, native-progression-tests=in_progress.
-- Parent CI #2414 for `9ba71b224332a457518eff03256a919f13002712` had Python `success`; native progression and SDL3 were `in_progress` at its last query.
-- Parent CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. #2412 and #2411 were also fully successful.
+- Verified `main` immediately before this status checkpoint: `acf62328717efc310c9429adc01ec006f616d66d` (the commit created by this update will advance the branch).
+- Exact-SHA CI #2416 for that parent was `in_progress` at the last query; inspect the run before treating it as complete.
+- Parent CI #2415 for `40c693c99df8d5275dbf113954695fb2d5511e00` was `in_progress`: Python passed; native progression and SDL3 were still running.
+- CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. #2412 and #2411 also passed all three.
 - The LLDB helper uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
 - `tools/inspect_tutorial_runtime_trace.py` and six tests validate one complete `game_scene_pass`: all seven callbacks in order, Script owner consistency, process selector 9, A850 continuity, and raw STATE/BASE/ARMY table roots and shapes.
 - **Open:** helper has not yet been attached to the original Tutorial app. CI validates mocked/portable behavior only; there is still no live Tutorial process trace or memory snapshot.
