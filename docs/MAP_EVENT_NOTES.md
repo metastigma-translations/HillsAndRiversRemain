@@ -794,7 +794,7 @@ The first byte of every nested std::string is not an arbitrary tag. Script::Scri
 | 36 | Script::yesNoScript |
 | 37 | Script::ifScript |
 | 38 | Script::gotoScript |
-| 39 | Script::randomGotoScript |
+| 39 | Any supplied pair `(x,y)` | Appends one fixed-geometry record to first vector (+0xA3E0); no whitelist/lookup/erase |
 | 40 | Script::gameEndScript |
 | 41 | No dedicated handler in this dispatch; advance to next nested command |
 | 42 | Script::ScriptFuncEnd; finishes the current script function |
@@ -812,7 +812,7 @@ The final command slots were checked against the actual `Script::ScriptFunc()` i
 | 36 | 0x73950 → 0x73B48 | 0x75194 → 0x7538C | `yesNoScript` |
 | 37 | 0x73954 → 0x73B58 | 0x75198 → 0x7539C | `ifScript` |
 | 38 | 0x73958 → 0x73B68 | 0x7519C → 0x753AC | `gotoScript` |
-| 39 | 0x7395C → 0x73B78 | 0x751A0 → 0x753BC | `randomGotoScript` |
+| 39 | Any supplied pair `(x,y)` | Appends one fixed-geometry record to first vector (+0xA3E0); no whitelist/lookup/erase |
 | 40 | 0x73960 → 0x73B88 | 0x751A4 → 0x753CC | `gameEndScript` |
 | 41 | 0x73964 → 0x73BB8 | 0x751A8 → 0x753FC | Shared command advance |
 | 42 | 0x73968 → 0x73BD8 | 0x751AC → 0x7541C | `ScriptFuncEnd` |
@@ -1794,7 +1794,7 @@ Confirmed scenario branches:
 |---:|---|
 | 20 or 35 | Searches the first vector at Game +0xA3E0 for key pair (+2,+3). If found, erases that OverrideMapChip; if absent, leaves the vector unchanged. |
 | 29 | Searches the first vector at Game +0xA3E0. If the key is present, erases it and returns. If absent, adds a predefined OverrideMapChip only for numeric pairs (3,1), (3,7), (1,4), or (5,4). |
-| 39 | Clears the first vector at Game +0xA3E0 by setting its end pointer equal to its begin pointer. |
+| 39 | Any supplied pair `(x,y)` | Appends one fixed-geometry record to first vector (+0xA3E0); no whitelist/lookup/erase |
 | Other IDs | No mutation in this function. |
 
 For selector 29, the four accepted pairs select four hard-coded source/destination rectangle combinations. Their exact `CGRect` components are assembled from floating-point literals by `Scene::Game::mapFill` at ARMv7 0x2A9F0 and ARMv6 0x2B908. The constructor receives the source rectangle first and the destination rectangle second; `drawOverrideMap` uses the source for `Texture::uv()` and the destination for placement.
@@ -2094,6 +2094,30 @@ Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 fl
 
 The accepted-key gates, constructor sites, vector-owner setup, push-back paths and PC-relative literals agree across ARMv6 and ARMv7. Selector 36 is an append-only **first-vector** path; do not combine it with selector 9's second vector or selectors 18/19 lookup-toggle behavior.
 
+### Selector-39 supplied-key first-vector append record
+
+The project-facing two-argument selector label is `39`. The native dispatcher reads `Game +0xA7E0 = 39`, subtracts 5 and selects jump-table slot 34. The ARMv7 table entry is at `0x352E8 → 0x36A70`; the ARMv6 entry is at `0x363EC → 0x37B84`. This is the final in-range table slot (the compare is against 34); the immediately following code is not this selector's dispatch target.
+
+This branch has **no x/y whitelist**. It forwards the supplied two-int pair unchanged into a new 40-byte `OverrideMapChip` record, creates a fixed pair of CGRects, and appends the record to the **first** live vector at Game `+0xA3E0`. It does not call `mem_find` or `erase`; repeated calls with the same pair append duplicates. This corrects the earlier provisional attribution of a vector-clear operation to selector 39: the actual selector-39 table target is the record-construction path at `0x36A70` / `0x37B84`, not an adjacent control-flow block.
+
+- **ARMv7:** source CGRect pointer is passed in r2 as `sp+1320`, destination CGRect pointer in r3 as `sp+1304`; constructor call at `0x36B18`. The first-vector owner is computed as `Game +0xA300 +0xE0 = Game +0xA3E0` at `0x36B28–0x36B34`; shared first-vector `push_back` call at `0x36B38`.
+- **ARMv6:** the same source/destination stack offsets are passed in r2/r3; constructor call at `0x37C2C`. The first-vector owner is computed at `0x37C3C–0x37C48`; `push_back` call at `0x37C4C`.
+
+Stack writes and constructor arguments establish the exact fixed geometry:
+
+| Selector-39 record | Source CGRect | Destination CGRect |
+|---|---|---|
+| Supplied pair `(x,y)` | `(0,384,160,128)` | `(704,480,160,128)` |
+
+Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 floats; the remaining zero and 128 values are immediate stores):
+
+| Slice | LDR instruction → literal target | Word → float |
+|---|---|---|
+| ARMv7 | `0x36A74→0x36248`, `0x36A94→0x3624C`, `0x36AB0→0x36250`, `0x36AC4→0x36254` | `0x43C00000→384`, `0x43200000→160`, `0x44300000→704`, `0x43F00000→480` |
+| ARMv6 | `0x37B88→0x3735C`, `0x37BA8→0x37360`, `0x37BC8→0x37364`, `0x37BDC→0x37368` | `0x43C00000→384`, `0x43200000→160`, `0x44300000→704`, `0x43F00000→480` |
+
+The r2/r3 stack-pointer trace, all four PC-relative literal targets and the first-vector owner calculation agree across ARMv6 and ARMv7. Selector 39 is therefore an **unconditional supplied-key append** with fixed geometry, not a vector clear or a whitelist-gated chip selector.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
@@ -2106,10 +2130,10 @@ The two command bytes are compared as numeric key values. The following project-
 | 20 | (2,2), (4,2) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 26 | (8,0), (0,8) | Appends each independent predefined record to the first vector (+0xA3E0); no lookup/erase |
-| 30 | (3,3), (2,4), (4,4) | Appends independent records to first vector (+0xA3E0); no lookup/erase |
+| 30 | (3,3), (3,5), (2,4), (4,4) | Appends four independent records to first vector (+0xA3E0); no lookup/erase |
 | 33 | (1,1), (5,1) | Appends both independent records to first vector (+0xA3E0); no lookup/erase |
 | 36 | (1,3), (4,5) | Appends both independent records to first vector (+0xA3E0); no lookup/erase |
-| 39 | Uses the supplied pair as the record key | Constructs and adds the scenario-specific record without an additional pair comparison in this branch |
+| 39 | Any supplied pair `(x,y)` | Appends one fixed-geometry record to first vector (+0xA3E0); no whitelist/lookup/erase |
 
 For scenarios 18 and 19, the search is performed by the two-value key in the existing OverrideMapChip vector. A found key is erased; an absent key is only inserted when it matches one of the listed pairs. The other scenario branches construct their static source/destination rectangles only on the listed numeric conditions.
 
