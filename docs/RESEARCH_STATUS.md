@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `743001765ed151bdd0934236ac7e99aa9984ae12`; exact-SHA CI #2437 passed all three jobs.
-- **Corrected Game CFString xrefs:** eight materialized references are now classified per architecture, not six. In addition to Result's keys90/172/91/86 and EventText/WarInfo's Event::Data paths, ItemUsed directly requests Game key84 and ItemGet directly requests key87 plus key85/86. See `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
-- **Confirmed wrapper table ownership:** both ItemUsed and ItemGet pass the canonical `Game` CFString as the fifth argument to `localizedStringForKey:value:table:` in ARMv6 and ARMv7. `ItemUsed` then separately calls `Scene::getItemMessage`, which uses the dynamic table name `ItemMessage%d`; its static per-item key table remains Open. Full exact callsites and argument flow: `docs/ITEM_WRAPPER_LOCALIZATION_OWNERSHIP_NOTES.md`.
-- The audited ItemUsed / ItemGet Game-table branches select keys84, 87, and 85/86, not keys65 or159. This does not close other potential paths to the `[enemy]` entries.
+- Verified base `main` immediately before this documentation checkpoint: `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812`. Exact-SHA CI #2438 completed successfully on Python, native progression and SDL3.
+- **Confirmed ItemMessage key routing:** the ten-entry static pointer table used by `Scene::getItemMessage(int,int)` maps `itemId % 10` to `Attack`, `Defense`, or `BeefUp`; the first argument is clamped at 7 to choose `ItemMessage0.strings`…`ItemMessage7.strings`. Both ARM slices contain the same pointer selections. Exact table addresses and original resource values: `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
+- All eight ItemMessage dictionaries in the original archive contain exactly three string entries; their SHA-256 identities and all 24 exact English values are recorded in the technical note.
+- The semantic owner of ItemUsed's first `getItemMessage` argument remains Open; no character/personality naming or live presentation claim is made.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

@@ -3,12 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `743001765ed151bdd0934236ac7e99aa9984ae12`; exact-SHA CI #2437 completed successfully on Python, native progression and SDL3.
-- **Correction to canonical Game CFString census:** the prior six-reference count was incomplete. ARMv6/ARMv7 `ItemUsed::show` and `ItemGet::show` each materialize the canonical `Game` CFString and pass it as the fifth `table:` argument to `localizedStringForKey:value:table:`. The currently classified set is eight references per slice: four Result methods, EventText, WarInfo, ItemUsed and ItemGet. Updated census: `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
-- **Confirmed ItemUsed ownership:** key `84` is resolved from `Game.strings`; `NSBundle mainBundle`, key formatting, explicit fifth `Game` argument and localized lookup sites are paired in both slices. It then separately calls `Scene::getItemMessage`, which formats the table name `ItemMessage%d` and uses that as `table:`; the key-pointer table indexed from `itemId % 10` remains Open.
-- **Confirmed ItemGet ownership:** key `87` (`Effect`) and branch-selected key `85` or `86` are both resolved from `Game.strings`; the explicit fifth `Game` argument is confirmed in each slice. The `Effect` lookup is separate; no claim that it is concatenated into the item-title string.
-- **Next:** decode the static pointer/key table in `Scene::getItemMessage` only far enough to identify which `ItemMessage%d` resource keys are selected for each `itemId % 10`. Then classify the remaining direct/alternate paths against Game keys `65` / `159`; keep their overall use status Open unless an exact caller selects them. Afterwards join opcode-1 `generalMessageScript` only for concrete SetRegulation general IDs and parse the five UTF-8-BOM Settings Root.strings as OpenStep text dictionaries.
-- No live rendering or original-device callback trace is claimed.
+- Verified `main` immediately before this documentation checkpoint: `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812`. Exact-SHA CI #2438 for this base completed successfully: Python, native progression and SDL3 all passed.
+- **New Confirmed `ItemMessage%d` key-pointer table:** `Scene::getItemMessage(int,int)` uses its second argument modulo 10 to choose a static 10-entry CFString pointer array: `[Attack, Attack, Attack, Defense, Attack, Defense, Attack, Attack, BeefUp, BeefUp]`. It clamps first argument to 7 and passes `ItemMessage<clamped>` as the fifth `table:` argument. Paired ARMv6/ARMv7 array bases, all ten pointers, selector/CFString addresses, exact resource values and hashes: `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
+- All eight bundled `English.lproj/ItemMessage0.strings` … `ItemMessage7.strings` binary dictionaries are now decoded: each has exactly keys `Attack`, `Defense`, `BeefUp`. Their 24 exact English values are preserved in the same note.
+- **Next:** trace `ItemUsed::show`'s first `getItemMessage` argument `[sp,#0x11C]` to its original owner/field and determine which `ItemMessage0..7` table it selects for concrete item-use paths. Do not assign a character/personality name without a proven mapping. Then continue remaining direct/wrapper consumers of Game keys65/159 and concrete opcode-1 general-message selectors, followed by parsing the five UTF-8-BOM Settings Root.strings as OpenStep text dictionaries.
+- Static binary and source-resource evidence only; no live rendering or runtime callback claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 
