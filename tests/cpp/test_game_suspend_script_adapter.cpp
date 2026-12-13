@@ -36,6 +36,95 @@ game::GameSuspendPayload makeProcess18Payload() {
     return *decoded;
 }
 
+
+game::GameSuspendPayload makeKnownScriptFieldsPayload() {
+    std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
+    words[3] = game::kGameSuspendResultProcess;
+    for (std::size_t local = 0;
+         local < game::kGameSuspendScriptWordCount;
+         ++local) {
+        words[game::kGameSuspendScriptOffset + local] =
+            static_cast<std::int32_t>(0x44000000u
+                + static_cast<std::uint32_t>(local * 0x101u));
+    }
+    const std::size_t script = game::kGameSuspendScriptOffset;
+    words[script + 0] = 9;
+    words[script + 1] = 4;
+    words[script + 2] = 12;
+    words[script + 3] = 3;
+    for (std::size_t i = 0; i < 8; ++i) {
+        words[script + 23 + i] =
+            static_cast<std::int32_t>(0x81000000u + static_cast<std::uint32_t>(i));
+    }
+    words[script + 51] = -128; // low byte 0x80 survives LDRSB/STRB round trip
+    words[script + 52] = -4321;
+    words[script + 54] = 1250;
+    words[script + 55] = -325;
+    for (std::size_t i = 0; i < 16; ++i) {
+        words[script + 56 + i] = static_cast<std::int32_t>(50 + i);
+    }
+    words.insert(words.end(), {0x111, 0x222, 0x333, 0x444});
+    const auto decoded = game::GameSuspendPayload::decode(
+        words.data(), words.size());
+    if (!decoded.has_value()) return {};
+    return *decoded;
+}
+
+bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
+    const auto payload = makeKnownScriptFieldsPayload();
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.operationState = 28;
+    snapshot.queue.waitRemainder114 = 19;
+    snapshot.queue.scriptFuncContinuationGateB48 = true;
+    snapshot.eventFlags.group1[0] = 0x12345678u;
+    snapshot.eventFlags.group2[15] = 0x87654321u;
+    engine::GameEngineState gameState{};
+    gameState.scriptTimerFlagsA710 = 0xAAu;
+    gameState.scriptTimerValueA714 = 999;
+
+    const auto status =
+        script::restoreKnownScriptSuspendFieldsFromGameSuspendPayload(
+            snapshot, gameState, payload);
+    if (!expect(status == script::ScriptSubstitutionSuspendRestoreStatus::restored,
+                "known 72-word Script subranges restore from the embedded payload")) {
+        return false;
+    }
+
+    for (std::size_t slot = 0; slot < script::kNativeScriptEventQueueCapacity; ++slot) {
+        if (!expect(snapshot.queue.pendingEventIndices[slot] ==
+                        static_cast<std::int32_t>(50 + slot),
+                    "all sixteen queue slots map local words 56..71 exactly")) {
+            return false;
+        }
+    }
+    for (std::size_t word = 0; word < snapshot.eventFlags.group0.size(); ++word) {
+        if (!expect(snapshot.eventFlags.group0[word] ==
+                        static_cast<std::uint32_t>(0x81000000u
+                            + static_cast<std::uint32_t>(word)),
+                    "the eight Script EventFlag group-0 words map local words 23..30")) {
+            return false;
+        }
+    }
+
+    return expect(snapshot.queue.activeEventIndex == 9
+                    && snapshot.queue.commandCursor == std::optional<std::int32_t>{4}
+                    && snapshot.queue.skipTarget11C == 12
+                    && snapshot.queue.deferredStartIndex == 3
+                    && snapshot.queue.operationState == 28
+                    && snapshot.queue.waitRemainder114 == std::optional<std::int32_t>{19}
+                    && snapshot.queue.scriptFuncContinuationGateB48
+                    && snapshot.eventFlags.group1[0] == 0x12345678u
+                    && snapshot.eventFlags.group2[15] == 0x87654321u
+                    && gameState.scriptTimerFlagsA710 == std::optional<std::uint8_t>{0x80u}
+                    && gameState.scriptTimerValueA714 == std::optional<std::int32_t>{-4321}
+                    && snapshot.skipMapViewX754 == std::optional<float>{12.5F}
+                    && snapshot.skipMapViewY758 == std::optional<float>{-3.25F}
+                    && snapshot.scriptSubstitutionSlots[0] ==
+                        std::optional<std::int32_t>{static_cast<std::int32_t>(0x44000000u
+                            + 31u * 0x101u)},
+                  "queue prefix, group-0 flags, Script timer and map-view floats restore while absent fields remain untouched");
+}
+
 bool testScriptSubstitutionSlotsRestoreFromOuterGamePayload() {
     const auto payload = makeProcess18Payload();
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -119,9 +208,10 @@ bool testAdapterOnlyImportsTheConfirmedSubstitutionRange() {
 int main() {
     const bool success =
         testScriptSubstitutionSlotsRestoreFromOuterGamePayload()
-        && testAdapterOnlyImportsTheConfirmedSubstitutionRange();
+        && testAdapterOnlyImportsTheConfirmedSubstitutionRange()
+        && testKnownScriptSuspendFieldsRestoreIntoExistingOwners();
     if (success) {
-        std::cout << "[PASS] 2 Script suspend payload adapter test groups\n";
+        std::cout << "[PASS] 3 Script suspend payload adapter test groups\n";
         return 0;
     }
     return 1;
