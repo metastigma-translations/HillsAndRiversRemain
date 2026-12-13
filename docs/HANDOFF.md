@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified base `main` for this purchase literal-scan checkpoint: `98e99fcca2d31cbb7a9fcb1cf90ef69d6670426f`; exact-HEAD CI #2458 was queued at the last query.
-- **Confirmed whole-slice negative literal scan:** exact `kBuy?`, `[stagename2]`, `[price]`, and `Purchase Scenario` strings are absent as ASCII/UTF-16LE/UTF-16BE from both complete thin Mach-O slices. Positive controls `kAdditionalScenario` and `kPrice` are present. Thin-slice SHA-256 and exact scan scope/caveat: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
-- **Still Open:** an exact fixed-literal native consumer for the `kBuy?` template is not evidenced; dynamic key construction or other indirect use is not excluded.
-- **Next bounded task:** finish the candidate caller census for BuyMap / BuyMapAll / BuyMapRestore / MapDetail. Inspect only direct `Text::getSystemText` callers and relevant string-format/replacement flows in those methods, then record whether any candidate can construct or consume the `kBuy?` template. Do not repeat the already-proven `kAdditionalScenario` / `kPrice` price-line constructor.
-- Previously closed: RankList and MapDetail stage-name popup path; Silver/Bronze; Gold V6 dispatch and V6/V7 formatter discrepancy; Lite negative static-consumer census; all `[itemname]` callers; Settings OpenStep parser and CommonConfig preference wiring.
+- Verified current `main` base for this purchase caller census: `3c9a7c5243de348b1a6ed73ef869946787c962f2`; exact-HEAD CI #2459 completed successfully.
+- **Confirmed bounded static result for `System.strings:kBuy?`:** whole-slice ASCII/UTF-16 scans found no fixed key/token literal in either Mach-O. The candidate `BuyMap`, `BuyMapAll`, `BuyMapRestore`, and `MapDetail` paths have now been traced at their direct localization callsites. Their valid CFString lookups are `kConnecting`, `kConnectFailed`, and `kPurchaseRestrict`; the separate `createPrice()` pair is `kAdditionalScenario`/`kPrice`. No `kBuy?` consumer or `[stagename2]`/`[price]` replacement was identified. Exact V6/V7 pointer targets and malformed/non-CFString pointer anomalies are in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+- **Evidence boundary:** no statically identifiable native consumer is present in the supplied executable/candidate paths; runtime-generated or indirect use is not excluded.
+- **Next bounded task:** return to the one remaining Achievement item, the ARMv7 `getGoldCondition(int)` missing-key/fallback behavior caused by the `charaselect_face_zel.png` format reference. Inspect only `Text::Achievement::getText` fallback behavior and the resulting V7 argument path; do not redo the 40-entry V6 dispatch, the Silver/Bronze consumers, or the Lite negative census.
+- Previously closed: all `[itemname]` callers; Settings OpenStep parser and CommonConfig wiring; RankList and MapDetail stage-name paths; Silver/Bronze and Gold V6 dispatch; Lite static-consumer census; fixed-literal `kBuy?` scan and candidate purchase caller census.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

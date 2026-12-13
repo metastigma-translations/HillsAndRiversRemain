@@ -147,3 +147,7 @@ The source English System.strings entry `kBuy?` contains `[num]`, `[stagename]`,
 ## Purchase prompt fixed-literal scan — negative in both Mach-O slices
 
 The complete ARMv6 and ARMv7 thin Mach-O byte streams were scanned independently for exact ASCII, UTF-16LE and UTF-16BE forms of `kBuy?`, `[stagename2]`, `[price]`, and `Purchase Scenario`; no occurrences were found. Positive controls `kAdditionalScenario` and `kPrice` are present in both slices. This is a fixed-literal negative result only; it does not exclude runtime-generated or indirect string use. Full slice hashes and evidence boundary: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
+
+## Purchase confirmation prompt — candidate caller census
+
+The original `System.strings:kBuy?` value contains **five** exact placeholders: `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. The whole-slice fixed-literal scan and the paired ARMv6/ARMv7 candidate callsite census found no statically identifiable native consumer or replacement path for the template. The direct valid purchase-class lookups are separate connection/status keys (`kConnecting`, `kConnectFailed`, `kPurchaseRestrict`) and the price-line builder's `kAdditionalScenario`/`kPrice` pair. Pointer anomalies and the exact evidence boundary are in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`; do not infer runtime-unused status from this static result.

@@ -3,9 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `98e99fcca2d31cbb7a9fcb1cf90ef69d6670426f`; exact-HEAD CI #2458 was queued at the last query.
-- **Confirmed negative literal scan:** no exact `kBuy?`, `[stagename2]`, `[price]`, or `Purchase Scenario` bytes exist in ASCII/UTF-16LE/UTF-16BE in either complete thin Mach-O slice. Positive control literals `kAdditionalScenario` and `kPrice` are present. Thin-slice hashes and evidence boundary: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
-- **Open:** this excludes fixed literal references, not all possible dynamic/indirect consumers. The candidate purchase methods still require a bounded call/format/replacement trace.
+- Verified `main` base: `3c9a7c5243de348b1a6ed73ef869946787c962f2`; exact-HEAD CI #2459 completed successfully.
+- **Confirmed bounded negative consumer result — `kBuy?`:** no fixed key/token literal exists in either whole Mach-O slice; the direct caller census for BuyMap, BuyMapAll, BuyMapRestore, and MapDetail finds no `kBuy?` lookup or `[stagename2]`/`[price]` replacement. Valid candidate lookups are the separate connection/status keys `kConnecting`, `kConnectFailed`, `kPurchaseRestrict`, plus `createPrice()`'s `kAdditionalScenario`/`kPrice` pair.
+- The ARMv6/ARMv7 literal pointer targets and anomalies (non-CFString addresses in selected methods) are recorded in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`; they are not assigned invented key semantics.
+- **Open boundary:** dynamic key construction or behavior outside the supplied executable remains unexcluded; no live purchase UI claim is made.
+- **Next:** investigate only the ARMv7 Gold `getGoldCondition(int)` missing-key/fallback result caused by its anomalous format CFString; leave the completed V6 dispatch, Silver/Bronze, and Lite census closed.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

@@ -16,7 +16,7 @@ Date: 2026-12-13
 | `kAdditionalScenario` | `Scenario` |
 | `kPrice` | `$0.99 ` |
 
-The `kBuy?` string contains four distinct placeholders: `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. The trailing space in `kPrice` is part of the original value and must be preserved.
+The `kBuy?` string contains five distinct placeholders: `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. The trailing space in `kPrice` is part of the original value and must be preserved.
 
 ## First confirmed native purchase-text fact — BuyMap::createPrice
 
@@ -89,3 +89,49 @@ Positive controls were found in both slices: `kAdditionalScenario` at V7 file of
 **Confirmed negative result:** the supplied executable has no statically embedded fixed-key/token literal for the `kBuy?` prompt or its `[stagename2]` / `[price]` placeholders in either architecture slice.
 
 **Evidence boundary:** this excludes a direct fixed-literal reference using those exact encodings. It does not exclude an unidentified runtime-generated NSString/key, indirect resource consumer, or behavior outside the supplied executable. Do not convert this result into an unconditional runtime-unused claim.
+
+
+## Candidate purchase-screen caller census — ARMv6 / ARMv7
+
+Date: 2026-12-13
+
+### Direct Text::getSystemText callsites in candidate purchase classes
+
+The exact key argument at each direct call was recovered from the PC-relative literal target and its containing Mach-O section. A target in `__objc_const`, `__objc_selrefs`, or a numeric constant table is **not** silently re-labelled as an NSString/CFString key.
+
+| Class / method | ARMv7 call VA → argument VA | ARMv7 argument identity | ARMv6 call VA → argument VA | ARMv6 argument identity |
+|---|---|---|---|---|
+| `BuyMap::connectFailed()` | `0x67A24 → 0x10032C` | `__DATA,__objc_const` property metadata; not a CFString | `0x69188 → 0x10232C` | `__DATA,__objc_const` property metadata; not a CFString |
+| `BuyMap::connect()` | `0x67A7C → 0x10033C` | `__DATA,__objc_const`; not a CFString | `0x691E0 → 0x10233C` | `__DATA,__objc_const`; not a CFString |
+| `BuyMap::show(int,int)` | `0x686DC → 0x1003BC` | `__DATA,__objc_selrefs` slot resolving to selector `removeObserver:` | `0x69E48 → 0x1003BC` | `__TEXT,__const` numeric constant data; not a CFString |
+| `BuyMapAll::connectFailed()` | `0xF0644 → 0x10232C` | CFString key `kConnectFailed` | `0xF263C → 0x10232C` | `__DATA,__objc_const`; not a CFString |
+| `BuyMapAll::connect()` | `0xF0698 → 0x10233C` | CFString key `kPurchaseRestrict` | `0xF2690 → 0x10233C` | `__DATA,__objc_const`; not a CFString |
+| `BuyMapAll::show()` | `0xF092C → 0x1023BC` | CFString key `kConnecting` | `0xF2924 → 0x1023BC` | `__DATA,__objc_selrefs` slot resolving to selector `removeObserver:` |
+| `BuyMapRestore::connectFailed()` | `0xF15EC → 0x10232C` | CFString key `kConnectFailed` | `0xF35E8 → 0x10432C` | CFString key `kConnectFailed` |
+| `BuyMapRestore::connect()` | `0xF1640 → 0x10233C` | CFString key `kPurchaseRestrict` | `0xF363C → 0x10433C` | CFString key `kPurchaseRestrict` |
+| `BuyMapRestore::show()` | `0xF18A4 → 0x1023BC` | CFString key `kConnecting` | `0xF38A0 → 0x1043BC` | CFString key `kConnecting` |
+
+The exact source English `System.strings` values for the three valid keys are:
+
+| Key | Exact value |
+|---|---|
+| `kConnecting` | `CONNECTING...` |
+| `kConnectFailed` | `Unable to connect to store.` |
+| `kPurchaseRestrict` | `To purchase additional scenarios,\r\nSet In-App Purchases to “On”\r\nin Main Menu > Settings >\r\nGeneral > Restrictions.` |
+
+These messages are connection/status/restriction labels, not the `kBuy?` purchase-confirmation template. The earlier `BuyMap::createPrice()` path remains separate: it uses `kAdditionalScenario` and `kPrice` to build the compact price line.
+
+### Other candidate methods
+
+- `BuyMap::loadResource()`, `BuyMap::touchEnd()`, `BuyMapAll::loadResource()`, `BuyMapAll::touchEnd()`, `BuyMapRestore::loadResource()`, and `BuyMapRestore::touchEnd()` contain no direct BL call to `Text::getSystemText(NSString*)`.
+- The three `buy()` methods do not call `Text::getSystemText`; they dispatch the StoreKit purchase/restore transaction operations.
+- `MapDetail::touchEnd()` has the already-documented direct `NSBundle` lookups for its stage popup (`kPlayStage?` / `kScenarioStage?` plus `Map.strings` names). It does not contain a `kBuy?` lookup or the purchase-template replacement sequence.
+- Across the candidate methods, no direct `stringByReplacingOccurrencesOfString:withString:` sequence consumes the `kBuy?` template or its `[stagename2]` / `[price]` tokens.
+
+### Classification
+
+**Confirmed:** the direct System-table keys recoverable from the candidate purchase classes are `kConnecting`, `kConnectFailed`, and `kPurchaseRestrict` (where the passed pointer is a valid CFString), plus the separately documented `kAdditionalScenario`/`kPrice` pair in `createPrice()`. The anomalous pointers in the table are retained as unresolved data/pointee mismatches rather than assigned invented key names.
+
+**Confirmed bounded negative result:** no static native consumer for `System.strings:kBuy?` or direct replacement path for `[stagename2]` / `[price]` was identified in the full ARMv6/ARMv7 slices or in the candidate purchase call paths. This agrees with the whole-slice fixed-literal scan above.
+
+**Open boundary:** an unidentified dynamically constructed key, indirect dispatch, or behavior outside the supplied executable is not excluded. Do not claim that a particular runtime purchase UI displayed or omitted this prompt.
