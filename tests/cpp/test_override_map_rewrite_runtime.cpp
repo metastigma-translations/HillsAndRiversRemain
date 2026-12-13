@@ -49,6 +49,32 @@ bool testSelectorNineAddsExactChipToSecondVectorOnly() {
         "selector 9 creates the native 40-byte chip in +A3EC without touching the mapFill +A3E0 owner");
 }
 
+
+bool testSelectorNinePairsPopulateIndependentSecondVectorRecords() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto first = runtime.applyTwoArgument(9, 9, 4);
+    const auto second = runtime.applyTwoArgument(9, 0, 9);
+    return expect(
+        first.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && second.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && first.destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && second.destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && runtime.firstVector().empty()
+            && runtime.secondVector().size() == 2u
+            && runtime.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{9, 4}}
+            && runtime.secondVector()[1].key ==
+                std::array<std::int32_t, 2>{{0, 2}}
+            && runtime.secondVector()[1].source.x == 16.0F
+            && runtime.secondVector()[1].source.y == 304.0F
+            && runtime.secondVector()[1].destination.x == 256.0F
+            && runtime.secondVector()[1].destination.y == 384.0F,
+        "both confirmed selector-9 key pairs append their distinct chips in order to the second vector");
+}
+
+
 bool testSeparateRewriteSnapshotRoundTripsBothVectors() {
     game::OverrideMapRewriteRuntime source;
     (void)source.applyTwoArgument(9, 9, 4);
@@ -112,7 +138,7 @@ int main() {
         && testTextureAndFourArgumentBranchesDoNotMutateChipVectors()
         && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation();
     if (success) {
-        std::cout << "[PASS] 4 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 5 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;
