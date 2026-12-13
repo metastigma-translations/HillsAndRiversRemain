@@ -128,6 +128,43 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 20 appends either of two predefined chips to the first
+    // live vector (Game +0xA3E0). This native branch has no mem_find/erase:
+    // repeated accepted calls append repeated records.
+    if (savedScenarioSelector == 20 && x == 2 && y == 2) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{2, 2}},
+                    {0.0F, 0.0F, 96.0F, 448.0F},
+                    {576.0F, 512.0F, 96.0F, 448.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 20 && x == 4 && y == 2) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{4, 2}},
+                    {160.0F, 0.0F, 96.0F, 128.0F},
+                    {896.0F, 512.0F, 96.0F, 128.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 19 toggles predefined records in the first live OverrideMap
     // vector (Game +0xA3E0). Native lookup happens before the pair whitelist:
     // any existing supplied key is removable, but only (7,1) and (8,1) may

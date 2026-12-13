@@ -337,6 +337,66 @@ bool testSelectorNineteenOtherPairStillProjectsLookupWithoutInsert() {
         "selector 19 searches an arbitrary supplied pair but only (7,1)/(8,1) may be inserted on a miss");
 }
 
+
+bool testSelectorTwentyPairTwoTwoProjectsExactFirstVectorAppendChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(20, 2, 2);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::append
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{2, 2}}
+            && projection.chipProjection->record.source.x == 0.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 448.0F
+            && projection.chipProjection->record.destination.x == 576.0F
+            && projection.chipProjection->record.destination.y == 512.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 448.0F,
+        "selector 20 key (2,2) projects the exact first-vector append record");
+}
+
+bool testSelectorTwentyPairFourTwoProjectsDistinctFirstVectorAppendChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(20, 4, 2);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::append
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{4, 2}}
+            && projection.chipProjection->record.source.x == 160.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 128.0F
+            && projection.chipProjection->record.destination.x == 896.0F
+            && projection.chipProjection->record.destination.y == 512.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 128.0F,
+        "selector 20 key (4,2) projects its own distinct first-vector append record");
+}
+
+bool testSelectorTwentyOtherPairHasNoProjection() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(20, 3, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
+            && !projection.textureRequest.has_value()
+            && !projection.chipProjection.has_value(),
+        "selector 20 accepts only (2,2) and (4,2), with no inferred neighboring geometry");
+}
+
 bool testOtherSelectorNinePairsRemainUnprojected() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(9, 3, 3);
@@ -378,10 +438,13 @@ int main() {
         && testSelectorNineteenPairSevenOneProjectsExactFirstVectorToggleChip()
         && testSelectorNineteenPairEightOneProjectsDistinctFirstVectorToggleChip()
         && testSelectorNineteenOtherPairStillProjectsLookupWithoutInsert()
+        && testSelectorTwentyPairTwoTwoProjectsExactFirstVectorAppendChip()
+        && testSelectorTwentyPairFourTwoProjectsDistinctFirstVectorAppendChip()
+        && testSelectorTwentyOtherPairHasNoProjection()
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 18 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 21 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;

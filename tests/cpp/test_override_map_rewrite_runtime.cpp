@@ -414,6 +414,64 @@ bool testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector() {
         "selector 19 does not insert an unsupported pair when first-vector lookup misses");
 }
 
+
+bool testSelectorTwentyAppendsBothIndependentFirstVectorRecordsWithoutToggling() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto first = runtime.applyTwoArgument(20, 2, 2);
+    const auto second = runtime.applyTwoArgument(20, 4, 2);
+    const auto repeated = runtime.applyTwoArgument(20, 2, 2);
+    return expect(
+        first.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && first.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && first.destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && first.countBefore == 0u && first.countAfter == 1u
+            && second.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && second.destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && second.countBefore == 1u && second.countAfter == 2u
+            && repeated.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && repeated.countBefore == 2u && repeated.countAfter == 3u
+            && runtime.firstVector().size() == 3u
+            && runtime.secondVector().empty()
+            && runtime.firstVector()[0].key ==
+                std::array<std::int32_t, 2>{{2, 2}}
+            && runtime.firstVector()[0].source.x == 0.0F
+            && runtime.firstVector()[0].source.y == 0.0F
+            && runtime.firstVector()[0].source.width == 96.0F
+            && runtime.firstVector()[0].source.height == 448.0F
+            && runtime.firstVector()[0].destination.x == 576.0F
+            && runtime.firstVector()[0].destination.y == 512.0F
+            && runtime.firstVector()[0].destination.width == 96.0F
+            && runtime.firstVector()[0].destination.height == 448.0F
+            && runtime.firstVector()[1].key ==
+                std::array<std::int32_t, 2>{{4, 2}}
+            && runtime.firstVector()[1].source.x == 160.0F
+            && runtime.firstVector()[1].source.y == 0.0F
+            && runtime.firstVector()[1].source.width == 96.0F
+            && runtime.firstVector()[1].source.height == 128.0F
+            && runtime.firstVector()[1].destination.x == 896.0F
+            && runtime.firstVector()[1].destination.y == 512.0F
+            && runtime.firstVector()[1].destination.width == 96.0F
+            && runtime.firstVector()[1].destination.height == 128.0F
+            && runtime.firstVector()[2].key ==
+                std::array<std::int32_t, 2>{{2, 2}},
+        "selector 20 appends both independent records to +0xA3E0 and repeated keys do not toggle");
+}
+
+bool testSelectorTwentyUnsupportedPairDoesNotMutateEitherVector() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto result = runtime.applyTwoArgument(20, 3, 1);
+    return expect(
+        result.status ==
+            game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
+            && !result.stateChanged
+            && runtime.firstVector().empty()
+            && runtime.secondVector().empty(),
+        "selector 20 unsupported pair (3,1) leaves both OverrideMap vectors unchanged");
+}
+
 bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
     game::OverrideMapRewriteRuntime runtime;
     const auto result = runtime.applyTwoArgument(9, 3, 3);
@@ -442,9 +500,11 @@ int main() {
         && testSelectorNineteenAddsBothExactRecordsToFirstVectorOnly()
         && testSelectorNineteenErasesOnlyFirstMatchingFirstVectorRecord()
         && testSelectorNineteenExistingUnsupportedPairStillErasesFirstVectorMatch()
-        && testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector();
+        && testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector()
+        && testSelectorTwentyAppendsBothIndependentFirstVectorRecordsWithoutToggling()
+        && testSelectorTwentyUnsupportedPairDoesNotMutateEitherVector();
     if (success) {
-        std::cout << "[PASS] 14 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 16 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;
