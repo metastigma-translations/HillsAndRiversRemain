@@ -162,7 +162,7 @@ private:
             }
         }
 
-        const auto record = scenarioThirtyRecord(key);
+        const auto record = scenarioTwentyNineRecord(key);
         if (!record.has_value()) {
             result.status = OverrideMapRuntimeStatus::unsupported_key;
             result.countAfter = chips_.size();
