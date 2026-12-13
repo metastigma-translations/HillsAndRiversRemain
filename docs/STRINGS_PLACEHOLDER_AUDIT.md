@@ -191,3 +191,7 @@ Next: classify Network.strings:IsPlay [num] through an actual native lookup; do 
 The source IsPlay value is Play as [num]?. Both thin-slice scans find no exact IsPlay key or full value in ASCII/UTF-16 and no IsPlay CFString. The complete direct Text::Network::getText call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes IsPlay. The shared Network helper's non-CFString table argument remains an independent caveat. Full source hash, caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
 
 Next: classify Save.strings key 4 Items acquired: [num] with its own native caller/argument/output trace; do not reopen closed Network routes.
+
+## Save.strings key 4 — source value confirmed, native consumer pending
+
+The original English `Save.strings` binary plist has five entries, 201 bytes, SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`. Key `4` is exactly `Items acquired: [num]`; the token is five ASCII bytes. The other four entries are the Save/overwrite/continue/next-stage confirmation strings. This is a source-resource result only; the ARMv6/ARMv7 lookup, numeric argument owner, replacement call and output sink remain to be traced. Full source entry and hash: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.

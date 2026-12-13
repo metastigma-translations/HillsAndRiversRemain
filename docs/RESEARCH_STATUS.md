@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current main base: 672c5300e2cae36746e7333a93fa80a4c96bff89; exact-HEAD CI #2472 was in progress at last query. CI #2471 for its parent passed.
-- Confirmed bounded negative result — Network.strings:IsPlay: neither the exact key nor full value is present in ASCII/UTF-16 or as a CFString in either slice. The complete direct Text::Network::getText inventory has only three callsites, none with IsPlay. Shared helper table-pointer/runtime caveat is retained.
-- Exact source/resource hashes, paired helper/caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
-- Next: classify Save.strings key 4 / [num] through an actual native lookup; do not reopen earlier Network paths.
-
+- Verified current `main` HEAD: `37d0e73b60db5da2e97c0384103d06683033748f`; exact-HEAD CI #2473 completed successfully.
+- Closed since the prior stale handoff: Game key 35 `[influence]`, Game key 57 alliance color tokens, GameOver `kPersons`, Result `[min]`/`[sec]`, Game numeric keys 81/82/99, Lite `PlayStage?`, and Network `IsPlay`; see their dedicated audit notes.
+- **First confirmed Save source fact:** `Save.strings` is a five-entry binary plist, 201 bytes, SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`; key `4` is exactly `Items acquired: [num]`. Source checkpoint: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Next:** locate the actual ARMv6/ARMv7 native lookup for Save table key `4`, identify the integer argument replacing `[num]`, and trace its returned-string output sink. Do not repeat SaveData suspend serialization work.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

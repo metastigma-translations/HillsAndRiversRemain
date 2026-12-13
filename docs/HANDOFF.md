@@ -3,13 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified current main base: 672c5300e2cae36746e7333a93fa80a4c96bff89; exact-HEAD CI #2472 was in progress at the last query. CI #2471 for parent 633fd9d5999fff022ef84631f0b9af1ffc50ba69 completed successfully.
-- Closed bounded static Game audit — keys 81, 82, 99: no fixed Game-table caller or selector-0 EventData pair; 81/82 appear only as selector-2 StoryTxt pairs in createStory9, and 99 appears under no selector. Evidence: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
-- Closed bounded static Lite audit — PlayStage?: no standalone key/CFString or Lite table identifier; the only byte substring belongs to the distinct System key kPlayStage?. Evidence: docs/LITE_PLAY_STAGE_MACRO_AUDIT.md.
-- Closed bounded static Network audit — IsPlay: exact key/value and IsPlay CFString absent from both slices; complete direct Text::Network::getText caller list has only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText, none passing IsPlay. The shared helper's table-pointer anomaly is unchanged. Evidence: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
-- Next bounded task: classify Save.strings key 4 = Items acquired: [num] in both ARM slices: find a fixed/direct Save-table lookup, numeric argument owner, replacement and output sink. Do not reopen Network IsPlay or prior SaveData persistence layout work.
-- Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement and PlayStage? bounded audits; all [itemname]; Settings OpenStep/CommonConfig; RankList/MapDetail System stage labels; purchase prompt; Network WinLoseCount / WaitBaseSelect / player-name / IsPlay; Game keys 35,57,81,82,99; GameOver kPersons; Result [min]/[sec].
-
+- Verified current `main` HEAD: `37d0e73b60db5da2e97c0384103d06683033748f`; exact-HEAD CI #2473 completed successfully. The immediate parent chain includes successful CI #2472–#2466.
+- **Closed localization work since the earlier handoff:** Game key 35 `[influence]`, Game key 57 `[red]`/`[green ]`, GameOver `kPersons`, Result `[min]`/`[sec]`, Game numeric keys 81/82/99, Lite `PlayStage?`, and Network `IsPlay`. Their per-topic technical notes are in the current tree; do not repeat these audits.
+- **First confirmed Save resource fact:** original `Save.strings` is 201 bytes (SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`); key `4` is exactly `Items acquired: [num]`. Source-only checkpoint: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Next bounded task:** trace the real native `Save`-table consumer of key `4` in both ARM slices; identify the integer argument to `[num]`, exact replacement path and returned-string output sink. Keep this separate from the already-closed suspend-save serialization of STATE_DATA/Script. Do not infer the meaning of the counter from the English label.
+- Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement and PlayStage? audits; all `[itemname]`; Settings OpenStep/CommonConfig; RankList/MapDetail System stage labels; purchase prompt; Network WinLoseCount / WaitBaseSelect / player-name / IsPlay; Game keys 35/57/81/82/99; GameOver `kPersons`; Result `[min]`/`[sec]`.
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
