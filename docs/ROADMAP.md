@@ -71,6 +71,36 @@ Recover and document:
 
 Use symbol names to find candidate routines, then confirm each rule in machine code. Build small deterministic fixtures for every recovered rule.
 
+## Frozen Stage 0–3 research scoring crosswalk — 2026-12-13
+
+The 26 control points are the literal Stage 0–3 roadmap entries: four Stage 0 evidence checks, five Stage 1 catalogue/analysis checks, eight Stage 2 resource checks, and nine Stage 3 gameplay/data domains. Each point is scored once: complete = 1, partial = 0.5, open = 0.
+
+| Stage | Control points | Complete | Partial | Open | Weighted points | Stage score |
+|---|---:|---:|---:|---:|---:|---:|
+| Stage 0 — Baseline and evidence | 4 | 4 | 0 | 0 | 4.0 / 4 | 100% |
+| Stage 1 — Binary map and function catalogue | 5 | 1 | 3 | 1 | 2.5 / 5 | 50% |
+| Stage 2 — Resource formats | 8 | 3 | 4 | 1 | 5.0 / 8 | 62.5% |
+| Stage 3 — Game rules and data model | 9 | 0 | 9 | 0 | 4.5 / 9 | 50% |
+| **Total** | **26** | **8** | **16** | **2** | **16.0 / 26** | **61.5%** |
+
+The per-point status is frozen as follows.
+
+**Stage 0 — all complete (4/4):** archive inventory/hashes; Mach-O slices, SDK/deployment target and frameworks; Objective-C metadata and symbol/source-path extraction; explicit exclusions.
+
+**Stage 1 — one complete, three partial, one open (2.5/5):**
+- Complete: preserve the ARMv6/ARMv7 symbol tables.
+- Partial: machine-readable function inventory (symbol data exists, but a complete normalized catalogue with all required fields is not established); subsystem grouping/call relationships; bounded native-function analysis and paired-slice comparison. These analyses are substantial but remain selective rather than catalogue-wide.
+- Open: a reproducible, complete machine-readable function catalogue and a complete prioritized function/call-relationship index as a finished exit-condition artifact.
+
+**Stage 2 — three complete, four partial, one open (5/8):**
+- Complete: YAS header/section bounds; YAS texture/frame/rectangle/flip/color records; outer big-endian indexed-DAT section-end tables.
+- Partial: remaining YAS fields (only where native reads warrant it); first map/trial-map record and event framing; freemap.dat/stage.dat payloads; localized dictionaries and placeholder-consumer coverage; PVR production-asset/GPU validation beyond the bounded parser. For scoring, the last item is one partial point: parser/header subset is implemented, production fixture/backend validation is not.
+- Open: any remaining YAS fields not yet shown to be read by native code; do not invent meanings for unread bytes.
+
+**Stage 3 — all nine domains partial (4.5/9):** map grid/terrain/bases/routes; factions/troops/headquarters/ownership; movement/pathfinding/arrival; battle resolution/modifiers; turn/timer processing; items/status effects; computer-player logic; scripted events/stage progression; save/suspend and win/loss. Each has substantial static evidence, but none is a complete, integrated, fully fixture-validated rules domain.
+
+**Scope:** this is reverse-engineering coverage for Stage 0–3 only. It does not measure Stage 4 implementation, Stage 5 presentation, desktop/Android work, or playable readiness. Keep the separately reported Stage 4 estimate (~44%) and playable readiness (0%) separate. Historical ~70% and ~75% values were rough estimates without this frozen denominator; they are not prior measurements on this scale and must not be used to claim a regression. Future updates must change individual control-point states first and recalculate from this table; never adjust the headline by intuition.
+
 ## Stage 4 — Portable simulation core
 
 **Status: isolated C++ progression/resource modules, battle round calculation/dual-side application, outcome flag transitions and ordered Sally/ordinary settlement planning are tested. Applying the Sally transfer plan, capture lifecycle, turn simulation, general save manager and presentation remain incomplete.**
