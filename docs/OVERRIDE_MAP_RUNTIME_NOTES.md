@@ -62,7 +62,11 @@ The Game suspend setter's producer/consumer contract is reconciled:
 
 `core/game/game_suspend_override_map_replay_plan.hpp` now builds a typed, ordered representation of this native call sequence from the decoded outer payload. It records both vector resets, separate stream provenance, coordinates, selector-specific overload and mode arguments, and the post-replay sorted-BASE_DATA update. Five native test groups cover selectors 23/29/default, independent stream ordering, empty streams, and the process-18 no-OverrideMap branch. Exact-SHA GitHub Actions [#2597](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49160106008) passed native C++, Python and SDL3.
 
-This is a **replay plan**, not a production map-edit executor. The portable engine currently owns only the first-vector `mapFill` behavior through `OverrideMapRuntime`; the two-argument and four-argument `mapReWrite` runtime owners, second live vector, texture map at Game +0x5110, and actual suspend-to-GameEngine dispatch are not implemented yet.
+This is a **replay plan**, not a production map-edit executor. The portable engine currently owns the first-vector `mapFill` behavior through `OverrideMapRuntime`. `core/game/override_map_rewrite_projection.hpp` now has two bounded `mapReWrite` projections:
+- selectors 5/7 produce the exact pair-keyed texture-resource request and A88C flag effect (six native test groups cover the resource key/path rules);
+- selector 9 with key `(9,4)` produces the exact 40-byte chip (source `(16,16,96,192)`, destination `(1696,672,96,192)`) targeted at the second vector `Game+0xA3EC`; other selector-9 key cases remain unprojected.
+
+These are projections only. The actual `ipl::Texture` loading/map ownership, selector-9 insertion into a second-vector runtime owner, the other scenario-specific `mapReWrite` chips, four-argument selector-23 effects, and actual suspend-to-GameEngine execution are not implemented.
 
 ## Explicit scope boundary
 
