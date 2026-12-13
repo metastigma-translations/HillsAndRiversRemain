@@ -3,12 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` HEAD: `eb4db1f21800dfa91475ffb982f3ed78f9995863`; exact-HEAD CI #2460 completed successfully.
-- **Confirmed Gold V7 fallback:** paired `Text::Achievement::getText` implementations pass an explicit one-ASCII-space NSString as the `localizedStringForKey:value:table:` fallback for the `Achievement` table. Since V7's dynamic normal-branch key is `charaselect_face_zel.png`, absent from the source plist, the normal condition component resolves to one space. The second no-directive formatting call and subsequent `[num]` replacement leave that component unchanged; the outer template returns `Condition to win a Gold\\r\\n `.
-- Inputs 15/17/22 are a separate key-14 / `getLevelText(3)` path and avoid the bad formatter.
-- Exact V6/V7 helper addresses, CFString identities, source resource SHA, and evidence boundary: `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
-- **Open:** origin/rationale of the ARMv7 image-name format reference; do not infer a fix.
-- **Next:** choose one still-unmapped source placeholder from `docs/STRINGS_PLACEHOLDER_AUDIT.md` and classify only its actual native consumer. Do not reopen closed token paths.
+- Verified current `main` base: `5947e91be481fe9883a08fe7c24b0d1ec819dad4`; exact-SHA CI #2462 was in progress at last query. Prior #2461 for `10d86ea0e702f0865a2a6368284e6a5a501bf291` passed.
+- **Confirmed Network WinLoseCount mapping anomaly:** source `Network.strings:WinLoseCount` is `[num1] wins [num2] losses`; V6 replacement tokens are `[num1]` and `[num2]`, while V7's first token argument is `kStageNoMacro`. Both slices pass `gameover_handicap_button.png` without any format conversions to two `stringWithFormat:` calls.
+- `Text::Network::getText` passes `__DATA,__const` as its `table:` pointer, not the canonical `Network` CFString. The explicit fallback is `wholebody_damon.png`; Foundation runtime outcome is Open.
+- `CharacterSelect::createBattleHistory` forwards both inputs and sends the returned NSString to `CharacterSelect+0x290` texture creation. Exact source and ARM addresses: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
+- **Next:** classify `WaitBaseSelect::show()`'s separate Network helper call and the possible `HeadSelecting` / `PlayerHeadSelecting` / `[playername]` path. Leave WinLoseCount closed.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

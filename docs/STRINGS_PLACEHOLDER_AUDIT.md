@@ -95,13 +95,13 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Confirmed after the original census:** all three source occurrences of `[itemname]` in `Game.strings` (keys 84, 85 and 86) have native replacement paths in both ARM slices. Key 84 is consumed by ItemUsed; keys 85/86 are selected by ItemGet; key 86 is also consumed by Result. Each path calls `Object::Item::name(int)` and replaces the exact token. See `ITEMNAME_NATIVE_EXPANSION_NOTES.md`, `ITEMGET_ITEMNAME_EXPANSION_NOTES.md`, and `RESULT_ITEMNAME_EXPANSION_NOTES.md`.
 
-**Confirmed partial `[condition]` mapping:** the generic Achievement `Condition` template is used by the Silver and Bronze condition builders, and `getGoldCondition(int)` references the same token. Gold's argument-to-key mapping and the consumers for `LiteCondition`, `LiteGet0`, and `LiteGet1` remain Open; see `ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+**Confirmed Achievement `[condition]` mapping:** Silver and Bronze build the generic `Condition` template; Gold's full 0–39 V6 dispatch is recorded, and the V7 anomalous format reference resolves through the explicit one-space fallback for the normal branch (special inputs 15/17/22 bypass it). Static consumer census found no native consumer for `LiteCondition`, `LiteGet0`, or `LiteGet1` in either slice. The origin of the V7 image-name format reference remains Open. See `ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
 
 **Confirmed Settings follow-up:** the five UTF-8-BOM OpenStep Settings dictionaries are parsed separately and have their own 14-test parser and exact-value/hash report. No extraction/reinsertion pipeline is claimed for any original `.strings` resource.
 
 **Open:** the other placeholder tokens are not globally mapped by this audit. Preserve their exact bytes and use the per-token technical notes; do not infer semantics from names or English prose.
 
-Next: continue only the outstanding Achievement `[condition]` work: decode the `getGoldCondition(int)` argument-to-localization-key mapping and trace `LiteCondition`, `LiteGet0`, and `LiteGet1` consumers in both ARM slices. Do not repeat the already-confirmed Silver/Bronze, `[itemname]`, or Settings results.
+Next: continue the Network localization branch by classifying `Scene::WaitBaseSelect::show()`'s direct `Text::Network::getText` argument in both slices, then check whether `PlayerHeadSelecting` / `[playername]` has a separate native consumer. `WinLoseCount` is already documented in `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`; do not repeat it.
 
 
 ## Reproducible read-only scanner
@@ -133,7 +133,7 @@ The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mo
 
 ## Native RankList stage-label consumers
 
-`System.strings:kStageNoMacro` is exactly `Stage [num]`; `kStageNameMacro` is exactly ` : [stagename]`. `Scene::RankList::createStageNames()` in both ARMv6/ARMv7 formats stage numbers 1–10 and replaces `[stagename]` with `Text::getMapText(i)` for stage indices 0–9. The original CFString objects, selectors and all callsite addresses are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. A separate `[stagename]` xref in `MapDetail::touchEnd()` remains open.
+`System.strings:kStageNoMacro` is exactly `Stage [num]`; `kStageNameMacro` is exactly ` : [stagename]`. `Scene::RankList::createStageNames()` in both ARMv6/ARMv7 formats stage numbers 1–10 and replaces `[stagename]` with `Text::getMapText(i)` for stage indices 0–9. The original CFString objects, selectors and all callsite addresses are in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`. The separate `MapDetail::touchEnd()` `[stagename]` xref is closed in `docs/RANKLIST_STAGE_NAME_MACRO_NOTES.md`.
 
 
 ## Five non-binary Settings text dictionaries — parsed separately
@@ -151,3 +151,7 @@ The complete ARMv6 and ARMv7 thin Mach-O byte streams were scanned independently
 ## Purchase confirmation prompt — candidate caller census
 
 The original `System.strings:kBuy?` value contains **five** exact placeholders: `[num]`, `[stagename]`, `[num2]`, `[stagename2]`, and `[price]`. The whole-slice fixed-literal scan and the paired ARMv6/ARMv7 candidate callsite census found no statically identifiable native consumer or replacement path for the template. The direct valid purchase-class lookups are separate connection/status keys (`kConnecting`, `kConnectFailed`, `kPurchaseRestrict`) and the price-line builder's `kAdditionalScenario`/`kPrice` pair. Pointer anomalies and the exact evidence boundary are in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`; do not infer runtime-unused status from this static result.
+
+## Network WinLoseCount — paired native macro anomaly
+
+The original `Network.strings:WinLoseCount` value is `[num1] wins [num2] losses`. The paired `Text::Network::getWinLoseText(int,int)` trace finds two architecture-specific issues: V6 searches the two source tokens, V7 searches `kStageNoMacro` instead of `[num1]`, and both slices use `gameover_handicap_button.png` (no `%` conversions) as the format string supplied to two `stringWithFormat:` sends. The helper also passes a pointer into `__DATA,__const` rather than the canonical `Network` CFString as `table:`. The returned string is passed by `CharacterSelect::createBattleHistory` to texture creation, but no successful UI output is claimed. Full raw pointer, callsite and source-hash evidence: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
