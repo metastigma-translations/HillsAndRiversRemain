@@ -59,3 +59,7 @@ The Event::Data message vectors and DAT opcode-0/opcode-1 consumers have now bee
 ## Follow-up — key35 table selectors and Game exclusion
 
 The table-selector switch in `EventText::getText(int,NSString*) const` resolves selector 0 to the canonical `Game` CFString, selector 1 to the `CommonSentence` CFString (V7 `0x1025FC`, V6 `0x1045FC`), and selector 2 by formatting the `StoryTxt%02d` CFString (V7 `0x10260C`, V6 `0x10460C`). The complete Event::Data arrays contain zero `(0,35)` records; the 67 `(1,35)` and 7 `(2,35)` entries address the other two table families. See `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+
+## Follow-up — key57 table-selector check
+
+The full Event::Data array scan found zero `(0,57)` and zero `(1,57)` records; there are three `(2,57)` records. Selector 0 is `Game`, selector 1 is `CommonSentence`, and selector 2 formats `StoryTxt%02d`. Thus the three remaining numeric-key hits are StoryTxt lookups, not `Game.strings:57`. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.

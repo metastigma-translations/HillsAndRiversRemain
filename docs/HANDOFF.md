@@ -3,9 +3,9 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified parent `main` HEAD for this checkpoint: `97f30bff7bcdb078509efd6f5dd3b9e6ca69f09f`; exact-HEAD CI #2466 completed successfully.
-- **Closed static audit — `Game.strings:35`:** exact source value is `[influence] eliminated.` (Game.strings SHA-256 `6e380a24cc34baa02af1d65e3f546fb7010ced79431bcbdf121fc97f5b3f9ba8`). The token is absent from both complete Mach-O slices in ASCII/UTF-16 encodings; no fixed Game-table caller requests key35; exhaustive paired Event::Data reconstruction of 34 × 256 records per slice finds zero `(tableSelector=0,key=35)` records. The 67 `(1,35)` and 7 `(2,35)` records belong to CommonSentence / StoryTxt%02d, not Game. Full hashes, selector CFStrings and boundaries: `docs/GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
-- **Next bounded task:** classify only `Game.strings` key 57 tokens `[red]` and `[green ]` in ARMv6/ARMv7. Preserve the exact trailing space inside `[green ]`; identify any fixed/dynamic Game-table consumer and replacement arguments. Do not reopen Network, key35, Enemy, purchase, or already-closed localization paths.
+- Verified parent `main` HEAD for this alliance-token checkpoint: `a1311bdb2c32fa135d8115e40d1f1b5a1b3663a1`; exact-HEAD CI #2467 was in progress at the last query.
+- **Closed static audit — `Game.strings:57`:** exact source text is `The [red] and the [green ]\\r\\nhave formed an alliance.`. Neither exact token appears in ASCII/UTF-16 in either thin Mach-O. No fixed Game-table caller requests key57; the complete 34 × 256 Event::Data vectors have no `(0,57)` pair. Three `(2,57)` records belong to StoryTxt%02d, not Game. Exact hashes, selector identities and evidence boundary: `docs/GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+- **Next bounded task:** classify `GameOver.strings:kPersons = "[num] persons"`: locate its exact native table lookup, numeric argument source, replacement sequence, and output consumer in both ARM slices. Do not reopen key35/key57 or other closed localization paths.
 - Previously closed: Silver/Bronze and Gold fallback static paths; Lite negative static-consumer census; all `[itemname]`; Settings OpenStep and CommonConfig wiring; RankList/MapDetail stage labels; purchase prompt fixed-literal and candidate caller census; Network WinLoseCount / WaitBaseSelect and player-name negative census.
 ## Sally direct writer / ArmyInit census — completed
 

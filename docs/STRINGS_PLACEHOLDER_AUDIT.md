@@ -99,9 +99,9 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Confirmed Settings follow-up:** the five UTF-8-BOM OpenStep Settings dictionaries are parsed separately and have their own 14-test parser and exact-value/hash report. No extraction/reinsertion pipeline is claimed for any original `.strings` resource.
 
-**Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. The Game.strings key35 `[influence]` route is now bounded by the fixed Game-table xref inventory and exhaustive Event::Data pair census; see `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+**Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. Game.strings key35 `[influence]` and key57 `[red]`/`[green ]` have no fixed/direct Game-table consumer or matching selector-0 Event::Data pair in either slice; see `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md` and `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
 
-Next: classify `Game.strings` key57's `[red]` and exact `[green ]` tokens in both ARM slices. Do not reopen Achievement Silver/Bronze/Gold fallback, Lite, `[itemname]`, Settings, Network, RankList/MapDetail or the purchase prompt.
+Next: classify `GameOver.strings:kPersons = "[num] persons"` in both ARM slices. Do not reopen already-closed Achievement, `[itemname]`, Settings, Network, RankList/MapDetail or purchase-prompt work.
 
 
 ## Reproducible read-only scanner
@@ -163,3 +163,7 @@ The two source occurrences of `[playername]` are in `Network.strings:PlayerHeadS
 ## Game.strings key 35 — [influence] eliminated
 
 The exact source value is `Game.strings:35 = "[influence] eliminated."`. The complete ARMv6/ARMv7 scans contain no literal token, no fixed Game-table caller requests key35, and the exhaustive registered Event::Data vectors have no `(tableSelector=0,resourceKey=35)` pair. All vector arrays match across slices. Occurrences `(1,35)` and `(2,35)` are in CommonSentence and StoryTxt%02d table families, not Game. Exact hashes, selectors, callsites and evidence boundary: `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+
+## Game.strings key 57 — alliance color placeholders
+
+The exact source value is `Game.strings:57 = "The [red] and the [green ]\\r\\nhave formed an alliance."`. The exact tokens `[red]` and `[green ]` are absent from both complete Mach-O slices in ASCII/UTF-16; the fixed Game-table xref inventory has no key57 caller, and the 34 registered Event::Data arrays contain no `(selector=0,key=57)` pair. Three `(2,57)` records address StoryTxt%02d instead. The significant inner space in `[green ]` is preserved. Full evidence: `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.

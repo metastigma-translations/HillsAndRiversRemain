@@ -54,3 +54,7 @@ The full `[enemy]` conclusion and remaining evidence boundary are recorded in `G
 ## Follow-up — Game.strings key35 fixed and dynamic consumer check
 
 The fixed Game-table references above contain no caller for key35. The only two dynamic Event::Data consumers are EventText and WarInfo; the complete 34 × 256 registered arrays in each slice contain zero pair `(tableSelector=0,resourceKey=35)`. Selector 1 is CommonSentence and selector 2 formats StoryTxt%02d; key35 pairs in those tables are not Game lookups. See `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+
+## Follow-up — Game.strings key57 fixed and dynamic consumer check
+
+The fixed Game-table references above contain no caller for key57. The only two dynamic Event::Data consumers are EventText and WarInfo; the complete 34 × 256 registered arrays in each slice contain zero pair `(tableSelector=0,resourceKey=57)`. The three `(2,57)` entries resolve through StoryTxt%02d and are not Game lookups. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.

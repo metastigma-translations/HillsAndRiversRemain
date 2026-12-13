@@ -98,3 +98,7 @@ Join the already parsed nested command records to these complete vectors. For op
 ## Follow-up — key 35 selector census
 
 Across all 34 reconstructed 256-entry arrays, ARMv6 and ARMv7 have zero `(tableSelector=0,resourceKey=35)` records. The arrays match exactly between slices; both independent scans completed with zero errors and zero unknown instructions. Numeric key 35 occurs only under selector 1 (67 records in 19 Free Map creator arrays) and selector 2 (7 records in Story creator arrays 3–9). EventText selector 0 is Game, selector 1 is CommonSentence, and selector 2 uses the formatted StoryTxt%02d table. Thus these non-Game occurrences cannot consume Game.strings key35. Full selector identities and source hashes: `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+
+## Follow-up — key 57 selector census
+
+Across all 34 reconstructed 256-entry arrays, ARMv6 and ARMv7 have zero `(tableSelector=0,resourceKey=57)` records. Three occurrences are `(2,57)` in Story creators 3, 4 and 6; selector 2 formats the StoryTxt%02d table. The arrays match exactly between slices; both independent scans completed with zero errors and zero unknown instructions. No selector-1 CommonSentence or selector-0 Game pair with key57 exists. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
