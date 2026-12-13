@@ -3,7 +3,7 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified current `main` base: `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347`; exact-SHA CI #2464 was queued at the last query. CI #2463 for `f2417aa0b760b5c3d3738b4ef180223a7b1936df` completed successfully.
+- Verified current `main` HEAD: `595ffe8d7052fc5ad14dd8492654aa9baad34fe2`; exact-HEAD CI #2465 was in progress at the last query. Parent `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347` passed exact-SHA CI #2464.
 - **Confirmed Network localization census:** `WinLoseCount` has the documented V6/V7 token/format mismatch and non-CFString helper table pointer. `WaitBaseSelect::show()` passes V6 `HeadSelecting`, while V7 passes a non-CFString `__DATA,__const` address. The separate `PlayerHeadSelecting`, `PlayerCharacterSelecting`, and `[playername]` literals are absent from both complete Mach-O slices; the full direct `Text::Network::getText` caller list contains no player-name prompt consumer. `CharacterSelect::createBattleHistory()` uses V6 `BattleHistory` (empty source value), while the V7 argument is a raw `__objc_const` pointer. Full exact sites and raw pointer bytes: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
 - **Evidence boundary:** no fixed-literal or direct-call consumer for the two player-name selection strings was found; runtime-generated or indirect use is not excluded.
 - **Next bounded task:** classify only `Game.strings` key `35` (`[influence] eliminated.`) against both ARM slices. Locate its exact source entry and any direct/dynamic native key consumer; if no fixed token/consumer exists, record the bounded negative result. Do not reopen Network or prior localization work.

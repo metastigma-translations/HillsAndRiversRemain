@@ -95,7 +95,7 @@ The two integer inputs are forwarded unchanged and in order. The returned NSStri
 
 **Confirmed:** original Network dictionary value and token bytes; both slice-specific CFString identities; paired formatting and replacement callsites; V6/V7 first-token difference; no-percent format filename; raw table/fallback argument provenance in `Text::Network::getText`; and the CharacterSelect caller/output field.
 
-**Open:** the runtime Foundation behavior for the non-CFString table pointer; the user-visible result of the malformed formatting/replacement paths; and whether other Network resource entries such as `PlayerHeadSelecting` have independent consumers. The bounded next task is the separate `WaitBaseSelect::show()` direct call to `Text::Network::getText`, whose key argument differs between the two slices.
+**Open:** the runtime Foundation behavior for the non-CFString table pointer and the user-visible result of the malformed formatting/replacement paths. The later whole-slice census below found no fixed-literal or direct-helper consumer for `PlayerHeadSelecting`, `PlayerCharacterSelecting`, or `[playername]`; dynamically constructed or indirect use remains outside this static boundary. The separate `WaitBaseSelect::show()` argument is classified in the following section.
 
 
 ## Separate WaitBaseSelect prompt — HeadSelecting key / pointer mismatch
@@ -121,7 +121,7 @@ Date: 2026-12-13
 
 The same `Text::Network::getText` helper argument pattern documented above applies here: `localizedStringForKey:value:table:` receives a table pointer from `__DATA,__const` rather than the canonical `Network` CFString, and the explicit fallback is `wholebody_damon.png`. Foundation's runtime reaction to the non-CFString table pointer is not established.
 
-The separate `PlayerHeadSelecting` source key, whose value contains `[playername]`, is not the key passed by the confirmed V6 `WaitBaseSelect::show()` call. Whether that separate entry has a native consumer remains Open; do not merge it with `HeadSelecting`.
+The separate `PlayerHeadSelecting` source key, whose value contains `[playername]`, is not the key passed by the confirmed V6 `WaitBaseSelect::show()` call. The whole-slice fixed-literal scan and complete direct-helper caller census below found no static consumer for it or `PlayerCharacterSelecting`; dynamic/indirect use is not excluded. Do not merge either key with `HeadSelecting`.
 
 
 ## PlayerHeadSelecting / [playername] — whole-slice negative consumer census

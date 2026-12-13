@@ -3,7 +3,7 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` base: `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347`; exact-SHA CI #2464 was queued at last query. CI #2463 for its parent completed successfully.
+- Verified current `main` HEAD: `595ffe8d7052fc5ad14dd8492654aa9baad34fe2`; exact-HEAD CI #2465 was in progress at last query. Parent `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347` passed exact-SHA CI #2464.
 - **Confirmed Network negative consumer result:** neither `PlayerHeadSelecting`, `PlayerCharacterSelecting`, nor `[playername]` occurs in either complete Mach-O slice as ASCII/UTF-16. The complete direct `Text::Network::getText` call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show, and getWinLoseText. The V6 arguments are `BattleHistory` (empty source value), `HeadSelecting`, and `WinLoseCount`; the corresponding V7 CharacterSelect/WaitBaseSelect arguments are non-CFString pointers in `__objc_const` / `__DATA,__const`.
 - Exact evidence and static/runtime boundary: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
 - **Next:** classify the remaining Game.strings key 35 `[influence]` consumer; do not reopen Network.
