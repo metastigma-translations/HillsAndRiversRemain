@@ -1,5 +1,13 @@
 # Research status
 
+## Latest verified Tutorial Shield item provenance checkpoint — 2026-12-13
+
+Starting main: `e03b76d09a75cee73d4a0aaced47b0542dcc47f7`; exact-SHA CI #2395 passed all three jobs (native C++, Python and SDL3).
+
+Tutorial sets A7E4=2 and A7E8=0. Paired ARMv6/ARMv7 `initState(int)` selector-2 branches fill all five item slots in every STATE_DATA record with -1, so Shield raw ID 5 is not a starting item. However, the supplied Tutorial section-11 event index 3 contains opcode 7 payload `00 05 01`, which grants value 5 to state 0. Its CheckBaseEvent descriptor is a 1×1 rectangle at grid (10,4), matching base index 13. The caller is the Sally-specific DamageCalculate branch: it calls EventCheck(2,4,baseIndex,BASE_DATA[baseIndex].+0x1C) after ArmyInit(ABB8) and A698=0. Details/paired VAs/bytes: lifecycle section 44, ITEM_SELECTION_NOTES section 9 and MAP_EVENT_NOTES section 11 event 3.
+
+This confirms a conditional post-Sally-settlement Shield reward, not a starting item and not an active-A698 itemScript call. Still Open: whether using this Shield during a later active Sally preparation leaves A698 intact through the item-use and type-5 timer path. Next: category-5 UseItem/ItemUsed tail plus only the process-9 AI/TurnEnd cleanup paths before the timer EventCheck.
+
 ## Latest verified Tutorial ItemSelect / Sally access boundary — 2026-12-13
 
 Starting main: `332b02ef5d31e31bf25cdb857ae86f1849e81635`; exact-SHA CI #2394 completed successfully for native C++, Python and SDL3.

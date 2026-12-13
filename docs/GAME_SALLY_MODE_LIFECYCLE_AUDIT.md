@@ -927,3 +927,45 @@ Section 11's type-4 descriptor matches raw item ID 5 through `Game::UseItem` →
 **Confirmed:** Tutorial selects the resource containing this event; Tutorial mode is not a Sally activation rejection; process-9 ItemSelect opening is not blocked by A698; Shield selection is governed by occupied/own-base eligibility; and the later selector-2 event trigger matches raw item ID 5.
 
 **Open:** the initial Tutorial STATE_DATA inventory slot containing raw item ID 5 has not yet been established from the original initialization input. Therefore do not yet claim the full item-5 → timer → opcode-40 chain is guaranteed available to a fresh Tutorial player while Sally is active. The next task is to verify the Tutorial item inventory seed (and selected own-base precondition) from the native initialization/data path, then close only any remaining Sally-clear callback between UseItem and the timer event. No live playthrough/device timing is claimed.
+
+
+## 44. Tutorial starts with empty inventories; section-11 event 3 grants Shield after the Sally-specific base-13 path
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; bundled `map.dat` from the supplied archive; paired ARMv6/ARMv7 disassembly.
+
+### Tutorial initial state — confirmed empty item slots
+
+- `startTutorial()` sets `Game +0xA7E4=2`, `Game +0xA7E0=0`, and `Game +0xA7E8=0`, then calls `GameStart(false)`: ARMv7 `0x39C38`, `0x39C4C`, GameStart call `0x39C58`; ARMv6 `0x3AE40`, `0x3AE54`, call `0x3AE60`.
+- `Game::initState(int)` dispatches selector 2 to its Tutorial branch: ARMv7 `0x1B878`, ARMv6 `0x1C4D8`. It fills the five-int array `STATE_DATA +0x28 .. +0x3C` (end-exclusive) with -1: V7 `std::fill` call `0x1B8BC`; V6 `0x1C51C`. The no-argument `initState()` calls this initializer for indices 0, 1, 2 and 3 in both slices.
+- Therefore the Tutorial state-0 item inventory starts empty; raw item ID 5 is not a starting item.
+
+### Section-11 event 3 — conditional item-5 grant
+
+The original `map.dat` section 11 (Tutorial's fixed selector-2 pack) has event index 3:
+
+- Descriptor section offset `0x1418`, bytes `04020a040101000000000000000000000000040000000000000000000000`.
+- Type +1 = 2 (CheckBaseEvent); rectangle start (+2,+3) = (10,4), size (+4,+5) = (1,1); appearance +6 = 0 (immediate); selector +18 = 4; auxiliary filter +19 = 4 (wildcard).
+- Nested command index 3, section offset `0x1445`: marker/opcode 7, payload `00 05 01` = `itemScript(stateSelector=0,itemValue=5,control=1)`.
+
+The native CheckBaseEvent mapping converts a linear base index to grid center `(3*(index%10)+1, 3*trunc(index/10)+1)`. The 1×1 rectangle at (10,4) therefore matches base index 13 only. Selector +18=4 matches the EventCheck descriptor filter 4, while descriptor +19=4 is wildcard for the fourth argument.
+
+The paired `DamageCalculate(int)` caller setup is:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| DamageCalculate entry | `0x2DEFC` | `0x2EEA8` |
+| compare BASE_DATA[index].owner with Game +0xA7E8 | `0x2DF38–0x2DF48` | `0x2EEE4–0x2EEF4` |
+| call `IsSallyBase(index)` | `0x2DF50–0x2DF54` | `0x2EEFC–0x2EF00` |
+| ArmyInit on the provisional row | `0x2EB38` | `0x2FAE4` |
+| clear Game +0xA698 | `0x2EB4C` | `0x2FAF8` |
+| EventCheck call | `0x2EB90` | `0x2FB3C` |
+
+The EventCheck arguments at those calls are `EventCheck(2,4,baseIndex,BASE_DATA[baseIndex].+0x1C)`. The event's rectangle matches when `baseIndex=13`; its +19 wildcard accepts the supplied +0x1C value. The call lies in the Sally-specific DamageCalculate arm: entry first requires the base owner to equal active state A7E8 and `IsSallyBase(baseIndex)` to return true. Importantly, the same arm has already called `ArmyInit(ABB8)` and stored `A698=0` before it calls this EventCheck. This event is therefore a post-settlement inventory grant, not proof that the grant script itself runs while Sally is active.
+
+### Opcode-7 write effect for this payload
+
+For `00 05 01`, the handler decodes state selector 0, value 5 and positive control 1. In both slices the positive non-90 path tests the selected state's five slots; when a slot is -1 it writes the command value there and decrements the one-item control. With the Tutorial slots initially empty, the first available slot (slot 0 if no intervening inventory mutation) receives raw value 5. This is the Shield item ID used by `Game::UseItem`'s exact raw-ID EventCheck(4,0,5,0).
+
+**Confirmed:** Tutorial's fresh inventory is empty; a bundled section-11 event can grant raw item ID 5 to state 0 after the Sally-specific DamageCalculate path for base index 13; A698 has already been cleared before that event reservation. The earlier statement that the Tutorial starting inventory itself contains Shield is withdrawn.
+
+**Open:** whether, after the grant event finishes, selecting/using Shield while a *new* Sally preparation is active leaves A698 intact until the type-5 timer event reaches opcode 40. The next bounded task is the category-5 `UseItem`/ItemUsed tail and the process-9 AI/TurnEnd paths that precede the timer EventCheck. Do not equate the post-settlement grant with an active-Sally opcode-40 execution.

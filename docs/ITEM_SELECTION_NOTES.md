@@ -186,3 +186,12 @@ Paired addresses:
 - ARMv6: process test `0x31644–0x31654`, Script::isRun `0x316A4`, ItemSelect button `0x316DC`, `setProcess(12)` `0x316FC`, ItemSelect::show `0x31810`; later Sally gate occurs after that button branch.
 
 Thus A698 does not itself prevent opening the inventory selector. Shield (raw item ID 5, category 5) remains selectable only when the callback's selected base is occupied and owned by the active state; the category-5 predicate contains no Sally exclusion. The category-5 selection advances to ItemUsed/process 13. The distinct Sally-aware Teleporter cancellation is category 6 and must not be generalized to Shield. Actual raw item ID 5 presence in the Tutorial starting inventory is a separate unresolved input; this note does not assume it.
+
+
+## 9. Tutorial raw item ID 5 provenance
+
+The fresh Tutorial inventory does **not** contain a pre-seeded Shield. `startTutorial()` selects A7E4=2 and A7E8=0; selector-2 `initState(int)` fills each state's five item slots at STATE_DATA +0x28..+0x3C with -1 (paired ARMv7 `0x1B878–0x1B8BC`, ARMv6 `0x1C4D8–0x1C51C`).
+
+Raw item ID 5 is instead conditionally granted by Tutorial section-11 event index 3. Its CheckBaseEvent descriptor is a 1×1 rectangle centered on base index 13, with immediate appearance and selector +18=4/+19=4 wildcard; its nested opcode-7 payload is `00 05 01` (state 0, value 5, positive one-item control). The event is reserved through the Sally-specific `DamageCalculate` EventCheck path; that branch has already called ArmyInit(ABB8) and cleared A698 before the EventCheck. Exact paired call addresses and bytes are in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 44 and MAP_EVENT_NOTES.md.
+
+Thus the bundled event grants the Shield after the Sally-specific base-13 resolution; it is not present at fresh Tutorial initialization and does not demonstrate that the grant itself occurs with A698 active. See the lifecycle note for the remaining check of later Shield use during a new active Sally preparation.

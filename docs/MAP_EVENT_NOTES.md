@@ -2793,3 +2793,21 @@ The supplied first Story `map.dat` section (file range `[0x3C,0x1699)`, SHA-256 
 In both ARM slices, `Scene::Game::SetGameEnd()` checks each entered state. For state 0 it requires A7EC bit 0 set, A810 ruin flag 0 clear and `GetSoldier(0)==0`; it then sets the ruin flag and calls `EventCheck(4,4,0,0)` (V7 `0x15D1C`, V6 `0x16830`). EventCheck's type-4 selector-4 branch matches descriptor +18 = 4 and +19 = the requested state index, and the event's appearance check succeeds immediately. With no winner (A850=-1), EventCheck reserves this event for later EventCtrl processing. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 40, for the complete paired call chain and the remaining Sally overlap boundary.
 
 This is static code/data reachability evidence, not a live playthrough or device capture.
+
+
+## Section 11 event 3 — conditional Shield grant through the Sally-specific base-13 check
+
+The full raw section-11 nested-record walk identifies event index 3 (descriptor section offset 0x1418):
+
+`04020a040101000000000000000000000000040000000000000000000000`
+
+It is a type-2 CheckBaseEvent with rectangle (10,4), size 1×1, immediate appearance (+6=0), selector +18=4 and wildcard auxiliary +19=4. By the native base-index-to-grid-center formula, this rectangle matches BASE_DATA index 13 only.
+
+Nested command index 3 at section offset 0x1445 is opcode 7, payload `00 05 01`: state selector 0, inventory value 5, positive one-item control. The positive itemScript branch writes value 5 to the first free slot in STATE_DATA[0]'s five-slot inventory.
+
+The matching caller is the Sally-specific branch of `DamageCalculate(int)`:
+- it first checks BASE_DATA[index].owner == Game +0xA7E8 and `IsSallyBase(index)`;
+- then, for the matching base index 13, calls `EventCheck(2,4,baseIndex,BASE_DATA[baseIndex].+0x1C)`: ARMv7 `0x2EB90`, ARMv6 `0x2FB3C`;
+- that branch calls `ArmyInit(Game +0xABB8)` and clears A698 immediately before EventCheck: ARMv7 ArmyInit `0x2EB38`, A698 store `0x2EB4C`; ARMv6 ArmyInit `0x2FAE4`, A698 store `0x2FAF8`.
+
+The event is therefore a conditional post-Sally-settlement Shield grant, not a starting inventory seed and not proof that opcode 7 executes while A698 is active. The Tutorial state-0 starting inventory is independently initialized to five -1 slots by initState selector 2; exact paired addresses are in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 44.
