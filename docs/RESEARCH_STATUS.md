@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `dfa795915c58414cbfb70f774577f32562c9f39b`. Exact-SHA CI #2431 for its parent passed all three jobs; exact-SHA CI #2432 for `dfa795915c58414cbfb70f774577f32562c9f39b` was still running when this note was prepared.
-- **Confirmed Free Map 16 message:** section 17 / map ID 16 opcode-0 index 91 resolves by the Event::Data message dictionary to `Game.strings` key 160. Evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`.
-- **Confirmed Free Map 18 message sequence:** section 19 / event 0 has opcode-0 indices 96, 92, 97; in both ARM slices `(mode=1,map=18)` directly selects `createFree18`'s Event::Data vector, which yields `(Game,161)`, `(Game,162)`, `(Game,164)`. Source values are the pre-expanded Polar Bear, Bandit and Blizzard strings. Full byte offsets and paired address evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN_18.md`.
-- These are statically present data/lookup paths, not live-playthrough or display observations. Free Map 16 index 92/93 → keys 162/163 and the separate WarInfo caller remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `543d2a0e0322ab3735aec7190047e6d6b57db570`. Exact-SHA CI for this checkpoint was still running when checked.
+- **Confirmed Free Map message paths:** section17/map16 opcode-0 indices91 and 93 resolve to Game keys160 and 163; section19/map18 opcode-0 indices96,92,97 resolve to Game keys161,162,164. Paired ARMv6/ARMv7 Event::Map routing, Event::Data vector entries and original `Game.strings` values are recorded in `FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`, `FREEMAP_EVENT_GAME_MESSAGE_JOIN_18.md`, and `FREEMAP_EVENT_GAME_MESSAGE_JOIN_163.md`.
+- These prove pre-expanded Game-table lookup paths are present in the supplied Free Map DAT/event data. They do not prove a live playthrough or actual display. `WarInfo::setWinRequirementsNo` and other direct `getMessageId` callers still require inspection before concluding all possible routes for keys65/159.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
