@@ -173,3 +173,9 @@ The exact source value is `Game.strings:57 = "The [red] and the [green ]\\r\\nha
 ## GameOver.strings kPersons — native HandicapSelect consumer
 
 The source `GameOver.strings:kPersons` value is exactly `[num] persons`. Both ARM slices call it through `HandicapSelect::getText` with the explicit `GameOver` table CFString. The count field at `HandicapSelect+0x284` is formatted with `%d`, replaces exact `[num]`, and renders through texture `HandicapSelect+0xE0`; initial value 5 and NumberPicker updates are paired in both slices. See `HANDICAP_KPERSONS_MACRO_AUDIT.md` for hashes, calls, selector/CFString identities and fallback boundary.
+
+## Game.strings numeric keys 81, 82 and 99 — bounded negative consumer result
+
+The fixed Game-table CFString xref inventory has no consumer for these keys. The exhaustive paired 34 × 256 Event::Data vectors contain no selector-0 pairs (0,81), (0,82), or (0,99); the only matches for 81/82 are selector-2 StoryTxt pairs in createStory9, and 99 appears under no selector. Full source values, both thin-slice hashes, reconstruction status and evidence boundary: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
+
+Next: classify the separate Lite.strings PlayStage? [stagename] consumer. This does not reopen the System RankList/MapDetail mappings.

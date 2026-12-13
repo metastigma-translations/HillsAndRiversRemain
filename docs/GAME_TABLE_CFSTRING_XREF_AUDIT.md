@@ -58,3 +58,7 @@ The fixed Game-table references above contain no caller for key35. The only two 
 ## Follow-up — Game.strings key57 fixed and dynamic consumer check
 
 The fixed Game-table references above contain no caller for key57. The only two dynamic Event::Data consumers are EventText and WarInfo; the complete 34 × 256 registered arrays in each slice contain zero pair `(tableSelector=0,resourceKey=57)`. The three `(2,57)` entries resolve through StoryTxt%02d and are not Game lookups. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+
+## Follow-up — Game.strings keys 81, 82 and 99
+
+The complete fixed Game-table caller inventory contains no callsite for keys 81, 82 or 99. The exhaustive 34 × 256 Event::Data pair census finds zero selector-0 pairs (0,81), (0,82), (0,99) in either ARM slice. The only numeric 81/82 matches are (2,81) and (2,82) in createStory9, which resolve through the selector-2 StoryTxt%02d table, not Game.strings; key 99 occurs under no selector. See GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.

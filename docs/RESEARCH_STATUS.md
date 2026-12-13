@@ -3,10 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` base: `ec4620f1c46c2d08b3f11352f186470eb93e586f`; exact-HEAD CI #2469 completed successfully.
-- **Confirmed Result time text:** `Result.strings:kMinutesSeconds = "[min]:[sec]"` is requested from the `Result` table. Both ARM slices replace `[min]` then `[sec]`; locale value 0 uses `%d`, nonzero uses `%02d`. The two integers are derived from `Game+0xA7FC` in `Game::toResultScene()`: `(playTime/1800)%60` and `(playTime/30)%60`.
-- `Result::show()` passes the returned NSString to `Texture::createText` at `Result+0x870`; `drawValueText()` / `drawTimeValueText()` draw that texture. Full paired source, CFString, selector and callsite evidence: `docs/RESULT_MINUTES_SECONDS_MACRO_AUDIT.md`.
-- **Next:** reconcile remaining source placeholder occurrences against existing per-token technical notes and select only an occurrence not already mapped or bounded-negative. Keep the ARMv7 Gold image-name format pointer origin as a separate unresolved question.
+- Verified current main base: c52d916ec54aef176362b8c8fee0f3f8743c49fe; exact-HEAD CI #2470 was queued at last query. CI #2469 for the parent passed.
+- Confirmed bounded static negative result — Game.strings keys 81, 82 and 99: no fixed Game-table caller requests these keys; exhaustive 34 × 256 Event::Data arrays in both slices contain no (0,81)/(0,82)/(0,99) pairs. Keys 81/82 only occur as selector-2 StoryTxt pairs in createStory9; key99 does not occur under any selector.
+- Exact hashes, selector identities, vector-scan scope and caveat: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
+- Next: classify the separate Lite.strings:PlayStage? / [stagename] text path; do not repeat the already-closed System RankList/MapDetail stage-label paths.
+
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

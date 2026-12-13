@@ -102,3 +102,7 @@ Across all 34 reconstructed 256-entry arrays, ARMv6 and ARMv7 have zero `(tableS
 ## Follow-up — key 57 selector census
 
 Across all 34 reconstructed 256-entry arrays, ARMv6 and ARMv7 have zero `(tableSelector=0,resourceKey=57)` records. Three occurrences are `(2,57)` in Story creators 3, 4 and 6; selector 2 formats the StoryTxt%02d table. The arrays match exactly between slices; both independent scans completed with zero errors and zero unknown instructions. No selector-1 CommonSentence or selector-0 Game pair with key57 exists. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+
+## Follow-up — Game.strings numeric keys 81, 82 and 99
+
+The reconstructed 34 × 256 arrays are identical in ARMv6/ARMv7 and show no (0,81), (0,82), or (0,99) pairs. The sole numeric 81 and 82 pairs are (2,81) and (2,82) in createStory9; selector 2 resolves to StoryTxt%02d, not Game. Numeric key 99 is absent under every selector. The scans completed with zero errors and zero unknown instructions. Exact summary and bounded evidence boundary: GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.

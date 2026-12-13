@@ -3,10 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified current `main` base: `ec4620f1c46c2d08b3f11352f186470eb93e586f`; exact-HEAD CI #2469 completed successfully.
-- **Closed Result `[min]` / `[sec]` consumer:** original `Result.strings:kMinutesSeconds = "[min]:[sec]"` is requested from the `Result` table in both ARM slices. `Result::getTimeText(int,int)` replaces the tokens in order; `getLocale()==0` uses `%d`, nonzero uses `%02d`. `Game::toResultScene()` derives the values from `Game+0xA7FC` as `(playTime/1800)%60` and `(playTime/30)%60`. `Result::show()` creates the returned string in texture `Result+0x870`, which is drawn by `drawValueText()` → `drawTimeValueText()`. Exact evidence: `docs/RESULT_MINUTES_SECONDS_MACRO_AUDIT.md`.
-- **Next bounded task:** reconcile the source placeholder inventory against existing per-token technical notes and identify only a still-unaccounted source occurrence. Do not reopen `[min]`/`[sec]`, item duration, `kPersons`, or any previously closed consumer. The ARMv7 Gold image-name format pointer remains a separate unresolved origin/rationale question.
-- Previously closed: Silver/Bronze and Gold fallback static paths; Lite negative static-consumer census; all `[itemname]`; Settings OpenStep and CommonConfig wiring; RankList/MapDetail stage labels; purchase prompt fixed-literal and candidate caller census; Network WinLoseCount / WaitBaseSelect and player-name negative census; Game keys 35 and 57; GameOver `kPersons`.
+- Verified current main base: c52d916ec54aef176362b8c8fee0f3f8743c49fe; exact-HEAD CI #2470 was queued at the last query. CI #2469 for parent ec4620f1c46c2d08b3f11352f186470eb93e586f completed successfully.
+- Closed bounded static Game-table audit — keys 81, 82, 99: the complete fixed Game CFString xref list contains no caller for these keys. The exhaustive 34 × 256 Event::Data arrays in both ARM slices contain zero (0,81)/(0,82)/(0,99) pairs. Keys 81/82 occur only as (2,81)/(2,82) in createStory9; selector 2 is StoryTxt%02d, not Game. Key 99 occurs under no selector. Exact per-slice hashes and reconstruction boundary: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
+- Next bounded task: classify Lite.strings:PlayStage? exact template Play followed by [stagename] and ? against both ARM slices. Locate only its direct key/table consumer, source of the stage name and final output sink. Do not reopen RankList/MapDetail's separate System.strings stage-label consumers.
+- Previously closed: Silver/Bronze and Gold fallback static paths; Lite Achievement-key negative census; all [itemname]; Settings OpenStep and CommonConfig wiring; RankList/MapDetail System.strings stage labels; purchase prompt fixed-literal and candidate caller census; Network WinLoseCount / WaitBaseSelect and player-name negative census; Game keys 35, 57, 81, 82 and 99; GameOver kPersons; Result [min]/[sec].
+
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

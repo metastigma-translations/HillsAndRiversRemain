@@ -63,3 +63,7 @@ The table-selector switch in `EventText::getText(int,NSString*) const` resolves 
 ## Follow-up — key57 table-selector check
 
 The full Event::Data array scan found zero `(0,57)` and zero `(1,57)` records; there are three `(2,57)` records. Selector 0 is `Game`, selector 1 is `CommonSentence`, and selector 2 formats `StoryTxt%02d`. Thus the three remaining numeric-key hits are StoryTxt lookups, not `Game.strings:57`. See `GAME_ALLIANCE_COLOR_MACRO_AUDIT.md`.
+
+## Follow-up — numeric Game key route check: 81, 82, 99
+
+Selector identity is unchanged: 0 = Game, 1 = CommonSentence, 2 = StoryTxt%02d. In the complete paired 34-array scan, keys 81 and 82 occur only as selector-2 pairs in createStory9; neither appears with selector 0. Key 99 is absent from every registered pair. Therefore these numbers do not establish native consumers of Game.strings:81/82/99. See GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
