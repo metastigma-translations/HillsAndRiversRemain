@@ -105,3 +105,8 @@ Each admitted GameScene entry with `Game +0xA844 == 9` allocates a monotonically
 ## JSONL trace validator
 
 The companion offline validator is `tools/inspect_tutorial_runtime_trace.py`; tests are `tests/test_inspect_tutorial_runtime_trace.py`. It accepts a capture only when a single `game_scene_pass` contains, in order: GameScene entry → EventCtrl/ScriptFunc call → ScriptFunc entry → opcode-40 gameEndScript → ScriptStackClear → updateGamePlay → A850 gate. It checks Script-this/Game+4 consistency, stable A850 between opcode 40 and the final gate, process selector 9 at the gate, table roots/raw lengths, four STATE_DATA records and 30×14 ARMY_DATA words. By default all three full raw tables are required; `--allow-missing-tables` permits a reduced capture, and `--require-sally-active` additionally requires A698 to remain nonzero at the final A850 gate. The validator reports only evidence present in JSONL; it does not infer or fabricate missing observations.
+
+
+## JSONL validator import correction
+
+CI #2409 found a public constant name mismatch only: the test module imported `EXPECTED_EVENTS`, while the validator defined the same event tuple as `ORDER`. The validator now exposes the tuple as `EXPECTED_EVENTS`; no validation logic or runtime interpretation changed. CI must confirm the corrected import and all six validator cases.

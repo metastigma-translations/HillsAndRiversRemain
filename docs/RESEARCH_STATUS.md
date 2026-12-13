@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this validator checkpoint: 3cd77191d043bd81bea3b5bd19b59d70927e9798.
-- Exact-SHA CI #2407 completed successfully for this SHA: Python, native progression and SDL3 all passed.
-- **New tooling:** `game_scene_pass` correlates callback records to one process-9 GameScene pass. Companion offline validator verifies callback order, owner-pointer consistency, A850 continuity and native table snapshots.
-- The validator's six tests use synthetic JSONL records; they do not represent a live Tutorial run.
-- No live original-app trace has been captured. LLDB attachment and actual memory/register validation remain Open.
+- Current main before this correction checkpoint: ad7088eb1cd94967fc474aea3d7044d86ad2ff21.
+- CI #2409 Python failed during test-module import: the tests imported `EXPECTED_EVENTS`, but the validator exposed the tuple as `ORDER`. The LLDB helper's six tests passed; validator tests did not load. The native progression and SDL3 jobs had not yet finished at last query.
+- **Fix:** use `EXPECTED_EVENTS` as the validator's public event sequence name; validation behavior unchanged.
+- Parent CI #2408 for `3cd77191d043bd81bea3b5bd19b59d70927e9798` passed Python, native progression and SDL3.
+- A live original-app Tutorial trace is still Open; no synthetic fixture is described as runtime evidence.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

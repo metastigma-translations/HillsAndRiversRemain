@@ -3,12 +3,13 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this checkpoint: 3cd77191d043bd81bea3b5bd19b59d70927e9798.
-- Exact-SHA CI #2407 for 3cd77191d043bd81bea3b5bd19b59d70927e9798 completed successfully: Python, native progression and SDL3 all passed.
-- **New tooling:** capture records carry per-thread monotonic `game_scene_pass` IDs; an offline JSONL validator checks exact event order in one pass, same Game pointer/Script owner, A850 continuity, all raw data roots and 30×14 ARMY_DATA words.
-- New validator files: `tools/inspect_tutorial_runtime_trace.py` and `tests/test_inspect_tutorial_runtime_trace.py`.
-- These tests validate synthetic trace fixtures only. A real device/emulator LLDB capture remains Open.
-- Next: validate the new trace validator in CI and then inspect the first original-app trace when available.
+- Current main before this fix: ad7088eb1cd94967fc474aea3d7044d86ad2ff21.
+- Exact-SHA CI #2409 for ad7088eb1cd94967fc474aea3d7044d86ad2ff21: Python failed before running validator tests because the test imported `EXPECTED_EVENTS` while the validator exported the same sequence as `ORDER`. The six LLDB helper tests passed; the six new validator tests did not load.
+- Native progression and SDL3 statuses for #2409 were still running at last query.
+- **Correction:** standardize the validator's public sequence constant to `EXPECTED_EVENTS`; no validation rule changes.
+- CI #2408 for parent `3cd77191d043bd81bea3b5bd19b59d70927e9798` completed successfully for Python, native progression and SDL3.
+- No live Tutorial trace exists yet. The LLDB capture and JSONL validator remain tooling, not runtime evidence.
+- Next: verify the import fix in CI #2410 and keep the original-app attachment as the live-capture target.
 
 
 ## Verified process transition checkpoint — source binary paired audit

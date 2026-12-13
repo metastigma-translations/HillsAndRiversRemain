@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 EXPECTED_SHA = "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de"
-ORDER = ("game_scene_entry", "eventctrl_scriptfunc_call", "script_func_entry",
+EXPECTED_EVENTS = ("game_scene_entry", "eventctrl_scriptfunc_call", "script_func_entry",
          "game_end_script_entry", "script_stack_clear_entry",
          "update_game_play_entry", "a850_gate")
 SCRIPT_EVENTS = set(ORDER[1:5])
@@ -92,7 +92,7 @@ def validate_trace(records, require_tables=True, require_sally_active=False):
             raise TraceValidationError("record %s has mismatched binary SHA" % item.get("_line"))
         if item.get("arch") != arch or item.get("slide") != slide:
             raise TraceValidationError("record %s changes architecture/slide" % item.get("_line"))
-        if item.get("event") not in ORDER:
+        if item.get("event") not in EXPECTED_EVENTS:
             continue
         pass_id = item.get("game_scene_pass")
         if not isinstance(pass_id, int) or pass_id < 1:
@@ -104,13 +104,13 @@ def validate_trace(records, require_tables=True, require_sally_active=False):
     for key, items in groups.items():
         items.sort(key=lambda x: x["sequence"])
         names = [x["event"] for x in items]
-        missing = [label for label in ORDER if label not in names]
-        duplicate = [label for label in ORDER if names.count(label) != 1]
+        missing = [label for label in EXPECTED_EVENTS if label not in names]
+        duplicate = [label for label in EXPECTED_EVENTS if names.count(label) != 1]
         if missing or duplicate:
             errors.append("pass %s incomplete/duplicated; missing=%s duplicate=%s" %
                           (key, missing, duplicate))
             continue
-        positions = [names.index(label) for label in ORDER]
+        positions = [names.index(label) for label in EXPECTED_EVENTS]
         if positions != sorted(positions):
             errors.append("pass %s has wrong callback order" % (key,))
             continue
