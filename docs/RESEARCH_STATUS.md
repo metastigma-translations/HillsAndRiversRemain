@@ -3,12 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `acda8489ee702eac126215353b73af51bf2b3c30`; exact-SHA CI #2446 was in progress at last query.
-- **Confirmed `CommonConfig::load()` caller:** one direct call from `-[EAGLView initWithCoder:]` in both slices (V7 `0x3B80`, V6 `0x43EC`); see `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
-- **Confirmed `CommonConfig::save()` caller:** one direct call per slice from `Scene::Config::touchEnd()` (V7 `0x90314`, V6 `0x91C98`), guarded by `Button::isDown()` and `Button::inRange()` on `Config+0x1BC`. `createButton()` uses `freemap_back_button.png` for that same field. The save call follows the play-SE-26 action and precedes Config texture disposal. The three switch callbacks only propagate live Manager changes. See `docs/COMMON_CONFIG_SAVE_BACK_BUTTON_CALLER_NOTES.md`.
-- This establishes the native save invocation path, not a live-device preference write or immediate disk synchronization.
+- Verified base main: fbdf9d3c0be3e8bddbbda4920bb7d0fc6b520ec4; exact-SHA CI #2447 had Python and native progression jobs successful; SDL3 was still running at the last check.
+- Confirmed YAS loadTexture() read boundary: ARMv6/ARMv7 uses 32-byte texture-record indexing, reads the leading u32 name-slot index and stores that value to TextureInfo+0x04; frame-record +0x08 is a distinct stream and must not be conflated with texture-record +0x08. Paired addresses are in docs/YAS_FORMAT_NOTES.md.
+- Remaining task: search the rest of the binary for proven consumers of the opaque texture-record offsets outside Animation::draw() and Animation::loadTexture(); retain them as opaque absent such provenance.
 
-## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13lusion checkpoint — 2026-12-13
+## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
 

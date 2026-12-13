@@ -110,6 +110,33 @@ Across all 11,878 records:
 
 All unknown bytes remain preserved in tools/inspect_yas.py.
 
+## Native loadTexture texture-record read boundary — ARMv6/ARMv7
+
+Date: 2026-12-13
+
+The paired yas::Animation::loadTexture(ipl::Texture*) implementations read the 32-byte texture-record table only to resolve each record's first 32-bit word (the texture-name slot index). They use the fixed record stride of 32 bytes and store that word in the separate yas::TextureInfo map entry at TextureInfo +0x04.
+
+| Role | ARMv7 | ARMv6 |
+|---|---:|---:|
+| yas::Animation::loadTexture(ipl::Texture*) entry | 0x78EB8 | 0x7A710 |
+| texture-record first-word read using index × 32 | 0x79058 | 0x7A8B0 |
+| store name-slot word to TextureInfo+0x04 | 0x7918C | 0x7A9E4 |
+| routine exit | 0x79310 | 0x7AB64 |
+
+### Data flow
+
+1. The loader obtains the texture-record table pointer from Animation +0x58.
+2. It indexes that table by a record index multiplied by the confirmed 32-byte stride.
+3. The only texture-record field directly loaded by this routine is the leading u32 at record offset +0x00. The loader treats it as an index into the 32-byte texture-name slot table, multiplies that name-slot index by 32, constructs the selected resource name, and obtains/loads the corresponding ipl::Texture.
+4. The same u32 name-slot index is stored in the separate TextureInfo map value at +0x04; this is not a read of texture-record offset +0x04.
+5. Other reads in this method are from the independent frame-record stream: signed duration at frame-record +0x00, signed texture-reference count at +0x04, and the copied u32 texture-record indices beginning at frame-record +0x08. In particular, frame-record +0x08 is not texture-record +0x08.
+
+### Evidence boundary
+
+Confirmed: identical ARMv6/ARMv7 loadTexture structure; texture-table base at Animation +0x58; index × 32 addressing; first-word name-slot read; TextureInfo+0x04 write; separate frame-record reads.
+
+Not claimed: that loadTexture assigns semantics to any other texture-record halfword or trailing byte. This closes only the loader's record-field access, not all possible consumers in the executable. Animation::draw() has its own separately documented consumer fields and whole-function negative reads. The outstanding field audit is limited to possible record consumers outside loadTexture and Animation::draw; do not confuse frame-record offsets with texture-record offsets.
+
 ## Section 3 — variable-length frame records
 
 Begins immediately after the texture table. The loader consumes exactly frame_count records:

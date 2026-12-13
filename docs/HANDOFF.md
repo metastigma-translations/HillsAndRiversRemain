@@ -3,13 +3,13 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this save-caller checkpoint: `acda8489ee702eac126215353b73af51bf2b3c30`; CI #2446 for that exact SHA is in progress at the last query.
-- **Confirmed `CommonConfig::load()` caller:** one direct call per slice inside `-[EAGLView initWithCoder:]` (V7 `0x3B80`, V6 `0x43EC`), after Manager/view setup and `SaveData::Orientation::load`; see `docs/COMMON_CONFIG_LOAD_STARTUP_CALLER_NOTES.md`.
-- **New Confirmed `CommonConfig::save()` caller:** one direct call per slice inside `Scene::Config::touchEnd` (V7 `0x90314`, V6 `0x91C98`). It is reached only when the `Control::Button` at `Config+0x1BC` is both down and in range; `createButton()` obtains `freemap_back_button.png` for this same button. The path plays SE 26, calls `save()`, then disposes the Config texture. The three switch callbacks update live Manager state but do not save directly. Details: `docs/COMMON_CONFIG_SAVE_BACK_BUTTON_CALLER_NOTES.md`.
-- **Next:** review the next still-open bounded Stage 2 resource milestone in `docs/ROADMAP.md`—unknown YAS fields only where paired native reads exist. Do not start a broad resource-format audit or infer field meaning without a native consumer.
-- Static ARM disassembly only; no live Back-button tap, OS Settings UI capture, or observed persistent write.
+- Verified main immediately before this YAS checkpoint: fbdf9d3c0be3e8bddbbda4920bb7d0fc6b520ec4; CI #2447 had Python and native progression success, with SDL3 still running at the last job query.
+- New Confirmed YAS loader read boundary: both yas::Animation::loadTexture() slices use the 32-byte texture-record stride, read only the leading u32 name-slot index (0x79058 ARMv7 / 0x7A8B0 ARMv6), and store that value in TextureInfo+0x04 (0x7918C / 0x7A9E4). The frame-record +0x08 copy is a separate descriptor stream, not texture-record +0x08. Full sequence: docs/YAS_FORMAT_NOTES.md, section Native loadTexture texture-record read boundary.
+- Next: continue the bounded whole-image consumer search for texture-record offsets +0x08, +0x0A, +0x18, +0x1A, +0x1C..+0x1E, outside the already audited Animation::draw() / Animation::loadTexture() routines. Require a proven pointer provenance back to the YAS record table before classifying a matching immediate as a field read. If no consumer is found, preserve these fields as opaque.
+- Fix-up: remove duplicated fragments in the historical Sally section headings of HANDOFF.md / RESEARCH_STATUS.md; do not change their underlying technical records.
+- No semantics inferred from the cross-file value distributions alone.
 
-## Sally direct writer / ArmyInit census — completed / ArmyInit census — completed
+## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
 - Lifecycle section 35 records all 24 direct ArmyInit BL sites in each slice. The 12 updateGameEnd instruction sites reset all thirty rows; the other callers are classified as Sally, Teleporter ABBC, ordinary ArmyArrival/ArmyVanish, or Script A800 row cleanup.
