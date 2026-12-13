@@ -733,3 +733,22 @@ Source: the supplied universal Mach-O, SHA-256 `fd922082187a435164d9eefb453f1197
 - The process-9 → process-10 branch tests `Game +0xA850 == -1`; its local branch contains no read/test of `Game +0xA698`.
 - The process-10 `updateGameEnd()` tail also contains no read/test or reset of `Game +0xA698` or `Game +0xABB8`; section 35 already records the full-row reset and this scalar boundary.
 - **Open:** this proves the explicit transition arms do not themselves guard on A698. It does not yet prove that `+0xA850 != -1` can coexist with active Sally mode. The authoritative writers/clearers and lifecycle meaning of A850, plus the same-pass effects of `SetGameEnd`, `BombardFunc`, `updateBombItem` and `ChangeBaseUser::update/clearQueue`, still need a bounded cross-reference. Do not claim either a reachable active-Sally path or an implicit exclusion until that relation is proven.
+
+
+## 37. A850 winner-state marker — direct writer census
+
+Source: the supplied universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. The reference census below was compared in both ARM slices.
+
+### Confirmed meaning and direct accesses
+
+- `Game::hasWinner()` reads `Game +0xA850`, adds 1, and returns true exactly when the result is nonzero. Its native sentinel is therefore `-1` = no winner; every other stored value satisfies this predicate. ARMv7 `0xE884–0xE894`; ARMv6 `0xF1FC–0xF20C`.
+- `Game::updateFadeOut()` compares `Game +0xA850` against `Game +0xA7E8` (active state index). Equality takes the result route for the applicable mode; inequality takes the GameOver route. ARMv7 `0x34DBC–0x34DD0`; ARMv6 `0x35EAC–0x35EC0`. This supports interpreting A850 as the winner/state selector, not as the Sally row index.
+- On every successful `GameStart(bool)` path, both ARM slices write `-1` to A850 after the bool-dependent initialization paths converge. The `bool` argument does not bypass this store: ARMv7 branch at `0x37F44` targets the common tail at `0x3800C`, followed by the A850 store at `0x3801C`; ARMv6 branch at `0x39098` targets `0x39160`, followed by the A850 store at `0x39170`. A failed `LoadMapData` path returns before this block.
+- The other identified direct writer is `Script::gameEndScript(std::string const&)`: it sign-extends command byte `+1` and stores that signed value to Game +0xA850, then calls `ScriptStackClear()`. ARMv7 `0x6E7C0–0x6E7CC`; ARMv6 `0x6FFB8–0x6FFC4`.
+- The complete direct A850 cross-reference scan in these symbolised slices found the paired accesses in `hasWinner`, `turnEnd`, `updateComputer`, `updateGamePlay`, `updateFadeOut`, `GameStart`, `suspendLoad`, and `gameEndScript`. Among those, the direct stores are the GameStart reset and gameEndScript operand store; the other listed sites load/compare the value. This is a direct-reference census, not a claim about arbitrary indirect aliases.
+
+### Relevance to the process-10 transition
+
+The process-9 gate already documented in section 36 tests A850 != -1. The value is normally reset by GameStart, then can be set by the Script opcode-40 handler using its signed operand. The process-9 GameScene path calls `Script::EventCtrl()` before its per-process switch, but this alone does not yet prove that opcode 40 can execute while A698 is active or that the Sally row survives the rest of that update pass.
+
+**Open:** prove or disprove the coexistence of non--1 A850 and nonzero A698 using the bounded process-9 event path. Do not equate the ability of gameEndScript to write A850 with proof that an active Sally selection can reach process 10.

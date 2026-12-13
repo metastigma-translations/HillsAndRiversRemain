@@ -14,12 +14,13 @@
 - Section 6 now lists both DamageCalculate A698 zero stores. The direct A698 inventory contains 12 stores total: one activation and eleven zero/reset writes. No additional direct byte writer or direct ArmyInit BL site remains unexplained.
 - The synchronous touch → Game-local RNG census remains closed in BATTLE_RNG_STREAM_NOTES.md, section 12. Do not reopen it or infer runtime callback timing from static code.
 
-## Active workstream — process-9 A850 gate versus Sally mode
+## Active workstream — process-9 EventCtrl / opcode-40 overlap with Sally mode
 
-- **Verified transition chain:** process 9 `updateGamePlay()` → process 10 when `Game +0xA850 != -1` → process 10 dispatches `updateGameEnd()` → `updateGameEnd()` selects process 11 → process 11 dispatches `updateFadeOut()`. Exact ARMv6/ARMv7 addresses and source-binary SHA are in lifecycle audit section 36 and update-dispatch note section 7.
-- The process-9 setter branch contains no A698 read/test; the process-10 → 11 tail also contains no A698 read/test/reset. This does **not** establish that A850 can be non--1 while Sally is active.
-- **Next bounded task:** enumerate the authoritative A850 writers, clearers, constructor/init/suspend defaults and consumers in both slices. Then inspect only the same-pass callers immediately preceding the A850 gate (`SetGameEnd`, `BombardFunc`, `updateBombItem`, and conditional `ChangeBaseUser::update/clearQueue`) where needed to prove or disprove coexistence with active A698. Do not reopen the ArmyInit census or broad process/input analysis.
-- Keep the result as Open if the executable does not prove the A850/Sally relationship. Do not infer safety or a reachable bug.
+- **Verified transition chain:** process 9 `updateGamePlay()` → process 10 when `Game +0xA850 != -1` → process 10 dispatches `updateGameEnd()` → `updateGameEnd()` selects process 11 → process 11 dispatches `updateFadeOut()`. Exact ARMv6/ARMv7 addresses and source-binary SHA are in lifecycle audit sections 36–37 and update-dispatch note section 7.
+- A850 is the winner-state selector: GameStart resets it to -1 on every successful path; Script::gameEndScript writes the sign-extended command byte +1; hasWinner tests != -1; updateFadeOut compares it with active state +0xA7E8. Section 37 has the paired addresses and direct-reference census.
+- The process-9 setter branch contains no A698 read/test; the process-10 → 11 tail also contains no A698 read/test/reset. Whether opcode 40 can set A850 while Sally is active remains Open.
+- **Next bounded task:** inspect the paired ARMv6/ARMv7 `GameScene → Script::EventCtrl → Script command dispatch` ordering and prove whether opcode 40 can be dispatched in process 9 with A698 active. Then inspect only the same-pass `SetGameEnd`, `BombardFunc`, `updateBombItem`, and conditional `ChangeBaseUser::update/clearQueue` paths as required to determine whether A698 is necessarily cleared before the A850 check. Do not reopen the ArmyInit census or broad process/input analysis.
+- Keep the result Open if the executable does not prove coexistence or exclusion; do not infer safety or a reachable bug.
 - Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact battle replay.
 - For each newly confirmed fact, immediately update the lifecycle note, RESEARCH_STATUS.md and this handoff, commit, verify main and exact-SHA CI, then continue automatically.
 

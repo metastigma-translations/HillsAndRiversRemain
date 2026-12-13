@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-13
 
+## Latest verified A850 writer/meaning checkpoint — 2026-12-13
+
+Starting main: `6fd84109fac057d4889107819fd8595722f49977`; exact-SHA CI #2388 completed successfully for native C++, Python and SDL3.
+
+Paired ARMv6/ARMv7 reference analysis confirms `Game +0xA850` as the winner-state selector: `Game::hasWinner()` treats -1 as no winner; `GameStart(bool)` writes -1 on every successful load path regardless of its bool argument; and `Script::gameEndScript()` sign-extends command operand byte +1 into A850. `updateFadeOut()` compares A850 to the active state index at +0xA7E8 to choose result versus GameOver routing. Direct addresses and the access census are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 37.
+
+Thus the process-9 gate A850 != -1 is driven by the game-end script command after GameStart's reset; however, whether that command can execute while A698 is nonzero remains Open. Next bounded task: verify the GameScene process-9 EventCtrl → Script opcode-40 dispatch path and only the same-pass Sally cleanup branches that could invalidate A698 before the A850 test. Do not claim concurrency until the full ordered path proves it.
+
 ## Latest verified process-9 → process-10 → process-11 transition checkpoint — 2026-12-13
 
 Starting main: `1c605efa3ed0ec4d43a9a583d574e1cc35be8809`; the preceding exact-SHA CI #2387 passed native C++, Python and SDL3 for this exact SHA.
