@@ -58,6 +58,15 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         return result;
     }
 
+    // SaveData::Skip::load() runs during native Manager construction before
+    // EventCtrl. A bound SDL3/application service supplies the saved group-2
+    // words here so the initial owned Script snapshot starts from the same
+    // state that its command-time persistence callback will later update.
+    const auto initialEventFlagState = gameHost.scriptInitialEventFlagState();
+    if (initialEventFlagState.has_value()) {
+        scriptEvents.snapshot.eventFlags = *initialEventFlagState;
+    }
+
     const std::optional<std::uint32_t> enteredStateMaskA7EC =
         gameHost.scriptEnteredStateMaskA7EC();
     // The initial Game/save owner must distinguish fresh GameStart(false)
