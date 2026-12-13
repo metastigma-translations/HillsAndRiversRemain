@@ -3,9 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current verified `main` before this documentation checkpoint: `67e0a8dc080b727ef6d8aaf9185bf3704cf070af`.
-- Exact-SHA CI #2401 completed successfully for `ab236e5390b413d97e04a5ac34eb3c5be72d535c`: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
-- CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` was `in_progress` at the last status query; do not transfer that state or its eventual result to another SHA.
+- Current verified `main` before this documentation checkpoint: `35841bbeb2156f95fa25dd10a91565ecda3687c1`.
+- Exact-SHA CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` is `in_progress`: `python-tests` passed; `native-progression-tests` and `sdl3-platform-build` were still running at the last query.
+- Parent `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` / CI #2402 subsequently completed successfully for all three jobs: Python, native progression and SDL3.
+- CI #2402 and #2403 had no workflow artifacts at the time checked. Do not treat absence of CI artifacts as runtime evidence.
 - The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (conditional static reachability only)**; no live occurrence is claimed.
 - **Newly Confirmed repository boundary:** the tracked portable core is dependency-injected and does not attach to the original running `Scene::Game`; the SDL3 shell provides only the outer event/frame bridge. It has no production Game owner/process-9 callback binding or automatic ordered live recorder. Full BASE/STATE/30-row ARMY snapshot primitives exist, but they operate on portable projections, not original-process memory. Evidence: `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
 - **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture remains separate for exact battle replay.
