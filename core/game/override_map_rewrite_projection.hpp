@@ -128,6 +128,26 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 39 always appends one fixed-geometry chip, retaining the
+    // caller-supplied pair without a key whitelist. Native uses first vector
+    // Game +0xA3E0; repeated calls append duplicate records.
+    if (savedScenarioSelector == 39) {
+        OverrideMapChipRecord record{};
+        record.key = {{x, y}};
+        record.source = {0.0F, 384.0F, 160.0F, 128.0F};
+        record.destination = {704.0F, 480.0F, 160.0F, 128.0F};
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                record,
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 33 appends either of two distinct predefined records to
     // the first live OverrideMapChip vector (Game +0xA3E0). It has no
     // lookup/erase path; repeated accepted calls append duplicates.
