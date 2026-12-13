@@ -4,10 +4,12 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../game/override_map_runtime.hpp"
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
 #include "../script/script_event_controller.hpp"
+#include "../script/script_event_text_command.hpp"
 #include "../script/script_event_text_runtime.hpp"
 #include "../script/save_data_skip_persistence_host.hpp"
 #include "../events/native_event_flags.hpp"
@@ -152,6 +154,7 @@ struct GameEngineGlobalsSnapshot {
     game::SallyModeRawFields sallyMode{};
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEvents{};
     script::ScriptEventTextSnapshot eventText{};
+    game::OverrideMapRuntime::Snapshot mapFillOverrides{};
 };
 
 struct SceneUpdateResult {
@@ -352,6 +355,13 @@ public:
         return mapRuntime_;
     }
 
+    [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
+        return overrideMapRuntime_;
+    }
+    [[nodiscard]] const game::OverrideMapRuntime& overrideMapRuntime() const noexcept {
+        return overrideMapRuntime_;
+    }
+
     // GameStart(false) initializes the current event-army selector to -1;
     // GameStart(true) preserves the value restored by suspendLoad().
     void applyNativeGameStart(bool resume) noexcept {
@@ -427,7 +437,8 @@ public:
             bombItemRuntimeState_.rawFields(),
             sallyModeRuntimeState_.rawFields(),
             scriptEventSnapshot_,
-            eventTextRuntime_.copyState()
+            eventTextRuntime_.copyState(),
+            overrideMapRuntime_.snapshot()
         };
     }
 
@@ -440,6 +451,7 @@ public:
         sallyModeRuntimeState_.restoreRawFields(snapshot.sallyMode);
         scriptEventSnapshot_ = snapshot.scriptEvents;
         eventTextRuntime_.restoreState(snapshot.eventText);
+        overrideMapRuntime_.restoreSnapshot(snapshot.mapFillOverrides);
     }
 
     // The Script snapshot is deliberately bounded: it contains the exact
@@ -672,6 +684,8 @@ public:
             sentenceEndingHost);
         script::ScriptEventFlagCommandHost flagCommandHost(
             flagPersistenceHost);
+        script::ScriptMapFillCommandHost mapFillCommandHost(
+            overrideMapRuntime_, state_.mapIndexA7E0);
         script::ScriptExpressionVariableInputs expressionInputs =
             currentScriptExpressionVariableInputs();
 
@@ -849,7 +863,8 @@ public:
             &skipTargetHost, &waitCommandHost, &sentenceCommandHost,
             &flagCommandHost, &expressionAction6Host,
             &substituteCommandHost, &expressionAction5Host,
-            &expressionAction4Host, &expressionAction3Host);
+            &expressionAction4Host, &expressionAction3Host,
+            &mapFillCommandHost);
         EngineEventCtrlServices engineServices(*this, services);
         auto result = script::runScriptEventController(
             *scriptEventSnapshot_, router, engineServices,
@@ -871,6 +886,12 @@ public:
             router.lastExpressionAction6Error();
         lastNativeSubstituteCommandError_ =
             router.lastSubstituteCommandError();
+        lastNativeMapFillCommandError_.reset();
+        if (mapFillCommandHost.lastError() !=
+            script::ScriptMapFillCommandError::none) {
+            lastNativeMapFillCommandError_ = mapFillCommandHost.lastError();
+        }
+        lastNativeMapFillCommandResult_ = mapFillCommandHost.lastResult();
         return result;
     }
 
@@ -923,6 +944,15 @@ public:
     [[nodiscard]] const std::optional<script::ScriptSubstituteCommandError>&
     lastNativeSubstituteCommandError() const noexcept {
         return lastNativeSubstituteCommandError_;
+    }
+
+    [[nodiscard]] const std::optional<script::ScriptMapFillCommandError>&
+    lastNativeMapFillCommandError() const noexcept {
+        return lastNativeMapFillCommandError_;
+    }
+    [[nodiscard]] const std::optional<game::OverrideMapRuntimeResult>&
+    lastNativeMapFillCommandResult() const noexcept {
+        return lastNativeMapFillCommandResult_;
     }
 
     // EventCheck's Game-owned inputs come from this engine's existing raw
@@ -1332,6 +1362,7 @@ public:
 private:
     GameEngineState state_{};
     game::MapRouteRuntime mapRuntime_;
+    game::OverrideMapRuntime overrideMapRuntime_{};
     game::BombItemRuntimeState bombItemRuntimeState_{};
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
@@ -1351,6 +1382,10 @@ private:
         lastNativeExpressionAction6Error_{};
     std::optional<script::ScriptSubstituteCommandError>
         lastNativeSubstituteCommandError_{};
+    std::optional<script::ScriptMapFillCommandError>
+        lastNativeMapFillCommandError_{};
+    std::optional<game::OverrideMapRuntimeResult>
+        lastNativeMapFillCommandResult_{};
     std::array<ProcessHandler, kNativeProcessDispatchCount> processHandlers_{};
 };
 

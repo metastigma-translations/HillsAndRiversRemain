@@ -4271,6 +4271,31 @@ bool testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip() {
                   "GameEngineGlobalsSnapshot preserves the skip target and Script map-view float inputs losslessly");
 }
 
+bool testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    const auto first = source.overrideMapRuntime().applyMapFill(30, 3, 1);
+    const auto second = source.overrideMapRuntime().applyMapFill(30, 5, 4);
+    if (!expect(first.status == game::OverrideMapRuntimeStatus::added
+                    && second.status == game::OverrideMapRuntimeStatus::added,
+                "mapFill creates two independent native OverrideMapChip records")) {
+        return false;
+    }
+
+    const auto snapshot = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    restored.restoreNativeGameGlobals(snapshot);
+    const auto& chips = restored.overrideMapRuntime().chips();
+    return expect(chips.size() == 2
+                      && chips[0].key == std::array<std::int32_t, 2>{{3, 1}}
+                      && chips[1].key == std::array<std::int32_t, 2>{{5, 4}},
+                  "GameEngineGlobalsSnapshot keeps the OverrideMapChip key order")
+        && expect(chips[1].source.x == 288.0F
+                      && chips[1].source.y == 352.0F
+                      && chips[1].destination.x == 960.0F
+                      && chips[1].destination.y == 768.0F,
+                  "GameEngineGlobalsSnapshot preserves source and destination CGRect values");
+}
+
 bool testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     auto& eventText = source.eventTextRuntime();
@@ -4365,6 +4390,7 @@ int main() {
         && testGameEngineOwnsAndExecutesNativeScriptSkip()
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
+        && testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips()
         && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()

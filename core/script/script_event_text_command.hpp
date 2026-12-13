@@ -4,6 +4,7 @@
 #include "script_event_flag_command.hpp"
 #include "script_event_expression_command.hpp"
 #include "script_event_substitute_command.hpp"
+#include "script_event_map_fill_command.hpp"
 
 #include <array>
 #include <cstddef>
@@ -467,7 +468,8 @@ public:
         ScriptSubstituteCommandHost* substituteHost = nullptr,
         ScriptExpressionAction5CommandHost* expressionAction5Host = nullptr,
         ScriptExpressionAction4CommandHost* expressionAction4Host = nullptr,
-        ScriptExpressionAction3CommandHost* expressionAction3Host = nullptr)
+        ScriptExpressionAction3CommandHost* expressionAction3Host = nullptr,
+        ScriptMapFillCommandHost* mapFillHost = nullptr)
         : textHost_(stateGeneralIds, sink),
           fallback_(fallback),
           skipHost_(skipHost),
@@ -478,7 +480,8 @@ public:
           substituteHost_(substituteHost),
           expressionAction5Host_(expressionAction5Host),
           expressionAction4Host_(expressionAction4Host),
-          expressionAction3Host_(expressionAction3Host) {}
+          expressionAction3Host_(expressionAction3Host),
+          mapFillHost_(mapFillHost) {}
 
     [[nodiscard]] ScriptEventTextBuildError lastTextBuildError() const noexcept {
         return textHost_.lastBuildError();
@@ -601,6 +604,10 @@ public:
             return substituteHost_->executeCommand(
                 eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
         }
+        if (opcode == 25u && mapFillHost_ != nullptr) {
+            return mapFillHost_->executeCommand(
+                eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
+        }
         return fallback_.executeCommand(
             eventIndex, commandIndex, opcode, nativeCommandBytes, snapshot);
     }
@@ -617,5 +624,6 @@ private:
     ScriptExpressionAction5CommandHost* expressionAction5Host_{nullptr};
     ScriptExpressionAction4CommandHost* expressionAction4Host_{nullptr};
     ScriptExpressionAction3CommandHost* expressionAction3Host_{nullptr};
+    ScriptMapFillCommandHost* mapFillHost_{nullptr};
 };
 } // namespace hills_and_rivers::script
