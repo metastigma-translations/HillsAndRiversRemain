@@ -89,34 +89,32 @@ Thus the group-2 restore source is no longer unknown: the Manager startup path l
 
 ## Portable implementation
 
-The implementation is split across the existing EventFlag core and the Script/engine adapter:
+The implementation now covers the native shared object/payload as well as the opcode command path:
 
-- `core/events/native_event_flags.hpp`: shared word-group model and pure native operation projection.
-- `core/script/script_event_runtime.hpp`: `ScriptEventRuntimeSnapshot::eventFlags` owns the 8+1+16 words. Because the Script snapshot already participates in `GameEngineGlobalsSnapshot`, the flag arrays survive GameEngine snapshot copy/restore.
+- `core/game/save_data_skip_snapshot.hpp`: 40 Introduction markers and 16 group-2 words with the exact 232-byte little-endian `direct_flag.dat` codec. Header words are emitted as native literals `1,0`; the native loader ignores them. Marker ints decode as bool (`nonzero -> true`); group-2 words retain all 32 bits.
+- `core/script/save_data_skip_persistence_host.hpp`: portable injected-store bridge. Its `load()` handles missing key as constructor-zeroed defaults, rejects short blobs before copying, and restores both arrays from the same blob. `saveSkipGroup2Words()` and `markIntroductionSkip()` stage the full snapshot, write/synchronize the complete 232-byte payload under `direct_flag.dat`, and publish new in-memory state only after the store reports success.
+- `core/events/native_event_flags.hpp`: shared 8+1+16 word-group model and pure native operation projection.
+- `core/script/script_event_runtime.hpp`: `ScriptEventRuntimeSnapshot::eventFlags` owns the 8+1+16 words and survives GameEngine snapshot copy/restore.
 - `core/script/script_event_flag_command.hpp`: five-byte opcode-4 decoder, signed extension, cursor validation, staged EventFlag mutation and group-2 persistence callback.
 - `core/script/script_event_text_command.hpp`: router dispatches opcode 4 to `ScriptEventFlagCommandHost` before the generic fallback.
-- `core/engine/game_engine_runtime.hpp`: `GameEngineHost::scriptEventFlagPersistenceHost()` supplies the optional persistence implementation; the engine's native EventCtrl builds and wires the flag command host. `lastNativeEventFlagCommandError()` exposes the explicit command/persistence failure reason.
+- `core/engine/game_engine_runtime.hpp`: `GameEngineHost::scriptEventFlagPersistenceHost()` supplies the optional adapter; EventCtrl wires it to opcode 4. `lastNativeEventFlagCommandError()` exposes command/persistence failure reasons.
 
-The flag command returns synchronously (zero) on completed and native invalid-address paths. It does not write the Script command cursor itself, preserving ScriptFunc's common postamble.
-
-The command host stages all three flag groups. For valid group-2 operations that require persistence, it sends the full post-mutation 16-word array to the persistence service first and publishes the staged EventFlag state only if the service reports success. Missing or failed persistence therefore leaves both the Script flag words and command cursor unchanged. Unsupported group-2 operations still take the native save tail for valid addresses, even though the bit array remains unchanged.
+The flag command returns synchronously (zero) on completed and native invalid-address paths. It does not write the Script command cursor itself, preserving ScriptFunc's common postamble. For valid group-2 operations that require persistence, it sends the full post-mutation 16-word array to the persistence service first and publishes Script state only if the service reports success. Unsupported group-2 operations still take the native save tail for valid addresses. The shared portable host also exposes `markIntroductionSkip(index)` so the companion 40 markers cannot be overwritten by an isolated group-2 save.
 
 ## Validation
 
-Strict C++17 target:
-- `tests/cpp/test_script_event_flag_command.cpp`: 11 groups covering five-byte decoding, signed group/index/operation, independent group capacities, group-2 post-mutation 16-word save, group-2 check no-save, unsupported operation save-tail, missing/failed persistence atomicity, invalid address, router dispatch, malformed command/cursor cases, and Script snapshot copy.
-- `tests/cpp/test_game_engine_runtime.cpp`: 45 groups. New coverage exercises the command through the full `GameEngineRuntime::update → EventCtrl → router` path and verifies the injected GameEngineHost persistence service receives all sixteen words. The existing engine suspend round-trip test now checks all 25 EventFlag words.
+Strict C++17 validation:
+- `tests/cpp/test_script_event_flag_command.cpp`: 11 groups covering the five-byte opcode, signed fields, group capacities, group-2 save/check tails, failure atomicity and router dispatch.
+- `tests/cpp/test_save_data_skip_persistence.cpp`: 10 groups covering exact 232-byte offsets, marker/group2 round-trip, ignored header, nonzero bool conversion, trailing/short/null input, missing key defaults, full shared saves, deduplicated Introduction markers and storage-failure atomicity.
+- `tests/cpp/test_game_engine_runtime.cpp`: 45 groups including the full `GameEngineRuntime::update → EventCtrl → router` path with an injected persistence host.
 
-GitHub Actions [#2058](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48918799026) passed on exact main SHA `fa9cb097274e8766f321141a2b19e0af6b80409b`. All three jobs succeeded: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. Native logs confirm `[PASS] 11 Script EventFlag command tests` and `[PASS] 45 GameEngineRuntime test groups`.
+Exact-SHA GitHub Actions [#2563](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49149102701) passed on `6a740c489643028937bee2b7e7a6233c8a533eb6`; all three jobs succeeded: native C++, Python and SDL3.
 
 ## Explicit integration boundary
 
-The repository has no concrete `SaveData::Skip` class or save-file adapter. The current SDL3 application bridge delegates game-specific services to an injected `GameEngineHost`; it is not itself a SaveData implementation. Therefore the portable command path reports `group_two_persistence_host_missing` until the application supplies a host that performs both the native +0x28 copy and the SaveData save call. It does not silently treat an in-memory copy as durable persistence.
+The native `SaveData::Skip` constructor, `load()`, `save()`, startup call and `direct_flag.dat` format are now reverse-engineered in both ARMv6 and ARMv7 (see the preceding section). The portable codec and `SaveDataSkipPersistenceHost` implement that same shared in-memory/payload contract and satisfy the existing `ScriptEventFlagPersistenceHost` seam.
 
-This means:
-- opcode 4 decoding, flag operations, state ownership, ScriptFunc behavior, and error handling are implemented and CI-verified;
-- durable group-2 save integration remains an external host responsibility until the save subsystem is available;
-- the GameEngine update test uses a recording persistence host to verify ordering and all sixteen words, not to claim real disk persistence.
+**Still external:** no concrete platform implementation of `SaveDataSkipBlobStore` is registered by the SDL3 application. An application must own a store that reads the preference value and writes/synchronizes all 232 bytes, call `SaveDataSkipPersistenceHost::load()` during startup before EventCtrl, and return that host from `GameEngineHost::scriptEventFlagPersistenceHost()`. The platform adapter must also call `markIntroductionSkip(index)` from the IntroductionText completion owner. Until that platform store and lifecycle owner are wired, the new portable service is tested but not claiming durable app-level storage.
 
 ## Next bounded implementation
 
