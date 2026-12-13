@@ -170,6 +170,7 @@ bool testWordCopyRoundTripsEveryOpaqueValue() {
 
 bool testLittleEndianByteRoundTrip() {
     auto words = makeFixedPrefix(kGameSuspendResultProcess);
+    words[0] = 0x01020304;
     words.insert(words.end(), {
         std::numeric_limits<std::int32_t>::min(), -1, 0x01020304, 1
     });
