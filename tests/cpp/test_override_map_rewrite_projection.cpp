@@ -69,10 +69,10 @@ bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {
 }
 
 bool testScenarioChipBranchesRemainExplicitlyUnprojected() {
-    // Selectors 18 and 19 have dedicated lookup/toggle projections;
-    // selectors 20, 21, 26 and 30 have dedicated append projections.
-    constexpr std::array<std::int32_t, 6> selectors{{
-        9, 20, 21, 33, 36, 39
+    // Selectors 18/19 have dedicated lookup/toggle projections;
+    // selectors 20/21/26/30/33 have dedicated append projections.
+    constexpr std::array<std::int32_t, 5> selectors{{
+        9, 20, 21, 36, 39
     }};
     for (const auto selector : selectors) {
         const auto projection =
@@ -469,6 +469,65 @@ bool testSelectorTwentyOneOtherPairHasNoProjection() {
         "selector 21 accepts only its five native keys, without inferred geometry");
 }
 
+bool testSelectorThirtyThreePair11ProjectsExactFirstVectorAppendChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(33, 1, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::append
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{1, 1}}
+            && projection.chipProjection->record.source.x == 0.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 512.0F
+            && projection.chipProjection->record.source.height == 256.0F
+            && projection.chipProjection->record.destination.x == 256.0F
+            && projection.chipProjection->record.destination.y == 256.0F
+            && projection.chipProjection->record.destination.width == 512.0F
+            && projection.chipProjection->record.destination.height == 256.0F,
+        "selector 33 key (1,1) projects its exact first-vector append record");
+}
+
+bool testSelectorThirtyThreePair51ProjectsExactFirstVectorAppendChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(33, 5, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::append
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{5, 1}}
+            && projection.chipProjection->record.source.x == 0.0F
+            && projection.chipProjection->record.source.y == 256.0F
+            && projection.chipProjection->record.source.width == 512.0F
+            && projection.chipProjection->record.source.height == 256.0F
+            && projection.chipProjection->record.destination.x == 800.0F
+            && projection.chipProjection->record.destination.y == 256.0F
+            && projection.chipProjection->record.destination.width == 512.0F
+            && projection.chipProjection->record.destination.height == 256.0F,
+        "selector 33 key (5,1) projects its exact first-vector append record");
+}
+
+bool testSelectorThirtyThreeOtherPairHasNoProjection() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(33, 3, 3);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
+            && !projection.textureRequest.has_value()
+            && !projection.chipProjection.has_value(),
+        "selector 33 accepts only (1,1) and (5,1), with no inferred geometry");
+}
+
 bool testSelectorThirtyPair33ProjectsExactFirstVectorAppendChip() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(30, 3, 3);
@@ -741,6 +800,9 @@ int main() {
         && testSelectorTwentyOnePair24ProjectsExactFirstVectorAppendChip()
         && testSelectorTwentyOnePair41ProjectsExactFirstVectorAppendChip()
         && testSelectorTwentyOneOtherPairHasNoProjection()
+        && testSelectorThirtyThreePair11ProjectsExactFirstVectorAppendChip()
+        && testSelectorThirtyThreePair51ProjectsExactFirstVectorAppendChip()
+        && testSelectorThirtyThreeOtherPairHasNoProjection()
         && testSelectorThirtyPair33ProjectsExactFirstVectorAppendChip()
         && testSelectorThirtyPair35ProjectsExactFirstVectorAppendChip()
         && testSelectorThirtyPair24ProjectsExactFirstVectorAppendChip()
@@ -755,7 +817,7 @@ int main() {
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 35 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 38 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;
