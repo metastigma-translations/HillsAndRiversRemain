@@ -2032,6 +2032,37 @@ Literal cross-check (`PC = LDR address + 8`; all words are little-endian IEEE-75
 
 The literal targets and stack-passed CGRect values match between ARMv6 and ARMv7. All four are append-only first-vector records; do not model selector 30 as the selector 18/19 lookup-toggle path or reuse selector 20/21/26 geometry.
 
+### Selector-33 first-vector append records
+
+The project-facing two-argument selector label is `33`. The native dispatcher reads raw `Game +0xA7E0 = 32`, subtracts 5 and selects jump-table slot 27: ARMv7 entry `0x352CC → 0x36774`; ARMv6 entry `0x363D0 → 0x37888`.
+
+The complete reachable control flow accepts exactly `(1,1)` and `(5,1)`. The first path compares x==1 at ARMv7 `0x3677C` / ARMv6 `0x37890`, then y==1 at `0x3678C` / `0x378A0`. A miss in the x==1 test reaches the shared selector-33 x==5 gate at ARMv7 `0x36BE4` / ARMv6 `0x37CF8`; a hit enters the second path at `0x3683C` / `0x37950`, where y==1 is checked at `0x36840` / `0x37954`. All other input pairs branch to this selector entry's no-op epilogues (`0x36C0C` ARMv7 / `0x37D20` ARMv6). The nearby x==4/y==5 block in the surrounding disassembly is not reachable from this jump-table entry and is not a selector-33 key.
+
+Both accepted keys construct a distinct 40-byte `OverrideMapChip` and append to the **first** live vector at Game `+0xA3E0`. There is no `mem_find` or `erase`; repeated calls append duplicate records.
+
+- **ARMv7, key `(1,1)`:** constructor `0x3681C`; source/destination CGRect stack pointers are passed as r2/r3; first-vector owner is computed at `0x36830–0x36834` (`Game +0xA300 +0xE0`); branch to shared first-vector `push_back` at `0x36838 → 0x355E8`.
+- **ARMv6, key `(1,1)`:** constructor `0x37930`; first-vector owner at `0x37944–0x37948`; branch to `0x3794C → 0x366EC`.
+- **ARMv7, key `(5,1)`:** constructor `0x368C8`; first-vector owner at `0x368D8–0x368DC`; branch to `0x368E4 → 0x355E8`.
+- **ARMv6, key `(5,1)`:** constructor `0x379DC`; first-vector owner at `0x379EC–0x379F0`; branch to `0x379F8 → 0x366EC`.
+
+Stack-to-constructor tracing gives the two independent CGRects:
+
+| Selector-33 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(1,1)` | `(0,0,512,256)` | `(256,256,512,256)` |
+| `(5,1)` | `(0,256,512,256)` | `(800,256,512,256)` |
+
+Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 floats; remaining values in each CGRect are immediate MOV/zero stores):
+
+| Key | Slice | LDR instruction → literal target | Word → float |
+|---|---|---|---|
+| `(1,1)` | ARMv7 | `0x367B4 → 0x36228` | `0x43800000 → 256` |
+| `(1,1)` | ARMv6 | `0x378D0 → 0x3733C` | `0x43800000 → 256` |
+| `(5,1)` | ARMv7 | `0x36858 → 0x36228`, `0x36868 → 0x3622C` | `0x43800000 → 256`, `0x44480000 → 800` |
+| `(5,1)` | ARMv6 | `0x37970 → 0x3733C`, `0x37988 → 0x37340` | `0x43800000 → 256`, `0x44480000 → 800` |
+
+The accepted-key gates, constructor sites, vector owner computation, push-back paths and PC-relative literals agree across ARMv6 and ARMv7. Selector 33 is an append-only **first-vector** path; do not combine it with selector 9's second vector or with selectors 18/19 lookup-toggle behavior.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
@@ -2045,7 +2076,7 @@ The two command bytes are compared as numeric key values. The following project-
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 26 | (8,0), (0,8) | Appends each independent predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 30 | (3,3), (2,4), (4,4) | Appends independent records to first vector (+0xA3E0); no lookup/erase |
-| 33 | (1,1), (5,1) | Adds the corresponding predefined record |
+| 33 | (1,1), (5,1) | Appends both independent records to first vector (+0xA3E0); no lookup/erase |
 | 36 | (1,3), (4,5) | Adds the corresponding predefined record |
 | 39 | Uses the supplied pair as the record key | Constructs and adds the scenario-specific record without an additional pair comparison in this branch |
 
