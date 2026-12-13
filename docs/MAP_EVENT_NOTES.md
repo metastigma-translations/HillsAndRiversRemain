@@ -1964,6 +1964,35 @@ For each row, the source CGRect is the four consecutive float words at the r2 po
 
 The five complete CGRect pairs agree exactly between the archived ARMv6 and ARMv7 executable slices. Binary authority remains the archived ZIP SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62` and universal Mach-O `国破れて山河` SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
 
+### Selector-26 first-vector append records and independent geometry
+
+The project-facing two-argument selector label is `26`. In the native dispatcher, `Game +0xA7E0` contains raw value `25`; the method subtracts 5 and indexes its switch table, so this is table slot 20 (ARMv7 entry `0x352B0` → `0x36308`; ARMv6 entry `0x363B4` → `0x3741C`). Keep that raw dispatch value distinct from the project-facing selector label passed to the portable projection.
+
+Selector 26 accepts exactly two pairs: `(8,0)` and `(0,8)`. Both branches construct independent 40-byte `OverrideMapChip` records and append to the **first** live vector at Game `+0xA3E0`. There is no `mem_find` or `erase` on either path; repeated calls append duplicate records. Other pairs do not mutate the vector.
+
+- **ARMv7, key `(8,0)`:** x==8 at `0x36310`, y==0 at `0x36320`; constructor at `0x363BC`; append uses first-vector `push_back` at `0x355E8`.
+- **ARMv7, key `(0,8)`:** shared x==0 gate at `0x36BB8` / `0x36BBC` branches to the second path at `0x363DC`; y==8 is checked at `0x363E0`; constructor at `0x3646C`; append uses `0x355E8`.
+- **ARMv6, key `(8,0)`:** x==8 at `0x37424`, y==0 at `0x37434`; constructor at `0x374D0`; append uses first-vector `push_back` at `0x366EC`.
+- **ARMv6, key `(0,8)`:** shared x==0 gate at `0x37CCC` / `0x37CD0` branches to the second path at `0x374F0`; y==8 is checked at `0x374F4`; constructor at `0x37580`; append uses `0x366EC`.
+
+Both constructors pass the source CGRect in r2 and destination CGRect in r3. The exact records are:
+
+| Selector-26 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(8,0)` | `(32,16,240,208)` | `(1408,176,240,208)` |
+| `(0,8)` | `(16,288,240,208)` | `(240,1216,240,208)` |
+
+Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 floats; the immediate source-x value for `(8,0)` is noted separately):
+
+| Key | Slice | LDR instruction → literal target | Word → float |
+|---|---|---|---|
+| `(8,0)` | ARMv7 | `0x36328→0x3620C`, `0x3633C→0x361FC`, `0x36350→0x36200`, `0x36360→0x361F4`, `0x36368→0x361F8` | `0x41800000→16`, `0x43700000→240`, `0x43500000→208`, `0x44B00000→1408`, `0x43300000→176`; MOV at `0x36354`: `0x42000000→32` |
+| `(8,0)` | ARMv6 | `0x3743C→0x37320`, `0x37450→0x37310`, `0x37464→0x37314`, `0x37474→0x37308`, `0x37484→0x3730C` | `0x41800000→16`, `0x43700000→240`, `0x43500000→208`, `0x44B00000→1408`, `0x43300000→176`; MOV at `0x37460`: `0x42000000→32` |
+| `(0,8)` | ARMv7 | `0x363E8→0x36234`, `0x363F4→0x3620C`, `0x363FC→0x361FC`, `0x36410→0x36200`, `0x36428→0x36204` | `0x43900000→288`, `0x41800000→16`, `0x43700000→240`, `0x43500000→208`, `0x44980000→1216` |
+| `(0,8)` | ARMv6 | `0x374FC→0x37348`, `0x37508→0x37320`, `0x37514→0x37310`, `0x3752C→0x37314`, `0x3753C→0x37318` | `0x43900000→288`, `0x41800000→16`, `0x43700000→240`, `0x43500000→208`, `0x44980000→1216` |
+
+The stack-to-constructor trace and each PC-relative literal target produce exactly the same two source/destination CGRects on ARMv6 and ARMv7. These records are append-only first-vector entries; do not model selector 26 as the selector 18/19 lookup-toggle path or reuse selector 20/21 geometry.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
@@ -1975,7 +2004,7 @@ The two command bytes are compared as numeric key values. The following project-
 | 19 | (7,1), (8,1) | If the key already exists, erases its record; otherwise adds the matching predefined record |
 | 20 | (2,2), (4,2) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
-| 26 | (8,0), (0,8) | Adds the corresponding predefined record |
+| 26 | (8,0), (0,8) | Appends each independent predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 30 | (3,3), (2,4), (4,4) | Adds the corresponding predefined record |
 | 33 | (1,1), (5,1) | Adds the corresponding predefined record |
 | 36 | (1,3), (4,5) | Adds the corresponding predefined record |
