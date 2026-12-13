@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `a4ebacae9ccad5e490e78f741f739ad2700885e6`.
-- Exact-SHA CI #2429 for that SHA completed successfully: Python, native progression and SDL3 all passed.
-- **Confirmed EventText → Game.strings dynamic-key path:** both ARM slices' `EventText::getMessage()` obtains an `Event::Data` pair from `Event::Map::getMessageId`, formats the second integer, and passes the first integer plus formatted key to `EventText::getText()`. `getText` case 0 supplies the `Game` table CFString to `localizedStringForKey:value:table:`. Addresses and selectors: `docs/EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`.
-- This establishes a dynamic lookup mechanism but does not yet prove that source keys `65` or `159` are selected. Their consumer mapping and the key `160`–`164` alternative paths remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2`. Exact-SHA CI #2430 completed successfully on all three jobs.
+- **Confirmed complete Event::Data message vectors:** 34 creators × 256 records, independently reconstructed in ARMv6 and ARMv7 and exactly equal between slices. There are 34 corresponding Event::Data map-insert callsites per slice. Defaults: `(0,-1)` except Tutorial `(4,-1)`. No creator vector contains Game-table pairs `(0,65)` or `(0,159)`. Story9 has one `(2,65)` at index66, a different table selector. Game-table keys `160`–`164` are present at FreeMap vector indices 91–97. See `docs/EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
+- This establishes the static message-map contents, not which message indices are selected by each DAT command. Exact section/event joins, `getMessageId` FreeMap routing and the separate WarInfo caller remain Open.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

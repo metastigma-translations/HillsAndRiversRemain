@@ -3,12 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `a4ebacae9ccad5e490e78f741f739ad2700885e6`.
-- Exact-SHA CI #2429 for `a4ebacae9ccad5e490e78f741f739ad2700885e6` completed successfully: Python, native progression and SDL3 all passed.
-- The `[enemy]` source strings are keys `65` and `159`, but neither token nor lowercase `enemy` occurs as a C-string/CFString in the universal Mach-O or either ARM slice. See `docs/GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`; this does not establish non-use or dynamic generation.
-- **New Confirmed consumer path:** `EventText::getMessage()` retrieves a two-word `Event::Data` mapping from `Event::Map::getMessageId`, formats its second word via `stringWithFormat:`, then calls `EventText::getText(firstWord, formattedKey)`. `getText` case 0 passes the `Game` CFString to `localizedStringForKey:value:table:`. Paired ARMv7/ARMv6 entries and callsites: getMessageId `0x9E840/0xA0268`, getMessage `0x828F4/0x841C4`, getText `0x8264C/0x83F1C`; full table/selector evidence: `docs/EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md`. This confirms a dynamic key path into Game.strings, not yet specific keys 65 or 159.
-- **Next:** join `Event::Map::getMessageId`'s registered message vectors with the already-parsed Story/Tutorial/Free Map event command corpus. Recover `(tableSelector,numericKey)` for each `messageScript`/`generalMessageScript` message index and test whether keys `65`, `159`, or `160`–`164` are actually selected. Do not re-open the DAT parser or EventData lifecycle audit.
-- After that bounded join, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as text/OpenStep dictionaries, not binary plists. Static code/resource analysis only; no live rendering claim.
+- Verified `main` immediately before this documentation checkpoint: `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2`.
+- Exact-SHA CI #2430 for `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2` completed successfully: Python, native progression and SDL3 all passed.
+- `[enemy]` literals remain absent from both ARM slices' C-string/CFString data. Source `Game.strings` keys `65` and `159` are not yet proven unused by all possible direct lookup paths; see `GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
+- **New Confirmed complete Event::Data message-vector audit:** all 34 256-entry initializers and their 34 map-insert callsites were reconstructed independently in ARMv6/ARMv7. Every array matches exactly. Default pair is `(0,-1)` except Tutorial `(4,-1)`. Across every index in all 34 vectors, Game selector `0` has no key `65` or `159`. Numeric key `65` appears only as `(table=2,key=65)` at Story9 vector index66. Game keys `160`–`164` do occur in FreeMap vectors at indices 91–97. Full paired caller/constructor/copy/insert VAs and word-store evidence: `docs/EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
+- **Next:** join existing `messageScript` / `generalMessageScript` nested command bytes to the recovered message vectors. Opcode0 index = command byte `+1`; opcode1 index = byte `+1` plus runtime STATE_DATA generalId. Resolve exact `getMessageId` `(mode,mapIndex)` routing and inspect the separate `WarInfo::setWinRequirementsNo` caller. Establish which freemap sections/events select Game keys `160`–`164`, and whether any other path can reach `65` or `159`. Do not re-open the DAT parser or EventData lifecycle audit.
+- After the consumer join, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as OpenStep text dictionaries, not binary plists. Static code/resource evidence only; no live rendering or runtime callback claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 
