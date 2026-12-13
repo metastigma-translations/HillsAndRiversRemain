@@ -1869,6 +1869,31 @@ The CGRect mapping matches in both architectures. The constructor receives sourc
 
 The generic `scenario_chip_effect_not_projected` test must not include selector 18: selector 18 now has a dedicated `chip_toggle_projection` even for a supplied pair that is not insertable, because native lookup happens before the insertion-key gate. On the first post-change CI run (push run #49171933396, HEAD `7947dad2dd71d610920831735a8e60110545c57f`), Python and SDL3 passed and all native steps through the mapReWrite projection executable built; that executable failed only because its old generic selector list still expected selector 18 to be unprojected. This is a test-classification defect, not evidence against the lookup-first implementation. The generic negative list continues to include selector 19 until its own first-vector record projection is implemented.
 
+### Selector-19 first-vector lookup, toggle and independent record geometry
+
+The paired ARMv6/ARMv7 disassembly confirms that selector 19 operates on the **first** OverrideMapChip vector at Game `+0xA3E0`, not the selector-9 second vector at `+0xA3EC`. It performs `ipl::mem_find` on the supplied two-int key before checking either insertion key. A found key branches to `std::vector::erase`; only a miss reaches the two accepted-key paths. Thus a previously existing arbitrary pair is removable, while a missing pair is inserted only for `(7,1)` or `(8,1)`.
+
+- **ARMv7 lookup/toggle:** vector begin/end offsets are loaded with `movw lr,#0xA3E0` at `0x35AB8` and `movw r12,#0xA3E4` at `0x35ABC`; `mem_find` is called at `0x35AE0`. The result/end comparison is at `0x35AF4`; equality (miss) branches to the insertion gates at `0x35B08`, while a hit calls erase at `0x35B00` and returns through `0x36C0C`. Pair `(7,1)` is checked at `0x35B0C` / `0x35B18` and constructs at `0x35BB0`. The alternate `x==8` dispatch is at `0x36B74`, reaching the `y==1` check at `0x35BCC` and constructor at `0x35C58`. Both append through the first-vector `push_back` call at `0x355E8`.
+- **ARMv6 lookup/toggle:** the `Game +0xA3E0` and `+0xA3E4` offsets are loaded from literal words at `0x372F0` (`0x0000A3E0`) and `0x372F4` (`0x0000A3E4`); the loads are at `0x36BAC` and `0x36BB8`. `mem_find` is called at `0x36BE4`. The end comparison is at `0x36BF8`; equality (miss) branches to insertion at `0x36C0C`, while a hit is erased at `0x36C04` and returns through `0x37D20`. Pair `(7,1)` is checked at `0x36C10` / `0x36C1C` and constructs at `0x36CB4`. The alternate `x==8` dispatch is at `0x37C88`, reaching the `y==1` check at `0x36CD0` and constructor at `0x36D5C`. Both append through the first-vector `push_back` call at `0x366EC`.
+
+Each constructor writes its own 40-byte `OverrideMapChip` record. The CGRect arguments are read in constructor order (source pointer in r2, destination pointer in r3); the two accepted keys do **not** share geometry:
+
+| Selector-19 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(7,1)` | `(0,0,96,480)` | `(1376,352,96,480)` |
+| `(8,1)` | `(96,0,96,192)` | `(1536,224,96,192)` |
+
+The literal words were recalculated from each ARM-state PC-relative LDR (`PC = instruction address + 8`) and decoded as little-endian IEEE-754 floats. Every value agrees across the two slices:
+
+| Key | Slice | LDR instruction → literal target | Word → float |
+|---|---|---|---|
+| `(7,1)` | ARMv7 | `0x35B30→0x3623C`, `0x35B44→0x36254`, `0x35B50→0x361E4`, `0x35B58→0x36210` | `0x42C00000→96`, `0x43F00000→480`, `0x44AC0000→1376`, `0x43B00000→352` |
+| `(7,1)` | ARMv6 | `0x36C34→0x37350`, `0x36C48→0x37368`, `0x36C58→0x372F8`, `0x36C68→0x37324` | `0x42C00000→96`, `0x43F00000→480`, `0x44AC0000→1376`, `0x43B00000→352` |
+| `(8,1)` | ARMv7 | `0x35BD4→0x3623C`, `0x35BF0→0x361C0`, `0x35C08→0x361E8`, `0x35C18→0x36230` | `0x42C00000→96`, `0x43400000→192`, `0x44C00000→1536`, `0x43600000→224` |
+| `(8,1)` | ARMv6 | `0x36CD8→0x37350`, `0x36CF8→0x372CC`, `0x36D0C→0x372FC`, `0x36D20→0x37344` | `0x42C00000→96`, `0x43400000→192`, `0x44C00000→1536`, `0x43600000→224` |
+
+Binary authority: the archived `Hills and Rivers Remain.zip` SHA-256 is `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; its universal Mach-O `国破れて山河` SHA-256 is `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. The paired disassemblies were regenerated directly from those ARMv6 and ARMv7 slices for this check.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:

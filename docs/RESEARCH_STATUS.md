@@ -2,11 +2,11 @@
 
 ## Current Stage 4 implementation checkpoint — 2026-12-14
 
-- Current `main` HEAD: `7947dad2dd71d610920831735a8e60110545c57f`. Selector 18 now models native lookup-before-insertion: search the supplied pair in Game +0xA3E0 first and erase the first match; only on a miss may exact key `(6,1)` be inserted. Existing unsupported pairs are therefore removable; missing unsupported pairs are a no-op. Evidence and paired ARMv6/ARMv7 addresses/literals are in `docs/MAP_EVENT_NOTES.md` and the projection/runtime tests.
-- Exact-SHA CI run [#49171933396](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49171933396) is **failure**: Python and SDL3 jobs succeeded; native tests reached the mapReWrite projection executable and failed one stale generic assertion because selector 18 remained in the list expected to be entirely unprojected. The implementation path itself compiled; the correction is to scope that generic list to selectors without dedicated projections, retaining selector 19 as unprojected.
-- **Next bounded implementation task after this checkpoint:** audit selector 19 in both ARMv6/ARMv7 slices: first-vector lookup order, the exact accepted pairs `(7,1)` and `(8,1)`, and the two 40-byte record CGRects/literal targets. Then add the selector-19 projection/runtime behavior and paired tests. Do not copy selector-18's rectangle or infer a shared record.
+- Current verified `main` HEAD: `e231837b5faa32e8f708ddbc94219b658e327c89`. Selector 18's dedicated first-vector toggle projection is retained; the stale generic negative-list assertion was corrected without weakening selector 19 coverage.
+- Exact-SHA GitHub Actions [#2640](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49174908002) completed **success** on `e231837b5faa32e8f708ddbc94219b658e327c89`: native progression, Python and SDL3 all passed.
+- Paired ARMv6/ARMv7 selector-19 audit is now confirmed in `docs/MAP_EVENT_NOTES.md`: first-vector lookup-before-insertion at Game `+0xA3E0`; any found supplied pair is erased; a missing pair inserts only for `(7,1)` or `(8,1)`. The independent source/destination CGRects are `(0,0,96,480)→(1376,352,96,480)` and `(96,0,96,192)→(1536,224,96,192)`; all PC-relative literal targets and IEEE-754 words agree across both slices.
+- **Next bounded implementation task:** add selector 19's dedicated projection and first-vector toggle/runtime tests using the two separate rectangles. Preserve lookup-before-insertion for arbitrary supplied pairs; do not make unsupported missing pairs insert. Do not reuse selector-18 geometry.
 - Stage 0–3 research score remains the independently frozen 61.5% (16/26); this implementation checkpoint does not change that denominator or research score. Stage 4 implementation and playable readiness remain separately reported.
-
 
 
 ## Current research checkpoint — 2026-12-13
