@@ -110,25 +110,21 @@ Strict C++17 validation:
 
 Exact-SHA GitHub Actions [#2563](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49149102701) passed on `6a740c489643028937bee2b7e7a6233c8a533eb6`; all three jobs succeeded: native C++, Python and SDL3.
 
-## SDL3 SaveData::Skip integration boundary
+## SDL3 SaveData::Skip integration — application-owned lifecycle verified
 
-The platform-neutral `SaveDataSkipSnapshot` codec and `SaveDataSkipPersistenceHost` are implemented and covered by ten native tests. A concrete SDL3 file adapter also exists at `platform/sdl3/save_data_skip_file_store.hpp`:
-- `Sdl3SaveDataSkipFileStore` stores the native `direct_flag.dat` key under `SDL_GetPrefPath("metastigma-translations", "HillsAndRiversRemain")`;
-- writes use a temporary file, file synchronization and atomic replacement, with directory synchronization on POSIX and write-through replacement on Windows;
-- `Sdl3SaveDataSkipServices` owns the file store and portable persistence host;
-- four dedicated tests cover missing defaults, shared-blob persistence across service instances, key/size rejection and malformed data.
+The platform-neutral `SaveDataSkipSnapshot` codec and `SaveDataSkipPersistenceHost` are implemented. The SDL3 file adapter at `platform/sdl3/save_data_skip_file_store.hpp` stores the native `direct_flag.dat` blob under `SDL_GetPrefPath` using a temporary file, synchronization and atomic replacement.
 
-**Confirmed application gap:** the store and service are not owned by `GameApplication`. `GameApplication::start()` currently only delegates to `platformApplication_.start(config, host_)` and returns. The Free Map factory reads `gameHost.scriptInitialEventFlagState()` before `initializeFreeMapScriptEvents` and copies it into the first Script snapshot, so a caller must currently execute `Sdl3SaveDataSkipServices::loadAndBind(gameHost)` before calling `createFromFreeMapFile`. The current bootstrap test proves this manual ordering; it does not prove that the application performs it automatically.
+**Application integration is now implemented:** `GameApplication` owns `Sdl3SaveDataSkipServices` for its lifetime and loads/binds the service in its constructor. The Free Map factory constructs the application before reading `scriptInitialEventFlagState()` and before `initializeFreeMapScriptEvents`, so the loaded sixteen group2 words seed the first Script EventFlag snapshot before EventDataInit. Directly constructed applications also have the store loaded before the first frame; `start()` rejects storage errors and malformed blobs.
 
-The bound `GameEngineHost` supplies the EventCtrl persistence callback and initial EventFlag words. `SaveDataSkipPersistenceHost::markIntroductionSkip(index)` is implemented, but no production IntroductionText presentation owner exists to call it. The application still needs to own the SDL3 service, perform the load before its first EventCtrl, bind it for subsequent writes, and expose the marker operation to the future Introduction completion owner.
+The GameEngine host binding keeps a host-specific non-null `scriptEventFlagPersistenceHost()` override first and falls back to the application-bound persistence host when that override returns null. Application teardown clears only the exact service pointer it installed. `GameEngineHost::markIntroductionSkip(index)` and `GameApplication::markIntroductionSkip(index)` expose the portable Introduction marker save operation; tests verify it updates the same shared blob while preserving EventFlag group2.
 
-## Current next implementation
+**Open presentation boundary:** the repository still has no production IntroductionText presentation/update owner that calls `markIntroductionSkip(index)` on natural narration completion. The persistence method and application/engine seam are ready and tested, but do not claim that a real Introduction screen invokes them. The next work on this path requires an actual portable Introduction owner.
 
-1. Make `GameApplication` own `Sdl3SaveDataSkipServices` for its full lifetime (or transfer ownership from the Free Map factory without moving the referenced store object).
-2. Load/bind the service before the factory reads `scriptInitialEventFlagState()` and runs `initializeFreeMapScriptEvents`; for direct construction, ensure it is ready before the first frame/EventCtrl.
-3. Preserve a host-provided non-null `scriptEventFlagPersistenceHost()` override for embedders/tests while using the application service as the default fallback.
-4. Expose `markIntroductionSkip(index)` through the GameEngineHost/application boundary for the future IntroductionText completion owner. Do not claim a native Introduction screen is already connected.
-5. Test the actual GameApplication-owned startup path; the existing file-store and manual `loadAndBind` tests are not application-lifecycle coverage.
+## Validation — exact-SHA CI #2578
+
+- Native C++ and Python jobs pass.
+- SDL3 configure/build passes; all four CTest groups pass: platform events, application host, application bootstrap, and SaveData::Skip file store.
+- The application bootstrap test no longer manually calls `loadAndBind()` before the factory. It supplies a temporary preference directory and verifies automatic loading, pre-EventDataInit Script hydration, group2 persistence, Introduction marker persistence, and malformed-blob rejection before application creation.
 
 ## ConditionCheck category 1 — built-in EventFlag path — CI #2072
 
