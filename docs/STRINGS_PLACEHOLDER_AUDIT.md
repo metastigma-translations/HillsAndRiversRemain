@@ -185,3 +185,9 @@ Next: classify the separate Lite.strings PlayStage? [stagename] consumer. This d
 The exact source value is Play followed by CRLF, [stagename], and ?. Both complete thin Mach-O scans contain no standalone null-delimited PlayStage? key, no exact PlayStage? CFString and no Lite table CFString. The only PlayStage? byte substring is inside the separate System key kPlayStage?; its MapDetail call path is already documented and is not the Lite key. The generic [stagename] CFString is used by System RankList/MapDetail paths, not evidence for Lite. No named Lite runtime method was found. Full hashes and boundary: docs/LITE_PLAY_STAGE_MACRO_AUDIT.md.
 
 Next: classify Network.strings:IsPlay [num] through an actual native lookup; do not repeat already-closed Network paths.
+
+## Network.strings IsPlay — bounded static consumer result
+
+The source IsPlay value is Play as [num]?. Both thin-slice scans find no exact IsPlay key or full value in ASCII/UTF-16 and no IsPlay CFString. The complete direct Text::Network::getText call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes IsPlay. The shared Network helper's non-CFString table argument remains an independent caveat. Full source hash, caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
+
+Next: classify Save.strings key 4 Items acquired: [num] with its own native caller/argument/output trace; do not reopen closed Network routes.

@@ -158,3 +158,7 @@ This caller does not reference `PlayerHeadSelecting` or `PlayerCharacterSelectin
 **Confirmed negative result:** no fixed key or token reference and no direct `Text::Network::getText` callsite for either player-name selection string was identified in the complete supplied ARMv6/ARMv7 slices. The known direct caller arguments resolve instead to `HeadSelecting` (V6 only), `BattleHistory` (V6 only), and `WinLoseCount`.
 
 **Open boundary:** dynamically constructed keys, indirect lookups, and behavior outside the supplied executable are not excluded. The shared Network helper's non-CFString `table:` pointer means that neither the V6 nor V7 localization result should be inferred as a successful Foundation lookup. No live multiplayer session or user-visible prompt is claimed.
+
+## IsPlay / [num] — bounded native consumer census
+
+The exact source entry Network.strings: IsPlay is Play as [num]?. The complete ARMv6/ARMv7 scans contain neither the exact IsPlay key nor the full value in ASCII/UTF-16, and no IsPlay CFString exists. The complete direct Text::Network::getText caller list has only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes IsPlay. The shared helper's malformed table argument and evidence boundary remain as documented above. See NETWORK_ISPLAY_MACRO_AUDIT.md. This closes fixed-literal/direct-helper lookup evidence only; runtime-generated or indirect use is not excluded.

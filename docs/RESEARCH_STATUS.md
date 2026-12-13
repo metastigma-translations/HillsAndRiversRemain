@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current main base: 633fd9d5999fff022ef84631f0b9af1ffc50ba69; exact-HEAD CI #2471 was in progress at last query. CI #2470 for the parent passed.
-- Confirmed bounded negative result — Lite.strings:PlayStage?: no standalone exact C string or CFString key and no Lite table CFString exist in either thin slice. The only byte substring is embedded in the separate System key kPlayStage?; [stagename] is shared with already-closed System consumers. No named Lite runtime method consumer was found.
-- Full Lite resource hash, exact source value, paired C-string/CFString identities and evidence boundary: docs/LITE_PLAY_STAGE_MACRO_AUDIT.md.
-- Next: classify Network.strings:IsPlay = Play as [num]?; keep earlier Network key/token audits closed.
+- Verified current main base: 672c5300e2cae36746e7333a93fa80a4c96bff89; exact-HEAD CI #2472 was in progress at last query. CI #2471 for its parent passed.
+- Confirmed bounded negative result — Network.strings:IsPlay: neither the exact key nor full value is present in ASCII/UTF-16 or as a CFString in either slice. The complete direct Text::Network::getText inventory has only three callsites, none with IsPlay. Shared helper table-pointer/runtime caveat is retained.
+- Exact source/resource hashes, paired helper/caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
+- Next: classify Save.strings key 4 / [num] through an actual native lookup; do not reopen earlier Network paths.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
