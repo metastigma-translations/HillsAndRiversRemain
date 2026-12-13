@@ -1,5 +1,13 @@
 # Research status
 
+
+## Current main / exact-SHA verification checkpoint — 2026-12-13
+
+- Verified `main` at `a75ed01ad183bfeb77cef89c8ca1b89cc542b89d`; GitHub Actions Validate run [#2400](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49055369047) completed with conclusion `success` for this exact SHA.
+- The Tutorial section-11 census and opcode-40/Sally finding remain **Confirmed (static reachability only)** as detailed below. This is not a captured live occurrence.
+- **Open (runtime):** no live Tutorial process trace or memory snapshot has been captured. The same-pass timing and actual runtime occurrence remain unverified; native Game RNG state capture is a separate requirement for exact battle replay.
+- **Next:** obtain a live-process trace/snapshot spanning one GameScene process-9 pass, including the EventCtrl/Script opcode-40 path, Sally fields and provisional ARMY_DATA row, relevant moving-army rows, and the final A850 gate. Do not replace this with another broad static caller census or claim runtime proof.
+
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
 Starting main: `4e39f889f06423c4a5cac3b6c2b077d7f30becd7`; exact-SHA CI #2399 completed successfully for native C++, Python and SDL3.
