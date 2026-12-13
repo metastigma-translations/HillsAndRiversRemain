@@ -50,3 +50,7 @@ The ItemUsed method also calls `Scene::getItemMessage`, whose fifth `table:` arg
 The `Scene::getItemMessage(int,int)` pointer table is now decoded in `ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`: argument 0 selects `ItemMessage[min(generalId,7)]`, argument 1 selects `Attack`/`Defense`/`BeefUp` by `%10`. It does not use the canonical Game table. The earlier Open label for this static table is closed.
 
 The full `[enemy]` conclusion and remaining evidence boundary are recorded in `GAME_ENEMY_CONSUMER_CLOSURE.md`.
+
+## Follow-up — Game.strings key35 fixed and dynamic consumer check
+
+The fixed Game-table references above contain no caller for key35. The only two dynamic Event::Data consumers are EventText and WarInfo; the complete 34 × 256 registered arrays in each slice contain zero pair `(tableSelector=0,resourceKey=35)`. Selector 1 is CommonSentence and selector 2 formats StoryTxt%02d; key35 pairs in those tables are not Game lookups. See `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.

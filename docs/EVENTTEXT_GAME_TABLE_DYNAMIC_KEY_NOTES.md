@@ -55,3 +55,7 @@ Decode the `Event::Map::getMessageId` return-data vector routing for the Story/T
 ## Follow-up — message-vector / DAT join completed
 
 The Event::Data message vectors and DAT opcode-0/opcode-1 consumers have now been joined. All 34 registered message vectors have 256 entries and none contains `(Game selector 0,key 65)` or `(Game selector 0,key 159)`. Opcode 1 computes `cmd[1]+STATE_DATA[state].generalId` and uses this same EventText path; see `EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`, `EVENT_NAME_ID_CORPUS_AUDIT.md`, `MAP_EVENT_NOTES.md`, and `GAME_ENEMY_CONSUMER_CLOSURE.md`. The previous next-step statement to perform this join is superseded.
+
+## Follow-up — key35 table selectors and Game exclusion
+
+The table-selector switch in `EventText::getText(int,NSString*) const` resolves selector 0 to the canonical `Game` CFString, selector 1 to the `CommonSentence` CFString (V7 `0x1025FC`, V6 `0x1045FC`), and selector 2 by formatting the `StoryTxt%02d` CFString (V7 `0x10260C`, V6 `0x10460C`). The complete Event::Data arrays contain zero `(0,35)` records; the 67 `(1,35)` and 7 `(2,35)` entries address the other two table families. See `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.

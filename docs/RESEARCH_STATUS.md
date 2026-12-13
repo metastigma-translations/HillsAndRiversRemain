@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` HEAD: `595ffe8d7052fc5ad14dd8492654aa9baad34fe2`; exact-HEAD CI #2465 was in progress at last query. Parent `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347` passed exact-SHA CI #2464.
-- **Confirmed Network negative consumer result:** neither `PlayerHeadSelecting`, `PlayerCharacterSelecting`, nor `[playername]` occurs in either complete Mach-O slice as ASCII/UTF-16. The complete direct `Text::Network::getText` call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show, and getWinLoseText. The V6 arguments are `BattleHistory` (empty source value), `HeadSelecting`, and `WinLoseCount`; the corresponding V7 CharacterSelect/WaitBaseSelect arguments are non-CFString pointers in `__objc_const` / `__DATA,__const`.
-- Exact evidence and static/runtime boundary: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
-- **Next:** classify the remaining Game.strings key 35 `[influence]` consumer; do not reopen Network.
+- Verified parent `main` HEAD: `97f30bff7bcdb078509efd6f5dd3b9e6ca69f09f`; exact-HEAD CI #2466 completed successfully.
+- **Confirmed bounded negative consumer result — Game.strings key35:** the source value is `[influence] eliminated.`; neither the token nor its component words occur in ASCII/UTF-16 forms in either thin Mach-O. No fixed Game-table caller requests key35. The complete Event::Data vector scan (34 × 256 records per slice) found no `(0,35)` pair; all 34 arrays match across ARMv6/ARMv7 with no scan errors or unknown instructions. The non-Game pairs `(1,35)` and `(2,35)` resolve to CommonSentence and StoryTxt%02d respectively. Evidence: `docs/GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
+- **Next:** classify the exact `Game.strings:57` tokens `[red]` and `[green ]`; keep the space in the second token.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

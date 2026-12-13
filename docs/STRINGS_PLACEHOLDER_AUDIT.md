@@ -99,9 +99,9 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Confirmed Settings follow-up:** the five UTF-8-BOM OpenStep Settings dictionaries are parsed separately and have their own 14-test parser and exact-value/hash report. No extraction/reinsertion pipeline is claimed for any original `.strings` resource.
 
-**Open:** the other placeholder tokens are not globally mapped by this audit. Preserve their exact bytes and use the per-token technical notes; do not infer semantics from names or English prose.
+**Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. The Game.strings key35 `[influence]` route is now bounded by the fixed Game-table xref inventory and exhaustive Event::Data pair census; see `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
 
-Next: classify the remaining `Game.strings` key `35`, exact value `[influence] eliminated.`, against both ARM slices. Locate its native key/token consumer and preserve exact pointer/argument evidence; if there is no static consumer, record only that bounded negative result. The Network WinLoseCount, WaitBaseSelect, and PlayerHeadSelecting/[playername] census is already documented in `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
+Next: classify `Game.strings` key57's `[red]` and exact `[green ]` tokens in both ARM slices. Do not reopen Achievement Silver/Bronze/Gold fallback, Lite, `[itemname]`, Settings, Network, RankList/MapDetail or the purchase prompt.
 
 
 ## Reproducible read-only scanner
@@ -159,3 +159,7 @@ The original `Network.strings:WinLoseCount` value is `[num1] wins [num2] losses`
 ## Network player-name placeholders — bounded negative native consumer result
 
 The two source occurrences of `[playername]` are in `Network.strings:PlayerHeadSelecting` and `Network.strings:PlayerCharacterSelecting`. The complete ARMv6/ARMv7 thin Mach-O scans found neither exact key nor `[playername]` in ASCII, UTF-16LE or UTF-16BE. The complete direct `Text::Network::getText` call census contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes either player-name key. Exact sites and the other malformed Network pointer arguments are in `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`. This closes the fixed-literal/direct-call audit only; dynamic or indirect lookup is not excluded.
+
+## Game.strings key 35 — [influence] eliminated
+
+The exact source value is `Game.strings:35 = "[influence] eliminated."`. The complete ARMv6/ARMv7 scans contain no literal token, no fixed Game-table caller requests key35, and the exhaustive registered Event::Data vectors have no `(tableSelector=0,resourceKey=35)` pair. All vector arrays match across slices. Occurrences `(1,35)` and `(2,35)` are in CommonSentence and StoryTxt%02d table families, not Game. Exact hashes, selectors, callsites and evidence boundary: `GAME_INFLUENCE_ELIMINATED_TEXT_AUDIT.md`.
