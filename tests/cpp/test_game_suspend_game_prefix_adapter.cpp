@@ -89,7 +89,7 @@ bool testGamePrefixDecodesAllKnownPositionsAndPreservesRawWords() {
                     && prefix->normalizedWordA87C == 4
                     && prefix->rawWordA884 == -0x3333
                     && prefix->matchArmyIndexA800 == -1
-                    && prefix->rawByteA804 == 2u
+                    && prefix->normalizedByteA804 == 1u
                     && prefix->lossCountersA808 ==
                         std::array<std::int32_t, 2>{{1234, -5678}}
                     && prefix->ruinStateFlagsA810 ==
