@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified parent `main`: `3a19cecbce5d32b1ffff7ebc5e66b2d5bbf81f5a`; exact-HEAD CI #2476 was in progress at last query.
-- **Confirmed complete direct caller census:** seven `Text::getSaveText(int)` direct BL callsites exist in each full ARM text section. Inputs: key `0` twice (Result), key `1` once (Save::touchEnd), key `2` once (Save::touchEnd), key `3` twice (Save::updateMessageWindow and Save::touchEnd), and key `4` once (Save::updateItemCount).
-- All callsites, method entries, key values, and output sinks: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- All seven share the same malformed helper key formatter and architecture-specific fallback mismatch; direct caller presence does not prove successful localized output.
-- **Next:** classify the guards and semantic control paths of the key 0–3 callers only. Leave key 4 and the helper's exact argument analysis closed.
+- Verified parent `main`: `0879345443b730e4d3342ee7d8a28b42311d6edb`; exact-HEAD CI #2477 completed successfully.
+- **Confirmed caller-control flow for Save strings:** key 2 is gated by no active MessageWindow + `Save+0x334` down/in-range + `Save+0x374==0`; key 1 by selected-slot match + `isAvaiableSlot()!=0` + flag zero; key 3 by selected-slot match + `isAvaiableSlot()==0` + flag zero, or by the `Save+0x04==1` / `Save+0xDC==1` continuation after MessageWindow update. Result key0 is gated by `Result+0xC94==0` or the two Result completion routes; caller contexts are fully listed in the Save audit.
+- Exact paired V6/V7 sites and opaque-field evidence boundary: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- **Next:** select one genuinely unmapped placeholder/resource pair from the coverage inventory. Do not repeat Save, GameColor, GameOver, EventText, Network, Lite, or any previously closed mapping.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

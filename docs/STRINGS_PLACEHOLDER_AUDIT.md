@@ -190,7 +190,7 @@ Next: classify Network.strings:IsPlay [num] through an actual native lookup; do 
 
 The source IsPlay value is Play as [num]?. Both thin-slice scans find no exact IsPlay key or full value in ASCII/UTF-16 and no IsPlay CFString. The complete direct Text::Network::getText call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes IsPlay. The shared Network helper's non-CFString table argument remains an independent caveat. Full source hash, caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
 
-Next: classify the guards and message-window control paths for Save helper direct callers with keys 0–3 (Result save prompt/replacement-item scene, Save update-message-window, Save touch-end). All key arguments, seven callsites and the shared malformed helper are already recorded; do not repeat key 4 or the helper trace.
+Next: select one source placeholder/resource pair that is still unmapped in the current coverage inventory; skip tokens with a completed native note or an explicit bounded-negative audit. Save keys 0–4 and their caller guards are closed at the static level in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
 
 ## Save.strings keys 0–4 — complete direct caller census
 

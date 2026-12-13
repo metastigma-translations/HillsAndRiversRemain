@@ -27,11 +27,11 @@ The other four source entries are:
 | `2` | `Continue without saving?` |
 | `3` | `Proceed to the next stage?` |
 
-This source inventory is the first checkpoint only; the paired native caller and its argument flow are established in the subsequent sections.
+This source inventory is paired below with the complete direct-call census, caller guards, and native argument flow.
 
-## Next bounded native question
+## Persistence distinction
 
-In ARMv6 and ARMv7, find the actual lookup for key `4` from the `Save` localization table; then trace the source of the integer passed to the `[num]` replacement and the final text/texture consumer. Keep this distinct from the already-documented `suspendSave/suspendLoad` serialization of STATE_DATA and Script vectors: those are persistence payload paths, not evidence that the `Save.strings` confirmation/count text is consumed.
+The separate `suspendSave/suspendLoad` serialization of STATE_DATA and Script vectors is a persistence payload path; it is not evidence that the `Save.strings` confirmation/count text is consumed.
 
 
 ## First confirmed native caller — Save::updateItemCount()
@@ -59,7 +59,7 @@ Thus the integer forwarded by this method is the number of occupied item entries
 
 The count is loaded from r4 into r3 for the next Objective-C message send (V7 `0xC1E94`; V6 `0xC39B4`). The NSString returned by `Text::getSaveText(4)` is retained across the formatting/replacement sends and the result is passed to `ipl::Texture::createText` for `Save+0x184`.
 
-**Confirmed at this checkpoint:** Save UI method → `Text::getSaveText(4)`; five-slot occupied-entry count as the numeric input; output texture sink. The concrete `localizedStringForKey:value:table:` arguments inside `Text::getSaveText`, the selector identities for the two intervening Objective-C sends, exact `[num]` replacement argument order, and any downstream draw consumer remain the next analysis step. Do not infer the result merely from the helper's name.
+**Confirmed static path:** caller, helper receiver/selector/key/value/table arguments, caller-side `%d` and `[num]` replacement order, texture creation, and draw consumer are detailed below. The remaining limitation is the runtime result of the malformed Foundation lookup; no live Foundation call or successful on-screen rendering was observed.
 
 
 ## Paired Text::getSaveText(int) implementation — malformed key formatter and architecture-specific fallback
@@ -157,3 +157,47 @@ The original five-entry Save.strings resource maps the call inputs to:
 Thus every source key 0–4 has at least one direct caller in the supplied executable; keys 0 and 3 each have two. This does not make the source lookup successful: all seven callers share the same Text::getSaveText formatter described above, which builds the missing key gameover_handicap_button.png instead of converting the argument to decimal. V6 then supplies the filename fallback; V7 supplies the non-CFString selector-reference pointer. Do not equate caller presence with correct localized output.
 
 **Census boundary:** this is a complete direct-BL inventory within the two supplied ARM text sections. It excludes hypothetical indirect/external calls and makes no live UI or Foundation-runtime claim.
+
+## Caller-specific control-flow for Save helper keys 0–3 — paired ARM slices
+
+All predicates below were checked against both full ARM text sections. Register offsets and field values are recorded as raw object state; no semantics are invented for the opaque flags.
+
+### Key 2 — separate Save button / no-active-message branch
+
+`Scene::Save::touchEnd(CGPoint,CGPoint,int)` enters the new-button path only when `Save+0x04 == -1`; otherwise it forwards the touch to `MessageWindow::touchEnd()` and returns. The new-button path tests the `Control::Button` at `Save+0x334` with `isDown()` and then `inRange(point)`. When both are true it checks `Save+0x374`:
+
+- If `Save+0x374 == 0`, it writes `Save+0x04 = 0`, requests `Text::getSaveText(2)` (V7 `0xC3138`, V6 `0xC4C54`), and sends the returned pointer to the common `MessageWindow::show()` sink (V7 `0xC3274`, V6 `0xC4D90`).
+- If `Save+0x374 != 0`, it sets byte `Save+0x381 = 1` and does not request key 2.
+
+This describes the button/hit-test/flag predicates, not a live input event or a successful displayed prompt.
+
+### Key 1 — selected slot, available-slot branch
+
+In the slot-selection path, `getSlotNo(point)` must return a nonnegative index equal to the selected index stored at `Save+0x36C`. The caller then invokes `Save::isAvaiableSlot(index)`:
+
+- If it returns nonzero and `Save+0x374 == 0`, the code sets `Save+0x04 = 1`, requests `Text::getSaveText(1)` (V7 `0xC31D0`, V6 `0xC4CEC`), and sends the result to the common `MessageWindow::show()` sink.
+- If it returns nonzero but `Save+0x374 != 0`, the code invokes `Save::load()` and sets byte `Save+0x380 = 1`; it does not request key 1.
+
+If `getSlotNo()` is negative or differs from `Save+0x36C`, execution takes the other slot-selection branch, writes the selected index and refreshes stage/item/count textures; it does not request keys 1, 2, or 3 at that point.
+
+### Key 3 — unavailable-slot branch and confirmed-save continuation
+
+There are two distinct direct key-3 callers:
+
+1. In `Save::touchEnd()`, after `getSlotNo()` returns a nonnegative index equal to `Save+0x36C`, `Save::isAvaiableSlot(index)` returns zero, and `Save+0x374 == 0`, the method calls `Save::save()`, refreshes stage/item/count textures, sets `Save+0x04 = 2`, requests `Text::getSaveText(3)` (V7 `0xC3268`, V6 `0xC4D84`), then sends it through the common MessageWindow sink.
+2. In `Save::updateMessageWindow()`, `Save::update()` first dispatches to it only when `Save+0x04 != -1`. The method calls `MessageWindow::update()`, then requires byte `Save+0xD0 == 0`, state `Save+0x04 == 1`, and `Save+0xDC == 1`. It then sets `Save+0x04 = -1`, calls `Save::save()`, refreshes stage/item/count textures, sets `Save+0x04 = 2`, requests key 3 (V7 `0xC2DAC`, V6 `0xC48C8`), and sends the result to `MessageWindow::show()`.
+
+The fields `Save+0xD0`, `Save+0xDC`, and `Save+0x374` are retained as observed byte/word predicates; their broader semantic meaning is not assigned here.
+
+### Key 0 — Result save prompt and replacement-item completion
+
+`Text::getSaveText(0)` has two direct callers:
+
+- `Result::showIsSaveText()` checks byte `Result+0xC94`. If it is zero, it requests key 0 (V7 `0x50628`, V6 `0x51960`) and sends the returned string to the Result-owned `MessageWindow` at `Result+0x64`. If `Result+0xC94 != 0`, it plays the sound effect and calls `FullItemMessage::show()` instead; key 0 is not requested.
+- `Result::updateReplaceItemScene()` is dispatched from `Result::update()` when byte `Result+0x08 != 0`. After `ReplaceItem::update()`, it requires byte `Result+0x740 != 0`; it clears byte `Result+0x08`, then requires byte `Result+0x741 == 0`. That branch calls `Game::replaceItem()`, then `Game::createSaveData()`, writes `Result+0xC94 = 0`, requests key 0 (V7 `0x52268`, V6 `0x535CC`), and sends the result to the Result-owned MessageWindow. If `Result+0x740 == 0` or `Result+0x741 != 0`, no key-0 lookup occurs.
+
+`Result::showIsSaveText()` is reached from three Result control paths: `updateTextWindow()` after `TextWindow::update()` reports completion (`Result+0x60 != 0`) when `Result+0xC98` is subtype 2 or 3 (V7 call `0x54030`, V6 `0x553C8`); `Result::touchEnd()` through its branch requiring `Game+0xA7E4 == 0` and `Game+0xA7E0 <= 8` (V7 tail branch `0x53E08`, V6 `0x55190`); and `Result::endAddFreeMode()` when `Game+0xA7E4 == 0` (V7 `0x53EB8`, V6 `0x55248`). These are static call conditions, not claims about which branch a user actually experienced.
+
+### Shared output sinks and evidence boundary
+
+The key 1/2/3 `Save::touchEnd()` and `Save::updateMessageWindow()` strings all converge on `MessageWindow::show()` (V7 `0xC3274`, V6 `0xC4D90`). Result key-0 calls use the Result-owned MessageWindow at `Result+0x64`. All seven direct calls still pass through the previously documented malformed `Text::getSaveText(int)` helper; therefore caller guards do not prove a successful localized lookup or visible prompt. The helper pointer/fallback discrepancy and key-4 count/texture path are documented above and are not repeated here.
