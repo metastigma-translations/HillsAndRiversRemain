@@ -4,9 +4,9 @@
 
 - Current verified implementation HEAD before this research-note commit: `5005c8a186c12996cc51096c8efb15c84fefdf30`. Exact-SHA GitHub Actions [#2653](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49177979924) passed native progression, Python and SDL3; native mapReWrite tests passed with 30 projection groups and 20 runtime groups.
 - Selector 26 is implemented for exact pairs `(8,0)` and `(0,8)`, appending independent 40-byte records to first vector Game `+0xA3E0`; unsupported pairs retain the native scenario no-op result. Its exact CGRects and paired ARMv6/ARMv7 crosswalk are in `docs/MAP_EVENT_NOTES.md`.
-- **Selector 30 native audit is now confirmed in paired ARMv6/ARMv7 slices:** exactly `(3,3)`, `(2,4)`, and `(4,4)`; all three append independent 40-byte records to first vector Game `+0xA3E0`, without lookup/erase. Their CGRects are `(0,0,32,128)→(768,672,32,128)`, `(352,16,128,64)→(640,768,128,64)`, and `(336,112,160,64)→(800,768,160,64)`. Full dispatch/branch/constructor/literal crosswalk is in `docs/MAP_EVENT_NOTES.md`.
+- **Selector 30 native audit is now confirmed in paired ARMv6/ARMv7 slices:** exactly `(3,3)`, `(3,5)`, `(2,4)`, and `(4,4)`; all four append independent 40-byte records to first vector Game `+0xA3E0`, without lookup/erase. Their CGRects are `(0,0,32,128)→(768,672,32,128)`, `(32,0,32,160)→(768,800,32,160)`, `(352,16,128,64)→(640,768,128,64)`, and `(336,112,160,64)→(800,768,160,64)`. Full dispatch/branch/constructor/literal crosswalk is in `docs/MAP_EVENT_NOTES.md`.
 - Selectors 20/21/26 remain append-only with their independent records; selectors 18/19 remain lookup-toggle paths. Preserve the project-facing selector labels separately from the raw `Game +0xA7E0` value/table slot.
-- **Next bounded implementation task:** add selector 30's three exact first-vector append projections plus tests for all three geometries, duplicate append behavior and unsupported-pair no-op. Do not copy selector 20/21/26 geometry.
+- **Next bounded implementation task:** add selector 30's four exact first-vector append projections plus tests for all four geometries, duplicate append behavior and unsupported-pair no-op. Do not copy selector 20/21/26 geometry.
 - Stage 0–3 research score remains the independently frozen 61.5% (16/26); Stage 4 implementation and playable readiness remain separate.
 
 
