@@ -525,10 +525,10 @@ bool testSelectorThirtyAppendsAllFourDistinctFirstVectorRecordsWithoutToggling()
             && records[1].destination.x == 768.0F && records[1].destination.y == 800.0F
             && records[1].destination.width == 32.0F && records[1].destination.height == 160.0F
             && records[2].key == std::array<std::int32_t, 2>{{2, 4}}
-            && records[1].source.x == 352.0F && records[1].source.y == 16.0F
-            && records[1].source.width == 128.0F && records[1].source.height == 64.0F
-            && records[1].destination.x == 640.0F && records[1].destination.y == 768.0F
-            && records[1].destination.width == 128.0F && records[1].destination.height == 64.0F
+            && records[2].source.x == 352.0F && records[2].source.y == 16.0F
+            && records[2].source.width == 128.0F && records[2].source.height == 64.0F
+            && records[2].destination.x == 640.0F && records[2].destination.y == 768.0F
+            && records[2].destination.width == 128.0F && records[2].destination.height == 64.0F
             && records[3].key == std::array<std::int32_t, 2>{{4, 4}}
             && records[3].source.x == 336.0F && records[3].source.y == 112.0F
             && records[3].source.width == 160.0F && records[3].source.height == 64.0F
