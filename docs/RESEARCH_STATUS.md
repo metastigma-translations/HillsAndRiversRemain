@@ -3,9 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `51c7bac222812ee50cdad0a40dc88e5196a0b4a3`. Exact-SHA CI #2433 and #2434 completed successfully on all three jobs.
-- **Confirmed complete `getMessageId` caller census:** direct callers in ARMv6/ARMv7 are only `EventText::getMessage` and `WarInfo::setWinRequirementsNo`. WarInfo forwards the returned Event::Data pair to its own `getText`; its three callers are GameStart, suspendLoad and Script::winInfoScript. The Script caller sets `Game+0xA7F4` from command byte+1. Full addresses and argument flow: `docs/WARINFO_EVENT_MESSAGE_LOOKUP_NOTES.md`.
-- Since all 34 registered Event::Data vectors lack `(0,65)` and `(0,159)`, neither EventText nor WarInfo can resolve the `[enemy]` source keys through this map. The conclusion is limited to this Event::Data route; direct Game-table lookups outside it and opcode-1 general-message instances remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `2737d3248c038eff5ad89d7e42cdb3ea9a630154`; exact-SHA CI #2435 passed Python, native progression and SDL3.
+- **Confirmed direct Game-table lookup — Result state-count text:** both ARM slices' `Scene::Result::getStateCountText()` request `Game.strings` key `91`, select 3 or 4 from `Game+0xA7E0`, format the number, and replace `[num]`. Paired function entries/calls, exact dictionary value, CFString and selector addresses: `docs/RESULT_STATE_COUNT_TEXT_NOTES.md`. This bypasses Event::Map and is unrelated to keys 65 / 159.
+- The dynamic EventText/WarInfo path and the three item/character Result lookup groups remain documented in their dedicated notes. The complete direct Game-CFString xref inventory is being classified before concluding whether any direct path selects the two `[enemy]` keys.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
