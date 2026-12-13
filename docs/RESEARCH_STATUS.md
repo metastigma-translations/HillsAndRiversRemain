@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `b37bd3e8ccd676791adf325d41fdc32d3c65b23c`.
-- Exact-SHA CI #2421 for that parent: Python passed; native progression and SDL3 were still running at the last query.
-- **Confirmed native `[personname]` / `[personname2]` consumer:** `Scene::Result::getCharacterReplaceText()` at ARMv7 `0x506A8` and ARMv6 `0x519E0` loads `Game.strings` key `90` from table `Game`, then performs two ordered NSString replacements via `stringByReplacingOccurrencesOfString:withString:` and `Text::getGeneralName`.
-- `Result +0xC98 == 0`: general-name indices 9 then 2; nonzero: 10 then 3. Exact selector refs, CFString addresses/lengths and source text are in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
-- This is static Mach-O/plist evidence only. The semantic labels for the four general-name indices and live rendering remain Open.
+- Verified base `main` immediately before this checkpoint: `b49529cc93f3bd2e361c0b2fe9ef504fd0bc8b9b`.
+- Exact-SHA CI #2422: Python passed; native progression and SDL3 were still running at last query. Parent CI #2421 passed all three jobs.
+- **Confirmed native `Game.strings` person-name consumers:** `Scene::Result::getCharacterReplaceText()` maps key `90` and sequentially replaces `[personname]` plus `[personname2]`; `Scene::Result::getCharacterUsableText()` maps key `172` and replaces `[personname]`. Both paths exist in ARMv7 and ARMv6 and use the exact selector references documented in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
+- `getCharacterUsableText` selects `Text::getGeneralName` indices by `Game+0xA7E0` (1→9, 2→10, 8→4/5 by `Result+0xC98`, 9→6). The semantic mapping of those indices is Open.
+- No live rendering or runtime callback claim is made. Remaining placeholder families and five non-binary Settings resources are open.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

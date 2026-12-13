@@ -75,3 +75,39 @@ This is a two-token sequential expansion, not a single formatter and not a print
 - `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md` documents the separate StageConfig integer `[num]` formatter.
 - `docs/ITEM_MACRO_EXPANSION_NOTES.md` documents item help substitutions `[sec]`, `[rate]` and item-specific `[num]`.
 - This note adds the Result key-90 `[personname]` / `[personname2]` route and does not generalize its `getGeneralName` indices to other screens.
+## Result key-172 single-name replacement — getCharacterUsableText
+
+Original English `Game.strings`, key `172`, is exactly:
+
+```text
+You can use [personname]\r\nin Free Mode!
+```
+
+### Confirmed function and call sequence
+
+| Role | ARMv7 VA | ARMv6 VA |
+|---|---:|---:|
+| `Scene::Result::getCharacterUsableText() const` entry | `0x507D4` | `0x51B14` |
+| `objc_msgSend` for `mainBundle` | `0x507F4` | `0x51B34` |
+| `objc_msgSend` for `localizedStringForKey:value:table:` | `0x5081C` | `0x51B5C` |
+| `Text::getGeneralName(int)` call | `0x508C4` | `0x51C04` |
+| `objc_msgSend` replacement of `[personname]` | `0x508D8` | `0x51C18` |
+
+The selector references are the same selectors already used by the key-90 function: `mainBundle` at ARMv7 `0x100528` / ARMv6 `0x102528`, `localizedStringForKey:value:table:` at `0x1005E0` / `0x1025E0`, and `stringByReplacingOccurrencesOfString:withString:` at `0x1005DC` / `0x1025DC`.
+
+CFString objects used by this method are key `172` at ARMv7 `0x101F5C` / ARMv6 `0x103F5C`, table `Game` at `0x101F2C` / `0x103F2C`, and `[personname]` at `0x101F3C` / `0x103F3C`. The corresponding `__cfstring` entries point to C strings `0xF767C` / `0xF967C` (`172`), `0xF7654` / `0xF9654` (`Game`), and `0xF765C` / `0xF965C` (`[personname]`).
+
+### Confirmed name-index selection
+
+The method reads the active selection field `Game +0xA7E0` through the Game pointer stored at `Result +0xCA4`. Its switch dispatch has these valid replacement branches:
+
+| `Game +0xA7E0` | `Text::getGeneralName` index |
+|---:|---:|
+| `1` | `9` |
+| `2` | `10` |
+| `8` | `Result +0xC98 == 0 ? 4 : 5` |
+| `9` | `6` |
+
+The other switch values in the inspected range enter the method's assertion path; this note does not assign them a name index. The returned general-name string replaces the one exact `[personname]` token and the resulting NSString is returned.
+
+**Evidence boundary:** the selector/CFString addresses, switch values and source text are static evidence in both slices. The semantic names corresponding to indices 4–10 and live UI rendering are not inferred.

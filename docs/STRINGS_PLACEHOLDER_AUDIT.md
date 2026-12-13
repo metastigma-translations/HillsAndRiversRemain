@@ -120,3 +120,7 @@ The source archive's English `System.strings` values `kCountMacro = "[num]"` and
 ## Native Result key-90 name placeholders
 
 The original `Game.strings` key `90` contains both `[personname2]` and `[personname]` with CRLF line breaks and two trailing spaces. Both ARM slices' `Scene::Result::getCharacterReplaceText()` localize this key from the `Game` table and sequentially replace the two exact tokens using `Text::getGeneralName` and `stringByReplacingOccurrencesOfString:withString:`. The selection field is `Result+0xC98`: zero chooses name indices 9 then 2; nonzero chooses 10 then 3. Addresses and exact source text: `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
+
+## Native Result key-172 person-name consumer
+
+The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mode!`. Both ARM slices' `Scene::Result::getCharacterUsableText()` load this key from the `Game` localization table and replace `[personname]` using `Text::getGeneralName`. The method dispatches on `Game+0xA7E0` (valid branches 1→9, 2→10, 8→4/5 selected by `Result+0xC98`, 9→6). Full addresses and selector/CFString evidence are in `docs/RESULT_CHARACTER_REPLACE_TEXT_NOTES.md`.
