@@ -1,5 +1,12 @@
 # Current handoff — 2026-12-13
 
+## Verified process transition checkpoint — source binary paired audit
+
+- Previous main: `1c605efa3ed0ec4d43a9a583d574e1cc35be8809`; exact-SHA CI #2387 passed before this documentation checkpoint.
+- Process 9 `updateGamePlay()` selects process 10 on `Game +0xA850 != -1` (ARMv7 `0x30E18–0x30E48`, ARMv6 `0x31E48–0x31E78`); the branch does not test A698.
+- Process 10 dispatches to `updateGameEnd()` (ARMv7 `0x38920`, ARMv6 `0x39AE4`), whose tail selects process 11 (ARMv7 `0x12D0C–0x12D24`, ARMv6 `0x1374C–0x13764`). Process 11 dispatches to `updateFadeOut()` (ARMv7 `0x3892C`, ARMv6 `0x39AF0`).
+- This leaves the actual A850/Sally concurrency question Open; see lifecycle section 36. Next: A850 writer/clearer lifecycle, then only necessary preceding same-pass call edges.
+
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.
@@ -7,12 +14,14 @@
 - Section 6 now lists both DamageCalculate A698 zero stores. The direct A698 inventory contains 12 stores total: one activation and eleven zero/reset writes. No additional direct byte writer or direct ArmyInit BL site remains unexplained.
 - The synchronous touch → Game-local RNG census remains closed in BATTLE_RNG_STREAM_NOTES.md, section 12. Do not reopen it or infer runtime callback timing from static code.
 
-## Active workstream — process-11 entry guard
+## Active workstream — process-9 A850 gate versus Sally mode
 
-- **Next bounded task:** prove which transition first enters GameScene process 11 and whether that transition can run while Game +0xA698 is nonzero. The dispatcher calls updateGameEnd at ARMv7 0x38920 / ARMv6 0x39AE4; updateGameEnd resets all 30 ARMY_DATA rows, sets Game +0xA890=0 and selects process 11, but does not clear A698 or ABB8.
-- Trace only the process-11 setter/transition and the preceding Sally-mode guards in both slices. If the binary does not prove an exclusion, record that guard as Open rather than inferring safety or a reachable bug.
+- **Verified transition chain:** process 9 `updateGamePlay()` → process 10 when `Game +0xA850 != -1` → process 10 dispatches `updateGameEnd()` → `updateGameEnd()` selects process 11 → process 11 dispatches `updateFadeOut()`. Exact ARMv6/ARMv7 addresses and source-binary SHA are in lifecycle audit section 36 and update-dispatch note section 7.
+- The process-9 setter branch contains no A698 read/test; the process-10 → 11 tail also contains no A698 read/test/reset. This does **not** establish that A850 can be non--1 while Sally is active.
+- **Next bounded task:** enumerate the authoritative A850 writers, clearers, constructor/init/suspend defaults and consumers in both slices. Then inspect only the same-pass callers immediately preceding the A850 gate (`SetGameEnd`, `BombardFunc`, `updateBombItem`, and conditional `ChangeBaseUser::update/clearQueue`) where needed to prove or disprove coexistence with active A698. Do not reopen the ArmyInit census or broad process/input analysis.
+- Keep the result as Open if the executable does not prove the A850/Sally relationship. Do not infer safety or a reachable bug.
 - Native Game RNG live seed/state capture remains a separate runtime-only blocker; no LLDB/device dump exists. Do not claim exact battle replay.
-- For each confirmed fact, update the lifecycle note, RESEARCH_STATUS.md, and this handoff; commit, verify exact-SHA CI, then continue automatically.
+- For each newly confirmed fact, immediately update the lifecycle note, RESEARCH_STATUS.md and this handoff, commit, verify main and exact-SHA CI, then continue automatically.
 
 ## Presentation-owner boundary — independently blocked on external production source
 

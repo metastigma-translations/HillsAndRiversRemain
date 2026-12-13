@@ -716,3 +716,20 @@ The direct A698 writer list in section 6 is now complete and includes both Damag
 Open guard question: updateGameEnd() resets all 30 rows and then selects process 11, but does not clear A698 or ABB8. The GameScene process dispatcher reaches updateGameEnd from process 11 (ARMv7 0x38920; ARMv6 0x39AE4). This audit has not yet established which transition first enters process 11, or proved that A698 is always zero before the bulk row reset. Therefore it is confirmed that the end-game bulk reset does not clear the Sally byte; whether a live Sally mode can reach this path remains open. Do not infer either a reachable bug or an implicit flag reset.
 
 The direct ARMv6/ARMv7 ArmyInit call census and A698 store census now agree. No unexplained direct BL ArmyInit site remains; the remaining uncertainty is the process-11 entry guard and the independent runtime/device timing questions already recorded elsewhere.
+
+
+## 36. Process-9 → process-10 → process-11 transition and the Sally guard boundary
+
+Source: the supplied universal Mach-O, SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. The same executable bytes were re-hashed from the existing project ZIP before this pass. ARMv6 and ARMv7 control flow was compared.
+
+### Confirmed transition chain
+
+1. The GameScene switch dispatches process 10 to `updateGameEnd()`: ARMv7 branch at `0x38920`; ARMv6 branch at `0x39AE4`. Process 11 dispatches to `updateFadeOut()`: ARMv7 `0x3892C`; ARMv6 `0x39AF0`. These are distinct adjacent switch arms.
+2. The only direct process-10 setter found in the `updateGamePlay()` body is the branch after the `Game +0xA850` sentinel test. ARMv7: load `+0xA850` at `0x30E18`, compare against -1 at `0x30E20`, non--1 branch clears `ChangeBaseUser::clearQueue()` at `0x30E28–0x30E30`, writes `Game +0xA890=0` at `0x30E38–0x30E40`, and calls `setProcess(10)` at `0x30E48`. ARMv6: the equivalent load uses the literal-pool word `0xA850` at `0x31E48–0x31E50`; compare at `0x31E54`; queue clear at `0x31E58–0x31E60`; `+0xA890=0` at `0x31E64–0x31E70`; `setProcess(10)` at `0x31E78`.
+3. `updateGameEnd()` then runs under process 10. After its 30-row `ArmyInit` bulk reset it writes `Game +0xA890=0` and tail-branches to `setProcess(11)`: ARMv7 `0x12D0C–0x12D24`; ARMv6 `0x1374C–0x13764`. The next GameScene dispatch is process 11 → `updateFadeOut()`.
+
+### Sally guard boundary
+
+- The process-9 → process-10 branch tests `Game +0xA850 == -1`; its local branch contains no read/test of `Game +0xA698`.
+- The process-10 `updateGameEnd()` tail also contains no read/test or reset of `Game +0xA698` or `Game +0xABB8`; section 35 already records the full-row reset and this scalar boundary.
+- **Open:** this proves the explicit transition arms do not themselves guard on A698. It does not yet prove that `+0xA850 != -1` can coexist with active Sally mode. The authoritative writers/clearers and lifecycle meaning of A850, plus the same-pass effects of `SetGameEnd`, `BombardFunc`, `updateBombItem` and `ChangeBaseUser::update/clearQueue`, still need a bounded cross-reference. Do not claim either a reachable active-Sally path or an implicit exclusion until that relation is proven.

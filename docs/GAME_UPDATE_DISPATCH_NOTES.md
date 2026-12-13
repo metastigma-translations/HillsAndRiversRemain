@@ -259,3 +259,14 @@ Therefore, **within the retained direct-call routes**, one delivered EAGLView ti
 This is an upper bound derived from the recovered call graph, not a measured frequency and not proof that every possible indirect/reentrant callback path outside the enumerated direct edges is absent. The native NSTimer is configured to repeat at 1/30 second; actual callback delivery, jitter, missed/coalesced callbacks, main-run-loop stalls and app suspension have not been measured. Thus the defensible statement is **0..1 recovered GamePlay/TurnEndFunc entries per delivered timer callback**, not 30 actual simulation passes per second.
 
 UIKit touch callbacks remain a separate route. They do not directly call GamePlay in the retained reference census, but some actions (notably Sally `touchEnd` → `singleTapEnd` → `troop` → `SetArmyMove`) commit synchronously. This is not a GamePlay/TurnEndFunc pass and does not change the 0..1 timer-callback upper bound above. No exact ordering/interleaving between touch delivery and timer delivery is claimed.
+
+
+## 7. Process-9 → process-10 → process-11 end-game transition
+
+Paired native disassembly confirms the actual transition chain; process 11 is **not** the selector that dispatches `updateGameEnd()`.
+
+- GameScene process 10 dispatches `updateGameEnd()` (ARMv7 `0x38920`, ARMv6 `0x39AE4`). Process 11 dispatches `updateFadeOut()` (ARMv7 `0x3892C`, ARMv6 `0x39AF0`).
+- At the end of `updateGamePlay()`, after `SetGameEnd()`, the ordinary per-pass Bombard/item work and the conditional ChangeBaseUser update, the routine tests `Game +0xA850`. A value other than -1 causes queue clear, `Game +0xA890=0`, then `setProcess(10)`: ARMv7 `0x30E18–0x30E48`; ARMv6 `0x31E48–0x31E78`.
+- Process 10's `updateGameEnd()` performs the recorded 30-row ArmyInit reset, writes `Game +0xA890=0`, then selects process 11: ARMv7 `0x12D0C–0x12D24`; ARMv6 `0x1374C–0x13764`.
+
+The local process-9 transition branch is gated by A850 != -1, not by an observed A698 test. This is not yet proof that A850 can be active simultaneously with Sally mode. See section 36 of `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md` for the exact guard boundary and the next required A850 writer/lifecycle audit.
