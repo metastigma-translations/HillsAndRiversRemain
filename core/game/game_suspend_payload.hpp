@@ -35,6 +35,18 @@ struct GameSuspendWordRange {
     [[nodiscard]] constexpr std::size_t endOffset() const noexcept {
         return offset + count;
     }
+
+    friend constexpr bool operator==(
+        const GameSuspendWordRange& left,
+        const GameSuspendWordRange& right) noexcept {
+        return left.offset == right.offset && left.count == right.count;
+    }
+
+    friend constexpr bool operator!=(
+        const GameSuspendWordRange& left,
+        const GameSuspendWordRange& right) noexcept {
+        return !(left == right);
+    }
 };
 
 enum class GameSuspendPayloadTailKind {
