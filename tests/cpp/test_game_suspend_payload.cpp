@@ -191,10 +191,10 @@ bool testLittleEndianByteRoundTrip() {
         return false;
     }
     return expect(byteDecoded->words() == words
-                    && bytes[0] == 0x01u
-                    && bytes[1] == 0x02u
-                    && bytes[2] == 0x03u
-                    && bytes[3] == 0x04u
+                    && bytes[0] == 0x04u
+                    && bytes[1] == 0x03u
+                    && bytes[2] == 0x02u
+                    && bytes[3] == 0x01u
                     && !decoded->copyLittleEndianBytesTo(bytes.data(), bytes.size() - 1u)
                     && !decoded->copyLittleEndianBytesTo(nullptr, bytes.size()),
                   "little-endian conversion preserves signed values and rejects invalid buffers");
