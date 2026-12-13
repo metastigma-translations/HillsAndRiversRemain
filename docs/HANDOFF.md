@@ -3,10 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `ea73f729167db9f20601d6366e4ea68028854a9a`.
-- Exact-SHA CI #2413 for this SHA completed successfully: `python-tests`, `native-progression-tests` and `sdl3-platform-build` all passed.
-- Exact-SHA CI #2412 for parent `69dd958a05123b42349f186fc0a4c306cc1da053` also passed all three jobs. #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) likewise passed all three.
+- `main` is verified at `9ba71b224332a457518eff03256a919f13002712`.
+- Exact-SHA CI #2414 for this SHA was `in_progress` at the last query; job states are listed below.
+- Parent CI #2413 for `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. Exact-SHA CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`) and #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) also passed all three.
 - Earlier CI #2409 and #2410 had Python-only failures while fixing trace-validator constant naming; native progression and SDL3 passed on both. The subsequent #2411–#2413 runs are fully green.
+- CI #2414 job status at last query: native-progression-tests=in_progress, sdl3-platform-build=in_progress, python-tests=completed/success.
 - The LLDB helper now uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the matching four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
 - `tools/inspect_tutorial_runtime_trace.py` and six tests validate one complete `game_scene_pass`: all seven callbacks in order, Script owner consistency, process selector 9, A850 continuity, and raw STATE/BASE/ARMY table roots and shapes.
 - **Open:** helper has not yet been attached to the original Tutorial app. CI validates mocked/portable behavior only; there is still no live Tutorial process trace or memory snapshot.

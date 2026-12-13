@@ -3,9 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current `main`: `ea73f729167db9f20601d6366e4ea68028854a9a`.
-- CI #2413 on this exact SHA passed all three jobs: Python, native progression and SDL3.
-- CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`) and #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) also passed all three jobs.
+- Current `main`: `9ba71b224332a457518eff03256a919f13002712`.
+- Exact-SHA CI #2414 was `in_progress` at the last query: native-progression-tests=in_progress, sdl3-platform-build=in_progress, python-tests=completed/success.
+- Parent CI #2413 on `ea73f729167db9f20601d6366e4ea68028854a9a` passed all three jobs. CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`) and #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) also passed all three jobs.
 - CI #2409 and #2410 were intermediate Python-only failures during validator symbol-name cleanup; their native progression and SDL3 jobs succeeded. Corrected runs #2411–#2413 are all green.
 - The LLDB helper's callback registration bug is corrected using the `SBError`-returning overload with `SBStructuredData`; eight helper tests pass in CI. The JSONL trace validator has six synthetic fixture tests.
 - No live original-app Tutorial trace has been captured. Original-process attachment, register/ASLR validation and memory-read verification remain Open.
