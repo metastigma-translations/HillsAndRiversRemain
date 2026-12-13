@@ -1,0 +1,104 @@
+#pragma once
+
+// Renderer-independent projection of the two native mapReWrite selectors
+// that update Game +0x5110 (pair<int,int> -> shared_ptr<ipl::Texture>).
+// This exposes the exact key/resource request; loading and ownership of the
+// actual ipl::Texture remain platform services outside this portable header.
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace hills_and_rivers::game {
+
+enum class OverrideMapRewriteProjectionStatus {
+    texture_resource_request,
+    four_argument_selector_uses_separate_path,
+    scenario_chip_effect_not_projected,
+    selector_has_no_native_case
+};
+
+struct OverrideMapTextureResourceRequest {
+    std::array<std::int32_t, 2> textureMapKey{{0, 0}};
+    std::string pvrResourceName{};
+    bool setsGameMapRewriteFlagA88C{true};
+};
+
+struct OverrideMapRewriteProjection {
+    OverrideMapRewriteProjectionStatus status{
+        OverrideMapRewriteProjectionStatus::selector_has_no_native_case};
+    std::optional<OverrideMapTextureResourceRequest> textureRequest{};
+};
+
+// Project the two-argument Scene::Game::mapReWrite(int,int) texture-map
+// branches. Selectors 5 and 7 are the only cases in this function that update
+// the pair-keyed texture map at Game +0x5110.
+//
+// Native ARMv6 and ARMv7 agree:
+// - selector 5 ignores the passed pair and writes fixed key (2,1) from
+//   "map_st06_2_1_02.pvr";
+// - selector 7 writes the passed signed pair and formats
+//   "map_st08_%d_%d_02.pvr" from those values;
+// - both set Game +0xA88C to 1 after assigning the texture.
+// Other mapReWrite chip constructors and the separate four-argument
+// selector-23 overload deliberately remain outside this projection.
+[[nodiscard]] inline OverrideMapRewriteProjection
+projectTwoArgumentMapRewrite(
+    std::int32_t savedScenarioSelector,
+    std::int32_t x,
+    std::int32_t y)
+{
+    if (savedScenarioSelector == 5) {
+        return {
+            OverrideMapRewriteProjectionStatus::texture_resource_request,
+            OverrideMapTextureResourceRequest{
+                {{2, 1}}, "map_st06_2_1_02.pvr", true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 7) {
+        return {
+            OverrideMapRewriteProjectionStatus::texture_resource_request,
+            OverrideMapTextureResourceRequest{
+                {{x, y}},
+                "map_st08_" + std::to_string(x) + "_" +
+                    std::to_string(y) + "_02.pvr",
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 23) {
+        return {
+            OverrideMapRewriteProjectionStatus::four_argument_selector_uses_separate_path,
+            std::nullopt
+        };
+    }
+
+    switch (savedScenarioSelector) {
+        case 9:
+        case 18:
+        case 19:
+        case 20:
+        case 21:
+        case 26:
+        case 30:
+        case 33:
+        case 36:
+        case 39:
+            return {
+                OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected,
+                std::nullopt
+            };
+        default:
+            return {
+                OverrideMapRewriteProjectionStatus::selector_has_no_native_case,
+                std::nullopt
+            };
+    }
+}
+
+} // namespace hills_and_rivers::game
