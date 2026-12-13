@@ -21,7 +21,7 @@ This audit enumerates every `.strings` resource in the supplied archive. It does
 | Entries across binary dictionaries | 1,375 |
 | Binary-dictionary values of type string | 1,375 / 1,375 |
 
-The five non-binary resources are localized `Settings.bundle/*/Root.strings` files; each begins with a UTF-8 BOM and text content. They are kept separate from the 56 binary app dictionaries in this report and have not yet been parsed as OpenStep text dictionaries.
+The five non-binary resources are localized `Settings.bundle/*/Root.strings` files; each begins with a UTF-8 BOM and contains an OpenStep text dictionary. They are intentionally kept separate from the 56 binary app dictionaries and are parsed by `tools/inspect_settings_root_strings.py` (14 regression tests); see `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`.
 
 ## Confirmed placeholder inventory
 
@@ -93,9 +93,15 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Confirmed:** archive identity, format counts, dictionary/value counts, all listed placeholder spellings/frequencies, CRLF/trailing-space/empty-value counts and percent-value categories were computed from the archive bytes.
 
-**Open:** the native code paths that expand each placeholder have not all been paired with this inventory; the five Settings text dictionaries have not been parsed in this pass; no extraction/reinsertion pipeline is claimed.
+**Confirmed after the original census:** all three source occurrences of `[itemname]` in `Game.strings` (keys 84, 85 and 86) have native replacement paths in both ARM slices. Key 84 is consumed by ItemUsed; keys 85/86 are selected by ItemGet; key 86 is also consumed by Result. Each path calls `Object::Item::name(int)` and replaces the exact token. See `ITEMNAME_NATIVE_EXPANSION_NOTES.md`, `ITEMGET_ITEMNAME_EXPANSION_NOTES.md`, and `RESULT_ITEMNAME_EXPANSION_NOTES.md`.
 
-Next: add a deterministic read-only scanner and regression tests that assert exact token, CRLF, trailing-space, empty-value and URL-escape preservation on synthetic binary plists; then connect selected high-use tokens to their native expansion call sites without guessing missing semantics.
+**Confirmed partial `[condition]` mapping:** the generic Achievement `Condition` template is used by the Silver and Bronze condition builders, and `getGoldCondition(int)` references the same token. Gold's argument-to-key mapping and the consumers for `LiteCondition`, `LiteGet0`, and `LiteGet1` remain Open; see `ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+
+**Confirmed Settings follow-up:** the five UTF-8-BOM OpenStep Settings dictionaries are parsed separately and have their own 14-test parser and exact-value/hash report. No extraction/reinsertion pipeline is claimed for any original `.strings` resource.
+
+**Open:** the other placeholder tokens are not globally mapped by this audit. Preserve their exact bytes and use the per-token technical notes; do not infer semantics from names or English prose.
+
+Next: continue only the outstanding Achievement `[condition]` work: decode the `getGoldCondition(int)` argument-to-localization-key mapping and trace `LiteCondition`, `LiteGet0`, and `LiteGet1` consumers in both ARM slices. Do not repeat the already-confirmed Silver/Bronze, `[itemname]`, or Settings results.
 
 
 ## Reproducible read-only scanner
@@ -132,4 +138,4 @@ The original `Game.strings` key `172` is `You can use [personname]\r\nin Free Mo
 
 ## Five non-binary Settings text dictionaries — parsed separately
 
-The five `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` files are UTF-8-BOM OpenStep text plists, not binary plists. They were validated separately with `plutil -lint` and converted to JSON. Each contains exactly `Volume`, `BGM`, `SE`, and `FixOrientation`; all 20 exact locale values and each file's size/hash are in `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`. The source files were not reserialized or modified.
+The five `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` files are UTF-8-BOM OpenStep text plists, not binary plists. They were validated separately with `plutil -lint` and converted to JSON, then covered by the strict read-only parser `tools/inspect_settings_root_strings.py` and 14 regression tests. Each contains exactly `Volume`, `BGM`, `SE`, and `FixOrientation`; all 20 exact locale values and each file's size/hash are in `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`. The source files were not reserialized or modified.

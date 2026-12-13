@@ -3,9 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this YAS field-census checkpoint: `39578cd1d09a06b58d4af20e83fc6b995b536746`; exact-SHA CI #2448 completed successfully on all three jobs.
-- **Confirmed whole-image YAS texture-record consumer result:** pointer provenance from `Animation+0x58` identifies only `Animation::loadTexture()` and `Animation::draw()` as record consumers in the supplied ARMv6/ARMv7 executable. `loadTexture` reads only leading u32 `+0`; `draw` reads `+0,+4,+6,+C,+E,+10,+12,+14,+16,+1F`. No reads were found at `+08,+0A,+18,+1A,+1C..+1E`; close only frees, open copies, copy ctor omits the raw table pointer. The candidate fields stay opaque. Full V6/V7 sites: `docs/YAS_TEXTURE_RECORD_WHOLE_IMAGE_CONSUMER_CENSUS.md`.
-- **Next fix-up:** clean duplicated fragments in historical Sally headings from HANDOFF.md and RESEARCH_STATUS.md; preserve their underlying research entries.
+- Verified `main` HEAD: `871c44085f123a847c163d1fa066ac63f5520082`; exact-HEAD CI #2450 completed successfully.
+- The Sally historical-heading cleanup is complete in `871c440`; it changed only heading text in HANDOFF.md and RESEARCH_STATUS.md. Do not repeat it.
+- **Closed localization result — `[itemname]`:** all three source occurrences in `Game.strings` keys 84/85/86 are mapped. ARMv6/ARMv7 caller paths include ItemUsed key84, ItemGet's key85/key86 branch, and Result key86; all use `Object::Item::name(int)` and exact token replacement. Evidence: `ITEMNAME_NATIVE_EXPANSION_NOTES.md`, `ITEMGET_ITEMNAME_EXPANSION_NOTES.md`, `RESULT_ITEMNAME_EXPANSION_NOTES.md`.
+- **Closed Settings resource-parser result:** all five UTF-8-BOM OpenStep `Settings.bundle/*/Root.strings` files are parsed separately by `tools/inspect_settings_root_strings.py`, with 14 regression tests. CommonConfig typed NSUserDefaults wiring and startup/save callers are documented separately.
+- **Partial Achievement `[condition]` result:** Silver and Bronze replacements are confirmed; Gold's argument-to-key mapping and native consumers for `LiteCondition`, `LiteGet0`, and `LiteGet1` remain Open in `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+- **Next bounded task:** finish only the outstanding Gold and Lite branches in that existing audit; do not repeat Silver/Bronze, `[itemname]`, or Settings work.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
