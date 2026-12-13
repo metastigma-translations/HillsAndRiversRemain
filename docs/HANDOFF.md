@@ -3,14 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `4322442e8dd0a0e97c6de5395dd4b36d70db1e01`.
-- Exact-SHA CI #2424 for `4322442e8dd0a0e97c6de5395dd4b36d70db1e01` completed successfully: Python, native progression and SDL3 all passed.
-- **New Confirmed Stage 2.7 native mapping:** `Text::Achievement::getSilverCondition()` and `getBronzeCondition()` in both ARM slices localize the generic `Achievement.strings:Condition` template, replace `[medal]` with Silver/Bronze, then replace `[condition]` with localized numeric key `1` / `0`, respectively. Exact function entries, CFString xrefs, selector refs and source values: `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
-- `Text::Achievement::getGoldCondition(int)` also references the same `[condition]` CFString in both slices. Its argument-dependent input-to-key mapping remains Open. The three Lite template occurrences (`LiteCondition`, `LiteGet0`, `LiteGet1`) remain unclassified.
-- **Next:** map exact `[itemname]` consumers and Game.strings keys in `Result::createItemText`, `ItemUsed::show` and `ItemGet::show` in both ARM slices. Then classify the two `[enemy]` values (including whether a token is built dynamically) and parse the five BOM Settings text dictionaries separately.
-- StageConfig `[num]`, Result `[personname]` / `[personname2]`, and RankList `[num]` / `[stagename]` remain documented in their existing notes. This checkpoint is static binary/plist evidence only; no live original-app trace or rendering is claimed.
-- Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
-
+- Verified `main` immediately before this documentation checkpoint: `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`.
+- Exact-SHA CI #2425 for `611f93bfe7a6f21b7707bf303d58fbe8431f44ff` completed successfully: `python-tests`, `native-progression-tests`, and `sdl3-platform-build` all passed.
+- **New Confirmed Stage 2.7 native mapping:** `Scene::ItemUsed::show(int,int,int,int)` uses `Game.strings` key `84` (`Item used:\\r\\n[itemname]!`) and replaces exact `[itemname]` with `Object::Item::name(itemId)`. ARMv7: method `0x89EB0`, key argument/call `0x8A0BC/0x8A0CC`, token xref `0x8A0F8`, name call `0x8A108`, replacement `0x8A120`. ARMv6: `0x8B7F4`, `0x8BA00/0x8BA10`, `0x8BA3C`, `0x8BA4C`, `0x8BA64`. Selector and CFString addresses: `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- **Next:** classify the other two native `[itemname]` callers without conflating them: `Result::createItemText` (Game key `86`) and `ItemGet::show` (branches choosing keys `85` or `86`, separate key `87` Effect label). Verify each source string and paired selector/CFString callsites in both slices, then commit each independently.
+- Thereafter classify `[enemy]` (keys `65` and `159`) and parse the five BOM Settings text dictionaries separately. Achievement `[condition]`, StageConfig `[num]`, Result person-name macros and RankList stage macros remain in their technical notes.
+- Static Mach-O/plist evidence only; no live original-app rendering or callback trace is claimed.
 
 ## Verified process transition checkpoint — source binary paired audit
 

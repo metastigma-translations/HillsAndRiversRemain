@@ -3,12 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `4322442e8dd0a0e97c6de5395dd4b36d70db1e01`.
-- Exact-SHA CI #2424 for that SHA completed successfully: Python, native progression and SDL3 all passed.
-- **Confirmed Achievement `[condition]` expansion:** Silver and Bronze methods in ARMv6/ARMv7 use `Achievement.strings:Condition`, replace `[medal]`, then substitute `[condition]` with values from numeric keys `1` and `0`, respectively. `getGoldCondition(int)` also has a direct `[condition]` reference; its full argument/key mapping remains Open. See `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
-- The three Lite dictionary values containing `[condition]` remain unclassified; static xrefs found in the Gold/Silver/Bronze methods do not establish Lite consumer behavior.
-- This is static Mach-O/plist evidence; no live rendering or runtime callback claim.
-
+- Verified base `main` immediately before this documentation checkpoint: `611f93bfe7a6f21b7707bf303d58fbe8431f44ff`.
+- Exact-SHA CI #2425 for that SHA completed successfully: Python, native progression and SDL3 all passed.
+- **Confirmed `[itemname]` consumer — ItemUsed:** both ARMv6/ARMv7 `Scene::ItemUsed::show` implementations request `Game.strings` key `84` (`Item used:\\r\\n[itemname]!`), call `Object::Item::name(int)`, and replace the exact `[itemname]` CFString using the Objective-C replacement selector. Paired entries, selector/CFString addresses and exact callsites are documented in `docs/ITEMNAME_NATIVE_EXPANSION_NOTES.md`.
+- Separate Result and ItemGet callers remain to be mapped and are not conflated with this confirmed ItemUsed path. This is static binary/plist evidence, not live rendering.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
