@@ -1894,16 +1894,45 @@ The literal words were recalculated from each ARM-state PC-relative LDR (`PC = i
 
 Binary authority: the archived `Hills and Rivers Remain.zip` SHA-256 is `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; its universal Mach-O `国破れて山河` SHA-256 is `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. The paired disassemblies were regenerated directly from those ARMv6 and ARMv7 slices for this check.
 
+### Selector-20 first-vector append records and independent geometry
+
+Project-facing mapReWrite selector labels are kept distinct from the raw internal dispatch index: the method loads Game `+0xA7E0`, subtracts 5 and indexes its switch table. For this late selector group, the selector-20 label reaches the native `x==2` branch at ARMv7 `0x35C70` / ARMv6 `0x36D74`; do not equate a switch-table slot number with the project-facing selector label.
+
+Selector 20 accepts exactly two numeric pairs: `(2,2)` and `(4,2)`. Unlike selectors 18 and 19, this branch does **not** call `mem_find` or erase a prior record. Each matching pair constructs its own 40-byte record and appends it to the **first** live OverrideMapChip vector at Game `+0xA3E0`. Repeated calls therefore append repeated records; an unsupported pair takes the default branch and does not mutate either vector.
+
+- **ARMv7, key `(2,2)`:** selector dispatch reaches `0x35C70`; x==2 is checked at `0x35C78`, y==2 at `0x35C88`; the constructor is called at `0x35D20`. Its pair-key and record are passed to first-vector `push_back` at `0x355E8`.
+- **ARMv6, key `(2,2)`:** corresponding branch `0x36D74`; x==2 at `0x36D7C`, y==2 at `0x36D8C`; constructor `0x36E24`; first-vector `push_back` at `0x366EC`.
+- **ARMv7, key `(4,2)`:** x==4 dispatch reaches `0x35D40`; y==2 is checked at `0x35D44`; constructor `0x35DD4`; first-vector `push_back` at `0x355E8`.
+- **ARMv6, key `(4,2)`:** x==4 dispatch reaches `0x36E44`; y==2 is checked at `0x36E48`; constructor `0x36ED8`; first-vector `push_back` at `0x366EC`.
+
+The constructor receives the source CGRect through r2 and the destination CGRect through r3. The four rectangle fields are recovered from the actual stack addresses passed to the constructor, not by assuming every loaded literal belongs to the same rectangle:
+
+| Selector-20 key | Source CGRect | Destination CGRect |
+|---|---|---|
+| `(2,2)` | `(0,0,96,448)` | `(576,512,96,448)` |
+| `(4,2)` | `(160,0,96,128)` | `(896,512,96,128)` |
+
+Literal cross-check (`PC = LDR address + 8`; words are little-endian IEEE-754 floats):
+
+| Key | Slice | LDR instruction → literal target | Word → float |
+|---|---|---|---|
+| `(2,2)` | ARMv7 | `0x35CA0→0x3623C`, `0x35CB0→0x361EC`, `0x35CC0→0x361CC` | `0x42C00000→96`, `0x44100000→576`, `0x43E00000→448`; MOV immediate `0x44000000→512` |
+| `(2,2)` | ARMv6 | `0x36DA8→0x37350`, `0x36DC0→0x372D8`, `0x36DC4→0x37300` | `0x42C00000→96`, `0x43E00000→448`, `0x44100000→576`; MOV immediate `0x44000000→512` |
+| `(4,2)` | ARMv7 | `0x35D4C→0x3624C`, `0x35D60→0x36244`, `0x35D78→0x3623C` | `0x43200000→160`, `0x44600000→896`, `0x42C00000→96`; MOV immediates `0x43000000→128`, `0x44000000→512` |
+| `(4,2)` | ARMv6 | `0x36E50→0x37360`, `0x36E70→0x37358`, `0x36E74→0x37350` | `0x43200000→160`, `0x44600000→896`, `0x42C00000→96`; MOV immediates `0x43000000→128`, `0x44000000→512` |
+
+Both slices therefore agree on all eight CGRect values. This selector-20 path is an append-only first-vector behavior; do not apply the selector-18/19 toggle semantics to it.
+
 ### Confirmed OverrideMapChip key gates
 
-The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:
+The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
 
-| Scenario ID (Game +0xA7E0) | Accepted command pair(s) | Confirmed behavior |
+| Project-facing selector label | Accepted command pair(s) | Confirmed behavior |
 |---:|---|---|
 | 9 | (9,4), (0,2), (0,9), (1,7), (6,9), (7,9) | Constructs a predefined 40-byte chip for the exact key and appends it to the second vector (+0xA3EC) |
 | 18 | (6,1) | Searches the first vector (+0xA3E0); if the key exists, erases it; otherwise constructs and appends the predefined chip |
 | 19 | (7,1), (8,1) | If the key already exists, erases its record; otherwise adds the matching predefined record |
-| 20 | (2,2), (4,2) | Adds the corresponding predefined record |
+| 20 | (2,2), (4,2) | Appends the corresponding predefined record to the first vector (+0xA3E0); no lookup/erase |
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Adds the corresponding predefined record |
 | 26 | (8,0), (0,8) | Adds the corresponding predefined record |
 | 30 | (3,3), (2,4), (4,4) | Adds the corresponding predefined record |
