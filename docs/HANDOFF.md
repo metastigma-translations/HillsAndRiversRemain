@@ -3,8 +3,9 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `a75ed01ad183bfeb77cef89c8ca1b89cc542b89d`.
-- Exact-SHA GitHub Actions Validate run [#2400](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49055369047) completed successfully for `a75ed01ad183bfeb77cef89c8ca1b89cc542b89d`.
+- `main` is verified at `ab236e5390b413d97e04a5ac34eb3c5be72d535c` (this handoff-verification commit).
+- Exact-SHA GitHub Actions Validate run [#2401](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49058343646) completed with `success` for Python (`python-tests`), native progression (`native-progression-tests`) and SDL3 (`sdl3-platform-build`) on `ab236e5390b413d97e04a5ac34eb3c5be72d535c`.
+- The preceding `a75ed01ad183bfeb77cef89c8ca1b89cc542b89d` / CI #2400 is the parent checkpoint, not current `main`.
 - The completed Tutorial section-11 census and opcode-40/Sally overlap are **Confirmed as static binary/data reachability under the documented guards**, not as an observed live playthrough.
 - **Open:** no live Tutorial trace or memory snapshot proves that the guarded path occurs on a running device/process. Static analysis of this caller chain is exhausted for the current question; do not broaden it again.
 - **Next required input/action:** capture one live GameScene process-9 pass with before/after state and ordered callbacks. Include Game +0xA698/+0xA620/+0xA7E8/+0xA850/+0xABB8, the complete 30-row ARMY_DATA image (at minimum all rows that can arrive at the selected Sally source), selected-source BASE_DATA/owner and relevant STATE_DATA team fields, Script active event/queue/timer state, and the callback order through EventCtrl → ScriptFunc/opcode40 → updateGamePlay → final A850 gate. Preserve executable slice/build identity. Capture native Game RNG state separately only if exact battle replay is required.
