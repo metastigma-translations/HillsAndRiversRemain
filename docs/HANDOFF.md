@@ -3,11 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this tooling checkpoint: `d1aa6cc6e1ac9e3674d706e28ddace2cc7a519b9`. Exact-SHA CI #2443 completed successfully on Python, native progression and SDL3.
-- **Confirmed reproducible OpenStep Settings parser:** added `tools/inspect_settings_root_strings.py` and 14 regression tests in `tests/test_inspect_settings_root_strings.py`. Run: `python tools/inspect_settings_root_strings.py "Hills and Rivers Remain.zip" --json`. The tool reads the five `Settings.bundle/*/Root.strings` entries, requires UTF-8 BOM, parses only quoted string-pair statements with comments, rejects duplicate keys/unsupported syntax, reports original sizes and SHA-256, and never rewrites source bytes.
-- The parser reproduces the original archive SHA `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`, five locales, the same four keys per locale, exact values, per-file sizes and hashes in `SETTINGS_ROOT_STRINGS_AUDIT.md`. It is intentionally not a general OpenStep plist parser; the original binary `.strings` scanner remains separate.
-- **Next:** trace whether the preference keys `volume`, `bgm`, `se`, and `fix_orientation` are referenced in the supplied Info.plist or ARMv6/ARMv7 executable. Search exact key literals and follow only real code references; do not infer preference persistence or runtime effect from Root.plist declaration alone.
-- No live Settings UI or preference-write callback was captured.
+- Verified `main` immediately before this documentation checkpoint: `07ded32d16b993df5796f81eb620886862b8cbb9`; exact-SHA CI #2444 completed successfully on Python, native progression and SDL3.
+- **New Confirmed Settings preference wiring:** all four keys from `Settings.bundle/Root.plist` have exact ARMv6/ARMv7 C-string/CFString objects and are used by `CommonConfig` with `NSUserDefaults`: `initialize()` registers defaults, `load()` reads `volume` as float and `bgm`/`se`/`fix_orientation` as Boolean, and `save()` uses the matching typed setters. Paired method/callsite and CFString addresses are in `docs/COMMON_CONFIG_USER_DEFAULTS_PREFERENCE_NOTES.md`.
+- **Info.plist negative result:** the 1,063-byte original Info.plist (SHA-256 `7a440225f43c837ffcdc17175ae5daa5545347c77a5ec14e6a07ae44179deb2b`) contains none of the four names as an exact key or value.
+- **In-app Config scene link:** `Scene::Config::changeRotateSwitch/changeSeSwitch/changeBgmSwitch` write `CommonConfig +0x06/+0x05/+0x04` and call paired Manager update methods. This proves native live propagation in the in-app Config scene; it is distinct from observing the OS Settings pane itself.
+- **Next:** trace actual invocation/ownership of `CommonConfig::load()` and `save()`; determine whether in-app Config changes are persisted by `save()` or only propagated live. Do not infer lifecycle or external Settings UI behavior from method existence.
+- No live original-device Settings UI or preference-write trace has been captured.
 
 ## Sally direct writer / ArmyInit census — completed
 

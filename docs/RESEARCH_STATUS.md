@@ -3,10 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this tooling checkpoint: `d1aa6cc6e1ac9e3674d706e28ddace2cc7a519b9`; exact-SHA CI #2443 completed successfully on all three jobs.
-- **Confirmed reproducible Settings OpenStep parser:** `tools/inspect_settings_root_strings.py` plus 14 focused regression tests in `tests/test_inspect_settings_root_strings.py`. It strictly reads BOM-prefixed quoted key/value statements and C-style comments from Settings Root.strings only; unsupported syntax and duplicate keys fail closed. It reports exact archive/member hashes and values without rewriting the ZIP.
-- Original archive run reproduced five locale files × four keys with the exact values, sizes and SHA-256 values documented in `SETTINGS_ROOT_STRINGS_AUDIT.md`. The parser is deliberately scoped, not advertised as a general OpenStep plist implementation.
-- Next: inspect actual `volume`, `bgm`, `se`, and `fix_orientation` key references in Info.plist and both ARM slices; no runtime preference effects are inferred yet.
+- Verified base `main`: `07ded32d16b993df5796f81eb620886862b8cbb9`; exact-SHA CI #2444 passed Python, native progression and SDL3.
+- **Confirmed Settings keys ↔ native CommonConfig:** both ARMv6/ARMv7 slices' `CommonConfig::initialize()` registers typed defaults via `NSUserDefaults registerDefaults:`; `load()` calls `floatForKey:` / `boolForKey:` for `volume`, `bgm`, `se`, `fix_orientation`; `save()` calls `setFloat:forKey:` / `setBool:forKey:` for those same values. Exact paired callsites, selectors, CStrings/CFStrings and offsets: `docs/COMMON_CONFIG_USER_DEFAULTS_PREFERENCE_NOTES.md`.
+- **Confirmed Info.plist exclusion:** none of the four preference names occurs as an exact decoded key or value in the original Info.plist.
+- **Confirmed in-app Config propagation:** paired `Scene::Config` switch callbacks write CommonConfig fields and immediately invoke the relevant Manager update methods. This is code-derived live propagation, not a live-device capture or proof that OS Settings UI was opened.
+- Open: determine actual invocation/lifecycle of `CommonConfig::load/save` and whether in-app switch changes persist through `save()`.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
