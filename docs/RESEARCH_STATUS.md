@@ -3,10 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current verified main before this checkpoint: 0e0a7e9eae2858074be753c8e9145a1202b0b2c1.
-- CI #2407: Python passed; native progression and SDL3 were still running at last query. Its parent #2406 failed Python because Script +0xB48 was incorrectly indexed inside the 0x120-byte prefix; fixed by a separate memory read in the current helper.
-- **New tooling refinement:** a per-thread monotonic `game_scene_pass` identifies records from one admitted process-9 GameScene invocation. updateGamePlay must match the same Game pointer; a synthetic unit test checks independent monotonic counters for two threads.
-- No live Tutorial trace exists yet. The LLDB bridge still requires an original-app attachment and validation of ASLR, breakpoints, register assumptions and memory reads.
+- Current main before this validator checkpoint: 3cd77191d043bd81bea3b5bd19b59d70927e9798.
+- Exact-SHA CI #2407 completed successfully for this SHA: Python, native progression and SDL3 all passed.
+- **New tooling:** `game_scene_pass` correlates callback records to one process-9 GameScene pass. Companion offline validator verifies callback order, owner-pointer consistency, A850 continuity and native table snapshots.
+- The validator's six tests use synthetic JSONL records; they do not represent a live Tutorial run.
+- No live original-app trace has been captured. LLDB attachment and actual memory/register validation remain Open.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

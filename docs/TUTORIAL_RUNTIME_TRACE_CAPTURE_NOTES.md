@@ -100,3 +100,8 @@ This was a helper/test error, not new evidence about the native game. CI #2406 P
 ## Explicit per-GameScene pass correlation
 
 Each admitted GameScene entry with `Game +0xA844 == 9` allocates a monotonically increasing `game_scene_pass` ID per LLDB thread. Every subsequent Script/EventCtrl, opcode-40, ScriptStackClear, process-9 update and A850-gate record on that thread carries that ID. The process-9 update breakpoint is accepted only when its `this` pointer matches the Game object captured at the corresponding GameScene entry. This makes the JSONL pass boundary explicit rather than inferring it solely from timestamps. IDs reset at each capture session and are independent across threads. A unit test verifies monotonic per-thread IDs; only a live attachment can confirm that actual thread/pointer assumptions match the original app.
+
+
+## JSONL trace validator
+
+The companion offline validator is `tools/inspect_tutorial_runtime_trace.py`; tests are `tests/test_inspect_tutorial_runtime_trace.py`. It accepts a capture only when a single `game_scene_pass` contains, in order: GameScene entry → EventCtrl/ScriptFunc call → ScriptFunc entry → opcode-40 gameEndScript → ScriptStackClear → updateGamePlay → A850 gate. It checks Script-this/Game+4 consistency, stable A850 between opcode 40 and the final gate, process selector 9 at the gate, table roots/raw lengths, four STATE_DATA records and 30×14 ARMY_DATA words. By default all three full raw tables are required; `--allow-missing-tables` permits a reduced capture, and `--require-sally-active` additionally requires A698 to remain nonzero at the final A850 gate. The validator reports only evidence present in JSONL; it does not infer or fabricate missing observations.

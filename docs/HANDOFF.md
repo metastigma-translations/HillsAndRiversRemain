@@ -3,11 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this checkpoint: 0e0a7e9eae2858074be753c8e9145a1202b0b2c1.
-- Exact-SHA CI #2407 for this SHA: Python passed; native progression and SDL3 were still running at the last query. CI #2406 for parent `2e98fdd413afeea93c0f92074fc488c20ef99809` had Python failure from a Script +0xB48 raw-prefix indexing error; native and SDL3 passed. The error was fixed in `0e0a7e9eae2858074be753c8e9145a1202b0b2c1` by reading the continuation byte separately.
-- **New prepared tooling refinement:** LLDB JSONL records now carry a per-thread monotonic `game_scene_pass`. Script/opcode40 and A850 records inherit the process-9 pass ID; the updateGamePlay pointer must match the captured Game pointer. A regression test covers per-thread pass ID monotonicity.
-- Live original-app attachment remains Open. The helper has only been checked with synthetic memory and CI; no original process trace is claimed.
-- Next: finish CI #2407 and validate the pass-ID helper in CI #2408; then run the first original-app LLDB capture when available.
+- Current main before this checkpoint: 3cd77191d043bd81bea3b5bd19b59d70927e9798.
+- Exact-SHA CI #2407 for 3cd77191d043bd81bea3b5bd19b59d70927e9798 completed successfully: Python, native progression and SDL3 all passed.
+- **New tooling:** capture records carry per-thread monotonic `game_scene_pass` IDs; an offline JSONL validator checks exact event order in one pass, same Game pointer/Script owner, A850 continuity, all raw data roots and 30×14 ARMY_DATA words.
+- New validator files: `tools/inspect_tutorial_runtime_trace.py` and `tests/test_inspect_tutorial_runtime_trace.py`.
+- These tests validate synthetic trace fixtures only. A real device/emulator LLDB capture remains Open.
+- Next: validate the new trace validator in CI and then inspect the first original-app trace when available.
 
 
 ## Verified process transition checkpoint — source binary paired audit
