@@ -3,12 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2`.
-- Exact-SHA CI #2430 for `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2` completed successfully: Python, native progression and SDL3 all passed.
-- `[enemy]` literals remain absent from both ARM slices' C-string/CFString data. Source `Game.strings` keys `65` and `159` are not yet proven unused by all possible direct lookup paths; see `GAME_ENEMY_TOKEN_LITERAL_AUDIT.md`.
-- **New Confirmed complete Event::Data message-vector audit:** all 34 256-entry initializers and their 34 map-insert callsites were reconstructed independently in ARMv6/ARMv7. Every array matches exactly. Default pair is `(0,-1)` except Tutorial `(4,-1)`. Across every index in all 34 vectors, Game selector `0` has no key `65` or `159`. Numeric key `65` appears only as `(table=2,key=65)` at Story9 vector index66. Game keys `160`–`164` do occur in FreeMap vectors at indices 91–97. Full paired caller/constructor/copy/insert VAs and word-store evidence: `docs/EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
-- **Next:** join existing `messageScript` / `generalMessageScript` nested command bytes to the recovered message vectors. Opcode0 index = command byte `+1`; opcode1 index = byte `+1` plus runtime STATE_DATA generalId. Resolve exact `getMessageId` `(mode,mapIndex)` routing and inspect the separate `WarInfo::setWinRequirementsNo` caller. Establish which freemap sections/events select Game keys `160`–`164`, and whether any other path can reach `65` or `159`. Do not re-open the DAT parser or EventData lifecycle audit.
-- After the consumer join, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as OpenStep text dictionaries, not binary plists. Static code/resource evidence only; no live rendering or runtime callback claim.
+- Verified `main` immediately before this documentation checkpoint: `0a841fe9a8faa3c0d5e2b1a7e06bef8f14ca519c`. Exact-SHA CI #2431 for this base is in progress at the time of this update; do not treat it as passed yet.
+- The 34 Event::Data message vectors are reconstructed and matched across ARMv6/ARMv7; all have 256 entries. Details: `docs/EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
+- **New Confirmed DAT→Game lookup:** `freemap.dat` section 17 (Free Map ID 16), event 0, nested command ordinal 3 at file offset `0x1EAD9` contains raw record `00 06 5B 5B 02 00 01 00`. Opcode 0 passes message index 91. `getMessageId(1,16,91)` takes the direct `(1,16)` branch in both ARM slices; `createFree16()` maps vector index 91 to `(table=0,key=160)`, which resolves `Game.strings:160 = "You were attacked by\\r\\nBear!"`. Exact paired addresses and all byte evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`.
+- **Next:** continue the same corpus join for Free Map keys 161–164, including the map-18 branch, and record each first distinct command/map/vector result. Then inspect `WarInfo::setWinRequirementsNo`'s separate `getMessageId` consumer before concluding no Event::Data route selects Game keys 65/159. Do not reopen parsers or EventText lifecycle.
+- After the consumer join, parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as OpenStep text dictionaries. No runtime presentation claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 

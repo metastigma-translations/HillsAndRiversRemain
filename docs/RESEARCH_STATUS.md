@@ -3,9 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `1fe3f5924fa037b3b3fe89f6fccba7d625b62ff2`. Exact-SHA CI #2430 completed successfully on all three jobs.
-- **Confirmed complete Event::Data message vectors:** 34 creators × 256 records, independently reconstructed in ARMv6 and ARMv7 and exactly equal between slices. There are 34 corresponding Event::Data map-insert callsites per slice. Defaults: `(0,-1)` except Tutorial `(4,-1)`. No creator vector contains Game-table pairs `(0,65)` or `(0,159)`. Story9 has one `(2,65)` at index66, a different table selector. Game-table keys `160`–`164` are present at FreeMap vector indices 91–97. See `docs/EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`.
-- This establishes the static message-map contents, not which message indices are selected by each DAT command. Exact section/event joins, `getMessageId` FreeMap routing and the separate WarInfo caller remain Open.
+- Verified base `main` immediately before this documentation checkpoint: `0a841fe9a8faa3c0d5e2b1a7e06bef8f14ca519c`. Exact-SHA CI #2431 was in progress when this documentation update was prepared.
+- **Confirmed Free Map message consumer:** `freemap.dat` section 17 / map ID 16 contains opcode-0 message index 91 at file offset `0x1EAD9`. Paired ARMv6/ARMv7 `getMessageId(1,16,91)` performs a direct `(1,16)` lookup; `createFree16` vector index 91 yields `(Game table selector 0, key 160)`. Original `Game.strings` key 160 is `You were attacked by\r\nBear!`. Full proof in `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`. Static mapping only, not a live UI observation.
+- The message-table vector audit remains the basis for the still-open global question: no `(0,65)` or `(0,159)` entries occur in any of the 34 creators. More direct consumers, especially `WarInfo::setWinRequirementsNo`, and exact DAT command selections for the remaining pre-expanded keys must still be checked.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
