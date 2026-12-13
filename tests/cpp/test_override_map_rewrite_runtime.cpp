@@ -1,0 +1,119 @@
+#include "../../core/game/override_map_rewrite_runtime.hpp"
+#include "../../core/game/override_map_runtime.hpp"
+
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <string>
+
+using namespace hills_and_rivers;
+
+namespace {
+
+bool expect(bool value, const std::string& message) {
+    if (!value) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool testSelectorNineAddsExactChipToSecondVectorOnly() {
+    game::OverrideMapRewriteRuntime rewrite;
+    game::OverrideMapRuntime mapFill;
+    (void)mapFill.applyMapFill(29, 3, 1);
+
+    const auto result = rewrite.applyTwoArgument(9, 9, 4);
+    return expect(
+        result.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && result.stateChanged
+            && result.countBefore == 0u
+            && result.countAfter == 1u
+            && result.destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && rewrite.firstVector().empty()
+            && rewrite.secondVector().size() == 1u
+            && rewrite.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{9, 4}}
+            && rewrite.secondVector()[0].source.x == 16.0F
+            && rewrite.secondVector()[0].source.y == 16.0F
+            && rewrite.secondVector()[0].source.width == 96.0F
+            && rewrite.secondVector()[0].source.height == 192.0F
+            && rewrite.secondVector()[0].destination.x == 1696.0F
+            && rewrite.secondVector()[0].destination.y == 672.0F
+            && rewrite.secondVector()[0].destination.width == 96.0F
+            && rewrite.secondVector()[0].destination.height == 192.0F
+            && mapFill.chips().size() == 1u
+            && mapFill.chips()[0].key ==
+                std::array<std::int32_t, 2>{{3, 1}},
+        "selector 9 creates the native 40-byte chip in +A3EC without touching the mapFill +A3E0 owner");
+}
+
+bool testSeparateRewriteSnapshotRoundTripsBothVectors() {
+    game::OverrideMapRewriteRuntime source;
+    (void)source.applyTwoArgument(9, 9, 4);
+    auto snapshot = source.snapshot();
+    snapshot.firstVector.push_back(game::OverrideMapChipRecord{
+        {{7, 7}}, {1, 2, 3, 4}, {5, 6, 7, 8}
+    });
+
+    game::OverrideMapRewriteRuntime restored;
+    restored.restoreSnapshot(snapshot);
+    return expect(
+        restored.firstVector().size() == 1u
+            && restored.secondVector().size() == 1u
+            && restored.firstVector()[0].key ==
+                std::array<std::int32_t, 2>{{7, 7}}
+            && restored.secondVector()[0].key ==
+                std::array<std::int32_t, 2>{{9, 4}}
+            && restored.secondVector()[0].source.x == 16.0F
+            && restored.secondVector()[0].destination.x == 1696.0F,
+        "mapReWrite first/second vector snapshots preserve independent 40-byte records");
+}
+
+bool testTextureAndFourArgumentBranchesDoNotMutateChipVectors() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto selectorFive = runtime.applyTwoArgument(5, 8, 8);
+    const auto selectorSeven = runtime.applyTwoArgument(7, -2, 7);
+    const auto selectorTwentyThree = runtime.applyTwoArgument(23, 3, 1);
+
+    return expect(
+        selectorFive.status ==
+            game::OverrideMapRewriteRuntimeStatus::texture_request_required
+            && selectorFive.textureRequest.has_value()
+            && selectorSeven.status ==
+                game::OverrideMapRewriteRuntimeStatus::texture_request_required
+            && selectorSeven.textureRequest.has_value()
+            && selectorTwentyThree.status ==
+                game::OverrideMapRewriteRuntimeStatus::four_argument_path_required
+            && runtime.firstVector().empty()
+            && runtime.secondVector().empty(),
+        "texture loader and four-argument special-map effects remain external owners");
+}
+
+bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto result = runtime.applyTwoArgument(9, 0, 2);
+    return expect(
+        result.status ==
+            game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
+            && !result.stateChanged
+            && runtime.firstVector().empty()
+            && runtime.secondVector().empty(),
+        "unmapped selector-9 key pairs do not inherit the (9,4) chip");
+}
+
+} // namespace
+
+int main() {
+    const bool success =
+        testSelectorNineAddsExactChipToSecondVectorOnly()
+        && testSeparateRewriteSnapshotRoundTripsBothVectors()
+        && testTextureAndFourArgumentBranchesDoNotMutateChipVectors()
+        && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation();
+    if (success) {
+        std::cout << "[PASS] 4 OverrideMapRewriteRuntime test groups\n";
+        return 0;
+    }
+    return 1;
+}
