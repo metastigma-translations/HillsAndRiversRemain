@@ -110,6 +110,29 @@ bool testSelectorNinePairNineFourBuildsSecondVectorChip() {
         "selector 9 key (9,4) reconstructs the exact 40-byte chip in the second +0xA3EC vector");
 }
 
+
+bool testSelectorNinePairZeroTwoBuildsDistinctSecondVectorChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(9, 0, 9);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{0, 2}}
+            && projection.chipProjection->record.source.x == 16.0F
+            && projection.chipProjection->record.source.y == 304.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 192.0F
+            && projection.chipProjection->record.destination.x == 256.0F
+            && projection.chipProjection->record.destination.y == 384.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 192.0F,
+        "selector 9 key (0,2) reconstructs its distinct 40-byte chip in the second +0xA3EC vector");
+}
+
 bool testOtherSelectorNinePairsRemainUnprojected() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(9, 0, 2);
@@ -141,10 +164,11 @@ int main() {
         && testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath()
         && testScenarioChipBranchesRemainExplicitlyUnprojected()
         && testSelectorNinePairNineFourBuildsSecondVectorChip()
+        && testSelectorNinePairZeroTwoBuildsDistinctSecondVectorChip()
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 8 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 9 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;
