@@ -27,6 +27,17 @@ For a valid group-2 address, any operation other than 3 enters the native common
 
 The supplied corpus census in MAP_EVENT_NOTES.md covers 1,290 opcode-4 commands in 66 sections: 552 group-0 clears, 641 group-0 sets, and 97 group-2 sets. No story labels are inferred for numeric bit positions.
 
+## Shared SaveData::Skip owner — cross-component field census
+
+The group-2 EventFlag writer is not the only confirmed user of `SaveData::Skip`. The paired ARMv6/ARMv7 IntroductionText audit in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md` independently establishes a second field in the same named singleton:
+
+| Native field | Writer / reader | Behavior |
+|---|---|---|
+| `SaveData::Skip +0x28` | `Script::EventFlag(group=2, operation!=3)` | Copies all 16 Script group-2 words, then calls `SaveData::Skip::save()`. |
+| `SaveData::Skip +0x58` | `IntroductionText::saveSkipData()` / `doubleTapEnd()` | A 40-element boolean marker array. Natural introduction completion sets the current index and calls the same `SaveData::Skip::save()`; double-tap reads the saved marker as a gate and does not save again. |
+
+This is a cross-component census of two independently referenced fields on `SaveData::Skip`; it does **not** establish the complete object layout, whether `save()` serializes every field, the on-disk/pref storage representation, or the `load()` caller. In particular, no group-2 load/restore path is claimed. A portable implementation must not turn the +0x28 words into an isolated durable blob while ignoring the separately confirmed +0x58 marker owner, but it must also not invent a combined serialized layout without the native save/load body.
+
 ## Portable implementation
 
 The implementation is split across the existing EventFlag core and the Script/engine adapter:
