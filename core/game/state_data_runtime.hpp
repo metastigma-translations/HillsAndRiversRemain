@@ -531,6 +531,30 @@ public:
         return nativeRecordsAvailable_;
     }
 
+    // A native suspend restore provides four complete 40-word packed records,
+    // but deliberately does not fabricate the three in-memory words at +0x18
+    // through +0x20. Keep this availability separate from a full 0xAC image.
+    [[nodiscard]] bool hasCompleteSuspendRecordSet() const noexcept {
+        for (const auto& record : suspendRecords_) {
+            if (!record.has_value()) return false;
+        }
+        return true;
+    }
+
+    // Return a raw field only when that exact native offset is part of the
+    // retained 40-word suspend record. Unserialized gaps remain unavailable.
+    [[nodiscard]] std::optional<std::int32_t> suspendRecordValueAtNativeOffset(
+        std::int32_t stateIndex,
+        std::size_t nativeOffset) const noexcept {
+        if (stateIndex < 0 ||
+            stateIndex >= static_cast<std::int32_t>(kStateCount)) {
+            return std::nullopt;
+        }
+        const auto& record = suspendRecords_[static_cast<std::size_t>(stateIndex)];
+        if (!record.has_value()) return std::nullopt;
+        return record->valueAtNativeOffset(nativeOffset);
+    }
+
     // The five item IDs at STATE_DATA +0x28..+0x38 are not synthesized from
     // MapState or constructor defaults. They become queryable only after the
     // caller imports all four complete native STATE_DATA records.
