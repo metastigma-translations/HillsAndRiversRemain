@@ -3,9 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `543d2a0e0322ab3735aec7190047e6d6b57db570`. Exact-SHA CI for this checkpoint was still running when checked.
-- **Confirmed Free Map message paths:** section17/map16 opcode-0 indices91 and 93 resolve to Game keys160 and 163; section19/map18 opcode-0 indices96,92,97 resolve to Game keys161,162,164. Paired ARMv6/ARMv7 Event::Map routing, Event::Data vector entries and original `Game.strings` values are recorded in `FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`, `FREEMAP_EVENT_GAME_MESSAGE_JOIN_18.md`, and `FREEMAP_EVENT_GAME_MESSAGE_JOIN_163.md`.
-- These prove pre-expanded Game-table lookup paths are present in the supplied Free Map DAT/event data. They do not prove a live playthrough or actual display. `WarInfo::setWinRequirementsNo` and other direct `getMessageId` callers still require inspection before concluding all possible routes for keys65/159.
+- Verified base `main` immediately before this documentation checkpoint: `51c7bac222812ee50cdad0a40dc88e5196a0b4a3`. Exact-SHA CI #2433 and #2434 completed successfully on all three jobs.
+- **Confirmed complete `getMessageId` caller census:** direct callers in ARMv6/ARMv7 are only `EventText::getMessage` and `WarInfo::setWinRequirementsNo`. WarInfo forwards the returned Event::Data pair to its own `getText`; its three callers are GameStart, suspendLoad and Script::winInfoScript. The Script caller sets `Game+0xA7F4` from command byte+1. Full addresses and argument flow: `docs/WARINFO_EVENT_MESSAGE_LOOKUP_NOTES.md`.
+- Since all 34 registered Event::Data vectors lack `(0,65)` and `(0,159)`, neither EventText nor WarInfo can resolve the `[enemy]` source keys through this map. The conclusion is limited to this Event::Data route; direct Game-table lookups outside it and opcode-1 general-message instances remain Open.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

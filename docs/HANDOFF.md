@@ -3,12 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `543d2a0e0322ab3735aec7190047e6d6b57db570`. Exact-SHA CI #2432 for its parent `dfa795915c58414cbfb70f774577f32562c9f39b` and #2433 for this base were still running when checked.
-- **Confirmed Free Map 16 → Game key 160:** section17/event0 nested opcode-0 index91 at `0x1EAD9` resolves via `(1,16)` to `(0,160)`. `FREEMAP_EVENT_GAME_MESSAGE_JOIN.md`.
-- **Confirmed Free Map 18 → Game keys 161/162/164:** section19/event0 opcode-0 indices96/92/97 at `0x2444F/0x24481/0x244D2` resolve via `(1,18)` to `(0,161/162/164)`. `FREEMAP_EVENT_GAME_MESSAGE_JOIN_18.md`.
-- **New Confirmed Free Map 16 → Game key 163:** section17/event0 nested opcode-0 index93 at file offset `0x1EB54` resolves via `(1,16)` to `(0,163)` in both slices. `Game.strings:163` is `You were attacked by\\r\\nMysterious Creature!`. Exact vector stores and source evidence: `docs/FREEMAP_EVENT_GAME_MESSAGE_JOIN_163.md`.
-- **Next:** inspect `WarInfo::setWinRequirementsNo` and all other direct `getMessageId` callers; check whether its index input can select Game keys65/159 or changes the global exclusion conclusion. Then join any remaining DAT opcode-0 candidates and parse the five UTF-8-BOM Settings Root.strings files.
-- No live runtime presentation is claimed.
+- Verified `main` immediately before this documentation checkpoint: `51c7bac222812ee50cdad0a40dc88e5196a0b4a3`. Exact-SHA CI #2433 for parent `543d2a0e0322ab3735aec7190047e6d6b57db570` and #2434 for this base both completed successfully; Python, native progression and SDL3 passed on both.
+- Confirmed Free Map data paths: Map16 opcode-0 indices91/93 → Game keys160/163; Map18 indices96/92/97 → Game keys161/162/164. See the three `FREEMAP_EVENT_GAME_MESSAGE_JOIN*.md` notes.
+- **New Confirmed complete `getMessageId` caller census:** the only direct callers in either full ARM slice are EventText::getMessage and WarInfo::setWinRequirementsNo. WarInfo calls the same Event::Data map and its three callers are GameStart, suspendLoad and Script::winInfoScript. The latter supplies `Game+0xA7F4` from command byte+1. Since the complete 34 message vectors contain no `(0,65)` or `(0,159)`, neither EventText nor WarInfo can select those Game keys through the Event::Data path. All paired addresses: `docs/WARINFO_EVENT_MESSAGE_LOOKUP_NOTES.md`.
+- **Next:** inspect direct Game-table lookup methods that bypass Event::Map, and join the opcode-1 `generalMessageScript` candidates only where a concrete index can be recovered. Then parse all five UTF-8-BOM `Settings.bundle/*/Root.strings` resources as OpenStep text dictionaries. Keep the `[enemy]` token's overall use status Open until direct-bypass lookups are classified.
+- No live original-app rendering or callback trace is claimed.
 
 ## Verified process transition checkpoint — source binary paired audit
 
