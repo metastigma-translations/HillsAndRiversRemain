@@ -86,6 +86,41 @@ bool testScenarioChipBranchesRemainExplicitlyUnprojected() {
     return true;
 }
 
+
+bool testSelectorNinePairNineFourBuildsSecondVectorChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(9, 9, 4);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && !projection.textureRequest.has_value()
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{9, 4}}
+            && projection.chipProjection->record.source.x == 16.0F
+            && projection.chipProjection->record.source.y == 16.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 192.0F
+            && projection.chipProjection->record.destination.x == 1696.0F
+            && projection.chipProjection->record.destination.y == 672.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 192.0F,
+        "selector 9 key (9,4) reconstructs the exact 40-byte chip in the second +0xA3EC vector");
+}
+
+bool testOtherSelectorNinePairsRemainUnprojected() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(9, 0, 2);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
+            && !projection.textureRequest.has_value()
+            && !projection.chipProjection.has_value(),
+        "other selector-9 key pairs retain their independent unverified construction paths");
+}
+
 bool testUnknownSelectorDoesNotInventAResourceRequest() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(37, 3, 1);
@@ -105,9 +140,11 @@ int main() {
         && testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding()
         && testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath()
         && testScenarioChipBranchesRemainExplicitlyUnprojected()
+        && testSelectorNinePairNineFourBuildsSecondVectorChip()
+        && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 6 mapReWrite texture projection test groups\n";
+        std::cout << "[PASS] 8 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;
