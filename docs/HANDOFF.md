@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812`. Exact-SHA CI #2438 for this base completed successfully: Python, native progression and SDL3 all passed.
-- **New Confirmed `ItemMessage%d` key-pointer table:** `Scene::getItemMessage(int,int)` uses its second argument modulo 10 to choose a static 10-entry CFString pointer array: `[Attack, Attack, Attack, Defense, Attack, Defense, Attack, Attack, BeefUp, BeefUp]`. It clamps first argument to 7 and passes `ItemMessage<clamped>` as the fifth `table:` argument. Paired ARMv6/ARMv7 array bases, all ten pointers, selector/CFString addresses, exact resource values and hashes: `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
-- All eight bundled `English.lproj/ItemMessage0.strings` … `ItemMessage7.strings` binary dictionaries are now decoded: each has exactly keys `Attack`, `Defense`, `BeefUp`. Their 24 exact English values are preserved in the same note.
-- **Next:** trace `ItemUsed::show`'s first `getItemMessage` argument `[sp,#0x11C]` to its original owner/field and determine which `ItemMessage0..7` table it selects for concrete item-use paths. Do not assign a character/personality name without a proven mapping. Then continue remaining direct/wrapper consumers of Game keys65/159 and concrete opcode-1 general-message selectors, followed by parsing the five UTF-8-BOM Settings Root.strings as OpenStep text dictionaries.
-- Static binary and source-resource evidence only; no live rendering or runtime callback claim.
+- Verified `main` immediately before this documentation checkpoint: `84c06c87a52f5c6b33e78096b52122e5393929c1`. Exact-SHA CI #2438 for parent `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812` completed successfully; exact-SHA CI #2439 for `84c06c87a52f5c6b33e78096b52122e5393929c1` is queued/in progress.
+- **Confirmed ItemMessage data selection:** `Scene::getItemMessage` takes generalId as its first argument and itemId as second; it selects `ItemMessage[min(generalId,7)]` and the `Attack/Defense/BeefUp` key selected by `itemId % 10`. All three direct ItemUsed callers pass `STATE_DATA+0x14` as formal argument 4, then ItemUsed forwards that value to getItemMessage. Paired caller sites: ComputerUseItem V7/V6 `0x1A2C4/0x1AF08`, singleTapEndSelectItemBase `0x216C8/0x224A0`, updateItemSelect `0x314DC/0x32588`. Updated full details in `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
+- **Correction:** `docs/STATE_DATA_NATIVE_SNAPSHOT.md` now classifies `STATE_DATA+0x14` as the general/character ID; only `+0x18..+0x3B` remain opaque. This resolves the prior contradictory field label.
+- **Next:** finish the remaining `[enemy]` lookup status against the complete eight-reference Game-table census, then check whether opcode-1 `generalMessageScript` can select any non-EventData keys (keep it bounded to concrete general IDs). Then parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` dictionaries as OpenStep text, not binary plists.
+- No live rendering or runtime callback claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 

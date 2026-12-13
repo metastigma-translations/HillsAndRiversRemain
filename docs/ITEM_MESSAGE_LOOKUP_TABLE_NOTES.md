@@ -95,3 +95,25 @@ The exact English values are:
 **Confirmed:** all ten 32-bit table pointers, exact CFString target identities, all ten `itemId % 10` key selections, exact `ItemMessage%d` fifth-argument table routing, all eight original binary plist dictionaries, their SHA-256 identities, and all 24 exact English string values. ARMv6/ARMv7 mappings match exactly.
 
 **Open:** the semantic owner of the first `getItemMessage` integer argument (the table number before clamping) and any live display/callback behavior. This note does not infer a character identity from the table number or claim on-device rendering.
+## ItemUsed caller argument ownership — now confirmed
+
+`ItemUsed::show(int,int,int,int)` receives the game item's ID as formal argument 1 (register `r1`) and the general/character ID as formal argument 4 (stack-passed). Immediately before its `getItemMessage(int,int)` call, it passes:
+
+- `getItemMessage` arg0 = `ItemUsed::show` formal argument 4, loaded from `[sp,#0x11C]` after the prologue's saves and local allocation;
+- `getItemMessage` arg1 = `ItemUsed::show` formal argument 1, saved at `[sp,#0x18]` and also passed to `Object::Item::name(int)`.
+
+All three direct Game callsites load formal argument 4 from a `STATE_DATA +0x14` field:
+
+| Calling function | ARMv7 ItemUsed call | ARMv7 state general-ID load / stack pass | ARMv6 ItemUsed call | ARMv6 state general-ID load / stack pass |
+|---|---:|---:|---:|---:|
+| `Scene::Game::ComputerUseItem()` | `0x1A2C4` | `0x1A2AC` / `0x1A2C0` | `0x1AF08` | `0x1AEEC` / `0x1AF04` |
+| `Scene::Game::singleTapEndSelectItemBase(CGPoint const&)` | `0x216C8` | `0x216B4` / `0x216C0` | `0x224A0` | `0x22488` / `0x22494` |
+| `Scene::Game::updateItemSelect()` | `0x314DC` | `0x314D0` / `0x314D8` | `0x32588` | `0x3257C` / `0x32584` |
+
+`STATE_DATA +0x14` is independently used as the row index into the 12-row `m_generalDat` table; the repository's `GENERAL_DATA_TABLE_NOTES.md` explicitly identifies it as the general ID. `ITEM_SELECTION_NOTES.md` also records the same fourth-argument transfer in the ordinary item-use route. Therefore the exact table selection in `getItemMessage` is:
+
+`ItemMessage[min(generalId, 7)]`
+
+and the per-item lookup key remains the CFString selected by `itemId % 10`.
+
+The earlier `STATE_DATA_NATIVE_SNAPSHOT.md` label that grouped `+0x14` with opaque words is corrected: the general-ID field is now assigned at `+0x14`, while `+0x18..+0x3B` remain opaque/unprojected.

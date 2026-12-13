@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812`. Exact-SHA CI #2438 completed successfully on Python, native progression and SDL3.
-- **Confirmed ItemMessage key routing:** the ten-entry static pointer table used by `Scene::getItemMessage(int,int)` maps `itemId % 10` to `Attack`, `Defense`, or `BeefUp`; the first argument is clamped at 7 to choose `ItemMessage0.strings`…`ItemMessage7.strings`. Both ARM slices contain the same pointer selections. Exact table addresses and original resource values: `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
-- All eight ItemMessage dictionaries in the original archive contain exactly three string entries; their SHA-256 identities and all 24 exact English values are recorded in the technical note.
-- The semantic owner of ItemUsed's first `getItemMessage` argument remains Open; no character/personality naming or live presentation claim is made.
+- Verified base `main` immediately before this documentation checkpoint: `84c06c87a52f5c6b33e78096b52122e5393929c1`. CI #2438 on parent passed all three jobs; exact-SHA CI #2439 for this base was queued when checked.
+- **Confirmed ItemUsed → ItemMessage selection:** all three direct ItemUsed caller paths pass `STATE_DATA+0x14` (general/character ID) as formal argument 4; `ItemUsed::show` forwards it as `getItemMessage` arg0. The helper chooses `ItemMessage[min(generalId,7)]`, while its second argument is the ItemUsed itemId and selects `Attack/Defense/BeefUp` by `%10`. All paired addresses and eight exact dictionaries remain in `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
+- **STATE_DATA field correction:** `STATE_DATA+0x14` is generalId, not opaque; `+0x18..+0x3B` remain unprojected. Updated `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
+- Remaining task: finish static exclusion/consumer analysis for Game `[enemy]` keys65/159, inspect concrete opcode1 general-message index behavior, and parse the five BOM Settings text dictionaries. No runtime presentation claim.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

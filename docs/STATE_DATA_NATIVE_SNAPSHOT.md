@@ -22,7 +22,7 @@ This full in-memory image is separate from the existing 40-word (0xA0-byte) Stat
 | +0x08 | Bomb target BASE_DATA index | int32 |
 | +0x0C | Bomb variant index | int32 |
 | +0x10 | Field-HQ target BASE_DATA index | int32 |
-| +0x14..+0x3B | opaque/unprojected words | raw bytes |
+| +0x14 | General/character ID (`m_generalDat` row index; passed to `ItemUsed::show`) | int32 |\n| +0x18..+0x3B | opaque/unprojected words | raw bytes |
 | +0x3C..+0x63 | ten effect-counter words | 10 × int32 |
 | +0x64..+0x83 | per-state base-type counters | 8 × int32 |
 | +0x84..+0xAB | trailing unprojected words (the header marks +0x84 as the item-use-counter region) | raw bytes |
@@ -81,3 +81,7 @@ CI run [48785991697](https://github.com/metastigma-translations/HillsAndRiversRe
 ## Updated integration boundary
 
 The three native map-owned arrays can now be transferred as one atomic raw image, but this still does not attach a live Scene::Game object, import Game globals or Script object state, provide BombAnimation/Bombard/audio/UI services, or register process 9. The next implementation boundary is the logical turnEnd() coordinator: compose the already-tested entered-state reinforcement/Bomb/Field-HQ pass and unconditional Fort/Gold-Mine transitions in their confirmed native order, while keeping sound, EventCheck, BombAnimation and Bombard as explicit host operations.
+
+## General/character ID correction — `STATE_DATA +0x14`
+
+The `+0x14` word is not part of the opaque region. It is the general/character ID: `GENERAL_DATA_TABLE_NOTES.md` proves callers index the 12-row `m_generalDat` table using `STATE_DATA[state] +0x14`; the paired ItemUsed caller census additionally shows this same word is passed as formal argument 4 to `ItemUsed::show`, then forwarded as `getItemMessage` arg0 to select `ItemMessage[min(generalId,7)]`. ARMv7/ARMv6 callsites: ComputerUseItem `0x1A2C4/0x1AF08`, singleTapEndSelectItemBase `0x216C8/0x224A0`, updateItemSelect `0x314DC/0x32588`. Only `+0x18..+0x3B` remain opaque in this span.
