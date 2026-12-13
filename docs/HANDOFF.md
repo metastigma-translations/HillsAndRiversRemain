@@ -3,13 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this fix: ad7088eb1cd94967fc474aea3d7044d86ad2ff21.
-- Exact-SHA CI #2409 for ad7088eb1cd94967fc474aea3d7044d86ad2ff21: Python failed before running validator tests because the test imported `EXPECTED_EVENTS` while the validator exported the same sequence as `ORDER`. The six LLDB helper tests passed; the six new validator tests did not load.
-- Native progression and SDL3 statuses for #2409 were still running at last query.
-- **Correction:** standardize the validator's public sequence constant to `EXPECTED_EVENTS`; no validation rule changes.
-- CI #2408 for parent `3cd77191d043bd81bea3b5bd19b59d70927e9798` completed successfully for Python, native progression and SDL3.
-- No live Tutorial trace exists yet. The LLDB capture and JSONL validator remain tooling, not runtime evidence.
-- Next: verify the import fix in CI #2410 and keep the original-app attachment as the live-capture target.
+- Current main before this fix: 17927558f9ca9d33dc90ee62bb6b12f9f1f1ddc3.
+- CI #2409 Python failed because the validator test imported `EXPECTED_EVENTS` while one derived `SCRIPT_EVENTS` set still referenced the old `ORDER` name. Native progression passed; SDL3 was still running at last query.
+- First correction renamed the main event tuple; this checkpoint also renames the remaining derived-set reference to `EXPECTED_EVENTS[1:5]`.
+- CI #2408 for `3cd77191d043bd81bea3b5bd19b59d70927e9798` completed successfully for all three jobs.
+- CI #2410 was queued/in progress for the partial first correction; CI #2411 will check this complete correction.
+- Live original-app Tutorial trace remains Open.
 
 
 ## Verified process transition checkpoint — source binary paired audit

@@ -110,3 +110,6 @@ The companion offline validator is `tools/inspect_tutorial_runtime_trace.py`; te
 ## JSONL validator import correction
 
 CI #2409 found a public constant name mismatch only: the test module imported `EXPECTED_EVENTS`, while the validator defined the same event tuple as `ORDER`. The validator now exposes the tuple as `EXPECTED_EVENTS`; no validation logic or runtime interpretation changed. CI must confirm the corrected import and all six validator cases.
+
+
+The first constant rename left one derived-set reference using the old name `ORDER`. That remaining reference in `SCRIPT_EVENTS` is now changed to `EXPECTED_EVENTS[1:5]`. This is still a symbol-name consistency correction only; event validation semantics are unchanged.

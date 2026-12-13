@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this correction checkpoint: ad7088eb1cd94967fc474aea3d7044d86ad2ff21.
-- CI #2409 Python failed during test-module import: the tests imported `EXPECTED_EVENTS`, but the validator exposed the tuple as `ORDER`. The LLDB helper's six tests passed; validator tests did not load. The native progression and SDL3 jobs had not yet finished at last query.
-- **Fix:** use `EXPECTED_EVENTS` as the validator's public event sequence name; validation behavior unchanged.
-- Parent CI #2408 for `3cd77191d043bd81bea3b5bd19b59d70927e9798` passed Python, native progression and SDL3.
-- A live original-app Tutorial trace is still Open; no synthetic fixture is described as runtime evidence.
+- Current main before this correction: 17927558f9ca9d33dc90ee62bb6b12f9f1f1ddc3.
+- CI #2409 Python import failed due one stale `ORDER` reference left in `SCRIPT_EVENTS` after renaming the public tuple to `EXPECTED_EVENTS`. Native progression passed; SDL3 was still in progress at last query.
+- **Complete correction:** `SCRIPT_EVENTS` now derives from `EXPECTED_EVENTS[1:5]`.
+- CI #2408 (pass-ID helper commit) passed all three jobs. CI #2411 is the exact-SHA verification for this correction.
+- No original-app runtime trace has been captured.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

@@ -10,7 +10,7 @@ EXPECTED_SHA = "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de
 EXPECTED_EVENTS = ("game_scene_entry", "eventctrl_scriptfunc_call", "script_func_entry",
          "game_end_script_entry", "script_stack_clear_entry",
          "update_game_play_entry", "a850_gate")
-SCRIPT_EVENTS = set(ORDER[1:5])
+SCRIPT_EVENTS = set(EXPECTED_EVENTS[1:5])
 TABLE_EVENTS = ("game_scene_entry", "game_end_script_entry", "a850_gate")
 ROOTS = {"STATE_DATA": 0x5450, "BASE_DATA": 0x5700, "ARMY_DATA": 0x9DA0}
 HEX_LENGTHS = {"state_raw_hex": 4 * 0xAC * 2,
