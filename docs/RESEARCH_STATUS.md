@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified parent `main`: `3249c05501a134943d537db00e1cc8bf25ce11ef`; exact-HEAD CI #2475 completed successfully.
-- **Confirmed Save caller path:** `Scene::Save::updateItemCount()` counts non-`-1` entries in the selected StorySlot's five-int item array, calls `Text::getSaveText(4)`, formats the count with `%d`, replaces `[num]`, and writes texture `Save+0x184`. `Save::drawItemCount()` binds/draws that texture.
-- **Confirmed helper mismatch:** `Text::getSaveText(int)` uses `gameover_handicap_button.png` (no format directives) as the key formatter and requests that key from table `Save`, not numeric key `4`. V6 `value:` is CFString `wholebody_damon.png`; V7 `value:` is a `__DATA,__objc_selrefs` pointer to `requestProductData:`, not a CFString. Foundation runtime behavior is Open.
-- Full paired addresses, exact CFString identities and evidence boundary: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
-- **Next:** census all direct `Text::getSaveText` callsites in both complete ARM text sections and classify any other keys 0–3. Leave key 4's caller/helper/render flow and suspend persistence closed.
+- Verified parent `main`: `3a19cecbce5d32b1ffff7ebc5e66b2d5bbf81f5a`; exact-HEAD CI #2476 was in progress at last query.
+- **Confirmed complete direct caller census:** seven `Text::getSaveText(int)` direct BL callsites exist in each full ARM text section. Inputs: key `0` twice (Result), key `1` once (Save::touchEnd), key `2` once (Save::touchEnd), key `3` twice (Save::updateMessageWindow and Save::touchEnd), and key `4` once (Save::updateItemCount).
+- All callsites, method entries, key values, and output sinks: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+- All seven share the same malformed helper key formatter and architecture-specific fallback mismatch; direct caller presence does not prove successful localized output.
+- **Next:** classify the guards and semantic control paths of the key 0–3 callers only. Leave key 4 and the helper's exact argument analysis closed.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

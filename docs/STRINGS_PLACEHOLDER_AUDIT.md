@@ -190,15 +190,15 @@ Next: classify Network.strings:IsPlay [num] through an actual native lookup; do 
 
 The source IsPlay value is Play as [num]?. Both thin-slice scans find no exact IsPlay key or full value in ASCII/UTF-16 and no IsPlay CFString. The complete direct Text::Network::getText call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show and getWinLoseText; none passes IsPlay. The shared Network helper's non-CFString table argument remains an independent caveat. Full source hash, caller addresses and evidence boundary: docs/NETWORK_ISPLAY_MACRO_AUDIT.md.
 
-Next: classify Save.strings key 4 Items acquired: [num] with its own native caller/argument/output trace; do not reopen closed Network routes.
+Next: classify the guards and message-window control paths for Save helper direct callers with keys 0–3 (Result save prompt/replacement-item scene, Save update-message-window, Save touch-end). All key arguments, seven callsites and the shared malformed helper are already recorded; do not repeat key 4 or the helper trace.
 
-## Save.strings key 4 — source value confirmed, native consumer pending
+## Save.strings keys 0–4 — complete direct caller census
 
-The original English `Save.strings` binary plist has five entries, 201 bytes, SHA-256 `6d4eb0704a8906811f8aba0312488664c63045aba8cc2ccb4fabe09a45d920a2`. Key `4` is exactly `Items acquired: [num]`; the token is five ASCII bytes. The other four entries are the Save/overwrite/continue/next-stage confirmation strings. This is a source-resource result only; the ARMv6/ARMv7 lookup, numeric argument owner, replacement call and output sink remain to be traced. Full source entry and hash: `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
+The original five-entry Save dictionary has direct callers for every key in both ARM slices: key 0 is called twice by Result methods; key 1 once by Save::touchEnd; key 2 once by Save::touchEnd; key 3 twice by Save::updateMessageWindow / Save::touchEnd; key 4 once by Save::updateItemCount. All seven direct callsites and the shared malformed Text::getSaveText helper are detailed in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`. Caller presence does not prove correct localized output because the helper constructs `gameover_handicap_button.png` rather than the numeric key and has architecture-specific fallback arguments.
 
-## Save.strings key 4 — first confirmed native caller
+## Save.strings key 4 — native caller/helper/render path completed
 
-In both ARM slices, `Scene::Save::updateItemCount()` calls `Text::getSaveText(4)`. It counts the values other than `-1` in the selected `SaveData::StorySlot+0x08` five-int item array, passes that count into its subsequent Objective-C text construction, and sends the returned text to `ipl::Texture::createText` at `Save+0x184`. Exact paired addresses and the evidence boundary are in `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`. The table/fallback arguments and exact replacement selector/token order inside the helper and caller are still being decoded.
+`Scene::Save::updateItemCount()` counts occupied entries in the selected `SaveData::StorySlot+0x08` five-int array, calls `Text::getSaveText(4)`, formats the count with `%d`, replaces `[num]`, and creates the texture at `Save+0x184`; `Save::drawItemCount()` binds/draws it. The shared helper does not request key `4`: it formats `gameover_handicap_button.png` with no `%` conversion and asks table `Save`; V6 fallback is CFString `wholebody_damon.png`, while V7 passes a non-CFString `__DATA,__objc_selrefs` pointer for `requestProductData:`. See `docs/SAVE_ITEMS_ACQUIRED_MACRO_AUDIT.md`.
 
 ## Save key 4 — native caller/helper/render result
 
