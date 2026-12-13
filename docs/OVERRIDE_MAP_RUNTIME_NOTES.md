@@ -10,7 +10,7 @@ Last updated: 2026-12-13
 - ARMv7 callee: `0x2A9F0`; paired ARMv6 callee: `0x2B908`.
 - The handler returns zero synchronously. It does not set a wait state or mutate BASE_DATA.
 
-The state owner is the `OverrideMapChip` vector at Game `+0xA3E0`. Each native record is 40 bytes:
+The state owner implemented here is the **first** `OverrideMapChip` vector at Game `+0xA3E0`; it models only the two-argument `mapFill` function. Game also has a second vector header at `+0xA3EC`, used by the separate `mapReWrite` path and not owned by this runtime yet. Each live `OverrideMapChip` record is 40 bytes:
 - `+0x00`: two int32 key values;
 - `+0x08`: source CGRect (x, y, width, height);
 - `+0x18`: destination CGRect (x, y, width, height).
@@ -23,9 +23,9 @@ The selector is Game `+0xA7E0`, and the two command bytes are the numeric key pa
 
 | Selector | Native effect |
 |---:|---|
-| 20 or 36 | Find the first matching key pair and erase that chip; missing key is a no-op. |
-| 30 | Toggle a matching key: erase if present; otherwise insert a predefined chip only for (3,1), (3,7), (1,4), or (5,4). |
-| 39 | Clear the entire OverrideMapChip vector. |
+| 20 or 35 | Find the first matching key pair in the first vector (+0xA3E0) and erase it; missing key is a no-op. |
+| 29 | Toggle a matching key in the first vector (+0xA3E0): erase if present; otherwise insert a predefined chip only for (3,1), (3,7), (1,4), or (5,4). |
+| 39 | Clear the first vector (+0xA3E0), leaving the second vector outside this function's clear path. |
 | Other | No mutation. |
 
 For selector 30 the source and destination CGRect values are:
@@ -52,9 +52,9 @@ Exact-SHA GitHub Actions [#2582](https://github.com/metastigma-translations/Hill
 
 ## Open boundary — outer suspend replay and structure reconciliation
 
-Do not equate the GameEngine snapshot with the outer Game suspend component. `MAP_EVENT_NOTES.md` establishes a 40-byte `OverrideMapChip` used by the opcode-25 mapFill owner at Game +0xA3E0. However, `GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` section 10.4 describes two streams at Game +0xA3E0/+0xA3EC whose suspend record stride is 8 bytes (two int32 key values); the setter replays those pairs through selector-dependent `mapReWrite` and `mapFill` calls rather than copying 40-byte records.
+Do not equate the GameEngine `mapFill` snapshot with the outer Game suspend component. The live first `OverrideMapChip` vector at Game +0xA3E0 uses 40-byte records; the adjacent second vector at +0xA3EC is a separate mapReWrite owner. The outer suspend setter clears both vector lengths and replays its two independently counted pair streams through selector-dependent native calls. For selector 23 it calls the four-argument `mapReWrite` overload with different mode values for the first and second streams; for selector 29 it calls `mapFill(x,y)` and then `mapReWrite(x,y)` for each pair; other selectors call `mapReWrite(x,y)`. This replay path is distinct from opcode-25 handling.
 
-These are two different proven instruction-level descriptions of the same region and must be reconciled before a portable outer-suspend restore is connected. Keep the two independent count headers and the selector 23 / 29 / default replay branches. Do not reinterpret the 8-byte pair streams as direct serialization of the 40-byte chip record, and do not collapse the +0xA3E0 and +0xA3EC containers.
+Exact 40-byte live-vector versus 8-byte saved-pair relationship and the full getter traversal still need a paired producer/consumer cross-check. Do not raw-copy a saved pair stream into a 40-byte record, and do not collapse the +0xA3E0 and +0xA3EC vector owners.
 
 ## Explicit scope boundary
 
