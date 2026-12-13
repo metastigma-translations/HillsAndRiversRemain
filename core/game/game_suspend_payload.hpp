@@ -214,32 +214,42 @@ public:
     [[nodiscard]] std::optional<GameSuspendWordRange>
     eventTextBlockRange() const noexcept
     {
-        return tailKind_ == GameSuspendPayloadTailKind::event_text_and_override_map
-            ? eventTextBlockRange_ : std::nullopt;
+        if (tailKind_ != GameSuspendPayloadTailKind::event_text_and_override_map) {
+            return std::nullopt;
+        }
+        return std::optional<GameSuspendWordRange>{eventTextBlockRange_};
     }
     [[nodiscard]] std::optional<GameSuspendWordRange>
     eventTextRecordWordsRange() const noexcept
     {
-        return tailKind_ == GameSuspendPayloadTailKind::event_text_and_override_map
-            ? eventTextRecordWordsRange_ : std::nullopt;
+        if (tailKind_ != GameSuspendPayloadTailKind::event_text_and_override_map) {
+            return std::nullopt;
+        }
+        return std::optional<GameSuspendWordRange>{eventTextRecordWordsRange_};
     }
     [[nodiscard]] std::optional<GameSuspendWordRange>
     overrideMapBlockRange() const noexcept
     {
-        return tailKind_ == GameSuspendPayloadTailKind::event_text_and_override_map
-            ? overrideMapBlockRange_ : std::nullopt;
+        if (tailKind_ != GameSuspendPayloadTailKind::event_text_and_override_map) {
+            return std::nullopt;
+        }
+        return std::optional<GameSuspendWordRange>{overrideMapBlockRange_};
     }
     [[nodiscard]] std::optional<GameSuspendWordRange>
     overrideMapFirstCoordinateWordsRange() const noexcept
     {
-        return tailKind_ == GameSuspendPayloadTailKind::event_text_and_override_map
-            ? overrideMapFirstCoordinateWordsRange_ : std::nullopt;
+        if (tailKind_ != GameSuspendPayloadTailKind::event_text_and_override_map) {
+            return std::nullopt;
+        }
+        return std::optional<GameSuspendWordRange>{overrideMapFirstCoordinateWordsRange_};
     }
     [[nodiscard]] std::optional<GameSuspendWordRange>
     overrideMapSecondCoordinateWordsRange() const noexcept
     {
-        return tailKind_ == GameSuspendPayloadTailKind::event_text_and_override_map
-            ? overrideMapSecondCoordinateWordsRange_ : std::nullopt;
+        if (tailKind_ != GameSuspendPayloadTailKind::event_text_and_override_map) {
+            return std::nullopt;
+        }
+        return std::optional<GameSuspendWordRange>{overrideMapSecondCoordinateWordsRange_};
     }
 
     [[nodiscard]] std::optional<std::size_t> eventTextRecordCount() const noexcept {
