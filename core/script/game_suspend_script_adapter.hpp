@@ -40,10 +40,10 @@ restoreScriptSubstitutionSlotsFromGameSuspendPayload(
 }
 
 // Import every subrange of the 72-word Script vector that already has an
-// exact portable owner. The 19-word +0x120..+0x168 block, eight other raw
-// words at +0x14..+0x30 only where not explicitly mapped below, and word 53
-// remain uninterpreted; EventFlag group1/group2 and nonserialized Script
-// operation/wait fields are deliberately left as currently owned.
+// exact portable owner: queue prefix, EventFlag group0, substitution slots,
+// Script timer flags/value, map-view position and all 16 pending queue slots.
+// The 19-word +0x120..+0x168 block and word 53 remain opaque; EventFlag
+// group1/group2 and nonserialized Script operation/wait fields are untouched.
 [[nodiscard]] inline ScriptSubstitutionSuspendRestoreStatus
 restoreKnownScriptSuspendFieldsFromGameSuspendPayload(
     ScriptEventRuntimeSnapshot& snapshot,
