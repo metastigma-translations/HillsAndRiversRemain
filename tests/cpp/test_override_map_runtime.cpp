@@ -64,20 +64,36 @@ bool testScenariosTwentyAndThirtyFiveEraseOnlyMatchingKeys() {
     game::OverrideMapRuntime runtime;
     (void)runtime.applyMapFill(29, 3, 1);
     (void)runtime.applyMapFill(29, 5, 4);
-    const auto removed = runtime.applyMapFill(20, 3, 1);
+    const auto removedTwenty = runtime.applyMapFill(20, 3, 1);
+    const auto removedThirtyFive = runtime.applyMapFill(35, 5, 4);
     const auto absent = runtime.applyMapFill(35, 3, 1);
-    return expect(removed.status == game::OverrideMapRuntimeStatus::removed
-                      && removed.countAfter == 1
-                      && runtime.chips()[0].key ==
-                          std::array<std::int32_t, 2>{{5, 4}},
-                  "scenario 20 erases the first matching record and leaves other keys")
+    return expect(removedTwenty.status == game::OverrideMapRuntimeStatus::removed
+                      && removedTwenty.countAfter == 1
+                      && removedThirtyFive.status == game::OverrideMapRuntimeStatus::removed
+                      && removedThirtyFive.countAfter == 0
+                      && runtime.chips().empty(),
+                  "selectors 20 and 35 both erase the first-vector key in their native branches")
         && expect(absent.status == game::OverrideMapRuntimeStatus::key_not_found
                       && !absent.stateChanged
-                      && runtime.chips().size() == 1,
-                  "scenario 35 treats a missing key as a no-op");
+                      && runtime.chips().empty(),
+                  "selector 35 treats a missing key as a no-op");
 }
 
-bool testScenarioTwentyNineNineClearsAllChips() {
+bool testFormerOffByOneSelectorsThirtyAndThirtySixAreNoOps() {
+    game::OverrideMapRuntime runtime;
+    const auto selectorThirty = runtime.applyMapFill(30, 3, 1);
+    const auto selectorThirtySix = runtime.applyMapFill(36, 3, 1);
+    return expect(selectorThirty.status ==
+                      game::OverrideMapRuntimeStatus::unsupported_scenario
+                    && selectorThirtySix.status ==
+                      game::OverrideMapRuntimeStatus::unsupported_scenario
+                    && !selectorThirty.stateChanged
+                    && !selectorThirtySix.stateChanged
+                    && runtime.chips().empty(),
+                  "selectors 30 and 36 are native default/no-op cases, not mapFill operations");
+}
+
+bool testScenarioThirtyNineClearsAllChips() {
     game::OverrideMapRuntime runtime;
     (void)runtime.applyMapFill(29, 3, 1);
     (void)runtime.applyMapFill(29, 1, 4);
@@ -132,5 +148,5 @@ int main() {
         && testOtherScenariosDoNotMutateTheChipVector()
         && testSnapshotRoundTripPreservesAllChipFields();
     if (!passed) return 1;
-    std::cout << "[PASS] 7 OverrideMapRuntime test groups\n";
+    std::cout << "[PASS] 8 OverrideMapRuntime test groups\n";
 }
