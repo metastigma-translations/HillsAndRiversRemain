@@ -50,12 +50,25 @@ The renderer-independent owner is implemented:
 
 Exact-SHA GitHub Actions [#2582](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49152253538) passed native C++, Python and SDL3. Native logs report `[PASS] 7 OverrideMapRuntime test groups`, `[PASS] 4 Script opcode-25 mapFill command test groups`, and `[PASS] 81 GameEngineRuntime test groups`. SDL3 configure/build and platform event/game-host CTest passed.
 
-## Open boundary — outer suspend replay and structure reconciliation
+## Outer suspend replay plan — implemented, mapReWrite bodies still external
 
-Do not equate the GameEngine `mapFill` snapshot with the outer Game suspend component. The live first `OverrideMapChip` vector at Game +0xA3E0 uses 40-byte records; the adjacent second vector at +0xA3EC is a separate mapReWrite owner. The outer suspend setter clears both vector lengths and replays its two independently counted pair streams through selector-dependent native calls. For selector 23 it calls the four-argument `mapReWrite` overload with different mode values for the first and second streams; for selector 29 it calls `mapFill(x,y)` and then `mapReWrite(x,y)` for each pair; other selectors call `mapReWrite(x,y)`. This replay path is distinct from opcode-25 handling.
+The Game suspend setter's producer/consumer contract is reconciled:
+- The live first and second `OverrideMapChip` vectors are separate 40-byte-record owners at Game +0xA3E0 and +0xA3EC.
+- `getSuspendOverrideMapData()` walks both live vectors with a 40-byte stride and serializes only the two int32 key fields from each chip. Each list has its own word-count header; each live 40-byte record becomes one saved 8-byte key pair.
+- `setSuspendOverrideMapData()` resets both vector end pointers, then replays first-stream pairs followed by second-stream pairs.
+- Selector23 dispatches to four-argument `mapReWrite(x,y,3,false)` for the first stream and `mapReWrite(x,y,1,false)` for the second stream.
+- Selector29 dispatches `mapFill(x,y)` then two-argument `mapReWrite(x,y)` for each pair in each stream.
+- Other selectors dispatch two-argument `mapReWrite(x,y)` for each pair. The caller subsequently invokes `updateSortedBaseData()`.
 
-The paired producer/consumer cross-check is now complete: the getter at V7 0x18884 / V6 0x194B4 traverses both 40-byte live vectors at +0xA3E0 and +0xA3EC, copies only each record's two int32 key fields, and emits two independent count-prefixed 8-byte pair streams. The setter at V7 0x36C2C / V6 0x37D40 clears both vector end pointers before replaying the two streams. Do not raw-copy a saved pair stream into a 40-byte record, and do not collapse the +0xA3E0 and +0xA3EC vector owners.
+`core/game/game_suspend_override_map_replay_plan.hpp` now builds a typed, ordered representation of this native call sequence from the decoded outer payload. It records both vector resets, separate stream provenance, coordinates, selector-specific overload and mode arguments, and the post-replay sorted-BASE_DATA update. Five native test groups cover selectors 23/29/default, independent stream ordering, empty streams, and the process-18 no-OverrideMap branch. Exact-SHA GitHub Actions [#2597](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49160106008) passed native C++, Python and SDL3.
+
+This is a **replay plan**, not a production map-edit executor. The portable engine currently owns only the first-vector `mapFill` behavior through `OverrideMapRuntime`; the two-argument and four-argument `mapReWrite` runtime owners, second live vector, texture map at Game +0x5110, and actual suspend-to-GameEngine dispatch are not implemented yet.
 
 ## Explicit scope boundary
 
-This implementation does not add a renderer, texture upload, BASE_DATA mutation, opcode 27 `mapWriteScript`, or the separate pair-keyed texture map at Game +0x5110. It also does not claim that `GameSuspendOverrideMapAdapter` now restores the 40-byte presentation records. The remaining bounded task is to reconcile the 8-byte suspend replay representation with the two live map-edit owners and then connect the adapter to the appropriate engine state.
+The next implementation slice is to port scenario-specific `mapReWrite` behavior behind distinct owners:
+1. the selector23 four-argument path, preserving its separate first/second-vector modes and special-map gate;
+2. the two-argument path's pair-keyed texture-map selectors 5/7;
+3. the two-argument path's predefined 40-byte chip records for selectors 9/18/19/20/21/26/30/33/36/39.
+
+Do not merge these owners into opcode25's `mapFill` handler, do not treat 8-byte saved pairs as 40-byte chips, and do not claim that the replay plan now executes renderer/texture effects.
