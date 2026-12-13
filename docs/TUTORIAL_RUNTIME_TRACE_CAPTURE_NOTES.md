@@ -91,3 +91,9 @@ Use `--arch armv6` for the ARMv6 slice. Optional `--no-tables` disables the thre
 ### Validation boundary
 
 The helper and decoder tests are tracked. They exercise synthetic mapped memory only: exact Game/Script offsets, selected-base owner/soldier decoding, all 30×14 ARMY_DATA words, raw-table lengths and fail-closed short reads. They do **not** exercise live LLDB SBProcess/breakpoint APIs against the original app. No live trace has been captured; the first real attachment must verify ASLR slide, breakpoint resolution, register conventions and memory reads before any JSONL is treated as evidence.
+
+## LLDB helper correction — Script continuation byte is outside the 0x120-byte prefix
+
+CI #2406 caught a decoder boundary error in the first helper commit: script_snapshot() read Script raw prefix length 0x120 and then incorrectly indexed raw[0xB48]. The continuation byte is at Script +0xB48, well beyond that prefix. The corrected helper reads it separately at Game +0x04 +0xB48; it does not enlarge or mislabel the raw 0x120-byte prefix. The synthetic-memory test seeds the byte at that separately addressed offset.
+
+This was a helper/test error, not new evidence about the native game. CI #2406 Python failed only at this test; the other four new decoder tests passed. The corrected source is checked by the next exact-SHA CI run.

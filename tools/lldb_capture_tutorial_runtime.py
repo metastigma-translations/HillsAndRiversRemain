@@ -71,7 +71,7 @@ def script_snapshot(process, game):
             "active_event_108": i32(raw, 0x108), "command_cursor_10C": i32(raw, 0x10C),
             "operation_state_110": i32(raw, 0x110), "wait_remainder_114": i32(raw, 0x114),
             "deferred_start_118": i32(raw, 0x118), "skip_target_11C": i32(raw, 0x11C),
-            "continuation_gate_B48": raw[0xB48], "raw_hex": raw.hex()}
+            "continuation_gate_B48": read_memory(process, game + SCRIPT + 0xB48, 1)[0], "raw_hex": raw.hex()}
 
 
 def table_snapshot(process, game, fields):

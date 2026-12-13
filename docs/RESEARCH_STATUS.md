@@ -3,13 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current verified `main` before this documentation/tooling checkpoint: `edda7c534a2eb8a3909bddaccc5bf8fda3250b9e`.
-- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` passed Python, native progression and SDL3.
-- Parent CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` and CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` also passed all three jobs.
-- CI #2402–#2404 had no workflow artifacts. No live Tutorial trace/snapshot is claimed.
-- **New prepared tooling:** an LLDB helper with ARMv6/ARMv7 breakpoints and a synthetic-memory decoder test module are added in this checkpoint. The tests are not a live-app run.
-- **Open:** the first original-app LLDB attachment must validate the supplied ASLR slide, breakpoint installation, register values and actual table memory reads. The supplied SHA argument is checked against the known original Mach-O digest, but must be independently computed/verified by the operator.
-- **Next:** test the helper against the original Tutorial app; otherwise continue other independently evidenced work rather than stopping at the runtime blocker.
+- Current main before this correction checkpoint: 2e98fdd413afeea93c0f92074fc488c20ef99809.
+- CI #2406 for this exact SHA: Python failed because the first helper version indexed Script +0xB48 inside a 0x120-byte prefix. Four other decoder tests passed; native progression passed; SDL3 was still running at last query.
+- Correction: read the continuation byte separately at Game +0x04 +0xB48. The raw Script prefix remains 0x120 bytes.
+- Earlier CI #2404 (ffe3d41e467af343be0b8274ad6555bea4c40a1e), #2403 (35841bbeb2156f95fa25dd10a91565ecda3687c1) and #2402 (67e0a8dc080b727ef6d8aaf9185bf3704cf070af) passed Python, native progression and SDL3.
+- No live Tutorial trace/snapshot is claimed. The runtime occurrence and exact same-pass state remain Open.
+
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 

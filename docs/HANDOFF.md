@@ -3,14 +3,14 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- `main` is verified at `edda7c534a2eb8a3909bddaccc5bf8fda3250b9e`; the LLDB capture helper and tests are the next source checkpoint in this session.
-- Exact-SHA CI #2404 for `ffe3d41e467af343be0b8274ad6555bea4c40a1e` completed successfully: Python, native progression and SDL3 all passed.
-- Parent CI #2403 for `35841bbeb2156f95fa25dd10a91565ecda3687c1` and CI #2402 for `67e0a8dc080b727ef6d8aaf9185bf3704cf070af` also completed successfully for all three jobs.
-- CI #2402–#2404 had no workflow artifacts; no live Tutorial trace/snapshot is present.
-- **New prepared tooling:** `tools/lldb_capture_tutorial_runtime.py` installs ARMv6/ARMv7 breakpoints for GameScene → EventCtrl/ScriptFunc → opcode 40 → updateGamePlay → A850 gate and writes callback/memory records to JSONL. It snapshots Script, all 4 STATE_DATA records, all 100 BASE_DATA records and all 30 ARMY_DATA rows. See `docs/TUTORIAL_RUNTIME_TRACE_CAPTURE_NOTES.md`.
-- `tests/test_lldb_capture_tutorial_runtime.py` exercises the memory decoder under synthetic mapped memory; this is not LLDB/live-app validation.
-- **Open:** attach to the original app, verify the executable/ASLR slide, and test actual breakpoint resolution and native memory reads. Do not mark the live trace complete until that session produces evidence.
-- **Next:** run the LLDB helper against the original Tutorial app; if the host/device is unavailable, continue other independently evidenced portable/runtime work rather than repeat the closed Sally caller census.
+- Current main before this fix: 2e98fdd413afeea93c0f92074fc488c20ef99809.
+- Exact-SHA CI #2406 for that commit: python-tests failed in the newly added Script snapshot test; the first four decoder tests passed. Native progression passed; SDL3 was still running at the last query.
+- Root cause: the continuation byte is at Script +0xB48, outside the 0x120-byte raw Script prefix. The helper incorrectly indexed raw[0xB48].
+- Correction: read the continuation byte separately at Game +0x04 +0xB48; retain the raw Script prefix length of 0x120. Corrected helper and status are being checkpointed next.
+- Parent CI #2404 for ffe3d41e467af343be0b8274ad6555bea4c40a1e, #2403 for 35841bbeb2156f95fa25dd10a91565ecda3687c1, and #2402 for 67e0a8dc080b727ef6d8aaf9185bf3704cf070af all passed all three jobs.
+- No live Tutorial trace/snapshot is present. Synthetic-memory tests are not runtime evidence.
+- Next: verify the Script continuation offset fix in CI, then validate breakpoints and memory reads against the original Tutorial app.
+
 
 ## Verified process transition checkpoint — source binary paired audit
 
