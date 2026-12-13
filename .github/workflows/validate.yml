@@ -332,6 +332,13 @@ jobs:
           -o /tmp/test_game_suspend_payload
       - name: Run native Game suspend payload codec tests
         run: /tmp/test_game_suspend_payload
+      - name: Build native Game suspend runtime adapter tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_suspend_runtime_adapter.cpp
+          -o /tmp/test_game_suspend_runtime_adapter
+      - name: Run native Game suspend runtime adapter tests
+        run: /tmp/test_game_suspend_runtime_adapter
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
