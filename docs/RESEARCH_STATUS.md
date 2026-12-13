@@ -3,11 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this tooling checkpoint: `0a344b774f60b99cd7a637cc671f98d839b3df42`.
-- Exact-SHA CI #2418 for that base SHA completed successfully: Python, native progression and SDL3 all passed.
-- **New Confirmed Stage 2.7 implementation:** `tools/inspect_strings_plists.py` provides a read-only ZIP/IPA scanner; eight synthetic fixture tests pass locally. It strictly parses `bplist00` resources as `dict[str, str]`, catalogs other .strings formats separately and runs semantic-only plist round-trip checks.
-- Reproducible original-archive results: 56/56 binary plists parsed and passed semantic round-trip, 1,375 entries, 77 occurrences of 19 exact placeholders, 892 CRLF values, 271 trailing-space values, one empty value and 329 percent escapes across 34 percent-bearing values. No LF-only/lone-CR values found. Report: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
-- Stage 2.7 remains partial: native expansion-callsite mapping and the five non-binary Settings dictionaries are still Open.
+- Verified base `main` immediately before this status checkpoint: `f3c8d78dfb96808dd22ccb7752594a4515d3c87a`.
+- Exact-SHA CI #2419 for that SHA completed successfully: all three jobs passed—Python, native progression and SDL3.
+- **Confirmed Stage 2.7 implementation:** `tools/inspect_strings_plists.py` provides a read-only ZIP/IPA scanner; eight synthetic fixture tests pass in CI. It strictly parses `bplist00` resources as `dict[str, str]`, catalogs other .strings formats separately and runs semantic-only plist round-trip checks.
+- Independently verified original archive SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`: 61 total `.strings`; 56 binary / 5 BOM text; 1,375 string entries; 77 occurrences of 19 exact bracket tokens across 65 values / 10 dictionaries; 892 CRLF; 0 LF-only/lone-CR; 271 trailing-space; one empty value (`Network.strings:BattleHistory`); 329 valid `%HH` escapes in 34 percent-bearing values (three ordinary percentages). 56/56 semantic plist round-trips passed. Details: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
+- Stage 2.7 remains partial: native expansion-callsite mapping and the five Settings text resources remain Open.
 - Tutorial LLDB capture tooling remains CI-tested, but no original-app runtime trace has been captured.
 
 

@@ -3,12 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this tooling checkpoint: `0a344b774f60b99cd7a637cc671f98d839b3df42`.
-- Exact-SHA CI #2418 for `0a344b774f60b99cd7a637cc671f98d839b3df42` completed successfully (Python, native progression and SDL3 all passed).
-- **Stage 2.7 scanner implemented:** `tools/inspect_strings_plists.py` scans every ZIP/IPA `.strings`, strictly validates binary dictionaries as `dict[str, str]`, separates non-binary Settings strings, preserves exact placeholder spellings/whitespace and reports percent escapes. Eight regression tests in `tests/test_inspect_strings_plists.py` pass locally.
-- Re-running the scanner over the original archive reproduced 56/56 binary plist semantic round-trips, 1,375 entries, 77 placeholder occurrences/19 exact spellings, 892 CRLF values, 271 trailing-space values, one empty value and 329 percent escapes in 34 percent-bearing values. This is semantic round-trip only, not byte-identical serialization. Full audit: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
-- **Next:** map high-use placeholders to their native expansion callsites in both ARM slices. Parse the five non-binary Settings resources as a separate task; do not treat them as binary plists.
-- Tutorial LLDB capture remains prepared but no live original-app trace has been captured.
+- Verified `main` immediately before this status checkpoint: `f3c8d78dfb96808dd22ccb7752594a4515d3c87a`.
+- Exact-SHA CI #2419 for `f3c8d78dfb96808dd22ccb7752594a4515d3c87a` completed successfully: `python-tests`, `native-progression-tests` and `sdl3-platform-build` all passed.
+- **Stage 2.7 scanner implemented:** `tools/inspect_strings_plists.py` scans every ZIP/IPA `.strings`, strictly validates binary dictionaries as `dict[str, str]`, separates non-binary Settings strings, preserves exact placeholder spellings/whitespace and reports percent escapes. Eight regression tests are included in the repository CI.
+- Independently reran a byte-level archive census against the original ZIP (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`): 61 `.strings`, 56 binary plist, 5 BOM text Settings resources; all 56 binary plist decode as string dictionaries, 1,375 entries; 77 bracket-placeholder occurrences / 19 exact spellings / 65 values in 10 dictionaries; 892 CRLF values, 0 LF-only/lone-CR; 271 trailing-space values; one empty `Network.strings:BattleHistory`; 329 URL-style `%HH` escape occurrences in 34 percent-bearing values (3 other prose percentages). `plistlib` semantic re-encoding round-trip passed 56/56; no byte-identical serialization claim. See `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
+- **Next:** map high-use placeholders to native expansion callsites in both ARM slices; parse the five non-binary Settings resources as a separate task, without treating them as binary plists.
+- Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
 
 
 ## Verified process transition checkpoint — source binary paired audit
