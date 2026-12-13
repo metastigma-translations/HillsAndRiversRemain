@@ -195,3 +195,10 @@ The fresh Tutorial inventory does **not** contain a pre-seeded Shield. `startTut
 Raw item ID 5 is instead conditionally granted by Tutorial section-11 event index 3. Its CheckBaseEvent descriptor is a 1×1 rectangle centered on base index 13, with immediate appearance and selector +18=4/+19=4 wildcard; its nested opcode-7 payload is `00 05 01` (state 0, value 5, positive one-item control). The event is reserved through the Sally-specific `DamageCalculate` EventCheck path; that branch has already called ArmyInit(ABB8) and cleared A698 before the EventCheck. Exact paired call addresses and bytes are in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 44 and MAP_EVENT_NOTES.md.
 
 Thus the bundled event grants the Shield after the Sally-specific base-13 resolution; it is not present at fresh Tutorial initialization and does not demonstrate that the grant itself occurs with A698 active. See the lifecycle note for the remaining check of later Shield use during a new active Sally preparation.
+
+
+## 10. Shield category-5 application preserves active Sally
+
+Paired ARMv6/ARMv7 disassembly confirms that raw item ID 5 follows the normal category-5 path to process 13 / ItemUsed, not the category-6 Teleporter path. `updateItemUsed()` calls `UseItem` after the ItemUsed update completes (V7 `0x312C8`, V6 `0x3235C`). `UseItem` first calls `EventCheck(4,0,itemId,0)` (V7 `0x21C54`, V6 `0x22A48`), then enters the category-5 Shield arm (V7 `0x2221C–0x2233C`, V6 `0x23010–0x23130`). That arm updates the selected base effect and configures Shield positions; it has no A698/ABB8 access, ArmyInit or cancelArmy call. The Sally-aware cancelArmy path is category 6 Teleporter only (section 8).
+
+The Tutorial path therefore can attempt the section-11 Shield timer EventCheck without Shield itself cancelling an already active Sally. Whether A698 survives the following process-9 AI/TurnEnd callbacks remains the next open gate.

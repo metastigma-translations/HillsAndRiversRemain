@@ -1,5 +1,13 @@
 # Research status
 
+## Latest verified category-5 Shield use / active-Sally boundary checkpoint — 2026-12-13
+
+Starting main: `6c85d638a44f1805afd2729aa0007c92e6dbfcfa`; exact-SHA CI #2396 was queued and is being polled separately.
+
+Paired ARMv6/ARMv7 traces confirm category-5 Shield uses the normal ItemSelect → process 13 / ItemUsed path, then `UseItem` first calls `EventCheck(4,0,itemId,0)` before category dispatch. Its Shield branch configures BASE_DATA effect/Shield animation positions, with no A698/ABB8 access, ArmyInit or cancelArmy. The A698-aware Teleporter cancellation is category 6 only. Addresses: lifecycle section45, ITEM_SELECTION_NOTES section10, ITEM_APPLICATION_NOTES section10 and MAP_EVENT_NOTES “Shield raw item 5 EventCheck call order”.
+
+Thus Shield itself does not immediately cancel an active Sally and can attempt to reserve the section-11 timer event while Sally remains active. **Open:** whether updateComputer or TurnEndFunc/turnEnd clears Sally before the timer's type-5 EventCheck and opcode40. Next bounded audit is restricted to that process-9 call chain.
+
 ## Latest verified Tutorial Shield item provenance checkpoint — 2026-12-13
 
 Starting main: `e03b76d09a75cee73d4a0aaced47b0542dcc47f7`; exact-SHA CI #2395 passed all three jobs (native C++, Python and SDL3).

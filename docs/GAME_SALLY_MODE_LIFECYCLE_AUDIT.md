@@ -969,3 +969,24 @@ For `00 05 01`, the handler decodes state selector 0, value 5 and positive contr
 **Confirmed:** Tutorial's fresh inventory is empty; a bundled section-11 event can grant raw item ID 5 to state 0 after the Sally-specific DamageCalculate path for base index 13; A698 has already been cleared before that event reservation. The earlier statement that the Tutorial starting inventory itself contains Shield is withdrawn.
 
 **Open:** whether, after the grant event finishes, selecting/using Shield while a *new* Sally preparation is active leaves A698 intact until the type-5 timer event reaches opcode 40. The next bounded task is the category-5 `UseItem`/ItemUsed tail and the process-9 AI/TurnEnd paths that precede the timer EventCheck. Do not equate the post-settlement grant with an active-Sally opcode-40 execution.
+
+
+## 45. Category-5 Shield use does not cancel active Sally
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; paired ARMv6/ARMv7 trace.
+
+### Item selection → ItemUsed → UseItem order
+
+- In `updateItemSelect()`, category 5 takes the normal process-13 branch: ARMv7 `setProcess(13)` at `0x31490`, ItemUsed::show at `0x314D8`; ARMv6 `setProcess(13)` at `0x3253C`, show at `0x32584`.
+- Category 6, not category 5, is the separate Teleporter branch with the A698 check and `cancelArmy()`: V7 `0x313B8–0x3143C`, V6 `0x32464–0x324E8`.
+- In process 13, `updateItemUsed()` first advances ItemUsed; when it completes it calls `UseItem`: V7 `0x31250` then `0x312C8`; V6 `0x322E4` then `0x3235C`. The tutorial selector 2 does not take this function's network-only selector-5 `updateGamePlay()` re-entry.
+
+### UseItem order for raw item ID 5
+
+- `UseItem(state,itemId)` first calls `EventCheck(4,0,itemId,0)` before its per-category switch: ARMv7 `0x21C54`; ARMv6 `0x22A48`. Thus raw ID 5 attempts to reserve the section-11 type-4 timer event before Shield-specific effect handling.
+- The item category 5 switch arm is ARMv7 `0x2221C–0x2233C`, ARMv6 `0x23010–0x23130`. It reads/updates the selected BASE_DATA effect word, calls `getShieldPositions()`, and configures the ItemEffect positions. There is no A698 or ABB8 access, no `ArmyInit` call and no `cancelArmy` call in this category-5 arm.
+- The neighboring category-6 arm is separate and does not execute for raw item ID 5.
+
+**Confirmed:** after event 3 has granted item 5 to Tutorial state 0, the category-5 Shield selection and application path contains no Sally rollback/cancel. Its UseItem EventCheck occurs before the Shield effect arm; the effect arm itself does not clear A698 or free ABB8. This closes Shield use as an immediate Sally reset edge.
+
+**Open:** after the type-4 timer script is reserved, determine whether `updateComputer()` or `TurnEndFunc()/turnEnd()` can reset Sally before `EventCheck(5,0,0,0)` reaches the section-11 type-5 event. Keep the final process-10 transition conditional until that preceding process-9 call chain is closed.

@@ -193,3 +193,10 @@ Still unresolved:
 - whether any uncommon caller reaches UseItem outside the documented player/AI flows.
 
 Do not turn item effect update counts into seconds without the separate native timing conversion.
+
+
+## 10. Shield item application and Sally boundary
+
+For raw item ID 5, `Game::UseItem` calls `EventCheck(4,0,5,0)` before category dispatch (ARMv7 `0x21C54`, ARMv6 `0x22A48`). The category-5 Shield arm then configures the selected BASE_DATA effect and Shield ItemEffect positions (V7 `0x2221C–0x2233C`, V6 `0x23010–0x23130`). It does not read or write A698/ABB8 and does not call ArmyInit or cancelArmy. The separate category-6 Teleporter route owns the Sally-aware cancellation; do not generalize it to Shield. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 45.
+
+The timer event is reserved before Shield's own visual/effect branch. Whether active Sally remains intact through subsequent process-9 updateComputer/TurnEndFunc passes is still open.

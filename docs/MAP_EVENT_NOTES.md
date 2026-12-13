@@ -2811,3 +2811,8 @@ The matching caller is the Sally-specific branch of `DamageCalculate(int)`:
 - that branch calls `ArmyInit(Game +0xABB8)` and clears A698 immediately before EventCheck: ARMv7 ArmyInit `0x2EB38`, A698 store `0x2EB4C`; ARMv6 ArmyInit `0x2FAE4`, A698 store `0x2FAF8`.
 
 The event is therefore a conditional post-Sally-settlement Shield grant, not a starting inventory seed and not proof that opcode 7 executes while A698 is active. The Tutorial state-0 starting inventory is independently initialized to five -1 slots by initState selector 2; exact paired addresses are in GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 44.
+
+
+## Shield raw item 5 EventCheck call order
+
+The raw item-5 application path calls `EventCheck(4,0,itemId,0)` at the very start of `Game::UseItem`, before its item-category switch: ARMv7 `0x21C54`, ARMv6 `0x22A48`. For item ID 5, this is the section-11 type-4 timer descriptor match documented above. The category-5 Shield branch then configures the Shield base effect and ItemEffect positions (V7 `0x2221C–0x2233C`, V6 `0x23010–0x23130`), with no A698/ABB8 access, ArmyInit or cancelArmy. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 45.
