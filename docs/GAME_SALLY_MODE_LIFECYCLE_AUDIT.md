@@ -795,3 +795,61 @@ The relevant order inside process-9 `updateGamePlay()` after GameScene has dispa
 **Static conclusion:** the four targeted post-opcode helpers do not impose an unconditional A698 reset. The two Bomb cleanup paths clear it only when their outer feature gate is active and the provisional troop count is zero; a positive provisional count takes the branch around the clear. `longTapGauge()` proves that positive provisional count is a native state while A698 is nonzero. This removes the hypothesized mandatory same-pass Sally reset at the process-9 A850 transition.
 
 **Still Open:** this is not yet a proof that a supplied event script containing opcode 40 is actually admitted during a live Sally interval. The remaining bounded check is the process-9 `updateComputer()/TurnEndFunc()` indirect cleanup edges plus a real event-data occurrence/reachability check for opcode 40. Keep the final native overlap claim Open until that input/event path is evidenced; do not claim device/live timing.
+
+
+## 40. Bundled SetGameEnd → EventCheck → opcode-40 route
+
+Source: original universal Mach-O SHA-256 `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`; bundled `map.dat` SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`. ARMv6 and ARMv7 control flow agree.
+
+### Actual first-Story event record
+
+In the first Story `map.dat` section (file range `[0x3C,0x1699)`), Script::LoadMapEvent reaches event-count byte at section offset `0x1237` (file offset `0x1273`): count 6. Event index 4 has:
+
+- 30-byte descriptor: `0504010e0101000000000000000000000000040000000000000000000000`;
+- descriptor +1 (event type) = 4;
+- +6 (appearance condition) = 0, so IsEventAppear takes its immediate-success branch;
+- +18 (EventCheck selector) = 4;
+- +19 = 0 (state selector);
+- nested-string count = 4.
+
+Its four nested Script command records, in order, are:
+
+| Index | Marker/opcode | Payload bytes | Raw role |
+|---:|---:|---|---|
+| 0 | 28 | `0A` | wait |
+| 1 | 0 | `195B02000100` | message |
+| 2 | 30 | `00010014` | opcode 30 command |
+| 3 | 40 | `03` | gameEndScript operand 3 |
+
+The opcode-40 nested record begins at section offset `0x150D` (file offset `0x1549`) and stores one signed command operand byte `03`. The Script opcode map and gameEndScript handler are already documented in MAP_EVENT_NOTES and lifecycle section 37; this is a real bundled command, not a synthetic fixture.
+
+### Native admission path from SetGameEnd
+
+`updateGamePlay()` calls `SetGameEnd()` before its final A850 test (the process-9 call order is in GAME_UPDATE_DISPATCH_NOTES.md, section 9). SetGameEnd iterates each entered-state bit in Game +0xA7EC. For state 0:
+
+1. It requires the state-0 entered bit (bit 0) to be set.
+2. It requires Game +0xA810 state-0 ruin flag to be false.
+3. It calls `GetSoldier(0)` and proceeds only when the result is zero.
+4. It sets the Game +0xA810 state-0 flag, then calls `EventCheck(4,4,0,0)` and `EventCheck(4,7,0,0)`.
+
+Paired addresses for the state-0 branch:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| SetGameEnd entry | `0x15CA4` | `0x167B8` |
+| test entered-state bit 0 | `0x15CBC` | `0x167CC` |
+| read ruin flag 0 | `0x15CD8–0x15CE0` | `0x167EC–0x167F4` |
+| GetSoldier(0) | `0x15CE8` | `0x167FC` |
+| set ruin flag 0 | `0x15D08` | `0x1681C` |
+| EventCheck(4,4,0,0) | `0x15D1C` | `0x16830` |
+| EventCheck(4,7,0,0) | `0x15D34` | `0x16848` |
+
+For type-4 EventCheck, the second argument is matched to descriptor byte +18; selector 4's CheckExtraEvent branch compares descriptor signed byte +19 with the third EventCheck argument. Therefore the bundled record above matches `EventCheck(4,4,0,0)`. Its appearance byte +6 is zero. EventCheck reserves the matching event only while `hasWinner()` is false; at this point A850 is still -1. Because the process-9 EventCtrl for this frame already ran before updateGamePlay, the newly reserved event is first advanced on a later GameScene EventCtrl call.
+
+The event command list then reaches opcode 40, which writes signed operand `3` to Game +0xA850 and calls ScriptStackClear. Script::isRun() consequently returns false, and GameScene can dispatch process 9 to updateGamePlay in that same GameScene call. This is the concrete bundled path from SetGameEnd's state-loss check to the A850 process-10 gate.
+
+### Sally overlap boundary
+
+**Confirmed:** SetGameEnd has no A698 read/test/clear. Its state-0 EventCheck path is independent of Game +0xA7E8 (active state) and of the Sally provisional index. The event's commands are wait, message, opcode 30 and opcode 40; none is a Sally cleanup opcode. The existing Sally lifecycle evidence also proves that a positive provisional ARMY_DATA[ABB8].+0x08 can exist while A698 is nonzero, and the Bombard/updateBombItem A698 clears are conditional on that count being zero.
+
+**Still Open:** this establishes a real bundled event-admission path and removes the idea that opcode 40 is only an abstract dispatch-table possibility. It does not yet prove that the *preceding* `updateComputer()` and `TurnEndFunc()` work in the same process-9 pass cannot clear Sally before SetGameEnd, or prove an actual device/runtime occurrence of the conditional state-0-loss predicate while another state has active Sally. Next bounded audit: only the indirect A698 clear edges in `updateComputer()/ComputerUseItem()/ComputerFunc()` and `TurnEndFunc()/turnEnd()`; preserve the remaining overlap as static conditional, not live capture.

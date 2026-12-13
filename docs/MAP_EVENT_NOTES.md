@@ -2779,3 +2779,17 @@ Verification:
 - CI [#2301](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/48976379968) passed the exact current `main` SHA `552f375220821f97806a9ac6a97dda83d49b6aad`: native progression, Python and SDL3 platform jobs all succeeded.
 
 The earlier "Portable implementation boundary" above is historical and superseded by this verified implementation. The native ARMv6/ARMv7 trace remains the source of truth for field semantics.
+
+
+## Bundled first-Story SetGameEnd event containing opcode 40
+
+The supplied first Story `map.dat` section (file range `[0x3C,0x1699)`, SHA-256 `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`) contains a concrete event record that connects the native `SetGameEnd()` EventCheck call to Script opcode 40.
+
+- Event-count byte: section offset `0x1237`, value 6.
+- Event index 4 descriptor: `0504010e0101000000000000000000000000040000000000000000000000`.
+- Descriptor type byte +1 = 4; appearance byte +6 = 0; EventCheck selector byte +18 = 4; state match byte +19 = 0.
+- Its four nested command records are: opcode 28 payload `0A`; opcode 0 payload `195B02000100`; opcode 30 payload `00010014`; opcode 40 payload `03`. The opcode-40 record starts at section offset `0x150D` (file offset `0x1549`).
+
+In both ARM slices, `Scene::Game::SetGameEnd()` checks each entered state. For state 0 it requires A7EC bit 0 set, A810 ruin flag 0 clear and `GetSoldier(0)==0`; it then sets the ruin flag and calls `EventCheck(4,4,0,0)` (V7 `0x15D1C`, V6 `0x16830`). EventCheck's type-4 selector-4 branch matches descriptor +18 = 4 and +19 = the requested state index, and the event's appearance check succeeds immediately. With no winner (A850=-1), EventCheck reserves this event for later EventCtrl processing. See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md, section 40, for the complete paired call chain and the remaining Sally overlap boundary.
+
+This is static code/data reachability evidence, not a live playthrough or device capture.
