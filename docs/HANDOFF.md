@@ -3,11 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this status checkpoint: `f3c8d78dfb96808dd22ccb7752594a4515d3c87a`.
-- Exact-SHA CI #2419 for `f3c8d78dfb96808dd22ccb7752594a4515d3c87a` completed successfully: `python-tests`, `native-progression-tests` and `sdl3-platform-build` all passed.
-- **Stage 2.7 scanner implemented:** `tools/inspect_strings_plists.py` scans every ZIP/IPA `.strings`, strictly validates binary dictionaries as `dict[str, str]`, separates non-binary Settings strings, preserves exact placeholder spellings/whitespace and reports percent escapes. Eight regression tests are included in the repository CI.
-- Independently reran a byte-level archive census against the original ZIP (SHA-256 `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`): 61 `.strings`, 56 binary plist, 5 BOM text Settings resources; all 56 binary plist decode as string dictionaries, 1,375 entries; 77 bracket-placeholder occurrences / 19 exact spellings / 65 values in 10 dictionaries; 892 CRLF values, 0 LF-only/lone-CR; 271 trailing-space values; one empty `Network.strings:BattleHistory`; 329 URL-style `%HH` escape occurrences in 34 percent-bearing values (3 other prose percentages). `plistlib` semantic re-encoding round-trip passed 56/56; no byte-identical serialization claim. See `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
-- **Next:** map high-use placeholders to native expansion callsites in both ARM slices; parse the five non-binary Settings resources as a separate task, without treating them as binary plists.
+- Verified `main` immediately before this documentation checkpoint: `3c00e72dde5abc160fe2ec0efa8072293364ba01`.
+- Exact-SHA CI #2419 for parent `f3c8d78dfb96808dd22ccb7752594a4515d3c87a` passed all three jobs: Python, native progression and SDL3.
+- **New Confirmed Stage 2.7 native mapping:** `Scene::StageConfig::getMacroText(NSString*, int) const` replaces `[num]` by formatting its integer argument with Objective-C `stringWithFormat:` and replacing the exact token with `stringByReplacingOccurrencesOfString:withString:`. The same code/data flow is present in ARMv7 (`0x92B38`) and ARMv6 (`0x944C8`).
+- Its confirmed callers are `createInitItemCountText` (`StageConfig+0xB00`, key `System.strings:kCountMacro`) and `createStateCountText` (`StageConfig+0xAF8`, key `System.strings:kStateMacro`). Original English values are `[num]` and `Countries: [num]`. Full selector refs, CFString addresses and caller evidence: `docs/STAGE_CONFIG_MACRO_TEXT_NOTES.md`.
+- The distinct item-help `[num]`/`[sec]`/`[rate]` mapping remains documented in `docs/ITEM_MACRO_EXPANSION_NOTES.md`.
+- **Next:** map remaining high-use tokens (`[stagename]`, `[personname]`, `[enemy]`, `[condition]`, `[itemname]`) to their native expansion paths in both ARM slices; then parse the five BOM Settings text dictionaries separately.
 - Tutorial LLDB capture remains prepared and CI-tested; no live original-app trace has been captured.
 
 
