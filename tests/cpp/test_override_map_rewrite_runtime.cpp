@@ -335,10 +335,10 @@ bool testSelectorNineteenErasesOnlyFirstMatchingFirstVectorRecord() {
     game::OverrideMapRewriteRuntime runtime;
     auto initial = runtime.snapshot();
     const game::OverrideMapChipRecord firstMatch{
-        {{7, 1}, {10.0F, 11.0F, 12.0F, 13.0F}, {14.0F, 15.0F, 16.0F, 17.0F}}
+        {{7, 1}}, {10.0F, 11.0F, 12.0F, 13.0F}, {14.0F, 15.0F, 16.0F, 17.0F}
     };
     const game::OverrideMapChipRecord secondMatch{
-        {{7, 1}, {20.0F, 21.0F, 22.0F, 23.0F}, {24.0F, 25.0F, 26.0F, 27.0F}}
+        {{7, 1}}, {20.0F, 21.0F, 22.0F, 23.0F}, {24.0F, 25.0F, 26.0F, 27.0F}
     };
     initial.firstVector = {
         {{4, 4}, {1.0F, 1.0F, 1.0F, 1.0F}, {2.0F, 2.0F, 2.0F, 2.0F}},
@@ -346,7 +346,7 @@ bool testSelectorNineteenErasesOnlyFirstMatchingFirstVectorRecord() {
         secondMatch
     };
     initial.secondVector.push_back(game::OverrideMapChipRecord{
-        {{7, 1}, {30.0F, 31.0F, 32.0F, 33.0F}, {34.0F, 35.0F, 36.0F, 37.0F}}
+        {{7, 1}}, {30.0F, 31.0F, 32.0F, 33.0F}, {34.0F, 35.0F, 36.0F, 37.0F}
     });
     runtime.restoreSnapshot(initial);
 
@@ -379,10 +379,10 @@ bool testSelectorNineteenExistingUnsupportedPairStillErasesFirstVectorMatch() {
     game::OverrideMapRewriteRuntime runtime;
     auto initial = runtime.snapshot();
     initial.firstVector.push_back(game::OverrideMapChipRecord{
-        {{4, 4}, {41.0F, 42.0F, 43.0F, 44.0F}, {45.0F, 46.0F, 47.0F, 48.0F}}
+        {{4, 4}}, {41.0F, 42.0F, 43.0F, 44.0F}, {45.0F, 46.0F, 47.0F, 48.0F}
     });
     initial.secondVector.push_back(game::OverrideMapChipRecord{
-        {{4, 4}, {51.0F, 52.0F, 53.0F, 54.0F}, {55.0F, 56.0F, 57.0F, 58.0F}}
+        {{4, 4}}, {51.0F, 52.0F, 53.0F, 54.0F}, {55.0F, 56.0F, 57.0F, 58.0F}
     });
     runtime.restoreSnapshot(initial);
 
