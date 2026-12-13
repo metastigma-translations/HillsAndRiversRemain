@@ -1,4 +1,5 @@
 #include "../../platform/sdl3/game_application.hpp"
+#include "../../platform/sdl3/save_data_skip_file_store.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1199,6 +1200,86 @@ bool testFactoryRejectsInvalidNativeBaseDataSnapshot() {
                   "invalid host-supplied BASE_DATA is rejected with its exact validation status");
 }
 
+bool testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl() {
+    TempFile file;
+    if (!expect(file.write(makeFreeMapDat()),
+                "SaveData::Skip bootstrap fixture writes freemap.dat")) {
+        return false;
+    }
+
+    const std::filesystem::path preferenceRoot =
+        file.path.string() + ".preferences";
+    std::error_code fileError{};
+    std::filesystem::remove_all(preferenceRoot, fileError);
+
+    game::SaveDataSkipSnapshot saved{};
+    saved.introductionMarkers[9] = true;
+    saved.group2Words = {{
+        0x80000001u, 2u, 3u, 4u, 5u, 6u, 7u, 8u,
+        9u, 10u, 11u, 12u, 13u, 14u, 15u, 0xFEDCBA98u
+    }};
+    const auto bytes = saved.encodeLittleEndianBytes();
+    platform::sdl3::Sdl3SaveDataSkipFileStore writer(preferenceRoot);
+    if (!expect(writer.writeAndSynchronize(
+                    game::kSaveDataSkipPreferenceKey,
+                    bytes.data(), bytes.size()),
+                "native direct_flag.dat fixture is written through the SDL3 file store")) {
+        std::filesystem::remove_all(preferenceRoot, fileError);
+        return false;
+    }
+
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::Sdl3SaveDataSkipServices skipServices(preferenceRoot);
+    if (!expect(skipServices.loadAndBind(gameHost) ==
+                    script::SaveDataSkipLoadStatus::loaded
+                    && gameHost.scriptEventFlagPersistenceHost() ==
+                        &skipServices.persistenceHost(),
+                "SDL3 startup binds the loaded Skip host through GameEngineHost")) {
+        std::filesystem::remove_all(preferenceRoot, fileError);
+        return false;
+    }
+
+    auto created = platform::sdl3::GameApplication::createFromFreeMapFile(
+        file.path, 23, 4, 2, gameHost, managerHost, platformServices);
+    if (!expect(static_cast<bool>(created),
+                "Free Map factory accepts the bound SaveData::Skip startup state")) {
+        std::filesystem::remove_all(preferenceRoot, fileError);
+        return false;
+    }
+
+    const auto scriptSnapshot =
+        created.application->gameRuntime().copyNativeScriptEventSnapshot();
+    if (!expect(scriptSnapshot.has_value()
+                    && scriptSnapshot->eventFlags.group2 == saved.group2Words,
+                "all sixteen loaded group-2 words seed the owned Script snapshot before EventCtrl")) {
+        std::filesystem::remove_all(preferenceRoot, fileError);
+        return false;
+    }
+
+    auto updated = saved.group2Words;
+    updated[3] = 0xAABBCCDDu;
+    auto* persistence = gameHost.scriptEventFlagPersistenceHost();
+    if (!expect(persistence != nullptr
+                    && persistence->saveSkipGroup2Words(updated),
+                "the bound GameEngineHost service persists subsequent group-2 mutations")) {
+        std::filesystem::remove_all(preferenceRoot, fileError);
+        return false;
+    }
+
+    platform::sdl3::Sdl3SaveDataSkipServices reloaded(preferenceRoot);
+    const auto reloadStatus = reloaded.load();
+    const bool persisted =
+        reloadStatus == script::SaveDataSkipLoadStatus::loaded
+        && reloaded.persistenceHost().snapshot().introductionMarkers[9]
+        && reloaded.persistenceHost().snapshot().group2Words == updated;
+    std::filesystem::remove_all(preferenceRoot, fileError);
+    return expect(persisted,
+                  "one shared direct_flag.dat retains Introduction markers while GameEngine saves group2");
+}
+
 bool testFactoryPreservesResourceAndMapIdErrors() {
     TempFile file;
     if (!expect(file.write(makeFreeMapDat()),
@@ -1259,9 +1340,10 @@ int main() {
         && testFactoryRejectsUnknownConditionalAppearance()
         && testFactoryDoesNotInventTeamIndexWithoutRegulationOverride()
         && testFactorySeedsInitialSallyModeGlobals()
+        && testFactorySeedsLoadedSaveDataSkipGroup2BeforeEventCtrl()
         && testFactoryRejectsInvalidNativeBaseDataSnapshot()
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 22 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 23 GameApplication bootstrap test groups\n";
 }
