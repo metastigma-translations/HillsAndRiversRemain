@@ -1852,14 +1852,21 @@ All six accepted selector-9 key pairs are now individually projected: `(9,4)`, `
 
 The texture map at Game +0x5110 is separate from the OverrideMapChip vector at Game +0xA3E0. Do not merge opcode 27 with opcode 25: opcode 25 calls the separate Game::mapFill() helper, while opcode 27 calls Game::mapReWrite().
 
+The selector-18 key (6,1) path has an independently confirmed first-vector ownership and toggle contract in both slices:
+- ARMv7: `mem_find` begins at `0x35918` after vector begin/end are read from Game `+0xA3E0/+0xA3E4`. On a missing key, the branch verifies `x==6` at `0x3593C` and `y==1` at `0x35948`, constructs at `0x359E4`, and joins the first-vector append path at `0x355E8`. A found key branches to the erase path at `0x35B00`.
+- ARMv6: the corresponding `mem_find` call is `0x36A1C`; the missing-key checks are `0x36A40` and `0x36A4C`; constructor `0x36AE8`; first-vector append joins at `0x366EC`; found keys branch to erase at `0x36C04`.
+
+The CGRect mapping is **not yet closed across architectures**. ARMv7's source and destination values project to source `(0,0,352,96)` and destination `(768,320,352,96)`, using literal targets `0x36210` (352), `0x3623C` (96), `0x36224` (768), `0x361D4` (320). In ARMv6, the corresponding code writes the first three matching values, but the fourth LDR at `0x36A94` has PC-relative target `0x373E0`, whose current listing decodes as an instruction word `0xE28D9E67`, not a confirmed CGRect literal. Do not create a shared portable chip projection until this ARMv6 code/data reference is resolved.
+
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:
 
 | Scenario ID (Game +0xA7E0) | Accepted command pair(s) | Confirmed behavior |
 |---:|---|---|
-| 9 | (9,4), (0,2), (0,9), (1,7), (6,9), (7,9) | Constructs the corresponding predefined overlay record(s) and adds them to the vector |
-| 18 | (6,1) | If the key already exists, erases its record; otherwise adds the predefined record |
+| 9 | (9,4), (0,2), (0,9), (1,7), (6,9), (7,9) | Constructs a predefined 40-byte chip for the exact key and appends it to the second vector (+0xA3EC) |
+| 18 | (6,1) | Searches the first vector (+0xA3E0); if the key exists, erases it; otherwise constructs and appends the predefined chip |
 | 19 | (7,1), (8,1) | If the key already exists, erases its record; otherwise adds the matching predefined record |
 | 20 | (2,2), (4,2) | Adds the corresponding predefined record |
 | 21 | (2,0), (0,2), (1,4), (2,4), (4,1) | Adds the corresponding predefined record |
