@@ -374,6 +374,13 @@ jobs:
           -o /tmp/test_game_suspend_result_projection
       - name: Run native Result suspend projection tests
         run: /tmp/test_game_suspend_result_projection
+      - name: Build native SaveData Skip persistence tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_save_data_skip_persistence.cpp
+          -o /tmp/test_save_data_skip_persistence
+      - name: Run native SaveData Skip persistence tests
+        run: /tmp/test_save_data_skip_persistence
 
   sdl3-platform-build:
     runs-on: ubuntu-latest
