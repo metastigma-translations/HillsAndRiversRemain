@@ -122,3 +122,39 @@ Date: 2026-12-13
 The same `Text::Network::getText` helper argument pattern documented above applies here: `localizedStringForKey:value:table:` receives a table pointer from `__DATA,__const` rather than the canonical `Network` CFString, and the explicit fallback is `wholebody_damon.png`. Foundation's runtime reaction to the non-CFString table pointer is not established.
 
 The separate `PlayerHeadSelecting` source key, whose value contains `[playername]`, is not the key passed by the confirmed V6 `WaitBaseSelect::show()` call. Whether that separate entry has a native consumer remains Open; do not merge it with `HeadSelecting`.
+
+
+## PlayerHeadSelecting / [playername] — whole-slice negative consumer census
+
+Date: 2026-12-13
+
+The original source `Network.strings` includes:
+
+| Key | Exact value |
+|---|---|
+| `PlayerHeadSelecting` | `[playername] is choosing a\r\nheadquarters.` |
+| `PlayerCharacterSelecting` | `[playername] is choosing a character.` |
+
+A full-byte scan of the complete ARMv6 and ARMv7 thin Mach-O slices found no exact occurrence of either key or the `[playername]` token in ASCII, UTF-16LE, or UTF-16BE.
+
+The complete direct BL inventory for `Text::Network::getText(NSString*)` is:
+
+| Caller | ARMv7 call VA | ARMv6 call VA | Actual argument result |
+|---|---:|---:|---|
+| `Scene::CharacterSelect::createBattleHistory(int,int)` | `0x953D4` | `0x96D80` | V6 CFString `BattleHistory`; V7 pointer in `__DATA,__objc_const`, not a CFString |
+| `Scene::WaitBaseSelect::show()` | `0xBC56C` | `0xBE038` | V6 CFString `HeadSelecting`; V7 pointer in `__DATA,__const`, not a CFString |
+| `Text::Network::getWinLoseText(int,int)` | `0xD893C` | `0xDA6B0` | `WinLoseCount` |
+
+### CharacterSelect::createBattleHistory argument
+
+- V6 passes the CFString object at `0x1049DC`; its backing C string is `0xFAA44`, length 13, exact value `BattleHistory`. The source dictionary value is exactly empty (`""`).
+- V7 passes `0xFF9DC`, inside `__DATA,__objc_const` (section starts `0xFF6B0`); the raw 16 bytes at the target are `B3 36 0F 00 F5 30 0F 00 00 00 00 00 DD 36 0F 00`. It is not a CFString record.
+- Both methods pass the helper's returned pointer to `ipl::Texture::createText` for `CharacterSelect+0x248` (ARMv7 `0x953F4`, ARMv6 `0x96D9C`). The separate WinLoseCount result is created into `CharacterSelect+0x290`.
+
+This caller does not reference `PlayerHeadSelecting` or `PlayerCharacterSelecting`.
+
+### Classification and boundary
+
+**Confirmed negative result:** no fixed key or token reference and no direct `Text::Network::getText` callsite for either player-name selection string was identified in the complete supplied ARMv6/ARMv7 slices. The known direct caller arguments resolve instead to `HeadSelecting` (V6 only), `BattleHistory` (V6 only), and `WinLoseCount`.
+
+**Open boundary:** dynamically constructed keys, indirect lookups, and behavior outside the supplied executable are not excluded. The shared Network helper's non-CFString `table:` pointer means that neither the V6 nor V7 localization result should be inferred as a successful Foundation lookup. No live multiplayer session or user-visible prompt is claimed.

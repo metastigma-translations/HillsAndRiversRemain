@@ -101,7 +101,7 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Open:** the other placeholder tokens are not globally mapped by this audit. Preserve their exact bytes and use the per-token technical notes; do not infer semantics from names or English prose.
 
-Next: determine whether the separate `Network.strings:PlayerHeadSelecting` key and `[playername]` token have any native consumer. Start with the direct `Text::Network::getText` caller census and exact key/token references in both slices; only follow a proven caller. `WinLoseCount` and `WaitBaseSelect::show()` are already documented in `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
+Next: classify the remaining `Game.strings` key `35`, exact value `[influence] eliminated.`, against both ARM slices. Locate its native key/token consumer and preserve exact pointer/argument evidence; if there is no static consumer, record only that bounded negative result. The Network WinLoseCount, WaitBaseSelect, and PlayerHeadSelecting/[playername] census is already documented in `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
 
 
 ## Reproducible read-only scanner

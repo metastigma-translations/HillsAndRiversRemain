@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` base: `f2417aa0b760b5c3d3738b4ef180223a7b1936df`; exact-SHA CI #2463 was queued at last query.
-- **Confirmed Network WinLoseCount anomaly:** the source template is `[num1] wins [num2] losses`; V6 searches the two correct token CFStrings, V7 searches `kStageNoMacro` for the first token; both formatting calls use the no-directive filename `gameover_handicap_button.png`. The localization helper is passed a `__DATA,__const` table pointer and the explicit `wholebody_damon.png` fallback.
-- **Confirmed WaitBaseSelect argument:** V6 passes the `HeadSelecting` CFString to `Text::Network::getText`; V7 passes a raw address in `__DATA,__const`, not a CFString. The result is forwarded to `TextWindow::show` with false. Full sites and pointer bytes: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
-- **Next:** classify the separate `PlayerHeadSelecting` / `[playername]` source entry for real native consumers in both slices. Keep all static-to-runtime boundaries explicit.
+- Verified current `main` base: `490e608d6fe6ad5dd4fcf20e76b39df1bd9fd347`; exact-SHA CI #2464 was queued at last query. CI #2463 for its parent completed successfully.
+- **Confirmed Network negative consumer result:** neither `PlayerHeadSelecting`, `PlayerCharacterSelecting`, nor `[playername]` occurs in either complete Mach-O slice as ASCII/UTF-16. The complete direct `Text::Network::getText` call inventory contains only CharacterSelect::createBattleHistory, WaitBaseSelect::show, and getWinLoseText. The V6 arguments are `BattleHistory` (empty source value), `HeadSelecting`, and `WinLoseCount`; the corresponding V7 CharacterSelect/WaitBaseSelect arguments are non-CFString pointers in `__objc_const` / `__DATA,__const`.
+- Exact evidence and static/runtime boundary: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
+- **Next:** classify the remaining Game.strings key 35 `[influence]` consumer; do not reopen Network.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
