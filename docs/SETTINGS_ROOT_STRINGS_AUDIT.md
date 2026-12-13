@@ -40,3 +40,16 @@ The original 61-file `.strings` census remains 56 binary game dictionaries plus 
 **Confirmed:** all five raw file identities and lengths; UTF-8 BOM on each; successful OpenStep plist validation and JSON conversion; exact four-key schema; all 20 locale/key values.
 
 **Not claimed:** that these Settings labels are wired to a live Settings UI on the current device or that every localized preference is available in all runtime contexts. The reduced archive contains these five text dictionaries; no on-device Settings presentation trace was captured.
+## Reproducible read-only OpenStep parser
+
+Added `tools/inspect_settings_root_strings.py` and 14 regression tests in `tests/test_inspect_settings_root_strings.py`.
+
+Command:
+
+```text
+python tools/inspect_settings_root_strings.py "Hills and Rivers Remain.zip" --json
+```
+
+The tool parses only the resource grammar found in these five BOM-prefixed Settings files: C-style comments plus quoted string key/value statements terminated by semicolons. It supports the tested common escape forms, reports exact source SHA-256/size/keys/values, and fails closed on unsupported syntax, malformed UTF-8, missing BOM or duplicate keys. It is deliberately **not** a general OpenStep property-list parser and does not replace the binary-only `.strings` scanner. The source archive and members are never rewritten.
+
+The original archive run reproduced all five locale files, four keys per file and the exact hashes/values recorded in this audit.

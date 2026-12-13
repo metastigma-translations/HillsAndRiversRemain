@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main`: `6e11b71be39029a88aa56c143050bb5b89bbeda8`; exact-SHA CI #2442 was still running (Python success; native progression and SDL3 in progress at last query).
-- **Confirmed Settings schema:** `Settings.bundle/Root.plist` is a 1,489-byte XML plist (SHA-256 `3c0bc6a4d6b74a73c2be5a2d0913c075b2d8c1c6ed51d609c2765c34af2e4243`) with six PreferenceSpecifiers and `StringsTable=Root`. The group/title, slider key/bounds/default and three toggle keys/defaults are recorded in `docs/SETTINGS_ROOT_PLIST_SCHEMA_AUDIT.md`.
-- The four nonempty title identifiers in Root.plist match the four keys in each of the five localized Root.strings dictionaries. Top-level `Title=YOUR_PROJECT_NAME` remains an unresolved literal template value, not inferred product metadata.
-- Next bounded task: decide and test the reusable OpenStep parser approach for the five Root.strings resources; no live Settings UI or preference persistence claim.
+- Verified base `main` immediately before this tooling checkpoint: `d1aa6cc6e1ac9e3674d706e28ddace2cc7a519b9`; exact-SHA CI #2443 completed successfully on all three jobs.
+- **Confirmed reproducible Settings OpenStep parser:** `tools/inspect_settings_root_strings.py` plus 14 focused regression tests in `tests/test_inspect_settings_root_strings.py`. It strictly reads BOM-prefixed quoted key/value statements and C-style comments from Settings Root.strings only; unsupported syntax and duplicate keys fail closed. It reports exact archive/member hashes and values without rewriting the ZIP.
+- Original archive run reproduced five locale files × four keys with the exact values, sizes and SHA-256 values documented in `SETTINGS_ROOT_STRINGS_AUDIT.md`. The parser is deliberately scoped, not advertised as a general OpenStep plist implementation.
+- Next: inspect actual `volume`, `bgm`, `se`, and `fix_orientation` key references in Info.plist and both ARM slices; no runtime preference effects are inferred yet.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 

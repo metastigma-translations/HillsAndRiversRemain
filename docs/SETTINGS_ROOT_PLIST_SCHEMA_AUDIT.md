@@ -49,3 +49,7 @@ The blank second group specifier has an empty title and therefore has no matchin
 **Confirmed:** archive subtree inventory; Root.plist hash/size/XML format; all top-level fields; six ordered preference specifiers with exact types, title identifiers, keys, numeric bounds and default values; mapping of the four localized title identifiers to the five Root.strings dictionaries.
 
 **Not claimed:** that the Settings UI was launched on a device, that the operating system displayed every specifier exactly as this static schema describes, or that these defaults were observed being written to persistent preferences. This is static resource/schema evidence only.
+
+## Reproducible Root.strings parser
+
+`tools/inspect_settings_root_strings.py` provides a read-only, strict parser for the five UTF-8-BOM OpenStep Root.strings dictionaries. It preserves source bytes, emits each original size/hash and decoded mapping, and has 14 regression tests. Run `python tools/inspect_settings_root_strings.py "Hills and Rivers Remain.zip" --json`. It is scoped to the quoted string-pair grammar in these resources, not the full OpenStep plist language.

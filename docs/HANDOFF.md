@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `6e11b71be39029a88aa56c143050bb5b89bbeda8`; CI #2442 on this exact SHA is still running (Python passed; native progression and SDL3 remained in progress at last query).
-- **Confirmed Settings `Root.plist` schema:** the reduced `Settings.bundle` contains one XML `Root.plist` plus five localized Root.strings files. The XML plist has six PreferenceSpecifiers: Volume group; `volume` slider (0–1, default 0.5); empty group; toggles `bgm`, `se`, `fix_orientation` (each default true). `StringsTable=Root` joins the four displayed title identifiers to the same four keys in all five Root.strings dictionaries. Exact values, type distinctions and hash: `docs/SETTINGS_ROOT_PLIST_SCHEMA_AUDIT.md`.
-- The top-level `Title` is the literal `YOUR_PROJECT_NAME`, not one of the Root.strings keys. No app/product name is inferred from it.
-- **Next:** review whether the existing `tools/inspect_strings_plists.py` should gain a dedicated strict OpenStep mode or whether a separate read-only Settings parser is justified. Preserve BOM/raw archive bytes and add regression tests for any parser introduced; do not broaden parsing beyond the actual resource grammar without tests. Then close the Settings resource workstream with its reproducible command and exact hashes.
-- No live Settings UI or preference-write behavior has been observed.
+- Verified `main` immediately before this tooling checkpoint: `d1aa6cc6e1ac9e3674d706e28ddace2cc7a519b9`. Exact-SHA CI #2443 completed successfully on Python, native progression and SDL3.
+- **Confirmed reproducible OpenStep Settings parser:** added `tools/inspect_settings_root_strings.py` and 14 regression tests in `tests/test_inspect_settings_root_strings.py`. Run: `python tools/inspect_settings_root_strings.py "Hills and Rivers Remain.zip" --json`. The tool reads the five `Settings.bundle/*/Root.strings` entries, requires UTF-8 BOM, parses only quoted string-pair statements with comments, rejects duplicate keys/unsupported syntax, reports original sizes and SHA-256, and never rewrites source bytes.
+- The parser reproduces the original archive SHA `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`, five locales, the same four keys per locale, exact values, per-file sizes and hashes in `SETTINGS_ROOT_STRINGS_AUDIT.md`. It is intentionally not a general OpenStep plist parser; the original binary `.strings` scanner remains separate.
+- **Next:** trace whether the preference keys `volume`, `bgm`, `se`, and `fix_orientation` are referenced in the supplied Info.plist or ARMv6/ARMv7 executable. Search exact key literals and follow only real code references; do not infer preference persistence or runtime effect from Root.plist declaration alone.
+- No live Settings UI or preference-write callback was captured.
 
 ## Sally direct writer / ArmyInit census — completed
 
