@@ -1867,6 +1867,8 @@ The CGRect mapping matches in both architectures. The constructor receives sourc
 
 `OverrideMapRewriteRuntime::applyTwoArgument()` mirrors the paired ARM `mem_find`/branch order: it searches the supplied pair in the first vector first and erases the first match even when the pair is not one of the insertion keys. Only after a miss does it gate insertion to `(6,1)`; a missing unsupported pair is a no-op. The second vector and opcode-25 `OverrideMapRuntime` remain independent. Native tests cover exact projection, missing-key insertion, first-match removal (including a duplicate), removal of an existing unsupported pair, no-op for a missing unsupported pair, and preservation of the second vector.
 
+The generic `scenario_chip_effect_not_projected` test must not include selector 18: selector 18 now has a dedicated `chip_toggle_projection` even for a supplied pair that is not insertable, because native lookup happens before the insertion-key gate. On the first post-change CI run (push run #49171933396, HEAD `7947dad2dd71d610920831735a8e60110545c57f`), Python and SDL3 passed and all native steps through the mapReWrite projection executable built; that executable failed only because its old generic selector list still expected selector 18 to be unprojected. This is a test-classification defect, not evidence against the lookup-first implementation. The generic negative list continues to include selector 19 until its own first-vector record projection is implemented.
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following insertion gates are visible in the scenario branches:

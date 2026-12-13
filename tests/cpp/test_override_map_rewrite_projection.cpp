@@ -69,8 +69,10 @@ bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {
 }
 
 bool testScenarioChipBranchesRemainExplicitlyUnprojected() {
-    constexpr std::array<std::int32_t, 10> selectors{{
-        9, 18, 19, 20, 21, 26, 30, 33, 36, 39
+    // Selector 18 has its own first-vector lookup/toggle projection and is
+    // covered separately below; these other chip branches remain unprojected.
+    constexpr std::array<std::int32_t, 9> selectors{{
+        9, 19, 20, 21, 26, 30, 33, 36, 39
     }};
     for (const auto selector : selectors) {
         const auto projection =
