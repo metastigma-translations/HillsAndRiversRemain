@@ -113,7 +113,7 @@ bool testSelectorNinePairNineFourBuildsSecondVectorChip() {
 
 bool testSelectorNinePairZeroTwoBuildsDistinctSecondVectorChip() {
     const auto projection =
-        game::projectTwoArgumentMapRewrite(9, 0, 9);
+        game::projectTwoArgumentMapRewrite(9, 0, 2);
     return expect(
         projection.status ==
             game::OverrideMapRewriteProjectionStatus::chip_record_projection
@@ -135,7 +135,7 @@ bool testSelectorNinePairZeroTwoBuildsDistinctSecondVectorChip() {
 
 bool testOtherSelectorNinePairsRemainUnprojected() {
     const auto projection =
-        game::projectTwoArgumentMapRewrite(9, 0, 2);
+        game::projectTwoArgumentMapRewrite(9, 0, 9);
     return expect(
         projection.status ==
             game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
