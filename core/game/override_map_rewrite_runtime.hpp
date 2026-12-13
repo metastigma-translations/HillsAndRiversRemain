@@ -4,7 +4,7 @@
 // This is intentionally not merged with OverrideMapRuntime, which owns the
 // first +0xA3E0 vector's two-argument mapFill behavior.
 
-#include "override_map_rewrite_projection.hpp"
+#include "override_map_rewrite_four_argument_projection.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -23,6 +23,8 @@ enum class OverrideMapRewriteRuntimeStatus {
     chip_added,
     chip_removed,
     key_not_found,
+    key_already_present,
+    static_map_key_not_found,
     texture_request_required,
     four_argument_path_required,
     scenario_effect_not_projected,
@@ -140,6 +142,74 @@ public:
         result.status = OverrideMapRewriteRuntimeStatus::chip_added;
         return result;
     }
+
+    // Selector 23: mapKind 3 selects horizontal/+0xA3E0; mapKind 1
+    // selects vertical/+0xA3EC. false inserts only on a miss; true erases
+    // only a found record.
+    [[nodiscard]] OverrideMapRewriteRuntimeResult applyFourArgument(
+        std::int32_t x,
+        std::int32_t y,
+        std::int32_t mapKind,
+        bool removeExisting) {
+        const auto projection = projectSelectorTwentyThreeFourArgumentMapRewrite(
+            x, y, mapKind, removeExisting);
+        OverrideMapRewriteRuntimeResult result{};
+        result.projectionStatus = projection.status;
+
+        if (!projection.chipProjection.has_value()) {
+            result.status = projection.status ==
+                    OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
+                ? OverrideMapRewriteRuntimeStatus::static_map_key_not_found
+                : OverrideMapRewriteRuntimeStatus::selector_has_no_native_case;
+            return result;
+        }
+
+        const auto& chip = *projection.chipProjection;
+        result.destination = chip.destination;
+        auto& destination = chip.destination ==
+                OverrideMapLiveVectorOwner::first_at_a3e0
+            ? state_.firstVector
+            : state_.secondVector;
+        result.countBefore = destination.size();
+        const auto found = std::find_if(
+            destination.begin(), destination.end(),
+            [&](const OverrideMapChipRecord& record) {
+                return record.key == chip.record.key;
+            });
+
+        if (chip.mutation == OverrideMapChipMutation::insert_if_missing) {
+            if (found != destination.end()) {
+                result.countAfter = destination.size();
+                result.status = OverrideMapRewriteRuntimeStatus::key_already_present;
+                return result;
+            }
+            result.affectedRecord = chip.record;
+            destination.push_back(chip.record);
+            result.countAfter = destination.size();
+            result.stateChanged = true;
+            result.status = OverrideMapRewriteRuntimeStatus::chip_added;
+            return result;
+        }
+
+        if (chip.mutation == OverrideMapChipMutation::erase_if_found) {
+            if (found == destination.end()) {
+                result.countAfter = destination.size();
+                result.status = OverrideMapRewriteRuntimeStatus::key_not_found;
+                return result;
+            }
+            result.affectedRecord = *found;
+            destination.erase(found);
+            result.countAfter = destination.size();
+            result.stateChanged = true;
+            result.status = OverrideMapRewriteRuntimeStatus::chip_removed;
+            return result;
+        }
+
+        result.countAfter = destination.size();
+        result.status = OverrideMapRewriteRuntimeStatus::selector_has_no_native_case;
+        return result;
+    }
+
 
 private:
     Snapshot state_{};

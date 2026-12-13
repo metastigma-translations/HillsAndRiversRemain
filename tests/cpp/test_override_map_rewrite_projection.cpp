@@ -1,4 +1,4 @@
-#include "../../core/game/override_map_rewrite_projection.hpp"
+#include "../../core/game/override_map_rewrite_four_argument_projection.hpp"
 
 #include <array>
 #include <cstdint>
@@ -56,6 +56,81 @@ bool testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding() {
             && projection.textureRequest->pvrResourceName ==
                 "map_st08_0_123_02.pvr",
         "selector 7 uses ordinary signed %d formatting rather than zero padding");
+}
+
+bool testSelectorTwentyThreeAllFortySevenStaticMapKeysProjectOnCorrectVectors() {
+    constexpr std::array<std::array<std::int32_t, 2>, 25> horizontalKeys{{
+        {{0,0}}, {{1,0}}, {{2,0}}, {{3,0}}, {{4,0}}, {{2,1}}, {{3,1}}, {{4,1}}, {{0,2}}, {{1,2}}, {{3,2}}, {{4,2}}, {{0,3}}, {{1,3}}, {{2,3}}, {{3,3}}, {{4,3}}, {{0,4}}, {{1,4}}, {{3,4}}, {{4,4}}, {{0,5}}, {{1,5}}, {{3,5}}, {{4,5}}
+    }};
+    constexpr std::array<std::array<std::int32_t, 2>, 22> verticalKeys{{
+        {{0,0}}, {{1,0}}, {{2,0}}, {{3,0}}, {{4,0}}, {{5,0}}, {{0,1}}, {{1,1}}, {{2,1}}, {{5,1}}, {{0,2}}, {{1,2}}, {{3,2}}, {{4,2}}, {{5,2}}, {{0,3}}, {{4,3}}, {{5,3}}, {{0,4}}, {{1,4}}, {{2,4}}, {{3,4}}
+    }};
+
+    for (const auto& key : horizontalKeys) {
+        const auto projected = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+            key[0], key[1], 3, false);
+        if (!expect(
+                projected.status == game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+                    && projected.chipProjection.has_value()
+                    && projected.chipProjection->destination ==
+                        game::OverrideMapLiveVectorOwner::first_at_a3e0
+                    && projected.chipProjection->mutation ==
+                        game::OverrideMapChipMutation::insert_if_missing
+                    && projected.chipProjection->record.key == key,
+                "selector 23 horizontal key projects to first vector insert-if-missing")) {
+            return false;
+        }
+    }
+    for (const auto& key : verticalKeys) {
+        const auto projected = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+            key[0], key[1], 1, false);
+        if (!expect(
+                projected.status == game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+                    && projected.chipProjection.has_value()
+                    && projected.chipProjection->destination ==
+                        game::OverrideMapLiveVectorOwner::second_at_a3ec
+                    && projected.chipProjection->mutation ==
+                        game::OverrideMapChipMutation::insert_if_missing
+                    && projected.chipProjection->record.key == key,
+                "selector 23 vertical key projects to second vector insert-if-missing")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testSelectorTwentyThreeKnownRectanglesAndRemoveModeAreExact() {
+    const auto horizontal = game::projectSelectorTwentyThreeFourArgumentMapRewrite(2, 1, 3, false);
+    const auto vertical = game::projectSelectorTwentyThreeFourArgumentMapRewrite(3, 4, 1, true);
+    return expect(
+        horizontal.chipProjection.has_value()
+            && horizontal.chipProjection->record.source.x == 0.0F
+            && horizontal.chipProjection->record.source.y == 128.0F
+            && horizontal.chipProjection->record.source.width == 96.0F
+            && horizontal.chipProjection->record.source.height == 64.0F
+            && horizontal.chipProjection->record.destination.x == 657.0F
+            && horizontal.chipProjection->record.destination.y == 352.0F
+            && vertical.chipProjection.has_value()
+            && vertical.chipProjection->destination == game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && vertical.chipProjection->mutation == game::OverrideMapChipMutation::erase_if_found
+            && vertical.chipProjection->record.source.x == 448.0F
+            && vertical.chipProjection->record.source.y == 416.0F
+            && vertical.chipProjection->record.source.width == 64.0F
+            && vertical.chipProjection->record.source.height == 96.0F
+            && vertical.chipProjection->record.destination.x == 753.0F
+            && vertical.chipProjection->record.destination.y == 832.0F,
+        "selector 23 horizontal and vertical map rows retain independent exact CGRect data");
+}
+
+bool testSelectorTwentyThreeUnknownStaticKeyAndMapKindStayExplicit() {
+    const auto missing = game::projectSelectorTwentyThreeFourArgumentMapRewrite(99, 99, 3, false);
+    const auto invalid = game::projectSelectorTwentyThreeFourArgumentMapRewrite(0, 0, 2, false);
+    return expect(
+        missing.status == game::OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
+            && !missing.chipProjection.has_value()
+            && invalid.status == game::OverrideMapRewriteProjectionStatus::selector_has_no_native_case
+            && !invalid.chipProjection.has_value(),
+        "selector 23 does not invent a default rectangle for unknown map keys");
 }
 
 bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {
@@ -864,6 +939,9 @@ int main() {
         testSelectorFiveUsesFixedNativeKeyAndPvrResource()
         && testSelectorSevenFormatsSignedCommandPairIntoPvrResourceName()
         && testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding()
+        && testSelectorTwentyThreeAllFortySevenStaticMapKeysProjectOnCorrectVectors()
+        && testSelectorTwentyThreeKnownRectanglesAndRemoveModeAreExact()
+        && testSelectorTwentyThreeUnknownStaticKeyAndMapKindStayExplicit()
         && testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath()
         && testScenarioChipBranchesRemainExplicitlyUnprojected()
         && testSelectorNinePairNineFourBuildsSecondVectorChip()
@@ -904,7 +982,7 @@ int main() {
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 42 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 45 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;

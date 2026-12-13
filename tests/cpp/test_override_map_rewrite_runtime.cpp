@@ -1,4 +1,5 @@
 #include "../../core/game/override_map_rewrite_runtime.hpp"
+#include "../../core/game/override_map_rewrite_four_argument_projection.hpp"
 #include "../../core/game/override_map_runtime.hpp"
 
 #include <array>
@@ -487,6 +488,65 @@ bool testSelectorTwentyOneUnsupportedPairDoesNotMutateEitherVector() {
         "selector 21 unsupported pair (3,3) leaves both OverrideMap vectors unchanged");
 }
 
+bool testSelectorTwentyThreeHorizontalInsertOnlyIfMissingAndEraseOnlyIfFound() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto inserted = runtime.applyFourArgument(2, 1, 3, false);
+    const auto duplicate = runtime.applyFourArgument(2, 1, 3, false);
+    const auto erased = runtime.applyFourArgument(2, 1, 3, true);
+    const auto absent = runtime.applyFourArgument(2, 1, 3, true);
+    return expect(
+        inserted.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && inserted.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && inserted.countBefore == 0u && inserted.countAfter == 1u
+            && duplicate.status == game::OverrideMapRewriteRuntimeStatus::key_already_present
+            && !duplicate.stateChanged && duplicate.countBefore == 1u && duplicate.countAfter == 1u
+            && erased.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
+            && erased.countBefore == 1u && erased.countAfter == 0u
+            && absent.status == game::OverrideMapRewriteRuntimeStatus::key_not_found
+            && !absent.stateChanged
+            && runtime.firstVector().empty() && runtime.secondVector().empty(),
+        "selector 23 horizontal false inserts only on a miss; true erases only on a hit");
+}
+
+bool testSelectorTwentyThreeVerticalUsesSecondVectorAndSameKeyIsIndependent() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto horizontal = runtime.applyFourArgument(0, 0, 3, false);
+    const auto vertical = runtime.applyFourArgument(0, 0, 1, false);
+    const auto eraseVertical = runtime.applyFourArgument(0, 0, 1, true);
+    return expect(
+        horizontal.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && horizontal.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && vertical.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && vertical.destination == game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && runtime.firstVector().size() == 1u && runtime.secondVector().size() == 1u
+            && runtime.firstVector()[0].key == std::array<std::int32_t, 2>{{0, 0}}
+            && runtime.secondVector()[0].key == std::array<std::int32_t, 2>{{0, 0}}
+            && runtime.firstVector()[0].source.width == 128.0F
+            && runtime.firstVector()[0].source.height == 64.0F
+            && runtime.firstVector()[0].destination.x == 320.0F
+            && runtime.firstVector()[0].destination.y == 192.0F
+            && runtime.secondVector()[0].source.width == 64.0F
+            && runtime.secondVector()[0].source.height == 96.0F
+            && runtime.secondVector()[0].destination.x == 273.0F
+            && runtime.secondVector()[0].destination.y == 256.0F
+            && eraseVertical.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
+            && runtime.firstVector().size() == 1u && runtime.secondVector().empty(),
+        "selector 23 keeps same-key horizontal and vertical records in independent vectors");
+}
+
+bool testSelectorTwentyThreeUnknownStaticKeyDoesNotInventDefaultRectangle() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto missing = runtime.applyFourArgument(99, 99, 3, false);
+    const auto invalid = runtime.applyFourArgument(0, 0, 2, false);
+    return expect(
+        missing.status == game::OverrideMapRewriteRuntimeStatus::static_map_key_not_found
+            && missing.projectionStatus ==
+                game::OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
+            && invalid.status == game::OverrideMapRewriteRuntimeStatus::selector_has_no_native_case
+            && runtime.firstVector().empty() && runtime.secondVector().empty(),
+        "selector 23 leaves unknown default-constructor and invalid-mapKind cases explicit");
+}
+
 bool testSelectorThirtySixAppendsBothRecordsToFirstVectorWithoutToggling() {
     game::OverrideMapRewriteRuntime runtime;
     const auto pairOneThree = runtime.applyTwoArgument(36, 1, 3);
@@ -830,6 +890,9 @@ int main() {
         && testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector()
         && testSelectorTwentyOneAppendsAllFiveIndependentRecordsToFirstVector()
         && testSelectorTwentyOneUnsupportedPairDoesNotMutateEitherVector()
+        && testSelectorTwentyThreeHorizontalInsertOnlyIfMissingAndEraseOnlyIfFound()
+        && testSelectorTwentyThreeVerticalUsesSecondVectorAndSameKeyIsIndependent()
+        && testSelectorTwentyThreeUnknownStaticKeyDoesNotInventDefaultRectangle()
         && testSelectorThirtySixAppendsBothRecordsToFirstVectorWithoutToggling()
         && testSelectorThirtySixUnsupportedPairDoesNotMutateEitherVector()
         && testSelectorThirtyNineAppendsArbitrarySuppliedKeysAndDuplicatesToFirstVector()
@@ -842,7 +905,7 @@ int main() {
         && testSelectorTwentyAppendsBothIndependentFirstVectorRecordsWithoutToggling()
         && testSelectorTwentyUnsupportedPairDoesNotMutateEitherVector();
     if (success) {
-        std::cout << "[PASS] 27 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 30 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;
