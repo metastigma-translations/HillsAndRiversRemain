@@ -1835,7 +1835,9 @@ The function has two distinct presentation-data mechanisms:
 
    - **Selector 9, key (9,4):** both ARM slices construct one record and push it to the **second** vector at Game `+0xA3EC`. ARMv7 branch begins `0x35464`, checks x==9 and y==4 at `0x3546C/0x35484`, calls `Scene::OverrideMapChip::OverrideMapChip` at `0x35510`, then calls the second-vector `push_back` at `0x355E8`. ARMv6 branch begins `0x36568`, checks at `0x36570/0x36588`, calls the constructor at `0x36614`, then the same second-vector push path at `0x366EC`.
    - The selector-9 `(9,4)` record has source CGRect `(16,16,96,192)` and destination CGRect `(1696,672,96,192)`. Both literal pools independently confirm these float values: ARMv7 targets `0x3620C` (16), `0x3623C` (96), `0x361C0` (192), `0x361C4` (1696), `0x36208` (672); ARMv6 targets `0x37320` (16), `0x37350` (96), `0x372CC` (192), `0x372D0` (1696), `0x3731C` (672).
-   - Other selector-9 accepted keys `(0,2)`, `(0,9)`, `(1,7)`, `(6,9)`, and `(7,9)` branch to distinct construction blocks; their records/targets are not generalized from the `(9,4)` case.
+   - **Selector 9, key (0,2):** both ARM slices construct a distinct record and push it to the **second** vector at Game `+0xA3EC`. ARMv7 branch begins `0x35530`, checks y==2 at `0x35534`, calls the chip constructor at `0x355C8`, then pushes at `0x355E8`. ARMv6 branch begins `0x36634`, checks y==2 at `0x36638`, calls the constructor at `0x366CC`, then pushes at `0x366EC`.
+   - The selector-9 `(0,2)` record has source CGRect `(16,304,96,192)` and destination CGRect `(256,384,96,192)`. ARMv7 literal targets: `0x361C8` (304), `0x3620C` (16), `0x3623C` (96), `0x361C0` (192), `0x36228` (256), and `0x36248` (384). ARMv6 literal targets: `0x372D4` (304), `0x37320` (16), `0x37350` (96), `0x372CC` (192), `0x3733C` (256), and `0x3735C` (384).
+   - Other selector-9 accepted keys `(0,9)`, `(1,7)`, `(6,9)`, and `(7,9)` branch to distinct construction blocks; their records/targets are not generalized from either the `(9,4)` or `(0,2)` cases.
 
    The pair-keyed texture map at Game `+0x5110` remains a separate owner. The selector-5/7 texture path is described above.
 
