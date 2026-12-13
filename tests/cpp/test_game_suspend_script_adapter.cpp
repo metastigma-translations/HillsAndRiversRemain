@@ -76,7 +76,7 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
     snapshot.queue.operationState = 28;
     snapshot.queue.waitRemainder114 = 19;
     snapshot.queue.scriptFuncContinuationGateB48 = true;
-    snapshot.eventFlags.group0[0] = 0xABCDEF01u;
+    snapshot.eventFlags.group0.fill(0xABCDEF01u);
     snapshot.eventFlags.group1[0] = 0x12345678u;
     snapshot.eventFlags.group2[15] = 0x87654321u;
     engine::GameEngineState gameState{};
@@ -98,14 +98,22 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
             return false;
         }
     }
-    return expect(snapshot.queue.activeEventIndex == 9
+    bool group0Restored = true;
+    for (std::size_t word = 0; word < snapshot.eventFlags.group0.size(); ++word) {
+        const std::int32_t raw = static_cast<std::int32_t>(
+            0x44000000u + static_cast<std::uint32_t>((23u + word) * 0x101u));
+        group0Restored = group0Restored &&
+            snapshot.eventFlags.group0[word] == static_cast<std::uint32_t>(raw);
+    }
+
+    return expect(group0Restored
+                    && snapshot.queue.activeEventIndex == 9
                     && snapshot.queue.commandCursor == std::optional<std::int32_t>{4}
                     && snapshot.queue.skipTarget11C == 12
                     && snapshot.queue.deferredStartIndex == 3
                     && snapshot.queue.operationState == 28
                     && snapshot.queue.waitRemainder114 == std::optional<std::int32_t>{19}
                     && snapshot.queue.scriptFuncContinuationGateB48
-                    && snapshot.eventFlags.group0[0] == 0xABCDEF01u
                     && snapshot.eventFlags.group1[0] == 0x12345678u
                     && snapshot.eventFlags.group2[15] == 0x87654321u
                     && gameState.scriptTimerFlagsA710 == std::optional<std::uint8_t>{0x80u}
@@ -115,7 +123,7 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
                     && snapshot.scriptSubstitutionSlots[0] ==
                         std::optional<std::int32_t>{static_cast<std::int32_t>(0x44000000u
                             + 31u * 0x101u)},
-                  "queue prefix, group-0 flags, Script timer and map-view floats restore while absent fields remain untouched");
+                  "queue prefix, eight EventFlag group0 words, Script timer and map-view floats restore while group1/group2 and absent fields remain untouched");
 }
 
 bool testScriptSubstitutionSlotsRestoreFromOuterGamePayload() {

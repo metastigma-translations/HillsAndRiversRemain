@@ -40,11 +40,10 @@ restoreScriptSubstitutionSlotsFromGameSuspendPayload(
 }
 
 // Import every subrange of the 72-word Script vector that already has an
-// exact portable owner: queue prefix, substitution slots, Script timer
-// flags/value, map-view position and all 16 pending queue slots. The 19-word
-// +0x120..+0x168 block, eight-word +0x14..+0x30 block and word 53 remain
-// opaque; EventFlag state and nonserialized Script operation/wait fields are
-// untouched because their mapping is not established by this vector audit.
+// exact portable owner: queue prefix, EventFlag group0, substitution slots,
+// Script timer flags/value, map-view position and all 16 pending queue slots.
+// The 19-word +0x120..+0x168 block and word 53 remain opaque; EventFlag
+// group1/group2 and nonserialized Script operation/wait fields are untouched.
 [[nodiscard]] inline ScriptSubstitutionSuspendRestoreStatus
 restoreKnownScriptSuspendFieldsFromGameSuspendPayload(
     ScriptEventRuntimeSnapshot& snapshot,
@@ -80,8 +79,15 @@ restoreKnownScriptSuspendFieldsFromGameSuspendPayload(
         snapshot.queue.pendingEventIndices[slot] = words[56u + slot];
     }
 
-    // The eight raw words at local indices 23..30 map to Script +0x14..+0x30,
-    // but their semantic owner is not established; do not touch EventFlag.
+    // Script +0x14..+0x30 is the eight-word EventFlag group0 array. This
+    // address/length is independently confirmed by the EventFlag native
+    // getter/setter mapping (MAP_EVENT_NOTES.md, Event flag storage section).
+    // Groups 1 (+0x34) and 2 (+0x38..+0x74) are outside this 72-word vector.
+    for (std::size_t word = 0; word < snapshot.eventFlags.group0.size(); ++word) {
+        snapshot.eventFlags.group0[word] =
+            static_cast<std::uint32_t>(words[23u + word]);
+    }
+
     // Script +0x0C is saved as a sign-extended byte and restored with STRB;
     // Script +0x10 is the native timer value owned as GameEngineState fields.
     gameState.scriptTimerFlagsA710 =
