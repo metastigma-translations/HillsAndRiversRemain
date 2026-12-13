@@ -27,16 +27,65 @@ For a valid group-2 address, any operation other than 3 enters the native common
 
 The supplied corpus census in MAP_EVENT_NOTES.md covers 1,290 opcode-4 commands in 66 sections: 552 group-0 clears, 641 group-0 sets, and 97 group-2 sets. No story labels are inferred for numeric bit positions.
 
-## Shared SaveData::Skip owner — cross-component field census
+## Shared SaveData::Skip owner — native object and persistence format
 
-The group-2 EventFlag writer is not the only confirmed user of `SaveData::Skip`. The paired ARMv6/ARMv7 IntroductionText audit in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md` independently establishes a second field in the same named singleton:
+The original universal Mach-O was rechecked against `docs/SOURCE_MATERIALS.md` before this analysis. The ZIP SHA-256 is `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`; the 4,047,536-byte executable SHA-256 is `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`. The two architecture slices contain the same `SaveData::Skip` object contract and persistence format.
 
-| Native field | Writer / reader | Behavior |
-|---|---|---|
-| `SaveData::Skip +0x28` | `Script::EventFlag(group=2, operation!=3)` | Copies all 16 Script group-2 words, then calls `SaveData::Skip::save()`. |
-| `SaveData::Skip +0x58` | `IntroductionText::saveSkipData()` / `doubleTapEnd()` | A 40-element boolean marker array. Natural introduction completion sets the current index and calls the same `SaveData::Skip::save()`; double-tap reads the saved marker as a gate and does not save again. |
+### In-memory layout — constructor-confirmed
 
-This is a cross-component census of two independently referenced fields on `SaveData::Skip`; it does **not** establish the complete object layout, whether `save()` serializes every field, the on-disk/pref storage representation, or the `load()` caller. In particular, no group-2 load/restore path is claimed. A portable implementation must not turn the +0x28 words into an isolated durable blob while ignoring the separately confirmed +0x58 marker owner, but it must also not invent a combined serialized layout without the native save/load body.
+| `SaveData::Skip` offset | Native field | Size | Initialization |
+|---:|---|---:|---|
+| `+0x00` | `boost::array<bool, 40>` Introduction skip markers | 40 bytes | Constructor fills false |
+| `+0x28` | `boost::array<int, 16>` EventFlag group-2 words | 64 bytes | Constructor fills zero |
+| end | — | `0x68` bytes | — |
+
+The second fill begins at `this + 40` and ends at `this + 104`; this establishes the actual object offset. The earlier notation `SaveData::Skip +0x58` for the Introduction markers was wrong: **`+0x58` belongs to `IntroductionText`**, where it is used as the current stage/index into the 40-element array at `SaveData::Skip +0x00`.
+
+Constructor symbols match in both slices:
+- ARMv7 `SaveData::Skip::Skip()`: `0xE5358`.
+- ARMv6 `SaveData::Skip::Skip()`: `0xE7184`.
+
+### One shared 232-byte preference payload
+
+`SaveData::Skip::save() const` constructs a `std::vector<int>`, reserves 58 elements, then appends:
+
+| Payload int32 indices | Count | Contents |
+|---:|---:|---|
+| 0–1 | 2 | Header literals `1, 0` |
+| 2–41 | 40 | All bool markers, widened to int32 `0/1` |
+| 42–57 | 16 | All EventFlag group-2 int32 words |
+
+The resulting vector is passed to `NSData initWithBytes:length:`; length is `vector.size() * 4 = 232` bytes. The data is written to `NSUserDefaults` with key **`direct_flag.dat`**, then `synchronize` is sent.
+
+The key is resolved from the ARMv7 `__cfstring` object at `0x1033BC` (which points to the `direct_flag.dat` cstring) and independently from the ARMv6 `__cfstring` object at `0x1053BC`. Both `load()` and `save()` use the same key. Relevant method symbols:
+- ARMv7: `save()` `0xE5448`; ARMv6: `save()` `0xE7274`.
+- ARMv7: `load()` `0xE53C0`; ARMv6: `load()` `0xE71EC`.
+
+### Native load path and exact copies
+
+`SaveData::Skip::load()` obtains `NSUserDefaults standardUserDefaults`, then calls `dataForKey:@"direct_flag.dat"`. If the returned object is nil, it returns immediately and leaves the constructor-zeroed arrays unchanged. Otherwise it calls `NSData bytes` and performs these fixed copies:
+
+1. Source bytes `+8 .. +168` (40 int32 values) → destination `SaveData::Skip +0x00` (40 bool entries).
+2. Source bytes `+168 .. +232` (16 int32 values) → destination `SaveData::Skip +0x28` (16 int32 entries).
+
+The first two payload words are skipped by the reader; this method does not validate them. The disassembly contains no `NSData length` query or explicit 232-byte length check before the copies, so do not claim that malformed/short blobs are rejected safely.
+
+### Startup ordering and field users
+
+The direct calls are in `Manager::Manager()`, in this order:
+
+| Order | ARMv7 | ARMv6 | Operation |
+|---:|---:|---:|---|
+| 1 | `0xDFE88/0xDFE8C` | `0xE1C78/0xE1C7C` | `StoryStageData::instance()->load()` |
+| 2 | `0xDFE90/0xDFE94` | `0xE1C80/0xE1C84` | `SaveData::Stage::instance()->load()` |
+| 3 | `0xDFE98/0xDFE9C` | `0xE1C88/0xE1C8C` | `SaveData::Skip::instance()->load()` |
+| 4 | `0xDFEA0/0xDFEA4` | `0xE1C90/0xE1C94` | `SaveData::Level::instance()->load()` |
+
+The same singleton has two confirmed component users:
+- `IntroductionText::saveSkipData()` uses `IntroductionText +0x58` as an index into `SaveData::Skip.boolFlags[40]`; on natural completion it sets that marker and calls the shared `Skip::save()`. `doubleTapEnd()` reads the same indexed marker as a gate.
+- `Script::EventFlag(group=2, operation!=3)` copies all 16 Script group-2 words at `Script +0x38` to `SaveData::Skip +0x28`, then calls the same `Skip::save()`. Group-2 check does not save.
+
+Thus the group-2 restore source is no longer unknown: the Manager startup path loads both marker and group-2 arrays from the same 58-int preference payload before the later Level load. EventFlag group0 remains separately covered by Script suspend words 23–30; group1 is not part of this Skip payload.
 
 ## Portable implementation
 
