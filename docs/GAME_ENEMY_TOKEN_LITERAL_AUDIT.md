@@ -46,3 +46,9 @@ Therefore there is no direct static `[enemy]` C-string / CFString object in the 
 **Not established:** whether keys `65` or `159` are requested by any native path; whether the token is assembled from fragments at runtime; whether the entries are unused/legacy; whether the already-expanded keys `160`–`164` are selected instead; or what values, if any, are substituted into key `65`.
 
 **Next:** trace the narrow native call paths that can request Game localization keys `65` and `159`, starting from the consumers of Game.strings messages and the enemy encounter/attack state transitions. Search both slices for dynamic decimal-key construction and calls to the Game-table lookup path. Keep the two keys separate. Do not claim dynamic generation or non-use until a complete bounded caller path proves it.
+
+## Follow-up — native consumer audit completed
+
+The previously Open consumer question is now bounded by `docs/GAME_ENEMY_CONSUMER_CLOSURE.md`. All eight canonical Game-table xrefs in both ARM slices are classified: fixed Result / ItemUsed / ItemGet keys are 90, 172, 91, 86, 84, 87 and 85/86; EventText and WarInfo resolve only through the Event::Data vectors. The complete 34 × 256 registered Event::Data arrays contain no `(tableSelector=0,key=65)` or `(tableSelector=0,key=159)` pair. Opcode-1 `generalMessageScript` feeds `cmd[1]+STATE_DATA[state].generalId` into the same EventText/Event::Data route; it is not an alternate lookup path. The earlier “whether keys65/159 are requested” Open label is superseded for the supplied binary's canonical Game-table and Event::Data paths.
+
+**Current supported conclusion:** no native consumer identified in these audited paths. This does not prove global non-use if a separate runtime-generated or external path assembles a table/key without the canonical Game CFString. The original source strings should be preserved exactly; do not remove or rewrite them on this basis.

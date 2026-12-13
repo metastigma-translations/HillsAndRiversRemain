@@ -3,12 +3,11 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `84c06c87a52f5c6b33e78096b52122e5393929c1`. CI #2438 on parent passed all three jobs; exact-SHA CI #2439 for this base was queued when checked.
-- **Confirmed ItemUsed → ItemMessage selection:** all three direct ItemUsed caller paths pass `STATE_DATA+0x14` (general/character ID) as formal argument 4; `ItemUsed::show` forwards it as `getItemMessage` arg0. The helper chooses `ItemMessage[min(generalId,7)]`, while its second argument is the ItemUsed itemId and selects `Attack/Defense/BeefUp` by `%10`. All paired addresses and eight exact dictionaries remain in `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
-- **STATE_DATA field correction:** `STATE_DATA+0x14` is generalId, not opaque; `+0x18..+0x3B` remain unprojected. Updated `docs/STATE_DATA_NATIVE_SNAPSHOT.md`.
-- Remaining task: finish static exclusion/consumer analysis for Game `[enemy]` keys65/159, inspect concrete opcode1 general-message index behavior, and parse the five BOM Settings text dictionaries. No runtime presentation claim.
-
-## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
+- Verified base `main` immediately before this documentation checkpoint: `1c069257b2224f381372013ab35718b6a0cc9ba4`. Exact-SHA CI #2439 for its parent completed successfully on Python, native progression and SDL3.
+- **Confirmed `ItemMessage` selection ownership:** all three `ItemUsed::show` callers provide `STATE_DATA+0x14` generalId as parameter 4; `getItemMessage` selects `ItemMessage[min(generalId,7)]`, while itemId `%10` selects `Attack`/`Defense`/`BeefUp`. Full original resources and paired pointer values: `ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
+- **Confirmed negative `[enemy]` consumer result:** all eight canonical Game CFString lookup paths are classified. None of their fixed key choices is 65 or 159; dynamic EventText/WarInfo lookups use Event::Data vectors whose full 34 × 256 contents have no `(0,65)` or `(0,159)` pair. Opcode-1 `generalMessageScript` also routes through those same vectors using `cmd[1]+generalId`. Detailed scope and exact caveat: `docs/GAME_ENEMY_CONSUMER_CLOSURE.md`.
+- The supplied executable/resource set has no statically identified native consumer for `Game.strings` keys65/159 in the audited paths. This does not prove that no runtime-generated/external path can ever form such a lookup.
+- **Next:** parse the five BOM `Settings.bundle/*/Root.strings` files as OpenStep text dictionaries; do not use binary-plist decoding.
 
 Starting main: `4e39f889f06423c4a5cac3b6c2b077d7f30becd7`; exact-SHA CI #2399 completed successfully for native C++, Python and SDL3.
 

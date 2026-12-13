@@ -51,3 +51,7 @@ Thus the native EventText pipeline contains a genuine dynamic lookup path into t
 ## Next bounded step
 
 Decode the `Event::Map::getMessageId` return-data vector routing for the Story/Tutorial/Free Map tuples already documented in `EVENT_NAME_ID_MAPPING_NOTES.md` and `EVENT_NAME_ID_CORPUS_AUDIT.md`. Join message indices passed by `messageScript` / `generalMessageScript` to the returned `(tableSelector, numericKey)` pairs. Specifically test keys `65`, `159` and `160`–`164`; do not reopen the map event binary parser or EventData lifecycle audit.
+
+## Follow-up — message-vector / DAT join completed
+
+The Event::Data message vectors and DAT opcode-0/opcode-1 consumers have now been joined. All 34 registered message vectors have 256 entries and none contains `(Game selector 0,key 65)` or `(Game selector 0,key 159)`. Opcode 1 computes `cmd[1]+STATE_DATA[state].generalId` and uses this same EventText path; see `EVENT_MAP_MESSAGE_VECTOR_AUDIT.md`, `EVENT_NAME_ID_CORPUS_AUDIT.md`, `MAP_EVENT_NOTES.md`, and `GAME_ENEMY_CONSUMER_CLOSURE.md`. The previous next-step statement to perform this join is superseded.

@@ -61,3 +61,7 @@ Therefore no EventText or WarInfo lookup through `Event::Map::getMessageId` can 
 **Confirmed:** all direct `getMessageId` and `setWinRequirementsNo` callsites in both slices; WarInfo's identical Event::Data map path; all three caller argument sources; complete vector-wide exclusion of Game pairs `(0,65)` and `(0,159)`.
 
 **Open:** any direct Game-table localization path that bypasses `Event::Map::getMessageId`; the lifecycle/use status of the source entries with `[enemy]`; opcode-1 general-message instances are not yet individually joined to their concrete message indices. No live rendering or runtime callback is claimed.
+
+## Follow-up — combined Game `[enemy]` lookup conclusion
+
+The complete eight-reference Game-table census is in `GAME_TABLE_CFSTRING_XREF_AUDIT.md`; all fixed direct keys and both Event::Data consumers are classified. Since the full registered Event::Data arrays have no `(0,65)` or `(0,159)` pair, neither EventText nor WarInfo can select the two `[enemy]` Game entries through this route. Any hypothetical bypass assembled dynamically without the canonical Game CFString remains outside the static evidence boundary. See `GAME_ENEMY_CONSUMER_CLOSURE.md`.

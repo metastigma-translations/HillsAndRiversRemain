@@ -3,13 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `84c06c87a52f5c6b33e78096b52122e5393929c1`. Exact-SHA CI #2438 for parent `e8cfd95f86a93c72e7b8ddb8ea7cf4e3225ac812` completed successfully; exact-SHA CI #2439 for `84c06c87a52f5c6b33e78096b52122e5393929c1` is queued/in progress.
-- **Confirmed ItemMessage data selection:** `Scene::getItemMessage` takes generalId as its first argument and itemId as second; it selects `ItemMessage[min(generalId,7)]` and the `Attack/Defense/BeefUp` key selected by `itemId % 10`. All three direct ItemUsed callers pass `STATE_DATA+0x14` as formal argument 4, then ItemUsed forwards that value to getItemMessage. Paired caller sites: ComputerUseItem V7/V6 `0x1A2C4/0x1AF08`, singleTapEndSelectItemBase `0x216C8/0x224A0`, updateItemSelect `0x314DC/0x32588`. Updated full details in `docs/ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`.
-- **Correction:** `docs/STATE_DATA_NATIVE_SNAPSHOT.md` now classifies `STATE_DATA+0x14` as the general/character ID; only `+0x18..+0x3B` remain opaque. This resolves the prior contradictory field label.
-- **Next:** finish the remaining `[enemy]` lookup status against the complete eight-reference Game-table census, then check whether opcode-1 `generalMessageScript` can select any non-EventData keys (keep it bounded to concrete general IDs). Then parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` dictionaries as OpenStep text, not binary plists.
-- No live rendering or runtime callback claim.
-
-## Verified process transition checkpoint — source binary paired audit
+- Verified `main` immediately before this documentation checkpoint: `1c069257b2224f381372013ab35718b6a0cc9ba4`. Exact-SHA CI #2439 for parent `84c06c87a52f5c6b33e78096b52122e5393929c1` completed successfully: Python, native progression and SDL3 all passed.
+- **Confirmed ItemMessage routing:** `ItemUsed::show` passes general ID from `STATE_DATA+0x14` as formal argument 4 to `getItemMessage`, which selects `ItemMessage[min(generalId,7)]`; the item's own ID selects `Attack/Defense/BeefUp` by `%10`. Details in `ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`; `STATE_DATA_NATIVE_SNAPSHOT.md` was corrected accordingly.
+- **New Confirmed `[enemy]` consumer closure:** all eight canonical Game-table materialization call paths are classified; their fixed keys are 90,172,91,86,84,87,85/86, while EventText and WarInfo use Event::Data. All 34 × 256 Event::Data vectors have no `(Game,65)` or `(Game,159)` pair. Opcode 1 `generalMessageScript` also reaches the same EventData map with index `cmd[1]+generalId`; it does not bypass it. See `docs/GAME_ENEMY_CONSUMER_CLOSURE.md`.
+- The two source `[enemy]` entries therefore have no native consumer identified in the audited Game-table/Event::Data paths of the supplied executable. Do not claim definitive global non-use; dynamic assembly or external code is outside the evidence boundary.
+- **Next:** parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` dictionaries as OpenStep text (not binary plist). Preserve the BOM and raw bytes; produce a read-only audit with keys, decoded values, resource hashes and strict regression tests or a standalone verifier if it is justified by the project structure.
+- No live rendering or runtime callback claim. — source binary paired audit
 
 - Previous main: `1c605efa3ed0ec4d43a9a583d574e1cc35be8809`; exact-SHA CI #2387 passed before this documentation checkpoint.
 - Process 9 `updateGamePlay()` selects process 10 on `Game +0xA850 != -1` (ARMv7 `0x30E18–0x30E48`, ARMv6 `0x31E48–0x31E78`); the branch does not test A698.

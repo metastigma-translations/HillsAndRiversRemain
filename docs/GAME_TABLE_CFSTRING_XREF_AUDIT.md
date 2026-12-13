@@ -44,3 +44,9 @@ The ItemUsed method also calls `Scene::getItemMessage`, whose fifth `table:` arg
 **Confirmed:** unique `Game` C string and CFString in both slices; eight currently classified address-materialization references per architecture; the four fixed Result keys; ItemUsed key84; ItemGet keys87 and 85/86; and the dynamic EventText/WarInfo Event::Data paths. The actual `table:` argument is confirmed in each direct wrapper call.
 
 **Open:** whether another non-canonical or dynamically formed lookup path reaches Game keys65/159; whether the `[enemy]` resource values are unused or consumed outside the audited paths; and the static ItemMessage key-pointer table used by `getItemMessage`. No live rendering or runtime callback is claimed.
+
+## Follow-up — non-Game secondary ItemUsed table
+
+The `Scene::getItemMessage(int,int)` pointer table is now decoded in `ITEM_MESSAGE_LOOKUP_TABLE_NOTES.md`: argument 0 selects `ItemMessage[min(generalId,7)]`, argument 1 selects `Attack`/`Defense`/`BeefUp` by `%10`. It does not use the canonical Game table. The earlier Open label for this static table is closed.
+
+The full `[enemy]` conclusion and remaining evidence boundary are recorded in `GAME_ENEMY_CONSUMER_CLOSURE.md`.
