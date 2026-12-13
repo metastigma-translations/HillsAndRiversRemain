@@ -3156,6 +3156,62 @@ bool testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed() {
                   "generalMessageScript resets operation state, increments its own cursor and leaves the event active");
 }
 
+bool testGameSceneUpdateRoutesOpcode25AndOwnsMapFillOverrides() {
+    std::vector<std::string> calls;
+    NativeEventCtrlFallbackHost commandHost(calls);
+    NativeEventCtrlServices services(calls);
+    BoundNativeScriptGameHost host(calls, commandHost, services);
+
+    engine::GameEngineRuntime runtime(game::MapState{}, 0);
+    runtime.state().processSelector = 7;
+    runtime.state().mapIndexA7E0 = 30;
+
+    script::ScriptEventRuntimeSnapshot snapshot{};
+    snapshot.queue.activeEventIndex = 0;
+    snapshot.queue.commandCursor = 0;
+    snapshot.queue.operationState = -1;
+    snapshot.queue.scriptFuncContinuationGateB48 = 1;
+    script::ScriptEventNestedCommandRaw mapFill{};
+    mapFill.markerByte = 25;
+    mapFill.signedPayloadLength = 3;
+    mapFill.payloadBytes = {0, 3, 1};
+    mapFill.rawWireBytes = {25, 3, 0, 3, 1};
+    snapshot.nestedCommandsByEvent.push_back({mapFill});
+    runtime.restoreNativeScriptEventSnapshot(snapshot);
+
+    if (!expect(runtime.registerProcessHandler(
+            7, [&calls](engine::GameEngineRuntime&, engine::GameEngineHost&) {
+                calls.push_back("process7");
+                return engine::ProcessHandlerStatus::completed;
+            }), "process-seven handler registers for opcode-25 EventCtrl integration")) {
+        return false;
+    }
+
+    const auto frame = runtime.runFrame(host);
+    const auto after = runtime.copyNativeScriptEventSnapshot();
+    const auto& chips = runtime.overrideMapRuntime().chips();
+    const auto commandResult = runtime.lastNativeMapFillCommandResult();
+
+    return expect(frame.update.disposition ==
+                      engine::SceneUpdateDisposition::process_completed
+                      && frame.update.handlerStatus ==
+                          engine::ProcessHandlerStatus::completed,
+                  "GameScene update completes after opcode-25 mapFill command")
+        && expect(chips.size() == 1
+                      && chips[0].key == std::array<std::int32_t, 2>{{3, 1}}
+                      && chips[0].source.x == 16.0F
+                      && chips[0].destination.x == 736.0F,
+                  "engine EventCtrl routes opcode 25 into its owned OverrideMapChip vector")
+        && expect(commandResult.has_value()
+                      && commandResult->status ==
+                          game::OverrideMapRuntimeStatus::added
+                      && !runtime.lastNativeMapFillCommandError().has_value(),
+                  "GameEngineRuntime exposes the native mapFill result without reporting a handler error")
+        && expect(after.has_value()
+                      && after->queue.activeEventIndex == -1,
+                  "opcode 25 remains synchronous and EventCtrl drains the active event");
+}
+
 bool testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo() {
     std::vector<std::string> calls;
     NativeEventCtrlFallbackHost commandHost(calls);
@@ -4391,6 +4447,7 @@ int main() {
         && testScriptSkipMapViewFloatsSurviveGameGlobalsSnapshotRoundTrip()
         && testNativeGameGlobalsSnapshotPreservesEventTextQueueAndCache()
         && testNativeGameGlobalsSnapshotPreservesMapFillOverrideChips()
+        && testGameSceneUpdateRoutesOpcode25AndOwnsMapFillOverrides()
         && testEngineEventCtrlResolvesGeneralMessageFromRegulationSeed()
         && testGameAddEventTextOnlyShowsOnFirstMessageInDialogProcess()
         && testGameSceneUpdateRoutesOpcode4AndPersistsGroupTwo()
@@ -4411,5 +4468,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 79 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 81 GameEngineRuntime test groups\n";
 }
