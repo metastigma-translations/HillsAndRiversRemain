@@ -3,15 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `257ebb41bce6f452a793082368470a55bbee476d`. Exact-SHA CI for this base was not yet returned by Actions when this update was prepared.
-- **Confirmed five Settings dictionaries parsed:** all `Settings.bundle/{English,French,German,Japanese,Spanish}.lproj/Root.strings` are UTF-8-BOM OpenStep text plist files, not binary plists. `plutil -lint` passed all five; JSON conversion produced four common keys and 20 localized values. Exact per-file sizes, SHA-256, BOM and values: `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`.
-- The earlier `STRINGS_PLACEHOLDER_AUDIT.md` census remains 56 binary dictionaries + five text Settings dictionaries; this update completes the five-file text parse without modifying source bytes.
-- **Next:** inspect how `Settings.bundle` is represented in the reduced archive and whether the corresponding `Root.plist` / preference schema is present. If the schema is absent, record that boundary and do not infer UI wiring from `Root.strings` labels alone. Then decide whether extending the reusable scanner with an explicit read-only OpenStep mode is warranted; any parser must preserve BOM/raw bytes and fail closed on unsupported syntax.
-- No live Settings UI or device presentation claim.
-- Previous main: `1c605efa3ed0ec4d43a9a583d574e1cc35be8809`; exact-SHA CI #2387 passed before this documentation checkpoint.
-- Process 9 `updateGamePlay()` selects process 10 on `Game +0xA850 != -1` (ARMv7 `0x30E18–0x30E48`, ARMv6 `0x31E48–0x31E78`); the branch does not test A698.
-- Process 10 dispatches to `updateGameEnd()` (ARMv7 `0x38920`, ARMv6 `0x39AE4`), whose tail selects process 11 (ARMv7 `0x12D0C–0x12D24`, ARMv6 `0x1374C–0x13764`). Process 11 dispatches to `updateFadeOut()` (ARMv7 `0x3892C`, ARMv6 `0x39AF0`).
-- This leaves the actual A850/Sally concurrency question Open; see lifecycle section 36. Next: A850 writer/clearer lifecycle, then only necessary preceding same-pass call edges.
+- Verified `main` immediately before this documentation checkpoint: `6e11b71be39029a88aa56c143050bb5b89bbeda8`; CI #2442 on this exact SHA is still running (Python passed; native progression and SDL3 remained in progress at last query).
+- **Confirmed Settings `Root.plist` schema:** the reduced `Settings.bundle` contains one XML `Root.plist` plus five localized Root.strings files. The XML plist has six PreferenceSpecifiers: Volume group; `volume` slider (0–1, default 0.5); empty group; toggles `bgm`, `se`, `fix_orientation` (each default true). `StringsTable=Root` joins the four displayed title identifiers to the same four keys in all five Root.strings dictionaries. Exact values, type distinctions and hash: `docs/SETTINGS_ROOT_PLIST_SCHEMA_AUDIT.md`.
+- The top-level `Title` is the literal `YOUR_PROJECT_NAME`, not one of the Root.strings keys. No app/product name is inferred from it.
+- **Next:** review whether the existing `tools/inspect_strings_plists.py` should gain a dedicated strict OpenStep mode or whether a separate read-only Settings parser is justified. Preserve BOM/raw archive bytes and add regression tests for any parser introduced; do not broaden parsing beyond the actual resource grammar without tests. Then close the Settings resource workstream with its reproducible command and exact hashes.
+- No live Settings UI or preference-write behavior has been observed.
 
 ## Sally direct writer / ArmyInit census — completed
 

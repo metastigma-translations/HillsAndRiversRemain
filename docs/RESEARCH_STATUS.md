@@ -3,16 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `257ebb41bce6f452a793082368470a55bbee476d`. CI for this exact SHA was not yet returned by Actions at the time of this documentation write.
-- **Confirmed Settings text-dictionary parse:** the five localized `Settings.bundle/*/Root.strings` resources are UTF-8-BOM OpenStep dictionaries, all validated with `plutil`. Each has the same four keys (`Volume`, `BGM`, `SE`, `FixOrientation`); all 20 exact values, original sizes and SHA-256 hashes are in `docs/SETTINGS_ROOT_STRINGS_AUDIT.md`.
-- The 61-file archive census remains 56 binary `.strings` dictionaries plus five separate Settings text dictionaries. The five Settings resources were parsed separately and left byte-identical; they were not treated as binary plists.
-- **Next:** verify whether the reduced archive contains a Settings `Root.plist` schema to pair the localized keys to preference specifiers. Do not claim live preference UI wiring without that evidence.
-Starting main: `4e39f889f06423c4a5cac3b6c2b077d7f30becd7`; exact-SHA CI #2399 completed successfully for native C++, Python and SDL3.
-
-The original Tutorial `map.dat` section 11 was parsed as all 11 descriptors and nested command lists; cursor terminates exactly at section length 0x162B. Event 1 (type2 selector4, base12) contains opcode11 `FF 17 00 00` targeting base23, but its only matching native EventCheck(2,4,...) is in the Sally-specific DamageCalculate path, after both alternative branches have already called ArmyInit(ABB8) and stored A698=0 (V7 ArmyInit/A698 pairs 0x2EAB8/0x2EAC8 and 0x2EB38/0x2EB4C; V6 0x2FA64/0x2FA78 and 0x2FAE4/0x2FAF8; EventCheck V7 0x2EB90 / V6 0x2FB3C). Its subsequent SetBaseUser target 23 also differs from the Sally source index12. Events7–10 use opcode10, but setBaseSoldierScript returns immediately in selector2 (V7 0x6F3B4–0x6F3DC, V6 0x70BC8–0x70BF0). Event2 changes the state0 general ID; events0/5 are presentation/control; event4 timerScript; event6 opcode40; event3 Shield reward is post-cleanup. Full detail: lifecycle section48, MAP_EVENT_NOTES complete section11 census and GAME_UPDATE_DISPATCH_NOTES section12.
-
-**Static conclusion:** no Tutorial section-11 script forces an A698 reset while a new Sally is active. Combined with section47, opcode40 can set A850 and the same GameScene invocation can reach the process-9 A850 gate with A698 still active, provided the provisional count remains positive and no ordinary incoming moving army settles a battle against the selected Sally source in that same pass. Zero-count Bomb/Bombard cleanup is another conditional reset. This is static binary/data reachability, not a captured live run. Runtime/device timing remains unverified.
-
+- Verified base `main`: `6e11b71be39029a88aa56c143050bb5b89bbeda8`; exact-SHA CI #2442 was still running (Python success; native progression and SDL3 in progress at last query).
+- **Confirmed Settings schema:** `Settings.bundle/Root.plist` is a 1,489-byte XML plist (SHA-256 `3c0bc6a4d6b74a73c2be5a2d0913c075b2d8c1c6ed51d609c2765c34af2e4243`) with six PreferenceSpecifiers and `StringsTable=Root`. The group/title, slider key/bounds/default and three toggle keys/defaults are recorded in `docs/SETTINGS_ROOT_PLIST_SCHEMA_AUDIT.md`.
+- The four nonempty title identifiers in Root.plist match the four keys in each of the five localized Root.strings dictionaries. Top-level `Title=YOUR_PROJECT_NAME` remains an unresolved literal template value, not inferred product metadata.
+- Next bounded task: decide and test the reusable OpenStep parser approach for the five Root.strings resources; no live Settings UI or preference persistence claim.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
