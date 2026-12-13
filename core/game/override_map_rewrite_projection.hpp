@@ -128,6 +128,60 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 30 appends three distinct predefined records to the first
+    // live OverrideMapChip vector (Game +0xA3E0). There is no lookup/erase;
+    // repeated accepted calls append duplicates.
+    if (savedScenarioSelector == 30 && x == 3 && y == 3) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{3, 3}},
+                    {0.0F, 0.0F, 32.0F, 128.0F},
+                    {768.0F, 672.0F, 32.0F, 128.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 30 && x == 2 && y == 4) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{2, 4}},
+                    {352.0F, 16.0F, 128.0F, 64.0F},
+                    {640.0F, 768.0F, 128.0F, 64.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 30 && x == 4 && y == 4) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{4, 4}},
+                    {336.0F, 112.0F, 160.0F, 64.0F},
+                    {800.0F, 768.0F, 160.0F, 64.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 26 appends two distinct predefined records to the first
     // live OverrideMapChip vector (Game +0xA3E0). There is no lookup/erase;
     // repeated accepted calls append duplicates.
