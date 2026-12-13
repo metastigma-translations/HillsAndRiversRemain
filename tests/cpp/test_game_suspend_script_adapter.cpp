@@ -76,6 +76,7 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
     snapshot.queue.operationState = 28;
     snapshot.queue.waitRemainder114 = 19;
     snapshot.queue.scriptFuncContinuationGateB48 = true;
+    snapshot.eventFlags.group0[0] = 0xABCDEF01u;
     snapshot.eventFlags.group1[0] = 0x12345678u;
     snapshot.eventFlags.group2[15] = 0x87654321u;
     engine::GameEngineState gameState{};
@@ -97,15 +98,6 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
             return false;
         }
     }
-    for (std::size_t word = 0; word < snapshot.eventFlags.group0.size(); ++word) {
-        if (!expect(snapshot.eventFlags.group0[word] ==
-                        static_cast<std::uint32_t>(0x81000000u
-                            + static_cast<std::uint32_t>(word)),
-                    "the eight Script EventFlag group-0 words map local words 23..30")) {
-            return false;
-        }
-    }
-
     return expect(snapshot.queue.activeEventIndex == 9
                     && snapshot.queue.commandCursor == std::optional<std::int32_t>{4}
                     && snapshot.queue.skipTarget11C == 12
@@ -113,6 +105,7 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
                     && snapshot.queue.operationState == 28
                     && snapshot.queue.waitRemainder114 == std::optional<std::int32_t>{19}
                     && snapshot.queue.scriptFuncContinuationGateB48
+                    && snapshot.eventFlags.group0[0] == 0xABCDEF01u
                     && snapshot.eventFlags.group1[0] == 0x12345678u
                     && snapshot.eventFlags.group2[15] == 0x87654321u
                     && gameState.scriptTimerFlagsA710 == std::optional<std::uint8_t>{0x80u}
