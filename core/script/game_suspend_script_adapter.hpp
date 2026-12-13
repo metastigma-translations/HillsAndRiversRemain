@@ -88,6 +88,22 @@ restoreKnownScriptSuspendFieldsFromGameSuspendPayload(
             static_cast<std::uint32_t>(words[23u + word]);
     }
 
+    // The 19 words at Script +0x120..+0x168 are the native Fade/Flash/Tone
+    // state, restored as full signed int32 values by setSuspendSaveData().
+    ScriptVisualEffectSnapshot visualEffects{};
+    visualEffects.fadeDirection120 = words[4];
+    visualEffects.fadeStyle124 = words[5];
+    visualEffects.fadeRgb128 = {{words[6], words[7], words[8]}};
+    visualEffects.fadeProgress134 = words[9];
+    visualEffects.fadeDuration138 = words[10];
+    visualEffects.flashCountdown13C = words[11];
+    visualEffects.flashRgba140 = {{words[12], words[13], words[14], words[15]}};
+    visualEffects.toneDirection150 = words[16];
+    visualEffects.toneDuration154 = words[17];
+    visualEffects.toneRgba158 = {{words[18], words[19], words[20], words[21]}};
+    visualEffects.toneProgress168 = words[22];
+    snapshot.visualEffects = visualEffects;
+
     // Script +0x0C is saved as a sign-extended byte and restored with STRB;
     // Script +0x10 is the native timer value owned as GameEngineState fields.
     gameState.scriptTimerFlagsA710 =

@@ -726,6 +726,24 @@ struct ScriptEventDirectoryMetadata {
 };
 
 
+// Native Script fields at +0x120..+0x168, restored by the 72-word suspend
+// component. The counters are update-function invocations, not wall-clock time.
+struct ScriptVisualEffectSnapshot {
+    std::int32_t fadeDirection120{-1};
+    std::int32_t fadeStyle124{0};
+    std::array<std::int32_t, 3> fadeRgb128{{0, 0, 0}};
+    std::int32_t fadeProgress134{0};
+    std::int32_t fadeDuration138{0};
+
+    std::int32_t flashCountdown13C{0};
+    std::array<std::int32_t, 4> flashRgba140{{0, 0, 0, 0}};
+
+    std::int32_t toneDirection150{-1};
+    std::int32_t toneDuration154{0};
+    std::array<std::int32_t, 4> toneRgba158{{0, 0, 0, 0}};
+    std::int32_t toneProgress168{0};
+};
+
 struct ScriptEventRuntimeSnapshot {
     ScriptEventQueueSnapshot queue{};
     ScriptEventDescriptorTableSnapshot descriptorTable{};
@@ -733,6 +751,11 @@ struct ScriptEventRuntimeSnapshot {
     // (1 word), and +0x38 (16 words). Included in the owned Script snapshot
     // so engine copy/restore preserves all 800 numeric flag bits.
     events::EventFlagState eventFlags{};
+    // The 19-word native visual-effect block at Script +0x120..+0x168.
+    // Optional until a complete suspend block (or an equivalent native source)
+    // has supplied all fade/flash/tone state.
+    std::optional<ScriptVisualEffectSnapshot> visualEffects{};
+
     // Script +0x78..+0xC4, twenty signed substitution words. Native fresh
     // constructors/ScriptInit do not initialize this range, so default slots
     // stay unknown until a command writer or a validated suspend restore sets

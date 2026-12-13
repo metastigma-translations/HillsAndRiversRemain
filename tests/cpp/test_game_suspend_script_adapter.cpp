@@ -52,6 +52,25 @@ game::GameSuspendPayload makeKnownScriptFieldsPayload() {
     words[script + 1] = 4;
     words[script + 2] = 12;
     words[script + 3] = 3;
+    words[script + 4] = 1;    // Fade direction
+    words[script + 5] = 2;    // Fade style
+    words[script + 6] = 11;
+    words[script + 7] = 22;
+    words[script + 8] = 33;
+    words[script + 9] = 4;    // Fade progress
+    words[script + 10] = 10; // Fade duration in update calls
+    words[script + 11] = 7;  // Flash countdown
+    words[script + 12] = 128;
+    words[script + 13] = 64;
+    words[script + 14] = 32;
+    words[script + 15] = 255;
+    words[script + 16] = 1;  // Tone direction
+    words[script + 17] = 6;  // Tone duration in update calls
+    words[script + 18] = 90;
+    words[script + 19] = 80;
+    words[script + 20] = 70;
+    words[script + 21] = 200;
+    words[script + 22] = 3;  // Tone progress
     for (std::size_t i = 0; i < 8; ++i) {
         words[script + 23 + i] =
             static_cast<std::int32_t>(0x81000000u + static_cast<std::uint32_t>(i));
@@ -120,6 +139,21 @@ bool testKnownScriptSuspendFieldsRestoreIntoExistingOwners() {
                     && gameState.scriptTimerValueA714 == std::optional<std::int32_t>{-4321}
                     && snapshot.skipMapViewX754 == std::optional<float>{12.5F}
                     && snapshot.skipMapViewY758 == std::optional<float>{-3.25F}
+                    && snapshot.visualEffects.has_value()
+                    && snapshot.visualEffects->fadeDirection120 == 1
+                    && snapshot.visualEffects->fadeStyle124 == 2
+                    && snapshot.visualEffects->fadeRgb128 ==
+                        std::array<std::int32_t, 3>{{11, 22, 33}}
+                    && snapshot.visualEffects->fadeProgress134 == 4
+                    && snapshot.visualEffects->fadeDuration138 == 10
+                    && snapshot.visualEffects->flashCountdown13C == 7
+                    && snapshot.visualEffects->flashRgba140 ==
+                        std::array<std::int32_t, 4>{{128, 64, 32, 255}}
+                    && snapshot.visualEffects->toneDirection150 == 1
+                    && snapshot.visualEffects->toneDuration154 == 6
+                    && snapshot.visualEffects->toneRgba158 ==
+                        std::array<std::int32_t, 4>{{90, 80, 70, 200}}
+                    && snapshot.visualEffects->toneProgress168 == 3
                     && snapshot.scriptSubstitutionSlots[0] ==
                         std::optional<std::int32_t>{static_cast<std::int32_t>(0x44000000u
                             + 31u * 0x101u)},
