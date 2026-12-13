@@ -53,7 +53,7 @@ bool testSelectorNineAddsExactChipToSecondVectorOnly() {
 bool testSelectorNinePairsPopulateIndependentSecondVectorRecords() {
     game::OverrideMapRewriteRuntime runtime;
     const auto first = runtime.applyTwoArgument(9, 9, 4);
-    const auto second = runtime.applyTwoArgument(9, 0, 9);
+    const auto second = runtime.applyTwoArgument(9, 0, 2);
     return expect(
         first.status == game::OverrideMapRewriteRuntimeStatus::chip_added
             && second.status == game::OverrideMapRewriteRuntimeStatus::chip_added
@@ -134,11 +134,12 @@ bool testOtherSelectorNinePairRemainsUnsupportedWithoutMutation() {
 int main() {
     const bool success =
         testSelectorNineAddsExactChipToSecondVectorOnly()
+        && testSelectorNinePairsPopulateIndependentSecondVectorRecords()
         && testSeparateRewriteSnapshotRoundTripsBothVectors()
         && testTextureAndFourArgumentBranchesDoNotMutateChipVectors()
         && testOtherSelectorNinePairRemainsUnsupportedWithoutMutation();
     if (success) {
-        std::cout << "[PASS] 5 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 6 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;
