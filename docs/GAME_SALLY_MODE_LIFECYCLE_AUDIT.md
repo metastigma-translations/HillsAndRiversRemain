@@ -853,3 +853,24 @@ The event command list then reaches opcode 40, which writes signed operand `3` t
 **Confirmed:** SetGameEnd has no A698 read/test/clear. Its state-0 EventCheck path is independent of Game +0xA7E8 (active state) and of the Sally provisional index. The event's commands are wait, message, opcode 30 and opcode 40; none is a Sally cleanup opcode. The existing Sally lifecycle evidence also proves that a positive provisional ARMY_DATA[ABB8].+0x08 can exist while A698 is nonzero, and the Bombard/updateBombItem A698 clears are conditional on that count being zero.
 
 **Still Open:** this establishes a real bundled event-admission path and removes the idea that opcode 40 is only an abstract dispatch-table possibility. It does not yet prove that the *preceding* `updateComputer()` and `TurnEndFunc()` work in the same process-9 pass cannot clear Sally before SetGameEnd, or prove an actual device/runtime occurrence of the conditional state-0-loss predicate while another state has active Sally. Next bounded audit: only the indirect A698 clear edges in `updateComputer()/ComputerUseItem()/ComputerFunc()` and `TurnEndFunc()/turnEnd()`; preserve the remaining overlap as static conditional, not live capture.
+
+
+## 41. GetSoldier includes every owned ARMY_DATA row, including Sally provisional rows
+
+Paired ARMv6/ARMv7 disassembly of `Scene::Game::GetSoldier(int) const`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Function entry | `0x130DC` | `0x13B24` |
+| BASE_DATA scan begins | `0x13128–0x13160` | `0x13B70–0x13BA8` |
+| ARMY_DATA owner comparison | `0x13180–0x13188` | `0x13BC4–0x13BD0` |
+| Matching ARMY_DATA +0x08 accumulation | `0x13194–0x131A0` | `0x13BD8–0x13BE8` |
+| Function end / common return | `0x1344C` | `0x13E94` |
+
+For a requested state index 0..3, GetSoldier:
+1. Iterates the 100 BASE_DATA records. For each nonempty record (base-type word +0 != -1), it adds the requested state's signed soldier slot at `BASE_DATA +0x08 + 4*stateIndex`. This is not restricted to bases whose owner field equals the requested state.
+2. Iterates the 30 ARMY_DATA rows. For each row whose owner word `ARMY_DATA +0x00` equals the requested state index, it adds that row's troop word `ARMY_DATA +0x08`. The comparison is against every row; no route/movement-state exclusion is applied to this summation.
+
+The Sally activation path initializes the provisional row owner to the active state at `ARMY_DATA +0x00` and longTapGauge later writes its pending troop amount to `ARMY_DATA +0x08` (see sections 2 and 39). Therefore, when active Sally belongs to state 0 and its provisional troop amount is positive, `GetSoldier(0)` must include that amount and cannot return zero.
+
+This is a material exclusion for the bundled first-Story event in section 40: its `SetGameEnd()` admission path requires `GetSoldier(0)==0`. That particular state-0-loss predicate cannot reserve the event while a **positive** Sally provisional army owned by state 0 exists. The result does not exclude active Sally owned by another state index; nor does it decide the zero-pending Sally-selection case. Keep those cases separate and do not generalize this arithmetic result to all game modes or event records.

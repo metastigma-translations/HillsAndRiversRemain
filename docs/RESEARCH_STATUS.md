@@ -2,13 +2,21 @@
 
 Last updated: 2026-12-13
 
+## Latest verified GetSoldier / provisional-Sally overlap constraint — 2026-12-13
+
+Starting main: `9a376164f7fba07701bf43be20a134cf28412d13`; exact-SHA CI #2392 was queued at the last verification and is being checked separately.
+
+Paired ARMv6/ARMv7 GetSoldier disassembly confirms that the method sums each nonempty BASE_DATA record's requested state soldier slot and then sums +0x08 from every ARMY_DATA row whose +0x00 owner equals that state. It does not filter ARMY_DATA by route/movement status. Since Sally activation assigns the provisional row to the active state and longTapGauge writes the pending amount there, positive Sally troops are included in GetSoldier(activeState). Exact offsets and the consequence for the bundled state-0 event are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 41.
+
+Therefore the section-40 `SetGameEnd` event predicate `GetSoldier(0)==0` cannot pass while a positive provisional Sally row owned by state 0 exists. It remains possible for a different state to be in Sally mode while state 0 is eliminated; the zero-count Sally-selection case is also not excluded by this arithmetic alone. Do not claim general overlap or general exclusion. Next: finish the bounded AI/TurnEnd indirect-clear audit and map any other opcode-40 EventCheck matches against their state selectors.
+
 ## Latest verified bundled SetGameEnd → opcode-40 event path checkpoint — 2026-12-13
 
 Starting main: `8fbb278a66181a762afefe0d63844ab2b050d560`; exact-SHA CI #2391 completed successfully for native C++, Python and SDL3.
 
 The original `map.dat` first Story section contains event index 4: type 4, immediate appearance (+6=0), EventCheck selector +18=4, state selector +19=0, and nested Script opcode 40 with operand 3 after wait/message/opcode30. In paired ARMv6/ARMv7, SetGameEnd calls EventCheck(4,4,0,0) when state 0 is entered, not yet marked ruined and GetSoldier(0)==0; EventCheck reserves the matching event while A850==-1. This is a concrete supplied event path to gameEndScript, not only an opcode-table possibility. Exact bytes, offsets and paired branch addresses are in `GAME_SALLY_MODE_LIFECYCLE_AUDIT.md`, section 40, and `MAP_EVENT_NOTES.md`.
 
-Still Open: whether updateComputer/ComputerUseItem/ComputerFunc or TurnEndFunc/turnEnd can clear A698 before SetGameEnd in the same pass, and whether a particular run reaches the state-0-loss condition while another state has active Sally. Next bounded audit is restricted to those indirect clear edges. No live-device occurrence is claimed.
+The state-0 event is now constrained: positive provisional Sally troops are included by GetSoldier(0), so this event cannot be admitted while Sally is active for state 0 with a positive row. Cross-state coexistence and zero-count Sally remain open. The bounded updateComputer/TurnEndFunc indirect-clear audit is still active. Next bounded audit is restricted to those indirect clear edges. No live-device occurrence is claimed.
 
 ## Latest verified same-pass Sally cleanup boundary checkpoint — 2026-12-13
 
