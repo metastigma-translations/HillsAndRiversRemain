@@ -128,6 +128,43 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 26 appends two distinct predefined records to the first
+    // live OverrideMapChip vector (Game +0xA3E0). There is no lookup/erase;
+    // repeated accepted calls append duplicates.
+    if (savedScenarioSelector == 26 && x == 8 && y == 0) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{8, 0}},
+                    {32.0F, 16.0F, 240.0F, 208.0F},
+                    {1408.0F, 176.0F, 240.0F, 208.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 26 && x == 0 && y == 8) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{0, 8}},
+                    {16.0F, 288.0F, 240.0F, 208.0F},
+                    {240.0F, 1216.0F, 240.0F, 208.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 21 has five independent append-only records in the first
     // vector (Game +0xA3E0). There is no lookup/erase on these native paths.
     if (savedScenarioSelector == 21 && x == 2 && y == 0) {
@@ -378,7 +415,6 @@ projectTwoArgumentMapRewrite(
         case 9:
         case 20:
         case 21:
-        case 26:
         case 30:
         case 33:
         case 36:
