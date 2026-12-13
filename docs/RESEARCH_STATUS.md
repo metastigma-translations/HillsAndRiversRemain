@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified `main` base for this checkpoint: `1fd47dc14c307763372e42eb48216ef31aa51598`; exact-SHA CI #2451 completed successfully.
-- **Gold V6 mapping confirmed:** the 40-entry input dispatch for `Text::Achievement::getGoldCondition(int)` is decoded into exact r3/r12/r9 values. V6 formats r3 as a decimal Achievement key using the `%d` CFString at `0x103F9C`, then formats the optional numeric inputs. The special input branches 15/17/22 use key 14 plus `getLevelText(3)`.
-- **Gold V7 discrepancy confirmed:** the paired formatting calls use the CFString at `0x10299C`, whose backing value is `charaselect_face_zel.png` (24 bytes), not `%d`. It has no format directive; do not treat the V6 branch map as V7 text behavior. The missing-key fallback is Open.
-- Evidence and the full dispatch table: `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
-- **Next:** classify the remaining `LiteCondition`, `LiteGet0`, and `LiteGet1` entries against both whole executable slices, then update the evidence boundary. Silver/Bronze and the Gold switch are not to be repeated.
+- Verified base main for this Lite checkpoint: 7708c22183c0c5c9ff5ca6459ca709d865133fea; CI #2452 was in progress at the last query.
+- **Confirmed Lite negative consumer result:** the source dictionary contains LiteCondition, LiteGet0, and LiteGet1, but those exact identifiers are absent in ASCII/UTF-16 forms from both ARMv6 and ARMv7 Mach-O slices. The complete direct-call inventory for Text::Achievement::getText resolves only to Silver/Bronze/Gold helpers; no Lite callsite was found. The Lite.mm path and static initializer do not establish a consumer. Full evidence/caveat: docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md.
+- **Open:** ARMv7 Gold missing-key fallback/result from the anomalous charaselect_face_zel.png format reference.
+- **Next:** classify the separate Scene::MapDetail::touchEnd() [stagename] xref already noted in RANKLIST_STAGE_NAME_MACRO_NOTES.md; leave the RankList mapping closed.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

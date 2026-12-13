@@ -77,7 +77,7 @@ Both slices perform the corresponding sequence in `getBronzeCondition()`:
 
 **Confirmed statically:** original dictionary bytes and exact values; ARMv7/ARMv6 function entries; all three direct `[condition]` CFString references; the `[medal]` and `[condition]` replacement sequence for Silver and Bronze; numeric dictionary keys used by those two methods.
 
-**Open:** the `[condition]` occurrences in `LiteCondition`, `LiteGet0` and `LiteGet1` have not yet been paired with their consumer paths. The full `getGoldCondition(int)` argument-to-key mapping also remains open. No live execution, runtime callback order, or on-device rendering is claimed.
+**Open:** the ARMv7 Gold missing-key fallback/result remains unresolved (see the Gold follow-up above). Static caller classification found no native consumer for the three Lite keys; see the Lite whole-slice negative census below. No live UI or runtime execution is claimed.
 
 ## Gold follow-up — paired dispatch table and ARM-slice formatting divergence
 
@@ -153,3 +153,34 @@ The common normal-branch block invokes `NSString stringWithFormat:` twice: first
 **Confirmed discrepancy:** ARMv7 instead passes the exact CFString `charaselect_face_zel.png` to `stringWithFormat:`. That string contains no percent-format directive, so r3/r12/r9 are not interpolated by these calls. The next `getText` receives the formatted result, not the V6 decimal key. The source English `Achievement.strings` dictionary has no key named `charaselect_face_zel.png`.
 
 **Open:** why the V7 linked binary points at this image-name CFString instead of the corresponding `%d` CFString, and what fallback value the V7 localization path ultimately returns for that missing key. Do not report the V6 numeric mapping as V7 behavior, do not silently repair the binary reference, and do not claim identical Gold-condition behavior across slices. Paired source-binary SHA and the exact instruction/cstring/CFString addresses above make this a reproducible architecture-specific discrepancy.
+
+## Lite Achievement keys — whole-slice negative consumer census
+
+The source English Achievement.strings dictionary contains these exact entries:
+
+| Key | Exact value |
+|---|---|
+| LiteCondition | Condition to pass\r\n\r\n[condition] |
+| LiteGet0 | You passed the training!\r\n\r\n[condition] |
+| LiteGet1 | You passed the test!\r\n\r\n[condition] |
+
+**Confirmed negative result — exact key literals:** none of the three exact key names occurs anywhere in either linked Mach-O slice as ASCII, UTF-16LE, or UTF-16BE bytes. The exact values remain in the supplied Achievement.strings resource, but the linked executable has no literal key reference to them.
+
+**Confirmed call census — Text::Achievement::getText(NSString*):** the complete direct BL inventory in each slice is confined to the following functions:
+
+| Caller | ARMv7 direct calls | ARMv6 direct calls |
+|---|---|---|
+| getSilverCondition() | 0xE8D84, 0xE8D90, 0xE8DC4 | 0xEAC00, 0xEAC0C, 0xEAC40 |
+| getBronzeCondition() | 0xE8E0C, 0xE8E18, 0xE8E4C | 0xEAC88, 0xEAC94, 0xEACC8 |
+| getGold() | 0xE8E90, 0xE8EA0 | 0xEAD0C, 0xEAD1C |
+| getSilver() | 0xE8EE0, 0xE8EF0 | 0xEAD5C, 0xEAD6C |
+| getBronze() | 0xE8F30, 0xE8F40 | 0xEADAC, 0xEADBC |
+| getGoldCondition(int) | 0xE8F8C, 0xE8F9C, 0xE91E4, 0xE9258 | 0xEAE08, 0xEAE18, 0xEB060, 0xEB0D4 |
+
+No direct caller of this helper outside those six functions was identified in either __TEXT,__text slice. In particular, none is a Lite consumer.
+
+The Mach-O symbol table contains a Lite.mm object-file path and __GLOBAL__I_Lite.mm initializer in each slice, but no named Lite runtime method symbol. The initializer enters the shared C++ static initialization routine; this is not evidence that the three localized strings are consumed or displayed.
+
+**Evidence boundary:** no statically identifiable native consumer for LiteCondition, LiteGet0, or LiteGet1 was found in the supplied ARMv6/ARMv7 executable. This does not exclude an unidentified dynamically constructed key or runtime behavior outside the linked code paths inspected. Do not label the Lite strings as used or unused at runtime without additional evidence.
+
+**Remaining [condition] open item:** the ARMv7 Gold formatter still supplies charaselect_face_zel.png instead of %d; the downstream missing-key fallback/result has not been independently observed. Preserve that architecture-specific discrepancy as Open.
