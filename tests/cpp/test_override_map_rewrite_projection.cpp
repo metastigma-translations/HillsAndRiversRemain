@@ -493,6 +493,30 @@ bool testSelectorThirtyPair33ProjectsExactFirstVectorAppendChip() {
         "selector 30 key (3,3) projects its exact first-vector append record");
 }
 
+bool testSelectorThirtyPair35ProjectsExactFirstVectorAppendChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(30, 3, 5);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_record_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::append
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{3, 5}}
+            && projection.chipProjection->record.source.x == 32.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 32.0F
+            && projection.chipProjection->record.source.height == 160.0F
+            && projection.chipProjection->record.destination.x == 768.0F
+            && projection.chipProjection->record.destination.y == 800.0F
+            && projection.chipProjection->record.destination.width == 32.0F
+            && projection.chipProjection->record.destination.height == 160.0F,
+        "selector 30 key (3,5) projects its separate first-vector append record");
+}
+
 bool testSelectorThirtyPair24ProjectsExactFirstVectorAppendChip() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(30, 2, 4);
@@ -549,7 +573,7 @@ bool testSelectorThirtyOtherPairHasNoProjection() {
             game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
             && !projection.textureRequest.has_value()
             && !projection.chipProjection.has_value(),
-        "selector 30 accepts only (3,3), (2,4), and (4,4), with no inferred geometry");
+        "selector 30 accepts only (3,3), (3,5), (2,4), and (4,4), with no inferred geometry");
 }
 
 bool testSelectorTwentySixPairEightZeroProjectsExactFirstVectorAppendChip() {
@@ -718,6 +742,7 @@ int main() {
         && testSelectorTwentyOnePair41ProjectsExactFirstVectorAppendChip()
         && testSelectorTwentyOneOtherPairHasNoProjection()
         && testSelectorThirtyPair33ProjectsExactFirstVectorAppendChip()
+        && testSelectorThirtyPair35ProjectsExactFirstVectorAppendChip()
         && testSelectorThirtyPair24ProjectsExactFirstVectorAppendChip()
         && testSelectorThirtyPair44ProjectsExactFirstVectorAppendChip()
         && testSelectorThirtyOtherPairHasNoProjection()
@@ -730,7 +755,7 @@ int main() {
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 34 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 35 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;
