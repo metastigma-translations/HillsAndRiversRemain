@@ -17,16 +17,16 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
-bool testScenarioThirtyAddsExactFirstChipAndRects() {
+bool testScenarioTwentyNineAddsExactFirstChipAndRects() {
     game::OverrideMapRuntime runtime;
-    const auto result = runtime.applyMapFill(30, 3, 1);
+    const auto result = runtime.applyMapFill(29, 3, 1);
     const auto& chips = runtime.chips();
     return expect(result.status == game::OverrideMapRuntimeStatus::added
                       && result.stateChanged
                       && result.countBefore == 0
                       && result.countAfter == 1
                       && chips.size() == 1,
-                  "scenario 30 inserts an accepted pair when it is absent")
+                  "scenario 29 inserts an accepted pair when it is absent")
         && expect(chips[0].key == std::array<std::int32_t, 2>{{3, 1}}
                       && chips[0].source.x == 16.0F
                       && chips[0].source.y == 176.0F
@@ -39,33 +39,33 @@ bool testScenarioThirtyAddsExactFirstChipAndRects() {
                   "the pair maps to the native source and destination CGRect values");
 }
 
-bool testScenarioThirtyTogglesAnExistingChipOff() {
+bool testScenarioTwentyNineTogglesAnExistingChipOff() {
     game::OverrideMapRuntime runtime;
-    (void)runtime.applyMapFill(30, 3, 7);
-    const auto result = runtime.applyMapFill(30, 3, 7);
+    (void)runtime.applyMapFill(29, 3, 7);
+    const auto result = runtime.applyMapFill(29, 3, 7);
     return expect(result.status == game::OverrideMapRuntimeStatus::removed
                       && result.stateChanged
                       && result.countBefore == 1
                       && result.countAfter == 0
                       && runtime.chips().empty(),
-                  "scenario 30 removes an existing matching key instead of duplicating it");
+                  "scenario 29 removes an existing matching key instead of duplicating it");
 }
 
-bool testScenarioThirtyRejectsUnlistedKey() {
+bool testScenarioTwentyNineRejectsUnlistedKey() {
     game::OverrideMapRuntime runtime;
-    const auto result = runtime.applyMapFill(30, 8, 8);
+    const auto result = runtime.applyMapFill(29, 8, 8);
     return expect(result.status == game::OverrideMapRuntimeStatus::unsupported_key
                       && !result.stateChanged
                       && runtime.chips().empty(),
-                  "scenario 30 inserts only its four native key pairs");
+                  "scenario 29 inserts only its four native key pairs");
 }
 
-bool testScenariosTwentyAndThirtySixEraseOnlyMatchingKeys() {
+bool testScenariosTwentyAndThirtyFiveEraseOnlyMatchingKeys() {
     game::OverrideMapRuntime runtime;
-    (void)runtime.applyMapFill(30, 3, 1);
-    (void)runtime.applyMapFill(30, 5, 4);
+    (void)runtime.applyMapFill(29, 3, 1);
+    (void)runtime.applyMapFill(29, 5, 4);
     const auto removed = runtime.applyMapFill(20, 3, 1);
-    const auto absent = runtime.applyMapFill(36, 3, 1);
+    const auto absent = runtime.applyMapFill(35, 3, 1);
     return expect(removed.status == game::OverrideMapRuntimeStatus::removed
                       && removed.countAfter == 1
                       && runtime.chips()[0].key ==
@@ -74,13 +74,13 @@ bool testScenariosTwentyAndThirtySixEraseOnlyMatchingKeys() {
         && expect(absent.status == game::OverrideMapRuntimeStatus::key_not_found
                       && !absent.stateChanged
                       && runtime.chips().size() == 1,
-                  "scenario 36 treats a missing key as a no-op");
+                  "scenario 35 treats a missing key as a no-op");
 }
 
-bool testScenarioThirtyNineClearsAllChips() {
+bool testScenarioTwentyNineNineClearsAllChips() {
     game::OverrideMapRuntime runtime;
-    (void)runtime.applyMapFill(30, 3, 1);
-    (void)runtime.applyMapFill(30, 1, 4);
+    (void)runtime.applyMapFill(29, 3, 1);
+    (void)runtime.applyMapFill(29, 1, 4);
     const auto result = runtime.applyMapFill(39, 0xFEu, 0xFDu);
     return expect(result.status == game::OverrideMapRuntimeStatus::cleared
                       && result.stateChanged
@@ -92,7 +92,7 @@ bool testScenarioThirtyNineClearsAllChips() {
 
 bool testOtherScenariosDoNotMutateTheChipVector() {
     game::OverrideMapRuntime runtime;
-    (void)runtime.applyMapFill(30, 3, 1);
+    (void)runtime.applyMapFill(29, 3, 1);
     const auto result = runtime.applyMapFill(23, 3, 1);
     return expect(result.status == game::OverrideMapRuntimeStatus::unsupported_scenario
                       && !result.stateChanged
@@ -102,7 +102,7 @@ bool testOtherScenariosDoNotMutateTheChipVector() {
 
 bool testSnapshotRoundTripPreservesAllChipFields() {
     game::OverrideMapRuntime source;
-    (void)source.applyMapFill(30, 5, 4);
+    (void)source.applyMapFill(29, 5, 4);
     const auto snapshot = source.snapshot();
     game::OverrideMapRuntime restored;
     restored.restoreSnapshot(snapshot);
@@ -124,11 +124,11 @@ bool testSnapshotRoundTripPreservesAllChipFields() {
 
 int main() {
     const bool passed =
-        testScenarioThirtyAddsExactFirstChipAndRects()
-        && testScenarioThirtyTogglesAnExistingChipOff()
-        && testScenarioThirtyRejectsUnlistedKey()
-        && testScenariosTwentyAndThirtySixEraseOnlyMatchingKeys()
-        && testScenarioThirtyNineClearsAllChips()
+        testScenarioTwentyNineAddsExactFirstChipAndRects()
+        && testScenarioTwentyNineTogglesAnExistingChipOff()
+        && testScenarioTwentyNineRejectsUnlistedKey()
+        && testScenariosTwentyAndThirtyFiveEraseOnlyMatchingKeys()
+        && testScenarioTwentyNineNineClearsAllChips()
         && testOtherScenariosDoNotMutateTheChipVector()
         && testSnapshotRoundTripPreservesAllChipFields();
     if (!passed) return 1;
