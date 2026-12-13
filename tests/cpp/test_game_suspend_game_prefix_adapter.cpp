@@ -171,21 +171,22 @@ bool testProcessEightResumeOverridesSavedManagerBgm() {
                   "process 8 substitutes native BGM selector 3; other processes retain Manager value");
 }
 
-bool testUnsupportedGamePrefixVersionMarkerIsRejected() {
+bool testLeadingLiteralWordsRemainRawAndAreNotTreatedAsVersionFields() {
     auto words = std::vector<std::int32_t>(game::kGameSuspendFixedWordCount, 0);
     words[0] = 99;
+    words[1] = -13;
     words[3] = 9;
     words.insert(words.end(), {0, 0, 0});
     const auto payload = game::GameSuspendPayload::decode(
         words.data(), words.size());
-    if (!expect(payload.has_value(), "structurally valid payload can contain a future prefix marker")) {
+    if (!expect(payload.has_value(), "structurally valid payload with arbitrary leading raw words decodes")) {
         return false;
     }
-    engine::GameSuspendGamePrefixStatus status{};
-    const auto decoded = engine::decodeGameSuspendGamePrefix(*payload, &status);
-    return expect(!decoded.has_value()
-                    && status == engine::GameSuspendGamePrefixStatus::unsupported_version_marker,
-                  "unknown fixed Game prefix marker is rejected rather than mis-mapped");
+    const auto decoded = engine::decodeGameSuspendGamePrefix(*payload);
+    return expect(decoded.has_value()
+                    && decoded->rawWords[0] == 99
+                    && decoded->rawWords[1] == -13,
+                  "the two native save-side literals are retained without invented version validation");
 }
 
 } // namespace
@@ -195,7 +196,7 @@ int main() {
         testGamePrefixDecodesAllKnownPositionsAndPreservesRawWords()
         && testPreAndPostGameStartPhasesUpdateOnlyOwnedFields()
         && testProcessEightResumeOverridesSavedManagerBgm()
-        && testUnsupportedGamePrefixVersionMarkerIsRejected();
+        && testLeadingLiteralWordsRemainRawAndAreNotTreatedAsVersionFields();
     if (success) {
         std::cout << "[PASS] 4 Game suspend scalar prefix adapter test groups\n";
         return 0;
