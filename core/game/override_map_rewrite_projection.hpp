@@ -128,6 +128,93 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 21 has five independent append-only records in the first
+    // vector (Game +0xA3E0). There is no lookup/erase on these native paths.
+    if (savedScenarioSelector == 21 && x == 2 && y == 0) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{2, 0}},
+                    {0.0F, 0.0F, 96.0F, 224.0F},
+                    {576.0F, 256.0F, 96.0F, 224.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 21 && x == 0 && y == 2) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{0, 2}},
+                    {96.0F, 0.0F, 256.0F, 96.0F},
+                    {320.0F, 480.0F, 256.0F, 96.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 21 && x == 1 && y == 4) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{1, 4}},
+                    {96.0F, 96.0F, 96.0F, 128.0F},
+                    {416.0F, 672.0F, 96.0F, 128.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 21 && x == 2 && y == 4) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{2, 4}},
+                    {192.0F, 96.0F, 96.0F, 128.0F},
+                    {576.0F, 672.0F, 96.0F, 128.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
+    if (savedScenarioSelector == 21 && x == 4 && y == 1) {
+        return {
+            OverrideMapRewriteProjectionStatus::chip_record_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                OverrideMapChipRecord{
+                    {{4, 1}},
+                    {384.0F, 0.0F, 128.0F, 96.0F},
+                    {800.0F, 320.0F, 128.0F, 96.0F}
+                },
+                OverrideMapChipMutation::append,
+                true
+            }
+        };
+    }
+
     // Selector 20 appends either of two predefined chips to the first
     // live vector (Game +0xA3E0). This native branch has no mem_find/erase:
     // repeated accepted calls append repeated records.

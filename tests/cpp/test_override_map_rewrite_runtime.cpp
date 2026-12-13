@@ -415,6 +415,78 @@ bool testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector() {
 }
 
 
+bool testSelectorTwentyOneAppendsAllFiveIndependentRecordsToFirstVector() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto pair20 = runtime.applyTwoArgument(21, 2, 0);
+    const auto pair02 = runtime.applyTwoArgument(21, 0, 2);
+    const auto pair14 = runtime.applyTwoArgument(21, 1, 4);
+    const auto pair24 = runtime.applyTwoArgument(21, 2, 4);
+    const auto pair41 = runtime.applyTwoArgument(21, 4, 1);
+    const auto repeated = runtime.applyTwoArgument(21, 2, 0);
+    const auto& records = runtime.firstVector();
+    return expect(
+        pair20.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && pair20.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && pair20.countBefore == 0u && pair20.countAfter == 1u
+            && pair02.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && pair02.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && pair02.countBefore == 1u && pair02.countAfter == 2u
+            && pair14.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && pair14.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && pair14.countBefore == 2u && pair14.countAfter == 3u
+            && pair24.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && pair24.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && pair24.countBefore == 3u && pair24.countAfter == 4u
+            && pair41.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && pair41.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && pair41.countBefore == 4u && pair41.countAfter == 5u
+            && repeated.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && repeated.countBefore == 5u && repeated.countAfter == 6u
+            && records.size() == 6u
+            && runtime.secondVector().empty()
+            && records[0].key == std::array<std::int32_t, 2>{{2, 0}}
+            && records[0].source.x == 0.0F && records[0].source.y == 0.0F
+            && records[0].source.width == 96.0F && records[0].source.height == 224.0F
+            && records[0].destination.x == 576.0F && records[0].destination.y == 256.0F
+            && records[0].destination.width == 96.0F && records[0].destination.height == 224.0F
+            && records[1].key == std::array<std::int32_t, 2>{{0, 2}}
+            && records[1].source.x == 96.0F && records[1].source.y == 0.0F
+            && records[1].source.width == 256.0F && records[1].source.height == 96.0F
+            && records[1].destination.x == 320.0F && records[1].destination.y == 480.0F
+            && records[1].destination.width == 256.0F && records[1].destination.height == 96.0F
+            && records[2].key == std::array<std::int32_t, 2>{{1, 4}}
+            && records[2].source.x == 96.0F && records[2].source.y == 96.0F
+            && records[2].source.width == 96.0F && records[2].source.height == 128.0F
+            && records[2].destination.x == 416.0F && records[2].destination.y == 672.0F
+            && records[2].destination.width == 96.0F && records[2].destination.height == 128.0F
+            && records[3].key == std::array<std::int32_t, 2>{{2, 4}}
+            && records[3].source.x == 192.0F && records[3].source.y == 96.0F
+            && records[3].source.width == 96.0F && records[3].source.height == 128.0F
+            && records[3].destination.x == 576.0F && records[3].destination.y == 672.0F
+            && records[3].destination.width == 96.0F && records[3].destination.height == 128.0F
+            && records[4].key == std::array<std::int32_t, 2>{{4, 1}}
+            && records[4].source.x == 384.0F && records[4].source.y == 0.0F
+            && records[4].source.width == 128.0F && records[4].source.height == 96.0F
+            && records[4].destination.x == 800.0F && records[4].destination.y == 320.0F
+            && records[4].destination.width == 128.0F && records[4].destination.height == 96.0F
+            && records[5].key == std::array<std::int32_t, 2>{{2, 0}}
+            && records[5].source.x == records[0].source.x
+            && records[5].destination.x == records[0].destination.x,
+        "selector 21 appends all five independent records to +0xA3E0 and repeated keys do not toggle");
+}
+
+bool testSelectorTwentyOneUnsupportedPairDoesNotMutateEitherVector() {
+    game::OverrideMapRewriteRuntime runtime;
+    const auto result = runtime.applyTwoArgument(21, 3, 3);
+    return expect(
+        result.status ==
+            game::OverrideMapRewriteRuntimeStatus::scenario_effect_not_projected
+            && !result.stateChanged
+            && runtime.firstVector().empty()
+            && runtime.secondVector().empty(),
+        "selector 21 unsupported pair (3,3) leaves both OverrideMap vectors unchanged");
+}
+
 bool testSelectorTwentyAppendsBothIndependentFirstVectorRecordsWithoutToggling() {
     game::OverrideMapRewriteRuntime runtime;
     const auto first = runtime.applyTwoArgument(20, 2, 2);
@@ -501,10 +573,12 @@ int main() {
         && testSelectorNineteenErasesOnlyFirstMatchingFirstVectorRecord()
         && testSelectorNineteenExistingUnsupportedPairStillErasesFirstVectorMatch()
         && testSelectorNineteenMissingUnsupportedPairDoesNotMutateEitherVector()
+        && testSelectorTwentyOneAppendsAllFiveIndependentRecordsToFirstVector()
+        && testSelectorTwentyOneUnsupportedPairDoesNotMutateEitherVector()
         && testSelectorTwentyAppendsBothIndependentFirstVectorRecordsWithoutToggling()
         && testSelectorTwentyUnsupportedPairDoesNotMutateEitherVector();
     if (success) {
-        std::cout << "[PASS] 16 OverrideMapRewriteRuntime test groups\n";
+        std::cout << "[PASS] 18 OverrideMapRewriteRuntime test groups\n";
         return 0;
     }
     return 1;
