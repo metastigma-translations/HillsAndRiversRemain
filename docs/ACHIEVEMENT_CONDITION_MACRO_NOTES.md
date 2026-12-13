@@ -77,7 +77,7 @@ Both slices perform the corresponding sequence in `getBronzeCondition()`:
 
 **Confirmed statically:** original dictionary bytes and exact values; ARMv7/ARMv6 function entries; all three direct `[condition]` CFString references; the `[medal]` and `[condition]` replacement sequence for Silver and Bronze; numeric dictionary keys used by those two methods.
 
-**Open:** the ARMv7 Gold missing-key fallback/result remains unresolved (see the Gold follow-up above). Static caller classification found no native consumer for the three Lite keys; see the Lite whole-slice negative census below. No live UI or runtime execution is claimed.
+**Open:** the reason for the ARMv7 Gold image-name format reference is unknown; its fallback and returned normal-branch text are now confirmed in the Gold follow-up above. Static caller classification found no native consumer for the three Lite keys; see the Lite whole-slice negative census below. No live UI or runtime execution is claimed.
 
 ## Gold follow-up — paired dispatch table and ARM-slice formatting divergence
 
@@ -152,7 +152,24 @@ The common normal-branch block invokes `NSString stringWithFormat:` twice: first
 
 **Confirmed discrepancy:** ARMv7 instead passes the exact CFString `charaselect_face_zel.png` to `stringWithFormat:`. That string contains no percent-format directive, so r3/r12/r9 are not interpolated by these calls. The next `getText` receives the formatted result, not the V6 decimal key. The source English `Achievement.strings` dictionary has no key named `charaselect_face_zel.png`.
 
-**Open:** why the V7 linked binary points at this image-name CFString instead of the corresponding `%d` CFString, and what fallback value the V7 localization path ultimately returns for that missing key. Do not report the V6 numeric mapping as V7 behavior, do not silently repair the binary reference, and do not claim identical Gold-condition behavior across slices. Paired source-binary SHA and the exact instruction/cstring/CFString addresses above make this a reproducible architecture-specific discrepancy.
+**Confirmed fallback — paired `Text::Achievement::getText(NSString*)`:** both ARM slices send `localizedStringForKey:value:table:` to the main bundle with table `Achievement` and an explicit fallback NSString containing exactly one ASCII space (`0x20`):
+  
+| Role | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `[NSBundle mainBundle]` call | `0xE8D2C` | `0xEABA8` |
+| `localizedStringForKey:value:table:` call | `0xE8D50` | `0xEABCC` |
+| selector reference | `0x1005E0` | `0x1025E0` |
+| `Achievement` table CFString | `0x10345C` | `0x10545C` |
+| fallback single-space CFString | `0x101EFC` | `0x103EFC` |
+| backing C-string VA / exact bytes | `0xF75E8` / `20` | `0xF95E8` / `20` |
+
+The source English `Achievement.strings` is 1,690 bytes, SHA-256 `ca7375b6c8cd62a8b1f425cd36ab940e4a89190f2bbecf5b864bc15ee934f753`, and has 31 entries. It contains no key `charaselect_face_zel.png`. Therefore the V7 normal-branch `getText` request for that absent key resolves through the helper's explicit fallback value: a one-space NSString, not an empty string. This is code/resource evidence; no live Foundation call or device result was captured.
+
+**Confirmed V7 normal-branch consequence:** the second `stringWithFormat:` call uses the same no-directive `charaselect_face_zel.png` format object. Its variadic number arguments are not substituted. The following `stringByReplacingOccurrencesOfString:withString:` runs against the one-space fallback string, which contains no `[num]`; the replacement is a no-op and the normal-branch condition component remains exactly one ASCII space. The outer `Condition` template is first localized and has `[medal]` replaced with `Gold`, then its `[condition]` token is replaced with this one-space component. Thus for valid inputs routed through the common normal block (all 0–39 except 15, 17, and 22), the method's returned condition string is `Condition to win a Gold\\r\\n ` (one space after the CRLF).
+
+**Special-branch exception:** inputs 15, 17, and 22 branch around the anomalous formatter. They request Achievement key `14` at V7 `0xE9258` (V6 `0xEB0D4`), call `getLevelText(3)` at V7 `0xE926C` (V6 `0xEB0E8`), and replace `[num]` in that localized key-14 text. Do not generalize the one-space result to these three branches.
+
+Do not report the V6 numeric mapping as V7 behavior, do not silently repair the binary reference, and do not claim identical Gold-condition behavior across slices. Paired source-binary SHA and the exact instruction/cstring/CFString addresses above make this a reproducible architecture-specific discrepancy.
 
 ## Lite Achievement keys — whole-slice negative consumer census
 

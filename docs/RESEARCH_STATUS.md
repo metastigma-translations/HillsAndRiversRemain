@@ -3,11 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified `main` base: `3c9a7c5243de348b1a6ed73ef869946787c962f2`; exact-HEAD CI #2459 completed successfully.
-- **Confirmed bounded negative consumer result — `kBuy?`:** no fixed key/token literal exists in either whole Mach-O slice; the direct caller census for BuyMap, BuyMapAll, BuyMapRestore, and MapDetail finds no `kBuy?` lookup or `[stagename2]`/`[price]` replacement. Valid candidate lookups are the separate connection/status keys `kConnecting`, `kConnectFailed`, `kPurchaseRestrict`, plus `createPrice()`'s `kAdditionalScenario`/`kPrice` pair.
-- The ARMv6/ARMv7 literal pointer targets and anomalies (non-CFString addresses in selected methods) are recorded in `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`; they are not assigned invented key semantics.
-- **Open boundary:** dynamic key construction or behavior outside the supplied executable remains unexcluded; no live purchase UI claim is made.
-- **Next:** investigate only the ARMv7 Gold `getGoldCondition(int)` missing-key/fallback result caused by its anomalous format CFString; leave the completed V6 dispatch, Silver/Bronze, and Lite census closed.
+- Verified current `main` HEAD: `eb4db1f21800dfa91475ffb982f3ed78f9995863`; exact-HEAD CI #2460 completed successfully.
+- **Confirmed Gold V7 fallback:** paired `Text::Achievement::getText` implementations pass an explicit one-ASCII-space NSString as the `localizedStringForKey:value:table:` fallback for the `Achievement` table. Since V7's dynamic normal-branch key is `charaselect_face_zel.png`, absent from the source plist, the normal condition component resolves to one space. The second no-directive formatting call and subsequent `[num]` replacement leave that component unchanged; the outer template returns `Condition to win a Gold\\r\\n `.
+- Inputs 15/17/22 are a separate key-14 / `getLevelText(3)` path and avoid the bad formatter.
+- Exact V6/V7 helper addresses, CFString identities, source resource SHA, and evidence boundary: `docs/ACHIEVEMENT_CONDITION_MACRO_NOTES.md`.
+- **Open:** origin/rationale of the ARMv7 image-name format reference; do not infer a fix.
+- **Next:** choose one still-unmapped source placeholder from `docs/STRINGS_PLACEHOLDER_AUDIT.md` and classify only its actual native consumer. Do not reopen closed token paths.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
