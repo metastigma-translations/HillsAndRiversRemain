@@ -5,6 +5,7 @@
 
 #include "../game/map_route_runtime.hpp"
 #include "../game/override_map_runtime.hpp"
+#include "../game/override_map_rewrite_runtime.hpp"
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
@@ -155,6 +156,7 @@ struct GameEngineGlobalsSnapshot {
     std::optional<script::ScriptEventRuntimeSnapshot> scriptEvents{};
     script::ScriptEventTextSnapshot eventText{};
     game::OverrideMapRuntime::Snapshot mapFillOverrides{};
+    game::OverrideMapRewriteRuntime::Snapshot mapRewriteOverrides{};
 };
 
 struct SceneUpdateResult {
@@ -362,6 +364,13 @@ public:
         return overrideMapRuntime_;
     }
 
+    [[nodiscard]] game::OverrideMapRewriteRuntime& overrideMapRewriteRuntime() noexcept {
+        return overrideMapRewriteRuntime_;
+    }
+    [[nodiscard]] const game::OverrideMapRewriteRuntime& overrideMapRewriteRuntime() const noexcept {
+        return overrideMapRewriteRuntime_;
+    }
+
     // GameStart(false) initializes the current event-army selector to -1;
     // GameStart(true) preserves the value restored by suspendLoad().
     void applyNativeGameStart(bool resume) noexcept {
@@ -438,7 +447,8 @@ public:
             sallyModeRuntimeState_.rawFields(),
             scriptEventSnapshot_,
             eventTextRuntime_.copyState(),
-            overrideMapRuntime_.snapshot()
+            overrideMapRuntime_.snapshot(),
+            overrideMapRewriteRuntime_.snapshot()
         };
     }
 
@@ -452,6 +462,7 @@ public:
         scriptEventSnapshot_ = snapshot.scriptEvents;
         eventTextRuntime_.restoreState(snapshot.eventText);
         overrideMapRuntime_.restoreSnapshot(snapshot.mapFillOverrides);
+        overrideMapRewriteRuntime_.restoreSnapshot(snapshot.mapRewriteOverrides);
     }
 
     // The Script snapshot is deliberately bounded: it contains the exact
@@ -1363,6 +1374,7 @@ private:
     GameEngineState state_{};
     game::MapRouteRuntime mapRuntime_;
     game::OverrideMapRuntime overrideMapRuntime_{};
+    game::OverrideMapRewriteRuntime overrideMapRewriteRuntime_{};
     game::BombItemRuntimeState bombItemRuntimeState_{};
     game::SallyModeRuntimeState sallyModeRuntimeState_{};
     game::GameTurnCountdownRuntime turnEndCountdownRuntime_{};
