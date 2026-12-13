@@ -44,6 +44,14 @@ class CaptureMemoryTests(unittest.TestCase):
         self.game = 0x100000
         self.process = FakeProcess()
 
+    def test_game_scene_pass_ids_are_monotonic_per_thread(self):
+        counters = {}
+        self.assertEqual(helper.next_game_scene_pass(counters, 10), 1)
+        self.assertEqual(helper.next_game_scene_pass(counters, 20), 1)
+        self.assertEqual(helper.next_game_scene_pass(counters, 10), 2)
+        self.assertEqual(helper.next_game_scene_pass(counters, 10), 3)
+        self.assertEqual(helper.next_game_scene_pass(counters, 20), 2)
+
     def test_game_field_offsets(self):
         self.process.put_i32(0xA620, 12)
         self.process.memory[0xA698] = 1

@@ -3,13 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this fix: 2e98fdd413afeea93c0f92074fc488c20ef99809.
-- Exact-SHA CI #2406 for that commit: python-tests failed in the newly added Script snapshot test; the first four decoder tests passed. Native progression passed; SDL3 was still running at the last query.
-- Root cause: the continuation byte is at Script +0xB48, outside the 0x120-byte raw Script prefix. The helper incorrectly indexed raw[0xB48].
-- Correction: read the continuation byte separately at Game +0x04 +0xB48; retain the raw Script prefix length of 0x120. Corrected helper and status are being checkpointed next.
-- Parent CI #2404 for ffe3d41e467af343be0b8274ad6555bea4c40a1e, #2403 for 35841bbeb2156f95fa25dd10a91565ecda3687c1, and #2402 for 67e0a8dc080b727ef6d8aaf9185bf3704cf070af all passed all three jobs.
-- No live Tutorial trace/snapshot is present. Synthetic-memory tests are not runtime evidence.
-- Next: verify the Script continuation offset fix in CI, then validate breakpoints and memory reads against the original Tutorial app.
+- Current main before this checkpoint: 0e0a7e9eae2858074be753c8e9145a1202b0b2c1.
+- Exact-SHA CI #2407 for this SHA: Python passed; native progression and SDL3 were still running at the last query. CI #2406 for parent `2e98fdd413afeea93c0f92074fc488c20ef99809` had Python failure from a Script +0xB48 raw-prefix indexing error; native and SDL3 passed. The error was fixed in `0e0a7e9eae2858074be753c8e9145a1202b0b2c1` by reading the continuation byte separately.
+- **New prepared tooling refinement:** LLDB JSONL records now carry a per-thread monotonic `game_scene_pass`. Script/opcode40 and A850 records inherit the process-9 pass ID; the updateGamePlay pointer must match the captured Game pointer. A regression test covers per-thread pass ID monotonicity.
+- Live original-app attachment remains Open. The helper has only been checked with synthetic memory and CI; no original process trace is claimed.
+- Next: finish CI #2407 and validate the pass-ID helper in CI #2408; then run the first original-app LLDB capture when available.
 
 
 ## Verified process transition checkpoint — source binary paired audit

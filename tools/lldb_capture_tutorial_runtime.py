@@ -41,8 +41,15 @@ state = None
 target = None
 breakpoints = []
 games = {}
+pass_counts = {}
 output = None
 sequence = 0
+
+
+def next_game_scene_pass(counters, thread_id):
+    """Allocate a monotonically increasing process-9 GameScene pass ID per thread."""
+    counters[thread_id] = counters.get(thread_id, 0) + 1
+    return counters[thread_id]
 
 
 def read_memory(process, address, size):
@@ -115,24 +122,32 @@ def on_breakpoint(frame, location, internal_dict):
         process, tid = thread.GetProcess(), thread.GetThreadID()
         label = state["labels"][location.GetBreakpoint().GetID()]
         r0 = frame.FindRegister("r0").GetValueAsUnsigned(0)
-        game = games.get(tid)
+        context = games.get(tid)
         if label == "game_scene_entry":
             game = r0
             if game_fields(process, game)["A844_process"] != 9:
                 games.pop(tid, None)
                 return False
-            games[tid] = game
+            pass_id = next_game_scene_pass(pass_counts, tid)
+            context = (game, pass_id)
+            games[tid] = context
         elif label == "update_game_play_entry":
             game = r0
             if game_fields(process, game)["A844_process"] != 9:
                 return False
-            games[tid] = game
-        if game is None:
+            if context is None or context[0] != game:
+                return False
+            pass_id = context[1]
+        else:
+            if context is None:
+                return False
+            game, pass_id = context
+        if context is None:
             return False
         fields = game_fields(process, game)
         record = {"event": label, "arch": state["arch"], "slide": hex(state["slide"]),
                   "binary_sha256": SHA, "pid": process.GetProcessID(), "thread_id": tid,
-                  "game": hex(game), "pc": hex(frame.GetPC()),
+                  "game_scene_pass": pass_id, "game": hex(game), "pc": hex(frame.GetPC()),
                   "lr": hex(frame.FindRegister("lr").GetValueAsUnsigned(0)), "r0": hex(r0),
                   "r1": hex(frame.FindRegister("r1").GetValueAsUnsigned(0)),
                   "r2": hex(frame.FindRegister("r2").GetValueAsUnsigned(0)),
@@ -156,7 +171,7 @@ def on_breakpoint(frame, location, internal_dict):
 
 
 def configure(debugger, command, result, internal_dict):
-    global state, target, breakpoints, games, output, sequence
+    global state, target, breakpoints, games, pass_counts, output, sequence
     parser = argparse.ArgumentParser(prog="tutorial-capture")
     parser.add_argument("--arch", choices=sorted(VA), required=True)
     parser.add_argument("--slide", required=True, help="image slide from image list -o -f")
@@ -175,7 +190,7 @@ def configure(debugger, command, result, internal_dict):
             raise RuntimeError("attach to the original app before configuring capture")
         if output is not None:
             raise RuntimeError("capture already active; run tutorial-capture-stop first")
-        target, sequence, games, breakpoints = selected, 0, {}, []
+        target, sequence, games, pass_counts, breakpoints = selected, 0, {}, {}, []
         output = open(os.path.abspath(args.output), "w", encoding="utf-8")
         state = {"arch": args.arch, "slide": int(args.slide, 0), "tables": not args.no_tables,
                  "max_events": args.max_events, "labels": {}}
@@ -210,12 +225,12 @@ def configure(debugger, command, result, internal_dict):
 
 
 def stop(debugger, command, result, internal_dict):
-    global state, target, breakpoints, games, output
+    global state, target, breakpoints, games, pass_counts, output
     removed = 0
     if target is not None:
         for bid in breakpoints:
             removed += int(target.BreakpointDelete(bid))
-    breakpoints, games, state, target = [], {}, None, None
+    breakpoints, games, pass_counts, state, target = [], {}, {}, None, None
     if output is not None:
         output.flush()
         output.close()

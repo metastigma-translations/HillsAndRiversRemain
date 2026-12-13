@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this correction checkpoint: 2e98fdd413afeea93c0f92074fc488c20ef99809.
-- CI #2406 for this exact SHA: Python failed because the first helper version indexed Script +0xB48 inside a 0x120-byte prefix. Four other decoder tests passed; native progression passed; SDL3 was still running at last query.
-- Correction: read the continuation byte separately at Game +0x04 +0xB48. The raw Script prefix remains 0x120 bytes.
-- Earlier CI #2404 (ffe3d41e467af343be0b8274ad6555bea4c40a1e), #2403 (35841bbeb2156f95fa25dd10a91565ecda3687c1) and #2402 (67e0a8dc080b727ef6d8aaf9185bf3704cf070af) passed Python, native progression and SDL3.
-- No live Tutorial trace/snapshot is claimed. The runtime occurrence and exact same-pass state remain Open.
+- Current verified main before this checkpoint: 0e0a7e9eae2858074be753c8e9145a1202b0b2c1.
+- CI #2407: Python passed; native progression and SDL3 were still running at last query. Its parent #2406 failed Python because Script +0xB48 was incorrectly indexed inside the 0x120-byte prefix; fixed by a separate memory read in the current helper.
+- **New tooling refinement:** a per-thread monotonic `game_scene_pass` identifies records from one admitted process-9 GameScene invocation. updateGamePlay must match the same Game pointer; a synthetic unit test checks independent monotonic counters for two threads.
+- No live Tutorial trace exists yet. The LLDB bridge still requires an original-app attachment and validation of ASLR, breakpoints, register assumptions and memory reads.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
