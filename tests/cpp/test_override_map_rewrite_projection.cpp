@@ -1,0 +1,114 @@
+#include "../../core/game/override_map_rewrite_projection.hpp"
+
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <string>
+
+using namespace hills_and_rivers;
+
+namespace {
+
+bool expect(bool value, const std::string& message) {
+    if (!value) {
+        std::cerr << "[FAIL] " << message << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool testSelectorFiveUsesFixedNativeKeyAndPvrResource() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(5, -91, 77);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::texture_resource_request
+            && projection.textureRequest.has_value()
+            && projection.textureRequest->textureMapKey ==
+                std::array<std::int32_t, 2>{{2, 1}}
+            && projection.textureRequest->pvrResourceName ==
+                "map_st06_2_1_02.pvr"
+            && projection.textureRequest->setsGameMapRewriteFlagA88C,
+        "selector 5 ignores command coordinates and assigns the fixed (2,1) map texture");
+}
+
+bool testSelectorSevenFormatsSignedCommandPairIntoPvrResourceName() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(7, -12, 7);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::texture_resource_request
+            && projection.textureRequest.has_value()
+            && projection.textureRequest->textureMapKey ==
+                std::array<std::int32_t, 2>{{-12, 7}}
+            && projection.textureRequest->pvrResourceName ==
+                "map_st08_-12_7_02.pvr"
+            && projection.textureRequest->setsGameMapRewriteFlagA88C,
+        "selector 7 preserves the signed pair as texture-map key and formats both decimal fields");
+}
+
+bool testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(7, 0, 123);
+    return expect(
+        projection.textureRequest.has_value()
+            && projection.textureRequest->pvrResourceName ==
+                "map_st08_0_123_02.pvr",
+        "selector 7 uses ordinary signed %d formatting rather than zero padding");
+}
+
+bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(23, 3, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::four_argument_selector_uses_separate_path
+            && !projection.textureRequest.has_value(),
+        "selector 23 belongs to the four-argument mapReWrite overload");
+}
+
+bool testScenarioChipBranchesRemainExplicitlyUnprojected() {
+    constexpr std::array<std::int32_t, 10> selectors{{
+        9, 18, 19, 20, 21, 26, 30, 33, 36, 39
+    }};
+    for (const auto selector : selectors) {
+        const auto projection =
+            game::projectTwoArgumentMapRewrite(selector, 3, 1);
+        if (!expect(
+                projection.status ==
+                    game::OverrideMapRewriteProjectionStatus::scenario_chip_effect_not_projected
+                    && !projection.textureRequest.has_value(),
+                "known chip-construction selector is not falsely treated as a texture-map branch")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testUnknownSelectorDoesNotInventAResourceRequest() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(37, 3, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::selector_has_no_native_case
+            && !projection.textureRequest.has_value(),
+        "unlisted selectors remain no-op in the two-argument mapReWrite switch");
+}
+
+} // namespace
+
+int main() {
+    const bool success =
+        testSelectorFiveUsesFixedNativeKeyAndPvrResource()
+        && testSelectorSevenFormatsSignedCommandPairIntoPvrResourceName()
+        && testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding()
+        && testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath()
+        && testScenarioChipBranchesRemainExplicitlyUnprojected()
+        && testUnknownSelectorDoesNotInventAResourceRequest();
+    if (success) {
+        std::cout << "[PASS] 6 mapReWrite texture projection test groups\n";
+        return 0;
+    }
+    return 1;
+}
