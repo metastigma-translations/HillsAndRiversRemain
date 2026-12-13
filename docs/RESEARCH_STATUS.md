@@ -3,12 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `544de00f867889b89d9990f1c8f069fd939d6d70`.
-- Exact-SHA CI #2417 for that base SHA completed successfully: `python-tests`, `native-progression-tests` and `sdl3-platform-build` all passed.
-- **New Confirmed Stage 2.7 input census:** the original archive contains 56 valid binary `.strings` dictionaries and five separate Settings text resources. The binary dictionaries contain 1,375 string/string entries, 77 exact bracket-placeholder occurrences across 19 token spellings, 892 CRLF-bearing values, 271 values with trailing spaces and one empty entry at `Network.strings:BattleHistory`. Details: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
-- **Inferred preservation rule:** placeholders and whitespace must be retained exactly until a native consumer proves a transformation; `[green ]` is a distinct token spelling from `[green]`.
-- Stage 2.7 is partial, not complete. A deterministic scanner, regression tests and native placeholder-expansion mapping remain Open.
-- LLDB Tutorial capture tooling remains validated by CI but has not yet been run against the original app; no live runtime trace is claimed.
+- Verified base `main` immediately before this tooling checkpoint: `0a344b774f60b99cd7a637cc671f98d839b3df42`.
+- Exact-SHA CI #2418 for that base SHA completed successfully: Python, native progression and SDL3 all passed.
+- **New Confirmed Stage 2.7 implementation:** `tools/inspect_strings_plists.py` provides a read-only ZIP/IPA scanner; eight synthetic fixture tests pass locally. It strictly parses `bplist00` resources as `dict[str, str]`, catalogs other .strings formats separately and runs semantic-only plist round-trip checks.
+- Reproducible original-archive results: 56/56 binary plists parsed and passed semantic round-trip, 1,375 entries, 77 occurrences of 19 exact placeholders, 892 CRLF values, 271 trailing-space values, one empty value and 329 percent escapes across 34 percent-bearing values. No LF-only/lone-CR values found. Report: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
+- Stage 2.7 remains partial: native expansion-callsite mapping and the five non-binary Settings dictionaries are still Open.
+- Tutorial LLDB capture tooling remains CI-tested, but no original-app runtime trace has been captured.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

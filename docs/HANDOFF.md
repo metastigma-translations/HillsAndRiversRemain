@@ -3,12 +3,12 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `544de00f867889b89d9990f1c8f069fd939d6d70`.
-- Exact-SHA CI #2417 for `544de00f867889b89d9990f1c8f069fd939d6d70` completed successfully: Python, native progression and SDL3 all passed.
-- **Independent Stage 2.7 work now active:** audited all 56 binary `.strings` dictionaries in the original archive. Confirmed 1,375 string entries, 77 occurrences of 19 exact bracket tokens across 10 dictionaries, 892 CRLF-bearing values, 271 values with trailing spaces and one empty value (`Network.strings:BattleHistory`). Full counts and archive SHA are in `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
-- Roadmap Stage 2.7 is now partial (`[~]`): source inventory and placeholder/whitespace census are documented; deterministic scanner/tests and native expansion-callsite mapping remain.
-- The LLDB Tutorial capture helper/validator remain committed; no live original-app trace has been captured.
-- **Next:** add the read-only binary-plist scanner and regression tests for exact placeholder spellings, CRLF, trailing spaces, empty values and URL-encoded percent escapes.
+- Verified `main` immediately before this tooling checkpoint: `0a344b774f60b99cd7a637cc671f98d839b3df42`.
+- Exact-SHA CI #2418 for `0a344b774f60b99cd7a637cc671f98d839b3df42` completed successfully (Python, native progression and SDL3 all passed).
+- **Stage 2.7 scanner implemented:** `tools/inspect_strings_plists.py` scans every ZIP/IPA `.strings`, strictly validates binary dictionaries as `dict[str, str]`, separates non-binary Settings strings, preserves exact placeholder spellings/whitespace and reports percent escapes. Eight regression tests in `tests/test_inspect_strings_plists.py` pass locally.
+- Re-running the scanner over the original archive reproduced 56/56 binary plist semantic round-trips, 1,375 entries, 77 placeholder occurrences/19 exact spellings, 892 CRLF values, 271 trailing-space values, one empty value and 329 percent escapes in 34 percent-bearing values. This is semantic round-trip only, not byte-identical serialization. Full audit: `docs/STRINGS_PLACEHOLDER_AUDIT.md`.
+- **Next:** map high-use placeholders to their native expansion callsites in both ARM slices. Parse the five non-binary Settings resources as a separate task; do not treat them as binary plists.
+- Tutorial LLDB capture remains prepared but no live original-app trace has been captured.
 
 
 ## Verified process transition checkpoint — source binary paired audit

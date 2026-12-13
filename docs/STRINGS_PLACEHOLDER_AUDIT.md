@@ -96,3 +96,19 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 **Open:** the native code paths that expand each placeholder have not all been paired with this inventory; the five Settings text dictionaries have not been parsed in this pass; no extraction/reinsertion pipeline is claimed.
 
 Next: add a deterministic read-only scanner and regression tests that assert exact token, CRLF, trailing-space, empty-value and URL-escape preservation on synthetic binary plists; then connect selected high-use tokens to their native expansion call sites without guessing missing semantics.
+
+
+## Reproducible read-only scanner
+
+Added `tools/inspect_strings_plists.py` and eight tests in `tests/test_inspect_strings_plists.py`.
+
+Command:
+
+```text
+python tools/inspect_strings_plists.py "Hills and Rivers Remain.zip"
+python tools/inspect_strings_plists.py "Hills and Rivers Remain.zip" --json
+```
+
+The scanner classifies every ZIP/IPA `.strings` member by signature, parses only `bplist00` resources as binary plists, fails closed unless each binary dictionary is `dict[str, str]`, and keeps non-binary resources separate. It reports exact bracket placeholders, CRLF/LF/CR, trailing literal spaces, empty values, percent-bearing values and percent-escape occurrences. Each binary plist is decoded and re-encoded with `plistlib` only to verify **semantic dictionary equality**; the scanner neither writes back into the archive nor claims byte-identical plist serialization.
+
+The original archive run reproduced: 61 total `.strings` files, 56 binary / 5 non-binary, 1,375 entries, 77 placeholder occurrences across 19 exact spellings in 65 values / 10 files, 892 CRLF-bearing values, 0 LF-only / lone-CR values, 271 trailing-space values, one empty value, 34 percent-bearing values (329 `%HH` escapes; three values contain literal percentages without a valid escape), and 56/56 successful semantic round-trips. The archive SHA-256 remains `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
