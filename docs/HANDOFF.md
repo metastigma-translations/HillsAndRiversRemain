@@ -3,12 +3,10 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified main immediately before this YAS checkpoint: fbdf9d3c0be3e8bddbbda4920bb7d0fc6b520ec4; CI #2447 had Python and native progression success, with SDL3 still running at the last job query.
-- New Confirmed YAS loader read boundary: both yas::Animation::loadTexture() slices use the 32-byte texture-record stride, read only the leading u32 name-slot index (0x79058 ARMv7 / 0x7A8B0 ARMv6), and store that value in TextureInfo+0x04 (0x7918C / 0x7A9E4). The frame-record +0x08 copy is a separate descriptor stream, not texture-record +0x08. Full sequence: docs/YAS_FORMAT_NOTES.md, section Native loadTexture texture-record read boundary.
-- Next: continue the bounded whole-image consumer search for texture-record offsets +0x08, +0x0A, +0x18, +0x1A, +0x1C..+0x1E, outside the already audited Animation::draw() / Animation::loadTexture() routines. Require a proven pointer provenance back to the YAS record table before classifying a matching immediate as a field read. If no consumer is found, preserve these fields as opaque.
-- Fix-up: remove duplicated fragments in the historical Sally section headings of HANDOFF.md / RESEARCH_STATUS.md; do not change their underlying technical records.
+- Verified `main` immediately before this YAS field-census checkpoint: `39578cd1d09a06b58d4af20e83fc6b995b536746`; exact-SHA CI #2448 completed successfully on Python, native progression and SDL3.
+- **Confirmed whole-image YAS texture-record consumer census:** full ARMv6/ARMv7 `__TEXT,__text` scans traced the `Animation+0x58` table owner through constructor/open/close/loadTexture/draw. Only `Animation::loadTexture()` and `Animation::draw()` consume record contents; close frees, open raw-copies, and the copy constructor does not carry the table pointer. `loadTexture` reads only record `+0`; `draw` reads `+0,+4,+6,+C,+E,+10,+12,+14,+16,+1F`. No proven reads exist at `+08,+0A,+18,+1A,+1C..+1E`. These fields remain opaque. Full paired addresses and the complete read inventory: `docs/YAS_TEXTURE_RECORD_WHOLE_IMAGE_CONSUMER_CENSUS.md`.
+- **Next required handoff fix-up:** remove duplicated fragments in the historical Sally section headings of `HANDOFF.md` and `RESEARCH_STATUS.md`, without changing the technical records beneath those headings. Then verify `main` and exact-SHA CI before starting a new analysis workstream.
 - No semantics inferred from the cross-file value distributions alone.
-
 ## Sally direct writer / ArmyInit census — completed
 
 - Starting main: 8fef7099a2c30ae2aae3813ff1ce2477d2423582; exact-SHA CI #2386 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49040768709) completed successfully for native C++, Python and SDL3.

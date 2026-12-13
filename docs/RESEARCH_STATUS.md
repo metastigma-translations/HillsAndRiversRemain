@@ -3,10 +3,9 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base main: fbdf9d3c0be3e8bddbbda4920bb7d0fc6b520ec4; exact-SHA CI #2447 had Python and native progression jobs successful; SDL3 was still running at the last check.
-- Confirmed YAS loadTexture() read boundary: ARMv6/ARMv7 uses 32-byte texture-record indexing, reads the leading u32 name-slot index and stores that value to TextureInfo+0x04; frame-record +0x08 is a distinct stream and must not be conflated with texture-record +0x08. Paired addresses are in docs/YAS_FORMAT_NOTES.md.
-- Remaining task: search the rest of the binary for proven consumers of the opaque texture-record offsets outside Animation::draw() and Animation::loadTexture(); retain them as opaque absent such provenance.
-
+- Verified base `main` immediately before this YAS field-census checkpoint: `39578cd1d09a06b58d4af20e83fc6b995b536746`; exact-SHA CI #2448 completed successfully on all three jobs.
+- **Confirmed whole-image YAS texture-record consumer result:** pointer provenance from `Animation+0x58` identifies only `Animation::loadTexture()` and `Animation::draw()` as record consumers in the supplied ARMv6/ARMv7 executable. `loadTexture` reads only leading u32 `+0`; `draw` reads `+0,+4,+6,+C,+E,+10,+12,+14,+16,+1F`. No reads were found at `+08,+0A,+18,+1A,+1C..+1E`; close only frees, open copies, copy ctor omits the raw table pointer. The candidate fields stay opaque. Full V6/V7 sites: `docs/YAS_TEXTURE_RECORD_WHOLE_IMAGE_CONSUMER_CENSUS.md`.
+- **Next fix-up:** clean duplicated fragments in historical Sally headings from HANDOFF.md and RESEARCH_STATUS.md; preserve their underlying research entries.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.
