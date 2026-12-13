@@ -1162,7 +1162,7 @@ Added `SallyModeRuntimeState` as a separate optional-value projection for Game +
 Manual send and cancel clear only +0xA698, retaining stale +0xABB8. Teleporter handoff copies +0xABB8 to +0xABBC, sets +0xABB8=-1 and clears +0xA698; arrival clears +0xABBC. A dedicated strict-warning C++17 CI target covers the known transitions and absent/unknown state. The Game scalar projection remains separate from MapRouteRuntime.
 
 
-## Implementation checkpoint — Sally-mode send/cancel integration — 2026-12-10
+## Sally-mode send/cancel wrapper integration — 2026-12-10
 
 Added explicit wrappers `commitSelectedSallyArmySend` and `cancelPendingSallyArmySend` accepting `SallyModeRuntimeState&`. They require a known active mode byte. Each delegates to the existing tested operation and clears +0xA698 only after success. Denied/failed/no-pending paths do not clear mode. The provisional +0xABB8 value is deliberately preserved, including as stale after send or cancel.
 
@@ -1218,7 +1218,7 @@ Added optional runtime values for BASE_DATA +0x24 and +0x30 without guessing the
 **Active bounded implementation task:** the ARMv6/ARMv7 integer-update parity is now recorded in `docs/ARMY_DATA_NOTES.md`: both paths use `R=trunc((31200+400D)/192)`, `L=max(3,trunc(100R/V))`, false-branch progress scaling via low32 `oldProgress*L / old+0x20`, and `+0x24=max(1,trunc(39L/(D+78)))`. Next resolve only the geometry input `D`: verify `GetBasePoint(index,false)` return representation, direction/chain lookup table offsets and map coordinate source against the existing port data. Do not implement the formula until `D` is reproducible and zero-divisor behavior is explicit; portable code must return an error for zero divisors rather than invoke undefined division.
 
 
-## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
+## Ordered SetBaseUser Sally composition — 2026-12-10
 
 Added `MapRouteRuntime::setBaseUserOwnerTransitionWithSally`, using a shared begin/finish implementation so the native sequence is explicit: per-base Fort/Shield resets, increment the new owner's type counter, write BASE_DATA +0x04, run the Sally IsSallyBase/SetBattle/+0xA698 branch when a previous owner exists, and only then decrement the old owner's type counter. The return value separates common ownership success from the optional Sally branch status. A false/inactive Sally guard still permits the common owner transition to finish.
 

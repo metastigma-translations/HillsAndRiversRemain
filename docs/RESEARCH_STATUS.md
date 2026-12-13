@@ -1192,7 +1192,7 @@ Added a caller-authorized manual send composition: positive pending amount is re
 Added a separate optional-value projection for the five documented Game Sally/Teleporter scalars, including manual/cancel mode clear, provisional-to-Teleporter row transfer, and arrival cleanup. Unknown constructor values remain unknown; MapRouteRuntime does not own or infer these globals. See `docs/GAME_SALLY_MODE_RUNTIME.md`.
 
 
-## Implementation checkpoint — Sally-mode send/cancel integration — 2026-12-10
+## Sally-mode send/cancel integration record — 2026-12-10
 
 The separate SallyModeRuntimeState is now connected explicitly to manual send and cancel wrappers. Both require a known active +0xA698 byte and clear it only after successful operation, while preserving +0xABB8. Failed operations leave the flag unchanged; Teleporter transitions remain separate. See `docs/GAME_SALLY_MODE_RUNTIME.md`.
 
@@ -1219,7 +1219,7 @@ Four integration test groups cover same-team/different-owner selection, guard re
 `BaseRuntimeRecord` now carries optional raw runtime values for BASE_DATA +0x24 and +0x30. The common owner transition applies the confirmed pre-counter writes: +0x24=0 only for raw type 5 and +0x30=0 for each occupied record. Initial values remain unknown and are not inferred from MapState. One focused integration test group covers Fort and non-Fort behavior. The frozen reverse-engineering baseline remains approximately 70%; this is a runtime-model increment, not a complete SetBaseUser port.
 
 
-## Implementation checkpoint — ordered SetBaseUser Sally composition — 2026-12-10
+## Ordered SetBaseUser Sally composition record — 2026-12-10
 
 `MapRouteRuntime::setBaseUserOwnerTransitionWithSally` now composes the common per-base resets, new-owner counter increment, BASE_DATA owner write, Sally-selected SetBattle handoff and old-owner counter decrement in the confirmed native order. The API reports common transfer and optional Sally branch statuses separately; an inactive/mismatched guard does not block owner transfer. One focused integration group validates the successful ordering. This is an implementation projection only; the wider SetBaseUser side effects remain separate.
 
