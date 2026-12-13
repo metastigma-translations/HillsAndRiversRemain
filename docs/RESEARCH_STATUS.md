@@ -3,11 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current `main` base: `5947e91be481fe9883a08fe7c24b0d1ec819dad4`; exact-SHA CI #2462 was in progress at last query. Prior #2461 for `10d86ea0e702f0865a2a6368284e6a5a501bf291` passed.
-- **Confirmed Network WinLoseCount mapping anomaly:** source `Network.strings:WinLoseCount` is `[num1] wins [num2] losses`; V6 replacement tokens are `[num1]` and `[num2]`, while V7's first token argument is `kStageNoMacro`. Both slices pass `gameover_handicap_button.png` without any format conversions to two `stringWithFormat:` calls.
-- `Text::Network::getText` passes `__DATA,__const` as its `table:` pointer, not the canonical `Network` CFString. The explicit fallback is `wholebody_damon.png`; Foundation runtime outcome is Open.
-- `CharacterSelect::createBattleHistory` forwards both inputs and sends the returned NSString to `CharacterSelect+0x290` texture creation. Exact source and ARM addresses: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
-- **Next:** classify `WaitBaseSelect::show()`'s separate Network helper call and the possible `HeadSelecting` / `PlayerHeadSelecting` / `[playername]` path. Leave WinLoseCount closed.
+- Verified current `main` base: `f2417aa0b760b5c3d3738b4ef180223a7b1936df`; exact-SHA CI #2463 was queued at last query.
+- **Confirmed Network WinLoseCount anomaly:** the source template is `[num1] wins [num2] losses`; V6 searches the two correct token CFStrings, V7 searches `kStageNoMacro` for the first token; both formatting calls use the no-directive filename `gameover_handicap_button.png`. The localization helper is passed a `__DATA,__const` table pointer and the explicit `wholebody_damon.png` fallback.
+- **Confirmed WaitBaseSelect argument:** V6 passes the `HeadSelecting` CFString to `Text::Network::getText`; V7 passes a raw address in `__DATA,__const`, not a CFString. The result is forwarded to `TextWindow::show` with false. Full sites and pointer bytes: `docs/NETWORK_WIN_LOSE_TEXT_MACRO_AUDIT.md`.
+- **Next:** classify the separate `PlayerHeadSelecting` / `[playername]` source entry for real native consumers in both slices. Keep all static-to-runtime boundaries explicit.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

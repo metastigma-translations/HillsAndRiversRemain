@@ -96,3 +96,29 @@ The two integer inputs are forwarded unchanged and in order. The returned NSStri
 **Confirmed:** original Network dictionary value and token bytes; both slice-specific CFString identities; paired formatting and replacement callsites; V6/V7 first-token difference; no-percent format filename; raw table/fallback argument provenance in `Text::Network::getText`; and the CharacterSelect caller/output field.
 
 **Open:** the runtime Foundation behavior for the non-CFString table pointer; the user-visible result of the malformed formatting/replacement paths; and whether other Network resource entries such as `PlayerHeadSelecting` have independent consumers. The bounded next task is the separate `WaitBaseSelect::show()` direct call to `Text::Network::getText`, whose key argument differs between the two slices.
+
+
+## Separate WaitBaseSelect prompt — HeadSelecting key / pointer mismatch
+
+Date: 2026-12-13
+
+`Scene::WaitBaseSelect::show()` also calls the same `Text::Network::getText(NSString*)` helper, but its direct key argument differs between architectures.
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::WaitBaseSelect::show()` entry | `0xBC558` | `0xBE024` |
+| `Text::Network::getText` call | `0xBC56C` | `0xBE038` |
+| `TextWindow::show(NSString*,bool)` call | `0xBC57C` | `0xBE048` |
+| PC-relative key argument target | `0x103E9C` | `0x104E9C` |
+
+### V6 key is confirmed; V7 argument is not a CFString
+
+- ARMv6 `0x104E9C` is a record inside `__DATA,__cfstring`. Its backing C string is at `0xFB27C`, length 13, exact value `HeadSelecting`. The source `Network.strings` value for this key is `Opponent is choosing a headquarters.`.
+- ARMv7 `0x103E9C` is inside `__DATA,__const` (section `0x1037EC–0x104ED0`), not `__cfstring`. Its file offset is `0x102E9C`; the raw first 16 bytes are `08 00 00 00 D8 81 0F 00 A8 38 10 00 00 00 00 00`. It is not the ARMv7 `HeadSelecting` CFString and must not be assigned that key's meaning.
+- In both slices the returned pointer from `Text::Network::getText` is passed to `TextWindow::show` with the Boolean argument 0. This is a static call/dataflow result, not a successful live message display.
+
+### Shared helper boundary
+
+The same `Text::Network::getText` helper argument pattern documented above applies here: `localizedStringForKey:value:table:` receives a table pointer from `__DATA,__const` rather than the canonical `Network` CFString, and the explicit fallback is `wholebody_damon.png`. Foundation's runtime reaction to the non-CFString table pointer is not established.
+
+The separate `PlayerHeadSelecting` source key, whose value contains `[playername]`, is not the key passed by the confirmed V6 `WaitBaseSelect::show()` call. Whether that separate entry has a native consumer remains Open; do not merge it with `HeadSelecting`.
