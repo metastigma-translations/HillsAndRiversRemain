@@ -780,7 +780,7 @@ For non-18 processes the EventText block begins at outer element **4204** (byte 
 
 ### 10.4 OverrideMap component — two key-pair projections of 40-byte chip vectors
 
-The live Game object owns two separate `std::vector<Scene::OverrideMapChip>` containers whose three-pointer headers begin at Game `+0xA3E0` and `+0xA3EC`. A live `Scene::OverrideMapChip` is **40 bytes**: two int32 key words at record `+0x00/+0x04`, a source CGRect at `+0x08), and a destination CGRect at `+0x18). The constructor at ARMv7 `0x3E728` copies all three components.
+The live Game object owns two separate `std::vector<Scene::OverrideMapChip>` containers whose three-pointer headers begin at Game `+0xA3E0` and `+0xA3EC`. A live `Scene::OverrideMapChip` is **40 bytes**: two int32 key words at record `+0x00/+0x04`, a source CGRect at `+0x08`, and a destination CGRect at `+0x18`. The constructor at ARMv7 `0x3E728` copies all three components.
 
 The suspend getter does **not** copy a 40-byte record. ARMv7 `Game::getSuspendOverrideMapData() const` at `0x18884` obtains Boost foreach begin/end iterators for the first vector at `Game+0xA3E0`, then for the second at `Game+0xA3EC`. Its iteration advances by `0x28` (40 bytes) per live chip and appends exactly the two int32 key members at record offsets `+0x00` and `+0x04` to an int vector. It separately prefixes each resulting key list with its int32 word count. The `difference >> 3` calculation is part of the unrolled iterator loop; it is **not** the live element stride. The ARMv6 getter at `0x194B4` has the same two-vector/two-key projection.
 
