@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified parent `main` HEAD: `54cfa4aeceb2989dcd2a04f93587cd05daf2049a`; exact-HEAD CI #2468 completed successfully.
-- **Confirmed GameOver count-text mapping:** `GameOver.strings:kPersons = "[num] persons"` is requested by `HandicapSelect::getPersonsText(int)` in both ARM slices. The helper's explicit `table:` argument is the `GameOver` CFString; it formats the current count from `HandicapSelect+0x284` using `%d`, replaces exact `[num]`, and returns to `createCountText()`, which renders to `HandicapSelect+0xE0`. The source initializes the count to 5 and the NumberPicker updates the same field.
-- Exact V6/V7 sites, source SHA, key/table CFStrings and differing missing-key fallback strings: `docs/HANDICAP_KPERSONS_MACRO_AUDIT.md`.
-- **Next:** map `Result.strings:kMinutesSeconds` tokens `[min]` and `[sec]`; keep this separate from item-duration macros already closed.
+- Verified current `main` base: `ec4620f1c46c2d08b3f11352f186470eb93e586f`; exact-HEAD CI #2469 completed successfully.
+- **Confirmed Result time text:** `Result.strings:kMinutesSeconds = "[min]:[sec]"` is requested from the `Result` table. Both ARM slices replace `[min]` then `[sec]`; locale value 0 uses `%d`, nonzero uses `%02d`. The two integers are derived from `Game+0xA7FC` in `Game::toResultScene()`: `(playTime/1800)%60` and `(playTime/30)%60`.
+- `Result::show()` passes the returned NSString to `Texture::createText` at `Result+0x870`; `drawValueText()` / `drawTimeValueText()` draw that texture. Full paired source, CFString, selector and callsite evidence: `docs/RESULT_MINUTES_SECONDS_MACRO_AUDIT.md`.
+- **Next:** reconcile remaining source placeholder occurrences against existing per-token technical notes and select only an occurrence not already mapped or bounded-negative. Keep the ARMv7 Gold image-name format pointer origin as a separate unresolved question.
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 
 Starting main: `b4b2a4df64f54d013f5f8d3579ec9a8175d9eaf5`; exact-SHA CI #2398 completed successfully for native C++, Python and SDL3.

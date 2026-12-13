@@ -101,7 +101,9 @@ A semantic plist round-trip test is not a byte-identical archive round-trip test
 
 **Open:** other placeholder spellings still require individual consumer classification; preserve exact bytes and spacing and do not infer semantics from names or English prose. Game.strings keys35 `[influence]` and 57 `[red]`/`[green ]` have no fixed/direct Game-table consumer or matching selector-0 Event::Data pair; see their dedicated audit notes. GameOver.strings:kPersons is now mapped to the HandicapSelect count-text path in `HANDICAP_KPERSONS_MACRO_AUDIT.md`.
 
-Next: classify Result.strings:kMinutesSeconds = `[min]:[sec]` in both ARM slices. Do not reopen closed Achievement, `[itemname]`, Settings, Network, Game35/57, RankList/MapDetail or purchase-prompt work.
+**Confirmed Result time macro:** `Result.strings:kMinutesSeconds = "[min]:[sec]"` is consumed by `Result::getTimeText(int,int)` in both slices. Locale value 0 formats with `%d`; nonzero formats with `%02d`; `[min]` and `[sec]` are replaced sequentially. `Game::toResultScene()` derives the values from `Game+0xA7FC`; the result is created in `Result+0x870` and drawn by `drawTimeValueText()`. Full paired evidence: `docs/RESULT_MINUTES_SECONDS_MACRO_AUDIT.md`.
+
+Next: reconcile the 77 source placeholder occurrences against existing per-token technical notes and classify each as statically mapped, bounded-negative, partially open or not yet analyzed. Choose only the first genuinely unaccounted occurrence; do not reopen closed Achievement, `[itemname]`, Settings, Network, Game35/57, RankList/MapDetail, purchase-prompt, GameOver `kPersons`, or Result `[min]/[sec]` work.
 
 
 ## Reproducible read-only scanner
