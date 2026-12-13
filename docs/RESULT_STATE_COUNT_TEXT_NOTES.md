@@ -33,7 +33,7 @@ CFString objects and their original C strings:
 
 | Literal | ARMv7 CFString | ARMv7 C string | ARMv6 CFString | ARMv6 C string |
 |---|---:|---:|---:|---:|
-| `91` | `0x101F7C` | `0xF76B0` | `0x103F7C` | `0xF96B0` |
+| `91` | `0x101F7C` | `0xF76B4` | `0x103F7C` | `0xF96B4` |
 | empty fallback ` ` | `0x101EFC` | `0xF7634` | `0x103EFC` | `0xF9634` |
 | `Game` | `0x101F2C` | `0xF7654` | `0x103F2C` | `0xF9654` |
 | `[num]` | `0x101FAC` | `0xF76EC` | `0x103FAC` | `0xF96EC` |
@@ -56,3 +56,7 @@ The exact original value and both native slices establish a direct `Game.strings
 **Confirmed:** archive/executable/resource identities; exact key-91 text; paired method entries and callsites; `Game` table and key CFStrings; mode-dependent integer choice (3 or 4); `[num]` NSString replacement.
 
 **Not claimed:** a live Result screen capture, runtime rendering, or any relation between this key-91 route and the separate `[enemy]` source keys 65 / 159.
+
+## Address correction — CFString key `91`
+
+The original key-91 `__cfstring` record was re-read directly from both slices' `__DATA,__cfstring` sections. Its third word points to ARMv7 C-string VA `0xF76B4` and ARMv6 C-string VA `0xF96B4` (both containing the exact bytes `91`, length 2). The prior values `0xF76B0` and `0xF96B0` in the C-string column were four bytes too low and are withdrawn. The CFString object addresses `0x101F7C` / `0x103F7C` are unchanged.

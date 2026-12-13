@@ -3,11 +3,11 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Verified `main` immediately before this documentation checkpoint: `2737d3248c038eff5ad89d7e42cdb3ea9a630154`; exact-SHA CI #2435 completed successfully on all three jobs (Python, native progression, SDL3).
-- **New Confirmed direct Game-table bypass:** `Scene::Result::getStateCountText()` requests Game key `91` (`Up to [num] countries can now\r\nparticipate in Free Mode!\r\n  `), chooses integer 3 or 4 from `Game+0xA7E0`, formats it, and replaces exact `[num]`. ARMv7 method/calls: `0x50914`, mainBundle `0x50934`, lookup `0x5095C`, format `0x509D4`, replacement `0x509F0`; ARMv6: `0x51C5C`, `0x51C7C`, `0x51CA4`, `0x51D1C`, `0x51D38`. Full CFString and selector references: `docs/RESULT_STATE_COUNT_TEXT_NOTES.md`. This is a direct Game-table path independent of Event::Map; it does not use keys 65 or 159.
-- **Next:** finish the bounded inventory of all direct `Game` CFString xrefs in both complete ARM slices, classify every path that bypasses Event::Map by its exact Game key, and record a negative result only where the complete xref and call arguments prove it. Do not revisit the already closed Event::Data vector audit or its 34 arrays.
-- After direct bypass lookup classification, inspect `generalMessageScript` candidates only where their selected message index/generalId is concrete, then parse the five UTF-8-BOM `Settings.bundle/*/Root.strings` files as OpenStep text dictionaries.
-- No live original-app rendering or callback trace is claimed.
+- Verified `main` immediately before this documentation checkpoint: `eb584855b517c58f3e9bf932243d706d1e77fa42`. Exact-SHA CI #2436 for this SHA is in progress; it is not yet a passed checkpoint.
+- **New Confirmed canonical Game-table xref census:** the `Game` C string / CFString is unique in each ARM slice and has exactly six PC-relative materialized references in the complete text: four in Result (`getCharacterReplaceText` key90, `getCharacterUsableText` key172, `getStateCountText` key91, `createItemText` key86), one in EventText::getText and one in WarInfo::getText. Paired entries/xrefs and scope limits: `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
+- **Correction:** `RESULT_STATE_COUNT_TEXT_NOTES.md` previously listed key-91 C-string VAs four bytes too low. Verified `__cfstring` words are ARMv7 `0xF76B4` and ARMv6 `0xF96B4`; the CFString objects remain `0x101F7C/0x103F7C`. The note is corrected and the superseded values explicitly withdrawn.
+- **Next:** trace `ItemUsed::show`, `ItemGet::show` and `Scene::getItemMessage` through their Objective-C selector, receiver and text-owner paths to establish which localization table keys84/85/87 actually use. Do not infer the table from matching numeric keys in Game.strings. Then check if any such wrapper path can reach keys65/159. Afterwards join opcode1 generalMessageScript only for concrete candidates and parse five UTF-8-BOM Settings Root.strings as OpenStep text.
+- Preserve `[enemy]` status as Open until wrapper / alternate lookup paths are classified; no live rendering claim.
 
 ## Verified process transition checkpoint — source binary paired audit
 

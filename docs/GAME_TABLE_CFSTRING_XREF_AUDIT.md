@@ -1,0 +1,44 @@
+# Game.strings table literal xrefs — paired ARMv6 / ARMv7 census
+
+Date: 2026-12-13
+
+## Source identity and method
+
+- Original archive SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Original universal Mach-O SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
+- ARMv6 and ARMv7 were independently disassembled from the universal Mach-O.
+- The exact UTF-8 C-string `Game` occurs once in each slice's `__TEXT,__cstring`; exactly one `__cfstring` record in each slice points to that C string and has length 4.
+- A complete scan of the decoded ARM text instructions for PC-relative literal loads followed by `ADD reg, pc, reg` address materialization found six references to the canonical Game CFString in each slice. All resolve to ARMv7 CFString `0x101F2C` and ARMv6 CFString `0x103F2C`.
+
+## Canonical Game CFString
+
+| Field | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `__cstring` address | `0xF7654` | `0xF9654` |
+| `__cfstring` object | `0x101F2C` | `0x103F2C` |
+| exact bytes / length | `Game` / 4 | `Game` / 4 |
+
+## Complete materialized xref list
+
+| Consumer | ARMv7 function entry / xref | ARMv6 function entry / xref | Confirmed lookup path |
+|---|---:|---:|---|
+| `Scene::Result::getCharacterReplaceText()` | `0x506A8 / 0x50708` | `0x519E0 / 0x51A40` | Game key `90`; see `RESULT_CHARACTER_REPLACE_TEXT_NOTES.md` |
+| `Scene::Result::getCharacterUsableText()` | `0x507D4 / 0x50804` | `0x51B14 / 0x51B3C` | Game key `172`; see `RESULT_CHARACTER_REPLACE_TEXT_NOTES.md` |
+| `Scene::Result::getStateCountText()` | `0x50914 / 0x50944` | `0x51C5C / 0x51C80` | Game key `91`; see `RESULT_STATE_COUNT_TEXT_NOTES.md` |
+| `Scene::Result::createItemText()` | `0x50EFC / 0x50F64` | `0x5225C / 0x522C4` | Game key `86`; see `RESULT_ITEMNAME_EXPANSION_NOTES.md` |
+| `Scene::EventText::getText(int,NSString*) const` | `0x8264C / 0x82684` | `0x83F1C / 0x83F54` | Dynamic `Event::Data` selector/key pair; see `EVENTTEXT_GAME_TABLE_DYNAMIC_KEY_NOTES.md` |
+| `Scene::WarInfo::getText(int,int,int) const` | `0x8CA70 / 0x8CAA8` | `0x8E3DC / 0x8E414` | Dynamic `Event::Data` selector/key pair; see `WARINFO_EVENT_MESSAGE_LOOKUP_NOTES.md` |
+
+No additional materialization of this canonical Game CFString was found in either complete ARM `__TEXT,__text` section.
+
+## What this establishes for direct Game lookups
+
+The four Result methods resolve fixed Game keys 90, 172, 91 and 86. EventText and WarInfo are the two consumers of the Event::Data pair from `Event::Map::getMessageId`; the complete vector audit establishes no registered `(tableSelector=0,key=65)` or `(tableSelector=0,key=159)` pair.
+
+This closes the canonical materialized Game-CFString paths just listed. It does **not** close alternate wrapper paths that may select another localization mechanism or dynamically construct a table argument. In particular, the `ItemUsed::show` and `ItemGet::show` message lookups must be traced through their actual Objective-C selector / owner path before assigning them to `Game.strings` or excluding them from this census.
+
+## Evidence boundary
+
+**Confirmed:** unique `Game` C string and CFString in both slices; six address-materialization xrefs per architecture; exact function entries/xref instructions; fixed Result keys and dynamic EventText/WarInfo pair paths.
+
+**Open:** any wrapper or dynamically formed Game-table lookup not using this canonical CFString; exact table ownership of ItemUsed/ItemGet message text; overall runtime/use status of `[enemy]` keys 65 and 159. No live rendering or runtime callback is claimed.

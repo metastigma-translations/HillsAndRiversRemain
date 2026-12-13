@@ -3,9 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified base `main` immediately before this documentation checkpoint: `2737d3248c038eff5ad89d7e42cdb3ea9a630154`; exact-SHA CI #2435 passed Python, native progression and SDL3.
-- **Confirmed direct Game-table lookup — Result state-count text:** both ARM slices' `Scene::Result::getStateCountText()` request `Game.strings` key `91`, select 3 or 4 from `Game+0xA7E0`, format the number, and replace `[num]`. Paired function entries/calls, exact dictionary value, CFString and selector addresses: `docs/RESULT_STATE_COUNT_TEXT_NOTES.md`. This bypasses Event::Map and is unrelated to keys 65 / 159.
-- The dynamic EventText/WarInfo path and the three item/character Result lookup groups remain documented in their dedicated notes. The complete direct Game-CFString xref inventory is being classified before concluding whether any direct path selects the two `[enemy]` keys.
+- Verified base `main` immediately before this documentation checkpoint: `eb584855b517c58f3e9bf932243d706d1e77fa42`. Exact-SHA CI #2436 for this base was in progress when this update was prepared.
+- **Confirmed canonical Game-table CFString xrefs:** one `Game` C-string and one matching CFString object per slice; exactly six PC-relative text references per ARM architecture: Result keys90/172/91/86, EventText dynamic Event::Data, WarInfo dynamic Event::Data. Paired function entries and xref instruction VAs: `docs/GAME_TABLE_CFSTRING_XREF_AUDIT.md`.
+- **Correction:** `RESULT_STATE_COUNT_TEXT_NOTES.md` now uses the verified key-91 C-string VAs `0xF76B4` (ARMv7) / `0xF96B4` (ARMv6), correcting prior `0xF76B0` / `0xF96B0` values. Object VAs are unchanged.
+- The six canonical CFString references do not exclude an alternate wrapper path. ItemUsed/ItemGet table ownership and all possible `[enemy]` direct/indirect use remain Open.
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13
 
