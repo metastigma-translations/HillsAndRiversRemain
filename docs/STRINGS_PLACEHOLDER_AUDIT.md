@@ -179,3 +179,9 @@ The source `GameOver.strings:kPersons` value is exactly `[num] persons`. Both AR
 The fixed Game-table CFString xref inventory has no consumer for these keys. The exhaustive paired 34 × 256 Event::Data vectors contain no selector-0 pairs (0,81), (0,82), or (0,99); the only matches for 81/82 are selector-2 StoryTxt pairs in createStory9, and 99 appears under no selector. Full source values, both thin-slice hashes, reconstruction status and evidence boundary: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
 
 Next: classify the separate Lite.strings PlayStage? [stagename] consumer. This does not reopen the System RankList/MapDetail mappings.
+
+## Lite.strings PlayStage? — bounded static consumer result
+
+The exact source value is Play followed by CRLF, [stagename], and ?. Both complete thin Mach-O scans contain no standalone null-delimited PlayStage? key, no exact PlayStage? CFString and no Lite table CFString. The only PlayStage? byte substring is inside the separate System key kPlayStage?; its MapDetail call path is already documented and is not the Lite key. The generic [stagename] CFString is used by System RankList/MapDetail paths, not evidence for Lite. No named Lite runtime method was found. Full hashes and boundary: docs/LITE_PLAY_STAGE_MACRO_AUDIT.md.
+
+Next: classify Network.strings:IsPlay [num] through an actual native lookup; do not repeat already-closed Network paths.

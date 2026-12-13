@@ -3,10 +3,10 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified current main base: c52d916ec54aef176362b8c8fee0f3f8743c49fe; exact-HEAD CI #2470 was queued at last query. CI #2469 for the parent passed.
-- Confirmed bounded static negative result — Game.strings keys 81, 82 and 99: no fixed Game-table caller requests these keys; exhaustive 34 × 256 Event::Data arrays in both slices contain no (0,81)/(0,82)/(0,99) pairs. Keys 81/82 only occur as selector-2 StoryTxt pairs in createStory9; key99 does not occur under any selector.
-- Exact hashes, selector identities, vector-scan scope and caveat: docs/GAME_NUMERIC_PLACEHOLDERS_81_82_99_AUDIT.md.
-- Next: classify the separate Lite.strings:PlayStage? / [stagename] text path; do not repeat the already-closed System RankList/MapDetail stage-label paths.
+- Verified current main base: 633fd9d5999fff022ef84631f0b9af1ffc50ba69; exact-HEAD CI #2471 was in progress at last query. CI #2470 for the parent passed.
+- Confirmed bounded negative result — Lite.strings:PlayStage?: no standalone exact C string or CFString key and no Lite table CFString exist in either thin slice. The only byte substring is embedded in the separate System key kPlayStage?; [stagename] is shared with already-closed System consumers. No named Lite runtime method consumer was found.
+- Full Lite resource hash, exact source value, paired C-string/CFString identities and evidence boundary: docs/LITE_PLAY_STAGE_MACRO_AUDIT.md.
+- Next: classify Network.strings:IsPlay = Play as [num]?; keep earlier Network key/token audits closed.
 
 ## Latest verified Sally row / process-9 moving-army exclusion checkpoint — 2026-12-13
 

@@ -159,3 +159,7 @@ Selector references in `__objc_selrefs`:
 **Not claimed:** a live device display, actual user interaction, or frame/callback timing. This is a static native resource and argument-flow result.
 
 This path is distinct from `RankList::createStageNames()`: RankList uses `System.strings:kStageNameMacro` and `Text::getMapText(i)`; MapDetail performs direct NSBundle lookups against `System.strings` and `Map.strings`.
+
+## Separate Lite.strings PlayStage? entry — not the System stage-title path
+
+The source Lite.strings key PlayStage? contains Play / [stagename] ?, but the executable has no standalone PlayStage? key or CFString and no Lite table identifier. The byte substring appears only inside the different System key kPlayStage? used by MapDetail; its paired calls remain the already-closed System lookup documented above. See docs/LITE_PLAY_STAGE_MACRO_AUDIT.md for the bounded negative result. Do not merge the Lite source key with the System kPlayStage? key.
