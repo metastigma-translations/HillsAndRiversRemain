@@ -3,7 +3,7 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Verified main base: `ce63f694a1c29d92d44439c025b776636d556b23`.
+- Verified current `main` HEAD: `125c83ccb18f34b5ab872917ec25328463a2b1f7`; exact-HEAD CI #2457 completed successfully. CI #2456 for parent `ce63f694a1c29d92d44439c025b776636d556b23` also completed successfully.
 - **Confirmed:** ARMv6/ARMv7 `Scene::BuyMap::createPrice()` uses the exact format `%@%d, %d　%@` to combine localized `kAdditionalScenario` / `kPrice` strings with `originalFreeMapNo(BuyMap+0x480)-9` and `-8`. It renders this separate price line into `BuyMap+0x380`.
 - Exact paired references and source hashes: `docs/PURCHASE_PROMPT_MACRO_AUDIT.md`.
 - **Open:** whether `System.strings:kBuy?` has any static native consumer and whether `[stagename2]` / `[price]` have a replacement path. Do not conflate the separate BuyMap price line with that prompt.
