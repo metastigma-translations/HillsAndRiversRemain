@@ -12,9 +12,11 @@ Next bounded audit: check the synchronous touch action's direct callees for Game
 
 ## Current project progress
 
-**Aggregate reverse-engineering percentage: not published.** The previous approximately 75% headline was not calculated against an enumerated, repeatable milestone denominator and has been withdrawn. See `docs/RESEARCH_STATUS.md`; do not conflate research coverage with runtime integration or playable-port readiness.
+**Stage 0–3 research coverage: 61.5% (16.0 / 26 weighted control points).** The denominator is frozen to the literal roadmap points: Stage 0 4/4 complete; Stage 1 1 complete, 3 partial, 1 open; Stage 2 3 complete, 4 partial, 1 open; Stage 3 all 9 partial. Scoring: complete = 1, partial = 0.5, open = 0. The per-point crosswalk and future update rule are in `docs/ROADMAP.md`. The old ~70% / ~75% values were rough estimates without this denominator and are not comparable historical measurements; they do not prove a regression.
 
-**Portable runtime / playable build:** separate from research coverage. Tested native reference/resource/progression/runtime projections and an SDL3 application shell exist, but the complete game-state simulation, production Game/Scene presentation owner, full rendering/UI, general save manager and playable release builds remain incomplete. No playable-port percentage is claimed.
+**Stage 4 portable core: approximately 44%** under the separate current implementation assessment. Tested modules and an SDL3 application shell exist, but full game simulation, Sally transfer/capture lifecycle, complete turn simulation, general Save Manager, production host services and process-body registration remain incomplete.
+
+**Playable-port readiness: 0%.** There is no integrated playable build: the production Game/Scene presentation owner, complete renderer/UI, asset pipeline, `game_app` executable and desktop/Android builds are not present. Research percentage must never be presented as release readiness.
 
 ## Latest constructor/reset and RNG checkpoint — 2026-12-12
 
