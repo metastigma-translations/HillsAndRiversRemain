@@ -69,10 +69,10 @@ bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {
 }
 
 bool testScenarioChipBranchesRemainExplicitlyUnprojected() {
-    // Selector 18 has its own first-vector lookup/toggle projection and is
-    // covered separately below; these other chip branches remain unprojected.
-    constexpr std::array<std::int32_t, 9> selectors{{
-        9, 19, 20, 21, 26, 30, 33, 36, 39
+    // Selectors 18 and 19 have dedicated first-vector lookup/toggle
+    // projections and are tested separately below.
+    constexpr std::array<std::int32_t, 8> selectors{{
+        9, 20, 21, 26, 30, 33, 36, 39
     }};
     for (const auto selector : selectors) {
         const auto projection =
@@ -269,6 +269,74 @@ bool testSelectorEighteenOtherPairStillProjectsLookupWithoutInsert() {
         "selector 18 searches any supplied pair but only (6,1) may be inserted on a miss");
 }
 
+
+bool testSelectorNineteenPairSevenOneProjectsExactFirstVectorToggleChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(19, 7, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::toggle_first_match
+            && projection.chipProjection->insertIfMissing
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{7, 1}}
+            && projection.chipProjection->record.source.x == 0.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 480.0F
+            && projection.chipProjection->record.destination.x == 1376.0F
+            && projection.chipProjection->record.destination.y == 352.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 480.0F,
+        "selector 19 key (7,1) projects its independent 40-byte chip to first vector +0xA3E0");
+}
+
+bool testSelectorNineteenPairEightOneProjectsDistinctFirstVectorToggleChip() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(19, 8, 1);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::toggle_first_match
+            && projection.chipProjection->insertIfMissing
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{8, 1}}
+            && projection.chipProjection->record.source.x == 96.0F
+            && projection.chipProjection->record.source.y == 0.0F
+            && projection.chipProjection->record.source.width == 96.0F
+            && projection.chipProjection->record.source.height == 192.0F
+            && projection.chipProjection->record.destination.x == 1536.0F
+            && projection.chipProjection->record.destination.y == 224.0F
+            && projection.chipProjection->record.destination.width == 96.0F
+            && projection.chipProjection->record.destination.height == 192.0F,
+        "selector 19 key (8,1) projects its distinct 40-byte chip to first vector +0xA3E0");
+}
+
+bool testSelectorNineteenOtherPairStillProjectsLookupWithoutInsert() {
+    const auto projection =
+        game::projectTwoArgumentMapRewrite(19, 4, 4);
+    return expect(
+        projection.status ==
+            game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && projection.chipProjection.has_value()
+            && projection.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && projection.chipProjection->mutation ==
+                game::OverrideMapChipMutation::toggle_first_match
+            && !projection.chipProjection->insertIfMissing
+            && projection.chipProjection->record.key ==
+                std::array<std::int32_t, 2>{{4, 4}},
+        "selector 19 searches an arbitrary supplied pair but only (7,1)/(8,1) may be inserted on a miss");
+}
+
 bool testOtherSelectorNinePairsRemainUnprojected() {
     const auto projection =
         game::projectTwoArgumentMapRewrite(9, 3, 3);
@@ -307,10 +375,13 @@ int main() {
         && testSelectorNinePairSevenNineBuildsItsOwnSecondVectorChip()
         && testSelectorEighteenPairSixOneProjectsFirstVectorToggleChip()
         && testSelectorEighteenOtherPairStillProjectsLookupWithoutInsert()
+        && testSelectorNineteenPairSevenOneProjectsExactFirstVectorToggleChip()
+        && testSelectorNineteenPairEightOneProjectsDistinctFirstVectorToggleChip()
+        && testSelectorNineteenOtherPairStillProjectsLookupWithoutInsert()
         && testOtherSelectorNinePairsRemainUnprojected()
         && testUnknownSelectorDoesNotInventAResourceRequest();
     if (success) {
-        std::cout << "[PASS] 15 mapReWrite texture/chip projection test groups\n";
+        std::cout << "[PASS] 18 mapReWrite texture/chip projection test groups\n";
         return 0;
     }
     return 1;

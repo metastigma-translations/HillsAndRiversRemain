@@ -128,6 +128,35 @@ projectTwoArgumentMapRewrite(
         };
     }
 
+    // Selector 19 toggles predefined records in the first live OverrideMap
+    // vector (Game +0xA3E0). Native lookup happens before the pair whitelist:
+    // any existing supplied key is removable, but only (7,1) and (8,1) may
+    // be inserted after a miss. These keys have distinct 40-byte geometries.
+    if (savedScenarioSelector == 19) {
+        const bool pairSevenOne = x == 7 && y == 1;
+        const bool pairEightOne = x == 8 && y == 1;
+        const bool insertIfMissing = pairSevenOne || pairEightOne;
+        OverrideMapChipRecord record{};
+        record.key = {{x, y}};
+        if (pairSevenOne) {
+            record.source = {0.0F, 0.0F, 96.0F, 480.0F};
+            record.destination = {1376.0F, 352.0F, 96.0F, 480.0F};
+        } else if (pairEightOne) {
+            record.source = {96.0F, 0.0F, 96.0F, 192.0F};
+            record.destination = {1536.0F, 224.0F, 96.0F, 192.0F};
+        }
+        return {
+            OverrideMapRewriteProjectionStatus::chip_toggle_projection,
+            std::nullopt,
+            OverrideMapChipProjection{
+                OverrideMapLiveVectorOwner::first_at_a3e0,
+                record,
+                OverrideMapChipMutation::toggle_first_match,
+                insertIfMissing
+            }
+        };
+    }
+
     // All six selector-9 key pairs accepted by the native dispatcher have
     // independent mappings in both ARM slices. Each constructs its own 40-byte
     // chip in Game's second live vector at +0xA3EC; no CGRect is generalized.
@@ -223,8 +252,6 @@ projectTwoArgumentMapRewrite(
 
     switch (savedScenarioSelector) {
         case 9:
-        case 18:
-        case 19:
         case 20:
         case 21:
         case 26:
