@@ -3,10 +3,12 @@
 
 ## Current main / exact-SHA verification checkpoint — 2026-12-13
 
-- Current main before this LLDB API correction: 69dd958a05123b42349f186fc0a4c306cc1da053.
-- CI #2412 was in progress: Python passed; native progression and SDL3 were still running at last query.
-- **Newly confirmed LLDB API issue:** the one-argument `SetScriptCallbackFunction(name)` overload returns void. The old helper tested its result as a boolean, which would mark callback installation as failed. Use the two-argument `SetScriptCallbackFunction(name, SBStructuredData())` overload, check its `SBError`, and supply the documented four-argument callback signature.
-- The helper and its synthetic tests are corrected in this checkpoint. The original LLDB attachment/live-process validation remains Open.
+- Current `main`: `ea73f729167db9f20601d6366e4ea68028854a9a`.
+- CI #2413 on this exact SHA passed all three jobs: Python, native progression and SDL3.
+- CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`) and #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) also passed all three jobs.
+- CI #2409 and #2410 were intermediate Python-only failures during validator symbol-name cleanup; their native progression and SDL3 jobs succeeded. Corrected runs #2411–#2413 are all green.
+- The LLDB helper's callback registration bug is corrected using the `SBError`-returning overload with `SBStructuredData`; eight helper tests pass in CI. The JSONL trace validator has six synthetic fixture tests.
+- No live original-app Tutorial trace has been captured. Original-process attachment, register/ASLR validation and memory-read verification remain Open.
 
 
 ## Latest verified complete Tutorial event census / conditional opcode-40-Sally overlap — 2026-12-13

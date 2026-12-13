@@ -123,3 +123,12 @@ The capture helper emits root addresses with Python `hex()`, which uses lowercas
 ## Critical LLDB callback registration correction
 
 The official LLDB Python API distinguishes two overloads: `SetScriptCallbackFunction(name)` returns no value, while `SetScriptCallbackFunction(name, SBStructuredData)` returns `SBError` and passes `(frame, bp_loc, extra_args, internal_dict)` to the callback. The first helper draft incorrectly used the void overload in a boolean expression, which would reject the breakpoint. The helper now uses the error-reporting overload, checks `SBError.Fail()`, and accepts the four-argument callback. Two synthetic tests verify the successful and error-return paths. See the [official SBBreakpoint API](https://lldb.llvm.org/python_api/lldb.SBBreakpoint.html) and [SBError API](https://lldb.llvm.org/python_api/lldb.SBError.html).
+
+
+## Exact-SHA CI rollup after LLDB callback API fix
+
+- CI #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`): Python, native progression and SDL3 all passed.
+- CI #2412 (`69dd958a05123b42349f186fc0a4c306cc1da053`): all three jobs passed, including lowercase numeric table-root comparison.
+- CI #2413 (`ea73f729167db9f20601d6366e4ea68028854a9a`): all three jobs passed, including the LLDB callback overload fix and tests.
+- CI #2409 and #2410 were intermediate Python failures during validator constant-name cleanup; their native and SDL3 jobs passed. The subsequent full-green runs confirm the corrections.
+- CI success validates repository tests and SDL3 compilation/tests; it does not replace the first real LLDB attachment/live-process capture.

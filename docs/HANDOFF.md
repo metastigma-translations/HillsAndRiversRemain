@@ -3,12 +3,14 @@
 
 ## Current verified main / next action — 2026-12-13
 
-- Current main before this fix: 69dd958a05123b42349f186fc0a4c306cc1da053.
-- Exact-SHA CI #2412 is checking the JSONL validator/root-address correction; Python passed, native progression and SDL3 were still running at last query.
-- **Newly confirmed LLDB API issue:** the one-argument `SBBreakpoint.SetScriptCallbackFunction(name)` returns `void`; the helper incorrectly treated it as a boolean and would reject/delete the breakpoint. The two-argument overload with `SBStructuredData` returns `SBError` and requires a four-argument Python callback.
-- **Correction:** helper now uses the two-argument overload, checks `SBError.Fail()`, and callback accepts `(frame, location, extra_args, internal_dict)`. Two synthetic tests cover successful and failed callback registration.
-- Official API reference: https://lldb.llvm.org/python_api/lldb.SBBreakpoint.html
-- Next: validate callback installation fix through exact-SHA CI; no original app attachment/live trace has yet been obtained.
+- `main` is verified at `ea73f729167db9f20601d6366e4ea68028854a9a`.
+- Exact-SHA CI #2413 for this SHA completed successfully: `python-tests`, `native-progression-tests` and `sdl3-platform-build` all passed.
+- Exact-SHA CI #2412 for parent `69dd958a05123b42349f186fc0a4c306cc1da053` also passed all three jobs. #2411 (`99281513763a52db5efc01bb0900ffe74e5bc800`) likewise passed all three.
+- Earlier CI #2409 and #2410 had Python-only failures while fixing trace-validator constant naming; native progression and SDL3 passed on both. The subsequent #2411–#2413 runs are fully green.
+- The LLDB helper now uses the documented `SetScriptCallbackFunction(name, SBStructuredData())` error-reporting overload, checks `SBError.Fail()`, and uses the matching four-argument callback. Eight helper tests cover memory decoding, pass IDs and callback registration success/failure.
+- `tools/inspect_tutorial_runtime_trace.py` and six tests validate one complete `game_scene_pass`: all seven callbacks in order, Script owner consistency, process selector 9, A850 continuity, and raw STATE/BASE/ARMY table roots and shapes.
+- **Open:** helper has not yet been attached to the original Tutorial app. CI validates mocked/portable behavior only; there is still no live Tutorial process trace or memory snapshot.
+- **Next:** attach LLDB to the original app, independently verify Mach-O SHA-256 and ASLR slide, verify all ARM breakpoints resolve and callbacks install, capture JSONL, then run the offline validator. If the device/emulator is unavailable, continue other independently evidenced modules instead of stopping research.
 
 
 ## Verified process transition checkpoint — source binary paired audit
