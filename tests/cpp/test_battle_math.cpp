@@ -694,6 +694,7 @@ int main() {
     const bool passed =
         testCalcTimePointUsesNativeBaseCountAndThresholds()
         && testNativeResultPointTierBoundariesAndSignedDivision()
+        && testNativeResultTimePartsMatchNativeDisplayFields()
         && testNativeResultPointProjectionUsesArm32Wraparound()
         && testCalcSoldierPointMatchesNativeFormula()
         && testCalcSoldierPointPreservesArm32ProductWrap()
