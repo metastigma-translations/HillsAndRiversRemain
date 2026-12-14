@@ -1003,3 +1003,14 @@ The full status/handoff checkpoint `84730cd312fd85e8d597f79ea42c079cf4f65864` wa
 - `tests/cpp/test_game_suspend_payload.cpp::testLittleEndianByteRoundTrip()` checks little-endian export/import with signed values, and `testRejectNullAndUnalignedInputs()` rejects a three-byte buffer. The same suite separately covers process-18 and non-18 variable-tail layout validation.
 
 **Correction to section 11.17:** the portable byte decoder is not missing. The external requirement is the production source of the persisted bytes (storage/read owner), its caller/native resume dispatcher, and the real Game/Scene owner that applies the decoded components in native order. The existing codec and individual component adapters should be reused; do not build a duplicate decoder. This does not establish that production suspend storage, read timing or resume dispatch is present in this repository.
+
+### 11.19 No production caller composes the outer-payload codec and component adapters — confirmed
+
+**Confirmed by direct source scan of all 73 production C/C++ source/header files in the recursive repository tree at `db1af77621ecae2d616cf50ca2c920c6b35fb5ec` (excluding `tests/`):**
+
+- `GameSuspendPayload::decodeLittleEndianBytes()` is implemented in `core/game/game_suspend_payload.hpp`, but no production file invokes it. The codec's byte round-trip and validation calls are in `tests/cpp/test_game_suspend_payload.cpp`.
+- `restoreGameSuspendWorldTables()` is implemented in `core/game/game_suspend_runtime_adapter.hpp`, and the Game-prefix, Script, EventText, Result and OverrideMap payload adapters expose component-level restore functions. The production source inventory contains no caller that composes these functions into the native suspendLoad order.
+- `GameEngineRuntime::restoreSuspendOverrideMapFromPayload()` provides the already-decoded OverrideMap replay facade, but the exhaustive production scan finds no caller of that facade either. Its executor/helper and the component adapters are present; the production byte-reader/dispatcher and aggregate restore owner are not.
+- `SaveData::Skip` has a separate `SaveDataSkipSnapshot::decodeLittleEndianBytes()` codec. That is a different preference payload and does not provide storage or decoding for the outer Game suspend vector.
+
+**Result:** the missing work is not another portable parser or another isolated restore adapter. It is the production owner that reads the real outer-suspend bytes and drives the existing decoder plus component restore operations in the proven native order, with the concrete Game/Scene state owner. This scan does not claim that the owner is absent outside the current repository/connected source boundary.
