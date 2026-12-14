@@ -178,6 +178,21 @@ struct GameEngineFrameResult {
     bool drawCalled{false};
 };
 
+enum class NativeBulkArmyInitStatus {
+    success,
+    missing_army_data_slot
+};
+
+struct NativeBulkArmyInitResult {
+    NativeBulkArmyInitStatus status{NativeBulkArmyInitStatus::missing_army_data_slot};
+    std::size_t resetCount{0};
+    std::optional<std::size_t> firstMissingArmySlot{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == NativeBulkArmyInitStatus::success;
+    }
+};
+
 // The host is the seam to the platform and presentation layers. A future SDL3
 // adapter implements these operations; no SDL header leaks into the game core.
 class GameEngineHost {
@@ -538,6 +553,33 @@ public:
         if (bombItemRuntimeState_.rawFields().matchArmyIndex == armyIndex) {
             (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
         }
+    }
+
+    // updateGameEnd() performs an ordered ArmyInit sweep over all thirty
+    // native ARMY_DATA rows before moving to process 11. Preflight every row
+    // first so an incomplete portable snapshot cannot be half-reset. This is
+    // only the proven ArmyInit sweep: native updateGameEnd itself does not
+    // clear Game +0xA698 or Game +0xABB8, so the stale Sally flag/index are
+    // deliberately preserved. A890/process/UI transitions remain external.
+    [[nodiscard]] NativeBulkArmyInitResult
+    applyNativeGameEndArmyReset() noexcept {
+        NativeBulkArmyInitResult result{};
+        for (std::size_t armySlot = 0;
+             armySlot < game::kNativeArmyDataRecordCount; ++armySlot) {
+            if (mapRuntime_.armyRoute(armySlot) == nullptr) {
+                result.status = NativeBulkArmyInitStatus::missing_army_data_slot;
+                result.firstMissingArmySlot = armySlot;
+                return result;
+            }
+        }
+
+        for (std::size_t armySlot = 0;
+             armySlot < game::kNativeArmyDataRecordCount; ++armySlot) {
+            applyNativeArmyInit(static_cast<std::int32_t>(armySlot));
+            ++result.resetCount;
+        }
+        result.status = NativeBulkArmyInitStatus::success;
+        return result;
     }
 
     // Raw Game globals used by the post-lava Bomb item stage. A live Game

@@ -2967,6 +2967,113 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                   "GameStart(false) sets the event-army sentinel and zeroes both A808 counters");
 }
 
+bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {
+    engine::GameEngineRuntime runtime(
+        game::MapState{}, game::kNativeArmyDataRecordCount);
+    game::NativeArmyDataSnapshot snapshot{};
+    for (std::size_t slot = 0; slot < snapshot.size(); ++slot) {
+        snapshot[slot][0] = static_cast<std::int32_t>(slot % 4u);
+        snapshot[slot][1] = static_cast<std::int32_t>(10u + slot);
+        snapshot[slot][2] = static_cast<std::int32_t>(100u + slot);
+        for (std::size_t word = 3; word < snapshot[slot].size(); ++word) {
+            snapshot[slot][word] =
+                static_cast<std::int32_t>(1000u + slot * 16u + word);
+        }
+    }
+    if (!expect(runtime.mapRuntime().restoreNativeArmyDataSnapshot(snapshot),
+                "bulk GameEnd reset imports all thirty native ARMY_DATA rows")) {
+        return false;
+    }
+
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(17);
+    (void)runtime.bombItemRuntimeState().setLossCounters({{31, 47}});
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        5, static_cast<std::uint8_t>(1), 0, 17, -1,
+        static_cast<std::uint8_t>(7), static_cast<std::uint8_t>(9), 123
+    });
+
+    const auto reset = runtime.applyNativeGameEndArmyReset();
+    if (!expect(static_cast<bool>(reset)
+                    && reset.status == engine::NativeBulkArmyInitStatus::success
+                    && reset.resetCount == game::kNativeArmyDataRecordCount
+                    && !reset.firstMissingArmySlot.has_value(),
+                "GameEnd ArmyInit sweep succeeds only after all thirty rows are known")) {
+        return false;
+    }
+
+    for (std::size_t slot = 0; slot < snapshot.size(); ++slot) {
+        const auto words = runtime.mapRuntime().armyRecordRawWords(slot);
+        if (!words.has_value() ||
+            (*words)[0] != -1 || (*words)[1] != -1 || (*words)[2] != 0) {
+            return false;
+        }
+        for (std::size_t word = 3; word < snapshot[slot].size(); ++word) {
+            if ((*words)[word] != snapshot[slot][word]) return false;
+        }
+    }
+
+    const auto& sally = runtime.sallyModeRuntimeState().rawFields();
+    return expect(
+        runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                std::optional<std::int32_t>{-1}
+            && runtime.bombItemRuntimeState().rawFields().lossCounters ==
+                std::optional<std::array<std::int32_t, 2>>{{31, 47}},
+        "the matching A800 row marker clears while unrelated A808 counters persist")
+        && expect(sally.modeFlag == std::optional<std::uint8_t>{1}
+                      && sally.provisionalArmyIndex ==
+                          std::optional<std::int32_t>{17}
+                      && sally.selectedBaseIndex ==
+                          std::optional<std::int32_t>{5}
+                      && sally.rawByteA61C ==
+                          std::optional<std::uint8_t>{7}
+                      && sally.rawByteA6C8 ==
+                          std::optional<std::uint8_t>{9}
+                      && sally.rawWordA6AC ==
+                          std::optional<std::int32_t>{123},
+                  "native bulk ArmyInit leaves A698/ABB8 and raw Sally fields untouched")
+        && expect(runtime.mapRuntime().armyRoute(17)->ownerStateIndex == -1
+                      && runtime.mapRuntime().armyRoute(17)->soldierCount == 0,
+                  "the Sally index remains stale after its corresponding row is freed");
+}
+
+bool testNativeGameEndArmyResetRejectsIncompleteSnapshotAtomically() {
+    engine::GameEngineRuntime runtime(game::MapState{}, 30);
+    if (!runtime.mapRuntime().configureArmySlot(0, 1, 4)) return false;
+    auto row = runtime.mapRuntime().armyRecordRawWords(0);
+    if (!row.has_value()) return false;
+    (*row)[2] = 77;
+    (*row)[5] = 0x1234;
+    if (!runtime.mapRuntime().restoreArmyRecordRawWords(0, *row)) return false;
+
+    (void)runtime.bombItemRuntimeState().setMatchArmyIndex(0);
+    runtime.sallyModeRuntimeState().restoreRawFields({
+        4, static_cast<std::uint8_t>(1), 1, 0, -1
+    });
+    const auto before = runtime.mapRuntime().armyRecordRawWords(0);
+    const auto reset = runtime.applyNativeGameEndArmyReset();
+    const auto after = runtime.mapRuntime().armyRecordRawWords(0);
+    const auto& sally = runtime.sallyModeRuntimeState().rawFields();
+
+    return expect(!static_cast<bool>(reset)
+                      && reset.status ==
+                          engine::NativeBulkArmyInitStatus::missing_army_data_slot
+                      && reset.resetCount == 0
+                      && reset.firstMissingArmySlot ==
+                          std::optional<std::size_t>{1},
+                  "bulk reset reports the first unknown ArmyInit slot without beginning the sweep")
+        && expect(before == after && after.has_value()
+                      && (*after)[0] == (*before)[0]
+                      && (*after)[2] == 77
+                      && (*after)[5] == 0x1234,
+                  "incomplete ARMY_DATA snapshot is rejected without partial row mutation")
+        && expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
+                      std::optional<std::int32_t>{0}
+                      && sally.modeFlag == std::optional<std::uint8_t>{1}
+                      && sally.provisionalArmyIndex ==
+                          std::optional<std::int32_t>{0},
+                  "incomplete bulk reset leaves A800 and active Sally raw fields unchanged");
+}
+
 bool testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot() {
     engine::GameEngineRuntime runtime(game::MapState{}, 0);
     runtime.state().stateLoopGateA850 = -1;
@@ -4726,6 +4833,8 @@ int main() {
         && testGameEngineResultTierHistoryRejectsMissingOrInvalidStoryIndexAtomically()
         && testGameEngineRestoresResultTierHistoryFromEitherSuspendTail()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
+        && testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields()
+        && testNativeGameEndArmyResetRejectsIncompleteSnapshotAtomically()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
         && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
         && testScriptEventCheckWithoutRawBytesRetainsInjectedAppearance()
