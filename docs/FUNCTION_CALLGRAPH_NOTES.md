@@ -88,3 +88,6 @@ Two Game dialog vtable tail sites now have a constructor-backed partial branch m
 
 
 The Game dialog selector-3 receiver is now confirmed across all four touch callbacks: they share Game+0xE90 and dispatch slots +0x14/+0x18/+0x1C/+0x20 (begin/move/end/cancel). Direct ItemGet construction and non-touch operations use Game+0xE9C; no vptr identity between the two addresses is inferred. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The Game dialog selector-3 receiver field has a complete explicit +0xE90 immediate-reference census: 12 sites per architecture, split into four touch dispatches at E90 and eight ItemGet member-object operations at E9C. No direct write to E90 occurs among those explicit references; alias/bulk/helper writes remain unexcluded. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

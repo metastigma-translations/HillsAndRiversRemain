@@ -87,3 +87,20 @@ The same selector dispatch pattern is present in all four Game dialog touch call
 The two direct ItemGet operations elsewhere in Game use a different receiver address: `Game+0xE9C`. In paired code, `Game::Game()` passes `Game+0xE9C` to `Scene::ItemGet::ItemGet()` (V6 call `0x335E0`, V7 `0x32510`); `Game::drawDialog()`, `Game::updateDialog()`, and `Game::ItemDrop()` also add 0xC before calling `ItemGet::draw()`, `update()`, and `show()`. `Scene::ItemGet::ItemGet()` writes its own vptr at the supplied `this` (V6 `0x99480`, V7 `0x97AC4`).
 
 This confirms two different address roles: the selector-3 touch receiver is `Game+0xE90`, while the directly invoked `ItemGet` member object is `Game+0xE9C`. It does **not** establish that the vptr stored at E90 is an ItemGet vtable or that E90 is an alias/base view of the E9C object. The selector-3 concrete vtable target remains open; matching slot offsets alone are not accepted as proof.
+
+## Explicit Game+0xE90 reference census
+
+A paired full-disassembly search for the native ARM immediate `ADD ..., #3728` (0xE90) finds exactly **12 sites per slice**. They divide into four selector-3 dialog-touch receiver uses and eight direct ItemGet member-object uses:
+
+| Role | ARMv6 sites | ARMv7 sites | Receiver / operation |
+|---|---|---|---|
+| Dialog touch vtable receiver | 0xF580, 0xF624, 0xF6D0, 0xF774 | 0xEBFC, 0xEC9C, 0xED44, 0xEDE4 | `Game+0xE90`; reads vptr and calls slots +0x14/+0x18/+0x1C/+0x20 |
+| ItemDrop | 0x163C4 | 0x158CC | adds +0xC, then calls `ItemGet::show()` with `this=Game+0xE9C` |
+| Game::drawDialog | 0x17B6C | 0x16FD0 | adds +0xC, then calls `ItemGet::draw()` with `this=Game+0xE9C` |
+| Game::updateDialog | 0x1829C | 0x176CC | adds +0xC, then calls `ItemGet::update()` with `this=Game+0xE9C` |
+| Game constructor | 0x335D0 | 0x32500 | computes `Game+0xE90+0xC`, then calls `ItemGet::ItemGet()` |
+| Game destructor normal / exceptional paths | 0x33370, 0x3338C, 0x35A3C, 0x35A58 | 0x322A0, 0x322BC, 0x34950, 0x3496C | each adds +0xC, then calls `ItemGet::~ItemGet()` at `Game+0xE9C` |
+
+Within this complete direct-immediate xref set, **no instruction writes to the receiver storage at `Game+0xE90`**. The ItemGet constructor writes its vptr at its actual `this=Game+0xE9C` (V6 `0x99480`, V7 `0x97AC4`). This is a bounded negative result for the explicit +0xE90 xrefs only; it does not exclude a bulk copy, aliased base pointer, or helper-mediated write elsewhere in the program.
+
+Consequently the next selector-3 investigation is restricted to finding the writer/owner of the vptr-bearing object at E90 through indirect aliases or bulk initialization. Do not equate it with the distinct ItemGet object at E9C.

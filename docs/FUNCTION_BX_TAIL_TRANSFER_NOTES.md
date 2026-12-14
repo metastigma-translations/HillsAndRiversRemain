@@ -116,3 +116,6 @@ Five of the six selector branches are constructor-backed in both architectures: 
 
 
 Selector-3 Game dialog touch dispatch is now mapped across all four callback methods: all use receiver Game+0xE90, with vtable slots +0x14/+0x18/+0x1C/+0x20 for begin/move/end/cancel. The separate embedded ItemGet operations use Game+0xE9C. Their concrete vptr identity is not proven. Detailed PC pairs: docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The explicit ARM immediate xref census for Game+0xE90 finds 12 references per slice: four dialog touch vptr dispatches at E90 and eight ItemGet ctor/show/draw/update/dtor operations at E90+0xC (E9C). No direct store to E90 appears among those twelve references; this bounded negative does not exclude alias/bulk/helper-mediated writes. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

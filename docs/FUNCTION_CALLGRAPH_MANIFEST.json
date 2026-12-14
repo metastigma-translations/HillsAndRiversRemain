@@ -622,7 +622,55 @@
             "armv7": "0x97AC4"
           },
           "concrete_vptr_identity": "unresolved; do not assume E90 vptr is the E9C ItemGet vptr"
-        }
+        },
+        "explicit_immediate_xref_census": {
+          "add_immediate": "#3728 (0xE90)",
+          "references_per_architecture": 12,
+          "touch_receiver_sites": {
+            "armv6": [
+              "0xF580",
+              "0xF624",
+              "0xF6D0",
+              "0xF774"
+            ],
+            "armv7": [
+              "0xEBFC",
+              "0xEC9C",
+              "0xED44",
+              "0xEDE4"
+            ]
+          },
+          "itemget_object_sites": {
+            "armv6": [
+              "0x163C4",
+              "0x17B6C",
+              "0x1829C",
+              "0x33370",
+              "0x3338C",
+              "0x335D0",
+              "0x35A3C",
+              "0x35A58"
+            ],
+            "armv7": [
+              "0x158CC",
+              "0x16FD0",
+              "0x176CC",
+              "0x322A0",
+              "0x322BC",
+              "0x32500",
+              "0x34950",
+              "0x3496C"
+            ]
+          },
+          "direct_store_to_e90_in_this_xref_set": false,
+          "itemget_this_offset": "Game+0xE9C",
+          "itemget_constructor_vptr_store": {
+            "armv6": "0x99480",
+            "armv7": "0x97AC4"
+          },
+          "boundary": "No direct store is present among these 12 explicit immediate references; alias/bulk/helper-mediated writes are not excluded."
+        },
+        "next_action": "Search alias and bulk writers that can target the vptr-bearing object at Game+0xE90; do not identify it as the separately constructed ItemGet at Game+0xE9C without concrete pointer/vptr identity."
       },
       "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
     }
