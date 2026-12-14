@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "function1_layout": {
+    "offset_0": "descriptor pointer, may carry low-bit tag",
+    "offset_4": "12-byte function_buffer",
+    "descriptor_words": [
+      "manager",
+      "invoker"
+    ]
+  },
+  "manager_and_invoker_tables": {
+    "armv7": {
+      "bool(CGRect const&)": {
+        "table": "0x00101240",
+        "manager": "0x00045404",
+        "invoker": "0x00042830"
+      },
+      "int(int)": {
+        "table": "0x00101248",
+        "manager": "0x00045330",
+        "invoker": "0x000428A8"
+      },
+      "bool(ipl::Vector2&)": {
+        "table": "0x00100F68",
+        "manager": "0x0004525C",
+        "invoker": "0x00042920"
+      },
+      "bool(int)": {
+        "table": "0x00100B04",
+        "manager": "0x00045528",
+        "invoker": "0x000429DC"
+      },
+      "void(bool)": {
+        "table": "0x001015DC",
+        "manager": "0x00090994",
+        "invoker": "0x000908CC"
+      }
+    },
+    "armv6": {
+      "bool(CGRect const&)": {
+        "table": "0x00103240",
+        "manager": "0x00046720",
+        "invoker": "0x00043B4C"
+      },
+      "int(int)": {
+        "table": "0x00103248",
+        "manager": "0x0004664C",
+        "invoker": "0x00043BC4"
+      },
+      "bool(ipl::Vector2&)": {
+        "table": "0x00102F68",
+        "manager": "0x00046578",
+        "invoker": "0x00043C3C"
+      },
+      "bool(int)": {
+        "table": "0x00102B04",
+        "manager": "0x00046844",
+        "invoker": "0x00043CF8"
+      },
+      "void(bool)": {
+        "table": "0x001035DC",
+        "manager": "0x00092318",
+        "invoker": "0x00092250"
+      }
+    }
+  },
+  "outer_function1_indirect_sites_per_architecture": {
+    "clear": 5,
+    "move_assign": 5,
+    "operator_call": 5,
+    "total": 15
+  },
+  "bound_member_pointer_targets": [
+    {
+      "kind": "bool(CGRect const&)",
+      "caller": "Scene::Game::Game",
+      "armv6_calls": [
+        "0x33FC8",
+        "0x34064",
+        "0x34100",
+        "0x3419C",
+        "0x34238"
+      ],
+      "armv7_calls": [
+        "0x32EF8",
+        "0x32F94",
+        "0x33030",
+        "0x330CC",
+        "0x33168"
+      ],
+      "armv6_tables": [
+        "0x1059C0",
+        "0x1059B8",
+        "0x1059B0",
+        "0x1059A8",
+        "0x1059A0"
+      ],
+      "armv7_tables": [
+        "0x1039C0",
+        "0x1039B8",
+        "0x1039B0",
+        "0x1039A8",
+        "0x1039A0"
+      ],
+      "member_function_armv6": "0x4C4CC",
+      "member_function_armv7": "0x4B1AC",
+      "this_adjustment_word": "0x00000000",
+      "target": "Scene::Game::inViewRect(CGRect const&) const"
+    },
+    {
+      "kind": "int(int)",
+      "caller": "Scene::Game::Game",
+      "armv6_calls": [
+        "0x342D8"
+      ],
+      "armv7_calls": [
+        "0x33208"
+      ],
+      "armv6_tables": [
+        "0x105998"
+      ],
+      "armv7_tables": [
+        "0x103998"
+      ],
+      "member_function_armv6": "0x13A84",
+      "member_function_armv7": "0x1303C",
+      "this_adjustment_word": "0x00000000",
+      "target": "Scene::Game::GetColIdx(int) const"
+    },
+    {
+      "kind": "bool(ipl::Vector2&)",
+      "caller": "Scene::Game::updateFadeIn",
+      "armv6_calls": [
+        "0x18040"
+      ],
+      "armv7_calls": [
+        "0x17484"
+      ],
+      "armv6_tables": [
+        "0x105990"
+      ],
+      "armv7_tables": [
+        "0x103990"
+      ],
+      "member_function_armv6": "0xF2A4",
+      "member_function_armv7": "0xE928",
+      "this_adjustment_word": "0x00000000",
+      "target": "Scene::Game::checkScrollLimit(ipl::Vector2&) const"
+    },
+    {
+      "kind": "bool(int)",
+      "caller": "Scene::Game::touchEndSelectItemBase and touchEnd",
+      "armv6_calls": [
+        "0x15E6C",
+        "0x31740"
+      ],
+      "armv7_calls": [
+        "0x1538C",
+        "0x30758"
+      ],
+      "armv6_tables": [
+        "0x105960",
+        "0x105958"
+      ],
+      "armv7_tables": [
+        "0x103960",
+        "0x103958"
+      ],
+      "member_function_armv6": "0x1A6D4",
+      "member_function_armv7": "0x19A94",
+      "this_adjustment_word": "0x00000000",
+      "target": "Scene::Game::IsItemUse(int,int,int) const"
+    },
+    {
+      "kind": "void(bool)",
+      "caller": "Scene::Config::createSwitch",
+      "armv6_calls": [
+        "0x91170",
+        "0x91224",
+        "0x912DC"
+      ],
+      "armv7_calls": [
+        "0x8F7F0",
+        "0x8F8A4",
+        "0x8F95C"
+      ],
+      "armv6_tables": [
+        "0x1060D8",
+        "0x1060D0",
+        "0x1060C8"
+      ],
+      "armv7_tables": [
+        "0x1040D8",
+        "0x1040D0",
+        "0x1040C8"
+      ],
+      "member_function_armv6": [
+        "0x91BAC",
+        "0x91B84",
+        "0x91B64"
+      ],
+      "member_function_armv7": [
+        "0x90228",
+        "0x90200",
+        "0x901E0"
+      ],
+      "this_adjustment_word": "0x00000000",
+      "targets": [
+        "Scene::Config::changeBgmSwitch(bool)",
+        "Scene::Config::changeSeSwitch(bool)",
+        "Scene::Config::changeRotateSwitch(bool)"
+      ]
+    }
+  ],
+  "inner_mfi_blx_sites": [
+    {
+      "template": "boost::_mfi::cmf1<bool,Scene::Game,CGRect const&>::call",
+      "armv6": "0x43B28",
+      "armv7": "0x4280C",
+      "target": "Scene::Game::inViewRect(CGRect const&) const"
+    },
+    {
+      "template": "boost::_mfi::cmf1<bool,Scene::Game,ipl::Vector2&>::call",
+      "armv6": "0x43C18",
+      "armv7": "0x428FC",
+      "target": "Scene::Game::checkScrollLimit(ipl::Vector2&) const"
+    },
+    {
+      "template": "boost::_mfi::cmf3<bool,Scene::Game,int,int,int>::call",
+      "armv6": "0x43C90",
+      "armv7": "0x42974",
+      "target": "Scene::Game::IsItemUse(int,int,int) const"
+    }
+  ],
+  "indirect_site_totals_per_architecture": {
+    "total_blx_register_sites": 65,
+    "team_config_callback_sites": 15,
+    "vtable_dispatch_sites": 19,
+    "boost_function1_and_member_pointer_sites": 18,
+    "classified": 52,
+    "unclassified": 13
+  }
+}
