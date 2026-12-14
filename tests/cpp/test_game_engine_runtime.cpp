@@ -6,6 +6,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1089,6 +1090,124 @@ bool testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields() {
 }
 
 
+
+
+bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
+    game::MapState map{};
+    map.bases[0].baseTypeIndex = 0;
+    map.bases[0].ownerStateIndex = 2;
+    map.bases[1].baseTypeIndex = 0;
+    map.bases[1].ownerStateIndex = 0;
+    map.bases[2].baseTypeIndex = 0;
+    map.bases[2].ownerStateIndex = 1;
+
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    constexpr std::array<std::int32_t, game::kStateCount> teams{{7, 7, 9, 7}};
+    constexpr std::array<std::int32_t, game::kBaseSoldierSlotCount> soldiers{{
+        50, 20, 10, 5, 0
+    }};
+    for (std::size_t state = 0; state < teams.size(); ++state) {
+        if (!runtime.mapRuntime().stateDataRuntime().setTeamIndex(
+                static_cast<std::int32_t>(state), teams[state])) return false;
+    }
+    for (std::size_t slot = 0; slot < soldiers.size(); ++slot) {
+        if (!runtime.mapRuntime().setBaseSoldierSlot(
+                0, static_cast<std::int32_t>(slot), soldiers[slot])) return false;
+    }
+
+    std::array<bool, game::kStateCount> ruined{};
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    effects[0] = {1, 1, 0};
+    effects[2] = {0, 0, 1};
+
+    if (!expect(!runtime.calculateNativeBattleRound(
+                    0, 0, 0x02U, ruined, effects, 0,
+                    battle::NativeBattleSlice::armv7).has_value(),
+                "Game battle calculation stays unavailable until the real Game-local seed/state is supplied")) {
+        return false;
+    }
+
+    runtime.seedGameLocalRandom(5489U);
+    std::mt19937 reference(5489U);
+    if (!expect(runtime.gameLocalRandomValue(0) == std::optional<std::int32_t>{0},
+                "native Random(0) returns zero without requiring or consuming a draw")) {
+        return false;
+    }
+    if (!expect(runtime.nextGameLocalRandomRawOutput() ==
+                    std::optional<std::uint32_t>{reference()},
+                "Game-local raw MT output matches the reference stream")) {
+        return false;
+    }
+
+    // Start from the same seed for a paired complete battle-calculation pass.
+    runtime.seedGameLocalRandom(5489U);
+    reference.seed(5489U);
+    const auto nativeRound = runtime.calculateNativeBattleRound(
+        0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7);
+    const auto referenceRound = game::calculateBattleRound(
+        runtime.mapRuntime(), 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, reference);
+    if (!expect(nativeRound.has_value() && *nativeRound &&
+                    referenceRound,
+                "GameEngineRuntime routes a complete DamageCalculate pass through its owned native MT engine")) {
+        return false;
+    }
+    if (!expect(nativeRound->trialCount == referenceRound.trialCount &&
+                    nativeRound->attackerCasualtyChancePercent ==
+                        referenceRound.attackerCasualtyChancePercent &&
+                    nativeRound->defenderCasualtyChancePercent ==
+                        referenceRound.defenderCasualtyChancePercent &&
+                    nativeRound->casualties.side0 == referenceRound.casualties.side0 &&
+                    nativeRound->casualties.side1 == referenceRound.casualties.side1,
+                "the engine-owned Game stream reproduces the same battle trial results as std::mt19937")) {
+        return false;
+    }
+
+    // Native GameStart(false) resets Game-owned battle counters/flags, but it
+    // does not reseed the process-static Common::Rand stream.
+    runtime.applyNativeGameStart(false);
+    const auto captured = runtime.copyNativeGameGlobals();
+    if (!expect(captured.gameLocalRandom.has_value(),
+                "portable process snapshot includes the separately owned Game-local RNG")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    if (!expect(restored.restoreNativeGameGlobals(captured),
+                "valid Game globals plus process RNG snapshot restore")) {
+        return false;
+    }
+
+    const auto liveNext = runtime.nextGameLocalRandomRawOutput();
+    const auto restoredNext = restored.nextGameLocalRandomRawOutput();
+    const auto referenceNext = reference();
+    if (!expect(liveNext == restoredNext &&
+                    liveNext == std::optional<std::uint32_t>{referenceNext},
+                "GameStart(false) preserves the Game stream and globals snapshot restores the exact continuation")) {
+        return false;
+    }
+
+    std::array<std::uint8_t, battle::kNativeMt19937SnapshotByteCount> dump{};
+    if (!expect(runtime.writeGameLocalRandomLittleEndianBytes(
+                    dump.data(), dump.size()),
+                "GameEngineRuntime exports the complete native 0x1384 RNG block")) {
+        return false;
+    }
+    engine::GameEngineRuntime rawRestored(game::MapState{}, 0);
+    if (!expect(rawRestored.restoreGameLocalRandomFromLittleEndianBytes(
+                    dump.data(), dump.size()),
+                "GameEngineRuntime imports a complete native RNG memory block")) {
+        return false;
+    }
+    const auto rawRestoredSnapshot = rawRestored.copyGameLocalRandomSnapshot();
+    const auto rawOriginalSnapshot = runtime.copyGameLocalRandomSnapshot();
+    return expect(rawRestoredSnapshot.has_value() &&
+                      rawOriginalSnapshot.has_value() &&
+                      rawRestoredSnapshot->index == rawOriginalSnapshot->index &&
+                      rawRestoredSnapshot->words == rawOriginalSnapshot->words,
+                  "engine-level raw memory import preserves both banks and the current cursor");
+}
 
 struct RecordingGameEngineScriptEventHost final
     : script::ScriptEventPredicateHost {
@@ -4827,6 +4946,7 @@ int main() {
         && testProcess9ScriptTimerOffDoesNotRequireTheScriptTimerValue()
         && testProcess9CountUpUsesNativeMaximumForBothSlicesAndBoundaryValues()
         && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields()
+        && testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot()
         && testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor()
         && testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals()
         && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()

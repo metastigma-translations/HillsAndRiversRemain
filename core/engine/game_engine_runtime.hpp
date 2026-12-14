@@ -4,6 +4,7 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../battle/native_mt19937.hpp"
 #include "../game/battle_runtime.hpp"
 #include "../game/game_suspend_result_tier_history_projection.hpp"
 #include "../game/override_map_runtime.hpp"
@@ -167,6 +168,10 @@ struct GameEngineGlobalsSnapshot {
     script::ScriptEventTextSnapshot eventText{};
     game::OverrideMapRuntime::Snapshot mapFillOverrides{};
     game::OverrideMapRewriteRuntime::Snapshot mapRewriteOverrides{};
+    // Separate Scene::Game translation-unit static Common::Rand stream.
+    // This belongs to the portable process snapshot, not the native Game
+    // object or its fixed-prefix suspend payload.
+    std::optional<battle::NativeMt19937Snapshot> gameLocalRandom{};
 };
 
 struct SceneUpdateResult {
@@ -398,6 +403,79 @@ public:
         return game::applyBattleRoundCasualties(
             mapRuntime_, round, *state_.activeStateIndexA7E8,
             sallyModeRuntimeState_, bombItemRuntimeState_);
+    }
+
+    // The original Scene::Game Common::Rand is a translation-unit-local
+    // static BSS object, seeded once by its static initializer from time(0).
+    // The application adapter must provide that actual seed or a captured
+    // 0x1384-byte native state dump; no deterministic default is fabricated.
+    void seedGameLocalRandom(std::uint32_t nativeInitializerSeed) noexcept {
+        gameLocalRandomEngine_.emplace(nativeInitializerSeed);
+    }
+
+    [[nodiscard]] bool restoreGameLocalRandomSnapshot(
+        const battle::NativeMt19937Snapshot& snapshot) noexcept {
+        battle::NativeMt19937 candidate{0U};
+        if (!candidate.restore(snapshot)) return false;
+        gameLocalRandomEngine_ = std::move(candidate);
+        return true;
+    }
+
+    [[nodiscard]] bool restoreGameLocalRandomFromLittleEndianBytes(
+        const std::uint8_t* bytes, std::size_t byteCount) noexcept {
+        battle::NativeMt19937 candidate{0U};
+        if (!candidate.restoreFromLittleEndianBytes(bytes, byteCount)) {
+            return false;
+        }
+        gameLocalRandomEngine_ = std::move(candidate);
+        return true;
+    }
+
+    [[nodiscard]] std::optional<battle::NativeMt19937Snapshot>
+    copyGameLocalRandomSnapshot() const noexcept {
+        if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
+        return gameLocalRandomEngine_->snapshot();
+    }
+
+    [[nodiscard]] bool writeGameLocalRandomLittleEndianBytes(
+        std::uint8_t* bytes, std::size_t byteCount) const noexcept {
+        return gameLocalRandomEngine_.has_value() &&
+            gameLocalRandomEngine_->writeLittleEndianBytes(bytes, byteCount);
+    }
+
+    // Exact Common::Random::operator()(n) wrapper: n<=0 returns zero without
+    // advancing the Game stream; a positive n consumes exactly one MT output.
+    [[nodiscard]] std::optional<std::int32_t> gameLocalRandomValue(
+        std::int32_t exclusiveUpperBound) noexcept {
+        if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
+        return battle::nativeRandomValue(
+            *gameLocalRandomEngine_, exclusiveUpperBound);
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t>
+    nextGameLocalRandomRawOutput() noexcept {
+        if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
+        return (*gameLocalRandomEngine_)();
+    }
+
+    // One complete portable DamageCalculate arithmetic/RNG pass using the
+    // engine-owned Game-local MT stream. Callers still supply the recovered
+    // Game/STATE_DATA inputs and remain responsible for native call scheduling.
+    // No RNG draw occurs when the stream has not been seeded/restored.
+    [[nodiscard]] std::optional<game::BattleRoundCalculationResult>
+    calculateNativeBattleRound(
+        std::int32_t battleBaseIndex,
+        std::int32_t attackerStateIndex,
+        std::uint32_t enteredStateMask,
+        const std::array<bool, game::kStateCount>& ruinedStates,
+        const std::array<game::BattleEffectCounters, game::kStateCount>& itemCountersByState,
+        std::int32_t temporarySallyArmyBonus,
+        battle::NativeBattleSlice slice) {
+        if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
+        return game::calculateBattleRound(
+            mapRuntime_, battleBaseIndex, attackerStateIndex, enteredStateMask,
+            ruinedStates, itemCountersByState, temporarySallyArmyBonus,
+            slice, *gameLocalRandomEngine_);
     }
 
     // Native calcSoldierPoint() reads both Game +0xA808 counters. The
@@ -645,12 +723,20 @@ public:
             scriptEventSnapshot_,
             eventTextRuntime_.copyState(),
             overrideMapRuntime_.snapshot(),
-            overrideMapRewriteRuntime_.snapshot()
+            overrideMapRewriteRuntime_.snapshot(),
+            copyGameLocalRandomSnapshot()
         };
     }
 
-    void restoreNativeGameGlobals(
+    [[nodiscard]] bool restoreNativeGameGlobals(
         const GameEngineGlobalsSnapshot& snapshot) {
+        std::optional<battle::NativeMt19937> restoredGameRandom{};
+        if (snapshot.gameLocalRandom.has_value()) {
+            restoredGameRandom.emplace(0U);
+            if (!restoredGameRandom->restore(*snapshot.gameLocalRandom)) {
+                return false;
+            }
+        }
         state_ = snapshot.game;
         turnEndCountdownRuntime_.restoreSuspendValue(
             snapshot.turnEndCountdownA744);
@@ -660,6 +746,8 @@ public:
         eventTextRuntime_.restoreState(snapshot.eventText);
         overrideMapRuntime_.restoreSnapshot(snapshot.mapFillOverrides);
         overrideMapRewriteRuntime_.restoreSnapshot(snapshot.mapRewriteOverrides);
+        gameLocalRandomEngine_ = std::move(restoredGameRandom);
+        return true;
     }
 
     // The Script snapshot is deliberately bounded: it contains the exact
@@ -1576,6 +1664,9 @@ private:
         lastSuspendSortedBaseUpdateStatus_{};
 
     GameEngineState state_{};
+    // This is the process-local Game::Common::Rand object, not a Game field.
+    // applyNativeGameStart(false/true) deliberately leaves it untouched.
+    std::optional<battle::NativeMt19937> gameLocalRandomEngine_{};
     game::MapRouteRuntime mapRuntime_;
     game::OverrideMapRuntime overrideMapRuntime_{};
     game::OverrideMapRewriteRuntime overrideMapRewriteRuntime_{};
