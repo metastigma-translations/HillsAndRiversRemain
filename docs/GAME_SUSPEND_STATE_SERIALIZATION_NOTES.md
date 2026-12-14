@@ -869,7 +869,7 @@ The inspected SDL persistence implementation is `platform/sdl3/save_data_skip_fi
 
 ### 11.4 Exact integration blocker and safe boundary
 
-**Confirmed blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, and invokes the replay facade during resume. It also has no production implementation of the replay host's `updateSortedBaseData()` operation. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production owner in this repository.
+**Confirmed blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, and invokes the replay facade during resume. A concrete class implementing `GameSuspendOverrideMapReplayHost` is also absent, but the sorted-base operation itself is not absent: `MapRouteRuntime::updateSortedBaseData()` already rebuilds the owned 100-index `SortedBaseData` projection and is explicitly documented as the native refresh callsite used by `suspendLoad()`. The remaining implementation task is a thin GameEngine-owned bridge from that method to the replay executor, not a new external data service. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production owner in this repository.
 
 Do not add a guessed suspend filename, synthesize a resume event, pass a duplicate selector, or substitute a fake sorted-base callback. Integration can proceed when the actual save/load owner and its sorted-base service (or the production Game/Scene source that owns them) are present. At that boundary the payload already contains the selector and the existing two-argument GameEngine facade is sufficient for the OverrideMap portion.
 
@@ -911,3 +911,16 @@ The latest main commit `ca515dc43953967b62b1624d995ddfe6cdf5502e` ("Record lates
 - There is no second platform/native adapter directory or separate production suspend/save store elsewhere in the source tree. The portable suspend codec/adapters live under `core/game/` and `core/script/`; the only platform file store is the SaveData::Skip-specific implementation described in section 11.3.
 
 This full path inventory corroborates the earlier per-interface inspection: there is no existing production Game suspend blob owner, resume dispatcher, or concrete sorted-base replay host to wire into. This is a repository-source absence, not merely an unsearched class name.
+
+
+### 11.10 Existing GameEngine-owned sorted-base refresh — confirmed reusable
+
+A focused source/test inspection found that the earlier blocker description overstated the missing callback:
+
+- `MapRouteRuntime` constructs `SortedBaseData` from its owned `BaseRuntimeState` during map initialization.
+- Its public `updateSortedBaseData()` calls `sortedBaseData_.update(baseRuntime_)` and returns `SortedBaseDataUpdateStatus`.
+- `SortedBaseData::update()` rebuilds all 100 records as `(ownerStateIndex, baseIndex)`, applies the recovered native ordering, and replaces the 100-index array only on success.
+- The method's source comment explicitly lists `suspendLoad` as one of the native refresh callsites, alongside SetBaseUser, TurnEndFunc and initBase.
+- `tests/cpp/test_map_route_runtime.cpp` verifies that a BASE_DATA owner transition does not silently reorder the cached array and that an explicit `updateSortedBaseData()` call rebuilds it to the expected native order; adjacent tests verify the all-equal owner permutation against ARMv6/ARMv7 parity.
+
+**Correction:** the prior claim that there is no production-equivalent sorted-base operation was false. There is no class yet implementing the replay executor's narrow `GameSuspendOverrideMapReplayHost` interface, but the exact sorted-base operation is already engine-owned in `MapRouteRuntime`. The next bounded implementation is to bridge `GameEngineRuntime`'s existing `mapRuntime_.updateSortedBaseData()` into the replay executor and test that the refresh occurs after replay. This does **not** solve the separate outer-payload storage/load owner or create a Game resume caller.
