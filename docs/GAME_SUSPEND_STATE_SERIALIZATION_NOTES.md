@@ -853,6 +853,8 @@ It accepts **two** arguments: the decoded payload and the replay host. The helpe
 
 The remaining host contract is distinct: `GameSuspendOverrideMapReplayHost` declares the pure virtual `updateSortedBaseData()` callback. `GameEngineHost` does not derive from that interface and does not expose an equivalent sorted-base callback.
 
+The public one-call facade is exercised directly in `tests/cpp/test_game_suspend_override_map_replay_executor.cpp`: the successful payload-to-execute case checks both selector-23 streams and the sorted-base callback; separate cases prove process-18 and default-invalid payloads return before mutating either vector owner or calling the host. The test executable reports **7 Game suspend OverrideMap replay executor test groups**.
+
 ### 11.2 The current application path has no outer-suspend resume owner
 
 - `platform/sdl3/game_application.hpp`: `GameApplication::createFromFreeMapFile()` accepts a Free Map path, map id, scene id, army slot count, injected `GameEngineHost`/`ManagerRuntimeHost`/`GamePlatformServices`, and the SaveData::Skip preference directory. It has no `GameSuspendPayload`, raw vector/NSData, or resume-source parameter. Its lifecycle methods are `start()`, `iterate()`, `run()`, and `shutdown()`.
