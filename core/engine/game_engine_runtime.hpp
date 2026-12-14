@@ -447,6 +447,7 @@ public:
     // advancing the Game stream; a positive n consumes exactly one MT output.
     [[nodiscard]] std::optional<std::int32_t> gameLocalRandomValue(
         std::int32_t exclusiveUpperBound) noexcept {
+        if (exclusiveUpperBound <= 0) return 0;
         if (!gameLocalRandomEngine_.has_value()) return std::nullopt;
         return battle::nativeRandomValue(
             *gameLocalRandomEngine_, exclusiveUpperBound);

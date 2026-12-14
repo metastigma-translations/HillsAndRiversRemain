@@ -1126,6 +1126,12 @@ bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
                 "Game battle calculation stays unavailable until the real Game-local seed/state is supplied")) {
         return false;
     }
+    if (!expect(runtime.gameLocalRandomValue(0) == std::optional<std::int32_t>{0}
+                    && runtime.gameLocalRandomValue(-1) == std::optional<std::int32_t>{0}
+                    && !runtime.gameLocalRandomValue(100).has_value(),
+                "Common::Random returns zero without an RNG for nonpositive bounds and refuses positive draws")) {
+        return false;
+    }
 
     runtime.seedGameLocalRandom(5489U);
     std::mt19937 reference(5489U);
@@ -1176,6 +1182,16 @@ bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
     engine::GameEngineRuntime restored(game::MapState{}, 0);
     if (!expect(restored.restoreNativeGameGlobals(captured),
                 "valid Game globals plus process RNG snapshot restore")) {
+        return false;
+    }
+    const beforeInvalidRestore = restored.copyGameLocalRandomSnapshot();
+    restored.state().dialogExceptionValue = 17;
+    auto invalidGlobals = captured;
+    invalidGlobals.gameLocalRandom->index = battle::kNativeMt19937FinalIndex + 1U;
+    if (!expect(!restored.restoreNativeGameGlobals(invalidGlobals)
+                    && restored.state().dialogExceptionValue == 17
+                    && restored.copyGameLocalRandomSnapshot() == beforeInvalidRestore,
+                "invalid Game RNG cursor rejects the entire globals restore without partial state changes")) {
         return false;
     }
 
