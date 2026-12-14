@@ -57,7 +57,7 @@ The Game, Menu, Explain and Congraturation touch handlers all have the same prov
 - Slot `+0x14` is used by the corresponding begin handler and slot `+0x1C` by the end handler.
 - The chosen slot is loaded into a general register and invoked with `BLX`; the object pointer is passed as `this` in `r0`.
 
-For Game dialog touch, the object pointer is formed at `this +0x4188`; both begin and end share this selected object, using slots `+0x14` and `+0x1C`. Game child touch, Menu child touch, Explain child touch and Congraturation touch select their receiver from method-specific branch paths. Their receiver object types and virtual method names are not inferred from the numeric slots.
+Game dialog `touchBegin` and `touchEnd` select their receiver through the `Game+0xA87C` selector branch; `Game+0x4188` is only the TextWindow object used for selector 8/9, not the universal receiver. For selector 3, both handlers form intermediate `Game+0xE90`, add `+0x0C`, and load the vptr at the embedded `Scene::ItemGet` object `Game+0xE9C`. The ItemGet constructor establishes that vptr. In both slices, begin slot `+0x14` resolves to `Scene::ItemGet::touchBegin` (V6/V7 `0x99284 / 0x978CC`) and end slot `+0x1C` resolves to `Scene::ItemGet::touchEnd` (`0x99534 / 0x97B78`). Other selector-specific slot contents are not inferred from this one branch. Game child touch, Menu child touch, Explain child touch and Congraturation touch select their receiver from method-specific branch paths; their receiver classes and slot targets remain separately bounded.
 
 ### Explain::changePage
 
@@ -65,12 +65,10 @@ The method selects an object pointer from its page/control-state branch path, lo
 
 ## What this closes — and what it does not
 
-The vtable-load sequence proves the classification of these 19 sites per architecture as vtable-based dispatch rather than arbitrary function-pointer calls. For the Manager group, the receiver is explicitly a `Scene::Base*`; for Free it is the current scene object; for touch/control and Explain page changes, it is the branch-selected object pointer.
+The vtable-load sequence proves the classification of these 19 sites per architecture as vtable-based dispatch rather than arbitrary function-pointer calls. For the Manager group, the receiver is explicitly a `Scene::Base*`; for Free it is the current scene object; for touch/control and Explain page changes, it is the branch-selected object pointer. The Game dialog selector-3 begin/end slots are now concrete ItemGet targets as recorded above; other dynamic receiver/slot pairs are not guessed.
 
-This does **not** recover the concrete runtime destination for any individual slot: vtable contents depend on the receiver's dynamic class. It also does not name any virtual method solely from its byte offset. Those require mapping the relevant class vtable contents/relocations and dynamic receiver construction.
+The 19-site vtable group is only one part of the full BLX-register census. `FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json` accounts for **65/65** BLX-register instructions per slice, with **zero unclassified**. The other 46 sites are classified in the TeamConfig callback, Boost.Function/member-pointer, shared-count/error-info, deleting-destructor, ALUT, animation-predicate and startup-entry notes. “Unclassified” must not be used to mean “concrete dynamic target not yet recovered”: those are separate states.
 
-Together with the 15 `TeamConfig` callback sites already classified, 34 of the 65 BLX-register instruction sites per architecture now have a concrete indirect-dispatch category. **31 sites per architecture remain unclassified**, including Boost function/type-erasure, shared-pointer/refcount, exception and resource-loader paths.
+## Next bounded vtable-target work
 
-## Next bounded indirect-call group
-
-Trace the Boost `function1` family next. Separate `operator()` invoker calls from `clear()` / `move_assign()` manager calls, recover the stored target/invoker/manager fields, and follow the construction sites only where they are directly proven. Keep this type-erasure dispatch separate from the C++ object-vtable group above.
+Continue with receiver-specific target recovery for the remaining Game child-touch, Menu, Explain and Congraturation vtable sites. Preserve the distinction between (a) instruction classification, (b) receiver-class provenance, and (c) raw slot-word/function target recovery. The Boost.Function/type-erasure family is already covered separately by `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.

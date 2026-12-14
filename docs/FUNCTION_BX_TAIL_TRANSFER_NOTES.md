@@ -122,3 +122,8 @@ The paired ARM immediate census finds 12 uses per slice of ADD #0xE90, and every
 
 
 The embedded ItemGet vtable has now been independently extracted and tied to selector-3's actual receiver: the callback branches compute Game+0xE90 then +0x0C before vptr dereference, yielding Game+0xE9C, where the ItemGet constructor installs the matching vptr. The four slot targets resolve begin/move/end/Base cancel in both slices; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+## Paired Game dialog BLX cross-reference
+
+The two Game dialog BLX-register vtable sites are distinct from the BX tail-transfer census above: `dialogTouchBegin` (V6/V7 `0xF5D8 / 0xEC54`, slot +0x14) and `dialogTouchEnd` (`0xF728 / 0xED9C`, slot +0x1C). For selector 3 both resolve through the same intermediate `Game+0xE90 +0x0C = Game+0xE9C` receiver to `Scene::ItemGet::touchBegin` / `touchEnd`; the raw slot words and effective addresses are in `docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md`. This does not add either BLX instruction to the 33 non-LR BX-per-slice count.

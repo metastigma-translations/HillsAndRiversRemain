@@ -119,3 +119,15 @@ The constructor stores the ItemGet vptr at the effective address Game+0xE9C. Con
 The ItemGet object is constructed at the final address Game+0xE9C. Its constructor writes the vptr there (V6 0x99480; V7 0x97AC4). The four vtable slots +0x14/+0x18/+0x1C/+0x20 contain the begin/move/end/Base-cancel targets listed above. The selector-3 callback code computes the same final address by adding +0xE90 and then +0x0C before dereferencing the vptr. This closes the receiver identity and resolves selector 3 as Scene::ItemGet in both architecture slices.
 
 Static ARMv6/ARMv7 code and data evidence; no live touch session is claimed.
+
+
+## BLX vtable targets: dialogTouchBegin / dialogTouchEnd, selector 3
+
+The BLX-register dispatch sites in the paired vtable census use the same selector-3 receiver calculation proven above: intermediate `Game+0xE90`, then `+0x0C`, giving the constructor-backed `Scene::ItemGet` object at `Game+0xE9C`.
+
+| Callback | ARMv6 slot load / BLX | ARMv7 slot load / BLX | Vtable slot | Effective slot V6 / V7 | Raw target V6 / V7 | Resolved STABS target |
+|---|---|---|---:|---|---|---|
+| `dialogTouchBegin` | `0xF5D4 / 0xF5D8` | `0xEC50 / 0xEC54` | +0x14 | `0x106228 / 0x104228` | `0x99284 / 0x978CC` | `Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)` |
+| `dialogTouchEnd` | `0xF724 / 0xF728` | `0xED98 / 0xED9C` | +0x1C | `0x106230 / 0x104230` | `0x99534 / 0x97B78` | `Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)` |
+
+These are exact selector-3 slot words. They do not imply that every other selector branch in the begin/end handlers has the same class or vtable; those target words remain selector-specific.

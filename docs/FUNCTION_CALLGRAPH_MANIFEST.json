@@ -92,9 +92,9 @@
   "interpretation": {
     "direct_internal": "ARM BL/BLX-immediate target is exactly a retained STABS N_FUN function entry",
     "external_stub": "ARM BL/BLX-immediate target is a __symbol_stub4 entry mapped using LC_DYSYMTAB indirect symbols",
-    "indirect": "BLX-register instruction; destination is dynamic and intentionally unresolved",
+    "indirect": "BLX-register instruction; excluded from direct-call edges. Per-site call categories and proven target provenance are recorded in separate indirect-call notes/manifests; receiver-dependent vtable destinations remain unassigned unless the actual receiver/vtable slot is established.",
     "unresolved": "Conservative branch-shaped words not resolved to an N_FUN entry or __symbol_stub4; the retained one-per-slice candidates are manually confirmed VFP literal-pool data, not executable calls. See docs/FUNCTION_LITERAL_POOL_FALSE_POSITIVES_NOTES.md.",
-    "scope": "ARM-state static direct-call graph; BX tail transfers, Objective-C dispatch targets and runtime paths are not resolved"
+    "scope": "ARM-state static direct-call graph; BX tail transfers, Objective-C runtime dispatch, and dynamic paths remain outside the direct graph. All BLX-register instructions are separately classified in FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json; classification does not imply every dynamic vtable target is resolved."
   },
   "literal_pool_false_positive_audit": {
     "note": "docs/FUNCTION_LITERAL_POOL_FALSE_POSITIVES_NOTES.md",
@@ -506,6 +506,28 @@
             "armv6": "0xF7C4",
             "armv7": "0xEE34"
           }
+        },
+        "dialogTouchBegin": {
+          "entry": {
+            "armv6": "0xF530",
+            "armv7": "0xEBAC"
+          },
+          "vtable_slot": "0x14",
+          "blx_pc": {
+            "armv6": "0xF5D8",
+            "armv7": "0xEC54"
+          }
+        },
+        "dialogTouchEnd": {
+          "entry": {
+            "armv6": "0xF680",
+            "armv7": "0xECF4"
+          },
+          "vtable_slot": "0x1C",
+          "blx_pc": {
+            "armv6": "0xF728",
+            "armv7": "0xED9C"
+          }
         }
       },
       "selector_field": "Game+0xA87C",
@@ -618,7 +640,68 @@
         "effective_adjustment_after_add": "0x0C",
         "effective_this": "Game+0xE9C",
         "role": "intermediate address arithmetic used by four dialog touch callbacks and eight ItemGet ctor/member/destructor operations; not a standalone Game+0xE90 pointer field"
+      },
+      "blx_selector3_targets": {
+        "dialogTouchBegin": {
+          "class": "Scene::ItemGet",
+          "effective_receiver": "Game+0xE9C",
+          "intermediate_expression": "Game+0xE90 then +0x0C",
+          "slot": "0x14",
+          "target": {
+            "armv6": "0x99284",
+            "armv7": "0x978CC"
+          }
+        },
+        "dialogTouchEnd": {
+          "class": "Scene::ItemGet",
+          "effective_receiver": "Game+0xE9C",
+          "intermediate_expression": "Game+0xE90 then +0x0C",
+          "slot": "0x1C",
+          "target": {
+            "armv6": "0x99534",
+            "armv7": "0x97B78"
+          }
+        }
       }
     }
+  },
+  "blx_vtable_receiver_resolution": {
+    "sites": [
+      {
+        "owner": "Scene::Game::dialogTouchBegin",
+        "pc": {
+          "armv6": "0xF5D8",
+          "armv7": "0xEC54"
+        },
+        "slot": "0x14",
+        "selector_field": "Game+0xA87C",
+        "selector3_receiver": "Game+0xE90+0x0C=Game+0xE9C",
+        "selector3_class": "Scene::ItemGet",
+        "selector3_target": {
+          "armv6": "0x99284",
+          "armv7": "0x978CC"
+        },
+        "selector3_symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)"
+      },
+      {
+        "owner": "Scene::Game::dialogTouchEnd",
+        "pc": {
+          "armv6": "0xF728",
+          "armv7": "0xED9C"
+        },
+        "slot": "0x1C",
+        "selector_field": "Game+0xA87C",
+        "selector3_receiver": "Game+0xE90+0x0C=Game+0xE9C",
+        "selector3_class": "Scene::ItemGet",
+        "selector3_target": {
+          "armv6": "0x99534",
+          "armv7": "0x97B78"
+        },
+        "selector3_symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)"
+      }
+    ],
+    "note": "docs/FUNCTION_VTABLE_CALL_NOTES.md",
+    "detailed_slot_words": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md",
+    "boundary": "Selector-3 is concrete; other selector branches require their own slot-word recovery and are not inferred from the ItemGet result."
   }
 }

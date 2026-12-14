@@ -13,21 +13,71 @@
     "0x3C",
     "0x40"
   ],
-  "remaining_unclassified_indirect_sites_per_architecture": 31,
+  "remaining_unclassified_indirect_sites_per_architecture": 0,
   "sites": [
     {
       "owner": "Scene::Game::dialogTouchBegin",
       "armv6": "0xF5D8",
       "armv7": "0xEC54",
       "offset": "0x14",
-      "receiver": "Game +0x4188 stored object; [object] loads vptr"
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; selector 3 forms intermediate Game+0xE90 then adds +0x0C to final Scene::ItemGet this at Game+0xE9C; Game+0x4188 is the selector-8/9 TextWindow object only, not the universal receiver",
+      "receiver_selection": {
+        "selector_field": "Game+0xA87C",
+        "selector3": {
+          "intermediate_offset": "0xE90",
+          "this_adjustment": "0x0C",
+          "effective_offset": "0xE9C",
+          "class": "Scene::ItemGet",
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          }
+        },
+        "other_selector_branches": "selector-specific; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md; do not infer slot words from this selector-3 mapping"
+      },
+      "selector3_slot_target": {
+        "effective_slot": {
+          "armv6": "0x106228",
+          "armv7": "0x104228"
+        },
+        "raw_target": {
+          "armv6": "0x99284",
+          "armv7": "0x978CC"
+        },
+        "symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)"
+      }
     },
     {
       "owner": "Scene::Game::dialogTouchEnd",
       "armv6": "0xF728",
       "armv7": "0xED9C",
       "offset": "0x1C",
-      "receiver": "Game +0x4188 stored object; [object] loads vptr"
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; selector 3 forms intermediate Game+0xE90 then adds +0x0C to final Scene::ItemGet this at Game+0xE9C; Game+0x4188 is the selector-8/9 TextWindow object only, not the universal receiver",
+      "receiver_selection": {
+        "selector_field": "Game+0xA87C",
+        "selector3": {
+          "intermediate_offset": "0xE90",
+          "this_adjustment": "0x0C",
+          "effective_offset": "0xE9C",
+          "class": "Scene::ItemGet",
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          }
+        },
+        "other_selector_branches": "selector-specific; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md; do not infer slot words from this selector-3 mapping"
+      },
+      "selector3_slot_target": {
+        "effective_slot": {
+          "armv6": "0x106230",
+          "armv7": "0x104230"
+        },
+        "raw_target": {
+          "armv6": "0x99534",
+          "armv7": "0x97B78"
+        },
+        "symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)"
+      }
     },
     {
       "owner": "Scene::Game::childTouchBegin",
@@ -150,8 +200,25 @@
     }
   ],
   "boundaries": {
-    "concrete_vtable_slot_targets": "not yet recovered from receiver dynamic class/vtable contents",
-    "method_names": "not inferred from vtable byte offsets",
-    "scope": "static vtable dispatch paths only; dynamic target may differ by receiver class"
+    "concrete_vtable_slot_targets": "partially recovered: Game dialog selector-3 touchBegin/touchEnd resolve to ItemGet slot targets; other selector branches and other dynamic receiver sites need separate per-class slot-word recovery",
+    "method_names": "only named where raw slot words were matched to exact STABS function entries; never inferred from byte offsets alone",
+    "scope": "static vtable dispatch paths; all 65 BLX-register instructions are classified across the paired indirect-call manifests, but classification does not imply every runtime virtual destination is resolved"
+  },
+  "other_classified_indirect_sites_per_architecture": 46,
+  "full_blx_register_accounting": {
+    "total_sites_per_architecture": 65,
+    "classified_sites_per_architecture": 65,
+    "unclassified_sites_per_architecture": 0,
+    "category_counts": {
+      "teamconfig_callback": 15,
+      "object_vtable_dispatch": 19,
+      "boost_function_and_bound_member": 18,
+      "shared_count_and_error_info": 8,
+      "scene_deleting_destructor": 1,
+      "alut_wave_au_codec": 2,
+      "splash_animation_completion_predicate": 1,
+      "startup_start_to_main": 1
+    },
+    "source": "docs/FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json"
   }
 }
