@@ -37,7 +37,9 @@
       "functions_with_direct_outgoing_calls": 2618,
       "functions_with_direct_incoming_calls": 3088,
       "functions_without_direct_outgoing_calls": 1633,
-      "functions_without_direct_incoming_calls": 1163
+      "functions_without_direct_incoming_calls": 1163,
+      "confirmed_literal_pool_false_positive_words": 1,
+      "genuinely_unresolved_direct_bl_candidates": 0
     },
     "armv7": {
       "function_count": 4251,
@@ -52,7 +54,9 @@
       "functions_with_direct_outgoing_calls": 2618,
       "functions_with_direct_incoming_calls": 3088,
       "functions_without_direct_outgoing_calls": 1633,
-      "functions_without_direct_incoming_calls": 1163
+      "functions_without_direct_incoming_calls": 1163,
+      "confirmed_literal_pool_false_positive_words": 1,
+      "genuinely_unresolved_direct_bl_candidates": 0
     }
   },
   "paired_graph_parity": {
@@ -89,7 +93,34 @@
     "direct_internal": "ARM BL/BLX-immediate target is exactly a retained STABS N_FUN function entry",
     "external_stub": "ARM BL/BLX-immediate target is a __symbol_stub4 entry mapped using LC_DYSYMTAB indirect symbols",
     "indirect": "BLX-register instruction; destination is dynamic and intentionally unresolved",
-    "unresolved": "BL/BLX-immediate word does not resolve to a function entry or symbol stub; excluded from edge counts",
+    "unresolved": "Conservative branch-shaped words not resolved to an N_FUN entry or __symbol_stub4; the retained one-per-slice candidates are manually confirmed VFP literal-pool data, not executable calls. See docs/FUNCTION_LITERAL_POOL_FALSE_POSITIVES_NOTES.md.",
     "scope": "ARM-state static direct-call graph; BX tail transfers, Objective-C dispatch targets and runtime paths are not resolved"
+  },
+  "literal_pool_false_positive_audit": {
+    "note": "docs/FUNCTION_LITERAL_POOL_FALSE_POSITIVES_NOTES.md",
+    "confirmed_candidates_per_architecture": 1,
+    "genuinely_unresolved_direct_bl_candidates_per_architecture": 0,
+    "classifications": {
+      "armv6": {
+        "pc_hex": "0x00014360",
+        "word_hex": "0xEB851EB8",
+        "caller": "Scene::Game::toLocalPoint(CGPoint const&) const",
+        "vldr_pc_hex": "0x000142E0",
+        "vldr_word_hex": "0xED9F7B1E",
+        "literal_address_hex": "0x00014360",
+        "literal_hex_le": "B81E85EB51B89E3F",
+        "binary64": 0.03
+      },
+      "armv7": {
+        "pc_hex": "0x00013904",
+        "word_hex": "0xEB851EB8",
+        "caller": "Scene::Game::toLocalPoint(CGPoint const&) const",
+        "vldr_pc_hex": "0x0001388C",
+        "vldr_word_hex": "0xED9F3B1C",
+        "literal_address_hex": "0x00013904",
+        "literal_hex_le": "B81E85EB51B89E3F",
+        "binary64": 0.03
+      }
+    }
   }
 }

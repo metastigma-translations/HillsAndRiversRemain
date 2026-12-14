@@ -35,7 +35,7 @@ The optional disassembly arguments enforce exact PC-set equality for every BL/BL
 | Unique caller → external stub edges | 4,438 | 4,438 |
 | BLX-register indirect-call sites | 65 | 65 |
 | BLX-register sites attributed to an STABS function | 64 | 64 |
-| Unresolved branch-shaped candidates (not counted as calls) | 1 | 1 |
+| Conservative raw branch-shaped candidate words retained separately | 1 | 1 |\n| Manually confirmed literal-pool false positives | 1 | 1 |\n| Genuinely unresolved direct-BL candidates after paired audit | 0 | 0 |
 | Functions with direct outgoing calls | 2,618 | 2,618 |
 | Functions with direct incoming calls | 3,088 | 3,088 |
 
@@ -43,7 +43,7 @@ The paired edge sets and call multiplicities match exactly between ARMv6 and ARM
 
 LLVM 17.0.0 cross-check: every scanned call-instruction PC matched the independent disassembly in both slices. Per slice, LLVM reports 24,870 BL instructions (24,869 resolved plus one unresolved candidate) and 65 BLX-register instructions, for 24,935 BL/BLX PCs; the scanner and disassembly PC sets match with zero missing and zero extra addresses.
 
-## Artifact outputs
+## Final raw candidate audit — literal-pool false positives\n\nThe raw unresolved-candidate CSV contains two conservative matches, one per slice. Both are `0xEB851EB8` inside `Scene::Game::toLocalPoint(CGPoint const&) const`; each is the low word of a binary64 literal `0x3F9EB851EB851EB8 = 0.03` reached directly by a PC-relative VFP `VLDR`. Both methods have returned before the literal and the next function begins immediately after the retained STABS span. Thus the raw scanner still reports one branch-shaped word per slice, but the paired audit leaves **zero genuine unresolved direct-BL candidates**. Exact addresses, instruction words, effective-address arithmetic and source hashes are in `docs/FUNCTION_LITERAL_POOL_FALSE_POSITIVES_NOTES.md`. The raw CSV is intentionally retained unchanged as a conservative scan artifact.\n\n## Artifact outputs
 
 The reproducible generator writes four XZ-compressed CSV files and a JSON manifest. The exact generated outputs from the original executable are also saved in the ChatGPT Library under `/ReverseEngineering/`:
 
@@ -57,7 +57,7 @@ All CSV headers are unique. External stub names such as `_objc_msgSend` are pres
 
 ## Method and boundaries
 
-The scanner reads the complete aligned ARM-state `__TEXT,__text` section from the Mach-O, not textual disassembly. It decodes ARM `BL`, `BLX` immediate, and `BLX` register encodings. Direct targets are resolved only when they equal a retained `N_FUN` function entry or a `__symbol_stub4` entry mapped through `LC_DYSYMTAB` indirect symbols. A target inside a function but not at its `N_FUN` entry is not promoted to a function edge. Unresolved branch-shaped words are kept in a separate candidate file and excluded from call counts.
+The scanner reads the complete aligned ARM-state `__TEXT,__text` section from the Mach-O, not textual disassembly. It decodes ARM `BL`, `BLX` immediate, and `BLX` register encodings. Direct targets are resolved only when they equal a retained `N_FUN` function entry or a `__symbol_stub4` entry mapped through `LC_DYSYMTAB` indirect symbols. A target inside a function but not at its `N_FUN` entry is not promoted to a function edge. Branch-shaped words not resolved to a symbol/stub are kept in a separate conservative candidate file and excluded from call counts. The two retained source candidates are independently confirmed literal-pool data, not unresolved executable calls; see the paired false-positive note.
 
 This is a static ARM-state direct-call graph, not a complete runtime call graph. BLX-register destinations are dynamic and remain unresolved; the single unattributed BLX site per slice is also retained. Register tail transfers (`BX`), conditional non-link branches, indirect Objective-C dispatch semantics, runtime-loaded code, and data-dependent control flow are outside this graph. Source grouping and call relationships therefore remain partial; the new graph is a navigation map for subsequent bounded caller/callee analysis, not proof that every runtime path has been captured.
 
