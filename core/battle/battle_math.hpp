@@ -139,6 +139,27 @@ struct NativeResultPointProjection {
     };
 }
 
+// Result::toResultScene() passes the minute and second components from the
+// raw Game +0xA7FC counter to Result::getTimeText(). ARM's signed magic-divide
+// sequences are equivalent to truncating division by 1800 and by 30.
+struct NativeResultTimeParts {
+    std::int32_t minutes{0};
+    std::int32_t seconds{0};
+};
+
+[[nodiscard]] inline NativeResultTimeParts projectNativeResultTimeParts(
+    std::int32_t rawGameWordA7FC) noexcept {
+    const std::int32_t totalMinutes = rawGameWordA7FC / 1800;
+    const std::int32_t elapsedHours = totalMinutes / 60;
+    const std::int32_t minutePart = totalMinutes - elapsedHours * 60;
+
+    const std::int32_t totalSeconds = rawGameWordA7FC / 30;
+    const std::int32_t elapsedMinutes = totalSeconds / 60;
+    const std::int32_t secondPart = totalSeconds - elapsedMinutes * 60;
+
+    return NativeResultTimeParts{minutePart, secondPart};
+}
+
 // GetUpParam's static table is different in the two original universal-binary
 // slices. Keep the executable slice explicit; do not merge or normalize these
 // values. Each base type has three consecutive signed 32-bit selector values.

@@ -32,6 +32,43 @@ bool testCalcTimePointUsesNativeBaseCountAndThresholds() {
         && !calcTimePointFromNativeInputs(0, 101).has_value();
 }
 
+bool testNativeResultTimePartsMatchNativeDisplayFields() {
+    const auto atZero = projectNativeResultTimeParts(0);
+    const auto beforeFirstSecond = projectNativeResultTimeParts(29);
+    const auto atOneSecond = projectNativeResultTimeParts(30);
+    const auto atFiftyNineSeconds = projectNativeResultTimeParts(1799);
+    const auto atOneMinute = projectNativeResultTimeParts(1800);
+    const auto atOneMinuteFiftyNine = projectNativeResultTimeParts(3599);
+    const auto atTwoMinutes = projectNativeResultTimeParts(3600);
+    const auto atFiftyNineMinutesFiftyNine = projectNativeResultTimeParts(107999);
+    const auto atHourRollover = projectNativeResultTimeParts(108000);
+    const auto negativeSecond = projectNativeResultTimeParts(-30);
+    const auto negativeMinute = projectNativeResultTimeParts(-1800);
+
+    return expect(atZero.minutes == 0 && atZero.seconds == 0,
+                  "zero raw time produces 00:00 numeric components")
+        && expect(beforeFirstSecond.minutes == 0 && beforeFirstSecond.seconds == 0,
+                  "29 raw units remain below the first displayed second")
+        && expect(atOneSecond.minutes == 0 && atOneSecond.seconds == 1,
+                  "30 raw units produce one displayed second")
+        && expect(atFiftyNineSeconds.minutes == 0 && atFiftyNineSeconds.seconds == 59,
+                  "the seconds component is reduced modulo sixty")
+        && expect(atOneMinute.minutes == 1 && atOneMinute.seconds == 0,
+                  "1800 raw units produce one minute")
+        && expect(atOneMinuteFiftyNine.minutes == 1 && atOneMinuteFiftyNine.seconds == 59,
+                  "minute and second components are calculated independently")
+        && expect(atTwoMinutes.minutes == 2 && atTwoMinutes.seconds == 0,
+                  "3600 raw units produce two minutes")
+        && expect(atFiftyNineMinutesFiftyNine.minutes == 59
+                      && atFiftyNineMinutesFiftyNine.seconds == 59,
+                  "the display components approach the hour boundary")
+        && expect(atHourRollover.minutes == 0 && atHourRollover.seconds == 0,
+                  "the native mm:ss display wraps after sixty minutes")
+        && expect(negativeSecond.minutes == 0 && negativeSecond.seconds == -1
+                      && negativeMinute.minutes == -1 && negativeMinute.seconds == 0,
+                  "negative raw input preserves signed truncation-toward-zero remainders");
+}
+
 bool testNativeResultPointTierBoundariesAndSignedDivision() {
     const auto atOne = projectNativeResultPoints(1, 0);
     const auto atFive = projectNativeResultPoints(5, 0);
@@ -681,6 +718,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 24 battle math tests\n";
+    std::cout << "[PASS] 25 battle math tests\n";
     return 0;
 }

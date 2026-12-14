@@ -413,6 +413,14 @@ public:
         return battle::projectNativeResultPoints(*timePoint, *soldierPoint);
     }
 
+    // Native Result time formatting uses the raw Game +0xA7FC value. Keep
+    // this presentation-independent numeric pair separate from localized text.
+    [[nodiscard]] std::optional<battle::NativeResultTimeParts>
+    calcResultTimeParts() const noexcept {
+        if (!state_.rawWordA7FC.has_value()) return std::nullopt;
+        return battle::projectNativeResultTimeParts(*state_.rawWordA7FC);
+    }
+
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
         return overrideMapRuntime_;
     }

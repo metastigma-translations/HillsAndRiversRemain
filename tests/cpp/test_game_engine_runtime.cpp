@@ -2682,6 +2682,30 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
                   "unknown CheckAreaEvent result never fabricates a new selector");
 }
 
+bool testGameEngineResultTimePartsUseOwnedRawA7FCAndSnapshot() {
+    engine::GameEngineRuntime runtime{};
+    if (!expect(!runtime.calcResultTimeParts().has_value(),
+                "unknown Game +0xA7FC does not fabricate Result time")) {
+        return false;
+    }
+
+    runtime.state().rawWordA7FC = 20999;
+    const auto parts = runtime.calcResultTimeParts();
+    if (!expect(parts.has_value() && parts->minutes == 11 && parts->seconds == 39,
+                "GameEngine exposes the native 11:39 components for raw A7FC 20999")) {
+        return false;
+    }
+
+    const auto globals = runtime.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored{};
+    restored.restoreNativeGameGlobals(globals);
+    const auto restoredParts = restored.calcResultTimeParts();
+    return expect(restoredParts.has_value()
+                      && restoredParts->minutes == parts->minutes
+                      && restoredParts->seconds == parts->seconds,
+                  "raw A7FC snapshot restores the exact Result time components");
+}
+
 bool testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem() {
     auto makeOccupiedMap = [] {
         game::MapState map{};
@@ -4583,6 +4607,7 @@ int main() {
         && testGameEngineCalcTimePointUsesRawTurnWordAndOccupiedBaseRows()
         && testGameEngineCalcSoldierPointUsesOwnedSuspendCounters()
         && testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem()
+        && testGameEngineResultTimePartsUseOwnedRawA7FCAndSnapshot()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
         && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
@@ -4617,5 +4642,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 85 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 86 GameEngineRuntime test groups\n";
 }
