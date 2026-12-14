@@ -899,3 +899,15 @@ The documentation-only main commit `8e34efb8640e24006f222ff04e3d04b94dd3ebbe` is
 ### 11.8 Latest main checkpoint — exact-SHA CI #2687 — 2026-12-14
 
 The latest main commit `ca515dc43953967b62b1624d995ddfe6cdf5502e` ("Record latest exact-SHA CI main checkpoint") was validated by exact-SHA GitHub Actions [#2687](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49275102442). Native progression, Python and SDL3 platform build/integration all completed **success**. This checkpoint only updates documentation; the runtime-source baseline remains `072b0d3a99cc1ecf082e509d31da585dd65ee0df` from successful exact-SHA run #2685. No production Game suspend-resume owner or sorted-base callback was added.
+
+
+### 11.9 Complete production source-tree inventory — no separate save/load host
+
+**Confirmed by recursive Git tree enumeration at runtime-source SHA `072b0d3a99cc1ecf082e509d31da585dd65ee0df` (the runtime source is unchanged through the documentation-only commits above):**
+
+- The repository contains exactly **73 production C/C++ source/header paths outside `tests/`** in this tree.
+- The complete production `platform/` subtree consists of these six SDL3 files only: `game_application.cpp`, `game_application.hpp`, `game_application_host.hpp`, `save_data_skip_file_store.hpp`, `sdl3_application.cpp`, and `sdl3_application.hpp`.
+- The complete `core/engine/` subtree consists of four files: `game_engine_runtime.hpp`, `game_engine_scene.hpp`, `game_suspend_game_prefix_adapter.hpp`, and `manager_runtime.hpp`.
+- There is no second platform/native adapter directory or separate production suspend/save store elsewhere in the source tree. The portable suspend codec/adapters live under `core/game/` and `core/script/`; the only platform file store is the SaveData::Skip-specific implementation described in section 11.3.
+
+This full path inventory corroborates the earlier per-interface inspection: there is no existing production Game suspend blob owner, resume dispatcher, or concrete sorted-base replay host to wire into. This is a repository-source absence, not merely an unsearched class name.
