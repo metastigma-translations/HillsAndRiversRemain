@@ -2936,14 +2936,18 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
     (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     (void)runtime.bombItemRuntimeState().setLossCounters({{25, 30}});
     const std::array<bool, 4> restoredRuinFlags{{true, false, true, false}};
+    const std::array<std::int32_t, game::kGameSuspendResultTierHistoryWordCount>
+        storyResultHistory{{3, 2, 1, 0, -1, 2, 3, 1, 0, -1}};
     runtime.state().ruinStateFlagsA810 = restoredRuinFlags;
+    runtime.state().resultTierHistoryA854 = storyResultHistory;
     runtime.applyNativeGameStart(true);
     if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6} &&
                     runtime.bombItemRuntimeState().rawFields().lossCounters ==
                         std::optional<std::array<std::int32_t, 2>>{{25, 30}} &&
                     runtime.state().ruinStateFlagsA810 ==
-                        std::optional<std::array<bool, 4>>{restoredRuinFlags},
-                "GameStart(true) retains suspend-restored A800/A808 and all four A810 values")) {
+                        std::optional<std::array<bool, 4>>{restoredRuinFlags} &&
+                    runtime.state().resultTierHistoryA854 == storyResultHistory,
+                "GameStart(true) retains suspend-restored A800/A808, A810 and A854 history")) {
         return false;
     }
     runtime.applyNativeArmyInit(5);
@@ -2976,8 +2980,9 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                           std::array<bool, 4>{{false, false, false, false}}},
                   "fresh GameStart(false) clears the complete native A810 ruin-flag array")
         && expect(runtime.state().ruinStateFlagsA810->size() == 4,
-                  "fresh GameStart resets exactly four ruin flags");
-}
+                  "fresh GameStart resets exactly four ruin flags")
+        && expect(runtime.state().resultTierHistoryA854 == storyResultHistory,
+                  "GameStart(false) preserves A854 Story history; only Game construction initializes the ten words");
 
 bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {
     engine::GameEngineRuntime runtime(
