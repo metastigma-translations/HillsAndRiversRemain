@@ -870,3 +870,15 @@ The inspected SDL persistence implementation is `platform/sdl3/save_data_skip_fi
 **Confirmed blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, and invokes the replay facade during resume. It also has no production implementation of the replay host's `updateSortedBaseData()` operation. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production owner in this repository.
 
 Do not add a guessed suspend filename, synthesize a resume event, pass a duplicate selector, or substitute a fake sorted-base callback. Integration can proceed when the actual save/load owner and its sorted-base service (or the production Game/Scene source that owns them) are present. At that boundary the payload already contains the selector and the existing two-argument GameEngine facade is sufficient for the OverrideMap portion.
+
+
+### 11.5 SDL foreground-resume is surface restoration, not Game suspendLoad
+
+The SDL3 application has a separate lifecycle signal whose name can be confused with Game resume:
+
+- `Application::noteWatchedEvent()` handles `SDL_EVENT_DID_ENTER_FOREGROUND` by clearing the backgrounded flag, scheduling transient-input cancellation, and incrementing `resumeGeneration_`.
+- On the next foreground `Application::iterate()`, a changed generation calls `ApplicationHost::onSurfaceRestored(window_)`, then the normal frame path runs.
+- `GameApplicationHost::onSurfaceRestored()` only forwards the SDL window to injected `GamePlatformServices::onSurfaceRestored()`.
+- `PlatformEventType` has no Game-suspend resume event, and this path neither receives a `GameSuspendPayload` nor imports Game/Script/world state or invokes the OverrideMap replay facade.
+
+Therefore the observed SDL “resume” is an OS foreground/window-surface restoration callback only. It is not the missing production owner for native `Scene::Game::suspendLoad()`.
