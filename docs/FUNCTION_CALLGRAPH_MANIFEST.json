@@ -404,8 +404,8 @@
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     },
     "object_vtable_fixed_receiver": {
-      "resolved_sites": 11,
-      "remaining_receiver_dependent_sites": 12,
+      "resolved_sites": 9,
+      "remaining_receiver_dependent_sites": 14,
       "resolved": [
         {
           "owner": "Scene::Free::restoreTransaction()",

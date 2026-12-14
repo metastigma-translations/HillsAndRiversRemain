@@ -88,7 +88,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-Continue with receiver-specific target recovery for the remaining Game child-touch, Menu, Explain and Congraturation vtable sites. Preserve the distinction between (a) instruction classification, (b) receiver-class provenance, and (c) raw slot-word/function target recovery. The Boost.Function/type-erasure family is already covered separately by `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+The Game child-touch, Menu child-touch and Explain child-touch BX receiver/slot routes are now resolved in their per-owner notes and in `FUNCTION_CALLGRAPH_MANIFEST.json`. Next, recover the still-unassigned raw begin/end slot words (+0x14/+0x1C) for those already receiver-mapped selector branches, starting with the branch-selected `Scene::Congraturation::touchBegin/touchEnd` path. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the selector-3 Game dialog ItemGet pair is already concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection
