@@ -79,3 +79,6 @@ The five Boost.Function manager tail dispatches are now resolved from their desc
 
 
 The single unowned startup BX tail transfer is now identified as an import through __DATA,__nl_symbol_ptr to _exit in both ARMv6 and ARMv7. V6 slot 0x1010FC and V7 slot 0xFF0FC both map via indirect-symbol index 258 to nlist symbol 25241 (_exit); the original slot word is zero and is not misreported as a runtime target address. See docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md. Concrete dynamic targets remain open for the 23 object-vtable tail sites.
+
+
+The first object-vtable BX target is now resolved with constructor-backed receiver identity: Scene::Free::restoreTransaction() dispatches through the vptr established by the Scene::Free constructor, and its vtable slot +0x24 contains Scene::Free::completeTransaction() in both slices. See docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. Of the 23 object-vtable BX sites, one is now fixed-target and 22 still require concrete receiver-class evidence.

@@ -103,3 +103,8 @@ This is a static ARM-state census. It does not claim that every dynamic target o
 ## Startup transfer target: imported _exit
 
 The unowned startup BX is now symbolically resolved in both slices through the actual __DATA,__nl_symbol_ptr entry and LC_DYSYMTAB indirect-symbol table. ARMv6 calculates slot 0x1010FC; ARMv7 calculates 0xFF0FC. Both are slot index 56, indirect-symbol index 258 and nlist symbol 25241 named _exit. The on-disk pointer words are zero, so the result is an import-symbol identification, not a runtime-bound target address. Full PC-relative arithmetic and section metadata: docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md. This is separate from the preceding startup BLX to _main.
+
+
+## Fixed receiver closure: Scene::Free::restoreTransaction
+
+One of the 23 object-vtable BX sites now has a concrete target. The paired Scene::Free::Free() constructors set the object vptr to the __ZTVN5Scene4FreeE address point (symbol +8). Scene::Free::restoreTransaction() then loads vptr+0x24; that exact slot contains the STABS entry for Scene::Free::completeTransaction() in both slices (V6 0x5A914; V7 0x592FC). Constructor writes, effective slot addresses and raw words: docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. This closes one fixed-class site only; it does not resolve other child-array or Manager shared_ptr<Scene::Base> receiver sets.

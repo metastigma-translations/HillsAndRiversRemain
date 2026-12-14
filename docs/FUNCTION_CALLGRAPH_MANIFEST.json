@@ -402,6 +402,42 @@
       },
       "identification": "Mach-O LC_DYSYMTAB indirect-symbol entry names _exit in both slices; pointer bytes are unbound/zero in original file",
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
+    },
+    "object_vtable_fixed_receiver": {
+      "resolved_sites": 1,
+      "remaining_receiver_dependent_sites": 22,
+      "resolved": [
+        {
+          "owner": "Scene::Free::restoreTransaction()",
+          "bx_pc": {
+            "armv6": "0x5A69C",
+            "armv7": "0x590C4"
+          },
+          "constructor": {
+            "armv6": "0x61AE4",
+            "armv7": "0x603E4"
+          },
+          "vtable_symbol": {
+            "armv6": "0x105C30",
+            "armv7": "0x103C30"
+          },
+          "stored_vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "slot_offset": "0x24",
+          "slot_address": {
+            "armv6": "0x105C5C",
+            "armv7": "0x103C5C"
+          },
+          "raw_target": {
+            "armv6": "0x5A914",
+            "armv7": "0x592FC"
+          },
+          "target": "Scene::Free::completeTransaction()"
+        }
+      ],
+      "note": "docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md"
     }
   }
 }
