@@ -81,7 +81,7 @@ The five Boost.Function manager tail dispatches are now resolved from their desc
 The single unowned startup BX tail transfer is now identified as an import through __DATA,__nl_symbol_ptr to _exit in both ARMv6 and ARMv7. V6 slot 0x1010FC and V7 slot 0xFF0FC both map via indirect-symbol index 258 to nlist symbol 25241 (_exit); the original slot word is zero and is not misreported as a runtime target address. See docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md. Concrete dynamic targets remain open for the 23 object-vtable tail sites.
 
 
-The first object-vtable BX target is now resolved with constructor-backed receiver identity: Scene::Free::restoreTransaction() dispatches through the vptr established by the Scene::Free constructor, and its vtable slot +0x24 contains Scene::Free::completeTransaction() in both slices. See docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. Of the 23 object-vtable BX sites, one is now fixed-target and 22 still require concrete receiver-class evidence.
+The first object-vtable BX target is now resolved with constructor-backed receiver identity: Scene::Free::restoreTransaction() dispatches through the vptr established by the Scene::Free constructor, and its vtable slot +0x24 contains Scene::Free::completeTransaction() in both slices. See docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. Of the 23 object-vtable BX sites, five now have constructor-backed target maps (Scene::Free, both Game dialog sites and both Game child-touch sites); 18 still require concrete receiver-class evidence.
 
 
 Two Game dialog vtable tail sites now have complete constructor-backed branch maps: selectors 3, 4, 5, 6, 7 and 8/9 resolve to ItemGet (after the +0xE90 then +0x0C adjustment), EventMessageWindow, EventText, FullItemMessage, ReplaceItem and TextWindow. Exact move/cancel slot entries: docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
@@ -94,3 +94,6 @@ The paired +0xE90 immediate census records 12 intermediate address calculations 
 
 
 The ItemGet vtable raw words now resolve Game dialog selector-3 dispatch: the callback branches compute Game+0xE90 then +0x0C to the same Game+0xE9C object whose constructor installs the vptr; all four slot targets are exact STABS entries. This is a resolved receiver, not merely a candidate signature. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The Game child-touch pair is now mapped independently from the Game dialog pair. `childTouchMove` and `childTouchCancel` share selector field Game+0xA844; nine embedded receiver classes have constructor-backed vptrs and exact slot targets, while direct MapView/helper, early-return and null-sentinel selector routes remain separately classified. Full paired selector table and constructor/vtable words: `docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md`. The total object-vtable BX closure is now five of 23 sites, with 18 receiver-dependent sites remaining.

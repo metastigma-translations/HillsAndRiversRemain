@@ -404,8 +404,8 @@
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     },
     "object_vtable_fixed_receiver": {
-      "resolved_sites": 3,
-      "remaining_receiver_dependent_sites": 20,
+      "resolved_sites": 5,
+      "remaining_receiver_dependent_sites": 18,
       "resolved": [
         {
           "owner": "Scene::Free::restoreTransaction()",
@@ -481,7 +481,29 @@
           "other_targets": "selector-specific table in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
         }
       ],
-      "note": "docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md"
+      "note": "docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md",
+      "resolved_child_dispatch_sites": [
+        {
+          "owner": "Scene::Game::childTouchMove",
+          "bx_pc": {
+            "armv6": "0x14EB8",
+            "armv7": "0x14424"
+          },
+          "slot": "0x18",
+          "selector_field": "Game+0xA844",
+          "selector_mapped_count": 23
+        },
+        {
+          "owner": "Scene::Game::childTouchCancel",
+          "bx_pc": {
+            "armv6": "0x14668",
+            "armv7": "0x13C04"
+          },
+          "slot": "0x20",
+          "selector_field": "Game+0xA844",
+          "selector_mapped_count": 23
+        }
+      ]
     },
     "game_dialog_dispatch": {
       "methods": {
@@ -663,6 +685,345 @@
           }
         }
       }
+    },
+    "game_child_touch_dispatch": {
+      "selector_field": "Game+0xA844",
+      "max_selector": 22,
+      "callbacks": {
+        "childTouchMove": {
+          "entry": {
+            "armv6": "0x14D80",
+            "armv7": "0x142EC"
+          },
+          "branch_table": {
+            "armv6": "0x14DA0",
+            "armv7": "0x1430C"
+          },
+          "common_block": {
+            "armv6": "0x14E90",
+            "armv7": "0x143FC"
+          },
+          "vptr_load": {
+            "armv6": "0x14EA4",
+            "armv7": "0x14410"
+          },
+          "slot_load": {
+            "armv6": "0x14EAC",
+            "armv7": "0x14418"
+          },
+          "slot": "0x18",
+          "bx_pc": {
+            "armv6": "0x14EB8",
+            "armv7": "0x14424"
+          }
+        },
+        "childTouchCancel": {
+          "entry": {
+            "armv6": "0x14554",
+            "armv7": "0x13AF0"
+          },
+          "branch_table": {
+            "armv6": "0x14570",
+            "armv7": "0x13B0C"
+          },
+          "common_block": {
+            "armv6": "0x14644",
+            "armv7": "0x13BE0"
+          },
+          "vptr_load": {
+            "armv6": "0x14658",
+            "armv7": "0x13BF4"
+          },
+          "slot_load": {
+            "armv6": "0x14660",
+            "armv7": "0x13BFC"
+          },
+          "slot": "0x20",
+          "bx_pc": {
+            "armv6": "0x14668",
+            "armv7": "0x13C04"
+          }
+        }
+      },
+      "receiver_classes": [
+        {
+          "class": "Scene::IntroductionText",
+          "move_selectors": [
+            0
+          ],
+          "cancel_selectors": [
+            0
+          ],
+          "game_offset": "0xB50",
+          "vptr": {
+            "armv6": "0x105E5C",
+            "armv7": "0x103E5C"
+          },
+          "move_target": {
+            "armv6": "0x7E850",
+            "armv7": "0x7CFD8"
+          },
+          "cancel_target": {
+            "armv6": "0x7E318",
+            "armv7": "0x7CAB4"
+          }
+        },
+        {
+          "class": "Scene::BaseSelectInfo",
+          "move_selectors": [
+            5
+          ],
+          "cancel_selectors": [
+            5
+          ],
+          "game_offset": "0x37BC",
+          "vptr": {
+            "armv6": "0x1062BC",
+            "armv7": "0x1042BC"
+          },
+          "move_target": {
+            "armv6": "0xAFC14",
+            "armv7": "0xAE1D4"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
+        {
+          "class": "Scene::ItemSelect",
+          "move_selectors": [
+            13
+          ],
+          "cancel_selectors": [
+            12
+          ],
+          "game_offset": "0xF38",
+          "vptr": {
+            "armv6": "0x105F04",
+            "armv7": "0x103F04"
+          },
+          "move_target": {
+            "armv6": "0x89480",
+            "armv7": "0x87B78"
+          },
+          "cancel_target": {
+            "armv6": "0x89460",
+            "armv7": "0x87B58"
+          }
+        },
+        {
+          "class": "Scene::ItemUsed",
+          "move_selectors": [
+            14
+          ],
+          "cancel_selectors": [
+            13
+          ],
+          "game_offset": "0x10E0",
+          "vptr": {
+            "armv6": "0x105F58",
+            "armv7": "0x103F58"
+          },
+          "move_target": {
+            "armv6": "0x8B2B8",
+            "armv7": "0x89988"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
+        {
+          "class": "Scene::Menu",
+          "move_selectors": [
+            17
+          ],
+          "cancel_selectors": [
+            17
+          ],
+          "game_offset": "0x1700",
+          "vptr": {
+            "armv6": "0x105FD4",
+            "armv7": "0x103FD4"
+          },
+          "move_target": {
+            "armv6": "0x8D450",
+            "armv7": "0x8BAF8"
+          },
+          "cancel_target": {
+            "armv6": "0x8C76C",
+            "armv7": "0x8AE18"
+          }
+        },
+        {
+          "class": "Scene::Result",
+          "move_selectors": [
+            18
+          ],
+          "cancel_selectors": [
+            18
+          ],
+          "game_offset": "0x24DC",
+          "vptr": {
+            "armv6": "0x105B90",
+            "armv7": "0x103B90"
+          },
+          "move_target": {
+            "armv6": "0x52038",
+            "armv7": "0x50CD8"
+          },
+          "cancel_target": {
+            "armv6": "0x53DE0",
+            "armv7": "0x52A74"
+          }
+        },
+        {
+          "class": "Scene::GameOver",
+          "move_selectors": [
+            19
+          ],
+          "cancel_selectors": [
+            19
+          ],
+          "game_offset": "0x3184",
+          "vptr": {
+            "armv6": "0x1064B4",
+            "armv7": "0x1044B4"
+          },
+          "move_target": {
+            "armv6": "0xC11FC",
+            "armv7": "0xBF6F0"
+          },
+          "cancel_target": {
+            "armv6": "0xBFED0",
+            "armv7": "0xBE3D8"
+          }
+        },
+        {
+          "class": "Scene::Ending",
+          "move_selectors": [
+            20
+          ],
+          "cancel_selectors": [
+            20
+          ],
+          "game_offset": "0x3878",
+          "vptr": {
+            "armv6": "0x106910",
+            "armv7": "0x104910"
+          },
+          "move_target": {
+            "armv6": "0xD06E4",
+            "armv7": "0xCEAA4"
+          },
+          "cancel_target": {
+            "armv6": "0xD0320",
+            "armv7": "0xCE6F4"
+          }
+        },
+        {
+          "class": "Scene::Congraturation",
+          "move_selectors": [
+            21
+          ],
+          "cancel_selectors": [
+            21
+          ],
+          "game_offset": "0x38EC",
+          "vptr": {
+            "armv6": "0x106964",
+            "armv7": "0x104964"
+          },
+          "move_target": {
+            "armv6": "0xD16C4",
+            "armv7": "0xCFA64"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        }
+      ],
+      "routes": {
+        "childTouchMove": {
+          "direct": {
+            "4": "MapView::touchMove",
+            "6": "Scene::Game::touchMoveSelectHeadBase",
+            "16": "Scene::Game::touchMoveSelectItemBase"
+          },
+          "early_return": [
+            1,
+            2,
+            3,
+            7,
+            8,
+            9,
+            12,
+            15,
+            22
+          ],
+          "null_receiver": [
+            10,
+            11,
+            "default>22"
+          ]
+        },
+        "childTouchCancel": {
+          "direct": {
+            "4": "MapView::touchCancel"
+          },
+          "early_return": [
+            1,
+            2,
+            3,
+            6,
+            7,
+            8,
+            11,
+            14,
+            16,
+            22
+          ],
+          "null_receiver": [
+            9,
+            10,
+            15,
+            "default>22"
+          ]
+        }
+      },
+      "direct_sites": {
+        "map_view_move": {
+          "call": {
+            "armv6": "0x14E50",
+            "armv7": "0x143BC"
+          },
+          "target": "MapView::touchMove(...)"
+        },
+        "map_view_cancel": {
+          "call": {
+            "armv6": "0x14610",
+            "armv7": "0x13BAC"
+          },
+          "target": "MapView::touchCancel()"
+        },
+        "touch_move_select_head_base": {
+          "target": {
+            "armv6": "0x14D08",
+            "armv7": "0x1427C"
+          },
+          "symbol": "Scene::Game::touchMoveSelectHeadBase(...)"
+        },
+        "touch_move_select_item_base": {
+          "target": {
+            "armv6": "0x14C34",
+            "armv7": "0x141B0"
+          },
+          "symbol": "Scene::Game::touchMoveSelectItemBase(...)"
+        }
+      },
+      "note": "docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md"
     }
   },
   "blx_vtable_receiver_resolution": {

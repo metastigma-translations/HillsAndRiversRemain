@@ -107,7 +107,7 @@ The unowned startup BX is now symbolically resolved in both slices through the a
 
 ## Fixed receiver closure: Scene::Free::restoreTransaction
 
-One of the 23 object-vtable BX sites now has a concrete target. The paired Scene::Free::Free() constructors set the object vptr to the __ZTVN5Scene4FreeE address point (symbol +8). Scene::Free::restoreTransaction() then loads vptr+0x24; that exact slot contains the STABS entry for Scene::Free::completeTransaction() in both slices (V6 0x5A914; V7 0x592FC). Constructor writes, effective slot addresses and raw words: docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. This closes one fixed-class site only; it does not resolve other child-array or Manager shared_ptr<Scene::Base> receiver sets.
+One of the 23 object-vtable BX sites now has a concrete target. The paired Scene::Free::Free() constructors set the object vptr to the __ZTVN5Scene4FreeE address point (symbol +8). Scene::Free::restoreTransaction() then loads vptr+0x24; that exact slot contains the STABS entry for Scene::Free::completeTransaction() in both slices (V6 0x5A914; V7 0x592FC). Constructor writes, effective slot addresses and raw words: docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. This closes one fixed-class site. Combined with the two Game dialog and two Game child-touch BX sites, five of the 23 object-vtable BX sites now have constructor-backed target maps; 18 other receiver-specific sites remain.
 
 
 ## Partial concrete receiver map: Game dialogTouchMove / dialogTouchCancel
@@ -127,3 +127,10 @@ The embedded ItemGet vtable has now been independently extracted and tied to sel
 ## Paired Game dialog BLX cross-reference
 
 The two Game dialog BLX-register vtable sites are distinct from the BX tail-transfer census above: `dialogTouchBegin` (V6/V7 `0xF5D8 / 0xEC54`, slot +0x14) and `dialogTouchEnd` (`0xF728 / 0xED9C`, slot +0x1C). For selector 3 both resolve through the same intermediate `Game+0xE90 +0x0C = Game+0xE9C` receiver to `Scene::ItemGet::touchBegin` / `touchEnd`; the raw slot words and effective addresses are in `docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md`. This does not add either BLX instruction to the 33 non-LR BX-per-slice count.
+
+
+## Game child-touch BX receiver map
+
+The complete paired `Game::childTouchMove` / `Game::childTouchCancel` selector routes are recorded in `docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md`. Both callbacks use selector field Game+0xA844; nine embedded receiver classes have constructor-established vptrs and exact slot +0x18/+0x20 targets in both slices. Direct MapView calls, two direct Game helpers, early returns and null-sentinel branches are kept separate from vtable calls.
+
+Together with the fixed Scene::Free site and the fully mapped Game dialog move/cancel pair, **five of 23 object-vtable BX instruction sites now have complete constructor-backed target maps; 18 receiver-dependent sites remain**.
