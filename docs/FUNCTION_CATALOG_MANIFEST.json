@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "source_file": "game_macho",
+  "source_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "source_archive": "Hills and Rivers Remain.zip",
+  "source_archive_sha256": "a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62",
+  "source_archive_member": "Hills and Rivers Remain/Payload/国破れて山河.app/国破れて山河",
+  "function_catalogue": "FUNCTION_CATALOG_ARMV6_ARMV7.csv.xz",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "paired_catalogue": "FUNCTION_CATALOG_ARMV6_ARMV7_PAIRED.csv.xz",
+  "function_count_total": 8502,
+  "demangled_function_count": 7658,
+  "function_count_by_architecture": {"armv6": 4251, "armv7": 4251},
+  "source_file_count_by_architecture": {"armv6": 152, "armv7": 152},
+  "paired_slice_comparison": {"paired_functions": 4251, "function_size_differences": 967, "function_address_differences": 4251},
+  "demangler": "c++filt",
+  "columns": ["architecture","cpu_type","cpu_subtype","address_hex","address_decimal","size_bytes","symbol_name","demangled_name","source_path","object_path"]
+}
