@@ -971,3 +971,8 @@ A repository search through the currently connected GitHub installation was perf
 Combined with the complete 73-file production source scan (section 11.13), the current integration boundary is now proven on both sides: no concrete GameEngineHost is present in this repository, and no separate production source repository is exposed by the current GitHub connection. The real Game/Scene host plus outer suspend blob/load owner and resume dispatcher must be supplied as an actual source tree or concrete binding before production wiring can proceed.
 
 The connected-repository/source-boundary documentation checkpoint `f2c3c14384f97c2563a19628d9f7e79d3872f41f` is validated by exact-SHA GitHub Actions [#2698](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49279057951): native progression, Python and SDL3 platform build/integration all completed **success**. No runtime source changed in this checkpoint.
+
+
+### 11.15 Exact-SHA validation of the complete owner-boundary checkpoint
+
+The full production-symbol scan, connected-repository search and handoff update at `a3680d5f2ef03db6dddac75e339c03428d0b1721` passed exact-SHA GitHub Actions [#2699](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49279305169): native progression, Python and SDL3 platform build/integration all completed **success**. The latest runtime-source change remains the engine-owned replay bridge at `2c4e052081f02f400facc57cecdcf5126d59d670` (#2691); subsequent checkpoints are documentation-only.
