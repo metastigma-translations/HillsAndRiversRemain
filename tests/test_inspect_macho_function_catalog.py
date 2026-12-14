@@ -2,7 +2,7 @@
 from __future__ import annotations
 import gzip, importlib.util, lzma, struct, sys, tempfile, unittest
 from pathlib import Path
-TOOL_PATH = Path(__file__).with_name("inspect_macho_function_catalog.py")
+TOOL_PATH = Path(__file__).parents[1] / "tools" / "inspect_macho_function_catalog.py"
 spec = importlib.util.spec_from_file_location("inspect_macho_function_catalog", TOOL_PATH)
 tool = importlib.util.module_from_spec(spec); sys.modules[spec.name] = tool
 assert spec.loader is not None
