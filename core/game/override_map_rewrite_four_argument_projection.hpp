@@ -289,15 +289,12 @@ projectSelectorTwentyThreeFourArgumentMapRewrite(
         };
     }
 
-    if (matchingRecord == nullptr) {
-        // Native unordered_map::operator[] default-constructs a chip for an
-        // unknown key. That architecture-sensitive record is not parity-safe
-        // yet, so expose the boundary instead of fabricating its rectangles.
-        return {
-            OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found,
-            std::nullopt,
-            std::nullopt
-        };
+    // Native unordered_map::operator[] default-constructs the mapped chip
+    // for an unknown key. The paired ARMv6/ARMv7 constructors both produce a
+    // byte-zero 40-byte record; its embedded key therefore remains (0,0).
+    OverrideMapChipRecord mappedRecord{};
+    if (matchingRecord != nullptr) {
+        mappedRecord = *matchingRecord;
     }
 
     return {
@@ -305,7 +302,7 @@ projectSelectorTwentyThreeFourArgumentMapRewrite(
         std::nullopt,
         OverrideMapChipProjection{
             vectorOwner,
-            *matchingRecord,
+            mappedRecord,
             removeExisting
                 ? OverrideMapChipMutation::erase_if_found
                 : OverrideMapChipMutation::insert_if_missing,

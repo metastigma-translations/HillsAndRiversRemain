@@ -122,15 +122,45 @@ bool testSelectorTwentyThreeKnownRectanglesAndRemoveModeAreExact() {
         "selector 23 horizontal and vertical map rows retain independent exact CGRect data");
 }
 
-bool testSelectorTwentyThreeUnknownStaticKeyAndMapKindStayExplicit() {
-    const auto missing = game::projectSelectorTwentyThreeFourArgumentMapRewrite(99, 99, 3, false);
-    const auto invalid = game::projectSelectorTwentyThreeFourArgumentMapRewrite(0, 0, 2, false);
+bool testSelectorTwentyThreeUnknownStaticKeyProjectsNativeZeroDefault() {
+    const auto horizontal = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+        99, 99, 3, false);
+    const auto vertical = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+        98, 98, 1, false);
+    const auto remove = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+        99, 99, 3, true);
+    const auto invalid = game::projectSelectorTwentyThreeFourArgumentMapRewrite(
+        0, 0, 2, false);
+    const auto isZeroRecord = [](const game::OverrideMapChipRecord& record) {
+        return record.key == std::array<std::int32_t, 2>{{0, 0}}
+            && record.source.x == 0.0F && record.source.y == 0.0F
+            && record.source.width == 0.0F && record.source.height == 0.0F
+            && record.destination.x == 0.0F && record.destination.y == 0.0F
+            && record.destination.width == 0.0F && record.destination.height == 0.0F;
+    };
     return expect(
-        missing.status == game::OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
-            && !missing.chipProjection.has_value()
-            && invalid.status == game::OverrideMapRewriteProjectionStatus::selector_has_no_native_case
+        horizontal.status == game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && horizontal.chipProjection.has_value()
+            && horizontal.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && horizontal.chipProjection->mutation ==
+                game::OverrideMapChipMutation::insert_if_missing
+            && isZeroRecord(horizontal.chipProjection->record)
+            && vertical.status == game::OverrideMapRewriteProjectionStatus::chip_toggle_projection
+            && vertical.chipProjection.has_value()
+            && vertical.chipProjection->destination ==
+                game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && vertical.chipProjection->mutation ==
+                game::OverrideMapChipMutation::insert_if_missing
+            && isZeroRecord(vertical.chipProjection->record)
+            && remove.chipProjection.has_value()
+            && remove.chipProjection->mutation ==
+                game::OverrideMapChipMutation::erase_if_found
+            && isZeroRecord(remove.chipProjection->record)
+            && invalid.status ==
+                game::OverrideMapRewriteProjectionStatus::selector_has_no_native_case
             && !invalid.chipProjection.has_value(),
-        "selector 23 does not invent a default rectangle for unknown map keys");
+        "selector 23 unknown static keys use the architecture-parity zero record while retaining mapKind routing");
 }
 
 bool testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath() {

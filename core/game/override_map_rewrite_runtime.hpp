@@ -24,7 +24,6 @@ enum class OverrideMapRewriteRuntimeStatus {
     chip_removed,
     key_not_found,
     key_already_present,
-    static_map_key_not_found,
     texture_request_required,
     four_argument_path_required,
     scenario_effect_not_projected,
@@ -157,10 +156,7 @@ public:
         result.projectionStatus = projection.status;
 
         if (!projection.chipProjection.has_value()) {
-            result.status = projection.status ==
-                    OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
-                ? OverrideMapRewriteRuntimeStatus::static_map_key_not_found
-                : OverrideMapRewriteRuntimeStatus::selector_has_no_native_case;
+            result.status = OverrideMapRewriteRuntimeStatus::selector_has_no_native_case;
             return result;
         }
 
@@ -171,10 +167,15 @@ public:
             ? state_.firstVector
             : state_.secondVector;
         result.countBefore = destination.size();
+        // Native searches the live vector by the caller-supplied key,
+        // not by the mapped record's embedded key. For an unknown static-map
+        // pair the default mapped chip has embedded key (0,0), so repeated
+        // calls with the same unknown nonzero pair append repeated zero chips.
+        const std::array<std::int32_t, 2> suppliedKey{{x, y}};
         const auto found = std::find_if(
             destination.begin(), destination.end(),
             [&](const OverrideMapChipRecord& record) {
-                return record.key == chip.record.key;
+                return record.key == suppliedKey;
             });
 
         if (chip.mutation == OverrideMapChipMutation::insert_if_missing) {

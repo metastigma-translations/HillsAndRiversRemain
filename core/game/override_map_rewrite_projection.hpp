@@ -21,7 +21,6 @@ enum class OverrideMapRewriteProjectionStatus {
     chip_record_projection,
     chip_toggle_projection,
     scenario_chip_effect_not_projected,
-    four_argument_static_map_key_not_found,
     selector_has_no_native_case
 };
 

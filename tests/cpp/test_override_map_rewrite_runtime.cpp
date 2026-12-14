@@ -536,17 +536,52 @@ bool testSelectorTwentyThreeVerticalUsesSecondVectorAndSameKeyIsIndependent() {
         "selector 23 keeps same-key horizontal and vertical records in independent vectors");
 }
 
-bool testSelectorTwentyThreeUnknownStaticKeyDoesNotInventDefaultRectangle() {
+bool testSelectorTwentyThreeUnknownStaticKeyAppendsZeroRecordUsingCallerKeyLookup() {
     game::OverrideMapRewriteRuntime runtime;
-    const auto missing = runtime.applyFourArgument(99, 99, 3, false);
+    const auto first = runtime.applyFourArgument(99, 99, 3, false);
+    const auto repeated = runtime.applyFourArgument(99, 99, 3, false);
+    const auto removeMissing = runtime.applyFourArgument(99, 99, 3, true);
+    const auto vertical = runtime.applyFourArgument(98, 98, 1, false);
+    const auto& firstRows = runtime.firstVector();
+    const auto& secondRows = runtime.secondVector();
+
+    const auto isZeroRecord = [](const game::OverrideMapChipRecord& record) {
+        return record.key == std::array<std::int32_t, 2>{{0, 0}}
+            && record.source.x == 0.0F && record.source.y == 0.0F
+            && record.source.width == 0.0F && record.source.height == 0.0F
+            && record.destination.x == 0.0F && record.destination.y == 0.0F
+            && record.destination.width == 0.0F && record.destination.height == 0.0F;
+    };
+
+    game::OverrideMapRewriteRuntime seeded;
+    auto snapshot = seeded.snapshot();
+    snapshot.firstVector.push_back(game::OverrideMapChipRecord{
+        {{99, 99}}, {1.0F, 2.0F, 3.0F, 4.0F}, {5.0F, 6.0F, 7.0F, 8.0F}
+    });
+    seeded.restoreSnapshot(snapshot);
+    const auto removeExisting = seeded.applyFourArgument(99, 99, 3, true);
+
     const auto invalid = runtime.applyFourArgument(0, 0, 2, false);
     return expect(
-        missing.status == game::OverrideMapRewriteRuntimeStatus::static_map_key_not_found
-            && missing.projectionStatus ==
-                game::OverrideMapRewriteProjectionStatus::four_argument_static_map_key_not_found
-            && invalid.status == game::OverrideMapRewriteRuntimeStatus::selector_has_no_native_case
-            && runtime.firstVector().empty() && runtime.secondVector().empty(),
-        "selector 23 leaves unknown default-constructor and invalid-mapKind cases explicit");
+        first.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && first.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && first.countBefore == 0u && first.countAfter == 1u
+            && first.affectedRecord.has_value() && isZeroRecord(*first.affectedRecord)
+            && repeated.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && repeated.countBefore == 1u && repeated.countAfter == 2u
+            && repeated.affectedRecord.has_value() && isZeroRecord(*repeated.affectedRecord)
+            && removeMissing.status == game::OverrideMapRewriteRuntimeStatus::key_not_found
+            && !removeMissing.stateChanged && removeMissing.countBefore == 2u
+            && removeMissing.countAfter == 2u
+            && firstRows.size() == 2u && isZeroRecord(firstRows[0]) && isZeroRecord(firstRows[1])
+            && vertical.status == game::OverrideMapRewriteRuntimeStatus::chip_added
+            && vertical.destination == game::OverrideMapLiveVectorOwner::second_at_a3ec
+            && secondRows.size() == 1u && isZeroRecord(secondRows[0])
+            && removeExisting.status == game::OverrideMapRewriteRuntimeStatus::chip_removed
+            && removeExisting.destination == game::OverrideMapLiveVectorOwner::first_at_a3e0
+            && seeded.firstVector().empty()
+            && invalid.status == game::OverrideMapRewriteRuntimeStatus::selector_has_no_native_case,
+        "selector 23 unknown pairs append zero default records, search by supplied key, and erase only supplied-key matches");
 }
 
 bool testSelectorThirtySixAppendsBothRecordsToFirstVectorWithoutToggling() {
