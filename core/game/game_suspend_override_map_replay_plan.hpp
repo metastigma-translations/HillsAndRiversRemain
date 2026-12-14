@@ -42,6 +42,7 @@ struct GameSuspendOverrideMapReplayPlan {
     bool clearFirstVector{true};
     bool clearSecondVector{true};
 
+    std::int32_t savedScenarioSelector{-1};
     std::size_t firstPairCount{0};
     std::size_t secondPairCount{0};
     std::vector<OverrideMapReplayAction> actions{};
@@ -87,6 +88,7 @@ buildGameSuspendOverrideMapReplayPlan(
     }
 
     GameSuspendOverrideMapReplayPlan plan{};
+    plan.savedScenarioSelector = savedScenarioSelector;
     plan.firstPairCount = saved.first.size();
     plan.secondPairCount = saved.second.size();
     plan.actions.reserve(

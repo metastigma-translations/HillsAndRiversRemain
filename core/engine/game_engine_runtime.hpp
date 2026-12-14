@@ -6,6 +6,8 @@
 #include "../game/map_route_runtime.hpp"
 #include "../game/override_map_runtime.hpp"
 #include "../game/override_map_rewrite_runtime.hpp"
+#include "../game/game_suspend_override_map_replay_executor.hpp"
+#include "../game/game_suspend_override_map_replay_executor.hpp"
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
@@ -370,6 +372,31 @@ public:
     [[nodiscard]] const game::OverrideMapRewriteRuntime& overrideMapRewriteRuntime() const noexcept {
         return overrideMapRewriteRuntime_;
     }
+
+    // Executes the already-decoded outer-suspend OverrideMap replay plan
+    // through this engine's separate mapFill/mapReWrite owners. The native
+    // sorted-base update remains an explicit host callback; no suspendLoad
+    // path invokes this method automatically yet.
+    [[nodiscard]] game::GameSuspendOverrideMapReplayExecutionResult
+    executeSuspendOverrideMapReplay(
+        const game::GameSuspendOverrideMapReplayPlan& plan,
+        game::GameSuspendOverrideMapReplayHost& host) {
+        return game::executeGameSuspendOverrideMapReplayPlan(
+            plan, overrideMapRuntime_, overrideMapRewriteRuntime_, host);
+    }
+
+
+    // Executes the decoded outer-suspend OverrideMap setter through the
+    // two existing portable owners. The sorted-base update remains an
+    // explicit host callback; no suspendLoad path calls this automatically.
+    [[nodiscard]] game::GameSuspendOverrideMapReplayExecutionResult
+    executeSuspendOverrideMapReplay(
+        const game::GameSuspendOverrideMapReplayPlan& plan,
+        game::GameSuspendOverrideMapReplayHost& host) {
+        return game::executeGameSuspendOverrideMapReplayPlan(
+            plan, overrideMapRuntime_, overrideMapRewriteRuntime_, host);
+    }
+
 
     // GameStart(false) initializes the current event-army selector to -1;
     // GameStart(true) preserves the value restored by suspendLoad().

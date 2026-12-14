@@ -381,6 +381,13 @@ jobs:
           -o /tmp/test_game_suspend_override_map_replay_plan
       - name: Run native Game suspend OverrideMap replay plan tests
         run: /tmp/test_game_suspend_override_map_replay_plan
+      - name: Build native Game suspend OverrideMap replay executor tests
+        run: >-
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic
+          tests/cpp/test_game_suspend_override_map_replay_executor.cpp
+          -o /tmp/test_game_suspend_override_map_replay_executor
+      - name: Run native Game suspend OverrideMap replay executor tests
+        run: /tmp/test_game_suspend_override_map_replay_executor
       - name: Build native mapReWrite texture projection tests
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic
