@@ -981,3 +981,15 @@ The full production-symbol scan, connected-repository search and handoff update 
 ### 11.16 Exact-SHA validation of the current status checkpoint
 
 The full status/handoff checkpoint `84730cd312fd85e8d597f79ea42c079cf4f65864` was validated by exact-SHA GitHub Actions [#2700](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49279660284): native progression, Python and SDL3 platform build/integration all completed **success**. No runtime source changed in this checkpoint.
+
+### 11.17 GameEngine application API has no decoded suspend-payload entry — confirmed
+
+**Confirmed by direct inspection of the current `main` source at 99c825d338cddbab2e95ff2ff1c268c2e02fa380:**
+
+- The complete `GameEngineHost` interface in `core/engine/game_engine_runtime.hpp` has no `GameSuspendPayload` getter, payload argument, suspend-load method, or resume/import transaction. It exposes game/presentation callbacks and optional initial Script/Game snapshot getters (including STATE_DATA, BASE_DATA, ARMY_DATA, EventArmy and Sally fields), but no outer-payload owner.
+- `GameApplication`'s constructor in `platform/sdl3/game_application.hpp/.cpp` accepts a `MapState`, slot count and injected host references. Its only factory, `createFromFreeMapFile(...)`, loads a Free Map resource, initializes Script/event snapshots and binds the separate SaveData::Skip store. Neither public creation path accepts an outer suspend blob or decoded `GameSuspendPayload`.
+- `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(payload)` accepts an already-decoded `GameSuspendPayload`, but no production caller or application API in this tree supplies that payload to the runtime. The SDL foreground path still calls `onSurfaceRestored(window_)` on the platform host; it is not a game-state import path.
+
+**Consequence:** the tested payload-only replay facade is callable only after an external owner has decoded and restored the real outer suspend payload. Adding a call inside the existing SDL surface-restoration callback, or adding a payload parameter without the real storage/loader and native resume order, would invent ownership and timing rather than connect the native path.
+
+**Minimum source input to unblock the selected implementation:** the actual outer suspend blob storage/decoder and its native resume dispatcher, together with the production Game/Scene state owner that hydrates the existing `GameEngineHost` services. Once supplied, trace its real call order and connect the existing facade at the proven resume point. No runtime code was changed by this finding.
