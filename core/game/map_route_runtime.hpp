@@ -296,6 +296,7 @@ enum class SallyBaseBattleHandoffStatus {
     invalid_base_owner_state,
     invalid_active_state,
     provisional_army_unknown,
+    sally_selected_base_unknown,
     invalid_provisional_army,
     invalid_army_owner_state,
     sally_mode_clear_failed
@@ -3578,11 +3579,15 @@ public:
             *activeStateIndex >= static_cast<std::int32_t>(kStateCount)) {
             return SallyBaseBattleHandoffStatus::invalid_active_state;
         }
-        if (!sallyMode.isSallyBase(
-                changedBaseIndex,
-                target->ownerStateIndex,
-                baseOwnerTeamIndex,
-                activeStateTeamIndex)) {
+        const auto isSally = sallyMode.evaluateIsSallyBase(
+            changedBaseIndex,
+            target->ownerStateIndex,
+            baseOwnerTeamIndex,
+            activeStateTeamIndex);
+        if (!isSally.has_value()) {
+            return SallyBaseBattleHandoffStatus::sally_selected_base_unknown;
+        }
+        if (!*isSally) {
             return SallyBaseBattleHandoffStatus::not_sally_selected_base;
         }
 

@@ -1050,6 +1050,41 @@ bool testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically() {
                   "failed Sally guards leave army target, battle state and mode unchanged");
 }
 
+bool testSallySetBaseUserHandoffPreservesUnknownSelectionAfterTeamGate() {
+    game::MapState map{};
+    map.bases[8].baseTypeIndex = 2;
+    map.bases[8].ownerStateIndex = 1;
+    game::MapRouteRuntime runtime(std::move(map),1);
+    if (!runtime.configureArmySlot(0,2,5)) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2,-1,17,5,-1,-1,-1,-1,0,1,-1,-1,0,1
+    }};
+    if (!runtime.restoreArmyRecordRawWords(0,armyWords)) return false;
+
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({
+        std::nullopt,static_cast<std::uint8_t>(1),2,0,-1
+    });
+    const auto teamMismatch=runtime.handoffSallySelectedBaseToBattle(
+        8,0,4,5,sally);
+    const auto matchingTeams=runtime.handoffSallySelectedBaseToBattle(
+        8,0,4,4,sally);
+
+    return expect(teamMismatch ==
+                      game::SallyBaseBattleHandoffStatus::not_sally_selected_base,
+                  "known team mismatch returns false before unknown A620 is accessed")
+        && expect(matchingTeams ==
+                      game::SallyBaseBattleHandoffStatus::sally_selected_base_unknown,
+                  "matching teams continue to A620 and preserve its unknown status")
+        && expect(runtime.armyRoute(0) != nullptr
+                      && runtime.armyRoute(0)->nextBaseIndex == -1
+                      && runtime.baseRuntime().base(8)->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{-1}
+                      && sally.rawFields().modeFlag ==
+                          std::optional<std::uint8_t>{1},
+                  "unknown Sally selection rejects the handoff without mutation");
+}
+
 bool testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle() {
     game::MapState map{};
     map.bases[8].baseTypeIndex = 2;
@@ -5905,6 +5940,7 @@ int main() {
         && testSetBattleSameOwnerAndInvalidInputsDoNotMutate()
         && testSallySetBaseUserHandoffUsesTeamGuardAndTransfersArmy()
         && testSallySetBaseUserHandoffGuardRejectsNonmatchesAtomically()
+        && testSallySetBaseUserHandoffPreservesUnknownSelectionAfterTeamGate()
         && testSallySetBaseUserSameOwnerStillClearsModeAfterSetBattle()
         && testSallySetBaseUserHandoffRejectsInvalidProvisionalArmy()
         && testSetBaseUserOwnerTransitionMovesTypeCounter()
@@ -6034,6 +6070,6 @@ int main() {
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 136 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 137 MapRouteRuntime test groups\n";
     return 0;
 }
