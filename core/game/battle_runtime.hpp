@@ -2,6 +2,7 @@
 
 #include "../battle/battle_math.hpp"
 #include "map_route_runtime.hpp"
+#include "bomb_item_runtime.hpp"
 #include "sally_mode_runtime_state.hpp"
 
 #include <array>
@@ -229,6 +230,7 @@ struct BattleRoundCalculationResult {
     StateDataRuntime::TeamIndexArray teamIndexSnapshot{};
     battle::BattleLossState baseStateSnapshot{};
     std::int32_t trialCount{0};
+    std::int32_t temporarySallyArmyBonus{0};
     std::int32_t attackerSideTotal{0};
     std::int32_t defenderSideTotal{0};
     std::int32_t attackerParticipantCap{0};
@@ -352,6 +354,7 @@ template <typename Engine>
     result.attackerStateIndex = attackerStateIndex;
     result.defenderStateIndex = defenderStateIndex;
     result.enteredStateMask = enteredStateMask;
+    result.temporarySallyArmyBonus = temporarySallyArmyBonus;
     result.baseTypeOwnerSnapshot = baseRecords;
     result.teamIndexSnapshot = teamIndices;
     result.baseStateSnapshot = baseState;
@@ -494,14 +497,40 @@ enum class BattleRoundApplicationStatus {
     stale_snapshot,
     overlapping_coalitions,
     invalid_loss_state,
+    unknown_active_state,
+    unknown_loss_counters,
+    unknown_sally_state,
+    invalid_sally_army,
     commit_failed
 };
+
+struct BattleGameResultCounterUpdate {
+    std::int32_t activeStateIndex{-1};
+    bool includedSallyArmy{false};
+    std::int32_t activeStateShare{0};
+    std::int32_t opposingCoalitionLosses{0};
+    std::int32_t opposingLossCredit{0};
+    std::int32_t activeStateLosses{0};
+    std::array<std::int32_t, 2> previousCounters{{0, 0}};
+    std::array<std::int32_t, 2> updatedCounters{{0, 0}};
+};
+
+// The optional context joins the Game-owned active-state selector and the two
+// +0xA808 result counters with the existing MapRouteRuntime casualty owner.
+struct BattleRoundGameCounterContext {
+    std::int32_t activeStateIndex{-1};
+    const SallyModeRuntimeState* sallyMode{nullptr};
+    BombItemRuntimeState* bombItem{nullptr};
+};
+
+
 
 struct BattleRoundApplicationResult {
     BattleRoundApplicationStatus status{
         BattleRoundApplicationStatus::invalid_calculation_result};
     battle::CoalitionLossResult attackerLosses{};
     battle::CoalitionLossResult defenderLosses{};
+    std::optional<BattleGameResultCounterUpdate> gameResultCounters{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == BattleRoundApplicationStatus::success;
@@ -514,7 +543,8 @@ struct BattleRoundApplicationResult {
 // semantics for allied attackers/defenders, which are rejected explicitly.
 [[nodiscard]] inline BattleRoundApplicationResult applyBattleRoundCasualties(
     MapRouteRuntime& runtime,
-    const BattleRoundCalculationResult& round) noexcept
+    const BattleRoundCalculationResult& round,
+    const BattleRoundGameCounterContext* counterContext = nullptr) noexcept
 {
     BattleRoundApplicationResult result{};
     if (!round ||
@@ -582,6 +612,101 @@ struct BattleRoundApplicationResult {
         }
         currentState.dispatchPool[state] = *dispatch;
         currentState.pendingSend[state] = *pending;
+    }
+
+
+    std::optional<std::array<std::int32_t, 2>> previousCounters{};
+    bool includedSallyArmy = false;
+    std::int32_t remainingSallyArmySoldiers = 0;
+    if (counterContext != nullptr) {
+        if (counterContext->activeStateIndex < 0 ||
+            counterContext->activeStateIndex >=
+                static_cast<std::int32_t>(kStateCount)) {
+            result.status = BattleRoundApplicationStatus::unknown_active_state;
+            return result;
+        }
+        if (counterContext->bombItem == nullptr) {
+            result.status = BattleRoundApplicationStatus::unknown_loss_counters;
+            return result;
+        }
+        previousCounters =
+            counterContext->bombItem->rawFields().lossCounters;
+        if (!previousCounters.has_value()) {
+            result.status = BattleRoundApplicationStatus::unknown_loss_counters;
+            return result;
+        }
+        if (counterContext->sallyMode == nullptr ||
+            !counterContext->sallyMode->rawFields().modeFlag.has_value()) {
+            result.status = BattleRoundApplicationStatus::unknown_sally_state;
+            return result;
+        }
+        if (round.temporarySallyArmyBonus < 0) {
+            result.status = BattleRoundApplicationStatus::invalid_sally_army;
+            return result;
+        }
+
+        const auto& sallyFields = counterContext->sallyMode->rawFields();
+        bool sallyBaseSelected = false;
+        if (*sallyFields.modeFlag != 0u) {
+            if (!sallyFields.selectedBaseIndex.has_value()) {
+                result.status = BattleRoundApplicationStatus::unknown_sally_state;
+                return result;
+            }
+            sallyBaseSelected =
+                *sallyFields.selectedBaseIndex == round.battleBaseIndex;
+        }
+
+        if (sallyBaseSelected) {
+            if (!sallyFields.activeStateIndex.has_value()) {
+                result.status = BattleRoundApplicationStatus::unknown_sally_state;
+                return result;
+            }
+            if (*sallyFields.activeStateIndex !=
+                counterContext->activeStateIndex) {
+                result.status = BattleRoundApplicationStatus::stale_snapshot;
+                return result;
+            }
+
+            const std::int32_t ownerStateIndex =
+                static_cast<std::int32_t>(battleBase->ownerStateIndex);
+            if (ownerStateIndex < -1 ||
+                ownerStateIndex >= static_cast<std::int32_t>(kStateCount)) {
+                result.status = BattleRoundApplicationStatus::stale_snapshot;
+                return result;
+            }
+            if (ownerStateIndex >= 0) {
+                includedSallyArmy =
+                    counterContext->sallyMode->isSallyBase(
+                        round.battleBaseIndex,
+                        ownerStateIndex,
+                        round.teamIndexSnapshot[
+                            static_cast<std::size_t>(ownerStateIndex)],
+                        round.teamIndexSnapshot[
+                            static_cast<std::size_t>(
+                                counterContext->activeStateIndex)]);
+            }
+        }
+
+        if (includedSallyArmy) {
+            if (!sallyFields.provisionalArmyIndex.has_value() ||
+                *sallyFields.provisionalArmyIndex < 0 ||
+                *sallyFields.provisionalArmyIndex >=
+                    static_cast<std::int32_t>(kNativeArmyDataRecordCount)) {
+                result.status = BattleRoundApplicationStatus::invalid_sally_army;
+                return result;
+            }
+            const auto armyWords = runtime.armyRecordRawWords(
+                static_cast<std::size_t>(*sallyFields.provisionalArmyIndex));
+            if (!armyWords.has_value() || (*armyWords)[2] < 0 ||
+                (*armyWords)[2] != round.temporarySallyArmyBonus) {
+                result.status = BattleRoundApplicationStatus::invalid_sally_army;
+                return result;
+            }
+            remainingSallyArmySoldiers = (*armyWords)[2];
+        } else if (round.temporarySallyArmyBonus != 0) {
+            result.status = BattleRoundApplicationStatus::invalid_sally_army;
+            return result;
+        }
     }
 
     const battle::BattleLossState& original = round.baseStateSnapshot;
@@ -676,6 +801,93 @@ struct BattleRoundApplicationResult {
         }
     }
 
+
+    std::optional<BattleGameResultCounterUpdate> counterUpdate{};
+    if (counterContext != nullptr) {
+        const std::size_t activeState =
+            static_cast<std::size_t>(counterContext->activeStateIndex);
+        const bool activeOnAttacker = attackerSlots[activeState];
+        const bool activeOnDefender = defenderSlots[activeState];
+        if (activeOnAttacker && activeOnDefender) {
+            result.status = BattleRoundApplicationStatus::overlapping_coalitions;
+            return result;
+        }
+
+        BattleGameResultCounterUpdate update{};
+        update.activeStateIndex = counterContext->activeStateIndex;
+        update.includedSallyArmy = includedSallyArmy;
+        update.previousCounters = *previousCounters;
+
+        std::int32_t activeTemporarySoldiers = original.soldiers[activeState];
+        if (includedSallyArmy) {
+            activeTemporarySoldiers =
+                bomb_item_detail::addNativeInt32(
+                    activeTemporarySoldiers, round.temporarySallyArmyBonus);
+        }
+
+        std::int32_t activeSideTotal = 0;
+        std::int32_t activeSideCasualties = 0;
+        if (activeOnAttacker) {
+            activeSideTotal = round.attackerSideTotal;
+            activeSideCasualties = round.casualties.side0;
+        } else if (activeOnDefender) {
+            activeSideTotal = round.defenderSideTotal;
+            activeSideCasualties = round.casualties.side1;
+        }
+        if (activeSideTotal > 0) {
+            const std::int64_t share =
+                (static_cast<std::int64_t>(activeTemporarySoldiers) *
+                 activeSideCasualties) / activeSideTotal;
+            if (share < 0 ||
+                share > std::numeric_limits<std::int32_t>::max()) {
+                result.status = BattleRoundApplicationStatus::invalid_loss_state;
+                return result;
+            }
+            update.activeStateShare = static_cast<std::int32_t>(share);
+        }
+
+        // Native sp+0xA4 sums losses outside the active state's direct team:
+        // faction slots not allied to active, followed by the neutral slot.
+        std::int32_t opposingLosses = 0;
+        for (std::size_t state = 0; state < kStateCount; ++state) {
+            if (state == activeState ||
+                round.teamIndexSnapshot[state] ==
+                    round.teamIndexSnapshot[activeState]) {
+                continue;
+            }
+            const std::int32_t loss =
+                bomb_item_detail::subtractNativeInt32(
+                    original.soldiers[state], combined.soldiers[state]);
+            opposingLosses =
+                bomb_item_detail::addNativeInt32(opposingLosses, loss);
+        }
+        const std::int32_t neutralLoss =
+            bomb_item_detail::subtractNativeInt32(
+                original.soldiers[kStateCount],
+                combined.soldiers[kStateCount]);
+        opposingLosses =
+            bomb_item_detail::addNativeInt32(opposingLosses, neutralLoss);
+        update.opposingCoalitionLosses = opposingLosses;
+        update.opposingLossCredit =
+            std::min(opposingLosses, update.activeStateShare);
+
+        std::int32_t activeLoss =
+            bomb_item_detail::subtractNativeInt32(
+                activeTemporarySoldiers, combined.soldiers[activeState]);
+        if (includedSallyArmy) {
+            activeLoss = bomb_item_detail::subtractNativeInt32(
+                activeLoss, remainingSallyArmySoldiers);
+        }
+        update.activeStateLosses = activeLoss;
+        update.updatedCounters = {{
+            bomb_item_detail::saturatingCounterAdd(
+                (*previousCounters)[0], update.opposingLossCredit),
+            bomb_item_detail::saturatingCounterAdd(
+                (*previousCounters)[1], update.activeStateLosses)
+        }};
+        counterUpdate = update;
+    }
+
     // Both kernels preserve pending-send values. Make that a checked contract.
     if (combined.pendingSend != original.pendingSend) {
         result.status = BattleRoundApplicationStatus::invalid_loss_state;
@@ -728,10 +940,43 @@ struct BattleRoundApplicationResult {
         writtenDispatchSlots[writtenDispatchCount++] = state;
     }
 
+    if (counterContext != nullptr && counterUpdate.has_value()) {
+        if (!counterContext->bombItem->setLossCounters(
+                counterUpdate->updatedCounters)) {
+            for (std::size_t i = 0; i < writtenDispatchCount; ++i) {
+                const std::size_t written = writtenDispatchSlots[i];
+                (void)runtime.setBaseDispatchPool(
+                    round.battleBaseIndex, static_cast<std::int32_t>(written),
+                    original.dispatchPool[written]);
+            }
+            for (std::size_t i = 0; i < writtenSoldierCount; ++i) {
+                const std::size_t written = writtenSoldierSlots[i];
+                (void)runtime.setBaseSoldierSlot(
+                    round.battleBaseIndex, static_cast<std::int32_t>(written),
+                    original.soldiers[written]);
+            }
+            result.status = BattleRoundApplicationStatus::commit_failed;
+            return result;
+        }
+        result.gameResultCounters = counterUpdate;
+    }
+
     result.status = BattleRoundApplicationStatus::success;
     return result;
 }
 
+inline BattleRoundApplicationResult applyBattleRoundCasualties(
+    MapRouteRuntime& runtime,
+    const BattleRoundCalculationResult& round,
+    std::int32_t activeStateIndex,
+    const SallyModeRuntimeState& sallyMode,
+    BombItemRuntimeState& bombItem) noexcept
+{
+    const BattleRoundGameCounterContext context{
+        activeStateIndex, &sallyMode, &bombItem
+    };
+    return applyBattleRoundCasualties(runtime, round, &context);
+}
 
 
 enum class BattleRoundOutcomeKind {

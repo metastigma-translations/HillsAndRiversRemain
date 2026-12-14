@@ -206,7 +206,7 @@ struct CountingZeroEngine {
     }
 };
 
-game::MapRouteRuntime makeCalculatedBattleRuntime() {
+game::MapRouteRuntime makeCalculatedBattleRuntime(std::size_t armySlotCount = 0) {
     game::MapState map{};
     map.bases[0].baseTypeIndex = 0;
     map.bases[0].ownerStateIndex = 2;
@@ -214,7 +214,7 @@ game::MapRouteRuntime makeCalculatedBattleRuntime() {
     map.bases[1].ownerStateIndex = 0;
     map.bases[2].baseTypeIndex = 0;
     map.bases[2].ownerStateIndex = 1;
-    return game::MapRouteRuntime(std::move(map), 0);
+    return game::MapRouteRuntime(std::move(map), armySlotCount);
 }
 
 bool seedCalculatedBattleRuntime(game::MapRouteRuntime& runtime) {
@@ -435,6 +435,171 @@ bool testAtomicRoundApplicationUsesSamePreRoundSnapshot() {
                       runtime.pendingBaseSendAmount(0, 2) == 5 &&
                       runtime.pendingBaseSendAmount(0, 3) == 6,
                   "dual-side application preserves all pending-send words");
+}
+
+bool testBattleRoundUpdatesGameResultCountersFromPostRoundState() {
+    auto runtime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(runtime) ||
+        !seedBattleDispatch(runtime)) return false;
+
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    FixedZeroBattleEngine engine{};
+    const auto round = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 0,
+        battle::NativeBattleSlice::armv7, engine);
+    if (!expect(round && round.temporarySallyArmyBonus == 0 &&
+                    round.casualties.side0 == 17 &&
+                    round.casualties.side1 == 17,
+                "counter fixture produces the known two-sided casualty round")) {
+        return false;
+    }
+
+    game::BombItemRuntimeState bombItem{};
+    if (!bombItem.setLossCounters({{7, 11}})) return false;
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+
+    const auto applied = game::applyBattleRoundCasualties(
+        runtime, round, 0, sally, bombItem);
+    const auto update = applied.gameResultCounters;
+    return expect(static_cast<bool>(applied) && update.has_value(),
+                  "Game counter-aware application commits with the BASE_DATA round")
+        && expect(update->activeStateShare == 11 &&
+                      update->opposingCoalitionLosses == 10 &&
+                      update->opposingLossCredit == 10 &&
+                      update->activeStateLosses == 13,
+                  "native share, opposing coalition loss credit and own loss use post-round slots")
+        && expect(update->previousCounters == std::array<std::int32_t, 2>{{7, 11}} &&
+                      update->updatedCounters == std::array<std::int32_t, 2>{{17, 24}} &&
+                      bombItem.rawFields().lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{{17, 24}},
+                  "Game +0xA808 counters accumulate opposing credit and active losses")
+        && expect(runtime.baseSoldierSlot(0, 0) == 37 &&
+                      runtime.baseSoldierSlot(0, 1) == 16 &&
+                      runtime.baseSoldierSlot(0, 2) == 0,
+                  "counter writes accompany the exact same atomic BASE_DATA casualty result");
+}
+
+bool testBattleRoundGameCountersSubtractRemainingSallyArmy() {
+    auto runtime = makeCalculatedBattleRuntime(1);
+    if (!seedCalculatedBattleRuntime(runtime) ||
+        !seedBattleDispatch(runtime) ||
+        !runtime.configureArmySlot(0, 2, 0)) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 20, 0, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!runtime.restoreArmyRecordRawWords(0, armyWords)) return false;
+
+    std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+    const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+    FixedZeroBattleEngine engine{};
+    const auto round = game::calculateBattleRound(
+        runtime, 0, 0, 0x02U, ruined, effects, 20,
+        battle::NativeBattleSlice::armv7, engine);
+    if (!expect(round && round.temporarySallyArmyBonus == 20 &&
+                    round.trialCount == 21,
+                "Sally army contributes to shared N before DamageCalculate")) return false;
+
+    game::BombItemRuntimeState bombItem{};
+    if (!bombItem.setLossCounters({{0, 0}})) return false;
+    game::SallyModeRuntimeState sally{};
+    sally.restoreRawFields({0, static_cast<std::uint8_t>(1), 2, 0, -1});
+
+    const auto applied = game::applyBattleRoundCasualties(
+        runtime, round, 2, sally, bombItem);
+    const auto update = applied.gameResultCounters;
+    const auto armyAfter = runtime.armyRecordRawWords(0);
+    return expect(static_cast<bool>(applied) && update.has_value() &&
+                      update->includedSallyArmy,
+                  "selected same-team Sally base includes its provisional army in Game counters")
+        && expect(update->activeStateShare == 63 &&
+                      update->opposingCoalitionLosses == 21 &&
+                      update->opposingLossCredit == 21,
+                  "opposing credit is clipped against the Sally-adjusted active share")
+        && expect(runtime.baseSoldierSlot(0, 2) == 0 &&
+                      armyAfter.has_value() && (*armyAfter)[2] == 20,
+                  "DamageCalculate consumes base troops while retaining the provisional army row")
+        && expect(update->activeStateLosses == 10 &&
+                      update->updatedCounters == std::array<std::int32_t, 2>{{21, 10}} &&
+                      bombItem.rawFields().lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{{21, 10}},
+                  "active-state counter subtracts the surviving ARMY_DATA +0x08 remainder");
+}
+
+bool testBattleRoundGameCounterInputsMustBeKnownAndCurrent() {
+    auto makeRound = [] (game::MapRouteRuntime& runtime) {
+        std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+        const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+        FixedZeroBattleEngine engine{};
+        return game::calculateBattleRound(
+            runtime, 0, 0, 0x02U, ruined, effects, 0,
+            battle::NativeBattleSlice::armv7, engine);
+    };
+
+    auto missingCountersRuntime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(missingCountersRuntime) ||
+        !seedBattleDispatch(missingCountersRuntime)) return false;
+    const auto missingCountersRound = makeRound(missingCountersRuntime);
+    game::BombItemRuntimeState missingCounters{};
+    game::SallyModeRuntimeState inactiveSally{};
+    inactiveSally.restoreRawFields({-1, static_cast<std::uint8_t>(0), 0, -1, -1});
+    const auto missing = game::applyBattleRoundCasualties(
+        missingCountersRuntime, missingCountersRound, 0, inactiveSally,
+        missingCounters);
+    if (!expect(missing.status ==
+                    game::BattleRoundApplicationStatus::unknown_loss_counters &&
+                    missingCountersRuntime.baseSoldierSlot(0, 0) == 50,
+                "unknown Game +0xA808 snapshot rejects before BASE_DATA writes")) {
+        return false;
+    }
+
+    auto unknownSallyRuntime = makeCalculatedBattleRuntime();
+    if (!seedCalculatedBattleRuntime(unknownSallyRuntime) ||
+        !seedBattleDispatch(unknownSallyRuntime)) return false;
+    const auto unknownSallyRound = makeRound(unknownSallyRuntime);
+    game::BombItemRuntimeState knownCounters{};
+    if (!knownCounters.setLossCounters({{3, 4}})) return false;
+    game::SallyModeRuntimeState unknownSally{};
+    const auto unknown = game::applyBattleRoundCasualties(
+        unknownSallyRuntime, unknownSallyRound, 0, unknownSally, knownCounters);
+    if (!expect(unknown.status ==
+                    game::BattleRoundApplicationStatus::unknown_sally_state &&
+                    unknownSallyRuntime.baseSoldierSlot(0, 0) == 50 &&
+                    knownCounters.rawFields().lossCounters ==
+                        std::optional<std::array<std::int32_t, 2>>{{3, 4}},
+                "unknown Sally mode does not silently become false or mutate counters")) {
+        return false;
+    }
+
+    auto staleArmyRuntime = makeCalculatedBattleRuntime(1);
+    if (!seedCalculatedBattleRuntime(staleArmyRuntime) ||
+        !seedBattleDispatch(staleArmyRuntime) ||
+        !staleArmyRuntime.configureArmySlot(0, 2, 0)) return false;
+    const game::ArmyRouteState::RawWords armyWords{{
+        2, 0, 19, 0, -1, -1, -1, -1, 0, 1, -1, -1, 0, 1
+    }};
+    if (!staleArmyRuntime.restoreArmyRecordRawWords(0, armyWords)) return false;
+    const auto staleRound = [&] {
+        std::array<game::BattleEffectCounters, game::kStateCount> effects{};
+        const std::array<bool, game::kStateCount> ruined{{false, false, false, false}};
+        FixedZeroBattleEngine engine{};
+        return game::calculateBattleRound(
+            staleArmyRuntime, 0, 0, 0x02U, ruined, effects, 20,
+            battle::NativeBattleSlice::armv7, engine);
+    }();
+    game::BombItemRuntimeState staleCounters{};
+    if (!staleCounters.setLossCounters({{5, 6}})) return false;
+    game::SallyModeRuntimeState staleSally{};
+    staleSally.restoreRawFields({0, static_cast<std::uint8_t>(1), 2, 0, -1});
+    const auto stale = game::applyBattleRoundCasualties(
+        staleArmyRuntime, staleRound, 2, staleSally, staleCounters);
+    return expect(stale.status ==
+                      game::BattleRoundApplicationStatus::invalid_sally_army &&
+                      staleArmyRuntime.baseSoldierSlot(0, 2) == 10 &&
+                      staleCounters.rawFields().lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{{5, 6}},
+                  "changed provisional army count invalidates the calculated Sally round atomically");
 }
 
 bool testRoundApplicationRejectsStaleRuntimeSnapshot() {
@@ -2091,6 +2256,9 @@ int main() {
         && testBattleRoundRejectsUnknownTeamAndOutOfWindowBaseTypeBeforeRng()
         && testBattleRoundLeavesRuntimeUnchanged()
         && testAtomicRoundApplicationUsesSamePreRoundSnapshot()
+        && testBattleRoundUpdatesGameResultCountersFromPostRoundState()
+        && testBattleRoundGameCountersSubtractRemainingSallyArmy()
+        && testBattleRoundGameCounterInputsMustBeKnownAndCurrent()
         && testRoundApplicationRejectsStaleRuntimeSnapshot()
         && testRoundApplicationRejectsOverlappingAlliedSides()
         && testBattleOutcomeClassifiesAttackerEliminationBeforeDefenderSettlement()
@@ -2127,6 +2295,6 @@ int main() {
         && testSallyNonzeroPendingCompletesHandoffAndBypassesCapture();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 44 BattleRuntime integration groups\n";
+    std::cout << "[PASS] 47 BattleRuntime integration groups\n";
     return 0;
 }

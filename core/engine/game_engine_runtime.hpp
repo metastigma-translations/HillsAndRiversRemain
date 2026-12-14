@@ -4,6 +4,7 @@
 // SDL, graphics, audio and storage belong in adapters; game rules stay in core.
 
 #include "../game/map_route_runtime.hpp"
+#include "../game/battle_runtime.hpp"
 #include "../game/override_map_runtime.hpp"
 #include "../game/override_map_rewrite_runtime.hpp"
 #include "../game/game_suspend_override_map_replay_executor.hpp"
@@ -357,6 +358,23 @@ public:
     }
     [[nodiscard]] const game::MapRouteRuntime& mapRuntime() const noexcept {
         return mapRuntime_;
+    }
+
+    // Apply an already calculated DamageCalculate round against this engine's
+    // owned BASE_DATA, active-state Game global and Game +0xA808 counters.
+    // Missing active-state/counter/Sally snapshots are rejected atomically.
+    [[nodiscard]] game::BattleRoundApplicationResult applyBattleRoundCasualties(
+        const game::BattleRoundCalculationResult& round) noexcept
+    {
+        if (!state_.activeStateIndexA7E8.has_value()) {
+            game::BattleRoundApplicationResult result{};
+            result.status =
+                game::BattleRoundApplicationStatus::unknown_active_state;
+            return result;
+        }
+        return game::applyBattleRoundCasualties(
+            mapRuntime_, round, *state_.activeStateIndexA7E8,
+            sallyModeRuntimeState_, bombItemRuntimeState_);
     }
 
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
