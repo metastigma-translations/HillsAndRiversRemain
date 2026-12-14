@@ -82,3 +82,6 @@ The single unowned startup BX tail transfer is now identified as an import throu
 
 
 The first object-vtable BX target is now resolved with constructor-backed receiver identity: Scene::Free::restoreTransaction() dispatches through the vptr established by the Scene::Free constructor, and its vtable slot +0x24 contains Scene::Free::completeTransaction() in both slices. See docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. Of the 23 object-vtable BX sites, one is now fixed-target and 22 still require concrete receiver-class evidence.
+
+
+Two Game dialog vtable tail sites now have a constructor-backed partial branch map: selectors 4–9 resolve to five concrete receivers (EventMessageWindow, EventText, FullItemMessage, ReplaceItem, TextWindow) and exact move/cancel slot entries; selector 3's Game+0xE90 receiver remains unresolved and is not aliased to ItemGet constructed at Game+0xE9C. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

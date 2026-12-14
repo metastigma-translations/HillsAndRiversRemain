@@ -108,3 +108,8 @@ The unowned startup BX is now symbolically resolved in both slices through the a
 ## Fixed receiver closure: Scene::Free::restoreTransaction
 
 One of the 23 object-vtable BX sites now has a concrete target. The paired Scene::Free::Free() constructors set the object vptr to the __ZTVN5Scene4FreeE address point (symbol +8). Scene::Free::restoreTransaction() then loads vptr+0x24; that exact slot contains the STABS entry for Scene::Free::completeTransaction() in both slices (V6 0x5A914; V7 0x592FC). Constructor writes, effective slot addresses and raw words: docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. This closes one fixed-class site only; it does not resolve other child-array or Manager shared_ptr<Scene::Base> receiver sets.
+
+
+## Partial concrete receiver map: Game dialogTouchMove / dialogTouchCancel
+
+Five of the six selector branches are constructor-backed in both architectures: EventMessageWindow (selector 4), EventText (5), FullItemMessage (6), ReplaceItem (7), and TextWindow (8/9). Their raw vptr slot +0x18 move targets and +0x20 cancel targets are recorded in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md. Selector 3 still passes Game+0xE90; Game constructs ItemGet at +0xE9C, but the 0x0C difference is not a proven pointer relationship, so no ItemGet target is assigned. These two BX instruction sites remain partially unresolved until that branch is owned.

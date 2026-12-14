@@ -1,0 +1,73 @@
+# Game dialog touch BX branch targets — ARMv6 / ARMv7
+
+Date: 2026-12-14
+
+## Source identity
+
+- Original archive SHA-256: a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62.
+- Universal Mach-O SHA-256: fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de.
+- Function-catalogue SHA-256: f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a.
+
+## 1. Paired selector dispatch
+
+Both methods read the same selector field, Game +0xA87C, subtract 3, and dispatch table entries for selectors 3..9. The selected receiver pointer is then dereferenced for its vptr; the final operation is a vtable slot load and BX.
+
+| Operation | ARMv6 | ARMv7 |
+|---|---:|---:|
+| dialogTouchMove entry | 0xF5F0 | 0xEC68 |
+| dialogTouchMove selector load | 0xF5F4 | 0xEC6C |
+| selector field offset | +0xA87C (literal at 0xF67C) | +0xA87C (MOVW at 0xEC68) |
+| dialogTouchMove vptr / slot / BX | 0xF66C / 0xF670 / 0xF674 | 0xECE4 / 0xECE8 / 0xECEC |
+| dialogTouchCancel entry | 0xF740 | 0xEDB0 |
+| dialogTouchCancel selector load | 0xF744 | 0xEDB4 |
+| selector field offset | +0xA87C (literal at 0xF7CC) | +0xA87C (MOVW at 0xEDB0) |
+| dialogTouchCancel vptr / slot / BX | 0xF7BC / 0xF7C0 / 0xF7C4 | 0xEE2C / 0xEE30 / 0xEE34 |
+
+The move method loads vptr slot +0x18. The cancel method loads vptr slot +0x20. A null receiver branches to BX LR before dereferencing.
+
+## 2. Five constructor-backed receiver branches
+
+For selectors 4, 5, 6, 7, and 8/9, the branch-computed Game-relative receiver exactly matches the corresponding object address passed to its constructor in Game::Game(). The constructors set the concrete class vptr (vtable symbol +8). The raw vtable slots below were read directly from the original Mach-O __DATA,__const and each target address matches the retained STABS function catalogue.
+
+| Selector | Game field | Concrete receiver | Constructor call V6 / V7 | Constructor vptr store V6 / V7 | Vtable symbol V6 / V7 | vptr V6 / V7 |
+|---:|---:|---|---|---|---|---|
+| 4 | +0xDB4 | Scene::EventMessageWindow | 0x335C0 / 0x324F0 | 0xDB854 / 0xD9AE0 | 0x106BA8 / 0x104BA8 | 0x106BB0 / 0x104BB0 |
+| 5 | +0xBC4 | Scene::EventText | 0x335A0 / 0x324D0 | 0x8588C / 0x83FA8 | 0x105EA8 / 0x103EA8 | 0x105EB0 / 0x103EB0 |
+| 6 | +0x11E8 | Scene::FullItemMessage | 0x33644 / 0x32574 | 0xCE0C8 / 0xCC4C4 | 0x106860 / 0x104860 | 0x106868 / 0x104868 |
+| 7 | +0x123C | Scene::ReplaceItem | 0x33664 / 0x32594 | 0xCEF38 / 0xCD31C | 0x1068B4 / 0x1048B4 | 0x1068BC / 0x1048BC |
+| 8 or 9 | +0x4188 | Scene::TextWindow | 0x3378C / 0x326BC | 0xDD888 / 0xDBAF8 | 0x106BFC / 0x104BFC | 0x106C04 / 0x104C04 |
+
+### 2.1 dialogTouchMove — slot +0x18
+
+| Selector | Receiver class | Effective slot V6 / V7 | Raw target V6 / V7 | Exact target |
+|---:|---|---|---|---|
+| 4 | EventMessageWindow | 0x106BC8 / 0x104BC8 | 0xDB75C / 0xD99E8 | Scene::EventMessageWindow::touchMove(...) |
+| 5 | EventText | 0x105EC8 / 0x103EC8 | 0x8635C / 0x84A50 | Scene::EventText::touchMove(...) |
+| 6 | FullItemMessage | 0x106880 / 0x104880 | 0xCDDE0 / 0xCC1E0 | Scene::FullItemMessage::touchMove(...) |
+| 7 | ReplaceItem | 0x1068D4 / 0x1048D4 | 0xCEE04 / 0xCD1E8 | Scene::ReplaceItem::touchMove(...) |
+| 8 or 9 | TextWindow | 0x106C1C / 0x104C1C | 0xDD1EC / 0xDB458 | Scene::TextWindow::touchMove(...) |
+
+### 2.2 dialogTouchCancel — slot +0x20
+
+| Selector | Receiver class | Effective slot V6 / V7 | Raw target V6 / V7 | Exact target |
+|---:|---|---|---|---|
+| 4 | EventMessageWindow | 0x106BD0 / 0x104BD0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+| 5 | EventText | 0x105ED0 / 0x103ED0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+| 6 | FullItemMessage | 0x106888 / 0x104888 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+| 7 | ReplaceItem | 0x1068DC / 0x1048DC | 0xCE66C / 0xCCA60 | Scene::ReplaceItem::touchCancel() |
+| 8 or 9 | TextWindow | 0x106C24 / 0x104C24 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+
+The four repeated Base::touchCancel slot values are genuine inherited entries in each concrete vtable; they are not inferred from the class name. ReplaceItem has its own override in slot +0x20.
+
+## 3. Explicit unresolved selector-3 receiver
+
+Selector 3 branches to Game +0xE90 in both dialog methods:
+
+- ARMv6 dialogTouchMove 0xF624; dialogTouchCancel 0xF774.
+- ARMv7 dialogTouchMove 0xEC9C; dialogTouchCancel 0xEDE4.
+
+The Game constructor separately invokes Scene::ItemGet::ItemGet() at Game +0xE9C (V6 call 0x335E0; V7 call 0x32510). The selected receiver location +0xE90 and that constructor destination +0xE9C differ by 0x0C. The current evidence does not establish that the word at Game +0xE90 points to the ItemGet object at +0xE9C, nor prove another concrete receiver. Consequently selector 3 is left unresolved and no ItemGet vtable is assigned to it.
+
+## Result and boundary
+
+Five of six selector branches (4, 5, 6, 7 and 8/9) are constructor-backed and their slot +0x18 / +0x20 destinations are read directly from both original Mach-O vtable sets. Selector 3 remains an explicit unknown pending the writer/owner of Game +0xE90. This is static binary evidence, not an observed touch session. It partially resolves two of the 23 object-vtable BX instruction sites but does not reduce the count of wholly receiver-dependent BX sites until selector 3's branch is resolved.

@@ -438,6 +438,121 @@
         }
       ],
       "note": "docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md"
+    },
+    "game_dialog_dispatch": {
+      "methods": {
+        "dialogTouchMove": {
+          "entry": {
+            "armv6": "0xF5F0",
+            "armv7": "0xEC68"
+          },
+          "vtable_slot": "0x18",
+          "bx_pc": {
+            "armv6": "0xF674",
+            "armv7": "0xECEC"
+          }
+        },
+        "dialogTouchCancel": {
+          "entry": {
+            "armv6": "0xF740",
+            "armv7": "0xEDB0"
+          },
+          "vtable_slot": "0x20",
+          "bx_pc": {
+            "armv6": "0xF7C4",
+            "armv7": "0xEE34"
+          }
+        }
+      },
+      "selector_field": "Game+0xA87C",
+      "known_branch_count": 5,
+      "total_branch_count": 6,
+      "selectors": {
+        "4": {
+          "game_offset": "0xDB4",
+          "class": "Scene::EventMessageWindow",
+          "move_target": {
+            "armv6": "0xDB75C",
+            "armv7": "0xD99E8"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
+        "5": {
+          "game_offset": "0xBC4",
+          "class": "Scene::EventText",
+          "move_target": {
+            "armv6": "0x8635C",
+            "armv7": "0x84A50"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
+        "6": {
+          "game_offset": "0x11E8",
+          "class": "Scene::FullItemMessage",
+          "move_target": {
+            "armv6": "0xCDDE0",
+            "armv7": "0xCC1E0"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
+        "7": {
+          "game_offset": "0x123C",
+          "class": "Scene::ReplaceItem",
+          "move_target": {
+            "armv6": "0xCEE04",
+            "armv7": "0xCD1E8"
+          },
+          "cancel_target": {
+            "armv6": "0xCE66C",
+            "armv7": "0xCCA60"
+          }
+        },
+        "8/9": {
+          "game_offset": "0x4188",
+          "class": "Scene::TextWindow",
+          "move_target": {
+            "armv6": "0xDD1EC",
+            "armv7": "0xDB458"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        }
+      },
+      "unresolved_selector": {
+        "selector": 3,
+        "game_offset": "0xE90",
+        "branches": {
+          "dialogTouchMove": {
+            "armv6": "0xF624",
+            "armv7": "0xEC9C"
+          },
+          "dialogTouchCancel": {
+            "armv6": "0xF774",
+            "armv7": "0xEDE4"
+          }
+        },
+        "constructor_nearby": {
+          "class": "Scene::ItemGet",
+          "game_offset": "0xE9C",
+          "call": {
+            "armv6": "0x335E0",
+            "armv7": "0x32510"
+          }
+        },
+        "distinction": "No proven pointer identity connects Game+0xE90 to the separately constructed ItemGet at Game+0xE9C."
+      },
+      "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
     }
   }
 }
