@@ -364,3 +364,21 @@ Script's \`Common::Rand\` object is a different translation-unit-local MT stream
 - **Not established:** whether a later admitted GamePlay update, AI pass, item path, map-load path, or a later Script/update transition draws from its respective stream. Also not established are actual touch/timer interleaving, NSTimer delivery cadence, indirect/reentrant behavior outside the recovered direct edges, or a live original-process RNG state.
 
 This closes the **static synchronous-input → Game-local RNG census** only. It does not close native Game RNG capture or exact battle replay; the live LLDB seed/state dump remains a separate requirement.
+
+
+## 13. Process GameEngineRuntime integration — separate from native suspend
+
+The portable engine now has an explicit owner for the process-lifetime Scene::Game MT stream:
+
+- GameEngineRuntime::seedGameLocalRandom(seed) accepts the actual 32-bit value returned by the native Game static initializer's time(0) call. It does not choose a fallback seed.
+- restoreGameLocalRandomFromLittleEndianBytes() accepts the full native 0x1384-byte two-bank memory image; import validates the cursor before replacing the current engine state. restoreGameLocalRandomSnapshot() provides the equivalent typed entry.
+- gameLocalRandomValue(n) exposes the native Common::Random::operator()(n) contract: n<=0 returns zero without requiring or advancing an MT engine; n>0 requires an initialized stream, consumes exactly one output and returns (output >> 4) % n.
+- calculateNativeBattleRound() passes the owned stream into the existing game::calculateBattleRound() formula/RNG pass. It remains unavailable before a true seed or captured state is supplied. Explicit battle/Game/STATE_DATA inputs are still required; this facade does not own the native GamePlay call schedule.
+- GameEngineGlobalsSnapshot includes the optional Game-local process RNG snapshot. Restoring a malformed cursor is rejected before any other Game globals or runtime owners are mutated. The regression verifies the previous dialog selector and both MT banks/cursor remain unchanged after rejection. A snapshot with no Game RNG state leaves the engine's RNG unknown rather than inventing state.
+- applyNativeGameStart(false) and applyNativeGameStart(true) do not reseed or clear this stream. The original Common::Rand object is static BSS outside the Game instance; GameStart/retry/resume do not call its seed routine.
+
+This is a portable process snapshot contract only. It does not add the MT block to GameSuspendPayload, SaveData::Story or the native fixed-prefix suspend vectors. The binary evidence in section 9 says the original suspendSave/suspendLoad paths do not serialize or restore the static BSS generator. An in-process resume therefore continues its current stream, while a new process obtains a fresh time-derived seed from static initialization.
+
+Regression testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() in tests/cpp/test_game_engine_runtime.cpp checks: unseeded positive-bound battle calculation remains unavailable; nonpositive bounds return zero even before engine initialization and consume no output; a full engine-owned battle calculation agrees with the existing calculation driven by std::mt19937; GameStart(false) preserves the stream; portable process snapshot restores the exact continuation; malformed cursor rejection is transactional; and the raw little-endian block preserves both banks and the current cursor. Exact-SHA CI #2746 passed Python, native progression and SDL3.
+
+Remaining replay blocker: no original-process LLDB seed/state capture has been performed. Exact replay still needs the actual game-local seed or a boundary snapshot plus the exact preceding process/update/input conditions and subsequent positive-bound call sequence. The engine integration does not turn the synthetic test seed 5489 into a captured match.
