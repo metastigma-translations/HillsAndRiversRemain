@@ -2935,11 +2935,15 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
     }
     (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
     (void)runtime.bombItemRuntimeState().setLossCounters({{25, 30}});
+    const std::array<bool, 4> restoredRuinFlags{{true, false, true, false}};
+    runtime.state().ruinStateFlagsA810 = restoredRuinFlags;
     runtime.applyNativeGameStart(true);
     if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6} &&
                     runtime.bombItemRuntimeState().rawFields().lossCounters ==
-                        std::optional<std::array<std::int32_t, 2>>{{25, 30}},
-                "GameStart(true) retains suspend-restored event-army and battle-result counters")) {
+                        std::optional<std::array<std::int32_t, 2>>{{25, 30}} &&
+                    runtime.state().ruinStateFlagsA810 ==
+                        std::optional<std::array<bool, 4>>{restoredRuinFlags},
+                "GameStart(true) retains suspend-restored A800/A808 and all four A810 values")) {
         return false;
     }
     runtime.applyNativeArmyInit(5);
@@ -2960,11 +2964,19 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                 "matching ArmyInit clears +0xA800 and preserves row +0x14")) {
         return false;
     }
+    runtime.state().ruinStateFlagsA810 =
+        std::array<bool, 4>{{true, true, true, true}};
     runtime.applyNativeGameStart(false);
     return expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1} &&
                       runtime.bombItemRuntimeState().rawFields().lossCounters ==
                           std::optional<std::array<std::int32_t, 2>>{{0, 0}},
-                  "GameStart(false) sets the event-army sentinel and zeroes both A808 counters");
+                  "GameStart(false) sets the event-army sentinel and zeroes both A808 counters")
+        && expect(runtime.state().ruinStateFlagsA810 ==
+                      std::optional<std::array<bool, 4>>{
+                          std::array<bool, 4>{{false, false, false, false}}},
+                  "fresh GameStart(false) clears the complete native A810 ruin-flag array")
+        && expect(runtime.state().ruinStateFlagsA810->size() == 4,
+                  "fresh GameStart resets exactly four ruin flags");
 }
 
 bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {

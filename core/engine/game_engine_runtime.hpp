@@ -538,6 +538,11 @@ public:
     // battle result counters. GameStart(true) preserves suspend-restored values.
     void applyNativeGameStart(bool resume) noexcept {
         if (!resume) {
+            // GameStart(false) performs std::fill(false) over all four
+            // Game +0xA810 ruin flags. Resume skips this write because
+            // suspendLoad restores the saved four-byte image afterwards.
+            state_.ruinStateFlagsA810 =
+                std::array<bool, 4>{{false, false, false, false}};
             (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
             (void)bombItemRuntimeState_.setLossCounters({{0, 0}});
         }
