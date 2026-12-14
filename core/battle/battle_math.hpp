@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <optional>
 
@@ -15,6 +16,52 @@ struct CombatRatings {
     std::int32_t offense{0};
     std::int32_t defense{0};
 };
+
+namespace result_point_detail {
+
+[[nodiscard]] inline std::int32_t signedFromBits(std::uint32_t bits) noexcept {
+    std::int32_t result = 0;
+    std::memcpy(&result, &bits, sizeof(result));
+    return result;
+}
+
+[[nodiscard]] inline std::int32_t nativeMultiplyBy40(
+    std::int32_t value) noexcept {
+    const std::uint32_t bits = static_cast<std::uint32_t>(value);
+    // ARM sequence: (value << 5) + (value << 3), modulo 2^32.
+    return signedFromBits((bits << 5u) + (bits << 3u));
+}
+
+[[nodiscard]] inline std::int32_t nativeMultiplyBy10(
+    std::int32_t value) noexcept {
+    const std::uint32_t bits = static_cast<std::uint32_t>(value);
+    // ARM sequence: (value << 3) + (value << 1), modulo 2^32.
+    return signedFromBits((bits << 3u) + (bits << 1u));
+}
+
+} // namespace result_point_detail
+
+// Exact Scene::Game::calcSoldierPoint() arithmetic from both ARM slices.
+// Counter products wrap as signed 32-bit ARM instructions do; denominator
+// values <= 9 are replaced by 10; __divsi3 truncates toward zero; only the
+// upper result bound is clamped. In particular, negative inputs/results are
+// not normalized or lower-clamped.
+[[nodiscard]] inline std::int32_t calcSoldierPointFromCounters(
+    const std::array<std::int32_t, 2>& counters) noexcept {
+    const std::int32_t numerator =
+        result_point_detail::nativeMultiplyBy40(counters[0]);
+    const std::int32_t nativeDenominator =
+        result_point_detail::nativeMultiplyBy10(counters[1]);
+    const std::int32_t denominator = nativeDenominator > 9
+        ? nativeDenominator : 10;
+
+    // denominator is guaranteed positive and at least 10, so INT_MIN / -1
+    // cannot occur and signed C++ division matches ARM __divsi3 here.
+    const std::int32_t score = numerator / denominator + 1;
+    return score > 10 ? 10 : score;
+}
+
+
 
 // GetUpParam's static table is different in the two original universal-binary
 // slices. Keep the executable slice explicit; do not merge or normalize these

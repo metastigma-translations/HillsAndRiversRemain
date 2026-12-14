@@ -18,6 +18,30 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testCalcSoldierPointMatchesNativeFormula() {
+    return expect(calcSoldierPointFromCounters({{17, 24}}) == 3,
+                  "native 40*17 / (10*24) truncates to 2, then adds one")
+        && expect(calcSoldierPointFromCounters({{10, 10}}) == 5,
+                  "ordinary ratio preserves integer division")
+        && expect(calcSoldierPointFromCounters({{10, 0}}) == 10,
+                  "denominator values below ten are replaced by ten before division")
+        && expect(calcSoldierPointFromCounters({{0, 99}}) == 1,
+                  "zero numerator still receives the native +1 point")
+        && expect(calcSoldierPointFromCounters({{99999, 0}}) == 10,
+                  "native result score clamps only its upper bound to ten")
+        && expect(calcSoldierPointFromCounters({{-10, 10}}) == -3,
+                  "native result score does not lower-clamp negative values");
+}
+
+bool testCalcSoldierPointPreservesArm32ProductWrap() {
+    return expect(calcSoldierPointFromCounters({{0x40000000, 1}}) == 1,
+                  "40*numerator wraps to zero in the native 32-bit shifts/add")
+        && expect(calcSoldierPointFromCounters({{10, 0x40000000}}) == 10,
+                  "10*denominator wraps to INT_MIN and takes the native <=9 fallback")
+        && expect(calcSoldierPointFromCounters({{10, 2147483647}}) == 10,
+                  "largest positive denominator wraps before the signed threshold check");
+}
+
 bool testTrialCountMinimumAndIntegerDivision() {
     return expect(casualtyTrialCount({{0, 0, 0, 0, 0}}) == 5,
                   "empty five-slot sum still uses five trials")
@@ -567,7 +591,9 @@ bool testMinimumOneSafeguardAndNeutralLossSlot() {
 
 int main() {
     const bool passed =
-        testTrialCountMinimumAndIntegerDivision()
+        testCalcSoldierPointMatchesNativeFormula()
+        && testCalcSoldierPointPreservesArm32ProductWrap()
+        && testTrialCountMinimumAndIntegerDivision()
         && testSallyArmyContributionIsAnExplicitTemporaryBonus()
         && testGetUpParamTablesPreserveBothNativeSlices()
         && testGetUpParamAggregatesOwnedBaseTypesAndSelectors()
@@ -588,6 +614,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 19 battle math tests\n";
+    std::cout << "[PASS] 21 battle math tests\n";
     return 0;
 }

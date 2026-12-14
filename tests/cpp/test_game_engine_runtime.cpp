@@ -2682,6 +2682,27 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
                   "unknown CheckAreaEvent result never fabricates a new selector");
 }
 
+bool testGameEngineCalcSoldierPointUsesOwnedSuspendCounters() {
+    engine::GameEngineRuntime runtime{};
+    if (!expect(!runtime.calcSoldierPoint().has_value(),
+                "unknown Game +0xA808 counters do not fabricate a zero result")) {
+        return false;
+    }
+
+    if (!runtime.bombItemRuntimeState().setLossCounters({{17, 24}})) return false;
+    if (!expect(runtime.calcSoldierPoint() == std::optional<std::int32_t>{3},
+                "GameEngine result point uses its owned A808 pair")) return false;
+
+    const auto globals = runtime.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored{};
+    restored.restoreNativeGameGlobals(globals);
+    return expect(restored.calcSoldierPoint() == std::optional<std::int32_t>{3},
+                  "native globals snapshot preserves the result-point inputs")
+        && expect(restored.bombItemRuntimeState().rawFields().lossCounters ==
+                      std::optional<std::array<std::int32_t, 2>>{{17, 24}},
+                  "result-point reads the same restored two-word accumulator");
+}
+
 bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
     engine::GameEngineRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
     game::NativeArmyDataSnapshot armySnapshot{};
@@ -4482,6 +4503,7 @@ int main() {
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy()
         && testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate()
+        && testGameEngineCalcSoldierPointUsesOwnedSuspendCounters()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
         && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
@@ -4516,5 +4538,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 82 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 83 GameEngineRuntime test groups\n";
 }

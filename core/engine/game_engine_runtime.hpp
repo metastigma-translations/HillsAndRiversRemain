@@ -377,6 +377,14 @@ public:
             sallyModeRuntimeState_, bombItemRuntimeState_);
     }
 
+    // Native calcSoldierPoint() reads both Game +0xA808 counters. The
+    // value is unavailable until the Game/suspend owner supplies both words.
+    [[nodiscard]] std::optional<std::int32_t> calcSoldierPoint() const noexcept {
+        const auto& counters = bombItemRuntimeState_.rawFields().lossCounters;
+        if (!counters.has_value()) return std::nullopt;
+        return battle::calcSoldierPointFromCounters(*counters);
+    }
+
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
         return overrideMapRuntime_;
     }
