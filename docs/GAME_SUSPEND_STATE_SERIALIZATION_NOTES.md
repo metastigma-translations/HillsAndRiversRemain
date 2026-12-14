@@ -884,3 +884,8 @@ The SDL3 application has a separate lifecycle signal whose name can be confused 
 - `PlatformEventType` has no Game-suspend resume event, and this path neither receives a `GameSuspendPayload` nor imports Game/Script/world state or invokes the OverrideMap replay facade.
 
 Therefore the observed SDL “resume” is an OS foreground/window-surface restoration callback only. It is not the missing production owner for native `Scene::Game::suspendLoad()`.
+
+
+### 11.6 Exact-SHA validation of the owner-boundary checkpoint
+
+The documentation/test-count checkpoint `072b0d3a99cc1ecf082e509d31da585dd65ee0df` was validated by exact-SHA GitHub Actions run [#2685](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49273165922): native progression, Python and SDL3 platform build/integration all completed **success**. This verifies the current portable code and tests, including the seven replay-executor groups; it does not create the missing production suspend blob owner or sorted-base callback.
