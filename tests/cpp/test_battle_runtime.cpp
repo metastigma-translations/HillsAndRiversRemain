@@ -1603,10 +1603,10 @@ bool testOrdinaryBattleCaptureCompletesTwoPhaseOwnerAndPostCaptureChain() {
             runtime, plan, completed, true);
     return expect(static_cast<bool>(headCompletion) &&
                       headCompletion.hasEventCheck25 &&
-                      headCompletion.eventCheck25.eventType == 2 &&
-                      headCompletion.eventCheck25.eventCode == 5 &&
-                      headCompletion.eventCheck25.headBaseIndex == 8 &&
-                      headCompletion.eventCheck25.previousOwnerStateIndex == 0,
+                      headCompletion.eventCheck25.arg0 == 8 &&
+                      headCompletion.eventCheck25.arg1 == 2 &&
+                      headCompletion.eventCheck25.arg2 == 5 &&
+                      headCompletion.eventCheck25.arg3 == 0,
                   "attacker head-base continuation returns the final EventCheck(2,5) request")
         && expect(runtime.stateDataRuntime().mainHeadBaseIndex(2) ==
                       std::optional<std::int32_t>{8},
