@@ -1,0 +1,76 @@
+# Indirect-call analysis — vtable dispatch group
+
+## Confirmed classification
+
+A second distinct BLX-register group consists of **19 vtable-based dispatch sites per architecture**. In these sequences, the code first obtains an object pointer, loads the object's first word as a vtable pointer, loads a function pointer at a fixed vtable byte offset, and branches through that pointer with `BLX`.
+
+The group is separate from the caller-supplied `TeamConfig::getTeamParameter` function-pointer callback group (15 sites per architecture) documented in `FUNCTION_INDIRECT_CALL_NOTES.md`.
+
+| Owning method | ARMv6 BLX PC(s) | ARMv7 BLX PC(s) | Vtable byte offset(s) |
+|---|---|---|---|
+| `Scene::Game::dialogTouchBegin` | `0xF5D8` | `0xEC54` | `+0x14` |
+| `Scene::Game::dialogTouchEnd` | `0xF728` | `0xED9C` | `+0x1C` |
+| `Scene::Game::childTouchBegin` | `0x150AC` | `0x14614` | `+0x14` |
+| `Scene::Game::childTouchEnd` | `0x161BC` | `0x156C8` | `+0x1C` |
+| `Scene::Menu::childTouchBegin` | `0x8C750` | `0x8ADFC` | `+0x14` |
+| `Scene::Menu::childTouchEnd` | `0x8C610` | `0x8ACBC` | `+0x1C` |
+| `Scene::Explain::childTouchBegin` | `0x92A40` | `0x910B4` | `+0x14` |
+| `Scene::Explain::childTouchEnd` | `0x92B2C` | `0x911A0` | `+0x1C` |
+| `Scene::Congraturation::touchBegin` | `0xD17AC` | `0xCFB4C` | `+0x14` |
+| `Scene::Congraturation::touchEnd` | `0xD16B0` | `0xCFA50` | `+0x1C` |
+| `Scene::Explain::changePage` | `0x933F4` | `0x91A68` | `+0x40` |
+| `Scene::Free::update` | `0x5F594`, `0x5F5AC` | `0x5DF2C`, `0x5DF44` | `+0x38` |
+| `Scene::Free::update` | `0x5F630` | `0x5DFC8` | `+0x3C` |
+| `Scene::Free::multiBuyFadeOut` | `0x5BCD8` | `0x5A644` | `+0x3C` |
+| `Manager::touchBegin` | `0xE1488` | `0xDF6AC` | `+0x14` |
+| `Manager::touchEnd` | `0xE13B8` | `0xDF5DC` | `+0x1C` |
+| `Manager::draw` | `0xE11E8` | `0xDF40C` | `+0x0C` |
+| `Manager::update` | `0xE21F4` | `0xE03F4` | `+0x08` |
+
+There are seven distinct vtable offsets in this group: `0x08`, `0x0C`, `0x14`, `0x1C`, `0x38`, `0x3C`, and `0x40`.
+
+## Receiver provenance
+
+### Manager → Scene::Base
+
+The four Manager callsites resolve the receiver more directly than the other scene-local touch paths:
+
+1. The method looks up a `boost::shared_ptr<Scene::Base>` in the Manager scene map via `boost::unordered_detail::hash_table::at()`.
+2. It calls `boost::shared_ptr<Scene::Base>::operator->()`, yielding the `Scene::Base*`.
+3. It loads the first word of that object as its vtable pointer.
+4. It loads the function pointer at the listed vtable offset and calls through it.
+
+This is the exact receiver path for `Manager::touchBegin`, `touchEnd`, `draw` and `update`. The vtable slot offsets are proven; this note does not assign source-level method names to those slots.
+
+### Scene::Free
+
+In `Scene::Free::update` and `Scene::Free::multiBuyFadeOut`, the receiver is the method's object pointer retained in `r4`. The code loads `[r4]` as the vtable pointer, then reads slot `+0x38` or `+0x3C` and executes `BLX`.
+
+Within `Free::update`, the first `+0x38` call's return value gates a second call through the same slot. The second return is used in a bounded switch-like branch; the later `+0x3C` call passes a zero argument. `multiBuyFadeOut` calls slot `+0x3C` with argument 3. No source-level names are assigned to these slots.
+
+### Scene touch-control objects
+
+The Game, Menu, Explain and Congraturation touch handlers all have the same proven dispatch shape:
+
+- A branch-selected object pointer is formed from the owning scene state or a saved local.
+- The first word at that pointer is loaded as the vtable pointer.
+- Slot `+0x14` is used by the corresponding begin handler and slot `+0x1C` by the end handler.
+- The chosen slot is loaded into a general register and invoked with `BLX`; the object pointer is passed as `this` in `r0`.
+
+For Game dialog touch, the object pointer is formed at `this +0x4188`; both begin and end share this selected object, using slots `+0x14` and `+0x1C`. Game child touch, Menu child touch, Explain child touch and Congraturation touch select their receiver from method-specific branch paths. Their receiver object types and virtual method names are not inferred from the numeric slots.
+
+### Explain::changePage
+
+The method selects an object pointer from its page/control-state branch path, loads the first word as a vtable pointer, reads slot `+0x40`, and invokes it through `BLX r1`. The receiver is the selected object passed in the corresponding argument register; the exact slot's source-level method name remains unresolved.
+
+## What this closes — and what it does not
+
+The vtable-load sequence proves the classification of these 19 sites per architecture as vtable-based dispatch rather than arbitrary function-pointer calls. For the Manager group, the receiver is explicitly a `Scene::Base*`; for Free it is the current scene object; for touch/control and Explain page changes, it is the branch-selected object pointer.
+
+This does **not** recover the concrete runtime destination for any individual slot: vtable contents depend on the receiver's dynamic class. It also does not name any virtual method solely from its byte offset. Those require mapping the relevant class vtable contents/relocations and dynamic receiver construction.
+
+Together with the 15 `TeamConfig` callback sites already classified, 34 of the 65 BLX-register instruction sites per architecture now have a concrete indirect-dispatch category. **31 sites per architecture remain unclassified**, including Boost function/type-erasure, shared-pointer/refcount, exception and resource-loader paths.
+
+## Next bounded indirect-call group
+
+Trace the Boost `function1` family next. Separate `operator()` invoker calls from `clear()` / `move_assign()` manager calls, recover the stored target/invoker/manager fields, and follow the construction sites only where they are directly proven. Keep this type-erasure dispatch separate from the C++ object-vtable group above.

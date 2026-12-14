@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "classification": "vtable-based BLX-register virtual dispatch",
+  "indirect_sites_per_architecture": 19,
+  "distinct_vtable_byte_offsets": [
+    "0x08",
+    "0x0C",
+    "0x14",
+    "0x1C",
+    "0x38",
+    "0x3C",
+    "0x40"
+  ],
+  "remaining_unclassified_indirect_sites_per_architecture": 31,
+  "sites": [
+    {
+      "owner": "Scene::Game::dialogTouchBegin",
+      "armv6": "0xF5D8",
+      "armv7": "0xEC54",
+      "offset": "0x14",
+      "receiver": "Game +0x4188 stored object; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Game::dialogTouchEnd",
+      "armv6": "0xF728",
+      "armv7": "0xED9C",
+      "offset": "0x1C",
+      "receiver": "Game +0x4188 stored object; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Game::childTouchBegin",
+      "armv6": "0x150AC",
+      "armv7": "0x14614",
+      "offset": "0x14",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Game::childTouchEnd",
+      "armv6": "0x161BC",
+      "armv7": "0x156C8",
+      "offset": "0x1C",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Menu::childTouchBegin",
+      "armv6": "0x8C750",
+      "armv7": "0x8ADFC",
+      "offset": "0x14",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Menu::childTouchEnd",
+      "armv6": "0x8C610",
+      "armv7": "0x8ACBC",
+      "offset": "0x1C",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Explain::childTouchBegin",
+      "armv6": "0x92A40",
+      "armv7": "0x910B4",
+      "offset": "0x14",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Explain::childTouchEnd",
+      "armv6": "0x92B2C",
+      "armv7": "0x911A0",
+      "offset": "0x1C",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Congraturation::touchBegin",
+      "armv6": "0xD17AC",
+      "armv7": "0xCFB4C",
+      "offset": "0x14",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Congraturation::touchEnd",
+      "armv6": "0xD16B0",
+      "armv7": "0xCFA50",
+      "offset": "0x1C",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Explain::changePage",
+      "armv6": "0x933F4",
+      "armv7": "0x91A68",
+      "offset": "0x40",
+      "receiver": "branch-selected object pointer; [object] loads vptr"
+    },
+    {
+      "owner": "Scene::Free::update",
+      "armv6": "0x5F594",
+      "armv7": "0x5DF2C",
+      "offset": "0x38",
+      "receiver": "this in r4"
+    },
+    {
+      "owner": "Scene::Free::update",
+      "armv6": "0x5F5AC",
+      "armv7": "0x5DF44",
+      "offset": "0x38",
+      "receiver": "this in r4"
+    },
+    {
+      "owner": "Scene::Free::update",
+      "armv6": "0x5F630",
+      "armv7": "0x5DFC8",
+      "offset": "0x3C",
+      "receiver": "this in r4"
+    },
+    {
+      "owner": "Scene::Free::multiBuyFadeOut",
+      "armv6": "0x5BCD8",
+      "armv7": "0x5A644",
+      "offset": "0x3C",
+      "receiver": "this in r4"
+    },
+    {
+      "owner": "Manager::touchBegin",
+      "armv6": "0xE1488",
+      "armv7": "0xDF6AC",
+      "offset": "0x14",
+      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+    },
+    {
+      "owner": "Manager::touchEnd",
+      "armv6": "0xE13B8",
+      "armv7": "0xDF5DC",
+      "offset": "0x1C",
+      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+    },
+    {
+      "owner": "Manager::draw",
+      "armv6": "0xE11E8",
+      "armv7": "0xDF40C",
+      "offset": "0x0C",
+      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+    },
+    {
+      "owner": "Manager::update",
+      "armv6": "0xE21F4",
+      "armv7": "0xE03F4",
+      "offset": "0x08",
+      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+    }
+  ],
+  "boundaries": {
+    "concrete_vtable_slot_targets": "not yet recovered from receiver dynamic class/vtable contents",
+    "method_names": "not inferred from vtable byte offsets",
+    "scope": "static vtable dispatch paths only; dynamic target may differ by receiver class"
+  }
+}
