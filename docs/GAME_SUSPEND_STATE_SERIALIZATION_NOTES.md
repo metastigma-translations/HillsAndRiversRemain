@@ -833,3 +833,40 @@ For non-18, if `W1` and `W2` are the two OverrideMap word counts, the OverrideMa
 ### EventData semantic cross-reference
 
 Section 10 intentionally describes only the raw suspend representation. The meanings of the four `Scene::EventText::EventData` words, the two Script producers, and their render/name/face consumers are documented separately in `EVENT_TEXT_DATA_LIFECYCLE_NOTES.md`. Preserve the exact four-word suspend round-trip.
+
+
+## 11. Production resume/persistence integration boundary — portable code audit — 2026-12-14
+
+**Status: Confirmed in current portable `main` (source SHA `4bc65637a56bf0faadb23b1e10180f26f8237b07`).** The selector-dependent OverrideMap replay is implemented and callable from a decoded payload, but the inspected production application/host path does not own or supply that payload.
+
+### 11.1 The replay facade already owns selector extraction
+
+The public engine entry point is:
+
+```cpp
+GameEngineRuntime::restoreSuspendOverrideMapFromPayload(
+    const game::GameSuspendPayload& payload,
+    game::GameSuspendOverrideMapReplayHost& host)
+```
+
+It accepts **two** arguments: the decoded payload and the replay host. The helper `executeGameSuspendOverrideMapReplayFromPayload()` validates the fixed payload prefix, reads the saved scenario selector through `GameSuspendPayload::savedMapIndexA7E0()` (outer vector word 2 / Game `+0xA7E0`), builds the selector-dependent plan, and executes it against the engine's independent mapFill/mapReWrite owners. A separate caller-supplied selector parameter is not required. This supersedes older status/handoff wording that showed a three-argument facade or described the selector as a separate missing input.
+
+The remaining host contract is distinct: `GameSuspendOverrideMapReplayHost` declares the pure virtual `updateSortedBaseData()` callback. `GameEngineHost` does not derive from that interface and does not expose an equivalent sorted-base callback.
+
+### 11.2 The current application path has no outer-suspend resume owner
+
+- `platform/sdl3/game_application.hpp`: `GameApplication::createFromFreeMapFile()` accepts a Free Map path, map id, scene id, army slot count, injected `GameEngineHost`/`ManagerRuntimeHost`/`GamePlatformServices`, and the SaveData::Skip preference directory. It has no `GameSuspendPayload`, raw vector/NSData, or resume-source parameter. Its lifecycle methods are `start()`, `iterate()`, `run()`, and `shutdown()`.
+- `platform/sdl3/game_application.cpp`: the factory loads the Free Map resource, creates the Game runtime, seeds selected optional initial snapshots from `GameEngineHost`, initializes Script EventData, and returns the application. The remaining methods start/pump/shut down SDL; no resume payload is decoded or replayed.
+- `core/engine/game_engine_runtime.hpp`: `GameEngineHost` exposes game/presentation callbacks and optional initial values/snapshots (STATE_DATA, BASE_DATA, ARMY_DATA, Sally fields, timers and event-army selector). These are selected bootstrap inputs, not an outer-suspend payload source or a complete resume transaction.
+- `platform/sdl3/game_application_host.hpp`: `GameApplicationHost` forwards platform events, transient-input cancellation and surface restoration, and dispatches frames through `ManagerRuntime`. It has no Game suspend storage/load contract.
+- `core/engine/game_engine_scene.hpp`: `GameEngineScene` only forwards Manager update/draw to `GameEngineRuntime`; it has no suspendLoad/resume entry point.
+
+### 11.3 Existing persistence is for different data
+
+The inspected SDL persistence implementation is `platform/sdl3/save_data_skip_file_store.hpp`. It accepts only `kSaveDataSkipPreferenceKey` and the fixed `kSaveDataSkipPayloadByteCount`, then binds the SaveData::Skip persistence host. It does not store the variable-length outer Game suspend vector. `core/progression/free_map_save_codec.hpp` serializes Free Map progression flags, not Game/Script/World suspend state. The portable tree contains the outer payload codec and component adapters, but no corresponding production outer-payload file/blob owner.
+
+### 11.4 Exact integration blocker and safe boundary
+
+**Confirmed blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, and invokes the replay facade during resume. It also has no production implementation of the replay host's `updateSortedBaseData()` operation. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production owner in this repository.
+
+Do not add a guessed suspend filename, synthesize a resume event, pass a duplicate selector, or substitute a fake sorted-base callback. Integration can proceed when the actual save/load owner and its sorted-base service (or the production Game/Scene source that owns them) are present. At that boundary the payload already contains the selector and the existing two-argument GameEngine facade is sufficient for the OverrideMap portion.
