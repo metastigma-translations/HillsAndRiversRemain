@@ -21,13 +21,13 @@ Deliverables: README, PROJECT_STATUS, SOURCE_MATERIALS, PORTABILITY_AUDIT.
 
 ## Stage 1 — Binary map and function catalogue
 
-**Status: initial symbol extraction complete; code analysis pending.**
+**Status: paired ARMv6/ARMv7 source-attributed function inventory and static direct-call graph are generated and validated; indirect control flow and detailed per-function analysis remain partial.**
 
-1. Preserve symbol tables for ARMv6 and ARMv7.
-2. Produce a machine-readable function catalogue: mangled name, demangled name, slice, virtual address, source path.
-3. Group functions by subsystem and identify call relationships.
-4. Analyze one bounded function at a time, beginning with resource loading and map-data parsing.
-5. Keep ARMv6/ARMv7 comparisons to detect architecture-specific differences.
+1. [x] Preserve symbol tables for ARMv6 and ARMv7.
+2. [x] Produce a machine-readable function catalogue with original/demangled names, architecture, virtual address, size and original source path (`docs/FUNCTION_CATALOG_ARMV6_ARMV7.csv.xz`; extraction provenance in `docs/FUNCTION_CATALOG_NOTES.md`).
+3. [~] Generate the paired static direct-call graph, resolving N_FUN entries and `__symbol_stub4`; keep BLX-register destinations, tail transfers and Objective-C dispatch semantics separate. Results and limits: `docs/FUNCTION_CALLGRAPH_NOTES.md`.
+4. [~] Analyze one bounded function at a time, beginning with resource loading and map-data parsing; the direct-call graph now supplies caller/callee navigation.
+5. [~] Keep ARMv6/ARMv7 comparisons to detect architecture-specific differences; symbol inventory and direct-edge multiplicities match, but exhaustive runtime/instruction semantics remain selective.
 
 Exit condition: a reproducible symbol database and a prioritized list of verified gameplay/resource routines.
 
@@ -71,26 +71,25 @@ Recover and document:
 
 Use symbol names to find candidate routines, then confirm each rule in machine code. Build small deterministic fixtures for every recovered rule.
 
-## Frozen Stage 0–3 research scoring crosswalk — 2026-12-13
+## Stage 0–3 research scoring crosswalk — updated 2026-12-14
 
 The 26 control points are the literal Stage 0–3 roadmap entries: four Stage 0 evidence checks, five Stage 1 catalogue/analysis checks, eight Stage 2 resource checks, and nine Stage 3 gameplay/data domains. Each point is scored once: complete = 1, partial = 0.5, open = 0.
 
 | Stage | Control points | Complete | Partial | Open | Weighted points | Stage score |
 |---|---:|---:|---:|---:|---:|---:|
 | Stage 0 — Baseline and evidence | 4 | 4 | 0 | 0 | 4.0 / 4 | 100% |
-| Stage 1 — Binary map and function catalogue | 5 | 1 | 3 | 1 | 2.5 / 5 | 50% |
+| Stage 1 — Binary map and function catalogue | 5 | 2 | 3 | 0 | 3.5 / 5 | 70% |
 | Stage 2 — Resource formats | 8 | 3 | 4 | 1 | 5.0 / 8 | 62.5% |
 | Stage 3 — Game rules and data model | 9 | 0 | 9 | 0 | 4.5 / 9 | 50% |
-| **Total** | **26** | **8** | **16** | **2** | **16.0 / 26** | **61.5%** |
+| **Total** | **26** | **9** | **16** | **1** | **17.0 / 26** | **65.4%** |
 
-The per-point status is frozen as follows.
+The per-point status as of this update is:
 
 **Stage 0 — all complete (4/4):** archive inventory/hashes; Mach-O slices, SDK/deployment target and frameworks; Objective-C metadata and symbol/source-path extraction; explicit exclusions.
 
-**Stage 1 — one complete, three partial, one open (2.5/5):**
-- Complete: preserve the ARMv6/ARMv7 symbol tables.
-- Partial: subsystem grouping/call relationships; bounded native-function analysis; paired ARMv6/ARMv7 comparisons. These analyses are substantial but remain selective rather than catalogue-wide.
-- Open: the complete machine-readable function catalogue with mangled/demangled name, slice, virtual address and source path. No normalized catalogue artefact is present in the repository tree.
+**Stage 1 — two complete, three partial, none open (3.5/5):**
+- Complete: preserve the ARMv6/ARMv7 symbol tables; generate the complete paired STABS function catalogue with original/demangled names, architecture, virtual address, size and source path.
+- Partial: subsystem grouping/call relationships (the direct ARM call graph is now mapped, but dynamic BLX-register targets, BX tail transfers and Objective-C dispatch semantics are outside it); bounded native-function analysis; exhaustive ARMv6/ARMv7 instruction/behavior comparison.
 
 **Stage 2 — three complete, four partial, one open (5/8):**
 - Complete: YAS header/section bounds; YAS texture/frame/rectangle/flip/color records; outer big-endian indexed-DAT section-end tables.
@@ -99,7 +98,7 @@ The per-point status is frozen as follows.
 
 **Stage 3 — all nine domains partial (4.5/9):** map grid/terrain/bases/routes; factions/troops/headquarters/ownership; movement/pathfinding/arrival; battle resolution/modifiers; turn/timer processing; items/status effects; computer-player logic; scripted events/stage progression; save/suspend and win/loss. Each has substantial static evidence, but none is a complete, integrated, fully fixture-validated rules domain.
 
-**Scope:** this is reverse-engineering coverage for Stage 0–3 only. It does not measure Stage 4 implementation, Stage 5 presentation, desktop/Android work, or playable readiness. Keep the separately reported Stage 4 estimate (~44%) and playable readiness (0%) separate. Historical ~70% and ~75% values were rough estimates without this frozen denominator; they are not prior measurements on this scale and must not be used to claim a regression. Future updates must change individual control-point states first and recalculate from this table; never adjust the headline by intuition.
+**Scope:** this is reverse-engineering coverage for Stage 0–3 only. It does not measure Stage 4 implementation, Stage 5 presentation, desktop/Android work, or playable readiness. Stage 4 (~44%) and playable readiness (0%) remain separate. The previous 61.5% snapshot preceded completion of the Stage 1 function-catalogue control point; the denominator remains 26 and the updated score is 17/26 = 65.4%. Future updates must change individual control-point states first and recalculate from this table.
 
 ## Stage 4 — Portable simulation core
 

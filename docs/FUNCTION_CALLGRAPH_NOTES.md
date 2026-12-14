@@ -1,0 +1,67 @@
+# Paired ARMv6/ARMv7 direct-call graph
+
+Generated from the original FAT32 Mach-O and the retained STABS function catalogue.
+
+## Reproduction
+
+Extract the Mach-O from the supplied source archive, create the function catalogue, and generate matching LLVM disassemblies:
+
+```sh
+python tools/inspect_macho_function_catalog.py game_macho \
+  --csv FUNCTION_CATALOG_ARMV6_ARMV7.csv.xz \
+  --manifest FUNCTION_CATALOG_MANIFEST.json
+
+llvm-objdump --macho --arch=armv6 -d game_macho > armv6.disasm.txt
+llvm-objdump --macho --arch=armv7 -d game_macho > armv7.disasm.txt
+
+python tools/inspect_macho_callgraph.py game_macho \
+  --catalog FUNCTION_CATALOG_ARMV6_ARMV7.csv.xz \
+  --out-dir function_callgraph \
+  --armv6-disassembly armv6.disasm.txt \
+  --armv7-disassembly armv7.disasm.txt
+```
+
+The optional disassembly arguments enforce exact PC-set equality for every BL/BLX instruction between the binary scan and LLVM's independent disassembly.
+
+## Confirmed counts
+
+| Metric | ARMv6 | ARMv7 |
+|---|---:|---:|
+| STABS functions | 4,251 | 4,251 |
+| Direct BL/BLX-immediate call sites resolved to project functions | 18,658 | 18,658 |
+| Direct call sites resolved through `__symbol_stub4` | 6,211 | 6,211 |
+| Resolved direct call sites total | 24,869 | 24,869 |
+| Unique internal caller → callee edges | 8,857 | 8,857 |
+| Unique caller → external stub edges | 4,438 | 4,438 |
+| BLX-register indirect-call sites | 65 | 65 |
+| BLX-register sites attributed to an STABS function | 64 | 64 |
+| Unresolved branch-shaped candidates (not counted as calls) | 1 | 1 |
+| Functions with direct outgoing calls | 2,618 | 2,618 |
+| Functions with direct incoming calls | 3,088 | 3,088 |
+
+The paired edge sets and call multiplicities match exactly between ARMv6 and ARMv7 for internal edges, external stubs, and indirect caller/register groups. The combined edge summary contains 13,295 rows (8,857 internal and 4,438 external).
+
+LLVM 17.0.0 cross-check: every scanned call-instruction PC matched the independent disassembly in both slices. Per slice, LLVM reports 24,870 BL instructions (24,869 resolved plus one unresolved candidate) and 65 BLX-register instructions, for 24,935 BL/BLX PCs; the scanner and disassembly PC sets match with zero missing and zero extra addresses.
+
+## Artifact outputs
+
+The reproducible generator writes four XZ-compressed CSV files and a JSON manifest. The exact generated outputs from the original executable are also saved in the ChatGPT Library under `/ReverseEngineering/`:
+
+- `FUNCTION_CALL_EDGES_ARMV6_ARMV7.csv.xz` — paired edge summary; 13,295 rows.
+- `FUNCTION_CALL_SITES_ARMV6_ARMV7.csv.xz` — all resolved direct call sites; 49,738 rows across both slices.
+- `FUNCTION_INDIRECT_CALLS_ARMV6_ARMV7.csv.xz` — BLX-register sites; 130 rows across both slices.
+- `FUNCTION_UNRESOLVED_BRANCH_CANDIDATES_ARMV6_ARMV7.csv.xz` — unresolved branch-shaped words; two rows, one per slice.
+- `FUNCTION_CALLGRAPH_MANIFEST.json` — counts, parity checks and source/output hashes.
+
+All CSV headers are unique. External stub names such as `_objc_msgSend` are preserved as target symbols; demangled target fields remain empty for external symbols.
+
+## Method and boundaries
+
+The scanner reads the complete aligned ARM-state `__TEXT,__text` section from the Mach-O, not textual disassembly. It decodes ARM `BL`, `BLX` immediate, and `BLX` register encodings. Direct targets are resolved only when they equal a retained `N_FUN` function entry or a `__symbol_stub4` entry mapped through `LC_DYSYMTAB` indirect symbols. A target inside a function but not at its `N_FUN` entry is not promoted to a function edge. Unresolved branch-shaped words are kept in a separate candidate file and excluded from call counts.
+
+This is a static ARM-state direct-call graph, not a complete runtime call graph. BLX-register destinations are dynamic and remain unresolved; the single unattributed BLX site per slice is also retained. Register tail transfers (`BX`), conditional non-link branches, indirect Objective-C dispatch semantics, runtime-loaded code, and data-dependent control flow are outside this graph. Source grouping and call relationships therefore remain partial; the new graph is a navigation map for subsequent bounded caller/callee analysis, not proof that every runtime path has been captured.
+
+## Input provenance
+
+- Source Mach-O SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`
+- Function catalogue SHA-256: `f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a`

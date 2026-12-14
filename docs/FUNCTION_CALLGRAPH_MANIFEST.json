@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "source_macho": "game_macho",
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue": "FUNCTION_CATALOG_ARMV6_ARMV7.csv.xz",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "disassembler": "LLVM 17.0.0 llvm-objdump --macho --arch=armv6|armv7 -d",
+  "disassembly_validation": {
+    "armv6": {
+      "all_call_instruction_pcs_match": true,
+      "bl_instructions": 24870,
+      "blx_register_instructions": 65,
+      "total": 24935,
+      "missing": 0,
+      "extra": 0
+    },
+    "armv7": {
+      "all_call_instruction_pcs_match": true,
+      "bl_instructions": 24870,
+      "blx_register_instructions": 65,
+      "total": 24935,
+      "missing": 0,
+      "extra": 0
+    }
+  },
+  "counts_by_architecture": {
+    "armv6": {
+      "function_count": 4251,
+      "direct_internal_call_sites": 18658,
+      "direct_external_stub_call_sites": 6211,
+      "direct_call_sites_total": 24869,
+      "unique_internal_edges": 8857,
+      "unique_external_stub_edges": 4438,
+      "indirect_blx_register_sites": 65,
+      "indirect_blx_sites_attributed_to_function": 64,
+      "unresolved_branch_shaped_words": 1,
+      "functions_with_direct_outgoing_calls": 2618,
+      "functions_with_direct_incoming_calls": 3088,
+      "functions_without_direct_outgoing_calls": 1633,
+      "functions_without_direct_incoming_calls": 1163
+    },
+    "armv7": {
+      "function_count": 4251,
+      "direct_internal_call_sites": 18658,
+      "direct_external_stub_call_sites": 6211,
+      "direct_call_sites_total": 24869,
+      "unique_internal_edges": 8857,
+      "unique_external_stub_edges": 4438,
+      "indirect_blx_register_sites": 65,
+      "indirect_blx_sites_attributed_to_function": 64,
+      "unresolved_branch_shaped_words": 1,
+      "functions_with_direct_outgoing_calls": 2618,
+      "functions_with_direct_incoming_calls": 3088,
+      "functions_without_direct_outgoing_calls": 1633,
+      "functions_without_direct_incoming_calls": 1163
+    }
+  },
+  "paired_graph_parity": {
+    "internal_edge_keys_and_multiplicity_match": true,
+    "external_stub_edge_keys_and_multiplicity_match": true,
+    "indirect_caller_and_register_counts_match": true,
+    "internal_unique_edges": 8857,
+    "external_unique_edges": 4438,
+    "indirect_caller_register_groups": 49
+  },
+  "outputs": {
+    "FUNCTION_CALL_EDGES_ARMV6_ARMV7.csv.xz": {
+      "rows": 13295,
+      "bytes": 143032,
+      "sha256": "05cd6b8e971398a51fb1fc870e6dea745632ecef5ea46402eea3769dcfd494df"
+    },
+    "FUNCTION_CALL_SITES_ARMV6_ARMV7.csv.xz": {
+      "rows": 49738,
+      "bytes": 640000,
+      "sha256": "2636a98041703fb7549c98de236adbdd7b23391fc38409b55be4c0c307ee5f17"
+    },
+    "FUNCTION_INDIRECT_CALLS_ARMV6_ARMV7.csv.xz": {
+      "rows": 130,
+      "bytes": 2276,
+      "sha256": "d0507d0631d541d4092067851eec1e94bdc5d2f2b22379f6f882d8451aee18dc"
+    },
+    "FUNCTION_UNRESOLVED_BRANCH_CANDIDATES_ARMV6_ARMV7.csv.xz": {
+      "rows": 2,
+      "bytes": 392,
+      "sha256": "6ffb3672acdb76ffd99e570b14ca11c4ddc358aed42e24851e141631fbe5e47"
+    }
+  },
+  "interpretation": {
+    "direct_internal": "ARM BL/BLX-immediate target is exactly a retained STABS N_FUN function entry",
+    "external_stub": "ARM BL/BLX-immediate target is a __symbol_stub4 entry mapped using LC_DYSYMTAB indirect symbols",
+    "indirect": "BLX-register instruction; destination is dynamic and intentionally unresolved",
+    "unresolved": "BL/BLX-immediate word does not resolve to a function entry or symbol stub; excluded from edge counts",
+    "scope": "ARM-state static direct-call graph; BX tail transfers, Objective-C dispatch targets and runtime paths are not resolved"
+  }
+}
