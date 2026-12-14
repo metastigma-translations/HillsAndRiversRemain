@@ -97,7 +97,7 @@ def _cstring(table: bytes, offset: int) -> str:
         return ""
     if offset < 0 or offset >= len(table):
         raise MachOError(f"string-table index {offset} is out of range")
-    end = table.find(b"\\0", offset)
+    end = table.find(b"\0", offset)
     if end < 0:
         raise MachOError(f"unterminated string at string-table index {offset}")
     return table[offset:end].decode("utf-8", errors="replace")
@@ -123,7 +123,7 @@ def _macho_slices(data: bytes) -> list[tuple[int, int, int, int]]:
         return slices
     if magic == FAT_MAGIC_64:
         raise MachOError("FAT64 is not needed for the 32-bit ARM source executable")
-    if data[:4] == b"\\xce\\xfa\\xed\\xfe":
+    if data[:4] == b"\xce\xfa\xed\xfe":
         if len(data) < 28:
             raise MachOError("truncated thin Mach-O header")
         _magic, cpu, subtype, _filetype, _ncmds, _sizeofcmds, _flags = struct.unpack_from("<IiiIIII", data, 0)
@@ -133,7 +133,7 @@ def _macho_slices(data: bytes) -> list[tuple[int, int, int, int]]:
 
 def _parse_slice(data: bytes, offset: int, size: int, fat_cpu: int, fat_subtype: int) -> tuple[SliceInfo, list[FunctionRecord]]:
     blob = data[offset : offset + size]
-    if len(blob) < 28 or blob[:4] != b"\\xce\\xfa\\xed\\xfe":
+    if len(blob) < 28 or blob[:4] != b"\xce\xfa\xed\xfe":
         raise MachOError("slice is not a little-endian 32-bit Mach-O")
     _magic, cpu, subtype_signed, filetype, ncmds, sizeofcmds, _flags = struct.unpack_from("<IiiIIII", blob, 0)
     subtype = subtype_signed & 0x00FFFFFF
@@ -167,14 +167,14 @@ def _parse_slice(data: bytes, offset: int, size: int, fat_cpu: int, fat_subtype:
         elif command == LC_SEGMENT:
             if command_size < 56:
                 raise MachOError("truncated LC_SEGMENT")
-            segment_name = blob[position + 8 : position + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            segment_name = blob[position + 8 : position + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             section_count = struct.unpack_from("<I", blob, position + 48)[0]
             section_position = position + 56
             if section_position + section_count * 68 > position + command_size:
                 raise MachOError("section table exceeds LC_SEGMENT")
             for _section_index in range(section_count):
-                section_name = blob[section_position : section_position + 16].split(b"\\0", 1)[0].decode("ascii", "replace")
-                section_segment = blob[section_position + 16 : section_position + 32].split(b"\\0", 1)[0].decode("ascii", "replace")
+                section_name = blob[section_position : section_position + 16].split(b"\0", 1)[0].decode("ascii", "replace")
+                section_segment = blob[section_position + 16 : section_position + 32].split(b"\0", 1)[0].decode("ascii", "replace")
                 address, section_size = struct.unpack_from("<II", blob, section_position + 32)
                 if segment_name == "__TEXT" and section_segment == "__TEXT" and section_name == "__text":
                     text_section = (address, section_size)
@@ -247,7 +247,7 @@ def demangle_symbols(records: Sequence[FunctionRecord]) -> list[FunctionRecord]:
     if not names:
         return list(records)
     try:
-        completed = subprocess.run([tool], input="\\n".join(names) + "\\n", text=True, check=True, capture_output=True)
+        completed = subprocess.run([tool], input="\n".join(names) + "\n", text=True, check=True, capture_output=True)
     except (OSError, subprocess.SubprocessError):
         return list(records)
     demangled = completed.stdout.splitlines()
@@ -313,7 +313,7 @@ def write_catalog_csv(path: Path, functions: Sequence[FunctionRecord]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     ordered = sorted(functions, key=lambda row: (row.architecture, row.address, row.symbol_name))
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, lineterminator="\\n")
+    writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS, lineterminator="\n")
     writer.writeheader()
     for record in ordered:
         writer.writerow(record.to_csv_row())
@@ -379,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             source_archive_path=args.source_archive, catalog_path=args.csv,
             source_archive_member=args.source_archive_member)
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
-        args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except (OSError, MachOError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
