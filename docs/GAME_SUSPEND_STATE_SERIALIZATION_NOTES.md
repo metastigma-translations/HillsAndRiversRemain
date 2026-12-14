@@ -889,3 +889,8 @@ Therefore the observed SDL “resume” is an OS foreground/window-surface resto
 ### 11.6 Exact-SHA validation of the owner-boundary checkpoint
 
 The documentation/test-count checkpoint `072b0d3a99cc1ecf082e509d31da585dd65ee0df` was validated by exact-SHA GitHub Actions run [#2685](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49273165922): native progression, Python and SDL3 platform build/integration all completed **success**. This verifies the current portable code and tests, including the seven replay-executor groups; it does not create the missing production suspend blob owner or sorted-base callback.
+
+
+### 11.7 Latest documentation checkpoint CI verification — 2026-12-14
+
+The documentation-only main commit `8e34efb8640e24006f222ff04e3d04b94dd3ebbe` is fully CI-verified: exact-SHA GitHub Actions [#2686](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49273537566) completed **success** for native progression, Python and SDL3 platform build/integration. The preceding runtime-source checkpoint `072b0d3a99cc1ecf082e509d31da585dd65ee0df` independently passed exact-SHA run #2685. No production resume owner was added by either documentation checkpoint.
