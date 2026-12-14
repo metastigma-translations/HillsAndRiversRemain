@@ -1188,9 +1188,13 @@ bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
     restored.state().dialogExceptionValue = 17;
     auto invalidGlobals = captured;
     invalidGlobals.gameLocalRandom->index = battle::kNativeMt19937FinalIndex + 1U;
+    const auto afterInvalidRestore = restored.copyGameLocalRandomSnapshot();
     if (!expect(!restored.restoreNativeGameGlobals(invalidGlobals)
                     && restored.state().dialogExceptionValue == 17
-                    && restored.copyGameLocalRandomSnapshot() == beforeInvalidRestore,
+                    && beforeInvalidRestore.has_value()
+                    && afterInvalidRestore.has_value()
+                    && beforeInvalidRestore->index == afterInvalidRestore->index
+                    && beforeInvalidRestore->words == afterInvalidRestore->words,
                 "invalid Game RNG cursor rejects the entire globals restore without partial state changes")) {
         return false;
     }
