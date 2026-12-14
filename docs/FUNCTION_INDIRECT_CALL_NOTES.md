@@ -58,4 +58,4 @@ The callsite PC, function owner and callback addresses agree between ARMv6 and A
 
 ## Current next bounded indirect-call group
 
-Resolve the two ALUT `_loadFile` sites and the `boost::_mfi::cmf0<bool, yas::Animation>` callback from their loaded-pointer producers. Keep the unattributed dyld binding-helper call separate; without an owning STABS function, do not infer an application-level caller. The latest full dispatch census and exact remaining addresses are in `FUNCTION_REFCOUNT_INDIRECT_CALL_NOTES.md`.
+Trace the `boost::_mfi::cmf0<bool, yas::Animation>` member-function pointer from its producer to the callsite. The two ALUT `_loadFile` sites are now closed in `ALUT_LOADFILE_DISPATCH_NOTES.md`. Keep the unattributed dyld binding-helper call separate; without an owning STABS function, do not infer an application-level caller.

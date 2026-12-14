@@ -119,9 +119,11 @@ The 65 BLX-register sites per slice now break down as follows:
 | Caller-supplied TeamConfig callback | 15 |
 | Object-vtable dispatch | 19 |
 | Boost function1 manager/invoker plus inner bound-member dispatch | 18 |
-| **Classified total** | **52** |
-| Still unclassified (including one unattributed site) | **13** |
+| **This checkpoint's classified total** | **52** |
+| **Later additions documented after this checkpoint** | **11** (shared-count/error-info, exception cleanup and ALUT codecs) |
+| **Current cumulative total** | **63 of 65** |
+| Still outside completed analyses | **2** (Animation cmf0 and unattributed startup/dyld helper) |
 
 This closes the actual `bind_t` member-function targets for the Game/Config callable set, but does not classify the separate `_mfi::cmf0<bool,yas::Animation>::operator()` site or Boost shared-count/exception/reference-count paths. Those remain separate bounded tasks.
 
-The full function signatures, descriptor-table addresses and member-pointer word pairs are also represented in `docs/BOOST_FUNCTION_INDIRECT_CALL_MANIFEST.json`.
+The full function signatures, descriptor-table addresses and member-pointer word pairs are also represented in `docs/BOOST_FUNCTION_INDIRECT_CALL_MANIFEST.json`. The subsequent refcount/exception and ALUT loader classifications are documented separately in `FUNCTION_REFCOUNT_INDIRECT_CALL_NOTES.md` and `ALUT_LOADFILE_DISPATCH_NOTES.md`.

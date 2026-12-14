@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "owner": "_loadFile",
+  "owner_entries": {
+    "armv6": "0x0000B794",
+    "armv7": "0x0000AE98"
+  },
+  "indirect_calls": {
+    "wave": {
+      "armv6": {
+        "pc": "0x0000BA80",
+        "register": "r5",
+        "instruction_word": "0xE12FFF35"
+      },
+      "armv7": {
+        "pc": "0x0000B184",
+        "register": "r5",
+        "instruction_word": "0xE12FFF35"
+      },
+      "pointer_slot_mapping": {
+        "armv6": {
+          "0x001010C4": {
+            "target": "0x0000AD40",
+            "symbol": "__alutCodecULaw"
+          },
+          "0x001010C8": {
+            "target": "0x0000AE08",
+            "symbol": "__alutCodecPCM16"
+          },
+          "0x001010CC": {
+            "target": "0x0000ABC0",
+            "symbol": "__alutCodecALaw"
+          },
+          "0x001010D0": {
+            "target": "0x0000AF58",
+            "symbol": "__alutCodecPCM8s"
+          },
+          "0x001010D4": {
+            "target": "0x0000B0B4",
+            "symbol": "__alutCodecLinear"
+          }
+        },
+        "armv7": {
+          "0x000FF0C4": {
+            "target": "0x0000A464",
+            "symbol": "__alutCodecULaw"
+          },
+          "0x000FF0C8": {
+            "target": "0x0000A52C",
+            "symbol": "__alutCodecPCM16"
+          },
+          "0x000FF0CC": {
+            "target": "0x0000A2E4",
+            "symbol": "__alutCodecALaw"
+          },
+          "0x000FF0D0": {
+            "target": "0x0000A67C",
+            "symbol": "__alutCodecPCM8s"
+          },
+          "0x000FF0D4": {
+            "target": "0x0000A7D8",
+            "symbol": "__alutCodecLinear"
+          }
+        }
+      },
+      "format_selection": {
+        "wave_format_tag_1_pcm": {
+          "bits_per_sample_8": "Linear",
+          "bits_per_sample_other_than_8": "Linear because _endianess returns zero; syntactic nonzero branch selects PCM16 but is unreachable in this binary"
+        },
+        "wave_format_tag_7_mulaw": {
+          "codec": "__alutCodecULaw",
+          "output_bits_per_sample": "2 * input bits_per_sample"
+        },
+        "unsupported_format_tags": "error 528"
+      },
+      "call_arguments": {
+        "r0": "read buffer",
+        "r1": "WAVE data chunk byte size from local +0x08",
+        "r2": "channel count from local +0x32",
+        "r3": "bits per sample from local +0x04; doubled for tag 7",
+        "stack_0": "float(sample rate) from UInt32LE local +0x10"
+      }
+    },
+    "au": {
+      "armv6": {
+        "pc": "0x0000BCAC",
+        "register": "r4",
+        "instruction_word": "0xE12FFF34"
+      },
+      "armv7": {
+        "pc": "0x0000B3B0",
+        "register": "r4",
+        "instruction_word": "0xE12FFF34"
+      },
+      "header_fields": {
+        "magic": "initial word must equal .snd",
+        "data_offset_local": "0x14",
+        "data_size_local": "0x10; -1 derives remaining bytes minus data offset",
+        "encoding_local": "0x0C",
+        "sample_rate_local": "0x08",
+        "channels_local": "0x04",
+        "validation": "data_size > 0, data_offset > 23, sample_rate > 0, channels > 0; skip data_offset - 24"
+      },
+      "encoding_selection": {
+        "1": {
+          "codec": "__alutCodecULaw",
+          "pointer_slot_armv6": "0x001010C4",
+          "pointer_slot_armv7": "0x000FF0C4",
+          "output_bits": 16
+        },
+        "2": {
+          "codec": "__alutCodecPCM8s",
+          "pointer_slot_armv6": "0x001010D0",
+          "pointer_slot_armv7": "0x000FF0D0",
+          "output_bits": 8
+        },
+        "3": {
+          "codec": "__alutCodecPCM16",
+          "pointer_slot_armv6": "0x001010C8",
+          "pointer_slot_armv7": "0x000FF0C8",
+          "output_bits": 16,
+          "selection": "_endianess returns zero; nonzero selects Linear"
+        },
+        "27": {
+          "codec": "__alutCodecALaw",
+          "pointer_slot_armv6": "0x001010CC",
+          "pointer_slot_armv7": "0x000FF0CC",
+          "output_bits": 16
+        },
+        "4..26": "unsupported format, error 528"
+      },
+      "call_arguments": {
+        "r0": "read buffer",
+        "r1": "selected AU data byte count in r6",
+        "r2": "channel count from local +0x04",
+        "r3": "output bits per sample set by codec branch",
+        "stack_0": "float(sample rate) from signed Int32BE local +0x08"
+      }
+    }
+  },
+  "endian_helper": {
+    "armv6_entry": "0x0000B728",
+    "armv7_entry": "0x0000AE2C",
+    "instruction_words": [
+      "0xE3A00000",
+      "0xE12FFF1E"
+    ],
+    "semantic": "constant return zero in both slices"
+  },
+  "shared_buffer_data_layout": {
+    "struct_size_bytes": 20,
+    "fields": {
+      "0x00": "data buffer pointer",
+      "0x04": "data byte length",
+      "0x08": "channel count",
+      "0x0C": "output bits per sample",
+      "0x10": "sample-rate float"
+    },
+    "constructor_armv6": "0x0000AB80",
+    "constructor_armv7": "0x0000A2A4",
+    "consumers": "__alutGetFormat reads +0x08/+0x0C; __alutBufferDataDestroy frees +0x00; __alutPassBufferData uses +0x04 and converts +0x10 to AL frequency"
+  },
+  "codec_functions": {
+    "armv6": {
+      "linear": "0x0000B0B4",
+      "pcm16": "0x0000AE08",
+      "pcm8s": "0x0000AF58",
+      "ulaw": "0x0000AD40",
+      "alaw": "0x0000ABC0",
+      "input_stream_read": "0x0000B54C",
+      "get_format": "0x0000AA78",
+      "buffer_data_construct": "0x0000AB80"
+    },
+    "armv7": {
+      "linear": "0x0000A7D8",
+      "pcm16": "0x0000A52C",
+      "pcm8s": "0x0000A67C",
+      "ulaw": "0x0000A464",
+      "alaw": "0x0000A2E4",
+      "input_stream_read": "0x0000AC54",
+      "get_format": "0x0000A1A0",
+      "buffer_data_construct": "0x0000A2A4"
+    }
+  },
+  "indirect_site_accounting_per_architecture": {
+    "previous_contextual_classifications": 61,
+    "newly_traced_loadfile_sites": 2,
+    "total_with_dispatch_role": 63,
+    "total_blx_register_sites": 65,
+    "remaining_unclassified": 2,
+    "remaining_sites": {
+      "armv6": [
+        "0x0000DEF50",
+        "0x00002928"
+      ],
+      "armv7": [
+        "0x0000DD1AC",
+        "0x000020C0"
+      ]
+    }
+  }
+}
