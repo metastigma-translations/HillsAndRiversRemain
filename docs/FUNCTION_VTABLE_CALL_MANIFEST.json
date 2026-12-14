@@ -956,14 +956,682 @@
       "armv6": "0xD17AC",
       "armv7": "0xCFB4C",
       "offset": "0x14",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected embedded Congraturation child via [this+0x890]; selectors 0–4 map to RankList, TotalRank, AddScenario, AddEpilogue and AllSRankClear. Selector -1 returns; >4 sets a zero receiver before the common vptr load.",
+      "receiver_selection": {
+        "selector_field": "Congraturation+0x890",
+        "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0xD173C",
+          "armv7": "0xCFADC"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0xD1754",
+          "armv7": "0xCFAF4"
+        },
+        "slot_load_pc": {
+          "armv6": "0xD17A8",
+          "armv7": "0xCFB48"
+        },
+        "blx_pc": {
+          "armv6": "0xD17AC",
+          "armv7": "0xCFB4C"
+        },
+        "slot": "0x14",
+        "early_return_selector": "-1",
+        "valid_selectors": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "invalid_selector": {
+          "values": ">4",
+          "selected_receiver": "0x00000000",
+          "vptr_load_guarded": false
+        },
+        "branches": {
+          "0": {
+            "offset": "0x04",
+            "class": "Scene::RankList",
+            "constructor_call": {
+              "armv6": "0xD1448",
+              "armv7": "0xCF7E8"
+            },
+            "vptr_store": {
+              "armv6": "0xD2B1C",
+              "armv7": "0xD0EB0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1069B0",
+              "armv7": "0x1049B0"
+            },
+            "vptr": {
+              "armv6": "0x1069B8",
+              "armv7": "0x1049B8"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x1069CC",
+                "armv7": "0x1049CC"
+              },
+              "target": {
+                "armv6": "0xD1DBC",
+                "armv7": "0xD0154"
+              },
+              "symbol": "Scene::RankList::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x1069D4",
+                "armv7": "0x1049D4"
+              },
+              "target": {
+                "armv6": "0xD2BC8",
+                "armv7": "0xD0F5C"
+              },
+              "symbol": "Scene::RankList::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "1": {
+            "offset": "0x5E8",
+            "class": "Scene::TotalRank",
+            "constructor_call": {
+              "armv6": "0xD1468",
+              "armv7": "0xCF808"
+            },
+            "vptr_store": {
+              "armv6": "0xD33FC",
+              "armv7": "0xD177C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106A04",
+              "armv7": "0x104A04"
+            },
+            "vptr": {
+              "armv6": "0x106A0C",
+              "armv7": "0x104A0C"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106A20",
+                "armv7": "0x104A20"
+              },
+              "target": {
+                "armv6": "0xD3174",
+                "armv7": "0xD1500"
+              },
+              "symbol": "Scene::TotalRank::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106A28",
+                "armv7": "0x104A28"
+              },
+              "target": {
+                "armv6": "0xD3498",
+                "armv7": "0xD181C"
+              },
+              "symbol": "Scene::TotalRank::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "2": {
+            "offset": "0x688",
+            "class": "Scene::AddScenario",
+            "constructor_call": {
+              "armv6": "0xD1488",
+              "armv7": "0xCF828"
+            },
+            "vptr_store": {
+              "armv6": "0xD3980",
+              "armv7": "0xD1CF8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106A58",
+              "armv7": "0x104A58"
+            },
+            "vptr": {
+              "armv6": "0x106A60",
+              "armv7": "0x104A60"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106A74",
+                "armv7": "0x104A74"
+              },
+              "target": {
+                "armv6": "0xD37BC",
+                "armv7": "0xD1B38"
+              },
+              "symbol": "Scene::AddScenario::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106A7C",
+                "armv7": "0x104A7C"
+              },
+              "target": {
+                "armv6": "0xD37EC",
+                "armv7": "0xD1B68"
+              },
+              "symbol": "Scene::AddScenario::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "3": {
+            "offset": "0x6E0",
+            "class": "Scene::AddEpilogue",
+            "constructor_call": {
+              "armv6": "0xD14A8",
+              "armv7": "0xCF848"
+            },
+            "vptr_store": {
+              "armv6": "0xDA340",
+              "armv7": "0xD85D4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106B54",
+              "armv7": "0x104B54"
+            },
+            "vptr": {
+              "armv6": "0x106B5C",
+              "armv7": "0x104B5C"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106B70",
+                "armv7": "0x104B70"
+              },
+              "target": {
+                "armv6": "0xDA17C",
+                "armv7": "0xD8414"
+              },
+              "symbol": "Scene::AddEpilogue::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106B78",
+                "armv7": "0x104B78"
+              },
+              "target": {
+                "armv6": "0xDA1AC",
+                "armv7": "0xD8444"
+              },
+              "symbol": "Scene::AddEpilogue::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "4": {
+            "offset": "0x734",
+            "class": "Scene::AllSRankClear",
+            "constructor_call": {
+              "armv6": "0xD14C8",
+              "armv7": "0xCF868"
+            },
+            "vptr_store": {
+              "armv6": "0xD9E8C",
+              "armv7": "0xD812C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106B00",
+              "armv7": "0x104B00"
+            },
+            "vptr": {
+              "armv6": "0x106B08",
+              "armv7": "0x104B08"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106B1C",
+                "armv7": "0x104B1C"
+              },
+              "target": {
+                "armv6": "0xD9CC8",
+                "armv7": "0xD7F6C"
+              },
+              "symbol": "Scene::AllSRankClear::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106B24",
+                "armv7": "0x104B24"
+              },
+              "target": {
+                "armv6": "0xD9CF8",
+                "armv7": "0xD7F9C"
+              },
+              "symbol": "Scene::AllSRankClear::touchEnd(CGPoint,CGPoint,int)"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md"
+      },
+      "selector_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::RankList",
+          "effective_receiver_offset": "0x04",
+          "vptr": {
+            "armv6": "0x1069B8",
+            "armv7": "0x1049B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1069CC",
+            "armv7": "0x1049CC"
+          },
+          "raw_target": {
+            "armv6": "0xD1DBC",
+            "armv7": "0xD0154"
+          },
+          "target_symbol": "Scene::RankList::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "1": {
+          "receiver_class": "Scene::TotalRank",
+          "effective_receiver_offset": "0x5E8",
+          "vptr": {
+            "armv6": "0x106A0C",
+            "armv7": "0x104A0C"
+          },
+          "effective_slot": {
+            "armv6": "0x106A20",
+            "armv7": "0x104A20"
+          },
+          "raw_target": {
+            "armv6": "0xD3174",
+            "armv7": "0xD1500"
+          },
+          "target_symbol": "Scene::TotalRank::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "2": {
+          "receiver_class": "Scene::AddScenario",
+          "effective_receiver_offset": "0x688",
+          "vptr": {
+            "armv6": "0x106A60",
+            "armv7": "0x104A60"
+          },
+          "effective_slot": {
+            "armv6": "0x106A74",
+            "armv7": "0x104A74"
+          },
+          "raw_target": {
+            "armv6": "0xD37BC",
+            "armv7": "0xD1B38"
+          },
+          "target_symbol": "Scene::AddScenario::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "3": {
+          "receiver_class": "Scene::AddEpilogue",
+          "effective_receiver_offset": "0x6E0",
+          "vptr": {
+            "armv6": "0x106B5C",
+            "armv7": "0x104B5C"
+          },
+          "effective_slot": {
+            "armv6": "0x106B70",
+            "armv7": "0x104B70"
+          },
+          "raw_target": {
+            "armv6": "0xDA17C",
+            "armv7": "0xD8414"
+          },
+          "target_symbol": "Scene::AddEpilogue::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "4": {
+          "receiver_class": "Scene::AllSRankClear",
+          "effective_receiver_offset": "0x734",
+          "vptr": {
+            "armv6": "0x106B08",
+            "armv7": "0x104B08"
+          },
+          "effective_slot": {
+            "armv6": "0x106B1C",
+            "armv7": "0x104B1C"
+          },
+          "raw_target": {
+            "armv6": "0xD9CC8",
+            "armv7": "0xD7F6C"
+          },
+          "target_symbol": "Scene::AllSRankClear::touchBegin(CGPoint,CGPoint,int)"
+        }
+      }
     },
     {
       "owner": "Scene::Congraturation::touchEnd",
       "armv6": "0xD16B0",
       "armv7": "0xCFA50",
       "offset": "0x1C",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected embedded Congraturation child via [this+0x890]; selectors 0–4 map to RankList, TotalRank, AddScenario, AddEpilogue and AllSRankClear. Selector -1 returns; >4 sets a zero receiver before the common vptr load.",
+      "receiver_selection": {
+        "selector_field": "Congraturation+0x890",
+        "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0xD1640",
+          "armv7": "0xCF9E0"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0xD1658",
+          "armv7": "0xCF9F8"
+        },
+        "slot_load_pc": {
+          "armv6": "0xD16AC",
+          "armv7": "0xCFA4C"
+        },
+        "blx_pc": {
+          "armv6": "0xD16B0",
+          "armv7": "0xCFA50"
+        },
+        "slot": "0x1C",
+        "early_return_selector": "-1",
+        "valid_selectors": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "invalid_selector": {
+          "values": ">4",
+          "selected_receiver": "0x00000000",
+          "vptr_load_guarded": false
+        },
+        "branches": {
+          "0": {
+            "offset": "0x04",
+            "class": "Scene::RankList",
+            "constructor_call": {
+              "armv6": "0xD1448",
+              "armv7": "0xCF7E8"
+            },
+            "vptr_store": {
+              "armv6": "0xD2B1C",
+              "armv7": "0xD0EB0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1069B0",
+              "armv7": "0x1049B0"
+            },
+            "vptr": {
+              "armv6": "0x1069B8",
+              "armv7": "0x1049B8"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x1069CC",
+                "armv7": "0x1049CC"
+              },
+              "target": {
+                "armv6": "0xD1DBC",
+                "armv7": "0xD0154"
+              },
+              "symbol": "Scene::RankList::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x1069D4",
+                "armv7": "0x1049D4"
+              },
+              "target": {
+                "armv6": "0xD2BC8",
+                "armv7": "0xD0F5C"
+              },
+              "symbol": "Scene::RankList::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "1": {
+            "offset": "0x5E8",
+            "class": "Scene::TotalRank",
+            "constructor_call": {
+              "armv6": "0xD1468",
+              "armv7": "0xCF808"
+            },
+            "vptr_store": {
+              "armv6": "0xD33FC",
+              "armv7": "0xD177C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106A04",
+              "armv7": "0x104A04"
+            },
+            "vptr": {
+              "armv6": "0x106A0C",
+              "armv7": "0x104A0C"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106A20",
+                "armv7": "0x104A20"
+              },
+              "target": {
+                "armv6": "0xD3174",
+                "armv7": "0xD1500"
+              },
+              "symbol": "Scene::TotalRank::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106A28",
+                "armv7": "0x104A28"
+              },
+              "target": {
+                "armv6": "0xD3498",
+                "armv7": "0xD181C"
+              },
+              "symbol": "Scene::TotalRank::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "2": {
+            "offset": "0x688",
+            "class": "Scene::AddScenario",
+            "constructor_call": {
+              "armv6": "0xD1488",
+              "armv7": "0xCF828"
+            },
+            "vptr_store": {
+              "armv6": "0xD3980",
+              "armv7": "0xD1CF8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106A58",
+              "armv7": "0x104A58"
+            },
+            "vptr": {
+              "armv6": "0x106A60",
+              "armv7": "0x104A60"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106A74",
+                "armv7": "0x104A74"
+              },
+              "target": {
+                "armv6": "0xD37BC",
+                "armv7": "0xD1B38"
+              },
+              "symbol": "Scene::AddScenario::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106A7C",
+                "armv7": "0x104A7C"
+              },
+              "target": {
+                "armv6": "0xD37EC",
+                "armv7": "0xD1B68"
+              },
+              "symbol": "Scene::AddScenario::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "3": {
+            "offset": "0x6E0",
+            "class": "Scene::AddEpilogue",
+            "constructor_call": {
+              "armv6": "0xD14A8",
+              "armv7": "0xCF848"
+            },
+            "vptr_store": {
+              "armv6": "0xDA340",
+              "armv7": "0xD85D4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106B54",
+              "armv7": "0x104B54"
+            },
+            "vptr": {
+              "armv6": "0x106B5C",
+              "armv7": "0x104B5C"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106B70",
+                "armv7": "0x104B70"
+              },
+              "target": {
+                "armv6": "0xDA17C",
+                "armv7": "0xD8414"
+              },
+              "symbol": "Scene::AddEpilogue::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106B78",
+                "armv7": "0x104B78"
+              },
+              "target": {
+                "armv6": "0xDA1AC",
+                "armv7": "0xD8444"
+              },
+              "symbol": "Scene::AddEpilogue::touchEnd(CGPoint,CGPoint,int)"
+            }
+          },
+          "4": {
+            "offset": "0x734",
+            "class": "Scene::AllSRankClear",
+            "constructor_call": {
+              "armv6": "0xD14C8",
+              "armv7": "0xCF868"
+            },
+            "vptr_store": {
+              "armv6": "0xD9E8C",
+              "armv7": "0xD812C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106B00",
+              "armv7": "0x104B00"
+            },
+            "vptr": {
+              "armv6": "0x106B08",
+              "armv7": "0x104B08"
+            },
+            "begin_slot": {
+              "address": {
+                "armv6": "0x106B1C",
+                "armv7": "0x104B1C"
+              },
+              "target": {
+                "armv6": "0xD9CC8",
+                "armv7": "0xD7F6C"
+              },
+              "symbol": "Scene::AllSRankClear::touchBegin(CGPoint,CGPoint,int)"
+            },
+            "end_slot": {
+              "address": {
+                "armv6": "0x106B24",
+                "armv7": "0x104B24"
+              },
+              "target": {
+                "armv6": "0xD9CF8",
+                "armv7": "0xD7F9C"
+              },
+              "symbol": "Scene::AllSRankClear::touchEnd(CGPoint,CGPoint,int)"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md"
+      },
+      "selector_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::RankList",
+          "effective_receiver_offset": "0x04",
+          "vptr": {
+            "armv6": "0x1069B8",
+            "armv7": "0x1049B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1069D4",
+            "armv7": "0x1049D4"
+          },
+          "raw_target": {
+            "armv6": "0xD2BC8",
+            "armv7": "0xD0F5C"
+          },
+          "target_symbol": "Scene::RankList::touchEnd(CGPoint,CGPoint,int)"
+        },
+        "1": {
+          "receiver_class": "Scene::TotalRank",
+          "effective_receiver_offset": "0x5E8",
+          "vptr": {
+            "armv6": "0x106A0C",
+            "armv7": "0x104A0C"
+          },
+          "effective_slot": {
+            "armv6": "0x106A28",
+            "armv7": "0x104A28"
+          },
+          "raw_target": {
+            "armv6": "0xD3498",
+            "armv7": "0xD181C"
+          },
+          "target_symbol": "Scene::TotalRank::touchEnd(CGPoint,CGPoint,int)"
+        },
+        "2": {
+          "receiver_class": "Scene::AddScenario",
+          "effective_receiver_offset": "0x688",
+          "vptr": {
+            "armv6": "0x106A60",
+            "armv7": "0x104A60"
+          },
+          "effective_slot": {
+            "armv6": "0x106A7C",
+            "armv7": "0x104A7C"
+          },
+          "raw_target": {
+            "armv6": "0xD37EC",
+            "armv7": "0xD1B68"
+          },
+          "target_symbol": "Scene::AddScenario::touchEnd(CGPoint,CGPoint,int)"
+        },
+        "3": {
+          "receiver_class": "Scene::AddEpilogue",
+          "effective_receiver_offset": "0x6E0",
+          "vptr": {
+            "armv6": "0x106B5C",
+            "armv7": "0x104B5C"
+          },
+          "effective_slot": {
+            "armv6": "0x106B78",
+            "armv7": "0x104B78"
+          },
+          "raw_target": {
+            "armv6": "0xDA1AC",
+            "armv7": "0xD8444"
+          },
+          "target_symbol": "Scene::AddEpilogue::touchEnd(CGPoint,CGPoint,int)"
+        },
+        "4": {
+          "receiver_class": "Scene::AllSRankClear",
+          "effective_receiver_offset": "0x734",
+          "vptr": {
+            "armv6": "0x106B08",
+            "armv7": "0x104B08"
+          },
+          "effective_slot": {
+            "armv6": "0x106B24",
+            "armv7": "0x104B24"
+          },
+          "raw_target": {
+            "armv6": "0xD9CF8",
+            "armv7": "0xD7F9C"
+          },
+          "target_symbol": "Scene::AllSRankClear::touchEnd(CGPoint,CGPoint,int)"
+        }
+      }
     },
     {
       "owner": "Scene::Explain::changePage",
@@ -1447,5 +2115,291 @@
       }
     },
     "note": "docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md"
+  },
+  "congraturation_touch_dispatch": {
+    "selector_field": "Congraturation+0x890",
+    "fixed_universal_receiver": false,
+    "methods": {
+      "touchBegin": {
+        "entry": {
+          "armv6": "0xD1728",
+          "armv7": "0xCFAC8"
+        },
+        "selector_load": {
+          "armv6": "0xD173C",
+          "armv7": "0xCFADC"
+        },
+        "branch_table_dispatch": {
+          "armv6": "0xD1754",
+          "armv7": "0xCFAF4"
+        },
+        "vptr_load": {
+          "armv6": "0xD179C",
+          "armv7": "0xCFB3C"
+        },
+        "slot_load": {
+          "armv6": "0xD17A8",
+          "armv7": "0xCFB48"
+        },
+        "blx": {
+          "armv6": "0xD17AC",
+          "armv7": "0xCFB4C"
+        },
+        "slot": "0x14"
+      },
+      "touchEnd": {
+        "entry": {
+          "armv6": "0xD162C",
+          "armv7": "0xCF9CC"
+        },
+        "selector_load": {
+          "armv6": "0xD1640",
+          "armv7": "0xCF9E0"
+        },
+        "branch_table_dispatch": {
+          "armv6": "0xD1658",
+          "armv7": "0xCF9F8"
+        },
+        "vptr_load": {
+          "armv6": "0xD16A0",
+          "armv7": "0xCFA40"
+        },
+        "slot_load": {
+          "armv6": "0xD16AC",
+          "armv7": "0xCFA4C"
+        },
+        "blx": {
+          "armv6": "0xD16B0",
+          "armv7": "0xCFA50"
+        },
+        "slot": "0x1C"
+      }
+    },
+    "valid_selectors": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "early_return_selector": -1,
+    "invalid_selector": {
+      "values": ">4",
+      "receiver": "0x00000000",
+      "vptr_load_guarded": false
+    },
+    "branches": {
+      "0": {
+        "offset": "0x04",
+        "class": "Scene::RankList",
+        "constructor_call": {
+          "armv6": "0xD1448",
+          "armv7": "0xCF7E8"
+        },
+        "vptr_store": {
+          "armv6": "0xD2B1C",
+          "armv7": "0xD0EB0"
+        },
+        "vtable_symbol": {
+          "armv6": "0x1069B0",
+          "armv7": "0x1049B0"
+        },
+        "vptr": {
+          "armv6": "0x1069B8",
+          "armv7": "0x1049B8"
+        },
+        "begin_slot": {
+          "address": {
+            "armv6": "0x1069CC",
+            "armv7": "0x1049CC"
+          },
+          "target": {
+            "armv6": "0xD1DBC",
+            "armv7": "0xD0154"
+          },
+          "symbol": "Scene::RankList::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "end_slot": {
+          "address": {
+            "armv6": "0x1069D4",
+            "armv7": "0x1049D4"
+          },
+          "target": {
+            "armv6": "0xD2BC8",
+            "armv7": "0xD0F5C"
+          },
+          "symbol": "Scene::RankList::touchEnd(CGPoint,CGPoint,int)"
+        }
+      },
+      "1": {
+        "offset": "0x5E8",
+        "class": "Scene::TotalRank",
+        "constructor_call": {
+          "armv6": "0xD1468",
+          "armv7": "0xCF808"
+        },
+        "vptr_store": {
+          "armv6": "0xD33FC",
+          "armv7": "0xD177C"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106A04",
+          "armv7": "0x104A04"
+        },
+        "vptr": {
+          "armv6": "0x106A0C",
+          "armv7": "0x104A0C"
+        },
+        "begin_slot": {
+          "address": {
+            "armv6": "0x106A20",
+            "armv7": "0x104A20"
+          },
+          "target": {
+            "armv6": "0xD3174",
+            "armv7": "0xD1500"
+          },
+          "symbol": "Scene::TotalRank::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "end_slot": {
+          "address": {
+            "armv6": "0x106A28",
+            "armv7": "0x104A28"
+          },
+          "target": {
+            "armv6": "0xD3498",
+            "armv7": "0xD181C"
+          },
+          "symbol": "Scene::TotalRank::touchEnd(CGPoint,CGPoint,int)"
+        }
+      },
+      "2": {
+        "offset": "0x688",
+        "class": "Scene::AddScenario",
+        "constructor_call": {
+          "armv6": "0xD1488",
+          "armv7": "0xCF828"
+        },
+        "vptr_store": {
+          "armv6": "0xD3980",
+          "armv7": "0xD1CF8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106A58",
+          "armv7": "0x104A58"
+        },
+        "vptr": {
+          "armv6": "0x106A60",
+          "armv7": "0x104A60"
+        },
+        "begin_slot": {
+          "address": {
+            "armv6": "0x106A74",
+            "armv7": "0x104A74"
+          },
+          "target": {
+            "armv6": "0xD37BC",
+            "armv7": "0xD1B38"
+          },
+          "symbol": "Scene::AddScenario::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "end_slot": {
+          "address": {
+            "armv6": "0x106A7C",
+            "armv7": "0x104A7C"
+          },
+          "target": {
+            "armv6": "0xD37EC",
+            "armv7": "0xD1B68"
+          },
+          "symbol": "Scene::AddScenario::touchEnd(CGPoint,CGPoint,int)"
+        }
+      },
+      "3": {
+        "offset": "0x6E0",
+        "class": "Scene::AddEpilogue",
+        "constructor_call": {
+          "armv6": "0xD14A8",
+          "armv7": "0xCF848"
+        },
+        "vptr_store": {
+          "armv6": "0xDA340",
+          "armv7": "0xD85D4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106B54",
+          "armv7": "0x104B54"
+        },
+        "vptr": {
+          "armv6": "0x106B5C",
+          "armv7": "0x104B5C"
+        },
+        "begin_slot": {
+          "address": {
+            "armv6": "0x106B70",
+            "armv7": "0x104B70"
+          },
+          "target": {
+            "armv6": "0xDA17C",
+            "armv7": "0xD8414"
+          },
+          "symbol": "Scene::AddEpilogue::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "end_slot": {
+          "address": {
+            "armv6": "0x106B78",
+            "armv7": "0x104B78"
+          },
+          "target": {
+            "armv6": "0xDA1AC",
+            "armv7": "0xD8444"
+          },
+          "symbol": "Scene::AddEpilogue::touchEnd(CGPoint,CGPoint,int)"
+        }
+      },
+      "4": {
+        "offset": "0x734",
+        "class": "Scene::AllSRankClear",
+        "constructor_call": {
+          "armv6": "0xD14C8",
+          "armv7": "0xCF868"
+        },
+        "vptr_store": {
+          "armv6": "0xD9E8C",
+          "armv7": "0xD812C"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106B00",
+          "armv7": "0x104B00"
+        },
+        "vptr": {
+          "armv6": "0x106B08",
+          "armv7": "0x104B08"
+        },
+        "begin_slot": {
+          "address": {
+            "armv6": "0x106B1C",
+            "armv7": "0x104B1C"
+          },
+          "target": {
+            "armv6": "0xD9CC8",
+            "armv7": "0xD7F6C"
+          },
+          "symbol": "Scene::AllSRankClear::touchBegin(CGPoint,CGPoint,int)"
+        },
+        "end_slot": {
+          "address": {
+            "armv6": "0x106B24",
+            "armv7": "0x104B24"
+          },
+          "target": {
+            "armv6": "0xD9CF8",
+            "armv7": "0xD7F9C"
+          },
+          "symbol": "Scene::AllSRankClear::touchEnd(CGPoint,CGPoint,int)"
+        }
+      }
+    },
+    "evidence_note": "docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md"
   }
 }

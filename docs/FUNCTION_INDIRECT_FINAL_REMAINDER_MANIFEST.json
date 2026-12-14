@@ -99,5 +99,47 @@
     "classified": 65,
     "unclassified": 0
   },
-  "scope": "Complete static BLX-register instruction census in paired ARMv6/ARMv7 __TEXT,__text; does not cover BX tail transfers, Objective-C runtime dispatch or non-ARM code."
+  "scope": "Complete static BLX-register instruction census in paired ARMv6/ARMv7 __TEXT,__text; does not cover BX tail transfers, Objective-C runtime dispatch or non-ARM code.",
+  "congraturation_touch_dispatch": {
+    "evidence_note": "docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md",
+    "two_of_19_vtable_blx_sites_have_full_branch_targets": true,
+    "selector_field": "Congraturation+0x890",
+    "valid_selectors": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "early_return_selector": -1,
+    "invalid_selector": {
+      "values": ">4",
+      "receiver": "0x00000000",
+      "vptr_load_guarded": false
+    },
+    "selector_classes": [
+      "Scene::RankList",
+      "Scene::TotalRank",
+      "Scene::AddScenario",
+      "Scene::AddEpilogue",
+      "Scene::AllSRankClear"
+    ],
+    "armv6": {
+      "touchBegin_blx": "0xD17AC",
+      "touchEnd_blx": "0xD16B0"
+    },
+    "armv7": {
+      "touchBegin_blx": "0xCFB4C",
+      "touchEnd_blx": "0xCFA50"
+    },
+    "concrete_slots": {
+      "touchBegin": "+0x14",
+      "touchEnd": "+0x1C"
+    },
+    "classification_count_unchanged": {
+      "total": 65,
+      "classified": 65,
+      "unclassified": 0
+    }
+  }
 }

@@ -55,3 +55,8 @@ The earlier “unattributed dyld binding-helper” label is withdrawn. This call
 The ALUT site's exact WAVE/AU field selection, five codec pointers, endian helper and codec argument ABI are in ALUT_LOADFILE_DISPATCH_NOTES.md.
 
 This closes the complete static census of BLX-register instructions in both retained __TEXT,__text slices. It does not claim exhaustive coverage of BX tail transfers, Objective-C runtime dispatch, runtime-loaded code or non-ARM code paths.
+
+
+## Congraturation begin/end vtable targets
+
+The two Congraturation entries in the 19-site object-vtable BLX group are now fully resolved across five selector values. Selector field `Congraturation+0x890` selects RankList, TotalRank, AddScenario, AddEpilogue or AllSRankClear; the five embedded constructors establish the receiver vptrs, and all ten raw begin/end slot words match their exact child-class STABS methods in ARMv6/ARMv7. Selector -1 returns early; >4 takes the zero-receiver invalid fallback. Detailed paired evidence is in `docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md`. This refines target provenance but does not change the global 65/65 classification total.

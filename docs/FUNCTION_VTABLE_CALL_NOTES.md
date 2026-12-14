@@ -76,7 +76,7 @@ Both `Scene::Game::dialogTouchBegin` and `dialogTouchEnd` branch on `Game+0xA87C
 
 The `Game+0x4188` address belongs to the selector-8/9 TextWindow branch only. It must not be used as the common receiver for dialog begin/end. For selector 3, the exact BLX target words remain `+0x14 → ItemGet::touchBegin` and `+0x1C → ItemGet::touchEnd`, with raw values and slot addresses listed above. Other branch-specific begin/end slot words are not inferred.
 
-### Explain::changePage
+### Scene::Congraturation::touchBegin / touchEnd receiver selection\n\nBoth methods use the selector field `Congraturation+0x890`; selector -1 returns early. Selectors 0–4 select five constructor-backed embedded receivers: RankList (`+0x04`), TotalRank (`+0x5E8`), AddScenario (`+0x688`), AddEpilogue (`+0x6E0`) and AllSRankClear (`+0x734`). Their constructors establish the paired V6/V7 vptrs. Both methods have all raw slot words recovered: `touchBegin` uses +0x14 and `touchEnd` +0x1C, with each selector resolving to the correspondingly named child method. Selectors greater than 4 set the receiver to zero before the common vptr load and are recorded as invalid-state fallback, not as a class. Full switch PCs, vptr stores, raw slot addresses and targets: `docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md`.\n\n### Explain::changePage
 
 The method selects an object pointer from its page/control-state branch path, loads the first word as a vtable pointer, reads slot `+0x40`, and invokes it through `BLX r1`. The receiver is the selected object passed in the corresponding argument register; the exact slot's source-level method name remains unresolved.
 
@@ -88,7 +88,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-The Game child-touch, Menu child-touch and Explain child-touch BX receiver/slot routes are now resolved in their per-owner notes and in `FUNCTION_CALLGRAPH_MANIFEST.json`. Next, recover the still-unassigned raw begin/end slot words (+0x14/+0x1C) for those already receiver-mapped selector branches, starting with the branch-selected `Scene::Congraturation::touchBegin/touchEnd` path. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the selector-3 Game dialog ItemGet pair is already concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+The Congraturation begin/end pair is now receiver- and slot-resolved for all five valid selectors. Continue with the still-unassigned raw begin/end slot words (+0x14/+0x1C) for the already receiver-mapped Game child-touch, Menu child-touch and Explain child-touch selector branches. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the Game dialog selector-3 ItemGet pair and Congraturation's five child routes are concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection
@@ -99,3 +99,8 @@ The four Menu touch handlers share selector field `Menu+0xDC4`. Valid selectors 
 ### Scene::Explain child-touch receiver selection
 
 All four Explain touch handlers share selector field `Explain+0x8E4`: selectors 0/1/>5 use ExplainOverview at +0x04, selector 2 ExplainRule at +0x9C, selector 3 ExplainControl at +0x134, selector 4 ExplainMode at +0x1E0, and selector 5 ExplainSpecialBase at +0x28C. Constructor-established vptrs are recorded in `docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md`. This is a branch-selected receiver set. The BX move/cancel +0x18/+0x20 slot words are resolved there; do not infer begin/end BLX +0x14/+0x1C contents from them.
+
+
+### Scene::Congraturation::touchBegin / touchEnd — all receiver branches and raw slots resolved
+
+Both callbacks use `Congraturation+0x890`, with selector -1 returning early and selectors 0–4 selecting RankList (+0x04), TotalRank (+0x5E8), AddScenario (+0x688), AddEpilogue (+0x6E0) and AllSRankClear (+0x734). Each embedded constructor establishes its own vptr. Raw +0x14 begin and +0x1C end words are resolved to the corresponding child-class methods in both slices. Selectors >4 take a zero-receiver fallback and are not assigned a concrete target. Full PC, constructor, vptr and slot tables: `docs/FUNCTION_CONGRATURATION_TOUCH_BLX_TARGET_NOTES.md`.
