@@ -98,3 +98,8 @@ The preceding instructions resolve a PC-relative pointer and load the final bran
 - The startup start transfer remains outside STABS ownership.
 
 This is a static ARM-state census. It does not claim that every dynamic target or runtime receiver class has been resolved.
+
+
+## Startup transfer target: imported _exit
+
+The unowned startup BX is now symbolically resolved in both slices through the actual __DATA,__nl_symbol_ptr entry and LC_DYSYMTAB indirect-symbol table. ARMv6 calculates slot 0x1010FC; ARMv7 calculates 0xFF0FC. Both are slot index 56, indirect-symbol index 258 and nlist symbol 25241 named _exit. The on-disk pointer words are zero, so the result is an import-symbol identification, not a runtime-bound target address. Full PC-relative arithmetic and section metadata: docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md. This is separate from the preceding startup BLX to _main.

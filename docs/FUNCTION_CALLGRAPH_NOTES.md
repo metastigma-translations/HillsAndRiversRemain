@@ -76,3 +76,6 @@ The four Boost _mfi member-pointer BX wrappers now have exact bound-target prove
 
 
 The five Boost.Function manager tail dispatches are now resolved from their descriptor word-0 pointers to exact STABS manager entries. Their five signature/table/manager/invoker pairs and direct assignment callers are recorded in docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md. Together with the four _mfi member-pointer transfers, all nine non-vtable/non-startup BX tail groups now have concrete target provenance.
+
+
+The single unowned startup BX tail transfer is now identified as an import through __DATA,__nl_symbol_ptr to _exit in both ARMv6 and ARMv7. V6 slot 0x1010FC and V7 slot 0xFF0FC both map via indirect-symbol index 258 to nlist symbol 25241 (_exit); the original slot word is zero and is not misreported as a runtime target address. See docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md. Concrete dynamic targets remain open for the 23 object-vtable tail sites.

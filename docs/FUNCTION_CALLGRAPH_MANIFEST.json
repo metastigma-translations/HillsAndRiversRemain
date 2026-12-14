@@ -377,6 +377,31 @@
         }
       ],
       "note": "docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md"
+    },
+    "startup_import": {
+      "bx_pc": {
+        "armv6": "0x2938",
+        "armv7": "0x20D0"
+      },
+      "symbol": "_exit",
+      "section": "__DATA,__nl_symbol_ptr",
+      "slot": {
+        "armv6": "0x1010FC",
+        "armv7": "0xFF0FC"
+      },
+      "section_start": {
+        "armv6": "0x10101C",
+        "armv7": "0xFF01C"
+      },
+      "slot_index": 56,
+      "indirect_symbol_index": 258,
+      "nlist_symbol_index": 25241,
+      "on_disk_pointer_contents": {
+        "armv6": "0x00000000",
+        "armv7": "0x00000000"
+      },
+      "identification": "Mach-O LC_DYSYMTAB indirect-symbol entry names _exit in both slices; pointer bytes are unbound/zero in original file",
+      "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     }
   }
 }
