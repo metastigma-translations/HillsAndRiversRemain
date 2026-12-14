@@ -100,3 +100,6 @@ The Game child-touch pair is now mapped independently from the Game dialog pair.
 
 
 Game dialog BLX begin/end dispatch has a selector-specific receiver map under `Game+0xA87C`: ItemGet (selector 3 via `Game+0xE90 +0x0C = Game+0xE9C`), EventMessageWindow (4), EventText (5), FullItemMessage (6), ReplaceItem (7), and TextWindow (8/9 via `Game+0x4188`). Thus `Game+0x4188` is not a universal receiver. Selector-3 raw targets are begin slot +0x14 → `ItemGet::touchBegin` and end slot +0x1C → `ItemGet::touchEnd`; the other selector-specific slot contents remain unassigned unless separately recovered. See `FUNCTION_VTABLE_CALL_NOTES.md`, `FUNCTION_VTABLE_CALL_MANIFEST.json` and `FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md`.
+
+
+The Menu child-touch BX pair is now receiver- and target-resolved independently from Game's selectors: Menu+0xDC4 selectors 1/2/5 route to MessageWindow at +0xB80, selector 3 to Config at +0x04, and selector 4 to Explain at +0x290. The exact raw +0x18 move and +0x20 cancel vtable words match the corresponding class methods in both slices. Invalid values use the null-sentinel diagnostic path. Full evidence: `docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md`.

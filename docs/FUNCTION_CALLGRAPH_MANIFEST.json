@@ -404,8 +404,8 @@
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     },
     "object_vtable_fixed_receiver": {
-      "resolved_sites": 5,
-      "remaining_receiver_dependent_sites": 18,
+      "resolved_sites": 7,
+      "remaining_receiver_dependent_sites": 16,
       "resolved": [
         {
           "owner": "Scene::Free::restoreTransaction()",
@@ -502,6 +502,38 @@
           "slot": "0x20",
           "selector_field": "Game+0xA844",
           "selector_mapped_count": 23
+        },
+        {
+          "owner": "Scene::Menu::childTouchMove",
+          "bx_pc": {
+            "armv6": "0x8C6A4",
+            "armv7": "0x8AD50"
+          },
+          "slot": "0x18",
+          "selector_field": "Menu+0xDC4",
+          "selector_mapped_count": 5,
+          "receivers": [
+            "Scene::MessageWindow",
+            "Scene::Config",
+            "Scene::Explain"
+          ],
+          "invalid_selector": "null sentinel; no concrete target"
+        },
+        {
+          "owner": "Scene::Menu::childTouchCancel",
+          "bx_pc": {
+            "armv6": "0x8C564",
+            "armv7": "0x8AC10"
+          },
+          "slot": "0x20",
+          "selector_field": "Menu+0xDC4",
+          "selector_mapped_count": 5,
+          "receivers": [
+            "Scene::MessageWindow",
+            "Scene::Config",
+            "Scene::Explain"
+          ],
+          "invalid_selector": "null sentinel; no concrete target"
         }
       ]
     },
@@ -1198,6 +1230,256 @@
         }
       },
       "note": "docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md"
+    },
+    "menu_child_touch_dispatch": {
+      "selector_field": "Menu+0xDC4",
+      "fixed_universal_receiver": false,
+      "branch_table": {
+        "selector_field": "Menu+0xDC4",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "1": {
+            "selectors": [
+              1
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "2": {
+            "selectors": [
+              2
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "3": {
+            "selectors": [
+              3
+            ],
+            "game_offset": "Menu+0x04",
+            "class": "Scene::Config",
+            "constructor_call": {
+              "armv6": "0x8D6BC",
+              "armv7": "0x8BD64"
+            },
+            "vptr_store": {
+              "armv6": "0x91928",
+              "armv7": "0x8FFA4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106074",
+              "armv7": "0x104074"
+            },
+            "vptr": {
+              "armv6": "0x10607C",
+              "armv7": "0x10407C"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "Menu+0x290",
+            "class": "Scene::Explain",
+            "constructor_call": {
+              "armv6": "0x8D6DC",
+              "armv7": "0x8BD84"
+            },
+            "vptr_store": {
+              "armv6": "0x939D4",
+              "armv7": "0x92048"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1060E8",
+              "armv7": "0x1040E8"
+            },
+            "vptr": {
+              "armv6": "0x1060F0",
+              "armv7": "0x1040F0"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          }
+        },
+        "invalid_selector": {
+          "values": "0 or >5",
+          "selected_receiver": "null",
+          "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+        }
+      },
+      "methods": {
+        "childTouchMove": {
+          "entry": {
+            "armv6": "0x8C62C",
+            "armv7": "0x8ACD8"
+          },
+          "selector_load": {
+            "armv6": "0x8C638",
+            "armv7": "0x8ACE4"
+          },
+          "vptr_load": {
+            "armv6": "0x8C690",
+            "armv7": "0x8AD3C"
+          },
+          "slot_load": {
+            "armv6": "0x8C698",
+            "armv7": "0x8AD44"
+          },
+          "bx_pc": {
+            "armv6": "0x8C6A4",
+            "armv7": "0x8AD50"
+          },
+          "slot": "0x18",
+          "targets": {
+            "MessageWindow": {
+              "effective_slot": {
+                "armv6": "0x105D04",
+                "armv7": "0x103D04"
+              },
+              "raw_target": {
+                "armv6": "0x68D20",
+                "armv7": "0x675BC"
+              },
+              "symbol": "Scene::MessageWindow::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "Config": {
+              "effective_slot": {
+                "armv6": "0x106094",
+                "armv7": "0x104094"
+              },
+              "raw_target": {
+                "armv6": "0x91FF8",
+                "armv7": "0x90674"
+              },
+              "symbol": "Scene::Config::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "Explain": {
+              "effective_slot": {
+                "armv6": "0x106108",
+                "armv7": "0x104108"
+              },
+              "raw_target": {
+                "armv6": "0x938D4",
+                "armv7": "0x91F48"
+              },
+              "symbol": "Scene::Explain::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            }
+          }
+        },
+        "childTouchCancel": {
+          "entry": {
+            "armv6": "0x8C4F4",
+            "armv7": "0x8ABA0"
+          },
+          "selector_load": {
+            "armv6": "0x8C4FC",
+            "armv7": "0x8ABA8"
+          },
+          "vptr_load": {
+            "armv6": "0x8C554",
+            "armv7": "0x8AC00"
+          },
+          "slot_load": {
+            "armv6": "0x8C55C",
+            "armv7": "0x8AC08"
+          },
+          "bx_pc": {
+            "armv6": "0x8C564",
+            "armv7": "0x8AC10"
+          },
+          "slot": "0x20",
+          "targets": {
+            "MessageWindow": {
+              "effective_slot": {
+                "armv6": "0x105D0C",
+                "armv7": "0x103D0C"
+              },
+              "raw_target": {
+                "armv6": "0x68520",
+                "armv7": "0x66DB8"
+              },
+              "symbol": "Scene::MessageWindow::touchCancel()"
+            },
+            "Config": {
+              "effective_slot": {
+                "armv6": "0x10609C",
+                "armv7": "0x10409C"
+              },
+              "raw_target": {
+                "armv6": "0x90FEC",
+                "armv7": "0x8F66C"
+              },
+              "symbol": "Scene::Config::touchCancel()"
+            },
+            "Explain": {
+              "effective_slot": {
+                "armv6": "0x106110",
+                "armv7": "0x104110"
+              },
+              "raw_target": {
+                "armv6": "0x92BB8",
+                "armv7": "0x9122C"
+              },
+              "symbol": "Scene::Explain::touchCancel()"
+            }
+          }
+        }
+      },
+      "note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
+      "boundary": "All valid selectors 1..5 resolved; invalid 0/>5 select null sentinel and are not assigned a vtable target."
     }
   },
   "blx_vtable_receiver_resolution": {

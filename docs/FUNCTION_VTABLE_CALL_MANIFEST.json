@@ -430,14 +430,270 @@
       "armv6": "0x8C750",
       "armv7": "0x8ADFC",
       "offset": "0x14",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected Menu child object via Menu+0xDC4; selectors 1/2/5 select MessageWindow, 3 selects Config, 4 selects Explain. This is not a single universal receiver.",
+      "receiver_selection": {
+        "selector_field": "Menu+0xDC4",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "1": {
+            "selectors": [
+              1
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "2": {
+            "selectors": [
+              2
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "3": {
+            "selectors": [
+              3
+            ],
+            "game_offset": "Menu+0x04",
+            "class": "Scene::Config",
+            "constructor_call": {
+              "armv6": "0x8D6BC",
+              "armv7": "0x8BD64"
+            },
+            "vptr_store": {
+              "armv6": "0x91928",
+              "armv7": "0x8FFA4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106074",
+              "armv7": "0x104074"
+            },
+            "vptr": {
+              "armv6": "0x10607C",
+              "armv7": "0x10407C"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "Menu+0x290",
+            "class": "Scene::Explain",
+            "constructor_call": {
+              "armv6": "0x8D6DC",
+              "armv7": "0x8BD84"
+            },
+            "vptr_store": {
+              "armv6": "0x939D4",
+              "armv7": "0x92048"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1060E8",
+              "armv7": "0x1040E8"
+            },
+            "vptr": {
+              "armv6": "0x1060F0",
+              "armv7": "0x1040F0"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          }
+        },
+        "invalid_selector": {
+          "values": "0 or >5",
+          "selected_receiver": "null",
+          "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+        },
+        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
+        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots."
+      }
     },
     {
       "owner": "Scene::Menu::childTouchEnd",
       "armv6": "0x8C610",
       "armv7": "0x8ACBC",
       "offset": "0x1C",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected Menu child object via Menu+0xDC4; selectors 1/2/5 select MessageWindow, 3 selects Config, 4 selects Explain. This is not a single universal receiver.",
+      "receiver_selection": {
+        "selector_field": "Menu+0xDC4",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "1": {
+            "selectors": [
+              1
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "2": {
+            "selectors": [
+              2
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          },
+          "3": {
+            "selectors": [
+              3
+            ],
+            "game_offset": "Menu+0x04",
+            "class": "Scene::Config",
+            "constructor_call": {
+              "armv6": "0x8D6BC",
+              "armv7": "0x8BD64"
+            },
+            "vptr_store": {
+              "armv6": "0x91928",
+              "armv7": "0x8FFA4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106074",
+              "armv7": "0x104074"
+            },
+            "vptr": {
+              "armv6": "0x10607C",
+              "armv7": "0x10407C"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "Menu+0x290",
+            "class": "Scene::Explain",
+            "constructor_call": {
+              "armv6": "0x8D6DC",
+              "armv7": "0x8BD84"
+            },
+            "vptr_store": {
+              "armv6": "0x939D4",
+              "armv7": "0x92048"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1060E8",
+              "armv7": "0x1040E8"
+            },
+            "vptr": {
+              "armv6": "0x1060F0",
+              "armv7": "0x1040F0"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "Menu+0xB80",
+            "class": "Scene::MessageWindow",
+            "constructor_call": {
+              "armv6": "0x8D6FC",
+              "armv7": "0x8BDA4"
+            },
+            "vptr_store": {
+              "armv6": "0x68A2C",
+              "armv7": "0x672C8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105CE4",
+              "armv7": "0x103CE4"
+            },
+            "vptr": {
+              "armv6": "0x105CEC",
+              "armv7": "0x103CEC"
+            }
+          }
+        },
+        "invalid_selector": {
+          "values": "0 or >5",
+          "selected_receiver": "null",
+          "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+        },
+        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
+        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots."
+      }
     },
     {
       "owner": "Scene::Explain::childTouchBegin",
@@ -534,7 +790,8 @@
   "boundaries": {
     "concrete_vtable_slot_targets": "Selector-3 Game dialog begin/end targets are exact: ItemGet slot +0x14 -> touchBegin and slot +0x1C -> touchEnd in both slices. Receiver class/vptr is constructor-backed for selectors 3–9; Game+0x4188 is TextWindow for selectors 8/9 only, never a universal receiver. Other selector-specific begin/end slot words remain unassigned unless independently recovered.",
     "method_names": "only named where raw slot words were matched to exact STABS function entries; never inferred from byte offsets alone",
-    "scope": "static vtable dispatch paths; all 65 BLX-register instructions are classified across the paired indirect-call manifests, but classification does not imply every runtime virtual destination is resolved"
+    "scope": "static vtable dispatch paths; all 65 BLX-register instructions are classified across the paired indirect-call manifests, but classification does not imply every runtime virtual destination is resolved",
+    "menu_touch_receiver_selection": "Menu::childTouchBegin/End/Move/Cancel share Menu+0xDC4 and branch to MessageWindow (+0xB80) for selectors 1/2/5, Config (+0x04) for selector 3, and Explain (+0x290) for selector 4. The BX move/cancel slots +0x18/+0x20 are raw-word resolved in FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md; begin/end slot contents +0x14/+0x1C are not inferred."
   },
   "other_classified_indirect_sites_per_architecture": 46,
   "full_blx_register_accounting": {
@@ -700,5 +957,132 @@
         "scope": "selectors 8 and 9 only"
       }
     }
+  },
+  "menu_child_touch_receiver_selection": {
+    "selector_field": "Menu+0xDC4",
+    "fixed_universal_receiver": false,
+    "branches": {
+      "1": {
+        "selectors": [
+          1
+        ],
+        "game_offset": "Menu+0xB80",
+        "class": "Scene::MessageWindow",
+        "constructor_call": {
+          "armv6": "0x8D6FC",
+          "armv7": "0x8BDA4"
+        },
+        "vptr_store": {
+          "armv6": "0x68A2C",
+          "armv7": "0x672C8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105CE4",
+          "armv7": "0x103CE4"
+        },
+        "vptr": {
+          "armv6": "0x105CEC",
+          "armv7": "0x103CEC"
+        }
+      },
+      "2": {
+        "selectors": [
+          2
+        ],
+        "game_offset": "Menu+0xB80",
+        "class": "Scene::MessageWindow",
+        "constructor_call": {
+          "armv6": "0x8D6FC",
+          "armv7": "0x8BDA4"
+        },
+        "vptr_store": {
+          "armv6": "0x68A2C",
+          "armv7": "0x672C8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105CE4",
+          "armv7": "0x103CE4"
+        },
+        "vptr": {
+          "armv6": "0x105CEC",
+          "armv7": "0x103CEC"
+        }
+      },
+      "3": {
+        "selectors": [
+          3
+        ],
+        "game_offset": "Menu+0x04",
+        "class": "Scene::Config",
+        "constructor_call": {
+          "armv6": "0x8D6BC",
+          "armv7": "0x8BD64"
+        },
+        "vptr_store": {
+          "armv6": "0x91928",
+          "armv7": "0x8FFA4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106074",
+          "armv7": "0x104074"
+        },
+        "vptr": {
+          "armv6": "0x10607C",
+          "armv7": "0x10407C"
+        }
+      },
+      "4": {
+        "selectors": [
+          4
+        ],
+        "game_offset": "Menu+0x290",
+        "class": "Scene::Explain",
+        "constructor_call": {
+          "armv6": "0x8D6DC",
+          "armv7": "0x8BD84"
+        },
+        "vptr_store": {
+          "armv6": "0x939D4",
+          "armv7": "0x92048"
+        },
+        "vtable_symbol": {
+          "armv6": "0x1060E8",
+          "armv7": "0x1040E8"
+        },
+        "vptr": {
+          "armv6": "0x1060F0",
+          "armv7": "0x1040F0"
+        }
+      },
+      "5": {
+        "selectors": [
+          5
+        ],
+        "game_offset": "Menu+0xB80",
+        "class": "Scene::MessageWindow",
+        "constructor_call": {
+          "armv6": "0x8D6FC",
+          "armv7": "0x8BDA4"
+        },
+        "vptr_store": {
+          "armv6": "0x68A2C",
+          "armv7": "0x672C8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105CE4",
+          "armv7": "0x103CE4"
+        },
+        "vptr": {
+          "armv6": "0x105CEC",
+          "armv7": "0x103CEC"
+        }
+      }
+    },
+    "invalid_selector": {
+      "values": "0 or >5",
+      "selected_receiver": "null",
+      "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+    },
+    "note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md"
   }
 }
