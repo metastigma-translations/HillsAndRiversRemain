@@ -1389,6 +1389,74 @@ bool testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor() {
                   "injected IsEventAppear receives the original raw +0x06/+0x07 descriptor bytes");
 }
 
+
+bool testEngineScriptEventCheckCommitsIntervalTargetAndOneShotToOwnedDescriptorTable() {
+    engine::GameEngineRuntime source(game::MapState{}, 0);
+    source.state().stateLoopGateA850 = -1;
+    source.state().scriptTimerFlagsA710 = std::uint8_t{0};
+    source.state().scriptTimerValueA714 = 0;
+
+    script::ScriptEventRuntimeSnapshot initial{};
+    auto timerDescriptor = makeNativeTimerEventDescriptor(5, 0, 0, 0);
+    timerDescriptor[6] = 0; // Native IsEventAppear unconditional-success fast path.
+    timerDescriptor[20] = 2; // Signed BE16 repeat interval = +2.
+    timerDescriptor[21] = 1; // Repeating timer.
+    // Count-down threshold is ceil(0 / 30) = 0. Target 0 passes, then the
+    // native interval subtracts two, wraps target to -2 and marks +0x24 fired.
+    auto opaqueDescriptor = makeNativeTimerEventDescriptor(4, 1, 0x1234, 0);
+    opaqueDescriptor.fill(0xD7);
+    initial.descriptorTable.descriptors = {
+        timerDescriptor, opaqueDescriptor
+    };
+    source.restoreNativeScriptEventSnapshot(initial);
+
+    RecordingGameEngineScriptEventHost predicateHost;
+    script::ScriptEventCheckRequest request{};
+    request.eventType = 5;
+    request.descriptorSelector = 0;
+    const auto checked = source.runScriptEventCheck(request, predicateHost);
+    const auto live = source.copyNativeScriptEventSnapshot();
+    if (!expect(checked.status == script::ScriptEventCheckStatus::reserved_active
+                    && checked.matchedEventIndex == std::optional<std::size_t>{0}
+                    && checked.timerDescriptorMutated,
+                "the engine-owned type-5 repeating timer is matched and reserved")) {
+        return false;
+    }
+    if (!expect(predicateHost.appearanceCalls.empty(),
+                "raw descriptor +0x06 == 0 bypasses the injected IsEventAppear host")) {
+        return false;
+    }
+    if (!expect(live.has_value()
+                    && live->descriptorTable.descriptors.size() == 2
+                    && live->queue.activeEventIndex == 0,
+                "EventCheck commits the loaded descriptor table and queue into the engine-owned Script snapshot")) {
+        return false;
+    }
+
+    auto expectedTimer = timerDescriptor;
+    expectedTimer[22] = 0xFFu;
+    expectedTimer[23] = 0xFEu;
+    expectedTimer[24] = 1u;
+    if (!expect(live->descriptorTable.descriptors[0] == expectedTimer
+                    && live->descriptorTable.descriptors[1] == opaqueDescriptor,
+                "only native timer +0x22/+0x24 bytes change; every other descriptor byte stays lossless")) {
+        return false;
+    }
+
+    const auto globals = source.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(game::MapState{}, 0);
+    if (!expect(restored.restoreNativeGameGlobals(globals),
+                "the Game globals snapshot accepts the owned mutated Script descriptor state")) {
+        return false;
+    }
+    const auto afterRestore = restored.copyNativeScriptEventSnapshot();
+    return expect(afterRestore.has_value()
+                      && afterRestore->descriptorTable.descriptors ==
+                          live->descriptorTable.descriptors
+                      && afterRestore->queue.activeEventIndex == 0,
+                  "mutated timer target/fired bytes and queue state survive GameEngine globals copy/restore");
+}
+
 bool testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals() {
     engine::GameEngineRuntime source(game::MapState{}, 0);
     script::ScriptEventRuntimeSnapshot snapshot{};
@@ -4970,6 +5038,7 @@ int main() {
         && testNativeGameGlobalsSnapshotRoundTripsTurnEndBombAndSallyFields()
         && testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot()
         && testEngineScriptEventCheckCommitsOneShotIntoLosslessRawDescriptor()
+        && testEngineScriptEventCheckCommitsIntervalTargetAndOneShotToOwnedDescriptorTable()
         && testEngineScriptEventSnapshotRoundTripsThroughNativeGameGlobals()
         && testEngineScriptEventWinnerAndQueueFullKeepNativeOneShotMutation()
         && testEngineScriptEventCheckRequiresLoadedSnapshotAndOwnedWinnerState()
@@ -5037,5 +5106,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 92 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 93 GameEngineRuntime test groups\n";
 }
