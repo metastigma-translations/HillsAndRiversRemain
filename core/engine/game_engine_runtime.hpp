@@ -728,7 +728,7 @@ public:
         };
     }
 
-    [[nodiscard]] bool restoreNativeGameGlobals(
+    bool restoreNativeGameGlobals(
         const GameEngineGlobalsSnapshot& snapshot) {
         std::optional<battle::NativeMt19937> restoredGameRandom{};
         if (snapshot.gameLocalRandom.has_value()) {
