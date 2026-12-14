@@ -73,3 +73,6 @@ The complete ARMv6/ARMv7 BX Rm inventory is now separate from the direct BL/BLX 
 
 
 The four Boost _mfi member-pointer BX wrappers now have exact bound-target provenance: Game GetColIdx; Config's BGM/SE/rotate setters (three concrete bound objects share one adapter); and yas::Animation update/draw callbacks. The original source tables, pair words, zero adjustment values and paired caller sites are recorded in docs/FUNCTION_MFI_BX_TARGET_NOTES.md. These targets remain BX tail transfers, not added BLX edges.
+
+
+The five Boost.Function manager tail dispatches are now resolved from their descriptor word-0 pointers to exact STABS manager entries. Their five signature/table/manager/invoker pairs and direct assignment callers are recorded in docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md. Together with the four _mfi member-pointer transfers, all nine non-vtable/non-startup BX tail groups now have concrete target provenance.

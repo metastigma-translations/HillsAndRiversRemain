@@ -270,6 +270,113 @@
       }
     },
     "note": "docs/FUNCTION_MFI_BX_TARGET_NOTES.md",
-    "distinction": "Animation cmf0<void> draw target is separate from cmf0<bool> SplashAnimationList completion predicate isPlayEnd()."
+    "distinction": "Animation cmf0<void> draw target is separate from cmf0<bool> SplashAnimationList completion predicate isPlayEnd().",
+    "boost_function_managers": {
+      "method": "read word 0 from the native two-word function1 descriptor table and match it to retained STABS N_FUN entry",
+      "resolved_groups_per_architecture": 5,
+      "targets": [
+        {
+          "signature": "bool(CGRect const&)",
+          "bx_pc": {
+            "armv6": "0x40598",
+            "armv7": "0x3F264"
+          },
+          "table": {
+            "armv6": "0x103240",
+            "armv7": "0x101240"
+          },
+          "manager": {
+            "armv6": "0x46720",
+            "armv7": "0x45404"
+          },
+          "invoker": {
+            "armv6": "0x43B4C",
+            "armv7": "0x42830"
+          },
+          "symbol": "functor_manager<bind_t<bool, cmf1<bool, Scene::Game, CGRect const&>>>::manage"
+        },
+        {
+          "signature": "int(int)",
+          "bx_pc": {
+            "armv6": "0x405DC",
+            "armv7": "0x3F2A8"
+          },
+          "table": {
+            "armv6": "0x103248",
+            "armv7": "0x101248"
+          },
+          "manager": {
+            "armv6": "0x4664C",
+            "armv7": "0x45330"
+          },
+          "invoker": {
+            "armv6": "0x43BC4",
+            "armv7": "0x428A8"
+          },
+          "symbol": "functor_manager<bind_t<int, cmf1<int, Scene::Game, int>>>::manage"
+        },
+        {
+          "signature": "bool(int)",
+          "bx_pc": {
+            "armv6": "0x40804",
+            "armv7": "0x3F4D0"
+          },
+          "table": {
+            "armv6": "0x102B04",
+            "armv7": "0x100B04"
+          },
+          "manager": {
+            "armv6": "0x46844",
+            "armv7": "0x45528"
+          },
+          "invoker": {
+            "armv6": "0x43CF8",
+            "armv7": "0x429DC"
+          },
+          "symbol": "functor_manager<bind_t<bool, cmf3<bool, Scene::Game, int, int, int>>>::manage"
+        },
+        {
+          "signature": "void(bool)",
+          "bx_pc": {
+            "armv6": "0x92128",
+            "armv7": "0x907A4"
+          },
+          "table": {
+            "armv6": "0x1035DC",
+            "armv7": "0x1015DC"
+          },
+          "manager": {
+            "armv6": "0x92318",
+            "armv7": "0x90994"
+          },
+          "invoker": {
+            "armv6": "0x92250",
+            "armv7": "0x908CC"
+          },
+          "symbol": "functor_manager<bind_t<void, mf1<void, Scene::Config, bool>>>::manage"
+        },
+        {
+          "signature": "bool(ipl::Vector2&)",
+          "bx_pc": {
+            "armv6": "0xDAE08",
+            "armv7": "0xD90A4"
+          },
+          "table": {
+            "armv6": "0x102F68",
+            "armv7": "0x100F68"
+          },
+          "manager": {
+            "armv6": "0x46578",
+            "armv7": "0x4525C"
+          },
+          "invoker": {
+            "armv6": "0x43C3C",
+            "armv7": "0x42920"
+          },
+          "symbol": "functor_manager<bind_t<bool, cmf1<bool, Scene::Game, ipl::Vector2&>>>::manage"
+        }
+      ],
+      "note": "docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md"
+    }
   }
 }

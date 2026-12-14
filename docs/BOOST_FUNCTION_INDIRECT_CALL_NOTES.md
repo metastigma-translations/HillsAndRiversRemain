@@ -132,3 +132,8 @@ The full function signatures, descriptor-table addresses and member-pointer word
 ## 7. Additional BX member-pointer target closure
 
 The four non-LR BX tail wrappers are now independently resolved through their incoming member-function pointers: Game integer callback → `GetColIdx`, Config bool callback → one of the three BGM/SE/rotate switch setters, mutable Animation callback → `yas::Animation::update()`, and const Animation callback → `yas::Animation::draw() const`. Their BX PCs, exact member-pointer tables/non-lazy pointer slots, pair values and paired ARMv6/ARMv7 targets are in `docs/FUNCTION_MFI_BX_TARGET_NOTES.md`. This is a separate BX census result and does not change the earlier 65-site BLX-register totals in this note.
+
+
+## 8. BX manager entry points closed
+
+The five `boost::function1<T>::assign_to_own()` BX r3 transfers are now connected to the exact word-0 manager functions in the five descriptor pairs from section 2. Each source descriptor's low tag bit is tested; the non-inline path masks the tag and loads word 0 before tail dispatch. All manager destinations match exact retained STABS function entries in both slices. Full assign_to_own PCs, table addresses and function signatures: `docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md`. These BX transfers are outside the 65-instruction BLX-register census above.

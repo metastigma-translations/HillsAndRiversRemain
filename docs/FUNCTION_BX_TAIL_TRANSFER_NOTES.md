@@ -93,7 +93,7 @@ The preceding instructions resolve a PC-relative pointer and load the final bran
 
 - All 33 non-LR BX sites are control transfers, not returns. The 781/769 BX LR sites are counted separately.
 - The 23 vtable-slot sites identify exact receiver-slot dispatches, but do not by themselves identify concrete targets because the runtime receiver class selects the vtable.
-- The five Boost.Function manager sites identify the tagged descriptor lookup shape, but their concrete manager targets are not inferred here.
+- All five Boost.Function manager sites now resolve to exact manager function entries through the descriptor's word-0 pointer in __DATA,__data. The five concrete bind_t/functor_manager types and paired table addresses are in docs/FUNCTION_BOOST_MANAGER_BX_TARGET_NOTES.md. They remain distinct from the descriptor word-1 invoker targets used by operator().
 - The four Boost _mfi sites now have exact member-function target provenance: Game cmf1 → GetColIdx; Config mf1 → the three bound BGM/SE/rotate setters; Animation mf0 → update(); Animation cmf0 → draw() const. All member-pointer adjustment words are zero. Exact slot values and callsites: docs/FUNCTION_MFI_BX_TARGET_NOTES.md.
 - The startup start transfer remains outside STABS ownership.
 
