@@ -30,7 +30,7 @@ These operations explain 15 of the 65 BLX-register instructions per slice: five 
 
 ## 2. Descriptor tables recovered from Mach-O data
 
-The following two-word pairs were read directly from the architecture-specific `__DATA,__const` addresses. Both words resolve to the exact STABS function entry shown.
+The following two-word pairs were read directly from the architecture-specific `__DATA,__data` addresses. Both words resolve to the exact STABS function entry shown.
 
 | Function signature | ARMv7 table → manager / invoker | ARMv6 table → manager / invoker |
 |---|---|---|

@@ -52,10 +52,10 @@ The target addresses resolve to these preserved function symbols and source path
 
 ## Scope of the finding
 
-This classifies 15 of the 65 BLX-register instruction sites per architecture (23.1%). The same three callback targets are observed at all five direct caller sites for this template. This is a static call-target provenance result, not a claim that the callback argument is globally restricted by the C++ type to those three functions in every possible runtime context. The other 50 attributed/unattributed indirect sites are not classified by this finding.
+This section records the original TeamConfig callback group: 15 of the 65 BLX-register instruction sites per architecture. The same three callback targets are observed at all five direct caller sites for this template. This is a static call-target provenance result, not a claim that the callback argument is globally restricted by the C++ type to those three functions in every possible runtime context. Later vtable, Boost.Function, and refcount analyses bring the cumulative classification to 61 of 65 sites per architecture; four remain.
 
 The callsite PC, function owner and callback addresses agree between ARMv6 and ARMv7 after applying the architecture-specific address mapping. See the raw per-site inventory in `FUNCTION_INDIRECT_CALLS_ARMV6_ARMV7.csv.xz` and the direct caller inventory in `FUNCTION_CALL_SITES_ARMV6_ARMV7.csv.xz`.
 
-## Next bounded indirect-call group
+## Current next bounded indirect-call group
 
-Trace the touch-dispatch and scene-update candidates that load a function address from an object vtable immediately before `BLX`: `Scene::Game` dialog/child touch handlers, `Scene::Menu`, `Scene::Explain`, `Scene::Congraturation`, `Manager::touchBegin/touchEnd`, and the `Scene::Free::update` callsites. Record the exact receiver object, vtable slot and method signature only where the instruction sequence proves each part; keep the Boost type-erasure and shared-pointer virtual paths separate.
+Resolve the two ALUT `_loadFile` sites and the `boost::_mfi::cmf0<bool, yas::Animation>` callback from their loaded-pointer producers. Keep the unattributed dyld binding-helper call separate; without an owning STABS function, do not infer an application-level caller. The latest full dispatch census and exact remaining addresses are in `FUNCTION_REFCOUNT_INDIRECT_CALL_NOTES.md`.

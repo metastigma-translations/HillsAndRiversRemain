@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "classifications": {
+    "sp_counted_base": {
+      "release": {
+        "armv6": {
+          "entry": "0x4A37C",
+          "blx": "0x4A3C4",
+          "slot": "vptr+0x08"
+        },
+        "armv7": {
+          "entry": "0x49060",
+          "blx": "0x490A8",
+          "slot": "vptr+0x08"
+        },
+        "resolved_operation": "derived sp_counted_impl_*::dispose"
+      },
+      "weak_release": {
+        "armv6": {
+          "entry": "0x4A32C",
+          "blx": "0x4A370",
+          "slot": "vptr+0x0C"
+        },
+        "armv7": {
+          "entry": "0x49010",
+          "blx": "0x49054",
+          "slot": "vptr+0x0C"
+        },
+        "resolved_operation": "sp_counted_base::destroy"
+      },
+      "derived_control_block_vtables": [
+        {
+          "type": "sp_counted_impl_p<BackGroundMusic::Impl>",
+          "armv6_vtable": "0x1057EC",
+          "armv6_dispose": "0x8E54",
+          "armv7_vtable": "0x1037EC",
+          "armv7_dispose": "0x85A0"
+        },
+        {
+          "type": "sp_counted_impl_p<SoundEffect::Impl>",
+          "armv6_vtable": "0x105838",
+          "armv6_dispose": "0xA644",
+          "armv7_vtable": "0x103838",
+          "armv7_dispose": "0x9D78"
+        },
+        {
+          "type": "sp_counted_impl_p<ipl::Texture>",
+          "armv6_vtable": "0x1059D0",
+          "armv6_dispose": "0x47340",
+          "armv7_vtable": "0x1039D0",
+          "armv7_dispose": "0x46024"
+        },
+        {
+          "type": "sp_counted_impl_p<ipl::BackGroundMusic>",
+          "armv6_vtable": "0x106C50",
+          "armv6_dispose": "0xE51DC",
+          "armv7_vtable": "0x104C50",
+          "armv7_dispose": "0xE33C8"
+        },
+        {
+          "type": "sp_counted_impl_pd<ipl::SoundEffect,sp_ms_deleter>",
+          "armv6_vtable": "0x106C78",
+          "armv6_dispose": "0xE6DD0",
+          "armv7_vtable": "0x104C78",
+          "armv7_dispose": "0xE4FAC"
+        },
+        {
+          "type": "sp_counted_impl_p<Scene::Base>",
+          "armv6_vtable": "0x106CA8",
+          "armv6_dispose": "0xE3AA0",
+          "armv7_vtable": "0x104CA8",
+          "armv7_dispose": "0xE1C8C"
+        }
+      ],
+      "destroy_targets": {
+        "armv6": "0x8418",
+        "armv7": "0x7B5C"
+      }
+    },
+    "shared_count_scene_cleanup": {
+      "sites": {
+        "armv6": "0xE3D9C",
+        "armv7": "0xE1F88"
+      },
+      "constructors": {
+        "armv6": "0xE3CC8",
+        "armv7": "0xE1EB4"
+      },
+      "dispatch": "Scene::Base object vptr+0x04",
+      "base_d0": {
+        "armv6_vtable": "0x105860",
+        "armv6_target": "0xD334",
+        "armv7_vtable": "0x103860",
+        "armv7_target": "0xC9D4"
+      },
+      "game_d0_example": {
+        "armv6_vtable": "0x105904",
+        "armv6_target": "0x34CB4",
+        "armv7_vtable": "0x103904",
+        "armv7_target": "0x33BC8"
+      },
+      "path": "constructor exception-cleanup landing path"
+    },
+    "error_info_container": {
+      "refcount_ptr_release": {
+        "armv6": "0x3FAD4",
+        "armv7": "0x3E7A4",
+        "slot": "vptr+0x10",
+        "return_controls_stored_pointer_clear": true
+      },
+      "copy_boost_exception": [
+        {
+          "armv6": "0x4AFF4",
+          "armv7": "0x49CD8",
+          "slot": "vptr+0x14",
+          "role": "copy/clone into stack destination; operation argument 2"
+        },
+        {
+          "armv6": "0x4B02C",
+          "armv7": "0x49D10",
+          "slot": "vptr+0x0C",
+          "role": "post-copy reference operation"
+        },
+        {
+          "armv6": "0x4B0D4",
+          "armv7": "0x49DB8",
+          "slot": "vptr+0x0C",
+          "role": "post-copy reference operation"
+        }
+      ],
+      "injector_copy_constructors": [
+        {
+          "type": "error_info_injector<std::out_of_range>",
+          "armv6_owner": "0x4C710",
+          "armv6_blx": "0x4C7BC",
+          "armv7_owner": "0x4B3F0",
+          "armv7_blx": "0x4B49C",
+          "slot": "vptr+0x0C"
+        },
+        {
+          "type": "error_info_injector<boost::bad_function_call>",
+          "armv6_owner": "0x7CACC",
+          "armv6_blx": "0x7CB78",
+          "armv7_owner": "0x7B274",
+          "armv7_blx": "0x7B320",
+          "slot": "vptr+0x0C"
+        }
+      ],
+      "unresolved_dynamic_target_names": true
+    }
+  },
+  "indirect_site_accounting_per_architecture": {
+    "previous_classified": 52,
+    "newly_classified": 9,
+    "classified_total": 61,
+    "total_blx_register_sites": 65,
+    "remaining_unclassified": 4,
+    "remaining_sites": {
+      "armv6": [
+        "0x2928",
+        "0xBA80",
+        "0xBCAC",
+        "0xDEF50"
+      ],
+      "armv7": [
+        "0x20C0",
+        "0xB184",
+        "0xB3B0",
+        "0xDD1AC"
+      ]
+    }
+  }
+}
