@@ -332,7 +332,8 @@ private:
     std::optional<events::EventFlagState> initialEventFlagState_{};
 };
 
-class GameEngineRuntime : public script::ScriptEventTextSink {
+class GameEngineRuntime : public script::ScriptEventTextSink,
+                          private game::GameSuspendOverrideMapReplayHost {
 public:
     using ProcessHandler =
         std::function<ProcessHandlerStatus(GameEngineRuntime&, GameEngineHost&)>;
@@ -396,6 +397,22 @@ public:
             overrideMapRuntime_,
             overrideMapRewriteRuntime_,
             host);
+    }
+
+    // Engine-owned payload overload: sorted-base refresh runs through this
+    // engine's MapRouteRuntime after the two OverrideMap owners are replayed.
+    // The external save/load owner must still supply the decoded payload.
+    [[nodiscard]] game::GameSuspendOverrideMapReplayRestoreResult
+    restoreSuspendOverrideMapFromPayload(
+        const game::GameSuspendPayload& payload) {
+        lastSuspendSortedBaseUpdateStatus_.reset();
+        auto result = game::executeGameSuspendOverrideMapReplayFromPayload(
+            payload,
+            overrideMapRuntime_,
+            overrideMapRewriteRuntime_,
+            *this);
+        result.sortedBaseUpdateStatus = lastSuspendSortedBaseUpdateStatus_;
+        return result;
     }
 
 
@@ -1400,6 +1417,13 @@ public:
     }
 
 private:
+    void updateSortedBaseData() override {
+        lastSuspendSortedBaseUpdateStatus_ = mapRuntime_.updateSortedBaseData();
+    }
+
+    std::optional<game::SortedBaseDataUpdateStatus>
+        lastSuspendSortedBaseUpdateStatus_{};
+
     GameEngineState state_{};
     game::MapRouteRuntime mapRuntime_;
     game::OverrideMapRuntime overrideMapRuntime_{};

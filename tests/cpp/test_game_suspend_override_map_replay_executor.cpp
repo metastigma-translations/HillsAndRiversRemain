@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace hills_and_rivers;
@@ -329,6 +330,44 @@ bool testReplayHonorsDisabledClearAndSortedUpdateFlags() {
         "replay executor respects explicit vector-clear and sorted-base-update flags");
 }
 
+
+bool testPayloadFacadeRefreshesEngineOwnedSortedBaseAfterReplay() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = 0;
+    }
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    const auto sortedBefore = runtime.mapRuntime().sortedBaseIndices();
+
+    if (!expect(
+            runtime.mapRuntime().setBaseUserOwnerTransition(0, 1) ==
+                game::BaseOwnershipTransitionStatus::success,
+            "fixture changes base zero owner before resume replay")) {
+        return false;
+    }
+    if (!expect(
+            runtime.mapRuntime().sortedBaseIndices() == sortedBefore,
+            "owner write leaves sorted-base cache unchanged before native refresh")) {
+        return false;
+    }
+
+    const auto payload = makePayload({}, {}, 23, 9);
+    const auto restored = runtime.restoreSuspendOverrideMapFromPayload(payload);
+    const auto& sortedAfter = runtime.mapRuntime().sortedBaseIndices();
+    return expect(
+        restored.planStatus == game::GameSuspendOverrideMapReplayPlanStatus::success
+            && restored.execution.has_value()
+            && restored.execution->status ==
+                game::GameSuspendOverrideMapReplayExecutionStatus::completed
+            && restored.execution->updateSortedBaseDataCalled
+            && restored.sortedBaseUpdateStatus.has_value()
+            && *restored.sortedBaseUpdateStatus ==
+                game::SortedBaseDataUpdateStatus::success
+            && sortedAfter.back() == 0,
+        "payload facade replays OverrideMap then refreshes the engine-owned 100-base sorted index");
+}
+
 } // namespace
 
 int main() {
@@ -339,9 +378,10 @@ int main() {
         && testReplayHonorsDisabledClearAndSortedUpdateFlags()
         && testPayloadRestoreFacadeBuildsAndExecutesPlanInOneEngineCall()
         && testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners()
-        && testPayloadRestoreFacadeRejectsDefaultInvalidPayloadWithoutMutation();
+        && testPayloadRestoreFacadeRejectsDefaultInvalidPayloadWithoutMutation()
+        && testPayloadFacadeRefreshesEngineOwnedSortedBaseAfterReplay();
     if (success) {
-        std::cout << "[PASS] 7 Game suspend OverrideMap replay executor test groups\n";
+        std::cout << "[PASS] 8 Game suspend OverrideMap replay executor test groups\n";
         return 0;
     }
     return 1;

@@ -8,6 +8,7 @@
 #include "game_suspend_override_map_replay_plan.hpp"
 #include "override_map_runtime.hpp"
 #include "override_map_rewrite_runtime.hpp"
+#include "sorted_base_data.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,7 +23,8 @@ public:
     virtual ~GameSuspendOverrideMapReplayHost() = default;
 
     // Native invokes updateSortedBaseData after setSuspendOverrideMapData
-    // returns. The data owner remains external to this replay coordinator.
+    // returns. GameEngineRuntime's payload overload binds this seam to its
+    // engine-owned MapRouteRuntime; standalone executor callers may inject it.
     virtual void updateSortedBaseData() = 0;
 };
 
@@ -130,6 +132,9 @@ struct GameSuspendOverrideMapReplayRestoreResult {
     GameSuspendOverrideMapReplayPlanStatus planStatus{
         GameSuspendOverrideMapReplayPlanStatus::success};
     std::optional<GameSuspendOverrideMapReplayExecutionResult> execution{};
+    // Populated by the GameEngine-owned MapRouteRuntime bridge. Injected
+    // standalone hosts leave this unset because their callback is opaque.
+    std::optional<SortedBaseDataUpdateStatus> sortedBaseUpdateStatus{};
 };
 
 // One-call payload -> plan -> execute facade. A result-branch payload (process
