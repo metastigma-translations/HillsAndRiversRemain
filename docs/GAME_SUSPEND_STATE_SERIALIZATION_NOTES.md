@@ -992,4 +992,14 @@ The full status/handoff checkpoint `84730cd312fd85e8d597f79ea42c079cf4f65864` wa
 
 **Consequence:** the tested payload-only replay facade is callable only after an external owner has decoded and restored the real outer suspend payload. Adding a call inside the existing SDL surface-restoration callback, or adding a payload parameter without the real storage/loader and native resume order, would invent ownership and timing rather than connect the native path.
 
-**Minimum source input to unblock the selected implementation:** the actual outer suspend blob storage/decoder and its native resume dispatcher, together with the production Game/Scene state owner that hydrates the existing `GameEngineHost` services. Once supplied, trace its real call order and connect the existing facade at the proven resume point. No runtime code was changed by this finding.
+**Minimum source input to unblock the selected implementation:** the production owner that reads the persisted outer-suspend bytes and the native resume dispatcher, together with the production Game/Scene state owner that hydrates the existing `GameEngineHost` services. The portable byte decoder already exists (section 11.18); reuse it rather than writing another codec. Once the real storage and caller are supplied, trace their native order and connect the existing restore sequence at the proven resume point. No runtime code was changed by this finding.
+
+### 11.18 Portable outer-payload byte decoding is already implemented — confirmed correction
+
+**Confirmed in the current production header and native test source:**
+
+- `GameSuspendPayload::decodeLittleEndianBytes(const std::uint8_t*, std::size_t, ...)` in `core/game/game_suspend_payload.hpp` converts the little-endian 32-bit NSData byte sequence into signed words independent of host byte order, then delegates to the existing structural `decode()` / `buildLayout()` validation.
+- The structural codec validates the 4,204-word fixed prefix (47 Game words, 160 STATE_DATA words, 3,500 BASE_DATA words, 420 ARMY_DATA words, five camera auxiliary words and 72 Script words). Process 18 requires exactly its four-word Result tail; other process values parse the count-prefixed EventText records and both OverrideMap coordinate streams, rejecting invalid counts, truncation and trailing words.
+- `tests/cpp/test_game_suspend_payload.cpp::testLittleEndianByteRoundTrip()` checks little-endian export/import with signed values, and `testRejectNullAndUnalignedInputs()` rejects a three-byte buffer. The same suite separately covers process-18 and non-18 variable-tail layout validation.
+
+**Correction to section 11.17:** the portable byte decoder is not missing. The external requirement is the production source of the persisted bytes (storage/read owner), its caller/native resume dispatcher, and the real Game/Scene owner that applies the decoded components in native order. The existing codec and individual component adapters should be reused; do not build a duplicate decoder. This does not establish that production suspend storage, read timing or resume dispatch is present in this repository.
