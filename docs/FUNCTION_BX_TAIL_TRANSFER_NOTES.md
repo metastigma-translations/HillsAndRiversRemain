@@ -133,9 +133,14 @@ The two Game dialog BLX-register vtable sites are distinct from the BX tail-tran
 
 The complete paired `Game::childTouchMove` / `Game::childTouchCancel` selector routes are recorded in `docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md`. Both callbacks use selector field Game+0xA844; nine embedded receiver classes have constructor-established vptrs and exact slot +0x18/+0x20 targets in both slices. Direct MapView calls, two direct Game helpers, early returns and null-sentinel branches are kept separate from vtable calls.
 
-Together with the fixed Scene::Free site and the fully mapped Game dialog, Game child-touch and Menu child-touch pairs, **seven of 23 object-vtable BX instruction sites now have complete constructor-backed target maps; 16 receiver-dependent sites remain**.
+Together with the fixed Scene::Free site and the fully mapped Game dialog, Game child-touch, Menu child-touch and Explain child-touch pairs, **nine of 23 object-vtable BX instruction sites now have complete constructor-backed target maps; 14 receiver-dependent sites remain**.
 
 
 ## Scene::Menu child-touch receiver and target closure
 
 The two Menu BX sites are now resolved for all valid raw selectors 1–5 using Menu+0xDC4. Selectors 1/2/5 choose the embedded MessageWindow at Menu+0xB80; selector 3 chooses Config at Menu+0x04; selector 4 chooses Explain at Menu+0x290. Constructor-established vptrs and raw slot +0x18/+0x20 words identify exact move/cancel targets in both slices. Invalid values select a null sentinel, log, then reach the common vptr-load block and are not assigned a class. Full paired PCs, constructor writes, slot addresses and raw words: `docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md`.
+
+
+## Scene::Explain child-touch receiver and target closure
+
+The Explain BX pair is now resolved for all selector routes using selector field Explain+0x8E4. Selectors 0/1/>5 choose ExplainOverview at Explain+0x04; selector 2 chooses ExplainRule at +0x9C; selector 3 ExplainControl at +0x134; selector 4 ExplainMode at +0x1E0; selector 5 ExplainSpecialBase at +0x28C. Constructor-established vptrs and raw slot +0x18/+0x20 words identify exact move/cancel targets in both slices; inherited Base::touchCancel entries are recorded by their actual raw words. The begin/end BLX methods share the receiver map, but their +0x14/+0x1C slot words remain separately unassigned. Full paired evidence: `docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md`.

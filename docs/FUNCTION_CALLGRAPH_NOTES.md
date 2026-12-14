@@ -103,3 +103,6 @@ Game dialog BLX begin/end dispatch has a selector-specific receiver map under `G
 
 
 The Menu child-touch BX pair is now receiver- and target-resolved independently from Game's selectors: Menu+0xDC4 selectors 1/2/5 route to MessageWindow at +0xB80, selector 3 to Config at +0x04, and selector 4 to Explain at +0x290. The exact raw +0x18 move and +0x20 cancel vtable words match the corresponding class methods in both slices. Invalid values use the null-sentinel diagnostic path. Full evidence: `docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md`.
+
+
+The Explain child-touch BX pair is now receiver- and target-resolved independently: selector field Explain+0x8E4 maps selectors 0/1/>5 to ExplainOverview(+0x04), 2 to ExplainRule(+0x9C), 3 to ExplainControl(+0x134), 4 to ExplainMode(+0x1E0), and 5 to ExplainSpecialBase(+0x28C). The raw vtable +0x18 move and +0x20 cancel words match exact targets in both slices. Explain begin/end BLX share the receiver map, but their +0x14/+0x1C slot words remain separate. Full evidence: `docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md`.

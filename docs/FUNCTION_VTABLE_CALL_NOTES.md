@@ -94,3 +94,8 @@ Continue with receiver-specific target recovery for the remaining Game child-tou
 ### Scene::Menu child-touch receiver selection
 
 The four Menu touch handlers share selector field `Menu+0xDC4`. Valid selectors 1/2/5 use the embedded `Scene::MessageWindow` at `Menu+0xB80`; selector 3 uses `Scene::Config` at `Menu+0x04`; selector 4 uses `Scene::Explain` at `Menu+0x290`. Their constructor-established vptrs are recorded in `docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md`. This is a branch-selected receiver set, not one universal receiver. The two BX methods' +0x18/+0x20 target words are fully resolved there; this receiver map alone does not assign begin/end +0x14/+0x1C slot words.
+
+
+### Scene::Explain child-touch receiver selection
+
+All four Explain touch handlers share selector field `Explain+0x8E4`: selectors 0/1/>5 use ExplainOverview at +0x04, selector 2 ExplainRule at +0x9C, selector 3 ExplainControl at +0x134, selector 4 ExplainMode at +0x1E0, and selector 5 ExplainSpecialBase at +0x28C. Constructor-established vptrs are recorded in `docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md`. This is a branch-selected receiver set. The BX move/cancel +0x18/+0x20 slot words are resolved there; do not infer begin/end BLX +0x14/+0x1C contents from them.

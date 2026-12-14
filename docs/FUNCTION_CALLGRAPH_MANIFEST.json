@@ -404,8 +404,8 @@
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     },
     "object_vtable_fixed_receiver": {
-      "resolved_sites": 7,
-      "remaining_receiver_dependent_sites": 16,
+      "resolved_sites": 11,
+      "remaining_receiver_dependent_sites": 12,
       "resolved": [
         {
           "owner": "Scene::Free::restoreTransaction()",
@@ -534,6 +534,42 @@
             "Scene::Explain"
           ],
           "invalid_selector": "null sentinel; no concrete target"
+        },
+        {
+          "owner": "Scene::Explain::childTouchMove",
+          "bx_pc": {
+            "armv6": "0x92AAC",
+            "armv7": "0x91120"
+          },
+          "slot": "0x18",
+          "selector_field": "Explain+0x8E4",
+          "selector_mapped_count": 6,
+          "receivers": [
+            "Scene::ExplainOverview",
+            "Scene::ExplainRule",
+            "Scene::ExplainControl",
+            "Scene::ExplainMode",
+            "Scene::ExplainSpecialBase"
+          ],
+          "fallback": "selector 0/1/>5 -> ExplainOverview"
+        },
+        {
+          "owner": "Scene::Explain::childTouchCancel",
+          "bx_pc": {
+            "armv6": "0x92B98",
+            "armv7": "0x9120C"
+          },
+          "slot": "0x20",
+          "selector_field": "Explain+0x8E4",
+          "selector_mapped_count": 6,
+          "receivers": [
+            "Scene::ExplainOverview",
+            "Scene::ExplainRule",
+            "Scene::ExplainControl",
+            "Scene::ExplainMode",
+            "Scene::ExplainSpecialBase"
+          ],
+          "fallback": "selector 0/1/>5 -> ExplainOverview"
         }
       ]
     },
@@ -1480,6 +1516,293 @@
       },
       "note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
       "boundary": "All valid selectors 1..5 resolved; invalid 0/>5 select null sentinel and are not assigned a vtable target."
+    },
+    "explain_child_touch_dispatch": {
+      "selector_field": "Explain+0x8E4",
+      "fixed_universal_receiver": false,
+      "branch_table": {
+        "selector_field": "Explain+0x8E4",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "2": {
+            "selectors": [
+              2
+            ],
+            "game_offset": "Explain+0x9C",
+            "class": "Scene::ExplainRule",
+            "constructor_call": {
+              "armv6": "0x93A04",
+              "armv7": "0x92074"
+            },
+            "vptr_store": {
+              "armv6": "0xCC00C",
+              "armv7": "0xCA45C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1067B4",
+              "armv7": "0x1047B4"
+            },
+            "vptr": {
+              "armv6": "0x1067BC",
+              "armv7": "0x1047BC"
+            }
+          },
+          "3": {
+            "selectors": [
+              3
+            ],
+            "game_offset": "Explain+0x134",
+            "class": "Scene::ExplainControl",
+            "constructor_call": {
+              "armv6": "0x93A24",
+              "armv7": "0x92094"
+            },
+            "vptr_store": {
+              "armv6": "0xC9D3C",
+              "armv7": "0xC81C4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1066AC",
+              "armv7": "0x1046AC"
+            },
+            "vptr": {
+              "armv6": "0x1066B4",
+              "armv7": "0x1046B4"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "Explain+0x1E0",
+            "class": "Scene::ExplainMode",
+            "constructor_call": {
+              "armv6": "0x93A44",
+              "armv7": "0x920B4"
+            },
+            "vptr_store": {
+              "armv6": "0xCAA04",
+              "armv7": "0xC8E78"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106704",
+              "armv7": "0x104704"
+            },
+            "vptr": {
+              "armv6": "0x10670C",
+              "armv7": "0x10470C"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "Explain+0x28C",
+            "class": "Scene::ExplainSpecialBase",
+            "constructor_call": {
+              "armv6": "0x93A64",
+              "armv7": "0x920D8"
+            },
+            "vptr_store": {
+              "armv6": "0xCB89C",
+              "armv7": "0xC9CFC"
+            },
+            "vtable_symbol": {
+              "armv6": "0x10675C",
+              "armv7": "0x10475C"
+            },
+            "vptr": {
+              "armv6": "0x106764",
+              "armv7": "0x104764"
+            }
+          },
+          "0/1/default>5": {
+            "selectors": "0, 1, and all values greater than 5",
+            "game_offset": "Explain+0x04",
+            "class": "Scene::ExplainOverview",
+            "constructor_call": {
+              "armv6": "0x939E4",
+              "armv7": "0x92058"
+            },
+            "vptr_store": {
+              "armv6": "0xC90C8",
+              "armv7": "0xC7560"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106654",
+              "armv7": "0x104654"
+            },
+            "vptr": {
+              "armv6": "0x10665C",
+              "armv7": "0x10465C"
+            }
+          }
+        }
+      },
+      "methods": {
+        "childTouchMove": {
+          "entry": {
+            "armv6": "0x92A54",
+            "armv7": "0x910C8"
+          },
+          "selector_load": {
+            "armv6": "0x92A54",
+            "armv7": "0x910C8"
+          },
+          "vptr_load": {
+            "armv6": "0x92AA4",
+            "armv7": "0x91118"
+          },
+          "slot_load": {
+            "armv6": "0x92AA8",
+            "armv7": "0x9111C"
+          },
+          "bx_pc": {
+            "armv6": "0x92AAC",
+            "armv7": "0x91120"
+          },
+          "slot": "0x18",
+          "targets": {
+            "ExplainOverview": {
+              "effective_slot": {
+                "armv6": "0x106674",
+                "armv7": "0x104674"
+              },
+              "raw_target": {
+                "armv6": "0xC8D44",
+                "armv7": "0xC71E4"
+              },
+              "symbol": "Scene::ExplainOverview::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "ExplainRule": {
+              "effective_slot": {
+                "armv6": "0x1067D4",
+                "armv7": "0x1047D4"
+              },
+              "raw_target": {
+                "armv6": "0xCBC88",
+                "armv7": "0xCA0E0"
+              },
+              "symbol": "Scene::ExplainRule::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "ExplainControl": {
+              "effective_slot": {
+                "armv6": "0x1066CC",
+                "armv7": "0x1046CC"
+              },
+              "raw_target": {
+                "armv6": "0xC9B04",
+                "armv7": "0xC7F88"
+              },
+              "symbol": "Scene::ExplainControl::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "ExplainMode": {
+              "effective_slot": {
+                "armv6": "0x106724",
+                "armv7": "0x104724"
+              },
+              "raw_target": {
+                "armv6": "0xCA7B8",
+                "armv7": "0xC8C28"
+              },
+              "symbol": "Scene::ExplainMode::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            "ExplainSpecialBase": {
+              "effective_slot": {
+                "armv6": "0x10677C",
+                "armv7": "0x10477C"
+              },
+              "raw_target": {
+                "armv6": "0xCACA0",
+                "armv7": "0xC910C"
+              },
+              "symbol": "Scene::ExplainSpecialBase::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            }
+          }
+        },
+        "childTouchCancel": {
+          "entry": {
+            "armv6": "0x92B40",
+            "armv7": "0x911B4"
+          },
+          "selector_load": {
+            "armv6": "0x92B40",
+            "armv7": "0x911B4"
+          },
+          "vptr_load": {
+            "armv6": "0x92B90",
+            "armv7": "0x91204"
+          },
+          "slot_load": {
+            "armv6": "0x92B94",
+            "armv7": "0x91208"
+          },
+          "bx_pc": {
+            "armv6": "0x92B98",
+            "armv7": "0x9120C"
+          },
+          "slot": "0x20",
+          "targets": {
+            "ExplainOverview": {
+              "effective_slot": {
+                "armv6": "0x10667C",
+                "armv7": "0x10467C"
+              },
+              "raw_target": {
+                "armv6": "0xDC0C",
+                "armv7": "0xD2D4"
+              },
+              "symbol": "Scene::Base::touchCancel()"
+            },
+            "ExplainRule": {
+              "effective_slot": {
+                "armv6": "0x1067DC",
+                "armv7": "0x1047DC"
+              },
+              "raw_target": {
+                "armv6": "0xDC0C",
+                "armv7": "0xD2D4"
+              },
+              "symbol": "Scene::Base::touchCancel()"
+            },
+            "ExplainControl": {
+              "effective_slot": {
+                "armv6": "0x1066D4",
+                "armv7": "0x1046D4"
+              },
+              "raw_target": {
+                "armv6": "0xC9364",
+                "armv7": "0xC77F4"
+              },
+              "symbol": "Scene::ExplainControl::touchCancel()"
+            },
+            "ExplainMode": {
+              "effective_slot": {
+                "armv6": "0x10672C",
+                "armv7": "0x10472C"
+              },
+              "raw_target": {
+                "armv6": "0xC9FC4",
+                "armv7": "0xC8444"
+              },
+              "symbol": "Scene::ExplainMode::touchCancel()"
+            },
+            "ExplainSpecialBase": {
+              "effective_slot": {
+                "armv6": "0x106784",
+                "armv7": "0x104784"
+              },
+              "raw_target": {
+                "armv6": "0xDC0C",
+                "armv7": "0xD2D4"
+              },
+              "symbol": "Scene::Base::touchCancel()"
+            }
+          }
+        }
+      },
+      "note": "docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BX_TARGET_NOTES.md",
+      "boundary": "All move/cancel BX selector routes resolved; begin/end BLX share receiver selection but their +0x14/+0x1C slot words are not assigned here."
     }
   },
   "blx_vtable_receiver_resolution": {
