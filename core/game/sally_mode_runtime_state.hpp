@@ -69,26 +69,47 @@ public:
         fields_.teleporterArmyIndex = value;
     }
 
-    // Native IsSallyBase(baseIndex). The caller resolves the BASE_DATA
-    // owner and both STATE_DATA teamIndex values explicitly. Team equality,
-    // not raw owner equality, determines whether the owners share a team.
+    // Native IsSallyBase(baseIndex) early-out order is significant:
+    // mode -> non-neutral BASE_DATA owner -> active/owner team equality ->
+    // selected-base identity. Missing team/selection input remains unknown
+    // only when native control flow reaches that field.
+    [[nodiscard]] std::optional<bool> evaluateIsSallyBase(
+        std::int32_t candidateBaseIndex,
+        std::int32_t baseOwnerStateIndex,
+        std::optional<std::int32_t> baseOwnerTeamIndex,
+        std::optional<std::int32_t> activeStateTeamIndex) const noexcept
+    {
+        if (!fields_.modeFlag.has_value()) return std::nullopt;
+        if (*fields_.modeFlag == 0) return false;
+        if (baseOwnerStateIndex == -1) return false;
+        if (!fields_.activeStateIndex.has_value() ||
+            *fields_.activeStateIndex < 0) {
+            return std::nullopt;
+        }
+        if (!baseOwnerTeamIndex.has_value() ||
+            !activeStateTeamIndex.has_value()) {
+            return std::nullopt;
+        }
+        if (*baseOwnerTeamIndex != *activeStateTeamIndex) return false;
+        if (candidateBaseIndex < 0) return false;
+        if (!fields_.selectedBaseIndex.has_value()) return std::nullopt;
+        return *fields_.selectedBaseIndex == candidateBaseIndex;
+    }
+
+    // Convenience boolean form for callsites that have already established
+    // all required inputs. Paths that distinguish unknown from false must use
+    // evaluateIsSallyBase() directly.
     [[nodiscard]] bool isSallyBase(
         std::int32_t candidateBaseIndex,
         std::int32_t baseOwnerStateIndex,
         std::int32_t baseOwnerTeamIndex,
         std::int32_t activeStateTeamIndex) const noexcept
     {
-        if (candidateBaseIndex < 0 ||
-            baseOwnerStateIndex == -1 ||
-            !fields_.modeFlag.has_value() ||
-            *fields_.modeFlag == 0 ||
-            !fields_.selectedBaseIndex.has_value() ||
-            !fields_.activeStateIndex.has_value() ||
-            *fields_.activeStateIndex < 0) {
-            return false;
-        }
-        return *fields_.selectedBaseIndex == candidateBaseIndex &&
-            baseOwnerTeamIndex == activeStateTeamIndex;
+        return evaluateIsSallyBase(
+            candidateBaseIndex,
+            baseOwnerStateIndex,
+            baseOwnerTeamIndex,
+            activeStateTeamIndex).value_or(false);
     }
 
     [[nodiscard]] bool clearModeFlagAfterManualSend() noexcept {

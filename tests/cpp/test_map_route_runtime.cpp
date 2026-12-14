@@ -4130,6 +4130,83 @@ bool testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder() {
                   "resolution clears only target/timer, retains variant, and finally clears Game +0xA806");
 }
 
+bool testBombItemSallyPredicateUsesNativeTeamBeforeSelectionOrder() {
+    const auto makeRuntime = []() {
+        game::MapState map{};
+        for (const std::int32_t baseIndex : {10,11,12}) {
+            map.bases[static_cast<std::size_t>(baseIndex)].baseTypeIndex = 1;
+            map.bases[static_cast<std::size_t>(baseIndex)].ownerStateIndex = 2;
+        }
+        game::MapRouteRuntime runtime(std::move(map),30);
+        for (const std::int32_t baseIndex : {10,11,12}) {
+            (void)runtime.setBaseSoldierSlot(baseIndex,0,9);
+            (void)runtime.setBaseSoldierSlot(baseIndex,1,30);
+            (void)runtime.setBaseSoldierSlot(baseIndex,2,30);
+            (void)runtime.setBaseSoldierSlot(baseIndex,3,30);
+            (void)runtime.setBaseSoldierSlot(baseIndex,4,3);
+            (void)runtime.setBaseDispatchPool(baseIndex,0,100);
+            (void)runtime.setBaseDispatchPool(baseIndex,1,110);
+            (void)runtime.setBaseDispatchPool(baseIndex,2,120);
+            (void)runtime.setBaseDispatchPool(baseIndex,3,130);
+            (void)runtime.setBaseDispatchPool(baseIndex,4,140);
+        }
+        (void)runtime.stateDataRuntime().setBombTargetVariantAndDuration(0,10,0,-1);
+        (void)runtime.stateDataRuntime().setBombTargetVariantAndDuration(1,11,1,-1);
+        (void)runtime.stateDataRuntime().setBombTargetVariantAndDuration(2,12,2,-1);
+        (void)runtime.setBattleAttackerStateIndex(12,2);
+        return runtime;
+    };
+
+    auto missingTeams = makeRuntime();
+    game::SallyModeRuntimeState selectedMismatch{};
+    selectedMismatch.restoreRawFields({
+        11, static_cast<std::uint8_t>(1), 0, -1, -1
+    });
+    game::BombItemRuntimeState firstBomb{};
+    firstBomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{100,200}},
+        -1
+    });
+    const auto missingTeamResult =
+        missingTeams.applyBombItemUpdateAfterAnimation(true,firstBomb,selectedMismatch);
+    if (!expect(missingTeamResult.status ==
+                    game::BombItemUpdateStatus::unknown_sally_state
+                    && missingTeamResult.slotUpdates.empty()
+                    && firstBomb.rawFields().animationFlag ==
+                        std::optional<std::uint8_t>{1}
+                    && firstBomb.rawFields().lossCounters ==
+                        std::optional<std::array<std::int32_t,2>>{{100,200}}
+                    && missingTeams.baseSoldierSlot(10,0) ==
+                        std::optional<std::int32_t>{9},
+                "selected-base mismatch cannot mask unknown team indexes before Sally evaluation")) {
+        return false;
+    }
+
+    auto differentTeams = makeRuntime();
+    if (!differentTeams.stateDataRuntime().setTeamIndex(0,4)
+        || !differentTeams.stateDataRuntime().setTeamIndex(2,3)) {
+        return false;
+    }
+    game::SallyModeRuntimeState unknownSelection{};
+    unknownSelection.restoreRawFields({
+        std::nullopt, static_cast<std::uint8_t>(1), 0, -1, -1
+    });
+    game::BombItemRuntimeState secondBomb{};
+    secondBomb.restoreRawFields({
+        static_cast<std::uint8_t>(1),
+        std::array<std::int32_t,2>{{100,200}},
+        -1
+    });
+    const auto mismatchResult =
+        differentTeams.applyBombItemUpdateAfterAnimation(true,secondBomb,unknownSelection);
+    return expect(static_cast<bool>(mismatchResult)
+                      && mismatchResult.processedBombCount == 3
+                      && secondBomb.rawFields().animationFlag ==
+                          std::optional<std::uint8_t>{0},
+                  "known team mismatch returns false before requiring selected-base data");
+}
+
 bool testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit() {
     game::MapState map{};
     map.bases[15].baseTypeIndex = 1;
@@ -5396,6 +5473,35 @@ bool testExpressionSelector3BranchBOwnerOtherThanTargetDoesNotRequireEnteredMask
                   "Branch B with another base owner creates only the changed state's battle army and needs no Game +0xA7EC mask");
 }
 
+bool testExpressionSelector3SallySelectionIsReadOnlyAfterTeamMatch() {
+    auto snapshot = makeBetrayWorldSnapshot();
+    setBetrayOccupiedBase(snapshot, 21, 0, -1);
+    setBetraySoldiers(snapshot, 21, 1, 24);
+    setBetrayDispatchPool(snapshot, 21, 1, 70);
+
+    game::MapRouteRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (!expect(installBetrayWorld(runtime, snapshot),
+                "selector-3 team-order fixture imports the complete native world")) {
+        return false;
+    }
+    game::SallyModeRuntimeState sally;
+    sally.restoreRawFields(game::SallyModeRawFields{
+        std::nullopt, std::uint8_t{1}, 1, -1, -1
+    });
+
+    const auto result = runtime.applyExpressionSelector3(
+        1, 0, std::nullopt, sally, std::nullopt);
+    const auto* base = runtime.baseRuntime().base(21);
+    return expect(static_cast<bool>(result)
+                      && result.battleHandoffRequests.size() == 1
+                      && !result.sallyArmyTransferred
+                      && base != nullptr
+                      && base->battleAttackerStateIndex ==
+                          std::optional<std::int32_t>{1}
+                      && base->soldierCounts[1] == 24,
+                  "known team mismatch rejects Sally before requiring missing selected-base data");
+}
+
 bool testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized() {
     auto snapshot = makeBetrayWorldSnapshot();
     setBetrayOccupiedBase(snapshot, 30, 0, -1);
@@ -5890,6 +5996,7 @@ int main() {
         && testTurnEndBombExpiryResolvesTargetToNativeAnimationPosition()
         && testTurnEndBombInvalidTargetFailsAtomicallyBeforeStateWrites()
         && testBombItemRuntimeResolvesThreeVariantsInNativeSlotOrder()
+        && testBombItemSallyPredicateUsesNativeTeamBeforeSelectionOrder()
         && testBombItemRuntimeAppliesSallyTemporaryArmyAndArmyInit()
         && testBombItemRuntimeClearsBattleMarkerOnlyWhenItsBaseSoldierSlotIsZero()
         && testBombItemRuntimeSaturatesBothNativeLossCountersAt99999()
@@ -5917,6 +6024,7 @@ int main() {
         && testExpressionSelector3BranchAAllocatesWithoutRouteWhenNoOccupiedNeighbor()
         && testExpressionSelector3BranchBUsesEnteredStateAndSetBattleDataHandoff()
         && testExpressionSelector3BranchBOwnerOtherThanTargetDoesNotRequireEnteredMask()
+        && testExpressionSelector3SallySelectionIsReadOnlyAfterTeamMatch()
         && testExpressionSelector3SallyProvisionalArmyIsMergedAndInitialized()
         && testExpressionSelector3BranchAKeepsGarrisonWhenAllArmyRowsOccupied()
         && testExpressionSelector3BranchBKeepsGarrisonWhenAllArmyRowsOccupied()
@@ -5926,6 +6034,6 @@ int main() {
         && testExpressionSelector3RequiresEnteredMaskAndIsFailureAtomic();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 134 MapRouteRuntime test groups\n";
+    std::cout << "[PASS] 136 MapRouteRuntime test groups\n";
     return 0;
 }

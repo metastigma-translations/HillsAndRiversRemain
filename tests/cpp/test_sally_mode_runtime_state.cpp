@@ -49,6 +49,42 @@ bool testIsSallyBaseRequiresActiveModeAndKnownSelection() {
                   "negative candidate base is rejected");
 }
 
+bool testEvaluateIsSallyBaseFollowsNativeTeamBeforeSelectionOrder() {
+    SallyModeRuntimeState selectedMismatch{};
+    selectedMismatch.restoreRawFields({
+        11, static_cast<std::uint8_t>(1), 0, 5, -1
+    });
+    const auto unknownTeams = selectedMismatch.evaluateIsSallyBase(
+        10, 2, std::nullopt, std::nullopt);
+    if (!expect(!unknownTeams.has_value(),
+                "missing team indexes remain unknown before selected-base comparison")) {
+        return false;
+    }
+
+    SallyModeRuntimeState unknownSelection{};
+    unknownSelection.restoreRawFields({
+        std::nullopt, static_cast<std::uint8_t>(1), 0, 5, -1
+    });
+    const auto differentTeams = unknownSelection.evaluateIsSallyBase(
+        10, 2, 4, 3);
+    if (!expect(differentTeams.has_value() && !*differentTeams,
+                "known team mismatch returns false before unknown selected-base access")) {
+        return false;
+    }
+    const auto matchingTeams = unknownSelection.evaluateIsSallyBase(
+        10, 2, 4, 4);
+    if (!expect(!matchingTeams.has_value(),
+                "matching teams continue to the unavailable selected-base field")) {
+        return false;
+    }
+
+    unknownSelection.setSelectedBaseIndex(10);
+    const auto selected = unknownSelection.evaluateIsSallyBase(
+        10, 2, 4, 4);
+    return expect(selected.has_value() && *selected,
+                  "matching teams and selected base produce a true Sally predicate");
+}
+
 bool testManualSendAndCancelClearOnlyModeFlag() {
     SallyModeRuntimeState sent{};
     sent.restoreRawFields(configuredFields());
@@ -160,6 +196,6 @@ int main() {
         && testRawOptionalFieldsRoundTrip();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 6 SallyModeRuntimeState test groups\n";
+    std::cout << "[PASS] 7 SallyModeRuntimeState test groups\n";
     return 0;
 }

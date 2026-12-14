@@ -1929,19 +1929,20 @@ public:
             const SallyModeRuntimeState::RawFields& raw = stagedSally.rawFields();
             if (!raw.modeFlag.has_value()) return std::nullopt;
             if (*raw.modeFlag == 0) return false;
-            if (!raw.selectedBaseIndex.has_value()) return std::nullopt;
-            if (*raw.selectedBaseIndex != baseIndex) return false;
             if (baseOwner == -1) return false;
-            if (!raw.activeStateIndex.has_value()) return std::nullopt;
+            if (!raw.activeStateIndex.has_value() ||
+                *raw.activeStateIndex < 0) {
+                return std::nullopt;
+            }
 
+            // Resolve team identity before +0xA620, as native IsSallyBase does.
+            // A known team mismatch is false even when selected-base data is
+            // unavailable; a matching team still requires that saved index.
             const auto ownerTeam = staged.stateDataRuntime_.teamIndex(baseOwner);
             const auto activeTeam =
                 staged.stateDataRuntime_.teamIndex(*raw.activeStateIndex);
-            if (!ownerTeam.has_value() || !activeTeam.has_value()) {
-                return std::nullopt;
-            }
-            return stagedSally.isSallyBase(
-                baseIndex, baseOwner, *ownerTeam, *activeTeam);
+            return stagedSally.evaluateIsSallyBase(
+                baseIndex, baseOwner, ownerTeam, activeTeam);
         };
 
         const auto provisionalArmy = [&]() -> std::optional<std::size_t> {
@@ -2317,8 +2318,7 @@ public:
             sallyMode.rawFields();
         if (!initialSally.modeFlag.has_value() ||
             (*initialSally.modeFlag != 0u &&
-             (!initialSally.selectedBaseIndex.has_value() ||
-              !initialSally.activeStateIndex.has_value()))) {
+             !initialSally.activeStateIndex.has_value())) {
             result.status = ExpressionAction3Status::sally_state_unavailable;
             return result;
         }
@@ -2590,10 +2590,7 @@ public:
             // IsSallyBase is evaluated before BetrayFunc's temporary team
             // write, using the pre-transition team indexes.
             const auto& sallyFields = stagedSally.rawFields();
-            if (*sallyFields.modeFlag != 0u &&
-                baseOwner != -1 &&
-                sallyFields.selectedBaseIndex ==
-                    std::optional<std::int32_t>{baseIndex32}) {
+            if (*sallyFields.modeFlag != 0u && baseOwner != -1) {
                 const std::int32_t activeState = *sallyFields.activeStateIndex;
                 if (activeState >= 0) {
                     if (activeState >= static_cast<std::int32_t>(kStateCount)) {
@@ -2609,9 +2606,13 @@ public:
                             ExpressionAction3Status::state_team_index_unavailable;
                         return result;
                     }
-                    if (stagedSally.isSallyBase(
-                            baseIndex32, baseOwner,
-                            *baseTeamBefore, *activeTeamBefore)) {
+                    const auto isSally = stagedSally.evaluateIsSallyBase(
+                        baseIndex32, baseOwner, baseTeamBefore, activeTeamBefore);
+                    if (!isSally.has_value()) {
+                        result.status = ExpressionAction3Status::sally_state_unavailable;
+                        return result;
+                    }
+                    if (*isSally) {
                         if (!staged.stateDataRuntime_.setTeamIndex(
                                 stateIndex, newTeamIndex)) {
                             result.status =
