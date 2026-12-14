@@ -71,3 +71,19 @@ The Game constructor separately invokes Scene::ItemGet::ItemGet() at Game +0xE9C
 ## Result and boundary
 
 Five of six selector branches (4, 5, 6, 7 and 8/9) are constructor-backed and their slot +0x18 / +0x20 destinations are read directly from both original Mach-O vtable sets. Selector 3 remains an explicit unknown pending the writer/owner of Game +0xE90. This is static binary evidence, not an observed touch session. It partially resolves two of the 23 object-vtable BX instruction sites but does not reduce the count of wholly receiver-dependent BX sites until selector 3's branch is resolved.
+
+
+## Selector-3 receiver: all four Game dialog touch callbacks share Game+0xE90
+
+The same selector dispatch pattern is present in all four Game dialog touch callbacks. For selector 3 each passes the address `Game +0xE90` as the receiver, reads the object's first word as a vptr, then dispatches one touch slot:
+
+| Callback | ARMv6 entry / slot load / dispatch | ARMv7 entry / slot load / dispatch | Vtable slot |
+|---|---|---|---:|
+| `dialogTouchBegin` | `0xF530 / 0xF5D4 / 0xF5D8` (BLX r9) | `0xEBAC / 0xEC50 / 0xEC54` (BLX r9) | +0x14 |
+| `dialogTouchMove` | `0xF5F0 / 0xF670 / 0xF674` (BX r3) | `0xEC68 / 0xECE8 / 0xECEC` (BX r3) | +0x18 |
+| `dialogTouchEnd` | `0xF680 / 0xF724 / 0xF728` (BLX r9) | `0xECF4 / 0xED98 / 0xED9C` (BLX r9) | +0x1C |
+| `dialogTouchCancel` | `0xF740 / 0xF7C0 / 0xF7C4` (BX r3) | `0xEDB0 / 0xEE30 / 0xEE34` (BX r3) | +0x20 |
+
+The two direct ItemGet operations elsewhere in Game use a different receiver address: `Game+0xE9C`. In paired code, `Game::Game()` passes `Game+0xE9C` to `Scene::ItemGet::ItemGet()` (V6 call `0x335E0`, V7 `0x32510`); `Game::drawDialog()`, `Game::updateDialog()`, and `Game::ItemDrop()` also add 0xC before calling `ItemGet::draw()`, `update()`, and `show()`. `Scene::ItemGet::ItemGet()` writes its own vptr at the supplied `this` (V6 `0x99480`, V7 `0x97AC4`).
+
+This confirms two different address roles: the selector-3 touch receiver is `Game+0xE90`, while the directly invoked `ItemGet` member object is `Game+0xE9C`. It does **not** establish that the vptr stored at E90 is an ItemGet vtable or that E90 is an alias/base view of the E9C object. The selector-3 concrete vtable target remains open; matching slot offsets alone are not accepted as proof.

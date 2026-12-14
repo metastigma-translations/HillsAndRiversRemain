@@ -550,7 +550,79 @@
             "armv7": "0x32510"
           }
         },
-        "distinction": "No proven pointer identity connects Game+0xE90 to the separately constructed ItemGet at Game+0xE9C."
+        "distinction": "No proven pointer identity connects Game+0xE90 to the separately constructed ItemGet at Game+0xE9C.",
+        "three_callback_census": {
+          "receiver_offset": "0xE90",
+          "receiver_identity": "same Game-relative address in dialogTouchBegin, dialogTouchMove, dialogTouchEnd, dialogTouchCancel",
+          "callbacks": {
+            "dialogTouchBegin": {
+              "armv6": {
+                "entry": "0xF530",
+                "slot_load": "0xF5D4",
+                "dispatch": "0xF5D8"
+              },
+              "armv7": {
+                "entry": "0xEBAC",
+                "slot_load": "0xEC50",
+                "dispatch": "0xEC54"
+              },
+              "slot": "0x14",
+              "instruction": "BLX r9"
+            },
+            "dialogTouchMove": {
+              "armv6": {
+                "entry": "0xF5F0",
+                "slot_load": "0xF670",
+                "dispatch": "0xF674"
+              },
+              "armv7": {
+                "entry": "0xEC68",
+                "slot_load": "0xECE8",
+                "dispatch": "0xECEC"
+              },
+              "slot": "0x18",
+              "instruction": "BX r3"
+            },
+            "dialogTouchEnd": {
+              "armv6": {
+                "entry": "0xF680",
+                "slot_load": "0xF724",
+                "dispatch": "0xF728"
+              },
+              "armv7": {
+                "entry": "0xECF4",
+                "slot_load": "0xED98",
+                "dispatch": "0xED9C"
+              },
+              "slot": "0x1C",
+              "instruction": "BLX r9"
+            },
+            "dialogTouchCancel": {
+              "armv6": {
+                "entry": "0xF740",
+                "slot_load": "0xF7C0",
+                "dispatch": "0xF7C4"
+              },
+              "armv7": {
+                "entry": "0xEDB0",
+                "slot_load": "0xEE30",
+                "dispatch": "0xEE34"
+              },
+              "slot": "0x20",
+              "instruction": "BX r3"
+            }
+          },
+          "separate_itemget_object_offset": "0xE9C",
+          "itemget_constructor": {
+            "armv6": "0x335E0",
+            "armv7": "0x32510"
+          },
+          "itemget_constructor_vptr_store": {
+            "armv6": "0x99480",
+            "armv7": "0x97AC4"
+          },
+          "concrete_vptr_identity": "unresolved; do not assume E90 vptr is the E9C ItemGet vptr"
+        }
       },
       "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
     }

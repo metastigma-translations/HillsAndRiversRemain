@@ -85,3 +85,6 @@ The first object-vtable BX target is now resolved with constructor-backed receiv
 
 
 Two Game dialog vtable tail sites now have a constructor-backed partial branch map: selectors 4–9 resolve to five concrete receivers (EventMessageWindow, EventText, FullItemMessage, ReplaceItem, TextWindow) and exact move/cancel slot entries; selector 3's Game+0xE90 receiver remains unresolved and is not aliased to ItemGet constructed at Game+0xE9C. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The Game dialog selector-3 receiver is now confirmed across all four touch callbacks: they share Game+0xE90 and dispatch slots +0x14/+0x18/+0x1C/+0x20 (begin/move/end/cancel). Direct ItemGet construction and non-touch operations use Game+0xE9C; no vptr identity between the two addresses is inferred. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
