@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "indirect_group": "Scene::TeamConfig::getTeamParameter<int (*)(int)>(int, int (*)(int)) const",
+  "architectures": {
+    "armv6": {
+      "function_entry": "0x000B98E8",
+      "function_size_bytes": 616,
+      "indirect_call_kind": "BLX r10",
+      "indirect_call_instruction_word": "0xE12FFF3A",
+      "static_sites": 15,
+      "site_offsets": [
+        "0x06C",
+        "0x0B0",
+        "0x0FC",
+        "0x118",
+        "0x134",
+        "0x150",
+        "0x16C",
+        "0x188",
+        "0x1AC",
+        "0x1C8",
+        "0x1E4",
+        "0x200",
+        "0x21C",
+        "0x238",
+        "0x254"
+      ],
+      "direct_callers": 5,
+      "callback_targets": {
+        "GeneralParameter::active(int)": {
+          "pointer_slot": "0x00101084",
+          "function": "0x000BE874"
+        },
+        "GeneralParameter::escape(int)": {
+          "pointer_slot": "0x00101088",
+          "function": "0x000BE694"
+        },
+        "GeneralParameter::item(int)": {
+          "pointer_slot": "0x0010108C",
+          "function": "0x000BE4B4"
+        }
+      }
+    },
+    "armv7": {
+      "function_entry": "0x000B7E84",
+      "function_size_bytes": 616,
+      "indirect_call_kind": "BLX r10",
+      "indirect_call_instruction_word": "0xE12FFF3A",
+      "static_sites": 15,
+      "site_offsets": [
+        "0x06C",
+        "0x0B0",
+        "0x0FC",
+        "0x118",
+        "0x134",
+        "0x150",
+        "0x16C",
+        "0x188",
+        "0x1AC",
+        "0x1C8",
+        "0x1E4",
+        "0x200",
+        "0x21C",
+        "0x238",
+        "0x254"
+      ],
+      "direct_callers": 5,
+      "callback_targets": {
+        "GeneralParameter::active(int)": {
+          "pointer_slot": "0x000FF084",
+          "function": "0x000BCD88"
+        },
+        "GeneralParameter::escape(int)": {
+          "pointer_slot": "0x000FF088",
+          "function": "0x000BCBA8"
+        },
+        "GeneralParameter::item(int)": {
+          "pointer_slot": "0x000FF08C",
+          "function": "0x000BC9C8"
+        }
+      }
+    }
+  },
+  "semantic_contract": {
+    "callback_parameter": "int (*)(int), passed in r2 and copied to r10",
+    "requested_team_index": "r1 copied to r6",
+    "records": "std::vector<Scene::Piece> at TeamConfig +0x204",
+    "record_stride_bytes": 20,
+    "predicate_word_offset": "Piece +0x0C",
+    "callback_argument_word_offset": "Piece +0x08",
+    "accumulator": "r8 sums callback return values for matching records",
+    "classification": "caller-supplied function pointer callback; not a virtual call"
+  },
+  "direct_callers": [
+    {
+      "architecture": "armv6",
+      "pc": "0xB3668",
+      "consumer": "TeamConfig::getTeamRank",
+      "callback": "GeneralParameter::active(int)"
+    },
+    {
+      "architecture": "armv6",
+      "pc": "0xB3680",
+      "consumer": "TeamConfig::getTeamRank",
+      "callback": "GeneralParameter::escape(int)"
+    },
+    {
+      "architecture": "armv6",
+      "pc": "0xB3B24",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::active(int)"
+    },
+    {
+      "architecture": "armv6",
+      "pc": "0xB3B3C",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::escape(int)"
+    },
+    {
+      "architecture": "armv6",
+      "pc": "0xB3B54",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::item(int)"
+    },
+    {
+      "architecture": "armv7",
+      "pc": "0xB1BD0",
+      "consumer": "TeamConfig::getTeamRank",
+      "callback": "GeneralParameter::active(int)"
+    },
+    {
+      "architecture": "armv7",
+      "pc": "0xB1BE8",
+      "consumer": "TeamConfig::getTeamRank",
+      "callback": "GeneralParameter::escape(int)"
+    },
+    {
+      "architecture": "armv7",
+      "pc": "0xB2088",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::active(int)"
+    },
+    {
+      "architecture": "armv7",
+      "pc": "0xB20A0",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::escape(int)"
+    },
+    {
+      "architecture": "armv7",
+      "pc": "0xB20B8",
+      "consumer": "TeamConfig::drawTeamParameter",
+      "callback": "GeneralParameter::item(int)"
+    }
+  ],
+  "remaining_indirect_sites_per_architecture": 50
+}
