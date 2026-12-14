@@ -1188,8 +1188,10 @@ bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
     restored.state().dialogExceptionValue = 17;
     auto invalidGlobals = captured;
     invalidGlobals.gameLocalRandom->index = battle::kNativeMt19937FinalIndex + 1U;
+    const bool invalidRestoreRejected =
+        !restored.restoreNativeGameGlobals(invalidGlobals);
     const auto afterInvalidRestore = restored.copyGameLocalRandomSnapshot();
-    if (!expect(!restored.restoreNativeGameGlobals(invalidGlobals)
+    if (!expect(invalidRestoreRejected
                     && restored.state().dialogExceptionValue == 17
                     && beforeInvalidRestore.has_value()
                     && afterInvalidRestore.has_value()
