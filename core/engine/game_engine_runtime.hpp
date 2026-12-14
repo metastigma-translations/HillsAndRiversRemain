@@ -7,7 +7,6 @@
 #include "../game/override_map_runtime.hpp"
 #include "../game/override_map_rewrite_runtime.hpp"
 #include "../game/game_suspend_override_map_replay_executor.hpp"
-#include "../game/game_suspend_override_map_replay_executor.hpp"
 #include "../game/turn_end_func_runtime.hpp"
 #include "../game/logical_turn_end_runtime.hpp"
 #include "../script/script_event_runtime.hpp"
@@ -391,11 +390,9 @@ public:
     [[nodiscard]] game::GameSuspendOverrideMapReplayRestoreResult
     restoreSuspendOverrideMapFromPayload(
         const game::GameSuspendPayload& payload,
-        std::int32_t savedScenarioSelector,
         game::GameSuspendOverrideMapReplayHost& host) {
         return game::executeGameSuspendOverrideMapReplayFromPayload(
             payload,
-            savedScenarioSelector,
             overrideMapRuntime_,
             overrideMapRewriteRuntime_,
             host);

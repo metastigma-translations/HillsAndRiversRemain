@@ -22,9 +22,11 @@ bool expect(bool value, const std::string& message) {
 game::GameSuspendPayload makePayload(
     const std::vector<game::OverrideMapCoordinate>& first,
     const std::vector<game::OverrideMapCoordinate>& second,
-    std::int32_t processSelector = 9) {
+    std::int32_t savedMapIndexA7E0 = 0,
+    std::int32_t processSelectorA844 = 9) {
     std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
-    words[3] = processSelector;
+    words[2] = savedMapIndexA7E0;
+    words[3] = processSelectorA844;
     words.push_back(0); // empty EventText record-word count
     words.push_back(static_cast<std::int32_t>(first.size() * 2u));
     for (const auto& pair : first) {
@@ -211,20 +213,22 @@ bool testOtherSelectorReplayDispatchesTwoArgumentRewriteForBothStreams() {
 
 bool testPayloadRestoreFacadeBuildsAndExecutesPlanInOneEngineCall() {
     engine::GameEngineRuntime runtime;
-    const auto payload = makePayload({{{0, 0}}}, {{{0, 0}}});
+    const auto payload = makePayload({{{0, 0}}}, {{{0, 0}}}, 23, 9);
     RecordingReplayHost host(runtime);
     host.expectedFillCount = 0u;
     host.expectedRewriteFirstCount = 1u;
     host.expectedRewriteSecondCount = 1u;
 
     const auto restored = runtime.restoreSuspendOverrideMapFromPayload(
-        payload, 23, host);
+        payload, host);
     return expect(
         restored.planStatus == game::GameSuspendOverrideMapReplayPlanStatus::success
             && restored.execution.has_value()
             && restored.execution->status ==
                 game::GameSuspendOverrideMapReplayExecutionStatus::completed
             && restored.execution->actions.size() == 2u
+            && payload.savedMapIndexA7E0() == 23
+            && payload.savedProcessSelector() == 9
             && restored.execution->actions[0].action.thirdArgument == 3
             && restored.execution->actions[1].action.thirdArgument == 1
             && runtime.overrideMapRewriteRuntime().firstVector().size() == 1u
@@ -240,17 +244,19 @@ bool testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners() {
         {makeRecord({{9, 4}}, 20.0F)},
         {makeRecord({{0, 2}}, 30.0F)}
     });
-    const auto payload = makePayload({}, {}, 18);
+    const auto payload = makePayload({}, {}, 23, 18);
     RecordingReplayHost host(runtime);
     host.expectedFillCount = 1u;
     host.expectedRewriteFirstCount = 1u;
     host.expectedRewriteSecondCount = 1u;
 
     const auto restored = runtime.restoreSuspendOverrideMapFromPayload(
-        payload, 23, host);
+        payload, host);
     return expect(
         restored.planStatus ==
             game::GameSuspendOverrideMapReplayPlanStatus::result_branch_has_no_override_map
+            && payload.savedMapIndexA7E0() == 23
+            && payload.savedProcessSelector() == 18
             && !restored.execution.has_value()
             && runtime.overrideMapRuntime().chips().size() == 1u
             && runtime.overrideMapRewriteRuntime().firstVector().size() == 1u

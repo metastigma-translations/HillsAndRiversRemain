@@ -138,13 +138,16 @@ struct GameSuspendOverrideMapReplayRestoreResult {
 [[nodiscard]] inline GameSuspendOverrideMapReplayRestoreResult
 executeGameSuspendOverrideMapReplayFromPayload(
     const GameSuspendPayload& payload,
-    std::int32_t savedScenarioSelector,
     OverrideMapRuntime& mapFillRuntime,
     OverrideMapRewriteRuntime& mapRewriteRuntime,
     GameSuspendOverrideMapReplayHost& host)
 {
     GameSuspendOverrideMapReplayPlanStatus planStatus{
         GameSuspendOverrideMapReplayPlanStatus::success};
+    // The scenario selector is serialized directly in the Game prefix at
+    // +0xA7E0 (word 2). Process selector +0xA844 (word 3) is a separate
+    // branch discriminator used by the Result-vs-EventText/OverrideMap tail.
+    const std::int32_t savedScenarioSelector = payload.savedMapIndexA7E0();
     const auto plan = buildGameSuspendOverrideMapReplayPlan(
         payload, savedScenarioSelector, &planStatus);
     if (!plan.has_value()) {
