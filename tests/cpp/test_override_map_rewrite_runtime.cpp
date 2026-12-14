@@ -929,7 +929,7 @@ int main() {
         && testSelectorTwentyOneUnsupportedPairDoesNotMutateEitherVector()
         && testSelectorTwentyThreeHorizontalInsertOnlyIfMissingAndEraseOnlyIfFound()
         && testSelectorTwentyThreeVerticalUsesSecondVectorAndSameKeyIsIndependent()
-        && testSelectorTwentyThreeUnknownStaticKeyDoesNotInventDefaultRectangle()
+        && testSelectorTwentyThreeUnknownStaticKeyAppendsZeroRecordUsingCallerKeyLookup()
         && testSelectorThirtySixAppendsBothRecordsToFirstVectorWithoutToggling()
         && testSelectorThirtySixUnsupportedPairDoesNotMutateEitherVector()
         && testSelectorThirtyNineAppendsArbitrarySuppliedKeysAndDuplicatesToFirstVector()

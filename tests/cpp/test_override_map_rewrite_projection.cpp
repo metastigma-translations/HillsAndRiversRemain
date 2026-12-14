@@ -971,7 +971,7 @@ int main() {
         && testSelectorSevenFormatsZeroAndPositiveCoordinatesWithoutPadding()
         && testSelectorTwentyThreeAllFortySevenStaticMapKeysProjectOnCorrectVectors()
         && testSelectorTwentyThreeKnownRectanglesAndRemoveModeAreExact()
-        && testSelectorTwentyThreeUnknownStaticKeyAndMapKindStayExplicit()
+        && testSelectorTwentyThreeUnknownStaticKeyProjectsNativeZeroDefault()
         && testSelectorTwentyThreeIsNotMistakenForTwoArgumentTexturePath()
         && testScenarioChipBranchesRemainExplicitlyUnprojected()
         && testSelectorNinePairNineFourBuildsSecondVectorChip()
