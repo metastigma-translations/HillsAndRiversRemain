@@ -353,6 +353,8 @@ The `A810` block is stored as four 32-bit integers in the outer vector because `
 
 `A624`, `A744`, `A82C`, `A84C`, `A830[5]`, and `A854[10]` are copied/restored without arithmetic in this range. Preserve the raw integer/array values; this note does not assign new source-level semantic names to A624/A828/A84C/A830/A854 merely from their adjacency.
 
+`Game +0xA854[10]` is independently confirmed as the per-Story-stage result-tier history: `toResultScene()` writes `resultTier` to `[Game +0xA7E0]` only when `Game +0xA7E4 == 0` (paired stores V7 `0x34CA4`, V6 `0x35D90`). Game construction zeroes the ten words; the suspend copy therefore preserves prior stage results.
+
 ## Outer Game payload elements 47–206 — four packed STATE_DATA records
 
 **Status: Confirmed in both ARMv6 and ARMv7.** Immediately after element 46, the serializer appends the four `STATE_DATA` records beginning at `Game +0x5450`. The first appended word of each record is `STATE_DATA +0x00`; the remainder is emitted by the same per-record loop. Each record contributes 40 signed 32-bit words (160 bytes) and the source pointer advances by the in-memory stride `0xAC`.

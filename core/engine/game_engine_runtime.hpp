@@ -5,6 +5,7 @@
 
 #include "../game/map_route_runtime.hpp"
 #include "../game/battle_runtime.hpp"
+#include "../game/game_suspend_result_tier_history_projection.hpp"
 #include "../game/override_map_runtime.hpp"
 #include "../game/override_map_rewrite_runtime.hpp"
 #include "../game/game_suspend_override_map_replay_executor.hpp"
@@ -126,6 +127,10 @@ struct GameEngineState {
     // complete semantic/runtime owners are established.
     std::optional<std::int32_t> rawWordA7F4{};
     std::optional<std::int32_t> rawWordA7FC{};
+    // Game::GameC2 clears [Game+0xA854, Game+0xA87C); suspend persists this
+    // ten-word result-tier history verbatim at fixed-prefix words 37..46.
+    std::array<std::int32_t, game::kGameSuspendResultTierHistoryWordCount>
+        resultTierHistoryA854{};
 
     // Additional native Game globals consumed by TurnEndFunc/turnEnd().
     // Keep unavailable values optional; never fabricate a zero default.
@@ -419,6 +424,38 @@ public:
     calcResultTimeParts() const noexcept {
         if (!state_.rawWordA7FC.has_value()) return std::nullopt;
         return battle::projectNativeResultTimeParts(*state_.rawWordA7FC);
+    }
+
+    // Restore only the fixed-prefix Game +0xA854 history. The process-18
+    // Result tail is a different component and is not touched here.
+    [[nodiscard]] bool restoreResultTierHistoryFromSuspendPayload(
+        const game::GameSuspendPayload& payload,
+        game::GameSuspendResultTierHistoryProjectionStatus* status = nullptr) noexcept {
+        const auto projection =
+            game::decodeGameSuspendResultTierHistoryProjection(payload, status);
+        if (!projection.has_value()) return false;
+        state_.resultTierHistoryA854 = projection->values;
+        return true;
+    }
+
+    // Mirrors the conditional side effect in toResultScene(). The point
+    // calculation remains available in every mode, but only Story mode
+    // (A7E4 == 0) writes its tier to Game +0xA854[Game +0xA7E0].
+    [[nodiscard]] std::optional<battle::NativeResultPointProjection>
+    calcResultPointProjectionAndRecordStoryTier() noexcept {
+        const auto projection = calcResultPointProjection();
+        if (!projection.has_value()) return std::nullopt;
+        if (state_.dialogExceptionValue != 0) return projection;
+        if (!state_.mapIndexA7E0.has_value()) return std::nullopt;
+        const std::int32_t mapIndex = *state_.mapIndexA7E0;
+        if (mapIndex < 0 ||
+            mapIndex >= static_cast<std::int32_t>(
+                state_.resultTierHistoryA854.size())) {
+            return std::nullopt;
+        }
+        state_.resultTierHistoryA854[static_cast<std::size_t>(mapIndex)] =
+            projection->resultTier;
+        return projection;
     }
 
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {

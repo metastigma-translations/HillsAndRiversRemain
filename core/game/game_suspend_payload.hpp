@@ -15,6 +15,8 @@
 namespace hills_and_rivers::game {
 
 inline constexpr std::size_t kGameSuspendGamePrefixWordCount = 47;
+inline constexpr std::size_t kGameSuspendResultTierHistoryOffset = 37;
+inline constexpr std::size_t kGameSuspendResultTierHistoryWordCount = 10;
 inline constexpr std::size_t kGameSuspendStateDataOffset = 47;
 inline constexpr std::size_t kGameSuspendStateDataWordCount = 160;
 inline constexpr std::size_t kGameSuspendBaseDataOffset = 207;
@@ -193,6 +195,11 @@ public:
 
     [[nodiscard]] GameSuspendWordRange gamePrefixRange() const noexcept {
         return {0u, kGameSuspendGamePrefixWordCount};
+    }
+    // Game +0xA854[10] is copied verbatim at outer vector words 37..46.
+    [[nodiscard]] GameSuspendWordRange resultTierHistoryRange() const noexcept {
+        return {kGameSuspendResultTierHistoryOffset,
+                kGameSuspendResultTierHistoryWordCount};
     }
     [[nodiscard]] GameSuspendWordRange stateDataRange() const noexcept {
         return {kGameSuspendStateDataOffset, kGameSuspendStateDataWordCount};
@@ -411,6 +418,10 @@ private:
     GameSuspendWordRange overrideMapSecondCoordinateWordsRange_{};
 };
 
+static_assert(
+    kGameSuspendResultTierHistoryOffset + kGameSuspendResultTierHistoryWordCount ==
+        kGameSuspendGamePrefixWordCount,
+    "Game +0xA854 tier-history array must remain inside the 47-word prefix");
 static_assert(
     kGameSuspendGamePrefixWordCount + kGameSuspendStateDataWordCount ==
         kGameSuspendBaseDataOffset,

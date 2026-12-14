@@ -1,4 +1,5 @@
 #include "../../core/game/game_suspend_result_projection.hpp"
+#include "../../core/game/game_suspend_result_tier_history_projection.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -72,6 +73,50 @@ bool testZeroThirdWordMeansDoNotSetButAlsoDoNotClearThreeFlags() {
                   "zero third word encodes no write to C80/C88/C89 rather than a clear operation");
 }
 
+bool testFixedPrefixResultTierHistoryIsLosslessForBothTails() {
+    const std::array<std::int32_t, 10> expected{{
+        -1, 0, 3, 4, 5, 6, 7, 8, 9, 10
+    }};
+    for (const std::int32_t process : {
+             game::kGameSuspendResultProcess, 9}) {
+        std::vector<std::int32_t> words(
+            game::kGameSuspendFixedWordCount, 0);
+        words[3] = process;
+        for (std::size_t index = 0; index < expected.size(); ++index) {
+            words[game::kGameSuspendResultTierHistoryOffset + index] =
+                expected[index];
+        }
+        if (process == game::kGameSuspendResultProcess) {
+            words.insert(words.end(), {21, 22, 23, 24});
+        } else {
+            words.insert(words.end(), {0, 0, 0});
+        }
+
+        const auto payload = game::GameSuspendPayload::decode(
+            words.data(), words.size());
+        if (!expect(payload.has_value(),
+                    "valid Game prefix and selected tail decode")) {
+            return false;
+        }
+        game::GameSuspendResultTierHistoryProjectionStatus status{};
+        const auto projection =
+            game::decodeGameSuspendResultTierHistoryProjection(*payload, &status);
+        if (!expect(projection.has_value()
+                        && status == game::GameSuspendResultTierHistoryProjectionStatus::success
+                        && projection->values == expected,
+                    "A854 words 37..46 survive both Result and EventText/OverrideMap tails")) {
+            return false;
+        }
+    }
+
+    game::GameSuspendResultTierHistoryProjectionStatus status{};
+    const auto empty = game::decodeGameSuspendResultTierHistoryProjection(
+        game::GameSuspendPayload{}, &status);
+    return expect(!empty.has_value()
+                    && status == game::GameSuspendResultTierHistoryProjectionStatus::fixed_prefix_unavailable,
+                  "missing fixed prefix rejects without inventing a zero tier history");
+}
+
 bool testNon18BranchHasNoResultProjection() {
     const auto payload = makePayload(9, {{1, 1, 1, 1}});
     game::GameSuspendResultProjectionStatus status{};
@@ -88,9 +133,10 @@ int main() {
     const bool success =
         testProcess18ResultWordsMapToNativeFields()
         && testZeroThirdWordMeansDoNotSetButAlsoDoNotClearThreeFlags()
-        && testNon18BranchHasNoResultProjection();
+        && testNon18BranchHasNoResultProjection()
+        && testFixedPrefixResultTierHistoryIsLosslessForBothTails();
     if (success) {
-        std::cout << "[PASS] 3 Result suspend projection test groups\n";
+        std::cout << "[PASS] 4 Result suspend projection test groups\n";
         return 0;
     }
     return 1;

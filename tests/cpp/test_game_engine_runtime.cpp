@@ -2706,6 +2706,120 @@ bool testGameEngineResultTimePartsUseOwnedRawA7FCAndSnapshot() {
                   "raw A7FC snapshot restores the exact Result time components");
 }
 
+bool testGameEngineResultTierHistoryUsesStoryModeGateAndMapIndex() {
+    auto makeOccupiedMap = [](std::size_t actualMapId) {
+        game::MapState map{};
+        map.actualMapId = actualMapId;
+        for (std::size_t index = 0; index < 60; ++index) {
+            map.bases[index].baseTypeIndex = 0;
+            map.bases[index].ownerStateIndex = -1;
+        }
+        return map;
+    };
+
+    engine::GameEngineRuntime story(makeOccupiedMap(7), 0);
+    story.state().rawWordA7FC = 20999;
+    (void)story.bombItemRuntimeState().setLossCounters({{17, 24}});
+    const auto storyProjection = story.calcResultPointProjectionAndRecordStoryTier();
+    if (!expect(storyProjection.has_value()
+                    && storyProjection->resultTier == 1
+                    && story.state().resultTierHistoryA854[7] == 1,
+                "Story result stores its tier at the current stage index")) {
+        return false;
+    }
+    for (std::size_t index = 0; index < story.state().resultTierHistoryA854.size(); ++index) {
+        if (index != 7 && story.state().resultTierHistoryA854[index] != 0) return false;
+    }
+
+    const auto globals = story.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(makeOccupiedMap(0), 0);
+    restored.restoreNativeGameGlobals(globals);
+    if (!expect(restored.state().resultTierHistoryA854 ==
+                    story.state().resultTierHistoryA854,
+                "GameEngine globals snapshot preserves the full ten-word A854 history")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime nonStory(makeOccupiedMap(23), 0);
+    nonStory.state().dialogExceptionValue = 1;
+    nonStory.state().rawWordA7FC = 20999;
+    (void)nonStory.bombItemRuntimeState().setLossCounters({{17, 24}});
+    const auto nonStoryProjection = nonStory.calcResultPointProjectionAndRecordStoryTier();
+    return expect(nonStoryProjection.has_value()
+                    && nonStoryProjection->resultTier == 1
+                    && nonStory.state().resultTierHistoryA854 ==
+                        std::array<std::int32_t, 10>{},
+                "non-Story modes calculate the result but do not index or mutate A854")
+        && expect(nonStory.state().mapIndexA7E0 == std::optional<std::int32_t>{23},
+                  "non-Story map IDs outside the Story 0..9 range remain valid");
+}
+
+bool testGameEngineRestoresResultTierHistoryFromEitherSuspendTail() {
+    const std::array<std::int32_t, 10> expected{{
+        -1, 0, 3, 4, 5, 6, 7, 8, 9, 10
+    }};
+    std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
+    words[3] = 9;
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        words[game::kGameSuspendResultTierHistoryOffset + index] = expected[index];
+    }
+    words.insert(words.end(), {0, 0, 0});
+    const auto payload = game::GameSuspendPayload::decode(words.data(), words.size());
+    if (!expect(payload.has_value(),
+                "valid non-18 suspend payload decodes before Engine history restore")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime runtime{};
+    runtime.state().resultTierHistoryA854.fill(99);
+    game::GameSuspendResultTierHistoryProjectionStatus status{};
+    if (!expect(runtime.restoreResultTierHistoryFromSuspendPayload(*payload, &status)
+                    && status == game::GameSuspendResultTierHistoryProjectionStatus::success
+                    && runtime.state().resultTierHistoryA854 == expected,
+                "GameEngine restores all ten A854 values losslessly from the fixed prefix")) {
+        return false;
+    }
+
+    const auto before = runtime.state().resultTierHistoryA854;
+    const bool restoredEmpty = runtime.restoreResultTierHistoryFromSuspendPayload(
+        game::GameSuspendPayload{}, &status);
+    return expect(!restoredEmpty
+                    && status == game::GameSuspendResultTierHistoryProjectionStatus::fixed_prefix_unavailable
+                    && runtime.state().resultTierHistoryA854 == before,
+                  "incomplete suspend prefix leaves the engine's prior result history unchanged");
+}
+
+bool testGameEngineResultTierHistoryRejectsMissingOrInvalidStoryIndexAtomically() {
+    auto makeOccupiedMap = [] {
+        game::MapState map{};
+        for (std::size_t index = 0; index < 60; ++index) {
+            map.bases[index].baseTypeIndex = 0;
+            map.bases[index].ownerStateIndex = -1;
+        }
+        return map;
+    };
+
+    engine::GameEngineRuntime missingIndex(makeOccupiedMap(), 0);
+    missingIndex.state().mapIndexA7E0.reset();
+    missingIndex.state().rawWordA7FC = 20999;
+    (void)missingIndex.bombItemRuntimeState().setLossCounters({{17, 24}});
+    if (!expect(!missingIndex.calcResultPointProjectionAndRecordStoryTier().has_value()
+                    && missingIndex.state().resultTierHistoryA854 ==
+                        std::array<std::int32_t, 10>{},
+                "Story history write fails atomically when the stage cursor is unknown")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime invalidIndex(makeOccupiedMap(), 0);
+    invalidIndex.state().mapIndexA7E0 = 10;
+    invalidIndex.state().rawWordA7FC = 20999;
+    (void)invalidIndex.bombItemRuntimeState().setLossCounters({{17, 24}});
+    return expect(!invalidIndex.calcResultPointProjectionAndRecordStoryTier().has_value()
+                    && invalidIndex.state().resultTierHistoryA854 ==
+                        std::array<std::int32_t, 10>{},
+                  "Story history write rejects index 10 without an out-of-bounds store");
+}
+
 bool testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem() {
     auto makeOccupiedMap = [] {
         game::MapState map{};
@@ -4608,6 +4722,9 @@ int main() {
         && testGameEngineCalcSoldierPointUsesOwnedSuspendCounters()
         && testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem()
         && testGameEngineResultTimePartsUseOwnedRawA7FCAndSnapshot()
+        && testGameEngineResultTierHistoryUsesStoryModeGateAndMapIndex()
+        && testGameEngineResultTierHistoryRejectsMissingOrInvalidStoryIndexAtomically()
+        && testGameEngineRestoresResultTierHistoryFromEitherSuspendTail()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
         && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
@@ -4642,5 +4759,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 86 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 89 GameEngineRuntime test groups\n";
 }
