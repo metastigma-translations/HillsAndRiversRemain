@@ -2193,18 +2193,18 @@ Both ARMv6 and ARMv7 static map creators were traced through the pair-key `unord
 | (`2,4`) | (`384,416,64,96`) | (`593,832,64,96`) |
 | (`3,4`) | (`448,416,64,96`) | (`753,832,64,96`) |
 
-**Unresolved boundary:** for a pair absent from the chosen static table, native `unordered_map::operator[]` default-constructs an `OverrideMapChip` before appending it. The default constructor copies architecture-specific static words; the ARMv6/ARMv7 default-value crosswalk has not been established as the same valid CGRect. The portable projection therefore exposes an explicit `four_argument_static_map_key_not_found` result for these unknown pairs rather than inventing a rectangle or claiming the native fallback is a no-op. All 47 known map entries are fully projected.
+**Default-constructor parity is now confirmed:** an unknown pair in the selected static map uses native `unordered_map::operator[]`, which default-constructs a 40-byte `OverrideMapChip` and appends it when `removeExisting=false). Its embedded pair and both CGRects are all zero on ARMv6 and ARMv7.
 
-**Portable implementation checkpoint — CI #2670:** `core/game/override_map_rewrite_four_argument_projection.hpp` now projects all 25 horizontal and 22 vertical records. `OverrideMapRewriteRuntime::applyFourArgument(x,y,mapKind,removeExisting)` preserves the two-vector contract: mapKind 3 uses first vector/+0xA3E0; mapKind 1 uses second/+0xA3EC; false inserts only if absent; true erases only a found record. Native tests verify all 47 known keys, representative exact CGRects, same-key independence across the two vectors, duplicate-add no-op, erase-found and erase-missing. Exact-SHA CI [#2670](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49182057216) passed native 117/117, Python 7/7 and SDL3 8/8; mapReWrite tests passed 45 projection groups and 30 runtime groups.
+| Slice | Source local constant (record +0x08) | Destination local constant (record +0x18) | 16 bytes at each target |
+|---|---|---|---|
+| ARMv7 | `__ZZN5Scene15OverrideMapChipC4EvE5C.202` at `0xFDCA8` | `__ZZN5Scene15OverrideMapChipC4EvE5C.203` at `0xFDC98` | `0,0,0,0` |
+| ARMv6 | `__ZZN5Scene15OverrideMapChipC4EvE5C.202` at `0xFFCA8` | `__ZZN5Scene15OverrideMapChipC4EvE5C.203` at `0xFFC98` | `0,0,0,0` |
 
-The unknown-key fallback remains intentionally separate from the 47 known records. The native default constructor copies the following architecture-specific words into the 40-byte record:
+The default constructor explicitly writes key words at record offsets `+0x00/+0x04` to zero, then copies the two 16-byte local constants to `+0x08` and `+0x18`. ARMv7 source address calculation: `LDR 0x3E6E4 -> literal 0x3E720 = 0x000BF5B0`; `ADD 0x3E6F0` uses PC `0x3E6F8`, yielding `0xFDCA8`. Destination: `LDR 0x3E70C -> literal 0x3E724 = 0x000BF580`; `ADD 0x3E710` uses PC `0x3E718`, yielding `0xFDC98`. ARMv6 source: `LDR 0x3FA14 -> literal 0x3FA50 = 0x000C0280`; `ADD 0x3FA20` uses PC `0x3FA28`, yielding `0xFFCA8`. Destination: `LDR 0x3FA3C -> literal 0x3FA54 = 0x000C0250`; `ADD 0x3FA40` uses PC `0x3FA48`, yielding `0xFFC98`. Both 16-byte constant ranges were checked in the actual `__TEXT,__const` section and contain four zero words. Thus the default record is byte-for-byte zero on both slices.
 
-| Slice | Source copied to record +0x08 | Destination copied to record +0x18 |
-|---|---|---|
-| ARMv7 | from `0xFFCA8`: `0x000F50E2, 0x00000002, 0x00000028, 0x000FFF2C` | from `0xFFC98`: `0x00000002, 0x00000028, 0x000FFF30, 0x000F5629` |
-| ARMv6 | from `0xFFCA8`: `0,0,0,0` | from `0xFFC98`: `0,0,0,0` |
+For an unknown key `(x,y)`, `removeExisting=false` first searches the selected live vector by the caller-supplied key. If absent, it appends the zero default record, whose embedded key remains `(0,0)`; subsequent calls with the same unknown nonzero pair still miss that caller-key search and append another zero record. With `removeExisting=true`, native searches by the supplied key and erases a found match; if absent it does nothing and does not consult the static map. The portable projection/runtime now model this exact fallback rather than stopping at a special unknown-key status.
 
-ARMv7 constructor pointer calculations: `LDR 0x3E6E4 -> literal 0x3E720 = 0x000BF5B0`, then `ADD 0x3E6F0` reaches `0xFFCA8`; second `LDR 0x3E70C -> literal 0x3E724 = 0x000BF580`, then `ADD 0x3E710` reaches `0xFFC98`. ARMv6: `LDR 0x3FA14 -> literal 0x3FA50 = 0x000C0280`, then `ADD 0x3FA20` reaches `0xFFCA8`; second `LDR 0x3FA3C -> literal 0x3FA54 = 0x000C0250`, then `ADD 0x3FA40` reaches `0xFFC98`. The two architecture slices therefore do not expose one shared default CGRect. Keep the explicit unknown-key status until the runtime meaning / relocation behavior of the ARMv7 words is resolved.
+**Portable implementation checkpoint — CI #2670:** `core/game/override_map_rewrite_four_argument_projection.hpp` projects all 25 horizontal and 22 vertical records. The two-vector insert/remove runtime and all 47 known entries pass exact-SHA CI [#2670](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49182057216): native 117/117, Python 7/7, SDL3 8/8; mapReWrite tests passed 45 projection groups and 30 runtime groups. The zero-default extension is the next code checkpoint.
 
 
 ### Confirmed OverrideMapChip key gates
