@@ -5037,5 +5037,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 89 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 92 GameEngineRuntime test groups\n";
 }
