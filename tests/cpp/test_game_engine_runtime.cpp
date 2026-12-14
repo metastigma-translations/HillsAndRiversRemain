@@ -1184,7 +1184,7 @@ bool testGameLocalMt19937IntegratesWithBattleCalculationAndGlobalsSnapshot() {
                 "valid Game globals plus process RNG snapshot restore")) {
         return false;
     }
-    const beforeInvalidRestore = restored.copyGameLocalRandomSnapshot();
+    const auto beforeInvalidRestore = restored.copyGameLocalRandomSnapshot();
     restored.state().dialogExceptionValue = 17;
     auto invalidGlobals = captured;
     invalidGlobals.gameLocalRandom->index = battle::kNativeMt19937FinalIndex + 1U;
