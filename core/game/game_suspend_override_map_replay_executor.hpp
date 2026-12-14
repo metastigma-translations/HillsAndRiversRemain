@@ -126,4 +126,36 @@ executeGameSuspendOverrideMapReplayPlan(
     return result;
 }
 
+struct GameSuspendOverrideMapReplayRestoreResult {
+    GameSuspendOverrideMapReplayPlanStatus planStatus{
+        GameSuspendOverrideMapReplayPlanStatus::success};
+    std::optional<GameSuspendOverrideMapReplayExecutionResult> execution{};
+};
+
+// One-call payload -> plan -> execute facade. A result-branch payload (process
+// 18) or an invalid OverrideMap component returns its plan status without
+// clearing either runtime owner or invoking the sorted-base callback.
+[[nodiscard]] inline GameSuspendOverrideMapReplayRestoreResult
+executeGameSuspendOverrideMapReplayFromPayload(
+    const GameSuspendPayload& payload,
+    std::int32_t savedScenarioSelector,
+    OverrideMapRuntime& mapFillRuntime,
+    OverrideMapRewriteRuntime& mapRewriteRuntime,
+    GameSuspendOverrideMapReplayHost& host)
+{
+    GameSuspendOverrideMapReplayPlanStatus planStatus{
+        GameSuspendOverrideMapReplayPlanStatus::success};
+    const auto plan = buildGameSuspendOverrideMapReplayPlan(
+        payload, savedScenarioSelector, &planStatus);
+    if (!plan.has_value()) {
+        return {planStatus, std::nullopt};
+    }
+
+    return {
+        planStatus,
+        executeGameSuspendOverrideMapReplayPlan(
+            *plan, mapFillRuntime, mapRewriteRuntime, host)
+    };
+}
+
 } // namespace hills_and_rivers::game

@@ -385,6 +385,22 @@ public:
             plan, overrideMapRuntime_, overrideMapRewriteRuntime_, host);
     }
 
+    // Convenience entry for a decoded outer GameSuspendPayload: reject
+    // process/result branches without OverrideMap, otherwise build and execute
+    // the replay plan against this engine's existing two portable owners.
+    [[nodiscard]] game::GameSuspendOverrideMapReplayRestoreResult
+    restoreSuspendOverrideMapFromPayload(
+        const game::GameSuspendPayload& payload,
+        std::int32_t savedScenarioSelector,
+        game::GameSuspendOverrideMapReplayHost& host) {
+        return game::executeGameSuspendOverrideMapReplayFromPayload(
+            payload,
+            savedScenarioSelector,
+            overrideMapRuntime_,
+            overrideMapRewriteRuntime_,
+            host);
+    }
+
 
 
     // GameStart(false) initializes the current event-army selector to -1;

@@ -21,9 +21,10 @@ bool expect(bool value, const std::string& message) {
 
 game::GameSuspendPayload makePayload(
     const std::vector<game::OverrideMapCoordinate>& first,
-    const std::vector<game::OverrideMapCoordinate>& second) {
+    const std::vector<game::OverrideMapCoordinate>& second,
+    std::int32_t processSelector = 9) {
     std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
-    words[3] = 9;
+    words[3] = processSelector;
     words.push_back(0); // empty EventText record-word count
     words.push_back(static_cast<std::int32_t>(first.size() * 2u));
     for (const auto& pair : first) {
@@ -208,6 +209,56 @@ bool testOtherSelectorReplayDispatchesTwoArgumentRewriteForBothStreams() {
         "default selector replay dispatches two-argument mapReWrite in serialized stream order");
 }
 
+bool testPayloadRestoreFacadeBuildsAndExecutesPlanInOneEngineCall() {
+    engine::GameEngineRuntime runtime;
+    const auto payload = makePayload({{{0, 0}}}, {{{0, 0}}});
+    RecordingReplayHost host(runtime);
+    host.expectedFillCount = 0u;
+    host.expectedRewriteFirstCount = 1u;
+    host.expectedRewriteSecondCount = 1u;
+
+    const auto restored = runtime.restoreSuspendOverrideMapFromPayload(
+        payload, 23, host);
+    return expect(
+        restored.planStatus == game::GameSuspendOverrideMapReplayPlanStatus::success
+            && restored.execution.has_value()
+            && restored.execution->status ==
+                game::GameSuspendOverrideMapReplayExecutionStatus::completed
+            && restored.execution->actions.size() == 2u
+            && restored.execution->actions[0].action.thirdArgument == 3
+            && restored.execution->actions[1].action.thirdArgument == 1
+            && runtime.overrideMapRewriteRuntime().firstVector().size() == 1u
+            && runtime.overrideMapRewriteRuntime().secondVector().size() == 1u
+            && host.called && host.sawExpectedPostReplayState,
+        "GameEngineRuntime restores the selector-23 OverrideMap plan from a payload in one call");
+}
+
+bool testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners() {
+    engine::GameEngineRuntime runtime;
+    runtime.overrideMapRuntime().restoreSnapshot({makeRecord({{3, 1}}, 10.0F)});
+    runtime.overrideMapRewriteRuntime().restoreSnapshot({
+        {makeRecord({{9, 4}}, 20.0F)},
+        {makeRecord({{0, 2}}, 30.0F)}
+    });
+    const auto payload = makePayload({}, {}, 18);
+    RecordingReplayHost host(runtime);
+    host.expectedFillCount = 1u;
+    host.expectedRewriteFirstCount = 1u;
+    host.expectedRewriteSecondCount = 1u;
+
+    const auto restored = runtime.restoreSuspendOverrideMapFromPayload(
+        payload, 23, host);
+    return expect(
+        restored.planStatus ==
+            game::GameSuspendOverrideMapReplayPlanStatus::result_branch_has_no_override_map
+            && !restored.execution.has_value()
+            && runtime.overrideMapRuntime().chips().size() == 1u
+            && runtime.overrideMapRewriteRuntime().firstVector().size() == 1u
+            && runtime.overrideMapRewriteRuntime().secondVector().size() == 1u
+            && !host.called && host.callCount == 0u,
+        "process-18 Result branch is rejected before clearing vectors or updating sorted bases");
+}
+
 bool testReplayHonorsDisabledClearAndSortedUpdateFlags() {
     engine::GameEngineRuntime runtime;
     runtime.overrideMapRuntime().restoreSnapshot({makeRecord({{1, 2}}, 10.0F)});
@@ -248,9 +299,11 @@ int main() {
         testSelector23ReplayClearsBothOwnersThenReplaysHorizontalAndVerticalBeforeSortedUpdate()
         && testSelector29ReplayRunsMapFillThenMapRewriteForEachSavedPair()
         && testOtherSelectorReplayDispatchesTwoArgumentRewriteForBothStreams()
-        && testReplayHonorsDisabledClearAndSortedUpdateFlags();
+        && testReplayHonorsDisabledClearAndSortedUpdateFlags()
+        && testPayloadRestoreFacadeBuildsAndExecutesPlanInOneEngineCall()
+        && testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners();
     if (success) {
-        std::cout << "[PASS] 4 Game suspend OverrideMap replay executor test groups\n";
+        std::cout << "[PASS] 6 Game suspend OverrideMap replay executor test groups\n";
         return 0;
     }
     return 1;
