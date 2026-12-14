@@ -2682,6 +2682,29 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
                   "unknown CheckAreaEvent result never fabricates a new selector");
 }
 
+bool testGameEngineCalcTimePointUsesRawTurnWordAndOccupiedBaseRows() {
+    game::MapState map{};
+    for (std::size_t index = 0; index < 60; ++index) {
+        map.bases[index].baseTypeIndex = 0;
+        map.bases[index].ownerStateIndex = -1;
+    }
+    engine::GameEngineRuntime runtime(std::move(map), 0);
+    if (!expect(!runtime.calcTimePoint().has_value(),
+                "unknown Game +0xA7FC does not fabricate a time score")) {
+        return false;
+    }
+
+    runtime.state().rawWordA7FC = 20999;
+    if (!expect(runtime.calcTimePoint() == std::optional<std::int32_t>{10},
+                "GetBaseTotal counts occupied rows even when their owner is neutral")) {
+        return false;
+    }
+
+    runtime.state().rawWordA7FC = 21000;
+    return expect(runtime.calcTimePoint() == std::optional<std::int32_t>{9},
+                  "GameEngine time score follows the native 3500-point threshold");
+}
+
 bool testGameEngineCalcSoldierPointUsesOwnedSuspendCounters() {
     engine::GameEngineRuntime runtime{};
     if (!expect(!runtime.calcSoldierPoint().has_value(),
@@ -4503,6 +4526,7 @@ int main() {
         && testEngineScriptEventCheckNativeConditionFalseOverridesHostTrue()
         && testExpressionVariableTypeFiveUsesOwnedCurrentEventArmy()
         && testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate()
+        && testGameEngineCalcTimePointUsesRawTurnWordAndOccupiedBaseRows()
         && testGameEngineCalcSoldierPointUsesOwnedSuspendCounters()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
@@ -4538,5 +4562,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 83 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 84 GameEngineRuntime test groups\n";
 }

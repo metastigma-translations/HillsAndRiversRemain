@@ -18,6 +18,19 @@ bool expect(bool condition, const std::string& message) {
     return true;
 }
 
+bool testCalcTimePointUsesNativeBaseCountAndThresholds() {
+    return calcTimePointFromNativeInputs(0, 0) == 10
+        && calcTimePointFromNativeInputs(14970, 0) == 2
+        && calcTimePointFromNativeInputs(15000, 0) == 1
+        && calcTimePointFromNativeInputs(20999, 60) == 10
+        && calcTimePointFromNativeInputs(21000, 60) == 9
+        && calcTimePointFromNativeInputs(60000, 100) == 8
+        && calcTimePointFromNativeInputs(2147483647, 0) == 1
+        && calcTimePointFromNativeInputs(-2147483647 - 1, 0) == 10
+        && !calcTimePointFromNativeInputs(0, -1).has_value()
+        && !calcTimePointFromNativeInputs(0, 101).has_value();
+}
+
 bool testCalcSoldierPointMatchesNativeFormula() {
     return expect(calcSoldierPointFromCounters({{17, 24}}) == 3,
                   "native 40*17 / (10*24) truncates to 2, then adds one")
@@ -591,7 +604,8 @@ bool testMinimumOneSafeguardAndNeutralLossSlot() {
 
 int main() {
     const bool passed =
-        testCalcSoldierPointMatchesNativeFormula()
+        testCalcTimePointUsesNativeBaseCountAndThresholds()
+        && testCalcSoldierPointMatchesNativeFormula()
         && testCalcSoldierPointPreservesArm32ProductWrap()
         && testTrialCountMinimumAndIntegerDivision()
         && testSallyArmyContributionIsAnExplicitTemporaryBonus()
@@ -614,6 +628,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 21 battle math tests\n";
+    std::cout << "[PASS] 22 battle math tests\n";
     return 0;
 }

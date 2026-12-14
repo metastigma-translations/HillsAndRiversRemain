@@ -385,6 +385,22 @@ public:
         return battle::calcSoldierPointFromCounters(*counters);
     }
 
+    // Native calcTimePoint() counts every BASE_DATA row with
+    // baseTypeIndex != -1 and combines it with the imported raw Game +0xA7FC.
+    // Unknown Game scalar or incomplete base rows remain unavailable.
+    [[nodiscard]] std::optional<std::int32_t> calcTimePoint() const noexcept {
+        if (!state_.rawWordA7FC.has_value()) return std::nullopt;
+        std::int32_t occupiedBaseCount = 0;
+        for (std::size_t index = 0; index < game::kBaseCount; ++index) {
+            const game::BaseRuntimeRecord* base =
+                mapRuntime_.baseRuntime().base(static_cast<std::int32_t>(index));
+            if (base == nullptr) return std::nullopt;
+            if (base->baseTypeIndex != -1) ++occupiedBaseCount;
+        }
+        return battle::calcTimePointFromNativeInputs(
+            *state_.rawWordA7FC, occupiedBaseCount);
+    }
+
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
         return overrideMapRuntime_;
     }

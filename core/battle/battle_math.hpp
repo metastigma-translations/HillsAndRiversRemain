@@ -61,7 +61,51 @@ namespace result_point_detail {
     return score > 10 ? 10 : score;
 }
 
+[[nodiscard]] inline std::int32_t wrapMultiply(
+    std::int32_t lhs, std::int32_t rhs) noexcept {
+    const std::uint32_t product =
+        static_cast<std::uint32_t>(lhs) * static_cast<std::uint32_t>(rhs);
+    return signedFromBits(product);
+}
 
+[[nodiscard]] inline std::int32_t wrapSubtract(
+    std::int32_t lhs, std::int32_t rhs) noexcept {
+    const std::uint32_t difference =
+        static_cast<std::uint32_t>(lhs) - static_cast<std::uint32_t>(rhs);
+    return signedFromBits(difference);
+}
+
+
+
+// Exact Scene::Game::calcTimePoint() formula from both ARM slices.
+// GetBaseTotal is the number of the 100 BASE_DATA rows whose baseTypeIndex
+// is not -1. The raw +0xA7FC word is divided by 30 (signed truncation toward
+// zero); factor * quotient and 35000 - product are native 32-bit operations.
+// The remaining budget is floored at zero, converted at 3500 per point, and
+// capped only at the upper bound ten.
+[[nodiscard]] inline std::optional<std::int32_t> calcTimePointFromNativeInputs(
+    std::int32_t rawGameWordA7FC,
+    std::int32_t occupiedBaseCount) noexcept {
+    if (occupiedBaseCount < 0 ||
+        occupiedBaseCount > static_cast<std::int32_t>(kBaseDataRecordCount)) {
+        return std::nullopt;
+    }
+
+    const std::int32_t adjustedBaseCount = 63 - occupiedBaseCount;
+    const std::int32_t multiplier =
+        adjustedBaseCount > 4 ? adjustedBaseCount : 5;
+    const std::int32_t turnBlocks = rawGameWordA7FC / 30;
+    const std::int32_t elapsed =
+        result_point_detail::wrapMultiply(multiplier, turnBlocks);
+    const std::int32_t rawRemaining =
+        result_point_detail::wrapSubtract(35000, elapsed);
+    const std::int32_t remaining = rawRemaining >= 0 ? rawRemaining : 0;
+
+    // Native subtracts one before signed division by 3500, then adds one.
+    // For a zero budget, -1 / 3500 truncates toward zero and still yields 1.
+    const std::int32_t score = ((remaining - 1) / 3500) + 1;
+    return score > 10 ? 10 : score;
+}
 
 // GetUpParam's static table is different in the two original universal-binary
 // slices. Keep the executable slice explicit; do not merge or normalize these
