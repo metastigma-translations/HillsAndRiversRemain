@@ -11,6 +11,7 @@
 namespace hills_and_rivers::battle {
 
 inline constexpr std::int32_t kMinimumCasualtyTrials = 5;
+inline constexpr std::size_t kBaseDataRecordCount = 100;
 
 struct CombatRatings {
     std::int32_t offense{0};
@@ -39,6 +40,20 @@ namespace result_point_detail {
     return signedFromBits((bits << 3u) + (bits << 1u));
 }
 
+[[nodiscard]] inline std::int32_t wrapMultiply(
+    std::int32_t lhs, std::int32_t rhs) noexcept {
+    const std::uint32_t product =
+        static_cast<std::uint32_t>(lhs) * static_cast<std::uint32_t>(rhs);
+    return signedFromBits(product);
+}
+
+[[nodiscard]] inline std::int32_t wrapSubtract(
+    std::int32_t lhs, std::int32_t rhs) noexcept {
+    const std::uint32_t difference =
+        static_cast<std::uint32_t>(lhs) - static_cast<std::uint32_t>(rhs);
+    return signedFromBits(difference);
+}
+
 } // namespace result_point_detail
 
 // Exact Scene::Game::calcSoldierPoint() arithmetic from both ARM slices.
@@ -60,22 +75,6 @@ namespace result_point_detail {
     const std::int32_t score = numerator / denominator + 1;
     return score > 10 ? 10 : score;
 }
-
-[[nodiscard]] inline std::int32_t wrapMultiply(
-    std::int32_t lhs, std::int32_t rhs) noexcept {
-    const std::uint32_t product =
-        static_cast<std::uint32_t>(lhs) * static_cast<std::uint32_t>(rhs);
-    return signedFromBits(product);
-}
-
-[[nodiscard]] inline std::int32_t wrapSubtract(
-    std::int32_t lhs, std::int32_t rhs) noexcept {
-    const std::uint32_t difference =
-        static_cast<std::uint32_t>(lhs) - static_cast<std::uint32_t>(rhs);
-    return signedFromBits(difference);
-}
-
-
 
 // Exact Scene::Game::calcTimePoint() formula from both ARM slices.
 // GetBaseTotal is the number of the 100 BASE_DATA rows whose baseTypeIndex
@@ -117,7 +116,6 @@ enum class NativeBattleSlice : std::uint8_t {
 
 inline constexpr std::size_t kGetUpParamBaseTypeCount = 8;
 inline constexpr std::size_t kGetUpParamSelectorCount = 3;
-inline constexpr std::size_t kBaseDataRecordCount = 100;
 
 using GetUpParamTable = std::array<
     std::int32_t,
