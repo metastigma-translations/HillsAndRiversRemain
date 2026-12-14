@@ -2195,6 +2195,18 @@ Both ARMv6 and ARMv7 static map creators were traced through the pair-key `unord
 
 **Unresolved boundary:** for a pair absent from the chosen static table, native `unordered_map::operator[]` default-constructs an `OverrideMapChip` before appending it. The default constructor copies architecture-specific static words; the ARMv6/ARMv7 default-value crosswalk has not been established as the same valid CGRect. The portable projection therefore exposes an explicit `four_argument_static_map_key_not_found` result for these unknown pairs rather than inventing a rectangle or claiming the native fallback is a no-op. All 47 known map entries are fully projected.
 
+**Portable implementation checkpoint — CI #2670:** `core/game/override_map_rewrite_four_argument_projection.hpp` now projects all 25 horizontal and 22 vertical records. `OverrideMapRewriteRuntime::applyFourArgument(x,y,mapKind,removeExisting)` preserves the two-vector contract: mapKind 3 uses first vector/+0xA3E0; mapKind 1 uses second/+0xA3EC; false inserts only if absent; true erases only a found record. Native tests verify all 47 known keys, representative exact CGRects, same-key independence across the two vectors, duplicate-add no-op, erase-found and erase-missing. Exact-SHA CI [#2670](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49182057216) passed native 117/117, Python 7/7 and SDL3 8/8; mapReWrite tests passed 45 projection groups and 30 runtime groups.
+
+The unknown-key fallback remains intentionally separate from the 47 known records. The native default constructor copies the following architecture-specific words into the 40-byte record:
+
+| Slice | Source copied to record +0x08 | Destination copied to record +0x18 |
+|---|---|---|
+| ARMv7 | from `0xFFCA8`: `0x000F50E2, 0x00000002, 0x00000028, 0x000FFF2C` | from `0xFFC98`: `0x00000002, 0x00000028, 0x000FFF30, 0x000F5629` |
+| ARMv6 | from `0xFFCA8`: `0,0,0,0` | from `0xFFC98`: `0,0,0,0` |
+
+ARMv7 constructor pointer calculations: `LDR 0x3E6E4 -> literal 0x3E720 = 0x000BF5B0`, then `ADD 0x3E6F0` reaches `0xFFCA8`; second `LDR 0x3E70C -> literal 0x3E724 = 0x000BF580`, then `ADD 0x3E710` reaches `0xFFC98`. ARMv6: `LDR 0x3FA14 -> literal 0x3FA50 = 0x000C0280`, then `ADD 0x3FA20` reaches `0xFFCA8`; second `LDR 0x3FA3C -> literal 0x3FA54 = 0x000C0250`, then `ADD 0x3FA40` reaches `0xFFC98`. The two architecture slices therefore do not expose one shared default CGRect. Keep the explicit unknown-key status until the runtime meaning / relocation behavior of the ARMv7 words is resolved.
+
+
 ### Confirmed OverrideMapChip key gates
 
 The two command bytes are compared as numeric key values. The following project-facing selector labels and pair gates are visible in the scenario branches. The native dispatcher reads the internal Game +0xA7E0 mode value and indexes its jump table separately; do not confuse the table slot with the selector label:
