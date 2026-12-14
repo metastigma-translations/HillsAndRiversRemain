@@ -112,13 +112,13 @@ One of the 23 object-vtable BX sites now has a concrete target. The paired Scene
 
 ## Partial concrete receiver map: Game dialogTouchMove / dialogTouchCancel
 
-Five of the six selector branches are constructor-backed in both architectures: EventMessageWindow (selector 4), EventText (5), FullItemMessage (6), ReplaceItem (7), and TextWindow (8/9). Their raw vptr slot +0x18 move targets and +0x20 cancel targets are recorded in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md. Selector 3 still passes Game+0xE90; Game constructs ItemGet at +0xE9C, but the 0x0C difference is not a proven pointer relationship, so no ItemGet target is assigned. These two BX instruction sites remain partially unresolved until that branch is owned.
+All six selector branches are now constructor-backed: selector 3 computes Game+0xE90 then +0x0C and therefore dispatches through the embedded Scene::ItemGet vptr at Game+0xE9C; selectors 4–9 resolve to EventMessageWindow, EventText, FullItemMessage, ReplaceItem and TextWindow. Both Game dialog BX instruction sites now have complete selector-branch target maps. Raw vptr slots and all intermediate/final receiver PCs are in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-Selector-3 Game dialog touch dispatch is now mapped across all four callback methods: all use receiver Game+0xE90, with vtable slots +0x14/+0x18/+0x1C/+0x20 for begin/move/end/cancel. The separate embedded ItemGet operations use Game+0xE9C. Their concrete vptr identity is not proven. Detailed PC pairs: docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+Selector-3 Game dialog touch dispatch is now resolved: all four callbacks first compute the intermediate Game+0xE90 and then add 0x0C before loading the vptr, so the final receiver is the embedded ItemGet at Game+0xE9C. Its constructor-established vtable entries resolve begin/move/end/Base-cancel in slots +0x14/+0x18/+0x1C/+0x20. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-The explicit ARM immediate xref census for Game+0xE90 finds 12 references per slice: four dialog touch vptr dispatches at E90 and eight ItemGet ctor/show/draw/update/dtor operations at E90+0xC (E9C). No direct store to E90 appears among those twelve references; this bounded negative does not exclude alias/bulk/helper-mediated writes. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+The paired ARM immediate census finds 12 uses per slice of ADD #0xE90, and every path then adds +0x0C to reach Game+0xE9C. These are intermediate address calculations for the ItemGet object, not accesses to a separate E90 field. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-The embedded ItemGet vtable has now been independently extracted: its four touch slots +0x14/+0x18/+0x1C/+0x20 point to ItemGet begin/move/end and Base cancel methods in both slices. These four slot values exactly match selector-3's Game dialog touch signature, but the ItemGet constructor installs that vptr at Game+0xE9C while selector-3 dereferences Game+0xE90. This is a candidate vtable-signature match, not receiver identity. The unresolved selector-3 target remains open pending proof of an alias/writer for E90; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+The embedded ItemGet vtable has now been independently extracted and tied to selector-3's actual receiver: the callback branches compute Game+0xE90 then +0x0C before vptr dereference, yielding Game+0xE9C, where the ItemGet constructor installs the matching vptr. The four slot targets resolve begin/move/end/Base cancel in both slices; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

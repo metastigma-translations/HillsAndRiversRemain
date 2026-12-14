@@ -404,8 +404,8 @@
       "note": "docs/FUNCTION_STARTUP_BX_TARGET_NOTES.md"
     },
     "object_vtable_fixed_receiver": {
-      "resolved_sites": 1,
-      "remaining_receiver_dependent_sites": 22,
+      "resolved_sites": 3,
+      "remaining_receiver_dependent_sites": 20,
       "resolved": [
         {
           "owner": "Scene::Free::restoreTransaction()",
@@ -435,6 +435,50 @@
             "armv7": "0x592FC"
           },
           "target": "Scene::Free::completeTransaction()"
+        },
+        {
+          "owner": "Game::dialogTouchMove()",
+          "bx_pc": {
+            "armv6": "0xF674",
+            "armv7": "0xECEC"
+          },
+          "selectors": [
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8/9"
+          ],
+          "selector3_receiver": "Game+0xE90+0x0C=Game+0xE9C",
+          "selector3_class": "Scene::ItemGet",
+          "selector3_target": {
+            "armv6": "0x99294",
+            "armv7": "0x978DC"
+          },
+          "other_targets": "selector-specific table in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
+        },
+        {
+          "owner": "Game::dialogTouchCancel()",
+          "bx_pc": {
+            "armv6": "0xF7C4",
+            "armv7": "0xEE34"
+          },
+          "selectors": [
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8/9"
+          ],
+          "selector3_receiver": "Game+0xE90+0x0C=Game+0xE9C",
+          "selector3_class": "Scene::ItemGet",
+          "selector3_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          },
+          "other_targets": "selector-specific table in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
         }
       ],
       "note": "docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md"
@@ -465,9 +509,47 @@
         }
       },
       "selector_field": "Game+0xA87C",
-      "known_branch_count": 5,
+      "known_branch_count": 6,
       "total_branch_count": 6,
       "selectors": {
+        "3": {
+          "intermediate_offset": "0xE90",
+          "this_adjustment": "0x0C",
+          "effective_game_offset": "0xE9C",
+          "class": "Scene::ItemGet",
+          "constructor_call": {
+            "armv6": "0x335E0",
+            "armv7": "0x32510"
+          },
+          "constructor_vptr_store": {
+            "armv6": "0x99480",
+            "armv7": "0x97AC4"
+          },
+          "vtable_symbol": {
+            "armv6": "0x10620C",
+            "armv7": "0x10420C"
+          },
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          },
+          "begin_target": {
+            "armv6": "0x99284",
+            "armv7": "0x978CC"
+          },
+          "move_target": {
+            "armv6": "0x99294",
+            "armv7": "0x978DC"
+          },
+          "end_target": {
+            "armv6": "0x99534",
+            "armv7": "0x97B78"
+          },
+          "cancel_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          }
+        },
         "4": {
           "game_offset": "0xDB4",
           "class": "Scene::EventMessageWindow",
@@ -529,191 +611,14 @@
           }
         }
       },
-      "unresolved_selector": {
-        "selector": 3,
-        "game_offset": "0xE90",
-        "branches": {
-          "dialogTouchMove": {
-            "armv6": "0xF624",
-            "armv7": "0xEC9C"
-          },
-          "dialogTouchCancel": {
-            "armv6": "0xF774",
-            "armv7": "0xEDE4"
-          }
-        },
-        "constructor_nearby": {
-          "class": "Scene::ItemGet",
-          "game_offset": "0xE9C",
-          "call": {
-            "armv6": "0x335E0",
-            "armv7": "0x32510"
-          }
-        },
-        "distinction": "No proven pointer identity connects Game+0xE90 to the separately constructed ItemGet at Game+0xE9C.",
-        "three_callback_census": {
-          "receiver_offset": "0xE90",
-          "receiver_identity": "same Game-relative address in dialogTouchBegin, dialogTouchMove, dialogTouchEnd, dialogTouchCancel",
-          "callbacks": {
-            "dialogTouchBegin": {
-              "armv6": {
-                "entry": "0xF530",
-                "slot_load": "0xF5D4",
-                "dispatch": "0xF5D8"
-              },
-              "armv7": {
-                "entry": "0xEBAC",
-                "slot_load": "0xEC50",
-                "dispatch": "0xEC54"
-              },
-              "slot": "0x14",
-              "instruction": "BLX r9"
-            },
-            "dialogTouchMove": {
-              "armv6": {
-                "entry": "0xF5F0",
-                "slot_load": "0xF670",
-                "dispatch": "0xF674"
-              },
-              "armv7": {
-                "entry": "0xEC68",
-                "slot_load": "0xECE8",
-                "dispatch": "0xECEC"
-              },
-              "slot": "0x18",
-              "instruction": "BX r3"
-            },
-            "dialogTouchEnd": {
-              "armv6": {
-                "entry": "0xF680",
-                "slot_load": "0xF724",
-                "dispatch": "0xF728"
-              },
-              "armv7": {
-                "entry": "0xECF4",
-                "slot_load": "0xED98",
-                "dispatch": "0xED9C"
-              },
-              "slot": "0x1C",
-              "instruction": "BLX r9"
-            },
-            "dialogTouchCancel": {
-              "armv6": {
-                "entry": "0xF740",
-                "slot_load": "0xF7C0",
-                "dispatch": "0xF7C4"
-              },
-              "armv7": {
-                "entry": "0xEDB0",
-                "slot_load": "0xEE30",
-                "dispatch": "0xEE34"
-              },
-              "slot": "0x20",
-              "instruction": "BX r3"
-            }
-          },
-          "separate_itemget_object_offset": "0xE9C",
-          "itemget_constructor": {
-            "armv6": "0x335E0",
-            "armv7": "0x32510"
-          },
-          "itemget_constructor_vptr_store": {
-            "armv6": "0x99480",
-            "armv7": "0x97AC4"
-          },
-          "concrete_vptr_identity": "unresolved; do not assume E90 vptr is the E9C ItemGet vptr"
-        },
-        "explicit_immediate_xref_census": {
-          "add_immediate": "#3728 (0xE90)",
-          "references_per_architecture": 12,
-          "touch_receiver_sites": {
-            "armv6": [
-              "0xF580",
-              "0xF624",
-              "0xF6D0",
-              "0xF774"
-            ],
-            "armv7": [
-              "0xEBFC",
-              "0xEC9C",
-              "0xED44",
-              "0xEDE4"
-            ]
-          },
-          "itemget_object_sites": {
-            "armv6": [
-              "0x163C4",
-              "0x17B6C",
-              "0x1829C",
-              "0x33370",
-              "0x3338C",
-              "0x335D0",
-              "0x35A3C",
-              "0x35A58"
-            ],
-            "armv7": [
-              "0x158CC",
-              "0x16FD0",
-              "0x176CC",
-              "0x322A0",
-              "0x322BC",
-              "0x32500",
-              "0x34950",
-              "0x3496C"
-            ]
-          },
-          "direct_store_to_e90_in_this_xref_set": false,
-          "itemget_this_offset": "Game+0xE9C",
-          "itemget_constructor_vptr_store": {
-            "armv6": "0x99480",
-            "armv7": "0x97AC4"
-          },
-          "boundary": "No direct store is present among these 12 explicit immediate references; alias/bulk/helper-mediated writes are not excluded."
-        },
-        "next_action": "Search alias and bulk writers that can target the vptr-bearing object at Game+0xE90; do not identify it as the separately constructed ItemGet at Game+0xE9C without concrete pointer/vptr identity.",
-        "candidate_vtable_signature": {
-          "candidate_class": "Scene::ItemGet",
-          "match": true,
-          "itemget_object_offset": "0xE9C",
-          "selector3_receiver_offset": "0xE90",
-          "vptr": {
-            "armv6": "0x106214",
-            "armv7": "0x104214"
-          },
-          "vtable_symbol": {
-            "armv6": "0x10620C",
-            "armv7": "0x10420C"
-          },
-          "slots": [
-            {
-              "offset": "0x14",
-              "armv6": "0x99284",
-              "armv7": "0x978CC",
-              "symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)"
-            },
-            {
-              "offset": "0x18",
-              "armv6": "0x99294",
-              "armv7": "0x978DC",
-              "symbol": "Scene::ItemGet::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
-            },
-            {
-              "offset": "0x1C",
-              "armv6": "0x99534",
-              "armv7": "0x97B78",
-              "symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)"
-            },
-            {
-              "offset": "0x20",
-              "armv6": "0xDC0C",
-              "armv7": "0xD2D4",
-              "symbol": "Scene::Base::touchCancel()"
-            }
-          ],
-          "interpretation": "All four slot offsets and raw targets match the selector-3 callback signature in both slices. Receiver pointer identity E90 vs E9C is not proven; do not assign this vtable to selector 3."
-        }
-      },
-      "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
+      "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md",
+      "explicit_offset_census": {
+        "add_immediate": "0xE90",
+        "occurrences_per_slice": 12,
+        "effective_adjustment_after_add": "0x0C",
+        "effective_this": "Game+0xE9C",
+        "role": "intermediate address arithmetic used by four dialog touch callbacks and eight ItemGet ctor/member/destructor operations; not a standalone Game+0xE90 pointer field"
+      }
     }
   }
 }

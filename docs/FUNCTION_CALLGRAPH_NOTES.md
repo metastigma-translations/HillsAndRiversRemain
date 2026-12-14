@@ -84,13 +84,13 @@ The single unowned startup BX tail transfer is now identified as an import throu
 The first object-vtable BX target is now resolved with constructor-backed receiver identity: Scene::Free::restoreTransaction() dispatches through the vptr established by the Scene::Free constructor, and its vtable slot +0x24 contains Scene::Free::completeTransaction() in both slices. See docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. Of the 23 object-vtable BX sites, one is now fixed-target and 22 still require concrete receiver-class evidence.
 
 
-Two Game dialog vtable tail sites now have a constructor-backed partial branch map: selectors 4–9 resolve to five concrete receivers (EventMessageWindow, EventText, FullItemMessage, ReplaceItem, TextWindow) and exact move/cancel slot entries; selector 3's Game+0xE90 receiver remains unresolved and is not aliased to ItemGet constructed at Game+0xE9C. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+Two Game dialog vtable tail sites now have complete constructor-backed branch maps: selectors 3, 4, 5, 6, 7 and 8/9 resolve to ItemGet (after the +0xE90 then +0x0C adjustment), EventMessageWindow, EventText, FullItemMessage, ReplaceItem and TextWindow. Exact move/cancel slot entries: docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-The Game dialog selector-3 receiver is now confirmed across all four touch callbacks: they share Game+0xE90 and dispatch slots +0x14/+0x18/+0x1C/+0x20 (begin/move/end/cancel). Direct ItemGet construction and non-touch operations use Game+0xE9C; no vptr identity between the two addresses is inferred. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+The Game dialog selector-3 receiver is now confirmed across all four touch callbacks: each computes Game+0xE90 then +0x0C and dereferences the vptr at Game+0xE9C, the constructor-established embedded ItemGet object. Slots +0x14/+0x18/+0x1C/+0x20 dispatch ItemGet begin/move/end and inherited Base cancel. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-The Game dialog selector-3 receiver field has a complete explicit +0xE90 immediate-reference census: 12 sites per architecture, split into four touch dispatches at E90 and eight ItemGet member-object operations at E9C. No direct write to E90 occurs among those explicit references; alias/bulk/helper writes remain unexcluded. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+The paired +0xE90 immediate census records 12 intermediate address calculations per slice, each followed by +0x0C to form the final ItemGet this pointer at Game+0xE9C. This is not a separate pointer field. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
 
 
-The ItemGet vtable raw words now show an exact four-slot signature match with Game dialog selector-3 dispatch: ItemGet begin/move/end/Base cancel in slots +0x14/+0x18/+0x1C/+0x20. The vptr is constructor-installed on Game+0xE9C, distinct from selector-3's Game+0xE90 receiver. Record as candidate signature only, not a resolved BX target. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+The ItemGet vtable raw words now resolve Game dialog selector-3 dispatch: the callback branches compute Game+0xE90 then +0x0C to the same Game+0xE9C object whose constructor installs the vptr; all four slot targets are exact STABS entries. This is a resolved receiver, not merely a candidate signature. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
