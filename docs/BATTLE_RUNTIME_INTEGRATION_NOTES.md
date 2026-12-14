@@ -304,3 +304,20 @@ A follow-up inspection for selector-3 effects confirms the existing game-loop ca
 
 Therefore the selector-3 request objects are portable projections only. Do not synthesize a portable presentation dispatcher or equate BASE_DATA +0x1C marker clearing with AttackAnimationList::erase_key. Actual Game/Scene source or its binding layer is required before this boundary can be integrated.
 
+
+
+## Implemented native Game +0xA808 battle-result counters — 2026-12-14
+
+The two Game +0xA808 result words are now part of the portable two-sided battle casualty transaction.
+
+- BattleRoundCalculationResult retains temporarySallyArmyBonus, the exact provisional-ARMY_DATA contribution used in shared N.
+- The Game-aware applyBattleRoundCasualties() overload takes the active state, Sally projection and BombItemRuntimeState. It stages both side losses from one pre-round snapshot, computes the counter deltas from the combined post-round BASE_DATA image, and commits counters only after all soldier/dispatch writes succeed. A counter-owner rejection rolls the staged map writes back.
+- Element [0] is min(opposingCoalitionLosses, activeStateShare). Opposing losses are summed from faction slots outside the active state's team plus neutral slot 4; the share is calculated only if active state belongs to one side and that side total is positive.
+- Element [1] is pre-round temporary active soldiers minus post-round active BASE_DATA soldiers, with the remaining provisional Sally ARMY_DATA +0x08 count subtracted only on the selected same-team Sally base.
+- The provisional Sally row must still match the value stored in the calculation result. Missing counters, mode state, active state or ArmyData are rejected rather than defaulted.
+- GameEngineRuntime::applyBattleRoundCasualties() obtains active state from Game +0xA7E8 and uses its engine-owned BombItem/Sally state. GameStart(false) resets both counters to zero; GameStart(true) preserves values restored by suspend.
+- The existing suspend prefix stores Game +0xA808[0] and [1] as vector elements 16 and 17 and restores them into BombItemRuntimeState.lossCounters; no new codec layout is needed.
+
+Three new BattleRuntime tests cover normal counter deltas, Sally's surviving army subtraction and atomic rejection of unknown/stale raw inputs. The target now reports 47 BattleRuntime integration groups. CI #2721 passed the implementation tests and CI #2722 passed the follow-up GameStart lifecycle change (Python, native and SDL3).
+
+The next unresolved work is not the arithmetic: it is full-state captured battle fixtures, exact Game-local RNG chronology/replay, and the live Scene::Game callback owner. The portable round method consumes a precomputed BattleRoundCalculationResult; it does not claim to replace the entire native DamageCalculate or process-9 loop.
