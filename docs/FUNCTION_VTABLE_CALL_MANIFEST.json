@@ -20,7 +20,7 @@
       "armv6": "0xF5D8",
       "armv7": "0xEC54",
       "offset": "0x14",
-      "receiver": "selector-selected Game dialog object via Game+0xA87C; selector 3 forms intermediate Game+0xE90 then adds +0x0C to final Scene::ItemGet this at Game+0xE9C; Game+0x4188 is the selector-8/9 TextWindow object only, not the universal receiver",
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; branch-specific receiver map is recorded in receiver_selection.branches. Game+0x4188 is only the selector-8/9 Scene::TextWindow object, not a common receiver.",
       "receiver_selection": {
         "selector_field": "Game+0xA87C",
         "selector3": {
@@ -33,7 +33,164 @@
             "armv7": "0x104214"
           }
         },
-        "other_selector_branches": "selector-specific; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md; do not infer slot words from this selector-3 mapping"
+        "other_selector_branches": "Selectors 4–7 use their own constructor-backed objects listed in branches; do not infer their begin/end raw slot words from selector 3.",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "3": {
+            "selectors": [
+              3
+            ],
+            "intermediate_expression": "Game+0xE90 then +0x0C",
+            "effective_receiver": "Game+0xE9C",
+            "class": "Scene::ItemGet",
+            "constructor_call": {
+              "armv6": "0x335E0",
+              "armv7": "0x32510"
+            },
+            "vptr_store": {
+              "armv6": "0x99480",
+              "armv7": "0x97AC4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x10620C",
+              "armv7": "0x10420C"
+            },
+            "vptr": {
+              "armv6": "0x106214",
+              "armv7": "0x104214"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "0xDB4",
+            "class": "Scene::EventMessageWindow",
+            "constructor_call": {
+              "armv6": "0x335C0",
+              "armv7": "0x324F0"
+            },
+            "vptr_store": {
+              "armv6": "0xDB854",
+              "armv7": "0xD9AE0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BA8",
+              "armv7": "0x104BA8"
+            },
+            "vptr": {
+              "armv6": "0x106BB0",
+              "armv7": "0x104BB0"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "0xBC4",
+            "class": "Scene::EventText",
+            "constructor_call": {
+              "armv6": "0x335A0",
+              "armv7": "0x324D0"
+            },
+            "vptr_store": {
+              "armv6": "0x8588C",
+              "armv7": "0x83FA8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EA8",
+              "armv7": "0x103EA8"
+            },
+            "vptr": {
+              "armv6": "0x105EB0",
+              "armv7": "0x103EB0"
+            }
+          },
+          "6": {
+            "selectors": [
+              6
+            ],
+            "game_offset": "0x11E8",
+            "class": "Scene::FullItemMessage",
+            "constructor_call": {
+              "armv6": "0x33644",
+              "armv7": "0x32574"
+            },
+            "vptr_store": {
+              "armv6": "0xCE0C8",
+              "armv7": "0xCC4C4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106860",
+              "armv7": "0x104860"
+            },
+            "vptr": {
+              "armv6": "0x106868",
+              "armv7": "0x104868"
+            }
+          },
+          "7": {
+            "selectors": [
+              7
+            ],
+            "game_offset": "0x123C",
+            "class": "Scene::ReplaceItem",
+            "constructor_call": {
+              "armv6": "0x33664",
+              "armv7": "0x32594"
+            },
+            "vptr_store": {
+              "armv6": "0xCEF38",
+              "armv7": "0xCD31C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1068B4",
+              "armv7": "0x1048B4"
+            },
+            "vptr": {
+              "armv6": "0x1068BC",
+              "armv7": "0x1048BC"
+            }
+          },
+          "8/9": {
+            "selectors": [
+              8,
+              9
+            ],
+            "game_offset": "0x4188",
+            "class": "Scene::TextWindow",
+            "constructor_call": {
+              "armv6": "0x3378C",
+              "armv7": "0x326BC"
+            },
+            "vptr_store": {
+              "armv6": "0xDD888",
+              "armv7": "0xDBAF8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BFC",
+              "armv7": "0x104BFC"
+            },
+            "vptr": {
+              "armv6": "0x106C04",
+              "armv7": "0x104C04"
+            },
+            "scope": "selectors 8 and 9 only"
+          }
+        },
+        "selector8_9": {
+          "selectors": [
+            8,
+            9
+          ],
+          "game_offset": "0x4188",
+          "class": "Scene::TextWindow",
+          "vptr": {
+            "armv6": "0x106C04",
+            "armv7": "0x104C04"
+          },
+          "statement": "Game+0x4188 is selected only for 8/9; it is not the common receiver."
+        }
       },
       "selector3_slot_target": {
         "effective_slot": {
@@ -44,7 +201,16 @@
           "armv6": "0x99284",
           "armv7": "0x978CC"
         },
-        "symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)"
+        "symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)",
+        "slot_load_pc": {
+          "armv6": "0xF5D4",
+          "armv7": "0xEC50"
+        },
+        "blx_pc": {
+          "armv6": "0xF5D8",
+          "armv7": "0xEC54"
+        },
+        "slot": "0x14"
       }
     },
     {
@@ -52,7 +218,7 @@
       "armv6": "0xF728",
       "armv7": "0xED9C",
       "offset": "0x1C",
-      "receiver": "selector-selected Game dialog object via Game+0xA87C; selector 3 forms intermediate Game+0xE90 then adds +0x0C to final Scene::ItemGet this at Game+0xE9C; Game+0x4188 is the selector-8/9 TextWindow object only, not the universal receiver",
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; branch-specific receiver map is recorded in receiver_selection.branches. Game+0x4188 is only the selector-8/9 Scene::TextWindow object, not a common receiver.",
       "receiver_selection": {
         "selector_field": "Game+0xA87C",
         "selector3": {
@@ -65,7 +231,164 @@
             "armv7": "0x104214"
           }
         },
-        "other_selector_branches": "selector-specific; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md; do not infer slot words from this selector-3 mapping"
+        "other_selector_branches": "Selectors 4–7 use their own constructor-backed objects listed in branches; do not infer their begin/end raw slot words from selector 3.",
+        "fixed_universal_receiver": false,
+        "branches": {
+          "3": {
+            "selectors": [
+              3
+            ],
+            "intermediate_expression": "Game+0xE90 then +0x0C",
+            "effective_receiver": "Game+0xE9C",
+            "class": "Scene::ItemGet",
+            "constructor_call": {
+              "armv6": "0x335E0",
+              "armv7": "0x32510"
+            },
+            "vptr_store": {
+              "armv6": "0x99480",
+              "armv7": "0x97AC4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x10620C",
+              "armv7": "0x10420C"
+            },
+            "vptr": {
+              "armv6": "0x106214",
+              "armv7": "0x104214"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "game_offset": "0xDB4",
+            "class": "Scene::EventMessageWindow",
+            "constructor_call": {
+              "armv6": "0x335C0",
+              "armv7": "0x324F0"
+            },
+            "vptr_store": {
+              "armv6": "0xDB854",
+              "armv7": "0xD9AE0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BA8",
+              "armv7": "0x104BA8"
+            },
+            "vptr": {
+              "armv6": "0x106BB0",
+              "armv7": "0x104BB0"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "game_offset": "0xBC4",
+            "class": "Scene::EventText",
+            "constructor_call": {
+              "armv6": "0x335A0",
+              "armv7": "0x324D0"
+            },
+            "vptr_store": {
+              "armv6": "0x8588C",
+              "armv7": "0x83FA8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EA8",
+              "armv7": "0x103EA8"
+            },
+            "vptr": {
+              "armv6": "0x105EB0",
+              "armv7": "0x103EB0"
+            }
+          },
+          "6": {
+            "selectors": [
+              6
+            ],
+            "game_offset": "0x11E8",
+            "class": "Scene::FullItemMessage",
+            "constructor_call": {
+              "armv6": "0x33644",
+              "armv7": "0x32574"
+            },
+            "vptr_store": {
+              "armv6": "0xCE0C8",
+              "armv7": "0xCC4C4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106860",
+              "armv7": "0x104860"
+            },
+            "vptr": {
+              "armv6": "0x106868",
+              "armv7": "0x104868"
+            }
+          },
+          "7": {
+            "selectors": [
+              7
+            ],
+            "game_offset": "0x123C",
+            "class": "Scene::ReplaceItem",
+            "constructor_call": {
+              "armv6": "0x33664",
+              "armv7": "0x32594"
+            },
+            "vptr_store": {
+              "armv6": "0xCEF38",
+              "armv7": "0xCD31C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1068B4",
+              "armv7": "0x1048B4"
+            },
+            "vptr": {
+              "armv6": "0x1068BC",
+              "armv7": "0x1048BC"
+            }
+          },
+          "8/9": {
+            "selectors": [
+              8,
+              9
+            ],
+            "game_offset": "0x4188",
+            "class": "Scene::TextWindow",
+            "constructor_call": {
+              "armv6": "0x3378C",
+              "armv7": "0x326BC"
+            },
+            "vptr_store": {
+              "armv6": "0xDD888",
+              "armv7": "0xDBAF8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BFC",
+              "armv7": "0x104BFC"
+            },
+            "vptr": {
+              "armv6": "0x106C04",
+              "armv7": "0x104C04"
+            },
+            "scope": "selectors 8 and 9 only"
+          }
+        },
+        "selector8_9": {
+          "selectors": [
+            8,
+            9
+          ],
+          "game_offset": "0x4188",
+          "class": "Scene::TextWindow",
+          "vptr": {
+            "armv6": "0x106C04",
+            "armv7": "0x104C04"
+          },
+          "statement": "Game+0x4188 is selected only for 8/9; it is not the common receiver."
+        }
       },
       "selector3_slot_target": {
         "effective_slot": {
@@ -76,7 +399,16 @@
           "armv6": "0x99534",
           "armv7": "0x97B78"
         },
-        "symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)"
+        "symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)",
+        "slot_load_pc": {
+          "armv6": "0xF724",
+          "armv7": "0xED98"
+        },
+        "blx_pc": {
+          "armv6": "0xF728",
+          "armv7": "0xED9C"
+        },
+        "slot": "0x1C"
       }
     },
     {
@@ -200,7 +532,7 @@
     }
   ],
   "boundaries": {
-    "concrete_vtable_slot_targets": "partially recovered: Game dialog selector-3 touchBegin/touchEnd resolve to ItemGet slot targets; other selector branches and other dynamic receiver sites need separate per-class slot-word recovery",
+    "concrete_vtable_slot_targets": "Selector-3 Game dialog begin/end targets are exact: ItemGet slot +0x14 -> touchBegin and slot +0x1C -> touchEnd in both slices. Receiver class/vptr is constructor-backed for selectors 3–9; Game+0x4188 is TextWindow for selectors 8/9 only, never a universal receiver. Other selector-specific begin/end slot words remain unassigned unless independently recovered.",
     "method_names": "only named where raw slot words were matched to exact STABS function entries; never inferred from byte offsets alone",
     "scope": "static vtable dispatch paths; all 65 BLX-register instructions are classified across the paired indirect-call manifests, but classification does not imply every runtime virtual destination is resolved"
   },
@@ -220,5 +552,153 @@
       "startup_start_to_main": 1
     },
     "source": "docs/FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json"
+  },
+  "dialog_receiver_selection": {
+    "selector_field": "Game+0xA87C",
+    "fixed_universal_receiver": false,
+    "interpretation": "The receiver is selected per selector branch. Game+0x4188 is only the selector-8/9 Scene::TextWindow subobject; it is not the common receiver for dialogTouchBegin/End.",
+    "branches": {
+      "3": {
+        "selectors": [
+          3
+        ],
+        "intermediate_expression": "Game+0xE90 then +0x0C",
+        "effective_receiver": "Game+0xE9C",
+        "class": "Scene::ItemGet",
+        "constructor_call": {
+          "armv6": "0x335E0",
+          "armv7": "0x32510"
+        },
+        "vptr_store": {
+          "armv6": "0x99480",
+          "armv7": "0x97AC4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x10620C",
+          "armv7": "0x10420C"
+        },
+        "vptr": {
+          "armv6": "0x106214",
+          "armv7": "0x104214"
+        }
+      },
+      "4": {
+        "selectors": [
+          4
+        ],
+        "game_offset": "0xDB4",
+        "class": "Scene::EventMessageWindow",
+        "constructor_call": {
+          "armv6": "0x335C0",
+          "armv7": "0x324F0"
+        },
+        "vptr_store": {
+          "armv6": "0xDB854",
+          "armv7": "0xD9AE0"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106BA8",
+          "armv7": "0x104BA8"
+        },
+        "vptr": {
+          "armv6": "0x106BB0",
+          "armv7": "0x104BB0"
+        }
+      },
+      "5": {
+        "selectors": [
+          5
+        ],
+        "game_offset": "0xBC4",
+        "class": "Scene::EventText",
+        "constructor_call": {
+          "armv6": "0x335A0",
+          "armv7": "0x324D0"
+        },
+        "vptr_store": {
+          "armv6": "0x8588C",
+          "armv7": "0x83FA8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105EA8",
+          "armv7": "0x103EA8"
+        },
+        "vptr": {
+          "armv6": "0x105EB0",
+          "armv7": "0x103EB0"
+        }
+      },
+      "6": {
+        "selectors": [
+          6
+        ],
+        "game_offset": "0x11E8",
+        "class": "Scene::FullItemMessage",
+        "constructor_call": {
+          "armv6": "0x33644",
+          "armv7": "0x32574"
+        },
+        "vptr_store": {
+          "armv6": "0xCE0C8",
+          "armv7": "0xCC4C4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106860",
+          "armv7": "0x104860"
+        },
+        "vptr": {
+          "armv6": "0x106868",
+          "armv7": "0x104868"
+        }
+      },
+      "7": {
+        "selectors": [
+          7
+        ],
+        "game_offset": "0x123C",
+        "class": "Scene::ReplaceItem",
+        "constructor_call": {
+          "armv6": "0x33664",
+          "armv7": "0x32594"
+        },
+        "vptr_store": {
+          "armv6": "0xCEF38",
+          "armv7": "0xCD31C"
+        },
+        "vtable_symbol": {
+          "armv6": "0x1068B4",
+          "armv7": "0x1048B4"
+        },
+        "vptr": {
+          "armv6": "0x1068BC",
+          "armv7": "0x1048BC"
+        }
+      },
+      "8/9": {
+        "selectors": [
+          8,
+          9
+        ],
+        "game_offset": "0x4188",
+        "class": "Scene::TextWindow",
+        "constructor_call": {
+          "armv6": "0x3378C",
+          "armv7": "0x326BC"
+        },
+        "vptr_store": {
+          "armv6": "0xDD888",
+          "armv7": "0xDBAF8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106BFC",
+          "armv7": "0x104BFC"
+        },
+        "vptr": {
+          "armv6": "0x106C04",
+          "armv7": "0x104C04"
+        },
+        "scope": "selectors 8 and 9 only"
+      }
+    }
   }
 }

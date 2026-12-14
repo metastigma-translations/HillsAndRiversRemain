@@ -97,3 +97,6 @@ The ItemGet vtable raw words now resolve Game dialog selector-3 dispatch: the ca
 
 
 The Game child-touch pair is now mapped independently from the Game dialog pair. `childTouchMove` and `childTouchCancel` share selector field Game+0xA844; nine embedded receiver classes have constructor-backed vptrs and exact slot targets, while direct MapView/helper, early-return and null-sentinel selector routes remain separately classified. Full paired selector table and constructor/vtable words: `docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md`. The total object-vtable BX closure is now five of 23 sites, with 18 receiver-dependent sites remaining.
+
+
+Game dialog BLX begin/end dispatch has a selector-specific receiver map under `Game+0xA87C`: ItemGet (selector 3 via `Game+0xE90 +0x0C = Game+0xE9C`), EventMessageWindow (4), EventText (5), FullItemMessage (6), ReplaceItem (7), and TextWindow (8/9 via `Game+0x4188`). Thus `Game+0x4188` is not a universal receiver. Selector-3 raw targets are begin slot +0x14 → `ItemGet::touchBegin` and end slot +0x1C → `ItemGet::touchEnd`; the other selector-specific slot contents remain unassigned unless separately recovered. See `FUNCTION_VTABLE_CALL_NOTES.md`, `FUNCTION_VTABLE_CALL_MANIFEST.json` and `FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md`.

@@ -59,6 +59,23 @@ The Game, Menu, Explain and Congraturation touch handlers all have the same prov
 
 Game dialog `touchBegin` and `touchEnd` select their receiver through the `Game+0xA87C` selector branch; `Game+0x4188` is only the TextWindow object used for selector 8/9, not the universal receiver. For selector 3, both handlers form intermediate `Game+0xE90`, add `+0x0C`, and load the vptr at the embedded `Scene::ItemGet` object `Game+0xE9C`. The ItemGet constructor establishes that vptr. In both slices, begin slot `+0x14` resolves to `Scene::ItemGet::touchBegin` (V6/V7 `0x99284 / 0x978CC`) and end slot `+0x1C` resolves to `Scene::ItemGet::touchEnd` (`0x99534 / 0x97B78`). Other selector-specific slot contents are not inferred from this one branch. Game child touch, Menu child touch, Explain child touch and Congraturation touch select their receiver from method-specific branch paths; their receiver classes and slot targets remain separately bounded.
 
+
+
+### Game dialog begin/end — selector-specific receiver map
+
+Both `Scene::Game::dialogTouchBegin` and `dialogTouchEnd` branch on `Game+0xA87C`; neither has a single fixed receiver. Their constructor-established receiver/vptr map is:
+
+| Selector | Effective receiver | Class | Vptr V6 / V7 |
+|---|---|---|---|
+| 3 | `Game+0xE90 + 0x0C = Game+0xE9C` | `Scene::ItemGet` | `0x106214 / 0x104214` |
+| 4 | `Game+0xDB4` | `Scene::EventMessageWindow` | `0x106BB0 / 0x104BB0` |
+| 5 | `Game+0xBC4` | `Scene::EventText` | `0x105EB0 / 0x103EB0` |
+| 6 | `Game+0x11E8` | `Scene::FullItemMessage` | `0x106868 / 0x104868` |
+| 7 | `Game+0x123C` | `Scene::ReplaceItem` | `0x1068BC / 0x1048BC` |
+| 8 or 9 | `Game+0x4188` | `Scene::TextWindow` | `0x106C04 / 0x104C04` |
+
+The `Game+0x4188` address belongs to the selector-8/9 TextWindow branch only. It must not be used as the common receiver for dialog begin/end. For selector 3, the exact BLX target words remain `+0x14 → ItemGet::touchBegin` and `+0x1C → ItemGet::touchEnd`, with raw values and slot addresses listed above. Other branch-specific begin/end slot words are not inferred.
+
 ### Explain::changePage
 
 The method selects an object pointer from its page/control-state branch path, loads the first word as a vtable pointer, reads slot `+0x40`, and invokes it through `BLX r1`. The receiver is the selected object passed in the corresponding argument register; the exact slot's source-level method name remains unresolved.

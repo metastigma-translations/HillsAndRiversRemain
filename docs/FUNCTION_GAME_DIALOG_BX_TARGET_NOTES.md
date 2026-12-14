@@ -131,3 +131,21 @@ The BLX-register dispatch sites in the paired vtable census use the same selecto
 | `dialogTouchEnd` | `0xF724 / 0xF728` | `0xED98 / 0xED9C` | +0x1C | `0x106230 / 0x104230` | `0x99534 / 0x97B78` | `Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)` |
 
 These are exact selector-3 slot words. They do not imply that every other selector branch in the begin/end handlers has the same class or vtable; those target words remain selector-specific.
+
+
+## BLX begin/end receiver selection — all selector branches
+
+`dialogTouchBegin` and `dialogTouchEnd` use the same selector field `Game+0xA87C` and select their receiver per branch. The constructor-backed receiver/vptr map is:
+
+| Selector | Effective Game-relative receiver | Concrete class | Vptr V6 / V7 |
+|---|---|---|---|
+| 3 | `Game+0xE90 + 0x0C = Game+0xE9C` | `Scene::ItemGet` | `0x106214 / 0x104214` |
+| 4 | `Game+0xDB4` | `Scene::EventMessageWindow` | `0x106BB0 / 0x104BB0` |
+| 5 | `Game+0xBC4` | `Scene::EventText` | `0x105EB0 / 0x103EB0` |
+| 6 | `Game+0x11E8` | `Scene::FullItemMessage` | `0x106868 / 0x104868` |
+| 7 | `Game+0x123C` | `Scene::ReplaceItem` | `0x1068BC / 0x1048BC` |
+| 8 or 9 | `Game+0x4188` | `Scene::TextWindow` | `0x106C04 / 0x104C04` |
+
+**Receiver boundary:** `Game+0x4188` is the TextWindow receiver for selectors 8/9 only. It is not a universal or shared receiver for these handlers. The common selector field chooses among the six branch-specific receiver objects above.
+
+The two BLX target words recovered in this note are selector-3-only: slot `+0x14` resolves to `ItemGet::touchBegin`, and slot `+0x1C` resolves to `ItemGet::touchEnd`. The branch receiver classes above are constructor-backed, but this note does not infer their begin/end slot contents from the ItemGet entries.
