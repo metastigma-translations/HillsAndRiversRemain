@@ -932,3 +932,16 @@ A focused source/test inspection found that the earlier blocker description over
 ### 11.11 Engine-owned sorted-base bridge implementation — source checkpoint
 
 The payload-only `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(payload)` overload performs selector-dependent replay and the native-equivalent sorted-base refresh without requiring an injected replay host. The separately injected-host overload is preserved. Exact-SHA GitHub Actions [#2691](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49276777804) passed native progression, Python and SDL3 platform build/integration. Native output confirms **8 Game suspend OverrideMap replay executor test groups**, including the stale-cache → payload replay → sorted refresh regression.
+
+
+### 11.12 No production GameEngineHost binding in the source tree
+
+**Confirmed by the complete production `platform/` inventory and the engine/application interfaces at runtime-source SHA `2c4e052081f02f400facc57cecdcf5126d59d670`:**
+
+- The only production platform subtree is the six files under `platform/sdl3/`; there is no second native/iOS/Objective-C host adapter.
+- `GameEngineHost` is an abstract interface declared in `core/engine/game_engine_runtime.hpp`. Its game-specific operations remain pure virtual (flag animation, dialog, map texture, start animation, EventCtrl, Script-running state and scene drawing).
+- `GameApplication`'s constructor and `createFromFreeMapFile()` accept `engine::GameEngineHost&` from their caller. They store that reference; neither path constructs a concrete GameEngineHost.
+- `GameEngineScene` stores the same reference and forwards update/draw to `GameEngineRuntime`.
+- `GameApplicationHost` is not a GameEngineHost: it derives from SDL `ApplicationHost`, forwards `GamePlatformServices`, and runs `ManagerRuntime`. Its `onSurfaceRestored()` method is a window callback, not a Game resume/import transaction.
+
+Therefore the current repository lacks both sides of production resume integration: (1) a concrete game/presentation host that owns the actual Game/Scene state and can commit restored fields, and (2) the outer suspend payload storage/load owner and resume dispatcher. The portable engine facade and codec are ready to be called, but there is no production object in this tree that can supply their real input or host services.
