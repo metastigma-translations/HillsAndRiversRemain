@@ -386,17 +386,6 @@ public:
     }
 
 
-    // Executes the decoded outer-suspend OverrideMap setter through the
-    // two existing portable owners. The sorted-base update remains an
-    // explicit host callback; no suspendLoad path calls this automatically.
-    [[nodiscard]] game::GameSuspendOverrideMapReplayExecutionResult
-    executeSuspendOverrideMapReplay(
-        const game::GameSuspendOverrideMapReplayPlan& plan,
-        game::GameSuspendOverrideMapReplayHost& host) {
-        return game::executeGameSuspendOverrideMapReplayPlan(
-            plan, overrideMapRuntime_, overrideMapRewriteRuntime_, host);
-    }
-
 
     // GameStart(false) initializes the current event-army selector to -1;
     // GameStart(true) preserves the value restored by suspendLoad().
