@@ -144,6 +144,12 @@ executeGameSuspendOverrideMapReplayFromPayload(
 {
     GameSuspendOverrideMapReplayPlanStatus planStatus{
         GameSuspendOverrideMapReplayPlanStatus::success};
+    if (payload.wordCount() < kGameSuspendFixedWordCount) {
+        return {
+            GameSuspendOverrideMapReplayPlanStatus::invalid_override_map_component,
+            std::nullopt
+        };
+    }
     // The scenario selector is serialized directly in the Game prefix at
     // +0xA7E0 (word 2). Process selector +0xA844 (word 3) is a separate
     // branch discriminator used by the Result-vs-EventText/OverrideMap tail.

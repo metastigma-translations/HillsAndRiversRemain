@@ -180,12 +180,12 @@ public:
     [[nodiscard]] const Words& words() const noexcept { return words_; }
     [[nodiscard]] std::size_t wordCount() const noexcept { return words_.size(); }
     [[nodiscard]] std::int32_t savedProcessSelector() const noexcept {
-        return words_[3];
+        return words_.size() > 3u ? words_[3] : -1;
     }
     // Game +0xA7E0 is outer-suspend word 2 / NSData byte offset +0x08.
     // It is distinct from the process selector at Game +0xA844 / word 3.
     [[nodiscard]] std::int32_t savedMapIndexA7E0() const noexcept {
-        return words_[2];
+        return words_.size() > 2u ? words_[2] : -1;
     }
     [[nodiscard]] GameSuspendPayloadTailKind tailKind() const noexcept {
         return tailKind_;

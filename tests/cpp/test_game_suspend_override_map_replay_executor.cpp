@@ -27,16 +27,21 @@ game::GameSuspendPayload makePayload(
     std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
     words[2] = savedMapIndexA7E0;
     words[3] = processSelectorA844;
-    words.push_back(0); // empty EventText record-word count
-    words.push_back(static_cast<std::int32_t>(first.size() * 2u));
-    for (const auto& pair : first) {
-        words.push_back(pair[0]);
-        words.push_back(pair[1]);
-    }
-    words.push_back(static_cast<std::int32_t>(second.size() * 2u));
-    for (const auto& pair : second) {
-        words.push_back(pair[0]);
-        words.push_back(pair[1]);
+    if (processSelectorA844 == game::kGameSuspendResultProcess) {
+        // Process 18 serializes the four-word Result tail only.
+        words.insert(words.end(), {0x7FFFFFFF, 1, 0, 1});
+    } else {
+        words.push_back(0); // empty EventText record-word count
+        words.push_back(static_cast<std::int32_t>(first.size() * 2u));
+        for (const auto& pair : first) {
+            words.push_back(pair[0]);
+            words.push_back(pair[1]);
+        }
+        words.push_back(static_cast<std::int32_t>(second.size() * 2u));
+        for (const auto& pair : second) {
+            words.push_back(pair[0]);
+            words.push_back(pair[1]);
+        }
     }
     const auto decoded = game::GameSuspendPayload::decode(words.data(), words.size());
     if (!decoded.has_value()) return {};
@@ -265,6 +270,32 @@ bool testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners() {
         "process-18 Result branch is rejected before clearing vectors or updating sorted bases");
 }
 
+
+bool testPayloadRestoreFacadeRejectsDefaultInvalidPayloadWithoutMutation() {
+    engine::GameEngineRuntime runtime;
+    runtime.overrideMapRuntime().restoreSnapshot({makeRecord({{3, 1}}, 10.0F)});
+    runtime.overrideMapRewriteRuntime().restoreSnapshot({
+        {makeRecord({{9, 4}}, 20.0F)},
+        {makeRecord({{0, 2}}, 30.0F)}
+    });
+    const game::GameSuspendPayload payload{};
+    RecordingReplayHost host(runtime);
+    const auto restored = runtime.restoreSuspendOverrideMapFromPayload(
+        payload, host);
+    return expect(
+        payload.wordCount() == 0u
+            && payload.savedMapIndexA7E0() == -1
+            && payload.savedProcessSelector() == -1
+            && restored.planStatus ==
+                game::GameSuspendOverrideMapReplayPlanStatus::invalid_override_map_component
+            && !restored.execution.has_value()
+            && runtime.overrideMapRuntime().chips().size() == 1u
+            && runtime.overrideMapRewriteRuntime().firstVector().size() == 1u
+            && runtime.overrideMapRewriteRuntime().secondVector().size() == 1u
+            && !host.called && host.callCount == 0u,
+        "default-invalid suspend payload is rejected before prefix reads, owner clears or callbacks");
+}
+
 bool testReplayHonorsDisabledClearAndSortedUpdateFlags() {
     engine::GameEngineRuntime runtime;
     runtime.overrideMapRuntime().restoreSnapshot({makeRecord({{1, 2}}, 10.0F)});
@@ -307,9 +338,10 @@ int main() {
         && testOtherSelectorReplayDispatchesTwoArgumentRewriteForBothStreams()
         && testReplayHonorsDisabledClearAndSortedUpdateFlags()
         && testPayloadRestoreFacadeBuildsAndExecutesPlanInOneEngineCall()
-        && testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners();
+        && testPayloadRestoreFacadeRejectsResultBranchWithoutMutatingOwners()
+        && testPayloadRestoreFacadeRejectsDefaultInvalidPayloadWithoutMutation();
     if (success) {
-        std::cout << "[PASS] 6 Game suspend OverrideMap replay executor test groups\n";
+        std::cout << "[PASS] 7 Game suspend OverrideMap replay executor test groups\n";
         return 0;
     }
     return 1;
