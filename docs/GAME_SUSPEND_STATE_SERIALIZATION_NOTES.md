@@ -1014,3 +1014,17 @@ The full status/handoff checkpoint `84730cd312fd85e8d597f79ea42c079cf4f65864` wa
 - `SaveData::Skip` has a separate `SaveDataSkipSnapshot::decodeLittleEndianBytes()` codec. That is a different preference payload and does not provide storage or decoding for the outer Game suspend vector.
 
 **Result:** the missing work is not another portable parser or another isolated restore adapter. It is the production owner that reads the real outer-suspend bytes and drives the existing decoder plus component restore operations in the proven native order, with the concrete Game/Scene state owner. This scan does not claim that the owner is absent outside the current repository/connected source boundary.
+
+
+### 11.20 Host/application API contract rechecked at current main — exact-SHA CI #2704
+
+**Confirmed by direct inspection of the production declarations and implementations at main SHA `11189843470597689044532674c7acbad79ba2ae`:**
+
+- `engine::GameEngineHost` in `core/engine/game_engine_runtime.hpp` is an injected abstract seam. Its mandatory operations are frame/presentation and EventCtrl services; its optional getters expose individual initial Script/Game snapshots (including STATE_DATA, BASE_DATA, ARMY_DATA, EventArmy and Sally fields). It declares no outer-suspend byte source, `GameSuspendPayload` getter/argument, full restore transaction or resume dispatcher.
+- `GameApplication` in `platform/sdl3/game_application.hpp/.cpp` takes a ready `GameEngineHost&`, a `MapState`, map slot count and Manager/platform services. Its `createFromFreeMapFile(...)` factory reads a `FreeMapScenario`, copies its `MapState` and initializes the corresponding Script event state. Neither public creation path accepts suspend bytes or a decoded payload.
+- `GameApplicationHost` in `platform/sdl3/game_application_host.hpp` derives from SDL `ApplicationHost`, forwards platform events/input/surface restoration, and dispatches Manager frames. It is not a `GameEngineHost` implementation and does not own Game/Scene state import.
+- `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(const GameSuspendPayload&)` is an already-decoded, OverrideMap-specific facade. It does not decode storage bytes or compose the Game-prefix/world-table/Script/EventText/Result/OverrideMap restore sequence. Sections 11.18–11.19 record the existing decoder and the absence of a production coordinator.
+
+**Conclusion:** the narrow API contract is confirmed: the current SDL lifecycle has neither a payload source nor a Game-state restore owner to call. The correct next step remains obtaining the production outer-suspend storage/read owner, native resume dispatcher and real Game/Scene owner/binding. Do not add a synthetic host or attach restore to SDL foreground surface restoration.
+
+Exact-SHA GitHub Actions [#2704](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49282464881) completed **success** for this same main SHA in all three jobs: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. This validates the current portable code/tests; it does not supply the missing production integration owner.
