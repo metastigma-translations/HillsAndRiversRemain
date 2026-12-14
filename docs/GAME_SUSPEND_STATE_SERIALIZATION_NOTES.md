@@ -894,3 +894,8 @@ The documentation/test-count checkpoint `072b0d3a99cc1ecf082e509d31da585dd65ee0d
 ### 11.7 Latest documentation checkpoint CI verification — 2026-12-14
 
 The documentation-only main commit `8e34efb8640e24006f222ff04e3d04b94dd3ebbe` is fully CI-verified: exact-SHA GitHub Actions [#2686](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49273537566) completed **success** for native progression, Python and SDL3 platform build/integration. The preceding runtime-source checkpoint `072b0d3a99cc1ecf082e509d31da585dd65ee0df` independently passed exact-SHA run #2685. No production resume owner was added by either documentation checkpoint.
+
+
+### 11.8 Latest main checkpoint — exact-SHA CI #2687 — 2026-12-14
+
+The latest main commit `ca515dc43953967b62b1624d995ddfe6cdf5502e` ("Record latest exact-SHA CI main checkpoint") was validated by exact-SHA GitHub Actions [#2687](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49275102442). Native progression, Python and SDL3 platform build/integration all completed **success**. This checkpoint only updates documentation; the runtime-source baseline remains `072b0d3a99cc1ecf082e509d31da585dd65ee0df` from successful exact-SHA run #2685. No production Game suspend-resume owner or sorted-base callback was added.
