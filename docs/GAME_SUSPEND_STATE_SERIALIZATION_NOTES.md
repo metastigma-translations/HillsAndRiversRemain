@@ -839,21 +839,24 @@ Section 10 intentionally describes only the raw suspend representation. The mean
 
 **Status: Confirmed in current portable `main` (source SHA `4bc65637a56bf0faadb23b1e10180f26f8237b07`).** The selector-dependent OverrideMap replay is implemented and callable from a decoded payload, but the inspected production application/host path does not own or supply that payload.
 
-### 11.1 The replay facade already owns selector extraction
+### 11.1 The replay facade owns selector extraction and sorted-base refresh
 
-The public engine entry point is:
+The GameEngine API now has two overloads:
 
 ```cpp
+// Engine-owned sorted-base refresh:
+GameEngineRuntime::restoreSuspendOverrideMapFromPayload(
+    const game::GameSuspendPayload& payload)
+
+// Explicit injected host, retained for embedders/standalone executor tests:
 GameEngineRuntime::restoreSuspendOverrideMapFromPayload(
     const game::GameSuspendPayload& payload,
     game::GameSuspendOverrideMapReplayHost& host)
 ```
 
-It accepts **two** arguments: the decoded payload and the replay host. The helper `executeGameSuspendOverrideMapReplayFromPayload()` validates the fixed payload prefix, reads the saved scenario selector through `GameSuspendPayload::savedMapIndexA7E0()` (outer vector word 2 / Game `+0xA7E0`), builds the selector-dependent plan, and executes it against the engine's independent mapFill/mapReWrite owners. A separate caller-supplied selector parameter is not required. This supersedes older status/handoff wording that showed a three-argument facade or described the selector as a separate missing input.
+Both forms validate the decoded payload and derive saved `Game +0xA7E0` from outer word 2. No separate selector argument is required. The payload-only overload privately binds the replay callback to this engine's existing `MapRouteRuntime::updateSortedBaseData()`; it returns the optional `SortedBaseDataUpdateStatus`. The two-argument overload leaves callback ownership with the caller.
 
-The remaining host contract is distinct: `GameSuspendOverrideMapReplayHost` declares the pure virtual `updateSortedBaseData()` callback. `GameEngineHost` does not derive from that interface and does not expose an equivalent sorted-base callback.
-
-The public one-call facade is exercised directly in `tests/cpp/test_game_suspend_override_map_replay_executor.cpp`: the successful payload-to-execute case checks both selector-23 streams and the sorted-base callback; separate cases prove process-18 and default-invalid payloads return before mutating either vector owner or calling the host. The test executable reports **7 Game suspend OverrideMap replay executor test groups**.
+The helper `executeGameSuspendOverrideMapReplayFromPayload()` validates the fixed payload prefix, reads the saved selector through `GameSuspendPayload::savedMapIndexA7E0()`, builds the selector-dependent plan, and executes it against the engine's independent mapFill/mapReWrite owners. Process 18 and invalid/truncated payloads return before vector mutation or callback invocation.
 
 ### 11.2 The current application path has no outer-suspend resume owner
 
@@ -869,9 +872,9 @@ The inspected SDL persistence implementation is `platform/sdl3/save_data_skip_fi
 
 ### 11.4 Exact integration blocker and safe boundary
 
-**Confirmed blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, and invokes the replay facade during resume. A concrete class implementing `GameSuspendOverrideMapReplayHost` is also absent, but the sorted-base operation itself is not absent: `MapRouteRuntime::updateSortedBaseData()` already rebuilds the owned 100-index `SortedBaseData` projection and is explicitly documented as the native refresh callsite used by `suspendLoad()`. The remaining implementation task is a thin GameEngine-owned bridge from that method to the replay executor, not a new external data service. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production owner in this repository.
+**Confirmed remaining blocker:** the portable production path has no owner that reads the native outer suspend blob/vector, decodes it into `GameSuspendPayload`, performs the full Game/Script/world restore transaction and invokes the OverrideMap facade at the real resume point. The sorted-base callback is no longer a blocker: the current `GameEngineRuntime` provides a payload-only overload that routes it to `MapRouteRuntime::updateSortedBaseData()` and reports the result. The original binary's `suspendLoad()` behavior is documented in this note, but that disassembly is not a callable C++ production resume owner in this repository.
 
-Do not add a guessed suspend filename, synthesize a resume event, pass a duplicate selector, or substitute a fake sorted-base callback. Integration can proceed when the actual save/load owner and its sorted-base service (or the production Game/Scene source that owns them) are present. At that boundary the payload already contains the selector and the existing two-argument GameEngine facade is sufficient for the OverrideMap portion.
+Do not add a guessed suspend filename, synthesize a resume event, or pass a duplicate selector. Integration can proceed when the actual save/load owner (or production Game/Scene source/binding that owns it) is available to provide the decoded payload at native resume time. The payload already contains the selector, and the engine-owned facade now handles replay plus sorted-base refresh.
 
 
 ### 11.5 SDL foreground-resume is surface restoration, not Game suspendLoad
@@ -910,7 +913,7 @@ The latest main commit `ca515dc43953967b62b1624d995ddfe6cdf5502e` ("Record lates
 - The complete `core/engine/` subtree consists of four files: `game_engine_runtime.hpp`, `game_engine_scene.hpp`, `game_suspend_game_prefix_adapter.hpp`, and `manager_runtime.hpp`.
 - There is no second platform/native adapter directory or separate production suspend/save store elsewhere in the source tree. The portable suspend codec/adapters live under `core/game/` and `core/script/`; the only platform file store is the SaveData::Skip-specific implementation described in section 11.3.
 
-This full path inventory corroborates the earlier per-interface inspection: there is no existing production Game suspend blob owner, resume dispatcher, or concrete sorted-base replay host to wire into. This is a repository-source absence, not merely an unsearched class name.
+At the inventoried runtime-source SHA, this full path inventory corroborated the absence of a production Game suspend blob owner or resume dispatcher. The sorted-base bridge was subsequently implemented in `GameEngineRuntime` as recorded in sections 11.10–11.11. The remaining absence is the actual outer-payload storage/load owner and resume dispatcher, not a sorted-base operation.
 
 
 ### 11.10 Existing GameEngine-owned sorted-base refresh — confirmed reusable
@@ -928,4 +931,4 @@ A focused source/test inspection found that the earlier blocker description over
 
 ### 11.11 Engine-owned sorted-base bridge implementation — source checkpoint
 
-The payload-only `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(payload)` overload now performs selector-dependent replay and the native-equivalent sorted-base refresh without requiring an injected replay host. The separately injected-host overload is preserved. Validation is pending for this source checkpoint; do not claim the new regression passed until exact-SHA CI completes.
+The payload-only `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(payload)` overload performs selector-dependent replay and the native-equivalent sorted-base refresh without requiring an injected replay host. The separately injected-host overload is preserved. Exact-SHA GitHub Actions [#2691](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49276777804) passed native progression, Python and SDL3 platform build/integration. Native output confirms **8 Game suspend OverrideMap replay executor test groups**, including the stale-cache → payload replay → sorted refresh regression.
