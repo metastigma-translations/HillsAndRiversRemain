@@ -435,11 +435,12 @@ public:
 
 
 
-    // GameStart(false) initializes the current event-army selector to -1;
-    // GameStart(true) preserves the value restored by suspendLoad().
+    // GameStart(false) initializes the event-army selector and both native
+    // battle result counters. GameStart(true) preserves suspend-restored values.
     void applyNativeGameStart(bool resume) noexcept {
         if (!resume) {
             (void)bombItemRuntimeState_.setMatchArmyIndex(-1);
+            (void)bombItemRuntimeState_.setLossCounters({{0, 0}});
         }
     }
 

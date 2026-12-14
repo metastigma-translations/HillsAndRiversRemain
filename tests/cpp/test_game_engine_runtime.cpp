@@ -2698,9 +2698,12 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
         return false;
     }
     (void)runtime.bombItemRuntimeState().setMatchArmyIndex(6);
+    (void)runtime.bombItemRuntimeState().setLossCounters({{25, 30}});
     runtime.applyNativeGameStart(true);
-    if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6},
-                "GameStart(true) retains the suspend-restored event-army selector")) {
+    if (!expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{6} &&
+                    runtime.bombItemRuntimeState().rawFields().lossCounters ==
+                        std::optional<std::array<std::int32_t, 2>>{{25, 30}},
+                "GameStart(true) retains suspend-restored event-army and battle-result counters")) {
         return false;
     }
     runtime.applyNativeArmyInit(5);
@@ -2722,8 +2725,10 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
         return false;
     }
     runtime.applyNativeGameStart(false);
-    return expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1},
-                  "GameStart(false) establishes the native absent -1 sentinel");
+    return expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex == std::optional<std::int32_t>{-1} &&
+                      runtime.bombItemRuntimeState().rawFields().lossCounters ==
+                          std::optional<std::array<std::int32_t, 2>>{{0, 0}},
+                  "GameStart(false) sets the event-army sentinel and zeroes both A808 counters");
 }
 
 bool testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot() {
