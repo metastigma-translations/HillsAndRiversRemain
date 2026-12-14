@@ -2983,6 +2983,7 @@ bool testGameStartAndArmyInitMaintainEventArmyLifecycle() {
                   "fresh GameStart resets exactly four ruin flags")
         && expect(runtime.state().resultTierHistoryA854 == storyResultHistory,
                   "GameStart(false) preserves A854 Story history; only Game construction initializes the ten words");
+}
 
 bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {
     engine::GameEngineRuntime runtime(
