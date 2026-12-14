@@ -945,3 +945,15 @@ The payload-only `GameEngineRuntime::restoreSuspendOverrideMapFromPayload(payloa
 - `GameApplicationHost` is not a GameEngineHost: it derives from SDL `ApplicationHost`, forwards `GamePlatformServices`, and runs `ManagerRuntime`. Its `onSurfaceRestored()` method is a window callback, not a Game resume/import transaction.
 
 Therefore the current repository lacks both sides of production resume integration: (1) a concrete game/presentation host that owns the actual Game/Scene state and can commit restored fields, and (2) the outer suspend payload storage/load owner and resume dispatcher. The portable engine facade and codec are ready to be called, but there is no production object in this tree that can supply their real input or host services.
+
+
+### 11.13 Complete production-symbol scan — no concrete GameEngineHost subclass
+
+**Confirmed by direct fetch and source scan of all 73 production C/C++ source/header files in the recursive tree at `1368a20bc61a7fe6e71a1fd18caf913cb61a3a9d`:**
+
+- The only `GameEngineHost` declaration is the abstract interface in `core/engine/game_engine_runtime.hpp`. The only production engine consumer is `GameEngineScene`, which stores a `GameEngineHost&` and forwards update/draw calls.
+- `platform/sdl3/game_application.hpp/.cpp` accept and retain an injected `engine::GameEngineHost&`; the Free Map factory constructs a `GameApplication`, not a GameEngineHost.
+- `platform/sdl3/save_data_skip_file_store.hpp` only accepts the injected GameEngineHost to bind SaveData::Skip persistence.
+- No production source file declares a class deriving from `GameEngineHost`; no other production source path contains a concrete host binding or caller-side construction. `GameEngineRuntime` itself privately implements the distinct `GameSuspendOverrideMapReplayHost`, not `GameEngineHost`.
+
+This exhaustive production-file scan closes the possibility that a concrete game host is merely stored under an unexpected filename. The external integration requirement is now explicit: supply the real Game/Scene host implementation/binding together with the outer suspend payload owner and native resume dispatcher. Tests' recording/mock hosts do not satisfy that production boundary.
