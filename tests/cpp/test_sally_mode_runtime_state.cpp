@@ -190,6 +190,7 @@ int main() {
     const bool passed =
         testIsSallyBaseUsesTeamEqualityRatherThanOwnerEquality()
         && testIsSallyBaseRequiresActiveModeAndKnownSelection()
+        && testEvaluateIsSallyBaseFollowsNativeTeamBeforeSelectionOrder()
         && testManualSendAndCancelClearOnlyModeFlag()
         && testTeleporterTransferMovesProvisionalIndexAndClearsMode()
         && testUnknownAndInvalidTransferInputsAreAtomic()
