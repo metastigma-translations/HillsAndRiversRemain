@@ -2992,9 +2992,9 @@ bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {
         static_cast<std::uint8_t>(7), static_cast<std::uint8_t>(9), 123
     });
 
-    const auto reset = runtime.applyNativeGameEndArmyReset();
+    const auto reset = runtime.applyNativeUpdateGameEnd();
     if (!expect(static_cast<bool>(reset)
-                    && reset.status == engine::NativeBulkArmyInitStatus::success
+                    && reset.status == engine::NativeUpdateGameEndStatus::success
                     && reset.resetCount == game::kNativeArmyDataRecordCount
                     && !reset.firstMissingArmySlot.has_value(),
                 "GameEnd ArmyInit sweep succeeds only after all thirty rows are known")) {
@@ -3019,6 +3019,10 @@ bool testNativeGameEndArmyResetSweepsAllRowsAndPreservesSallyRawFields() {
             && runtime.bombItemRuntimeState().rawFields().lossCounters ==
                 std::optional<std::array<std::int32_t, 2>>{{31, 47}},
         "the matching A800 row marker clears while unrelated A808 counters persist")
+        && expect(runtime.state().rawWordA890 ==
+                          std::optional<std::int32_t>{0}
+                      && runtime.state().processSelector == 11,
+                  "updateGameEnd clears A890 and then selects process 11")
         && expect(sally.modeFlag == std::optional<std::uint8_t>{1}
                       && sally.provisionalArmyIndex ==
                           std::optional<std::int32_t>{17}
@@ -3049,14 +3053,16 @@ bool testNativeGameEndArmyResetRejectsIncompleteSnapshotAtomically() {
     runtime.sallyModeRuntimeState().restoreRawFields({
         4, static_cast<std::uint8_t>(1), 1, 0, -1
     });
+    runtime.state().rawWordA890 = 44;
+    runtime.state().processSelector = 10;
     const auto before = runtime.mapRuntime().armyRecordRawWords(0);
-    const auto reset = runtime.applyNativeGameEndArmyReset();
+    const auto reset = runtime.applyNativeUpdateGameEnd();
     const auto after = runtime.mapRuntime().armyRecordRawWords(0);
     const auto& sally = runtime.sallyModeRuntimeState().rawFields();
 
     return expect(!static_cast<bool>(reset)
                       && reset.status ==
-                          engine::NativeBulkArmyInitStatus::missing_army_data_slot
+                          engine::NativeUpdateGameEndStatus::missing_army_data_slot
                       && reset.resetCount == 0
                       && reset.firstMissingArmySlot ==
                           std::optional<std::size_t>{1},
@@ -3066,6 +3072,9 @@ bool testNativeGameEndArmyResetRejectsIncompleteSnapshotAtomically() {
                       && (*after)[2] == 77
                       && (*after)[5] == 0x1234,
                   "incomplete ARMY_DATA snapshot is rejected without partial row mutation")
+        && expect(runtime.state().rawWordA890 == std::optional<std::int32_t>{44}
+                      && runtime.state().processSelector == 10,
+                  "failed updateGameEnd preflight does not change A890 or process")
         && expect(runtime.bombItemRuntimeState().rawFields().matchArmyIndex ==
                       std::optional<std::int32_t>{0}
                       && sally.modeFlag == std::optional<std::uint8_t>{1}

@@ -117,6 +117,9 @@ struct GameEngineState {
     std::int32_t dialogExceptionValue{0};
     // Raw Game +0xA844 process selector.
     std::int32_t processSelector{0};
+    // Game +0xA890 is read by fade/start transitions; leave it unknown until
+    // an owning native path (for example GameSceneInit/updateGameEnd) writes it.
+    std::optional<std::int32_t> rawWordA890{};
     // Raw Game +0xA7E0 map/stage index, seeded from the owned MapState.
     std::optional<std::int32_t> mapIndexA7E0{};
     // Free Map difficulty and the active STATE_DATA index are restored from
@@ -178,18 +181,18 @@ struct GameEngineFrameResult {
     bool drawCalled{false};
 };
 
-enum class NativeBulkArmyInitStatus {
+enum class NativeUpdateGameEndStatus {
     success,
     missing_army_data_slot
 };
 
-struct NativeBulkArmyInitResult {
-    NativeBulkArmyInitStatus status{NativeBulkArmyInitStatus::missing_army_data_slot};
+struct NativeUpdateGameEndResult {
+    NativeUpdateGameEndStatus status{NativeUpdateGameEndStatus::missing_army_data_slot};
     std::size_t resetCount{0};
     std::optional<std::size_t> firstMissingArmySlot{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
-        return status == NativeBulkArmyInitStatus::success;
+        return status == NativeUpdateGameEndStatus::success;
     }
 };
 
@@ -555,19 +558,18 @@ public:
         }
     }
 
-    // updateGameEnd() performs an ordered ArmyInit sweep over all thirty
-    // native ARMY_DATA rows before moving to process 11. Preflight every row
-    // first so an incomplete portable snapshot cannot be half-reset. This is
-    // only the proven ArmyInit sweep: native updateGameEnd itself does not
-    // clear Game +0xA698 or Game +0xABB8, so the stale Sally flag/index are
-    // deliberately preserved. A890/process/UI transitions remain external.
-    [[nodiscard]] NativeBulkArmyInitResult
-    applyNativeGameEndArmyReset() noexcept {
-        NativeBulkArmyInitResult result{};
+    // Mirrors the complete state-write tail of native updateGameEnd():
+    // ArmyInit indices 0..29 in ascending order, Game +0xA890=0, then
+    // process selector 11. Preflight every row so an incomplete portable
+    // snapshot cannot be half-reset. Native updateGameEnd does not clear
+    // Game +0xA698 or Game +0xABB8; preserve the stale Sally flag/index.
+    [[nodiscard]] NativeUpdateGameEndResult
+    applyNativeUpdateGameEnd() noexcept {
+        NativeUpdateGameEndResult result{};
         for (std::size_t armySlot = 0;
              armySlot < game::kNativeArmyDataRecordCount; ++armySlot) {
             if (mapRuntime_.armyRoute(armySlot) == nullptr) {
-                result.status = NativeBulkArmyInitStatus::missing_army_data_slot;
+                result.status = NativeUpdateGameEndStatus::missing_army_data_slot;
                 result.firstMissingArmySlot = armySlot;
                 return result;
             }
@@ -578,7 +580,9 @@ public:
             applyNativeArmyInit(static_cast<std::int32_t>(armySlot));
             ++result.resetCount;
         }
-        result.status = NativeBulkArmyInitStatus::success;
+        state_.rawWordA890 = 0;
+        state_.processSelector = 11;
+        result.status = NativeUpdateGameEndStatus::success;
         return result;
     }
 
