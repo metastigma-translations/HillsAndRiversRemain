@@ -401,6 +401,18 @@ public:
             *state_.rawWordA7FC, occupiedBaseCount);
     }
 
+    // Mirrors toResultScene(): calculate time points first, then soldier
+    // points, then perform the native 32-bit sum and result-tier calculation.
+    // Unknown component inputs keep the complete Result projection unavailable.
+    [[nodiscard]] std::optional<battle::NativeResultPointProjection>
+    calcResultPointProjection() const noexcept {
+        const auto timePoint = calcTimePoint();
+        if (!timePoint.has_value()) return std::nullopt;
+        const auto soldierPoint = calcSoldierPoint();
+        if (!soldierPoint.has_value()) return std::nullopt;
+        return battle::projectNativeResultPoints(*timePoint, *soldierPoint);
+    }
+
     [[nodiscard]] game::OverrideMapRuntime& overrideMapRuntime() noexcept {
         return overrideMapRuntime_;
     }

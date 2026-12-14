@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <string>
 
@@ -29,6 +30,56 @@ bool testCalcTimePointUsesNativeBaseCountAndThresholds() {
         && calcTimePointFromNativeInputs(-2147483647 - 1, 0) == 10
         && !calcTimePointFromNativeInputs(0, -1).has_value()
         && !calcTimePointFromNativeInputs(0, 101).has_value();
+}
+
+bool testNativeResultPointTierBoundariesAndSignedDivision() {
+    const auto atOne = projectNativeResultPoints(1, 0);
+    const auto atFive = projectNativeResultPoints(5, 0);
+    const auto atSix = projectNativeResultPoints(6, 0);
+    const auto atTen = projectNativeResultPoints(10, 0);
+    const auto atEleven = projectNativeResultPoints(11, 0);
+    const auto atFifteen = projectNativeResultPoints(15, 0);
+    const auto atSixteen = projectNativeResultPoints(16, 0);
+    const auto atTwenty = projectNativeResultPoints(20, 0);
+    const auto atTwentyOne = projectNativeResultPoints(21, 0);
+    const auto combined = projectNativeResultPoints(8, 5);
+
+    return expect(atOne.resultTier == 3 && atFive.resultTier == 3,
+                  "totals 1 and 5 map to native tier 3")
+        && expect(atSix.resultTier == 2 && atTen.resultTier == 2,
+                  "totals 6 and 10 cross to native tier 2")
+        && expect(atEleven.resultTier == 1 && atFifteen.resultTier == 1,
+                  "totals 11 and 15 map to native tier 1")
+        && expect(atSixteen.resultTier == 0 && atTwenty.resultTier == 0,
+                  "totals 16 and 20 map to native tier 0")
+        && expect(atTwentyOne.resultTier == -1,
+                  "native result tier has no lower clamp")
+        && expect(projectNativeResultPoints(0, 0).resultTier == 3,
+                  "native signed division truncates -1/5 to zero, not floor")
+        && expect(projectNativeResultPoints(-4, 0).resultTier == 4,
+                  "negative totals preserve signed truncation toward zero")
+        && expect(combined.timePoint == 8 && combined.soldierPoint == 5
+                      && combined.combinedTotal == 13 && combined.resultTier == 1,
+                  "native projection retains both source points, wrapped sum and tier");
+}
+
+bool testNativeResultPointProjectionUsesArm32Wraparound() {
+    const auto additionWrap = projectNativeResultPoints(
+        std::numeric_limits<std::int32_t>::max(), 1);
+    const auto subtractionWrap = projectNativeResultPoints(
+        std::numeric_limits<std::int32_t>::min(), 0);
+
+    const std::int32_t expectedTier =
+        3 - (std::numeric_limits<std::int32_t>::max() / 5);
+    return expect(additionWrap.combinedTotal ==
+                      std::numeric_limits<std::int32_t>::min(),
+                  "native ADD wraps INT_MAX + 1 to INT_MIN")
+        && expect(additionWrap.resultTier == expectedTier,
+                  "native subtract-one wraps INT_MIN - 1 before signed division")
+        && expect(subtractionWrap.combinedTotal ==
+                      std::numeric_limits<std::int32_t>::min()
+                      && subtractionWrap.resultTier == expectedTier,
+                  "INT_MIN total follows the same wrapped subtract-one path");
 }
 
 bool testCalcSoldierPointMatchesNativeFormula() {
@@ -605,6 +656,8 @@ bool testMinimumOneSafeguardAndNeutralLossSlot() {
 int main() {
     const bool passed =
         testCalcTimePointUsesNativeBaseCountAndThresholds()
+        && testNativeResultPointTierBoundariesAndSignedDivision()
+        && testNativeResultPointProjectionUsesArm32Wraparound()
         && testCalcSoldierPointMatchesNativeFormula()
         && testCalcSoldierPointPreservesArm32ProductWrap()
         && testTrialCountMinimumAndIntegerDivision()
@@ -628,6 +681,6 @@ int main() {
         && testMinimumOneSafeguardAndNeutralLossSlot();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 22 battle math tests\n";
+    std::cout << "[PASS] 24 battle math tests\n";
     return 0;
 }

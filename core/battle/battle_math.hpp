@@ -47,6 +47,13 @@ namespace result_point_detail {
     return signedFromBits(product);
 }
 
+[[nodiscard]] inline std::int32_t wrapAdd(
+    std::int32_t lhs, std::int32_t rhs) noexcept {
+    const std::uint32_t sum =
+        static_cast<std::uint32_t>(lhs) + static_cast<std::uint32_t>(rhs);
+    return signedFromBits(sum);
+}
+
 [[nodiscard]] inline std::int32_t wrapSubtract(
     std::int32_t lhs, std::int32_t rhs) noexcept {
     const std::uint32_t difference =
@@ -104,6 +111,32 @@ namespace result_point_detail {
     // For a zero budget, -1 / 3500 truncates toward zero and still yields 1.
     const std::int32_t score = ((remaining - 1) / 3500) + 1;
     return score > 10 ? 10 : score;
+}
+
+// Native toResultScene() adds time and soldier points with ARM 32-bit ADD,
+// then forms (total - 1), divides by five with signed truncation toward zero,
+// and computes 3 - bucket. The total and subtraction both wrap at 32 bits.
+struct NativeResultPointProjection {
+    std::int32_t timePoint{0};
+    std::int32_t soldierPoint{0};
+    std::int32_t combinedTotal{0};
+    std::int32_t resultTier{0};
+};
+
+[[nodiscard]] inline NativeResultPointProjection projectNativeResultPoints(
+    std::int32_t timePoint,
+    std::int32_t soldierPoint) noexcept {
+    const std::int32_t combinedTotal =
+        result_point_detail::wrapAdd(timePoint, soldierPoint);
+    const std::int32_t tierNumerator =
+        result_point_detail::wrapSubtract(combinedTotal, 1);
+    const std::int32_t tierBucket = tierNumerator / 5;
+    return NativeResultPointProjection{
+        timePoint,
+        soldierPoint,
+        combinedTotal,
+        3 - tierBucket
+    };
 }
 
 // GetUpParam's static table is different in the two original universal-binary

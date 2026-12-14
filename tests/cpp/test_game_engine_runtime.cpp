@@ -2682,6 +2682,60 @@ bool testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate() {
                   "unknown CheckAreaEvent result never fabricates a new selector");
 }
 
+bool testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem() {
+    auto makeOccupiedMap = [] {
+        game::MapState map{};
+        for (std::size_t index = 0; index < 60; ++index) {
+            map.bases[index].baseTypeIndex = 0;
+            map.bases[index].ownerStateIndex = -1;
+        }
+        return map;
+    };
+
+    engine::GameEngineRuntime missingTime(makeOccupiedMap(), 0);
+    (void)missingTime.bombItemRuntimeState().setLossCounters({{17, 24}});
+    if (!expect(!missingTime.calcResultPointProjection().has_value(),
+                "result projection stays unavailable while Game +0xA7FC is unknown")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime missingSoldier(makeOccupiedMap(), 0);
+    missingSoldier.state().rawWordA7FC = 20999;
+    if (!expect(!missingSoldier.calcResultPointProjection().has_value(),
+                "result projection stays unavailable while Game +0xA808 is unknown")) {
+        return false;
+    }
+
+    engine::GameEngineRuntime runtime(makeOccupiedMap(), 0);
+    runtime.state().rawWordA7FC = 20999;
+    (void)runtime.bombItemRuntimeState().setLossCounters({{17, 24}});
+    const auto projection = runtime.calcResultPointProjection();
+    if (!expect(projection.has_value(),
+                "complete native result inputs produce a projection")) {
+        return false;
+    }
+    if (!expect(projection->timePoint == 10 && projection->soldierPoint == 3
+                    && projection->combinedTotal == 13 && projection->resultTier == 1,
+                "GameEngine combines the native time and soldier points before tiering")) {
+        return false;
+    }
+
+    const auto globals = runtime.copyNativeGameGlobals();
+    engine::GameEngineRuntime restored(makeOccupiedMap(), 0);
+    restored.restoreNativeGameGlobals(globals);
+    const auto restoredProjection = restored.calcResultPointProjection();
+    return expect(restoredProjection.has_value()
+                      && restoredProjection->timePoint == projection->timePoint
+                      && restoredProjection->soldierPoint == projection->soldierPoint
+                      && restoredProjection->combinedTotal == projection->combinedTotal
+                      && restoredProjection->resultTier == projection->resultTier,
+                  "native Game globals snapshot preserves all result-point inputs")
+        && expect(restored.state().rawWordA7FC == std::optional<std::int32_t>{20999}
+                    && restored.bombItemRuntimeState().rawFields().lossCounters ==
+                        std::optional<std::array<std::int32_t, 2>>{{17, 24}},
+                  "result projection round-trips the raw time word and both loss counters");
+}
+
 bool testGameEngineCalcTimePointUsesRawTurnWordAndOccupiedBaseRows() {
     game::MapState map{};
     for (std::size_t index = 0; index < 60; ++index) {
@@ -4528,6 +4582,7 @@ int main() {
         && testEngineEventCheckTypeThreeWritesEventArmyBeforeWinnerGate()
         && testGameEngineCalcTimePointUsesRawTurnWordAndOccupiedBaseRows()
         && testGameEngineCalcSoldierPointUsesOwnedSuspendCounters()
+        && testGameEngineNativeResultPointProjectionRequiresBothInputsAndSnapshotsThem()
         && testGameStartAndArmyInitMaintainEventArmyLifecycle()
         && testEngineScriptEventCheckUsesOwnedType6SubstitutionSlot()
         && testEngineEventCheckKeepsUnknownType6SlotOnPredicateHostFallback()
@@ -4562,5 +4617,5 @@ int main() {
         && testGameSceneUpdateUsesEngineOwnedScriptEventCtrlAndTextQueue();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 84 GameEngineRuntime test groups\n";
+    std::cout << "[PASS] 85 GameEngineRuntime test groups\n";
 }

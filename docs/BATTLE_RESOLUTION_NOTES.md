@@ -559,6 +559,27 @@ For normal nonnegative counters this is equivalently `min(1 + trunc0(4 * element
 | `toResultScene()` calls/reads result inputs | `0x34BF8–0x34C70` | `0x35CE4–0x35D60` |
 | `sendTurnEnd()` appends both elements | `0xCAC60–0xCAC94` | `0xCC828–0xCC85C` |
 
+### Native total-point and result-tier composition
+
+The paired Scene::Game::toResultScene() implementations calculate the time score first, then the soldier score, and combine them with a 32-bit ARM ADD:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| calcTimePoint() call | 0x34BFC | 0x35CE8 |
+| calcSoldierPoint() call | 0x34C08 | 0x35CF4 |
+| wrapped total time + soldier | 0x34C14 | 0x35D00 |
+| wrapped total - 1 | 0x34C18 | 0x35D04 |
+| signed divide-by-five sequence | 0x34C20–0x34C30 | 0x35D0C–0x35D1C |
+| 3 - quotient | 0x34C34 | 0x35D20 |
+
+The divide-by-five sequence uses the signed magic multiplier 0x66666667, an arithmetic sign correction and a final arithmetic shift. It is equivalent to signed division by five with truncation toward zero. The category expression is:
+
+resultTier = 3 - trunc0(wrap32(wrap32(timePoint + soldierPoint) - 1) / 5)
+
+Both the addition and subtraction are 32-bit wrapping operations. There is no lower or upper clamp on this derived tier. The normal score bands are totals 1–5 → 3, 6–10 → 2, 11–15 → 1, 16–20 → 0, and 21–25 → -1. Signed truncation also matters outside the normal nonnegative score range: -1 / 5 becomes zero, not -1.
+
+When Game +0xA7E4 == 0, toResultScene() stores this tier in the ten-element array at Game +0xA854, indexed by Game +0xA7E0. Other +0xA7E4 values skip that write. The method then switches the process selector to 18 and calls Scene::Result::show() on the embedded Result object at Game +0x24DC, passing time points, soldier points and the derived tier. Result::show() stores these at Result +0xC6C, +0xC70 and +0xC68, respectively. The callee entry is ARMv7 0x538F8 and ARMv6 0x54C70.
+
 The formulas and control flow agree across the universal executable slices. Original executable SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
 
 **Portable implementation — CI #2722, 2026-12-14:** BattleRoundCalculationResult now retains the exact temporary Sally army bonus used in shared N. The Game-aware applyBattleRoundCasualties(runtime, round, activeStateIndex, sallyMode, bombItem) overload computes both counters from the staged post-round BASE_DATA image before commit, then commits the counter pair together with BASE_DATA soldier and dispatch-pool writes. The active state comes from Game +0xA7E8; element [0] uses the non-allied plus neutral loss delta clipped by the active state's proportional share; element [1] subtracts post-round BASE_DATA losses and, for the selected same-team Sally base only, the surviving ARMY_DATA +0x08 row. Unknown counters, Sally inputs, changed Sally army rows, stale snapshots and invalid indices reject before mutation. GameEngineRuntime::applyBattleRoundCasualties() binds the operation to its owned Game +0xA7E8, BombItemRuntimeState and SallyModeRuntimeState. GameStart(false) initializes both counters to {0,0} while GameStart(true) preserves the suspend-restored values. The existing Game suspend prefix already carries elements 16/17 into BombItemRuntimeState.lossCounters, so no new payload words or format are needed. Regression coverage: 47 BattleRuntime groups and 82 GameEngineRuntime groups; exact-SHA CI #2722 passed Python, native progression and SDL3.

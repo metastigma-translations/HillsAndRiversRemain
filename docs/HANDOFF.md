@@ -283,6 +283,7 @@ The former unknown is resolved and documented in `docs/BATTLE_RESOLUTION_NOTES.m
 - `Game +0xA808` is a two-int result accumulator. Element 0 tracks opposing-loss credit capped by the active state's proportional casualty share; element 1 tracks active-state battle losses.
 - Both counters saturate at 99,999; `GameStart(false)` resets them. The Sally path subtracts surviving temporary ARMY_DATA soldiers from the post-round active-state loss calculation.
 - `calcSoldierPoint()` computes `min(1 + trunc0(40*A/max(10*B,10)), 10)`. `toResultScene()` combines this with the time score; `sendTurnEnd()` serializes both counters.
+- The derived Result tier is `3 - trunc0(wrap32(wrap32(timePoint + soldierPoint) - 1) / 5)`. `toResultScene()` stores it at Game `+0xA854[Game +0xA7E0]` only when `Game +0xA7E4 == 0`, then passes both component scores and the tier to the embedded `Result::show()`. See `docs/BATTLE_RESOLUTION_NOTES.md`, section 18.
 - Exact paired-slice addresses are recorded in the technical note. This closes the field semantics, not portable Game-level accumulation or full combat-loop integration.
 
 ### Verified source/test checkpoint
