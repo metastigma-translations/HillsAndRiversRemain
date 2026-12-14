@@ -65,3 +65,8 @@ This is a static ARM-state direct-call graph, not a complete runtime call graph.
 
 - Source Mach-O SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`
 - Function catalogue SHA-256: `f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a`
+
+
+## BX register tail-transfer census
+
+The complete ARMv6/ARMv7 BX Rm inventory is now separate from the direct BL/BLX graph. LLVM 17 confirms 814 BX PCs in ARMv6 and 802 in ARMv7 with zero scanner/disassembly mismatches. Of these, 781/769 are BX LR returns; the remaining 33 per slice are non-LR indirect tail transfers. The 33 paired transfers comprise 23 object-vtable slot dispatches, five tagged Boost.Function manager transfers, four Boost _mfi member-function-pointer transfers and one unowned Mach-O startup transfer. All 32 STABS-attributed groups match by owner, register and function-relative offset. Full paired addresses, slots, instruction patterns and remaining target-resolution work: docs/FUNCTION_BX_TAIL_TRANSFER_NOTES.md. These BX sites are not added to the 24,869 direct BL/BLX-immediate call-site count.

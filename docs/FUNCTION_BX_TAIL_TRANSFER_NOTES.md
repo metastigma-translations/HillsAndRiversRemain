@@ -1,0 +1,100 @@
+# ARMv6/ARMv7 BX tail-transfer census
+
+Date: 2026-12-14
+
+## Source identity and method
+
+- Original archive SHA-256: a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62.
+- Universal Mach-O SHA-256: fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de.
+- Function-catalogue SHA-256: f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a.
+- Both complete __TEXT,__text sections were scanned at 4-byte alignment for ARM BX Rm encodings.
+- The complete BX instruction-PC sets were independently compared with LLVM 17.0.0 llvm-objdump --macho --arch=armv6|armv7 -d; both sets match exactly.
+
+## Whole-slice counts
+
+| BX census | ARMv6 | ARMv7 |
+|---|---:|---:|
+| All BX-register instructions | 814 | 802 |
+| BX LR (return transfers) | 781 | 769 |
+| BX through a non-LR register | 33 | 33 |
+| Non-LR transfers attributed to STABS functions | 32 | 32 |
+| Non-LR transfers outside retained STABS function spans | 1 | 1 |
+| LLVM-disassembled BX PCs | 814 | 802 |
+| Scanner/disassembly missing or extra PCs | 0 / 0 | 0 / 0 |
+
+All 33 non-LR transfers in each slice are unconditional (AL). Register distribution is identical: BX r3 = 28, BX r12 = 3, and BX r2 = 2. Across the 32 STABS-attributed sites, each paired owner/register group has the same function-relative instruction offset in ARMv6 and ARMv7. The remaining site is the unowned startup start transfer (0x2938 / 0x20D0).
+
+## Classification of the 33 non-LR transfers
+
+### 1. Object-vtable slot tail dispatch — 23 per slice
+
+These sites load a receiver's vtable pointer, load the selected slot, then tail-transfer through BX r3. The table records the observed slot offset, not a guessed concrete override target.
+
+| Owner / operation | Vtable slot | ARMv6 BX | ARMv7 BX |
+|---|---:|---:|---:|
+| boost::detail::sp_counted_base::destroy() | +0x04 | 0x8428 | 0x7B6C |
+| Scene::Game::dialogTouchMove() | +0x18 | 0xF674 | 0xECEC |
+| Scene::Game::dialogTouchCancel() | +0x20 | 0xF7C4 | 0xEE34 |
+| Scene::Game::childTouchCancel() | +0x20 | 0x14668 | 0x13C04 |
+| Scene::Game::childTouchMove() | +0x18 | 0x14EB8 | 0x14424 |
+| Scene::Free::restoreTransaction() | +0x24 | 0x5A69C | 0x590C4 |
+| Scene::Menu::childTouchCancel() | +0x20 | 0x8C564 | 0x8AC10 |
+| Scene::Menu::childTouchMove() | +0x18 | 0x8C6A4 | 0x8AD50 |
+| Scene::Explain::childTouchMove() | +0x18 | 0x92AAC | 0x91120 |
+| Scene::Explain::childTouchCancel() | +0x20 | 0x92B98 | 0x9120C |
+| Scene::Explain::update() | +0x08 | 0x93650 | 0x91CC4 |
+| Scene::Explain::draw() | +0x0C | 0x938D0 | 0x91F44 |
+| Scene::Congraturation::touchMove() | +0x18 | 0xD1724 | 0xCFAC4 |
+| Manager::connectFailed() | +0x34 | 0xE1218 | 0xDF43C |
+| Manager::connected() | +0x30 | 0xE1244 | 0xDF468 |
+| Manager::setDispType(int) | +0x3C | 0xE1278 | 0xDF49C |
+| Manager::addRestoreTransaction(NSString*) | +0x2C | 0xE12A4 | 0xDF4C8 |
+| Manager::addFailedTransaction(NSString*,NSString*) | +0x28 | 0xE12D8 | 0xDF4FC |
+| Manager::addCompleteTransaction(NSString*) | +0x24 | 0xE130C | 0xDF530 |
+| Manager::touchCancel() | +0x20 | 0xE1348 | 0xDF56C |
+| Manager::touchMove() | +0x18 | 0xE1418 | 0xDF63C |
+| boost::get_deleter<sp_ms_deleter<ipl::SoundEffect>>() | +0x10 | 0xE2D5C | 0xE0F5C |
+| boost::detail::sp_counted_impl_p<Scene::Base>::dispose() | +0x04 | 0xE3AB4 | 0xE1CA0 |
+
+### 2. Tagged Boost.Function manager tail dispatch — 5 per slice
+
+All five sites have the same instruction shape: clear the low tag bit from the incoming manager/object pointer (bic r9, r3, #1), load the first word of the resulting descriptor (ldr r3, [r9]), then tail-transfer with bx r3. Each is at function-relative offset +0x40.
+
+| Owner | ARMv6 BX | ARMv7 BX |
+|---|---:|---:|
+| boost::function1<bool, CGRect const&>::assign_to_own | 0x40598 | 0x3F264 |
+| boost::function1<int, int>::assign_to_own | 0x405DC | 0x3F2A8 |
+| boost::function1<bool, int>::assign_to_own | 0x40804 | 0x3F4D0 |
+| boost::function1<void, bool>::assign_to_own | 0x92128 | 0x907A4 |
+| boost::function1<bool, ipl::Vector2&>::assign_to_own | 0xDAE08 | 0xD90A4 |
+
+The call target is read through the descriptor; this census does not infer a concrete target from the function-template name alone.
+
+### 3. Boost _mfi member-function-pointer tail dispatch — 4 per slice
+
+| Wrapper | BX register | ARMv6 BX | ARMv7 BX | Function-relative offset |
+|---|---:|---:|---:|---:|
+| boost::_mfi::cmf1<int, Scene::Game, int>::call<...> | r12 | 0x43B94 | 0x42878 | +0x38 |
+| boost::_mfi::mf1<void, Scene::Config, bool>::operator() | r12 | 0x92234 | 0x908B0 | +0x38 |
+| boost::_mfi::mf0<void, yas::Animation>::operator() | r2 | 0xDEBC4 | 0xDCE20 | +0x24 |
+| boost::_mfi::cmf0<void, yas::Animation>::operator() | r2 | 0xDEDA0 | 0xDCFFC | +0x24 |
+
+The wrappers compute/select a member-function target and finish with a non-linking BX. Exact dynamic member targets remain a separate pointer-table/caller provenance task.
+
+### 4. Startup indirect transfer — 1 per slice
+
+| Label | BX register | ARMv6 | ARMv7 |
+|---|---:|---:|---:|
+| Mach-O start (not attributed to an STABS function) | r12 | 0x2938 | 0x20D0 |
+
+The preceding instructions resolve a PC-relative pointer and load the final branch target indirectly. The transfer is retained as a separate startup site; it is not assigned to a project function.
+
+## Interpretation and next bounded work
+
+- All 33 non-LR BX sites are control transfers, not returns. The 781/769 BX LR sites are counted separately.
+- The 23 vtable-slot sites identify exact receiver-slot dispatches, but do not by themselves identify concrete targets because the runtime receiver class selects the vtable.
+- The five Boost.Function manager sites identify the tagged descriptor lookup shape, but their concrete manager targets are not inferred here.
+- The four Boost _mfi sites are member-function-pointer tail transfers; their concrete member-function targets and originating bind descriptors remain to be paired.
+- The startup start transfer remains outside STABS ownership.
+
+This is a static ARM-state census. It does not claim that every dynamic target or runtime receiver class has been resolved.

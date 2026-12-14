@@ -122,5 +122,51 @@
         "binary64": 0.03
       }
     }
+  },
+  "bx_tail_transfer_census": {
+    "method": "aligned 32-bit ARM BX Rm word scan over full __TEXT,__text, cross-checked against LLVM 17.0.0 disassembly",
+    "armv6": {
+      "all_bx_register_instructions": 814,
+      "bx_lr_returns": 781,
+      "non_lr_indirect_tail_transfers": 33,
+      "attributed_non_lr_transfers": 32,
+      "unattributed_non_lr_transfers": 1,
+      "non_lr_register_counts": {
+        "r3": 28,
+        "r12": 3,
+        "r2": 2
+      },
+      "disassembly_pc_mismatches": {
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "armv7": {
+      "all_bx_register_instructions": 802,
+      "bx_lr_returns": 769,
+      "non_lr_indirect_tail_transfers": 33,
+      "attributed_non_lr_transfers": 32,
+      "unattributed_non_lr_transfers": 1,
+      "non_lr_register_counts": {
+        "r3": 28,
+        "r12": 3,
+        "r2": 2
+      },
+      "disassembly_pc_mismatches": {
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "paired_attributed_groups": {
+      "owner_register_and_function_relative_offset_match": true,
+      "count": 32
+    },
+    "categories_per_architecture": {
+      "object_vtable_slot_tail_dispatch": 23,
+      "tagged_boost_function_manager_dispatch": 5,
+      "boost_mfi_member_function_pointer_dispatch": 4,
+      "startup_unattributed_transfer": 1
+    },
+    "note": "docs/FUNCTION_BX_TAIL_TRANSFER_NOTES.md"
   }
 }

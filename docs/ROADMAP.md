@@ -89,7 +89,7 @@ The per-point status as of this update is:
 
 **Stage 1 — two complete, three partial, none open (3.5/5):**
 - Complete: preserve the ARMv6/ARMv7 symbol tables; generate the complete paired STABS function catalogue with original/demangled names, architecture, virtual address, size and source path.
-- Partial: subsystem grouping/call relationships (the direct ARM call graph is now mapped, but dynamic BLX-register targets, BX tail transfers and Objective-C dispatch semantics are outside it); bounded native-function analysis; exhaustive ARMv6/ARMv7 instruction/behavior comparison.
+- Partial: subsystem grouping/call relationships (the direct ARM BL/BLX graph is mapped; all 65 BLX-register sites are classified; the full BX census now inventories 33 non-LR tail transfers per slice and groups them into vtable, Boost.Function, Boost member-pointer and startup paths, but concrete virtual/member-function targets and Objective-C dispatch semantics remain dynamic); bounded native-function analysis; exhaustive ARMv6/ARMv7 instruction/behavior comparison.
 
 **Stage 2 — three complete, four partial, one open (5/8):**
 - Complete: YAS header/section bounds; YAS texture/frame/rectangle/flip/color records; outer big-endian indexed-DAT section-end tables.
