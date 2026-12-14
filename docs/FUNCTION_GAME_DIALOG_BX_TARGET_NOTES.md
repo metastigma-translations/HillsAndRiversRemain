@@ -104,3 +104,28 @@ A paired full-disassembly search for the native ARM immediate `ADD ..., #3728` (
 Within this complete direct-immediate xref set, **no instruction writes to the receiver storage at `Game+0xE90`**. The ItemGet constructor writes its vptr at its actual `this=Game+0xE9C` (V6 `0x99480`, V7 `0x97AC4`). This is a bounded negative result for the explicit +0xE90 xrefs only; it does not exclude a bulk copy, aliased base pointer, or helper-mediated write elsewhere in the program.
 
 Consequently the next selector-3 investigation is restricted to finding the writer/owner of the vptr-bearing object at E90 through indirect aliases or bulk initialization. Do not equate it with the distinct ItemGet object at E9C.
+
+## Candidate ItemGet vtable signature — confirmed slot data, receiver identity still open
+
+The embedded `Scene::ItemGet` constructor independently establishes the following vptrs at the **ItemGet object** supplied as `this = Game+0xE9C`:
+
+| Evidence | ARMv6 | ARMv7 |
+|---|---:|---:|
+| `Scene::ItemGet::ItemGet()` C2 entry | 0x99410 | 0x97A54 |
+| C1 thunk | 0x99530 | 0x97B74 |
+| vtable symbol | 0x10620C | 0x10420C |
+| vtable address point / stored vptr | 0x106214 | 0x104214 |
+| constructor vptr store | 0x99480 | 0x97AC4 |
+
+Raw words in the original `__DATA,__const` vtable were independently read and matched to exact STABS function entries:
+
+| Slot | Effective address V6 / V7 | Raw target V6 / V7 | STABS target V6 / V7 |
+|---:|---|---|---|
+| +0x14 | 0x106228 / 0x104228 | 0x99284 / 0x978CC | `Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)` |
+| +0x18 | 0x10622C / 0x10422C | 0x99294 / 0x978DC | `Scene::ItemGet::touchMove(vector<pair<CGPoint,CGPoint>> const&)` |
+| +0x1C | 0x106230 / 0x104230 | 0x99534 / 0x97B78 | `Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)` |
+| +0x20 | 0x106234 / 0x104234 | 0xDC0C / 0xD2D4 | `Scene::Base::touchCancel()` |
+
+**The four ItemGet slots match the selector-3 Game dialog callback shape exactly**: begin/move/end/cancel use +0x14/+0x18/+0x1C/+0x20 in both ARM slices. This is a confirmed static *vtable-signature match*.
+
+It is **not** proof that selector 3's object at `Game+0xE90` has the ItemGet vptr stored for the separate embedded member at `Game+0xE9C`. The current explicit xref census shows ItemGet construction and direct member operations use +0xE9C, while the four selector-3 callbacks dereference +0xE90. A pointer/base-subobject alias or another writer has not been demonstrated. Keep the concrete selector-3 BX destination unassigned until that receiver identity is proven.

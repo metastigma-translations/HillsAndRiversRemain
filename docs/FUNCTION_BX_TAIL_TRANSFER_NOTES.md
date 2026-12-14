@@ -119,3 +119,6 @@ Selector-3 Game dialog touch dispatch is now mapped across all four callback met
 
 
 The explicit ARM immediate xref census for Game+0xE90 finds 12 references per slice: four dialog touch vptr dispatches at E90 and eight ItemGet ctor/show/draw/update/dtor operations at E90+0xC (E9C). No direct store to E90 appears among those twelve references; this bounded negative does not exclude alias/bulk/helper-mediated writes. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The embedded ItemGet vtable has now been independently extracted: its four touch slots +0x14/+0x18/+0x1C/+0x20 point to ItemGet begin/move/end and Base cancel methods in both slices. These four slot values exactly match selector-3's Game dialog touch signature, but the ItemGet constructor installs that vptr at Game+0xE9C while selector-3 dereferences Game+0xE90. This is a candidate vtable-signature match, not receiver identity. The unresolved selector-3 target remains open pending proof of an alias/writer for E90; see docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

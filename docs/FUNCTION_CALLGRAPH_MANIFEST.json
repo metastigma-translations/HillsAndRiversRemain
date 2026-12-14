@@ -670,7 +670,48 @@
           },
           "boundary": "No direct store is present among these 12 explicit immediate references; alias/bulk/helper-mediated writes are not excluded."
         },
-        "next_action": "Search alias and bulk writers that can target the vptr-bearing object at Game+0xE90; do not identify it as the separately constructed ItemGet at Game+0xE9C without concrete pointer/vptr identity."
+        "next_action": "Search alias and bulk writers that can target the vptr-bearing object at Game+0xE90; do not identify it as the separately constructed ItemGet at Game+0xE9C without concrete pointer/vptr identity.",
+        "candidate_vtable_signature": {
+          "candidate_class": "Scene::ItemGet",
+          "match": true,
+          "itemget_object_offset": "0xE9C",
+          "selector3_receiver_offset": "0xE90",
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          },
+          "vtable_symbol": {
+            "armv6": "0x10620C",
+            "armv7": "0x10420C"
+          },
+          "slots": [
+            {
+              "offset": "0x14",
+              "armv6": "0x99284",
+              "armv7": "0x978CC",
+              "symbol": "Scene::ItemGet::touchBegin(CGPoint,CGPoint,int)"
+            },
+            {
+              "offset": "0x18",
+              "armv6": "0x99294",
+              "armv7": "0x978DC",
+              "symbol": "Scene::ItemGet::touchMove(vector<pair<CGPoint,CGPoint>> const&)"
+            },
+            {
+              "offset": "0x1C",
+              "armv6": "0x99534",
+              "armv7": "0x97B78",
+              "symbol": "Scene::ItemGet::touchEnd(CGPoint,CGPoint,int)"
+            },
+            {
+              "offset": "0x20",
+              "armv6": "0xDC0C",
+              "armv7": "0xD2D4",
+              "symbol": "Scene::Base::touchCancel()"
+            }
+          ],
+          "interpretation": "All four slot offsets and raw targets match the selector-3 callback signature in both slices. Receiver pointer identity E90 vs E9C is not proven; do not assign this vtable to selector 3."
+        }
       },
       "note": "docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md"
     }

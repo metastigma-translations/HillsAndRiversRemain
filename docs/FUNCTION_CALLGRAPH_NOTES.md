@@ -91,3 +91,6 @@ The Game dialog selector-3 receiver is now confirmed across all four touch callb
 
 
 The Game dialog selector-3 receiver field has a complete explicit +0xE90 immediate-reference census: 12 sites per architecture, split into four touch dispatches at E90 and eight ItemGet member-object operations at E9C. No direct write to E90 occurs among those explicit references; alias/bulk/helper writes remain unexcluded. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+
+
+The ItemGet vtable raw words now show an exact four-slot signature match with Game dialog selector-3 dispatch: ItemGet begin/move/end/Base cancel in slots +0x14/+0x18/+0x1C/+0x20. The vptr is constructor-installed on Game+0xE9C, distinct from selector-3's Game+0xE90 receiver. Record as candidate signature only, not a resolved BX target. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
