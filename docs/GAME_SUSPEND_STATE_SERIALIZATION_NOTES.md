@@ -957,3 +957,15 @@ Therefore the current repository lacks both sides of production resume integrati
 - No production source file declares a class deriving from `GameEngineHost`; no other production source path contains a concrete host binding or caller-side construction. `GameEngineRuntime` itself privately implements the distinct `GameSuspendOverrideMapReplayHost`, not `GameEngineHost`.
 
 This exhaustive production-file scan closes the possibility that a concrete game host is merely stored under an unexpected filename. The external integration requirement is now explicit: supply the real Game/Scene host implementation/binding together with the outer suspend payload owner and native resume dispatcher. Tests' recording/mock hosts do not satisfy that production boundary.
+
+
+### 11.14 Connected GitHub installation contains no companion production source repository
+
+A repository search through the currently connected GitHub installation was performed for `HillsAndRiversRemain`, `Hills and Rivers game source`, and `GameEngineHost`:
+
+- `HillsAndRiversRemain` returned exactly one accessible repository: `metastigma-translations/HillsAndRiversRemain` (default branch `main`).
+- The game-source and `GameEngineHost` searches returned no additional repositories.
+
+**Scope of this negative result:** this establishes that no companion production source repository is currently discoverable through the connected GitHub installation under those searches. It does not claim that such source can never exist outside this connection or in an unconnected/private location.
+
+Combined with the complete 73-file production source scan (section 11.13), the current integration boundary is now proven on both sides: no concrete GameEngineHost is present in this repository, and no separate production source repository is exposed by the current GitHub connection. The real Game/Scene host plus outer suspend blob/load owner and resume dispatcher must be supplied as an actual source tree or concrete binding before production wiring can proceed.
