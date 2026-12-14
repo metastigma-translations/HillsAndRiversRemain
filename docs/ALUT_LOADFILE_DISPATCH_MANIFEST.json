@@ -201,5 +201,15 @@
         "0x000020C0"
       ]
     }
+  },
+  "final_indirect_site_accounting_per_architecture": {
+    "total_blx_register_sites": 65,
+    "classified": 65,
+    "unclassified": 0,
+    "later_sites": {
+      "splash_animation_cmf0": "SplashAnimationList → yas::Animation::isPlayEnd() const",
+      "startup": "start → _main, not dyld_stub_binding_helper"
+    },
+    "final_evidence": "FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json"
   }
 }

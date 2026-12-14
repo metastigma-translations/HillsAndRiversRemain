@@ -52,10 +52,10 @@ The target addresses resolve to these preserved function symbols and source path
 
 ## Scope of the finding
 
-This section records the original TeamConfig callback group: 15 of the 65 BLX-register instruction sites per architecture. The same three callback targets are observed at all five direct caller sites for this template. This is a static call-target provenance result, not a claim that the callback argument is globally restricted by the C++ type to those three functions in every possible runtime context. Later vtable, Boost.Function, and refcount analyses bring the cumulative classification to 61 of 65 sites per architecture; four remain.
+This section records the original TeamConfig callback group: 15 of the 65 BLX-register instruction sites per architecture. The same three callback targets are observed at all five direct caller sites for this template. This is a static call-target provenance result, not a claim that the callback argument is globally restricted by the C++ type to those three functions in every possible runtime context. Later vtable, Boost.Function, refcount, ALUT, animation-predicate and startup-entry analyses close the full 65-site BLX-register census in each architecture; see FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md.
 
 The callsite PC, function owner and callback addresses agree between ARMv6 and ARMv7 after applying the architecture-specific address mapping. See the raw per-site inventory in `FUNCTION_INDIRECT_CALLS_ARMV6_ARMV7.csv.xz` and the direct caller inventory in `FUNCTION_CALL_SITES_ARMV6_ARMV7.csv.xz`.
 
-## Current next bounded indirect-call group
+## Final indirect-call census
 
-Trace the `boost::_mfi::cmf0<bool, yas::Animation>` member-function pointer from its producer to the callsite. The two ALUT `_loadFile` sites are now closed in `ALUT_LOADFILE_DISPATCH_NOTES.md`. Keep the unattributed dyld binding-helper call separate; without an owning STABS function, do not infer an application-level caller.
+The later cmf0 and startup sites are now resolved. The full static BLX-register census is 65/65 per architecture, with zero unclassified sites; see FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md. The startup call at V6 0x2928 / V7 0x20C0 is start → _main, not a dyld helper.

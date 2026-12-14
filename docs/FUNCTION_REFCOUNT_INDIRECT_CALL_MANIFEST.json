@@ -156,20 +156,30 @@
     "newly_classified": 9,
     "classified_total": 61,
     "total_blx_register_sites": 65,
-    "remaining_unclassified": 4,
+    "remaining_unclassified": 0,
     "remaining_sites": {
-      "armv6": [
-        "0x2928",
+      "armv6": [],
+      "armv7": []
+    },
+    "final_total_classified": 65,
+    "final_four_resolutions": {
+      "alut_sites": [
         "0xBA80",
         "0xBCAC",
-        "0xDEF50"
-      ],
-      "armv7": [
-        "0x20C0",
         "0xB184",
-        "0xB3B0",
-        "0xDD1AC"
-      ]
+        "0xB3B0"
+      ],
+      "animation_cmf0": {
+        "armv6": "0xDEF50",
+        "armv7": "0xDD1AC",
+        "target": "yas::Animation::isPlayEnd() const"
+      },
+      "startup": {
+        "armv6": "0x2928",
+        "armv7": "0x20C0",
+        "target": "_main",
+        "correction": "not a dyld helper call"
+      }
     }
   }
 }

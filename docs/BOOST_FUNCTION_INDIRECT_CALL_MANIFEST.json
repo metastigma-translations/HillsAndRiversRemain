@@ -241,5 +241,11 @@
     "boost_function1_and_member_pointer_sites": 18,
     "classified": 52,
     "unclassified": 13
+  },
+  "final_census": {
+    "total_blx_register_sites_each_architecture": 65,
+    "classified_each_architecture": 65,
+    "unclassified_each_architecture": 0,
+    "later_remainder_evidence": "FUNCTION_INDIRECT_FINAL_REMAINDER_MANIFEST.json"
   }
 }

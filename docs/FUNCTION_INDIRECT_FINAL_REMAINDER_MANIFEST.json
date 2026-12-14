@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "source_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+  "function_catalogue_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a",
+  "disassembly_crosscheck": {
+    "tool": "LLVM 17.0.0 llvm-objdump",
+    "full_bl_blx_instruction_pc_sets_match": true,
+    "armv6_missing_or_extra_pcs": 0,
+    "armv7_missing_or_extra_pcs": 0
+  },
+  "animation_completion_predicate": {
+    "source_path": "Classes/Scene/GameDetail/SplashAnimationList.mm",
+    "caller": {
+      "armv6": {
+        "splash_animation_list_update": "0x000DE900",
+        "literal_load": "0x000DE928",
+        "pointer_load": "0x000DE934",
+        "non_lazy_symbol_pointer_slot": "0x00101070",
+        "pointer_value": "0x00079E18",
+        "remove_if": "0x000DE940",
+        "erase": "0x000DE950"
+      },
+      "armv7": {
+        "splash_animation_list_update": "0x000DCB5C",
+        "literal_load": "0x000DCB84",
+        "pointer_load": "0x000DCB90",
+        "non_lazy_symbol_pointer_slot": "0x000FF070",
+        "pointer_value": "0x000785B4",
+        "remove_if": "0x000DCB9C",
+        "erase": "0x000DCBAC"
+      }
+    },
+    "member_adapter": {
+      "template": "boost::_mfi::cmf0<bool,yas::Animation>::operator()",
+      "armv6": {
+        "entry": "0x000DEF24",
+        "blx": "0x000DEF50",
+        "register": "r2"
+      },
+      "armv7": {
+        "entry": "0x000DD180",
+        "blx": "0x000DD1AC",
+        "register": "r2"
+      },
+      "member_pointer_size": 8,
+      "function_pointer_word_index": 0,
+      "this_adjustment_word": 0
+    },
+    "target": {
+      "symbol": "yas::Animation::isPlayEnd() const",
+      "source_path": "Classes/Scene/GameDetail/SplashAnimationList.mm",
+      "armv6": "0x00079E18",
+      "armv7": "0x000785B4",
+      "semantics": "returns true iff yas::Animation +0x08 equals 5",
+      "use": "ipl::remove_if predicate"
+    }
+  },
+  "startup_entry_dispatch": {
+    "owner_symbol": "start",
+    "armv6": {
+      "entry": "0x000028F8",
+      "blx": "0x00002928",
+      "register": "r12",
+      "pointer_slot": "0x00101100",
+      "pointer_contents": "0x00002964"
+    },
+    "armv7": {
+      "entry": "0x00002090",
+      "blx": "0x000020C0",
+      "register": "r12",
+      "pointer_slot": "0x000FF100",
+      "pointer_contents": "0x000020FC"
+    },
+    "target_symbol": "_main",
+    "target_source_path": "main.m",
+    "target_armv6": "0x00002964",
+    "target_armv7": "0x000020FC",
+    "dyld_stub_binding_helper_entry": {
+      "armv6": "0x00002944",
+      "armv7": "0x000020DC"
+    },
+    "correction": "start -> _main, not a call to dyld_stub_binding_helper"
+  },
+  "alut_codec_dispatch": {
+    "sites_per_architecture": 2,
+    "detailed_evidence_file": "ALUT_LOADFILE_DISPATCH_NOTES.md",
+    "current_endian_helper_return": 0
+  },
+  "final_accounting_per_architecture": {
+    "team_config_callbacks": 15,
+    "ordinary_object_vtable_dispatch": 19,
+    "boost_function_and_bound_member_dispatch": 18,
+    "shared_count_and_error_info": 8,
+    "scene_deleting_destructor_cleanup": 1,
+    "alut_wave_au_codec_dispatch": 2,
+    "splash_animation_cmf0": 1,
+    "startup_start_to_main": 1,
+    "total_blx_register_sites": 65,
+    "classified": 65,
+    "unclassified": 0
+  },
+  "scope": "Complete static BLX-register instruction census in paired ARMv6/ARMv7 __TEXT,__text; does not cover BX tail transfers, Objective-C runtime dispatch or non-ARM code."
+}

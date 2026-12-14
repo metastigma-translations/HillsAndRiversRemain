@@ -121,9 +121,9 @@ The 65 BLX-register sites per slice now break down as follows:
 | Boost function1 manager/invoker plus inner bound-member dispatch | 18 |
 | **This checkpoint's classified total** | **52** |
 | **Later additions documented after this checkpoint** | **11** (shared-count/error-info, exception cleanup and ALUT codecs) |
-| **Current cumulative total** | **63 of 65** |
-| Still outside completed analyses | **2** (Animation cmf0 and unattributed startup/dyld helper) |
+| **Cumulative total at this checkpoint** | **63 of 65** |
+| Two sites subsequently resolved | Animation cmf0 and start→_main |
 
-This closes the actual `bind_t` member-function targets for the Game/Config callable set, but does not classify the separate `_mfi::cmf0<bool,yas::Animation>::operator()` site or Boost shared-count/exception/reference-count paths. Those remain separate bounded tasks.
+This closes the actual bind_t member-function targets for the Game/Config callable set. The cmf0 site is subsequently resolved to yas::Animation::isPlayEnd() const; shared-count/exception and ALUT paths are documented in their own notes. The final static BLX-register census is now 65/65 per architecture.
 
 The full function signatures, descriptor-table addresses and member-pointer word pairs are also represented in `docs/BOOST_FUNCTION_INDIRECT_CALL_MANIFEST.json`. The subsequent refcount/exception and ALUT loader classifications are documented separately in `FUNCTION_REFCOUNT_INDIRECT_CALL_NOTES.md` and `ALUT_LOADFILE_DISPATCH_NOTES.md`.

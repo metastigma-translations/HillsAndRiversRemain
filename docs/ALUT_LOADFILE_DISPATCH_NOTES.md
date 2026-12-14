@@ -173,3 +173,8 @@ After adding these two sites to the previous 61-site contextual classification, 
 - one unattributed startup/dyld helper — ARMv6 0x2928, ARMv7 0x20C0.
 
 The animation callback still needs its member-pointer producer and bound target traced. The unattributed site must remain separate until it is assigned to an owning symbol or dyld helper path.
+
+
+## Final census update
+
+The two ALUT codec-dispatch sites described above were part of the former 63/65 intermediate checkpoint. Both remaining sites are now also resolved in FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md: the SplashAnimationList cmf0 predicate calls yas::Animation::isPlayEnd() const, and the startup BLX is start → _main, not a dyld helper. The complete BLX-register census is now 65/65 per architecture, with no unresolved BLX-register sites. The ALUT-specific branch, slot and argument analysis in this file remains unchanged.

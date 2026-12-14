@@ -99,3 +99,8 @@ Input provenance: Mach-O SHA-256 fd922082187a435164d9eefb453f1197a68e59f063d8390
 ## Next bounded indirect-call analysis
 
 Resolve the two ALUT _loadFile sites and the cmf0<yas::Animation> site independently, including their loaded pointer provenance. Keep the unattributed dyld binding-helper call separate: without an owning STABS function, do not infer an application-level caller.
+
+
+## Final census correction
+
+The former four-site remainder table above is now historical and fully resolved. The two ALUT sites are detailed in ALUT_LOADFILE_DISPATCH_NOTES.md. The cmf0 site resolves to SplashAnimationList → yas::Animation::isPlayEnd() const. The former “unattributed dyld binding-helper” site is actually Mach-O start → _main; the dyld helper begins after start. The final count is 65 of 65 BLX-register sites per ARM slice and zero unclassified. See FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md.
