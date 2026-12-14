@@ -1939,9 +1939,10 @@ public:
             // Resolve team identity before +0xA620, as native IsSallyBase does.
             // A known team mismatch is false even when selected-base data is
             // unavailable; a matching team still requires that saved index.
-            const auto ownerTeam = staged.stateDataRuntime_.teamIndex(baseOwner);
+            // Native IsSallyBase reads active-state team first, then owner team.
             const auto activeTeam =
                 staged.stateDataRuntime_.teamIndex(*raw.activeStateIndex);
+            const auto ownerTeam = staged.stateDataRuntime_.teamIndex(baseOwner);
             return stagedSally.evaluateIsSallyBase(
                 baseIndex, baseOwner, ownerTeam, activeTeam);
         };
@@ -2599,10 +2600,12 @@ public:
                             ExpressionAction3Status::invalid_sally_active_state;
                         return result;
                     }
-                    const auto baseTeamBefore = teamForState(baseOwner);
+                    // Keep the native IsSallyBase read order: active team,
+                    // then candidate BASE_DATA owner's team.
                     const auto activeTeamBefore = teamForState(activeState);
-                    if (!baseTeamBefore.has_value() ||
-                        !activeTeamBefore.has_value()) {
+                    const auto baseTeamBefore = teamForState(baseOwner);
+                    if (!activeTeamBefore.has_value() ||
+                        !baseTeamBefore.has_value()) {
                         result.status =
                             ExpressionAction3Status::state_team_index_unavailable;
                         return result;
