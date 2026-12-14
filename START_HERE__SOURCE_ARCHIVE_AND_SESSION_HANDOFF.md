@@ -32,16 +32,16 @@ Already confirmed in both ARM slices:
 
 This workstream is complete and retained in `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`. It is not the active task; resume only from the implementation-first `docs/HANDOFF.md`.
 
-## Current implementation checkpoint — 2026-12-10
+## Historical checkpoint — STATE_DATA cursor-relative adapter — 2026-12-10
 
 `StateDataRuntime` is integrated into the SetBaseUser continuation. The lossless suspend adapter retains each 40-word record and supports atomic restore/export of the four-state 160-word block at the caller's current cursor. CI #1407 passed both Python and native jobs for main SHA `f343826a773899dc03fa0240d0f6bd7cc8171433`.
 
-The portable repository still has no outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. Do not fabricate a parser or global offset. The cursor-relative adapter remains the active integration boundary; its next step is gated on a real owner appearing in the portable tree.
+The portable repository still has no production outer suspend-vector owner or `Scene::Game::suspendLoad` implementation. The cursor-relative STATE_DATA adapter remains an implemented component boundary, but it is not the active workstream. The current active blocker is the missing production Game/Scene host, outer-suspend blob/load owner and resume dispatcher; see section 11 of `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md` and the single next action in `docs/HANDOFF.md`. Do not fabricate a parser or global offset.
 
 ## Original source material
 
 The original archive is already present in the project Library and was materialized for analysis. Do not ask the user to upload it again. The local extracted paths and both disassemblies are listed in `docs/HANDOFF.md`.
 
-## Separate unresolved blocker
+## Historical open data/parser issue — not the active workstream
 
-The sequential Story loader mode-3/control-7-or-11 non-advancing loop in map.dat sections 6–9 remains unresolved. Preserve the bounds-checked error and do not silently patch around it. It is not the current IntroductionText task.
+The sequential Story loader mode-3/control-7-or-11 non-advancing loop in map.dat sections 6–9 remains an unresolved separate issue. Preserve the bounds-checked error and do not silently patch around it. The canonical current action remains the production resume/host boundary in `docs/HANDOFF.md`.
