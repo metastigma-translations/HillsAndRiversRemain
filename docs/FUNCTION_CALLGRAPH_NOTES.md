@@ -70,3 +70,6 @@ This is a static ARM-state direct-call graph, not a complete runtime call graph.
 ## BX register tail-transfer census
 
 The complete ARMv6/ARMv7 BX Rm inventory is now separate from the direct BL/BLX graph. LLVM 17 confirms 814 BX PCs in ARMv6 and 802 in ARMv7 with zero scanner/disassembly mismatches. Of these, 781/769 are BX LR returns; the remaining 33 per slice are non-LR indirect tail transfers. The 33 paired transfers comprise 23 object-vtable slot dispatches, five tagged Boost.Function manager transfers, four Boost _mfi member-function-pointer transfers and one unowned Mach-O startup transfer. All 32 STABS-attributed groups match by owner, register and function-relative offset. Full paired addresses, slots, instruction patterns and remaining target-resolution work: docs/FUNCTION_BX_TAIL_TRANSFER_NOTES.md. These BX sites are not added to the 24,869 direct BL/BLX-immediate call-site count.
+
+
+The four Boost _mfi member-pointer BX wrappers now have exact bound-target provenance: Game GetColIdx; Config's BGM/SE/rotate setters (three concrete bound objects share one adapter); and yas::Animation update/draw callbacks. The original source tables, pair words, zero adjustment values and paired caller sites are recorded in docs/FUNCTION_MFI_BX_TARGET_NOTES.md. These targets remain BX tail transfers, not added BLX edges.

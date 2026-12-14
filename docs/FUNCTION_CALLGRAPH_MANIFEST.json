@@ -168,5 +168,108 @@
       "startup_unattributed_transfer": 1
     },
     "note": "docs/FUNCTION_BX_TAIL_TRANSFER_NOTES.md"
+  },
+  "bx_tail_transfer_targets": {
+    "method": "paired callsite, member-pointer/data-slot, and STABS function-entry resolution",
+    "resolved_mfi_groups_per_architecture": 4,
+    "groups": {
+      "game_cmf1": {
+        "bx_pc": {
+          "armv6": "0x43B94",
+          "armv7": "0x42878"
+        },
+        "member_pointer_table": {
+          "armv6": "0x105998",
+          "armv7": "0x103998"
+        },
+        "pair": {
+          "armv6": [
+            "0x13A84",
+            "0x00000000"
+          ],
+          "armv7": [
+            "0x1303C",
+            "0x00000000"
+          ]
+        },
+        "target": "Scene::Game::GetColIdx(int) const"
+      },
+      "config_mf1": {
+        "bx_pc": {
+          "armv6": "0x92234",
+          "armv7": "0x908B0"
+        },
+        "bound_targets": [
+          {
+            "pair_table": {
+              "armv6": "0x1060D8",
+              "armv7": "0x1040D8"
+            },
+            "target": {
+              "armv6": "0x91BAC",
+              "armv7": "0x90228"
+            },
+            "symbol": "Scene::Config::changeBgmSwitch(bool)"
+          },
+          {
+            "pair_table": {
+              "armv6": "0x1060D0",
+              "armv7": "0x1040D0"
+            },
+            "target": {
+              "armv6": "0x91B84",
+              "armv7": "0x90200"
+            },
+            "symbol": "Scene::Config::changeSeSwitch(bool)"
+          },
+          {
+            "pair_table": {
+              "armv6": "0x1060C8",
+              "armv7": "0x1040C8"
+            },
+            "target": {
+              "armv6": "0x91B64",
+              "armv7": "0x901E0"
+            },
+            "symbol": "Scene::Config::changeRotateSwitch(bool)"
+          }
+        ],
+        "adjustment_word": 0
+      },
+      "animation_mf0": {
+        "bx_pc": {
+          "armv6": "0xDEBC4",
+          "armv7": "0xDCE20"
+        },
+        "symbol_pointer_slot": {
+          "armv6": "0x101074",
+          "armv7": "0xFF074"
+        },
+        "target": {
+          "armv6": "0x79F4C",
+          "armv7": "0x786E8"
+        },
+        "symbol": "yas::Animation::update()",
+        "adjustment_word": 0
+      },
+      "animation_cmf0": {
+        "bx_pc": {
+          "armv6": "0xDEDA0",
+          "armv7": "0xDCFFC"
+        },
+        "symbol_pointer_slot": {
+          "armv6": "0x101078",
+          "armv7": "0xFF078"
+        },
+        "target": {
+          "armv6": "0x7AB80",
+          "armv7": "0x7932C"
+        },
+        "symbol": "yas::Animation::draw() const",
+        "adjustment_word": 0
+      }
+    },
+    "note": "docs/FUNCTION_MFI_BX_TARGET_NOTES.md",
+    "distinction": "Animation cmf0<void> draw target is separate from cmf0<bool> SplashAnimationList completion predicate isPlayEnd()."
   }
 }

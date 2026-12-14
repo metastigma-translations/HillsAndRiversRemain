@@ -127,3 +127,8 @@ The 65 BLX-register sites per slice now break down as follows:
 This closes the actual bind_t member-function targets for the Game/Config callable set. The cmf0 site is subsequently resolved to yas::Animation::isPlayEnd() const; shared-count/exception and ALUT paths are documented in their own notes. The final static BLX-register census is now 65/65 per architecture.
 
 The full function signatures, descriptor-table addresses and member-pointer word pairs are also represented in `docs/BOOST_FUNCTION_INDIRECT_CALL_MANIFEST.json`. The subsequent refcount/exception and ALUT loader classifications are documented separately in `FUNCTION_REFCOUNT_INDIRECT_CALL_NOTES.md` and `ALUT_LOADFILE_DISPATCH_NOTES.md`.
+
+
+## 7. Additional BX member-pointer target closure
+
+The four non-LR BX tail wrappers are now independently resolved through their incoming member-function pointers: Game integer callback → `GetColIdx`, Config bool callback → one of the three BGM/SE/rotate switch setters, mutable Animation callback → `yas::Animation::update()`, and const Animation callback → `yas::Animation::draw() const`. Their BX PCs, exact member-pointer tables/non-lazy pointer slots, pair values and paired ARMv6/ARMv7 targets are in `docs/FUNCTION_MFI_BX_TARGET_NOTES.md`. This is a separate BX census result and does not change the earlier 65-site BLX-register totals in this note.
