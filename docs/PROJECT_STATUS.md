@@ -4,7 +4,7 @@ Last updated: 2026-12-15
 
 ## Current Stage 4 implementation checkpoint — 2026-12-15
 
-- Current main: 1e95f1f63a68a7d524f4214da938014dc7534836. Exact-SHA GitHub Actions #2796 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49548187852): Python tests successful; native progression and SDL3 build/integration still running. Latest fully green checkpoint: f82a8557ddbc87e757955db47f75289943251b42 (#2795, all three jobs successful).
+- Latest fully CI-verified main: cbcfbbc3877ba1a516cde1552c74d0db63c17422. Exact-SHA GitHub Actions #2797 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49548494661) passed Python, native progression and SDL3 platform build/integration.
 - **Selector 23 is implemented for all 47 known static records plus unknown keys.** Its four-argument overload uses the 25 horizontal records for mapKind 3 and the 22 vertical records for mapKind 1, with distinct first/second vector ownership; unknown keys use the parity-confirmed all-zero 40-byte record.
 - **Outer-suspend OverrideMap replay is executable through GameEngineRuntime.** The payload-only overload extracts selector from word 2 and runs replay plus the native-equivalent 100-base sorted-index refresh using `MapRouteRuntime::updateSortedBaseData()`. The injected-host overload remains available. The native replay-executor suite passes 8 groups, including the stale-cache → replay → refresh ordering regression.
 - **Production resume wiring remains external.** A scan of all 73 production C/C++ files found no concrete `GameEngineHost` subclass, and the connected GitHub installation exposes no companion game-source repository. `GameApplication` accepts its abstract interface by injection; the SDL host only forwards platform/window events and Manager frames. The outer-suspend blob storage/load owner and Game resume dispatcher are also absent. Do not treat SDL foreground restoration as Game `suspendLoad`, and do not invent a suspend file path or resume event. Evidence is in sections 11.12–11.14 of `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
@@ -1366,3 +1366,5 @@ The direct ARMv6/ARMv7 census has identified an additional `Game +0xA698` byte r
 - GameScene's EventCtrl/MapScrollFunc phase precedes normal updateZoom. An active script bypasses the normal gameplay zoom tick, but direct pinch/double-tap input handlers may still change scale. Selector-specific input gating is the remaining event-time scale question.
 
 - Script-time scale may still be changed by direct pinch: child selectors 6/16 bypass the selector-9/15 Script::isRun guard and can call pinch→zoom if Game+0xABC0>15 and Game+0xA87C==0. Determine event-time selector/gates before assuming a fixed scale.
+
+- Next Story camera task: trace the Game::EventCheck caller for section-9 group 150 entry 2 and recover the active process/child selector and Game+0xABC0/+0xA87C gates to establish the actual event-time scale.
