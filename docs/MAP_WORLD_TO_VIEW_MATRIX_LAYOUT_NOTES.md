@@ -210,3 +210,15 @@ The Game frame order is directly visible in `Scene::Game::GameScene()`:
 Therefore a `mapScrollScript` command is evaluated during EventCtrl **before** the same frame's normal `updateZoom()` call. If the script remains running, the normal gameplay update is skipped on that frame. This does not prove that the scale is frozen for the whole script: `Game::pinch()` can call `Game::zoom(float)` directly from touch-move selection helpers, and `doubleTapEnd()` enters `startZoom()`. Input routing and Script::isRun gating must be checked before excluding direct input-driven scale changes while an event script is active.
 
 The event-time scale is thus bounded to [0.5,1.0], but its exact value for a specific mapScrollScript call is still an input/state question, not derivable from the static initial value alone.
+
+
+## 11. Selector-specific touch path can bypass Script::isRun during pinch
+
+The static input routing does **not** justify claiming that scale is frozen for the duration of a running script:
+
+- `Game::touchBegin()` first checks the admission field at Game+0xABC0 (>15), then routes selectors 9/15 to the dialog path or other selectors through `childTouchBegin()`. Its `Script::isRun()` check occurs **after** the child begin handler has already been called.
+- `Game::touchMove()` uses the same Game+0xABC0 admission gate. If Game+0xA87C is nonzero it takes `dialogTouchMove()`; otherwise selectors 9/15 receive a `Script::isRun()` check, but other selectors are sent directly to `childTouchMove()` without that check.
+- `childTouchMove()` maps selector 6 to `touchMoveSelectHeadBase()` and selector 16 to `touchMoveSelectItemBase()`. Both call `Game::pinch()` when the touch-pair vector contains two entries. `Game::pinch()` calls `Game::zoom(float)`, which recomputes the target and stores Game+42564.
+- Selector 4 maps to `MapView::touchMove()`, whose implementation is an immediate `bx lr`; it is not itself a pinch path.
+
+Therefore a direct pinch-driven scale change is statically possible while `Script::isRun()` is true if the active child selector is 6 or 16 and the touch admission/dialog gates permit it. This is a conditional reachability result, not proof that a particular Story mode-3 event actually has one of those selectors active. The event-specific active selector and gate values are still needed to calculate its exact scale.

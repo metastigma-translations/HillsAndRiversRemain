@@ -110,3 +110,8 @@ The delta ranges from (-0.0256616,+0.0738221) at s=0.5 to (-0.1642342,+0.2802737
 ## 7. EventCtrl executes map-scroll before the gameplay zoom tick
 
 `GameScene()` invokes `Script::EventCtrl()` before checking `Script::isRun()` and before dispatching the active process update. `EventCtrl()` calls `ScriptFunc()` then `MapScrollFunc()`; the normal gameplay branch invokes `updateZoom()` later. If the script remains active, GameScene returns before that normal updateZoom tick. Direct input handlers can still call `zoom(float)`, so this ordering alone does not establish a frozen scale during a running script.
+
+
+## 8. Input-routing qualification for script-time scale
+
+The touch handlers do not apply a blanket Script::isRun guard to all child selectors. For active child selectors 6 and 16, touchMove routes to their helpers without the selector-9/15 script guard; both helpers can call pinch on a two-touch vector, and pinch calls zoom(float). Selector 4's MapView::touchMove is empty. Thus the normal updateZoom tick is bypassed during an active script, but a direct pinch path may still change scale for selectors 6/16 when the Game+0xABC0 and Game+0xA87C gates allow it. Event-specific selector/gate state remains unknown.
