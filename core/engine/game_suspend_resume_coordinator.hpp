@@ -13,6 +13,7 @@
 namespace hills_and_rivers::engine {
 enum class GameSuspendResumePrepareStatus {
     ready,
+    invalid_payload_bytes,
     invalid_game_prefix,
     global_commit_failed
 };
@@ -23,6 +24,7 @@ struct GameSuspendResumePlan {
 struct GameSuspendResumePrepareResult {
     GameSuspendResumePrepareStatus status{
         GameSuspendResumePrepareStatus::invalid_game_prefix};
+    game::GameSuspendPayloadError payloadError{game::GameSuspendPayloadError::none};
     std::optional<GameSuspendResumePlan> plan{};
     [[nodiscard]] explicit operator bool() const noexcept {
         return status == GameSuspendResumePrepareStatus::ready && plan.has_value();
@@ -81,6 +83,25 @@ prepareGameSuspendResumeBeforeGameStart(
     result.status = GameSuspendResumePrepareStatus::ready;
     return result;
 }
+
+[[nodiscard]] inline GameSuspendResumePrepareResult
+prepareGameSuspendResumeBeforeGameStart(
+    GameEngineRuntime& runtime,
+    const std::uint8_t* littleEndianBytes,
+    std::size_t byteCount)
+{
+    GameSuspendResumePrepareResult result{};
+    game::GameSuspendPayloadError payloadError{};
+    const auto payload = game::GameSuspendPayload::decodeLittleEndianBytes(
+        littleEndianBytes, byteCount, &payloadError);
+    if (!payload.has_value()) {
+        result.status = GameSuspendResumePrepareStatus::invalid_payload_bytes;
+        result.payloadError = payloadError;
+        return result;
+    }
+    return prepareGameSuspendResumeBeforeGameStart(runtime, *payload);
+}
+
 namespace game_suspend_resume_detail {
 class StagedSortedBaseRefresh final
     : public game::GameSuspendOverrideMapReplayHost {
