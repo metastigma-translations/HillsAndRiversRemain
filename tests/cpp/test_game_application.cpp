@@ -427,22 +427,37 @@ bool testGameApplicationOwnsTwoPhaseSuspendResumeBridge() {
     }
     if (!expect(app.gameRuntime().state().mapIndexA7E0 ==
                     std::optional<std::int32_t>{9}
-                && app.gameRuntime().state().processSelector == 9,
-                "application pre-phase publishes the native map and process selectors")) {
+                && app.gameRuntime().state().processSelector == 9
+                && app.hasPendingOuterSuspendResume(),
+                "application pre-phase publishes selectors and retains its own resume plan")) {
+        return false;
+    }
+    const auto duplicatePrepare = app.prepareOuterSuspendResume(
+        bytes.data(), bytes.size());
+    if (!expect(duplicatePrepare.status ==
+                    engine::GameSuspendResumePrepareStatus::resume_plan_already_pending
+                && app.hasPendingOuterSuspendResume()
+                && app.gameRuntime().state().mapIndexA7E0 ==
+                    std::optional<std::int32_t>{9},
+                "application rejects overlapping prepares without replacing the active plan")) {
         return false;
     }
 
     // The real caller owns the GameStart(true)/map-load lifecycle boundary.
     // The portable test exercises the corresponding owned runtime transition.
     app.gameRuntime().applyNativeGameStart(true);
-    const auto restored = app.restoreOuterSuspendResumeAfterGameStart(
-        *prepared.plan);
+    const auto restored = app.restoreOuterSuspendResumeAfterGameStart();
     return expect(static_cast<bool>(restored) && restored.worldTables,
                   "GameApplication completes two-phase restore through its owned GameEngineRuntime")
         && expect(app.gameRuntime().state().resultTierHistoryA854[0] == 321,
                   "GameApplication publishes the restored Game result-history owner")
         && expect(restored.overrideMapReplay.has_value(),
-                  "GameApplication completes the saved OverrideMap replay path");
+                  "GameApplication completes the saved OverrideMap replay path")
+        && expect(!app.hasPendingOuterSuspendResume(),
+                  "successful restore consumes the application-owned resume plan")
+        && expect(app.restoreOuterSuspendResumeAfterGameStart().status ==
+                      engine::GameSuspendResumeRestoreStatus::resume_plan_unavailable,
+                  "the same application resume plan cannot be consumed twice");
 }
 
 bool testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation() {
@@ -459,7 +474,8 @@ bool testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation()
     const auto prepared = app.prepareOuterSuspendResume(
         malformed.data(), malformed.size());
     return expect(prepared.status ==
-                      engine::GameSuspendResumePrepareStatus::invalid_payload_bytes,
+                      engine::GameSuspendResumePrepareStatus::invalid_payload_bytes
+                  && !app.hasPendingOuterSuspendResume(),
                   "GameApplication rejects malformed outer-suspend bytes")
         && expect(prepared.payloadError ==
                       game::GameSuspendPayloadError::byte_count_not_word_aligned,
