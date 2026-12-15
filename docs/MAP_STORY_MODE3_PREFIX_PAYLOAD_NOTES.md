@@ -56,11 +56,11 @@ The existing ARMv6/ARMv7 opcode-24 audit in `docs/MAP_EVENT_NOTES.md` establishe
 - command byte +1 is a signed target selector;
 - selector -1 chooses explicit map-grid coordinates from bytes +2 and +3;
 - those bytes are X then Y;
-- the handler scans the 100 BASE_DATA records for the matching matrix coordinate and uses that record's map position as the scroll destination.
+- the handler scans the 100 BASE_DATA records for a matching 10×10 matrix coordinate and uses that record's world point (+0x84/+0x88) as the scroll destination. This matrix is distinct from the map section's 21×21/30×30 tile dimensions.
 
 Therefore the two changed bytes at section-relative offsets 0x2734 and 0x2735 are not arbitrary payload changes:
-- map.dat target coordinate: **(8, 6)**;
-- trial_map.dat / tgs2009_map.dat target coordinate: **(25, 19)**.
+- map.dat target BASE_DATA matrix: **(8, 6)**, which resolves to base slot 68 and world point (1520, 1024);
+- trial_map.dat / tgs2009_map.dat target pair: **(25, 19)**, which is outside the 10×10 BASE_DATA matrix and therefore takes the handler's zero-world-point fallback (0,0).
 
 The remaining payload bytes `08 00 01` are not read by the confirmed opcode-24 handler path. Do not assign semantics to them.
 
@@ -69,3 +69,8 @@ The previous "group 150 / entry 2" framing was an artefact of letting the broken
 ## 4. Next bounded question
 
 Resolve the matching BASE_DATA record(s) for matrix coordinates (8,6) and (25,19), then trace the selected record's map-position values into `worldToViewPos` and the Game map-scroll destination. Keep the three-pack comparison separate from runtime file-selection claims: the executable has no exact filename literals for trial_map.dat or tgs2009_map.dat, so those remain comparison fixtures, not proven runtime inputs.
+
+
+## 5. Resolved BASE_DATA target and invalid-coordinate fallback
+
+The BASE_DATA matrix is 10×10: `indexToMatrix(i)` stores `i%10` at +0x7C and `i/10` at +0x80, while world positions are `160*x+240` and `144*y+160`. Thus map.dat's (8,6) is slot 68 and world point (1520,1024). Trial/tgs (25,19) cannot match any row. The explicit branch scans all 100 rows (stride 0xB4); after no match it loads literal 0.0 into both world-coordinate registers and still calls `worldToViewPos`. Full V6/V7 PCs and the other explicit targets in sections 6–9: `docs/MAP_SCROLLSCRIPT_BASE_TARGET_RESOLUTION.md`.

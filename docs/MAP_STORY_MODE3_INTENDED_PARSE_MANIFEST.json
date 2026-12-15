@@ -118,21 +118,37 @@
     "handler": "Script::mapScrollScript(std::string const&)",
     "payload": {
       "target_selector_signed": -1,
-      "coordinate_mode": "explicit map-grid coordinates",
+      "coordinate_mode": "explicit 10x10 BASE_DATA matrix coordinate, not 21x21/30x30 tile coordinate",
       "map_dat": {
         "x": 8,
-        "y": 6
+        "y": 6,
+        "base_data_index": 68,
+        "world_point": {
+          "x": 1520,
+          "y": 1024
+        }
       },
       "trial_map_dat": {
         "x": 25,
-        "y": 19
+        "y": 19,
+        "base_data_match": false,
+        "no_match_world_point": {
+          "x": 0,
+          "y": 0
+        }
       },
       "tgs2009_map_dat": {
         "x": 25,
-        "y": 19
+        "y": 19,
+        "base_data_match": false,
+        "no_match_world_point": {
+          "x": 0,
+          "y": 0
+        }
       },
       "trailing_payload_bytes": "08 00 01",
-      "trailing_payload_semantics": "not read by the confirmed opcode-24 handler"
+      "trailing_payload_semantics": "not read by the confirmed opcode-24 handler",
+      "no_match_behavior": "handler loads literal 0.0 into both world coordinate registers and calls worldToViewPos; it does not preserve prior target"
     },
     "changed_bytes": {
       "section_relative_offsets": [
@@ -142,6 +158,15 @@
       "map_dat": "08 06",
       "trial_tgs": "19 13",
       "meaning": "X/Y map-grid coordinate pair consumed by mapScrollScript"
+    },
+    "base_data_mapping": {
+      "index_formula": "index = y*10 + x",
+      "matrix_x": "index%10",
+      "matrix_y": "index/10",
+      "world_x": "160*x+240",
+      "world_y": "144*y+160",
+      "record_count": 100,
+      "record_stride_bytes": 180
     }
   }
 }
