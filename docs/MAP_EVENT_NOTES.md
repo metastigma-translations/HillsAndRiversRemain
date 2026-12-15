@@ -3237,3 +3237,16 @@ The previous description “non-advancing prefix loop” refers only to the loop
 ## Mode-3 terminating control and pack comparison boundary
 
 The three packs share a terminating mode-3/control-3 section 2: one three-entry group advances the counter to 3, then the 256 chained signed-BE16 reads stay in bounds and end at cursor 0x14A3. The control-7/11 sections 6–9 use the same mode-3 branch but cannot satisfy its counter bound. Section 9 differs across map.dat versus trial_map.dat/tgs2009_map.dat in only two payload bytes at 0x2734/0x2735 inside the same 28-byte entry; its length byte and parser cursor are unchanged. The universal Mach-O has exact literals for map.dat/freemap.dat but not trial_map.dat/tgs2009_map.dat, so those latter files are comparison evidence, not a proven runtime input. Full byte-level records: docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
+
+
+## Story mode-3 section 9 — concrete opcode-24 coordinate delta
+
+The corrected Story mode-3 diagnostic trace identifies the two previously noted section-relative differences at 0x2734/0x2735 as arguments to a real Script command, not as prefix-table bytes.
+
+- Section 9 has 11 CP932-compatible name entries; the corrected 256-delta table begins at 0x1409 and the event directory begins at 0x2505.
+- Event index 1 (zero-based) begins at 0x2553, descriptor type byte +1 is 1, and its signed nested-command count is 101.
+- Nested command index 90 (zero-based) begins at 0x2731. Its marker/opcode is 0x18 (24), signed length is 6.
+- map.dat command: `18 06 FF 08 06 08 00 01`.
+- trial_map.dat/tgs2009_map.dat command: `18 06 FF 19 13 08 00 01`.
+
+Opcode 24 is `Script::mapScrollScript`. Its payload byte +1 is signed target selector -1, which selects explicit matrix coordinates; bytes +2/+3 are X/Y. Thus map.dat requests matrix coordinate (8,6), while the two comparison packs request (25,19). The handler then finds the matching BASE_DATA matrix coordinate and takes its world/map position as the scroll destination. The remaining bytes `08 00 01` are not read by the confirmed handler. Next: resolve the corresponding BASE_DATA record(s) and resulting map-view target. See `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.

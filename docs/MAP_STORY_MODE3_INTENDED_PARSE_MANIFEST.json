@@ -1,0 +1,147 @@
+{
+  "source": {
+    "archive_sha256": "a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62",
+    "macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+    "map_dat_sha256": "b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177",
+    "trial_map_sha256": "4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c",
+    "tgs2009_map_sha256": "aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca"
+  },
+  "prefix_semantics": {
+    "count_source": "unsigned control byte at dataEnd",
+    "entry_count_rule": "consume exactly control entries; each is u8 length followed by that many CP932-compatible text bytes",
+    "confirmed_entry_kind": "Japanese character/speaker name strings (first entry empty in each section)",
+    "native_bug": "ARMv6/ARMv7 mode-3 loop resets its progress counter to 2 and returns it to 3 on each three-entry pass; control values 7/11 are therefore unreachable, while the cursor continues advancing",
+    "diagnostic_recovery": "skip exactly control entries, then follow 256 chained signed-BE16 cursor deltas; event directory parser then consumes descriptors/nested commands exactly to section end",
+    "sections": [
+      {
+        "section": 6,
+        "control": 7,
+        "name_offsets": [
+          "0xC80",
+          "0xC81",
+          "0xC8D",
+          "0xC93",
+          "0xCA1",
+          "0xCAA",
+          "0xCB3"
+        ],
+        "table": "0xCC3",
+        "event": "0x1AE5",
+        "event_count": 10,
+        "end": "0x249D",
+        "size": "0x249D",
+        "names": [
+          "",
+          "ユリウス士官",
+          "アラン",
+          "クロード将軍",
+          "ヴィオラ",
+          "ディーン",
+          "サンディア参謀"
+        ]
+      },
+      {
+        "section": 7,
+        "control": 7,
+        "table": "0xCC1",
+        "event": "0x1E9F",
+        "event_count": 7,
+        "end": "0x2620",
+        "size": "0x2620",
+        "names": [
+          "",
+          "アラン",
+          "ディーン",
+          "クロード将軍",
+          "サンディア参謀",
+          "ヴィオラ",
+          "フロスト兵"
+        ]
+      },
+      {
+        "section": 8,
+        "control": 7,
+        "table": "0x13DB",
+        "event": "0x209F",
+        "event_count": 9,
+        "end": "0x2A3F",
+        "size": "0x2A3F",
+        "names": [
+          "",
+          "ヴィオラ",
+          "フロスト兵",
+          "アラン",
+          "ダモン",
+          "サキ",
+          "報告兵"
+        ]
+      },
+      {
+        "section": 9,
+        "control": 11,
+        "table": "0x1409",
+        "event": "0x2505",
+        "event_count": 11,
+        "end": "0x2ED6",
+        "size": "0x2ED6",
+        "names": [
+          "",
+          "ディーン",
+          "ヴィオラ",
+          "フロスト部隊長",
+          "アラン",
+          "？？？",
+          "ゼルギウス",
+          "ユリウス兵",
+          "フロスト兵",
+          "サキ",
+          "ダモン"
+        ]
+      }
+    ],
+    "identical_across_three_packs": true
+  },
+  "section9_event_command": {
+    "section": 9,
+    "event_offset": "0x2505",
+    "event_count": 11,
+    "event_index_zero_based": 1,
+    "event_descriptor_offset": "0x2553",
+    "event_descriptor_hex": "01 01 04 0C 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+    "event_descriptor_type": 1,
+    "nested_command_count": 101,
+    "nested_command_index_zero_based": 90,
+    "nested_command_header_offset": "0x2731",
+    "wire_map_dat": "18 06 FF 08 06 08 00 01",
+    "wire_trial_tgs": "18 06 FF 19 13 08 00 01",
+    "opcode": 24,
+    "handler": "Script::mapScrollScript(std::string const&)",
+    "payload": {
+      "target_selector_signed": -1,
+      "coordinate_mode": "explicit map-grid coordinates",
+      "map_dat": {
+        "x": 8,
+        "y": 6
+      },
+      "trial_map_dat": {
+        "x": 25,
+        "y": 19
+      },
+      "tgs2009_map_dat": {
+        "x": 25,
+        "y": 19
+      },
+      "trailing_payload_bytes": "08 00 01",
+      "trailing_payload_semantics": "not read by the confirmed opcode-24 handler"
+    },
+    "changed_bytes": {
+      "section_relative_offsets": [
+        "0x2734",
+        "0x2735"
+      ],
+      "map_dat": "08 06",
+      "trial_tgs": "19 13",
+      "meaning": "X/Y map-grid coordinate pair consumed by mapScrollScript"
+    }
+  }
+}

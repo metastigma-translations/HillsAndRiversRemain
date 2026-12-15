@@ -1,85 +1,71 @@
-# Story mode-3 prefix payloads — consumer boundary and opaque records
+# Story mode-3 recovery — name prefix, cursor table, and map-scroll command
 
 Date: 2026-12-15
 
+> **Correction to the previous checkpoint:** the earlier interpretation of section 9 group 150 entry 2 as an opaque prefix payload was wrong. The native mode-3 loop had already lost alignment by that point. With the correct control-count prefix, offset 0x2723 is inside event 1's 91st nested command, not a prefix record. The earlier note is superseded by this one.
+
 ## Source identity
 
-- Original project ZIP SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
+- Original archive SHA-256: `a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62`.
 - Universal Mach-O SHA-256: `fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de`.
 - map.dat SHA-256: `b6198ab77a9c44d97f655d746ec6d29a0451880ef28b2f272933c89bbb75d177`.
-- Paired disassemblies: `docs/rev_game/v6_mapload.txt` and `v7_mapload.txt` in the extracted research set; addresses below were checked against both slices.
+- trial_map.dat SHA-256: `4a525f3b33e4b13f96411016e296b9fa6f31c619dfded0069dd3219c4c8be37c`.
+- tgs2009_map.dat SHA-256: `aff37299e0fa4bf6711b60a5853d0853b6f659a3532f9315bc77a3cba09630ca`.
 
-## 1. Confirmed consumer boundary
+## 1. Mode-3 prefix is a CP932 name table
 
-The mode-3 prefix loop in `MapData::LoadMapData(bool)` treats each of its three records strictly as a length-prefixed span:
+The unsigned control byte at `dataEnd = 0x59B + 4 × width × height` is the exact number of length-prefixed name entries. Each entry is one unsigned length byte followed by that many CP932-compatible bytes. The first entry is empty; the remaining entries decode as Japanese speaker/character names.
 
-1. It indexes the section string at the current cursor.
-2. It loads exactly the one-byte length prefix.
-3. It advances the cursor by `1 + length`.
-4. It does not copy, decode, compare, or pass any byte from the payload body to a record-specific consumer.
+| map.dat section (1-based) | Control / entry count | Decoded entries in order | Cursor-table start |
+|---:|---:|---|---:|
+| 6 | 7 | empty; ユリウス士官; アラン; クロード将軍; ヴィオラ; ディーン; サンディア参謀 | 0xCC3 |
+| 7 | 7 | empty; アラン; ディーン; クロード将軍; サンディア参謀; ヴィオラ; フロスト兵 | 0xCC1 |
+| 8 | 7 | empty; ヴィオラ; フロスト兵; アラン; ダモン; サキ; 報告兵 | 0x13DB |
+| 9 | 11 | empty; ディーン; ヴィオラ; フロスト部隊長; アラン; ？？？; ゼルギウス; ユリウス兵; フロスト兵; サキ; ダモン | 0x1409 |
 
-For the third mode-3 branch, the architecture-paired code is:
+The same name entries and cursor-table starts occur in the corresponding sections of map.dat, trial_map.dat and tgs2009_map.dat.
 
-| Operation | ARMv6 | ARMv7 |
-|---|---:|---:|
-| First entry: string index call | 0x6EAE8 | 0x6D304 |
-| First entry: length byte load | 0x6EAF0 | 0x6D310 |
-| First entry: cursor + 1 + length | 0x6EAFC–0x6EB04 | 0x6D31C–0x6D324 |
-| First entry: cursor store | 0x6EB0C | 0x6D328 |
-| Second entry: string index call | 0x6EB2C | 0x6D348 |
-| Second entry: length byte load | 0x6EB38 | 0x6D354 |
-| Second entry: cursor + 1 + length | 0x6EB40–0x6EB48 | 0x6D358–0x6D360 |
-| Second entry: cursor store | 0x6EB4C | 0x6D368 |
-| Third entry: string index call | 0x6EB5C | 0x6D378 |
-| Third entry: length byte load | 0x6EB68 | 0x6D384 |
-| Third entry: cursor + 1 + length | 0x6EB70–0x6EB78 | 0x6D388–0x6D390 |
-| Third entry: cursor store | 0x6EB7C | 0x6D398 |
-| Return to progress comparison | 0x6EB84 → 0x6E870 | 0x6D3A0 → 0x6D0AC |
+## 2. Counterfactual bounded parse validates the intended boundary
 
-The exact arithmetic is therefore cursor := cursor + 1 + u8(cursor). The payload body is skipped as an opaque byte span. This is stronger than merely observing that the loop counter stalls: the current function contains no semantic read of these payload bytes.
+The native mode-3 branch remains defective: its progress variable is reset to 2 and then becomes 3 on every three-entry pass. It never reaches control 7 or 11, even though its byte cursor continues advancing. Thus the original executable does not reach the following table for these sections.
 
-## 2. What consumes the buffer after a valid prefix exit
+As a format-validation experiment, consuming exactly the control byte's number of prefix entries (7 or 11) produces the following deterministic layout in all three packs:
 
-When the prefix counter does reach its bound (the control-0x03 baseline in section 2), the same local section string is subsequently used for the map-cell and event stages:
+| Section | Prefix count | 256-delta table start | Event-count offset | Event count | Parsed end | Section size |
+|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 7 | 0xCC3 | 0x1AE5 | 10 | 0x249D | 0x249D |
+| 7 | 7 | 0xCC1 | 0x1E9F | 7 | 0x2620 | 0x2620 |
+| 8 | 7 | 0x13DB | 0x209F | 9 | 0x2A3F | 0x2A3F |
+| 9 | 11 | 0x1409 | 0x2505 | 11 | 0x2ED6 | 0x2ED6 |
 
-- The post-prefix cursor is the starting position for the chained 256 signed-BE16 map-cell reads via `FileManager::GetBuffTo2Byte`.
-- After those reads, `MapData::LoadMapData` calls `Script::LoadMapEvent(std::string const&, int)` with the current post-grid cursor, not with any of the three prefix-record payload starts.
+From each table start, all 256 signed-BE16 cursor deltas remain in bounds. The resulting event-count byte, all 30-byte descriptors, signed nested-command counts, and every nested command record parse exactly to section end with zero trailing bytes. This independent exact-end validation across four sections and three pack variants strongly confirms that the control byte is the name-entry count and that the table begins immediately after those names. It is a diagnostic reconstruction of the intended data layout, not a claim that the native mode-3 loop successfully performs it.
 
-| Operation | ARMv6 | ARMv7 |
-|---|---:|---:|
-| First post-prefix BE16 read | 0x6E898 | 0x6D0D4 |
-| Script::LoadMapEvent call | 0x6E8B4 | 0x6D0F0 |
-| Cursor argument loaded for call | 0x6E8A8 | 0x6D0E4 |
+## 3. Section 9's two changed bytes are a map-scroll target
 
-The Script call is downstream of the prefix and map-cell spans. No evidence in this call path identifies it as a consumer of the earlier length-prefixed payload bodies. The payload schema/semantic owner is therefore still unknown; do not label these records as event scripts, map names, or any particular resource type.
+After the corrected cursor trace, section 9's event directory begins at 0x2505 with 11 events. The second descriptor (zero-based event index 1) starts at 0x2553, has descriptor type byte +1 = 1, and contains 101 nested commands.
 
-For sections 6–9, the counter never reaches 7/11 in a valid in-bounds parse, so this post-prefix map-cell/event stage is not reached through a normal bounded parse. The cursor continues through the opaque records and eventually requests an index beyond the section string, as documented in `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
+Its nested command ordinal 90 (zero-based) begins at section-relative offset 0x2731:
 
-## 3. Section 9, group 150, entry 2 — raw record
+| Pack | Raw command | Opcode | Payload |
+|---|---|---:|---|
+| map.dat | `18 06 FF 08 06 08 00 01` | 24 | `FF 08 06 08 00 01` |
+| trial_map.dat | `18 06 FF 19 13 08 00 01` | 24 | `FF 19 13 08 00 01` |
+| tgs2009_map.dat | `18 06 FF 19 13 08 00 01` | 24 | `FF 19 13 08 00 01` |
 
-In map.dat section 9 (section-relative offsets), group 150 begins at 0x2712:
+The existing ARMv6/ARMv7 opcode-24 audit in `docs/MAP_EVENT_NOTES.md` establishes:
+- command byte +1 is a signed target selector;
+- selector -1 chooses explicit map-grid coordinates from bytes +2 and +3;
+- those bytes are X then Y;
+- the handler scans the 100 BASE_DATA records for the matching matrix coordinate and uses that record's map position as the scroll destination.
 
-| Entry | Length-byte offset | Length | Payload range | Payload bytes |
-|---:|---:|---:|---:|---|
-| 1 | 0x2712 | 0x10 | 0x2713–0x2722 | `A9 00 12 01 02 1C 01 0F 00 06 11 1F 01 23 01 06` |
-| 2 | 0x2723 | 0x1C | 0x2724–0x273F | `01 0F 00 06 12 A9 00 14 01 07 1C 01 0F 18 06 FF 08 06 08 00 01 1C 01 0A 29 00 12 0B` |
-| 3 | 0x2740 | 0x00 | empty | empty |
+Therefore the two changed bytes at section-relative offsets 0x2734 and 0x2735 are not arbitrary payload changes:
+- map.dat target coordinate: **(8, 6)**;
+- trial_map.dat / tgs2009_map.dat target coordinate: **(25, 19)**.
 
-The two previously identified pack differences, section-relative offsets 0x2734 and 0x2735, are payload indices 0x10 and 0x11 within entry 2. map.dat stores `08 06`; trial_map.dat/tgs2009_map.dat store `19 13`. The length byte at 0x2723 remains `0x1C`, and the three-record cursor trace is unchanged.
+The remaining payload bytes `08 00 01` are not read by the confirmed opcode-24 handler path. Do not assign semantics to them.
 
-This is a raw-byte description only. The two bytes and the rest of the payload remain semantically opaque.
+The previous "group 150 / entry 2" framing was an artefact of letting the broken native mode-3 loop consume event bytes as though they were more prefix records. Correct framing identifies this command as event index 1, nested command 90.
 
-## 4. Result and next evidence boundary
+## 4. Next bounded question
 
-Confirmed:
-- The mode-3 prefix reader consumes only the one-byte length fields and uses them to skip each body.
-- Each completed mode-3 group consists of three length-prefixed spans.
-- The next known structured consumer starts after the prefix and 256 map-cell values.
-- Section 9 group 150 entry 2 is a 28-byte opaque payload; its two cross-pack differences do not alter framing.
-
-Not confirmed:
-- A producer function for these records.
-- A semantic schema or type name for any of the three record positions.
-- Any consumer elsewhere in the binary that reads these exact payload bodies.
-
-Next bounded step: search all remaining references to the section-buffer string and its file-reader outputs, then compare the same three-record framing in other modes/sections that reach a valid downstream parse. Do not assign semantics from byte patterns alone.
+Resolve the matching BASE_DATA record(s) for matrix coordinates (8,6) and (25,19), then trace the selected record's map-position values into `worldToViewPos` and the Game map-scroll destination. Keep the three-pack comparison separate from runtime file-selection claims: the executable has no exact filename literals for trial_map.dat or tgs2009_map.dat, so those remain comparison fixtures, not proven runtime inputs.

@@ -248,3 +248,10 @@ A separate paired disassembly audit now confirms that the mode-3 prefix loop rea
 Section 9 group 150 entry 2 is the 28-byte span at length byte 0x2723, payload 0x2724–0x273F:
 `01 0F 00 06 12 A9 00 14 01 07 1C 01 0F 18 06 FF 08 06 08 00 01 1C 01 0A 29 00 12 0B`.
 The two pack-difference bytes at 0x2734/0x2735 are payload bytes (map.dat `08 06`; trial_map.dat/tgs2009_map.dat `19 13`); the length byte remains 0x1C. Full paired instruction PCs and the strict evidence boundary: `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
+
+
+## 11. Correction — mode-3 control is the exact name-prefix count
+
+The earlier interpretation of section 9 group 150 entry 2 as an opaque prefix record is withdrawn. The native mode-3 loop stalls its progress counter at 3 and consequently reads later event bytes as if they were more prefix entries. A bounded diagnostic parse that consumes exactly the control byte's number of length-prefixed entries yields CP932-compatible Japanese speaker/name strings, then 256 chained signed-BE16 cursor reads, then a complete event directory ending exactly at section end.
+
+The confirmed name tables, cursor/event offsets, exact-end results across sections 6–9 and all three pack variants, and the recovered section-9 opcode-24 map-scroll coordinate difference are in `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`. This supersedes the earlier "opaque payload" statement in section 10.
