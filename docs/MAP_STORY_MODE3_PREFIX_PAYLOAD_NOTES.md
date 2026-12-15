@@ -396,3 +396,47 @@ The allocator request ends at `base + 0x2EE3`. Thus the caller's first invalid c
 The C++ allocation path is therefore no longer an unknown: the first LDRB is outside the parser's requested `std::string` block. The actual physical malloc size class may round the request up, so this does **not** by itself prove a hardware fault; the exact adjacent byte and whether the load is physically readable remain open pending the matching allocator behavior and heap layout. It also confirms that the larger 0x2FE3 capacity belongs only to a temporary object that has already been cloned and destroyed before parsing.
 
 This section supersedes any interpretation that the first section-9 invalid read was inside the initial page-rounded temporary buffer. Logical string size, parser-object capacity, allocator request size and allocator-rounded physical block size must remain separate.
+
+
+## 13. iPhoneOS 4.3 scalable-zone allocator rounds the parser request into a 0x3000-byte small-allocation block
+
+The matching SDK's `libsystem_c.dylib` (fat Mach-O blob `9441b388a5666afd54b01a950b77649e40b7fb5e`) contains the real ARMv6 and ARMv7 scalable-zone allocator, including `_szone_malloc_should_clear`, `_small_malloc_from_free_list` and `_szone_good_size`. This closes the physical size-class question for the parser's 0x2EE3-byte `std::string::_Rep` allocation request.
+
+| Function | ARMv6 VA | ARMv7 VA |
+|---|---:|---:|
+| `_szone_good_size` | `0x3FF50` | `0x3EBCC` |
+| `_small_malloc_from_free_list` | `0x438A4` | `0x4232C` |
+| `_szone_malloc_should_clear` | `0x44358` | `0x42DD0` |
+
+### Request classification and class calculation
+
+The default scalable-zone path classifies the request against the small-allocation threshold at zone offset `+0x10B0`. The ARMv7 initializer establishes a minimum threshold of `0x3C00` (the alternate initialized value is `0x1FC00`); the request `0x2EE3` is below either threshold and is therefore sent through the small allocator, not `_large_malloc`.
+
+The paired `_szone_malloc_should_clear` implementations derive the small free-list class from the request in 512-byte units:
+
+```
+class_index = (size + 0x1FF) >> 9
+            = (0x2EE3 + 0x1FF) >> 9
+            = 0x30E2 >> 9
+            = 0x18  // 24
+class_extent = class_index << 9
+             = 0x18 << 9
+             = 0x3000
+```
+
+The resulting class index is passed to `_small_malloc_from_free_list`; the paired `_szone_good_size` functions independently use the same 512-byte class rounding for this range. The ARMv6 and ARMv7 function bodies implement the same request classification and size-class calculation.
+
+### Consequence for the section-9 first invalid subscript
+
+Section 12 established that the parser's working `std::string` allocation request is exactly `0x2EE3` bytes, and that the first invalid character address is allocation-base + `0x2EF7`:
+
+- requested allocation extent: `[base, base + 0x2EE3)`;
+- first invalid byte: `base + 0x2EF7`, i.e. `0x14` beyond the requested extent;
+- physical small-allocation class extent: `[base, base + 0x3000)`;
+- remaining bytes after the invalid byte address to the class end: `0x109`.
+
+Therefore the first invalid `LDRB` is **outside the C++ allocation and string capacity, but inside the allocator's 0x3000-byte small-allocation block**. A page/allocator-boundary fault is not implied by this access. The exact byte value remains unknown: it depends on the actual block's contents and preceding heap history, neither of which is encoded in the static Mach-O. This is still undefined behavior at the C++ string level; allocator padding does not make the subscript valid.
+
+The native mode-3 progress counter remains independent of the returned length byte and stalls at 3 against bound 11. Even if this physical read returns a byte, it does not repair the counter or establish a valid event-directory parse. No EventDataInit/EventCtrl/opcode-24/mapScrollScript execution is claimed for stock section 9.
+
+This section supersedes the section-12 statement that the physical allocator class was still unknown. The exact neighboring byte and live runtime heap state remain Open.
