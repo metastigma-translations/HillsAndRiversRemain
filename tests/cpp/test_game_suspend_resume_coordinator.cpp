@@ -180,8 +180,15 @@ bool testLittleEndianByteEntryPointUsesExistingCodec() {
         runtime, bytes.data(), bytes.size());
     assert(prepared);
     assert(prepared.payloadError == game::GameSuspendPayloadError::none);
+    assert(prepared.plan->payload.words() == payload.words());
     assert(runtime.state().mapIndexA7E0 == 9);
     assert(runtime.state().processSelector == 9);
+    runtime.applyNativeGameStart(true);
+    const auto restored = engine::restoreGameSuspendAfterGameStart(
+        runtime, *prepared.plan);
+    assert(restored && restored.worldTables);
+    assert(runtime.state().resultTierHistoryA854[0] == 90);
+    assert(restored.overrideMapReplay.has_value());
     return true;
 }
 bool testMalformedByteEntryPointDoesNotMutateRuntime() {
