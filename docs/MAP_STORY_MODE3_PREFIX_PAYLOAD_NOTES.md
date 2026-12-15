@@ -169,3 +169,53 @@ Source links (Apple OSS):
 - [Apple source package provenance](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/doc/libstdcxx.plist)
 
 **Qualification:** the app's `current version 7.9.0` is a Mach-O load-command value, while the open-source commit is identified as package import `libstdcxx-56`. The available material does not directly bind that precise 7.9.0 ARM dylib build to this exact repository commit. Therefore the source strongly supports the unchecked `_M_data()[pos]` model for the same Apple/GCC 4.2.1-era library family, but the result of the invalid read in the exact system dylib remains **unproven**. In particular, do not claim a deterministic byte, exception, assertion, or fault.
+
+
+## 9. Mode-3 progress counter is independent of every returned prefix length
+
+The paired loop body confirms that even if the invalid `operator[]` call returns a byte and execution continues, that byte changes only the next byte-cursor position. It does not choose or modify the progress-counter transition.
+
+For mode 3 (low two control bits = 3), each pass executes this fixed counter sequence:
+
+1. First length-byte request returns a byte; cursor becomes `cursor + 1 + length`, and the progress counter at `sp+0x08` is incremented by one.
+2. Since mode is neither 1 nor 2, the second length-byte request is made. Its value advances only the cursor; the progress counter is overwritten with literal 2.
+3. The third length-byte request is made. Its value advances only the cursor; the progress counter is incremented from 2 to 3.
+4. The loop branches to the counter/bound comparison. It compares only `sp+0x08` with the full control bound; it does not compare the byte cursor with string length.
+
+Paired ARMv7 control flow:
+- mode3 branch enters at `0x6D2E4`;
+- first-entry counter increment `0x6D314–0x6D328`;
+- mode dispatch excludes the mode1 branch at `0x6D318–0x6D334` and the mode2 branch at `0x6D334–0x6D338`;
+- second-entry counter reset to 2 at `0x6D358–0x6D368`;
+- third-entry counter increment at `0x6D388–0x6D39C`;
+- comparison/loop branch at `0x6D0AC–0x6D0B8`, then back to the mode3 body.
+
+Paired ARMv6 control flow:
+- mode3 branch enters at `0x6EAC8`;
+- first-entry counter increment `0x6EAF4–0x6EB10`;
+- mode dispatch excludes mode1 at `0x6EB08–0x6EB18` and mode2 at `0x6EB18–0x6EB1C`;
+- second-entry counter reset to 2 at `0x6EB38–0x6EB4C`;
+- third-entry counter increment at `0x6EB6C–0x6EB80`;
+- comparison/loop branch at `0x6E870–0x6E87C`, then back to the mode3 body.
+
+For section 9 the bound is 11, so every completed mode-3 pass compares 3 against 11 and continues. In particular, at the first out-of-range third-entry request (iteration 193), if `operator[]` returns and the following LDRB completes, the third-entry increment still makes the counter 3. The returned byte can change the next cursor (and thereby the addresses of future invalid requests), but cannot make the progress counter reach 11 or select a normal loop exit.
+
+This is conditional control-flow reasoning after the invalid read: it does not assert that the external operator returns a usable pointer or that the LDRB succeeds. The exact runtime outcome of the invalid access remains unknown. It does establish that **the byte value itself cannot recover the native mode-3 progress counter**.
+
+## 10. SDK/source-era cross-check
+
+The supplied app archive's `Info.plist` records:
+- `DTSDKName = iphoneos4.3`;
+- `DTSDKBuild = 8F191m`;
+- `DTCompiler = 4.2`;
+- `DTXcode = 0400`, `DTXcodeBuild = 10M2518`;
+- `MinimumOSVersion = 3.0`.
+
+Apple OSS source history contains three nearby `libstdcxx` imports:
+- `libstdcxx-52`, commit `a127b06cb220bf9719bd88e8ecd4c35951d24a89`, imported 2011-01-17;
+- `libstdcxx-53.4`, commit `b12878ae37c4be87e85a4ce5ccd2799ffc26e269`, imported 2011-05-05;
+- `libstdcxx-56`, commit `607a0f564f6e649eccae8d768c765c5b2551de7a`, imported 2011-10-04.
+
+All three snapshots' mutable `basic_string::operator[](size_type)` bodies are the same unchecked implementation (debug assertion macros, `_M_leak()`, then `_M_data()[pos]`). The first two snapshots share the same source blob hash for this header; the third changes the file blob but retains the same function body. The project settings in the available ARMv6/ARMv7 snapshot do not define `_GLIBCXX_DEBUG`, and default to Release.
+
+This makes the unchecked model a consistent Apple/GCC 4.2.1-era source result closely aligned with the supplied app's iOS 4.3 SDK/compiler metadata. It still does not map the app's linked `libstdc++.6.dylib current version 7.9.0` to an exact OS binary or one exact OSS import commit. Preserve that as an exact-build unknown.
