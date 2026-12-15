@@ -407,16 +407,12 @@ bool testGameApplicationOwnsTwoPhaseSuspendResumeBridge() {
         4, game::MapState{}, game::kNativeArmyDataRecordCount,
         gameHost, managerHost, platformServices);
 
-    // This fixture represents a completed map-load BASE_DATA import. The
-    // application coordinator retrieves it from its owned MapRouteRuntime.
-    const game::CompleteNativeBaseDataSnapshot mapLoadBaseData{};
-    if (!expect(app.gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
-                    mapLoadBaseData) == game::NativeBaseDataSnapshotStatus::success,
-                "GameApplication runtime accepts the map-load BASE_DATA image")) {
-        return false;
-    }
     app.gameRuntime().restoreNativeScriptEventSnapshot(
         script::ScriptEventRuntimeSnapshot{});
+    if (!expect(!app.gameRuntime().mapRuntime().hasNativeBaseDataSnapshot(),
+                "GameApplication begins before the resume map-load baseline exists")) {
+        return false;
+    }
 
     const auto bytes = makeOuterSuspendBytes(9, 9);
     const auto prepared = app.prepareOuterSuspendResume(
@@ -444,8 +440,25 @@ bool testGameApplicationOwnsTwoPhaseSuspendResumeBridge() {
     }
 
     // The real caller owns the GameStart(true)/map-load lifecycle boundary.
-    // The portable test exercises the corresponding owned runtime transition.
+    // Before the map-load image exists, restore must refuse publication and
+    // retain the application-owned plan for a later retry.
     app.gameRuntime().applyNativeGameStart(true);
+    const auto beforeMapLoad = app.restoreOuterSuspendResumeAfterGameStart();
+    if (!expect(beforeMapLoad.status ==
+                    engine::GameSuspendResumeRestoreStatus::map_baseline_unavailable
+                && app.hasPendingOuterSuspendResume()
+                && !app.gameRuntime().mapRuntime().hasNativeBaseDataSnapshot()
+                && app.gameRuntime().eventTextRuntime().recordCount() == 0,
+                "post-GameStart restore waits for the real map-load BASE_DATA owner")) {
+        return false;
+    }
+    // This fixture represents the completed map-load import after GameStart.
+    const game::CompleteNativeBaseDataSnapshot mapLoadBaseData{};
+    if (!expect(app.gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
+                    mapLoadBaseData) == game::NativeBaseDataSnapshotStatus::success,
+                "post-GameStart map load populates the application-owned BASE_DATA image")) {
+        return false;
+    }
     const auto restored = app.restoreOuterSuspendResumeAfterGameStart();
     return expect(static_cast<bool>(restored) && restored.worldTables,
                   "GameApplication completes two-phase restore through its owned GameEngineRuntime")
