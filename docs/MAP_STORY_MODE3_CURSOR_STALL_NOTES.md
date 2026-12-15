@@ -207,3 +207,35 @@ For all four corresponding sections in all three packs, the bounded cursor repla
 ## 8. Reproduction
 
 The original ZIP was extracted from the project Library. The universal Mach-O hash was checked against the retained source manifest. The four map.dat section boundaries were read from the big-endian section offset table; section dimensions, header byte +0x0B, control byte at dataEnd, prefix bytes and raw section hashes were read directly from the extracted pack. The length-byte cursor replay was performed independently for the corresponding sections 6–9 of map.dat, trial_map.dat and tgs2009_map.dat. Both ARM disassemblies were checked for the counter setup, low-bit mode selector, unsigned bound, cursor slot, loop compare, per-entry cursor additions, counter reset and branch back to the loop condition.
+
+
+## 9. Mode-3/control-3 terminating baseline and exact section-9 payload difference
+
+A terminating mode-3 control case exists in section 2 of each of the three scenario packs. It has the same 21×21 dimensions and dataEnd 0xC7F as sections 6–7, but its final control byte is 0x03. Thus the low bits still select mode 3, while the full counter bound is exactly 3.
+
+| Pack | Section | Section length | Section SHA-256 | dataEnd | Control | First three prefix entries | Cursor after prefix |
+|---|---:|---:|---|---:|---:|---|---:|
+| map.dat | 2 | 6,108 (0x17DC) | 9627b42d2d2068a5d66d20740c9337a9280bfb76c10def6c48729a10398bc377 | 0xC7F | 0x03 | (0xC80,len 0), (0xC81,len 6), (0xC88,len 12) | 0xC95 |
+| trial_map.dat | 2 | 6,108 (0x17DC) | same | 0xC7F | 0x03 | same | 0xC95 |
+| tgs2009_map.dat | 2 | 6,108 (0x17DC) | same | 0xC7F | 0x03 | same | 0xC95 |
+
+For this control case the counter follows 0 → 1 → 2 → 3 and reaches the bound 3 after one three-entry group. The subsequent 256 chained signed-BE16 reads complete within the section; the final cursor is 0x14A3, still below the 0x17DC section length. This confirms that the mode-3 branch can terminate when its bound is 3. The failure in sections 6–9 is specifically the mismatch between this same counter update and larger bounds 7/11.
+
+### 9.1 Section 9 differs in two payload bytes only
+
+A byte-by-byte comparison of section 9 across the three scenario packs found exactly two differing positions between map.dat and the other two packs. trial_map.dat and tgs2009_map.dat are byte-identical for this section.
+
+| Relative section offset | map.dat | trial_map.dat / tgs2009_map.dat | Role in prefix trace |
+|---:|---:|---:|---|
+| 0x2734 | 0x08 | 0x19 | Payload byte |
+| 0x2735 | 0x06 | 0x13 | Payload byte |
+
+Both bytes lie inside the same 28-byte entry payload: the length byte is at 0x2723 and equals 0x1C in all three packs; its payload occupies 0x2724–0x273F. The changed bytes are therefore not prefix length bytes and do not alter the mode-3 cursor path. The section length, 30×30 dimensions, dataEnd 0x13AB, control byte 0x0B, all prefix length bytes, and the first beyond-section index 0x2EEB remain identical.
+
+No semantic name is assigned to these two changed payload bytes. They are retained as an opaque payload difference, not a parser-mode/version marker.
+
+### 9.2 Exact pack-name literal scan in the universal Mach-O
+
+A byte scan of the entire original universal Mach-O found the exact literal map.dat four times (two occurrences in each architecture slice) and freemap.dat twice (one per slice). It found zero exact occurrences of trial_map.dat or tgs2009_map.dat. This is a bounded negative string result, not proof that a filename can never be composed dynamically; however, no direct literal-selection path for those two additional packs is established by the retained binary.
+
+The three-pack section comparison remains useful for isolating archive data differences, but trial_map.dat and tgs2009_map.dat should not be treated as proven runtime inputs for this executable.

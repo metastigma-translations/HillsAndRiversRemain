@@ -3232,3 +3232,8 @@ See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 48 for the full 11-entry index/se
 ## Story mode-3 cursor clarification — progress counter stalls, section cursor advances
 
 The previous description “non-advancing prefix loop” refers only to the loop's progress counter. The string cursor at sp+0x30 advances through three length-prefixed entries on every mode-3 pass. It must not be described as a frozen cursor. Exact paired PCs, the independent Game+A828 → MapData+0x10 scan gate, raw section lengths/control bytes, and per-section first out-of-bounds index are recorded in docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
+
+
+## Mode-3 terminating control and pack comparison boundary
+
+The three packs share a terminating mode-3/control-3 section 2: one three-entry group advances the counter to 3, then the 256 chained signed-BE16 reads stay in bounds and end at cursor 0x14A3. The control-7/11 sections 6–9 use the same mode-3 branch but cannot satisfy its counter bound. Section 9 differs across map.dat versus trial_map.dat/tgs2009_map.dat in only two payload bytes at 0x2734/0x2735 inside the same 28-byte entry; its length byte and parser cursor are unchanged. The universal Mach-O has exact literals for map.dat/freemap.dat but not trial_map.dat/tgs2009_map.dat, so those latter files are comparison evidence, not a proven runtime input. Full byte-level records: docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
