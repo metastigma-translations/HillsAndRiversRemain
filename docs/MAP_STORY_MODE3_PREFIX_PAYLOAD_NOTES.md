@@ -501,3 +501,31 @@ The string data begins 12 bytes after the allocator block base, so the highest d
 Both prefix reads are still outside the C++ string's logical length/capacity, so they remain undefined behavior at the `std::string` interface even though their addresses initially lie inside the malloc class. The mode-3 progress counter remains 3 against bound 11 independently of these byte values. No native event-directory, EventCtrl, opcode-24 or camera execution is established for stock section 9.
 
 **Boundary:** static analysis now resolves the request, exact 0x3000 allocator class and `clear=0` path. Only a live heap capture (or reproducible execution with the same iOS 4.3 allocator state) can reveal the actual first byte and subsequent cursor path.
+
+## 15. Prepared LLDB capture for the first invalid section-9 LDRB
+
+Static analysis has closed the parser string layout and allocator class. The remaining unknown is the actual byte in the original process heap immediately before the read at ARMv7 0x6D384 / ARMv6 0x6EB68.
+
+### Confirmed capture inputs
+
+- MapData::LoadMapData keeps the parser working std::string object at SP+0x1C0 (SP+448) in both slices; section 12 records its construction, assignment and lifetime.
+- The object's first 32-bit word is the character data pointer. The _Rep header begins 12 bytes before it and contains length, capacity and refcount.
+- At the first invalid read, expected length and capacity are both 0x2ED6; the allocation request is 0x2EE3, and the default scalable-zone class is 0x3000.
+- The first invalid character address is data+0x2EEB, which is allocation-base + 0x2EF7. The remaining class extent is 0x109 bytes.
+
+### Capture helper
+
+tools/lldb_capture_section9_heap.py sets one architecture-specific breakpoint immediately before the invalid LDRB. At the stop it reads the local string pointer from SP+0x1C0, validates _Rep length/capacity, and captures exactly 0x3000 bytes starting at the allocation base. The JSONL records the raw block, SHA-256, first invalid byte, the second length-byte index/value, and the next candidate index after the second byte when it remains inside the same block.
+
+Invocation after attaching LLDB to the original app and independently confirming its executable SHA-256:
+
+    command script import /path/to/lldb_capture_section9_heap.py
+    section9-heap-capture --arch armv7 --slide 0x... --binary-sha256 fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de --output /tmp/section9-heap.jsonl
+    continue
+    section9-heap-capture-stop
+
+Use --arch armv6 for the ARMv6 slice. The --slide value must be the actual ASLR slide for the original app image. The callback pauses execution on the first hit before the LDRB instruction. The helper does not synthesize or initialize heap bytes.
+
+### Validation boundary
+
+tests/test_lldb_capture_section9_heap.py verifies pointer lookup, _Rep validation, full-class capture, first-byte decoding, following cursor arithmetic and fail-closed short reads against synthetic memory. These tests do not exercise live LLDB SBProcess/breakpoint APIs against the original app. No runtime byte value is known until the original iOS 4.3 process is attached and the breakpoint actually hits. The helper captures block contents at that instant; it does not reconstruct prior malloc/free history or claim event-directory, EventCtrl, opcode-24 or mapScrollScript execution.
