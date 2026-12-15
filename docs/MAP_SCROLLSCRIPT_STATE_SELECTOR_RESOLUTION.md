@@ -92,3 +92,8 @@ All selector 0..3 destinations are identical across the three pack variants beca
 ## 5. Next bounded step
 
 Trace `Scene::Game::worldToViewPos` and the subsequent map-view/scroll target writes. Determine which view-state terms (zoom, viewport center, current map offset) are applied to the world points above, and whether the no-match world origin is clamped or retained. Keep this separate from the resolved BASE_DATA world points.
+
+
+## 6. View-transform boundary
+
+Every resolved BASE_DATA world point is passed through `mapScrollScript`'s scale-dependent anchor and then `worldToViewPos`. Story selects `Scene::Matrix[0]`; the current map-view scale is read from Game+42564. The caller stores the returned view target at Script+0x744/+0x748, direction at +0x74C/+0x750 and a 24-frame duration at +0x110. ARMv6 and ARMv7 currently show a +64-unit pre-call offset difference on V7; the final view-target difference remains unproven until both transforms and matrix tables are evaluated. See `docs/MAP_SCROLLSCRIPT_VIEW_TRANSFORM_NOTES.md`.

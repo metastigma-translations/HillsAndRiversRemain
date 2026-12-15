@@ -839,5 +839,36 @@
     "4": "immediate return; no scroll-target update",
     "0..3": "STATE_DATA[selector].baseIndex at +0x04 -> BASE_DATA[index] -> world point +0x84/+0x88",
     "-1": "explicit 10x10 BASE_DATA matrix coordinate at payload +2/+3; no match uses world point (0,0)"
+  },
+  "view_transform": {
+    "story_matrix_id": 0,
+    "matrix_selector_field": "Game+0xA7E0",
+    "story_matrix_store": {
+      "armv6": "0x3B67C",
+      "armv7": "0x3A444"
+    },
+    "map_view_scale_field": "Game+42564",
+    "current_map_view_position_fields": [
+      "Game+42568",
+      "Game+42572"
+    ],
+    "pre_world_to_view_pos_input": {
+      "armv6": "(worldX+304*scale, worldY+224*scale)",
+      "armv7": "(worldX+64+304*scale, worldY+64+224*scale)"
+    },
+    "returned_target_fields": [
+      "Script+0x744",
+      "Script+0x748"
+    ],
+    "normalized_direction_fields": [
+      "Script+0x74C",
+      "Script+0x750"
+    ],
+    "scroll_counter": "Script+0x10C",
+    "scroll_duration": {
+      "field": "Script+0x110",
+      "value": 24
+    },
+    "caveat": "The +64 V7 pre-call difference is confirmed, but final view-coordinate divergence is not established until Scene::Matrix[0], the geometry tables, map scale and both worldToViewPos bodies are compared."
   }
 }

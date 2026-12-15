@@ -3258,3 +3258,8 @@ The 10×10 BASE_DATA mapping is `x=index%10`, `y=index/10`; `world_x=160*x+240`,
 ## mapScrollScript state selectors 0..3
 
 The four state base indexes are read as signed bytes from section offsets 0x19–0x1C into `STATE_DATA[0..3].baseIndex`. `mapScrollScript` selectors 0..3 read the selected state's +0x04 base index, then the BASE_DATA row's world point +0x84/+0x88. Selector 4 returns without changing the scroll target; selector -1 uses the separate 10×10 matrix lookup. Full values and every command occurrence in sections 6–9: `docs/MAP_SCROLLSCRIPT_STATE_SELECTOR_RESOLUTION.md`.
+
+
+## mapScrollScript view transform and scroll animation
+
+Story startup selects `Scene::Matrix[0]` by writing zero to Game+0xA7E0. The mapScrollScript caller reads map-view scale at Game+42564, adds a scale-dependent anchor to the selected BASE_DATA world point, then calls `worldToViewPos`. It stores the returned vector at Script+0x744/+0x748, the normalized direction at +0x74C/+0x750, increments +0x10C and sets the scroll duration +0x110 to 24. ARMv6 pre-call anchor is `(304s,224s)`; ARMv7 is `(64+304s,64+224s)`. This raw input difference is not yet a proven final camera difference because the two worldToViewPos bodies differ. Full evidence: `docs/MAP_SCROLLSCRIPT_VIEW_TRANSFORM_NOTES.md`.

@@ -109,3 +109,6 @@ The four state base indexes are signed bytes at section offsets 0x19–0x1C, cop
 - section 9: `[98,9,12,84]`
 
 The selector 0..3 branch of `mapScrollScript` indexes that state record, reads +0x04, then uses the corresponding BASE_DATA world point +0x84/+0x88. Selector 4 returns without updating scroll. Full per-command mapping and world points: `docs/MAP_SCROLLSCRIPT_STATE_SELECTOR_RESOLUTION.md`. The next unresolved layer is the `worldToViewPos` transform and subsequent scroll-target writes.
+
+
+The returned vector is stored at Script +0x744/+0x748, compared with the current map-view position at Game map-view +0x48/+0x4C, and converted into a normalized direction at Script +0x74C/+0x750. The scroll counter at Script +0x10C advances and duration +0x110 is set to 24. Full transform inputs and the V6/V7 pre-call offset difference: `docs/MAP_SCROLLSCRIPT_VIEW_TRANSFORM_NOTES.md`.
