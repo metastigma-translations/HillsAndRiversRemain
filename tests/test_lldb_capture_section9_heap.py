@@ -97,7 +97,9 @@ class Section9HeapCaptureTests(unittest.TestCase):
         self.assertEqual(replay["reads"][1]["next_length_index"],
                          self.second_index + 1 + self.second_byte)
         self.assertGreater(replay["next_length_offset_in_class"], 0x2FFF)
-        self.assertEqual(replay["next_length_offset_in_class"], 0x3000)
+        self.assertGreater(replay["next_length_offset_in_class"], helper.PHYSICAL_CLASS_SIZE - 1)
+        self.assertEqual(replay["next_length_offset_in_class"],
+                         helper.REP_HEADER_SIZE + replay["next_length_index_outside_class"])
         self.assertEqual(len(bytes.fromhex(result["block_raw_hex"])), 0x3000)
         self.assertEqual(len(result["block_sha256"]), 64)
 
