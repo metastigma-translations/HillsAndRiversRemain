@@ -150,7 +150,7 @@ The Explain BX pair is now resolved for all selector routes using selector field
 
 `Scene::Congraturation::touchMove` reads `Congraturation+0x890`, returns early for selector -1, and selects the same five constructor-backed child objects as `touchBegin/touchEnd`: selectors 0–4 choose RankList (+0x04), TotalRank (+0x5E8), AddScenario (+0x688), AddEpilogue (+0x6E0) and AllSRankClear (+0x734). It then reads slot +0x18 and tail-transfers through BX r3. All five raw words match exact child-class `touchMove` STABS entries in ARMv6/ARMv7. Selector >4 takes a zero-receiver fallback into the common unguarded vptr load. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_CONGRATURATION_TOUCHMOVE_BX_TARGET_NOTES.md`.
 
-The object-vtable BX receiver count is now **12/23 resolved; 11 remain**. This remains separate from the complete 65/65 BLX-register instruction-classification census.
+The object-vtable BX receiver count is now **20/23 resolved; 3 remain**. This remains separate from the complete 65/65 BLX-register instruction-classification census.
 
 
 ## Scene::Explain::update / draw — selector-specific child receiver slots resolved
@@ -158,3 +158,24 @@ The object-vtable BX receiver count is now **12/23 resolved; 11 remain**. This r
 Both Explain object-vtable BX sites select the same embedded child receiver from `Explain+0x8E4`: selectors 0/1/>5 → ExplainOverview (+0x04), 2 → ExplainRule (+0x9C), 3 → ExplainControl (+0x134), 4 → ExplainMode (+0x1E0), 5 → ExplainSpecialBase (+0x28C). `update()` reads slot +0x08; `draw() const` reads slot +0x0C after direct background/frame/button drawing. All ten raw slot words match exact child-class STABS functions in ARMv6/ARMv7. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_EXPLAIN_UPDATE_DRAW_BX_TARGET_NOTES.md`.
 
 The object-vtable BX census is now **12/23 receiver-resolved; 11 remain**. The remaining receiver-dependent sites retain their original scope; this checkpoint closes only Explain::update and Explain::draw.
+
+
+## Manager → Scene::Base — eight BX tail sites resolved across the five factory scenes
+
+The Manager scene map at +0x0C returns a `shared_ptr<Scene::Base>`; all eight sites call `unordered_map::at(Manager+0x04)`, then `shared_ptr<Scene::Base>::operator->()`, load the returned vptr and tail-transfer through BX. The receiver domain remains the same five-class sceneFactory set already proven for the Manager BLX methods: Boot, Title, Free, NetworkMenu and Game.
+
+The eight methods and slot offsets are:
+- `connectFailed()` +0x34
+- `connected()` +0x30
+- `setDispType(int)` +0x3C
+- `addRestoreTransaction(NSString*)` +0x2C
+- `addFailedTransaction(NSString*,NSString*)` +0x28
+- `addCompleteTransaction(NSString*)` +0x24
+- `touchCancel()` +0x20
+- `touchMove(vector<pair<CGPoint,CGPoint>> const&)` +0x18
+
+The raw words for all eight slots were independently read from the five concrete scene vtables in ARMv6/ARMv7: forty values per slice, eighty total. This identifies inherited Base implementations and concrete overrides rather than inferring target names from the slot offset. Free overrides all eight; Title overrides touchMove/touchCancel; NetworkMenu overrides touchMove; Game overrides touchMove/touchCancel; the other listed targets inherit Base where the raw word confirms the Base entry. `touchCancel` additionally requires Manager+0x11C == -1. `touchMove` requires Manager+0x40 == 0 and Manager+0x11C == -1. The argument forwarding details are recorded per method in the dedicated note.
+
+Full vptr/slot/BX PCs, guard instructions, raw bytes, decoded targets and exact STABS names: `docs/FUNCTION_MANAGER_BX_TARGET_NOTES.md` and machine-readable `docs/FUNCTION_MANAGER_BX_TARGET_MANIFEST.json`.
+
+The object-vtable BX census is now **20/23 receiver-resolved; 3 remain**. The only remaining receiver-dependent sites in this 23-site group are the three Boost shared-count/deleter paths listed below.

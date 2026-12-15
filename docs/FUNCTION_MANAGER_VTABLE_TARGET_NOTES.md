@@ -102,3 +102,8 @@ The words below were read from each listed vptr address in `__DATA,__const`, as 
 ## 6. Reproduction
 
 The original archive, universal Mach-O and compressed STABS catalogue were materialized from the project Library. SHA-256 values match the retained source manifest. Manager's sceneFactory branch table and both callsites were checked in paired disassemblies. The five constructor calls were matched to exact C1/C2 STABS entries; vtable symbols identify the corresponding ABI address points. Every +0x08/+0x0C/+0x14/+0x1C word was then read from the matching slice's `__DATA,__const` and mapped by exact address to the STABS catalogue.
+
+
+## Manager BX tail transfers — same factory-bounded Scene::Base receiver domain
+
+The eight Manager non-LR BX sites use the same scene map and factory-bounded receiver set as the four BLX scene callbacks above. Each calls `unordered_map::at(Manager+0x04)` on the map at `Manager+0x0C`, obtains `Scene::Base*` via `shared_ptr::operator->()`, and then loads the indicated slot. The five scene vtables and raw target words for all eight methods (slots +0x18/+0x20/+0x24/+0x28/+0x2C/+0x30/+0x34/+0x3C) are recorded in `docs/FUNCTION_MANAGER_BX_TARGET_NOTES.md` and machine-readable `docs/FUNCTION_MANAGER_BX_TARGET_MANIFEST.json`. This keeps the BX receiver proof tied to the same five factory-created concrete classes and does not expand the dynamic type set.

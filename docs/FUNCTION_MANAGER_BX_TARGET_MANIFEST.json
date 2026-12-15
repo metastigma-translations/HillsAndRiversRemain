@@ -1,0 +1,1185 @@
+{
+  "source_identity": {
+    "archive_sha256": "a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62",
+    "universal_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+    "function_catalog_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a"
+  },
+  "receiver_domain": {
+    "map": "Manager+0x0C: unordered_map<int, shared_ptr<Scene::Base>>",
+    "scene_key": "Manager+0x04",
+    "factory": "Manager::sceneFactory(int) const",
+    "only_direct_factory_callers": [
+      {
+        "owner": "Manager::init()",
+        "armv6": "0xE1F88",
+        "armv7": "0xE0188",
+        "initial_key": 0
+      },
+      {
+        "owner": "Manager::startChangeScene(int)",
+        "armv6": "0xE2118",
+        "armv7": "0xE0318",
+        "key_source": "function argument"
+      }
+    ],
+    "classes": {
+      "0": {
+        "class": "Scene::Boot",
+        "vptr": {
+          "armv6": "0x1058B8",
+          "armv7": "0x1038B8"
+        }
+      },
+      "1": {
+        "class": "Scene::Title",
+        "vptr": {
+          "armv6": "0x105BE4",
+          "armv7": "0x103BE4"
+        }
+      },
+      "2": {
+        "class": "Scene::Free",
+        "vptr": {
+          "armv6": "0x105C38",
+          "armv7": "0x103C38"
+        }
+      },
+      "3": {
+        "class": "Scene::NetworkMenu",
+        "vptr": {
+          "armv6": "0x1063B8",
+          "armv7": "0x1043B8"
+        }
+      },
+      "4": {
+        "class": "Scene::Game",
+        "vptr": {
+          "armv6": "0x10590C",
+          "armv7": "0x10390C"
+        }
+      }
+    },
+    "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+  },
+  "sites": [
+    {
+      "owner": "Manager::connectFailed()",
+      "function_entry": {
+        "armv6": "0xE11F0",
+        "armv7": "0xDF414"
+      },
+      "slot": "0x34",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE120C",
+          "armv7": "0xDF430"
+        },
+        "slot_load": {
+          "armv6": "0xE1210",
+          "armv7": "0xDF434"
+        },
+        "bx": {
+          "armv6": "0xE1218",
+          "armv7": "0xDF43C"
+        }
+      },
+      "arguments": "No additional argument is forwarded to the Scene::Base::connectFailed() target.",
+      "guards": "No local scene-state guard; looks up the current scene key at Manager+0x04.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058EC",
+            "armv7": "0x1038EC"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 DC 00 00",
+            "armv7": "E8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC20",
+            "armv7": "0xD2E8"
+          },
+          "target_symbol": "Scene::Base::connectFailed()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C18",
+            "armv7": "0x103C18"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 DC 00 00",
+            "armv7": "E8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC20",
+            "armv7": "0xD2E8"
+          },
+          "target_symbol": "Scene::Base::connectFailed()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C6C",
+            "armv7": "0x103C6C"
+          },
+          "raw_word_bytes": {
+            "armv6": "C4 A7 05 00",
+            "armv7": "D0 91 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5A7C4",
+            "armv7": "0x591D0"
+          },
+          "target_symbol": "Scene::Free::connectFailed()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063EC",
+            "armv7": "0x1043EC"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 DC 00 00",
+            "armv7": "E8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC20",
+            "armv7": "0xD2E8"
+          },
+          "target_symbol": "Scene::Base::connectFailed()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105940",
+            "armv7": "0x103940"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 DC 00 00",
+            "armv7": "E8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC20",
+            "armv7": "0xD2E8"
+          },
+          "target_symbol": "Scene::Base::connectFailed()"
+        }
+      }
+    },
+    {
+      "owner": "Manager::connected()",
+      "function_entry": {
+        "armv6": "0xE121C",
+        "armv7": "0xDF440"
+      },
+      "slot": "0x30",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE1238",
+          "armv7": "0xDF45C"
+        },
+        "slot_load": {
+          "armv6": "0xE123C",
+          "armv7": "0xDF460"
+        },
+        "bx": {
+          "armv6": "0xE1244",
+          "armv7": "0xDF468"
+        }
+      },
+      "arguments": "No additional argument is forwarded to the Scene::Base::connected() target.",
+      "guards": "No local scene-state guard; looks up the current scene key at Manager+0x04.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058E8",
+            "armv7": "0x1038E8"
+          },
+          "raw_word_bytes": {
+            "armv6": "1C DC 00 00",
+            "armv7": "E4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC1C",
+            "armv7": "0xD2E4"
+          },
+          "target_symbol": "Scene::Base::connected()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C14",
+            "armv7": "0x103C14"
+          },
+          "raw_word_bytes": {
+            "armv6": "1C DC 00 00",
+            "armv7": "E4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC1C",
+            "armv7": "0xD2E4"
+          },
+          "target_symbol": "Scene::Base::connected()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C68",
+            "armv7": "0x103C68"
+          },
+          "raw_word_bytes": {
+            "armv6": "34 A8 05 00",
+            "armv7": "34 92 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5A834",
+            "armv7": "0x59234"
+          },
+          "target_symbol": "Scene::Free::connected()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063E8",
+            "armv7": "0x1043E8"
+          },
+          "raw_word_bytes": {
+            "armv6": "1C DC 00 00",
+            "armv7": "E4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC1C",
+            "armv7": "0xD2E4"
+          },
+          "target_symbol": "Scene::Base::connected()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x10593C",
+            "armv7": "0x10393C"
+          },
+          "raw_word_bytes": {
+            "armv6": "1C DC 00 00",
+            "armv7": "E4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC1C",
+            "armv7": "0xD2E4"
+          },
+          "target_symbol": "Scene::Base::connected()"
+        }
+      }
+    },
+    {
+      "owner": "Manager::setDispType(int)",
+      "function_entry": {
+        "armv6": "0xE1248",
+        "armv7": "0xDF46C"
+      },
+      "slot": "0x3C",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE126C",
+          "armv7": "0xDF48C"
+        },
+        "slot_load": {
+          "armv6": "0xE1270",
+          "armv7": "0xDF490"
+        },
+        "bx": {
+          "armv6": "0xE1278",
+          "armv7": "0xDF49C"
+        }
+      },
+      "arguments": "The int argument is saved from r1 to r4 before map/shared_ptr calls, then restored to r1 immediately before the virtual dispatch.",
+      "guards": "No local scene-state guard; looks up the current scene key at Manager+0x04.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058F4",
+            "armv7": "0x1038F4"
+          },
+          "raw_word_bytes": {
+            "armv6": "2C DC 00 00",
+            "armv7": "F4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC2C",
+            "armv7": "0xD2F4"
+          },
+          "target_symbol": "Scene::Base::setDispType(int)"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C20",
+            "armv7": "0x103C20"
+          },
+          "raw_word_bytes": {
+            "armv6": "2C DC 00 00",
+            "armv7": "F4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC2C",
+            "armv7": "0xD2F4"
+          },
+          "target_symbol": "Scene::Base::setDispType(int)"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C74",
+            "armv7": "0x103C74"
+          },
+          "raw_word_bytes": {
+            "armv6": "48 22 06 00",
+            "armv7": "20 0B 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x62248",
+            "armv7": "0x60B20"
+          },
+          "target_symbol": "Scene::Free::setDispType(int)"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063F4",
+            "armv7": "0x1043F4"
+          },
+          "raw_word_bytes": {
+            "armv6": "2C DC 00 00",
+            "armv7": "F4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC2C",
+            "armv7": "0xD2F4"
+          },
+          "target_symbol": "Scene::Base::setDispType(int)"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105948",
+            "armv7": "0x103948"
+          },
+          "raw_word_bytes": {
+            "armv6": "2C DC 00 00",
+            "armv7": "F4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC2C",
+            "armv7": "0xD2F4"
+          },
+          "target_symbol": "Scene::Base::setDispType(int)"
+        }
+      }
+    },
+    {
+      "owner": "Manager::addRestoreTransaction(NSString*)",
+      "function_entry": {
+        "armv6": "0xE127C",
+        "armv7": "0xDF4A0"
+      },
+      "slot": "0x2C",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE1298",
+          "armv7": "0xDF4BC"
+        },
+        "slot_load": {
+          "armv6": "0xE129C",
+          "armv7": "0xDF4C0"
+        },
+        "bx": {
+          "armv6": "0xE12A4",
+          "armv7": "0xDF4C8"
+        }
+      },
+      "arguments": "The selected Scene::Base::restoreTransaction() slot is called with no forwarded NSString* argument; map-key setup reuses r1 and no saved copy is restored.",
+      "guards": "No local scene-state guard; looks up the current scene key at Manager+0x04.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058E4",
+            "armv7": "0x1038E4"
+          },
+          "raw_word_bytes": {
+            "armv6": "18 DC 00 00",
+            "armv7": "E0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC18",
+            "armv7": "0xD2E0"
+          },
+          "target_symbol": "Scene::Base::restoreTransaction()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C10",
+            "armv7": "0x103C10"
+          },
+          "raw_word_bytes": {
+            "armv6": "18 DC 00 00",
+            "armv7": "E0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC18",
+            "armv7": "0xD2E0"
+          },
+          "target_symbol": "Scene::Base::restoreTransaction()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C64",
+            "armv7": "0x103C64"
+          },
+          "raw_word_bytes": {
+            "armv6": "94 A6 05 00",
+            "armv7": "BC 90 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5A694",
+            "armv7": "0x590BC"
+          },
+          "target_symbol": "Scene::Free::restoreTransaction()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063E4",
+            "armv7": "0x1043E4"
+          },
+          "raw_word_bytes": {
+            "armv6": "18 DC 00 00",
+            "armv7": "E0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC18",
+            "armv7": "0xD2E0"
+          },
+          "target_symbol": "Scene::Base::restoreTransaction()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105938",
+            "armv7": "0x103938"
+          },
+          "raw_word_bytes": {
+            "armv6": "18 DC 00 00",
+            "armv7": "E0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC18",
+            "armv7": "0xD2E0"
+          },
+          "target_symbol": "Scene::Base::restoreTransaction()"
+        }
+      }
+    },
+    {
+      "owner": "Manager::addFailedTransaction(NSString*, NSString*)",
+      "function_entry": {
+        "armv6": "0xE12A8",
+        "armv7": "0xDF4CC"
+      },
+      "slot": "0x28",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE12CC",
+          "armv7": "0xDF4EC"
+        },
+        "slot_load": {
+          "armv6": "0xE12D0",
+          "armv7": "0xDF4F0"
+        },
+        "bx": {
+          "armv6": "0xE12D8",
+          "armv7": "0xDF4FC"
+        }
+      },
+      "arguments": "The second NSString* argument is saved from r2 to r4, then restored to r1 for the Scene::*failedTransaction(NSString*) target; the first parameter is not forwarded by this virtual call.",
+      "guards": "No local scene-state guard; looks up the current scene key at Manager+0x04.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058E0",
+            "armv7": "0x1038E0"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 DC 00 00",
+            "armv7": "DC D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC14",
+            "armv7": "0xD2DC"
+          },
+          "target_symbol": "Scene::Base::failedTransaction(NSString*)"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C0C",
+            "armv7": "0x103C0C"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 DC 00 00",
+            "armv7": "DC D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC14",
+            "armv7": "0xD2DC"
+          },
+          "target_symbol": "Scene::Base::failedTransaction(NSString*)"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C60",
+            "armv7": "0x103C60"
+          },
+          "raw_word_bytes": {
+            "armv6": "A4 A8 05 00",
+            "armv7": "98 92 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5A8A4",
+            "armv7": "0x59298"
+          },
+          "target_symbol": "Scene::Free::failedTransaction(NSString*)"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063E0",
+            "armv7": "0x1043E0"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 DC 00 00",
+            "armv7": "DC D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC14",
+            "armv7": "0xD2DC"
+          },
+          "target_symbol": "Scene::Base::failedTransaction(NSString*)"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105934",
+            "armv7": "0x103934"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 DC 00 00",
+            "armv7": "DC D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC14",
+            "armv7": "0xD2DC"
+          },
+          "target_symbol": "Scene::Base::failedTransaction(NSString*)"
+        }
+      }
+    },
+    {
+      "owner": "Manager::addCompleteTransaction(NSString*)",
+      "function_entry": {
+        "armv6": "0xE12DC",
+        "armv7": "0xDF500"
+      },
+      "slot": "0x24",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE1300",
+          "armv7": "0xDF524"
+        },
+        "slot_load": {
+          "armv6": "0xE1304",
+          "armv7": "0xDF528"
+        },
+        "bx": {
+          "armv6": "0xE130C",
+          "armv7": "0xDF530"
+        }
+      },
+      "arguments": "Calls Manager::bought(NSString*) with the input argument before map lookup; then dispatches no-argument Scene::Base::completeTransaction().",
+      "guards": "No local scene-state guard; calls bought() before selecting the current scene.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058DC",
+            "armv7": "0x1038DC"
+          },
+          "raw_word_bytes": {
+            "armv6": "10 DC 00 00",
+            "armv7": "D8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC10",
+            "armv7": "0xD2D8"
+          },
+          "target_symbol": "Scene::Base::completeTransaction()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C08",
+            "armv7": "0x103C08"
+          },
+          "raw_word_bytes": {
+            "armv6": "10 DC 00 00",
+            "armv7": "D8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC10",
+            "armv7": "0xD2D8"
+          },
+          "target_symbol": "Scene::Base::completeTransaction()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C5C",
+            "armv7": "0x103C5C"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 A9 05 00",
+            "armv7": "FC 92 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5A914",
+            "armv7": "0x592FC"
+          },
+          "target_symbol": "Scene::Free::completeTransaction()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063DC",
+            "armv7": "0x1043DC"
+          },
+          "raw_word_bytes": {
+            "armv6": "10 DC 00 00",
+            "armv7": "D8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC10",
+            "armv7": "0xD2D8"
+          },
+          "target_symbol": "Scene::Base::completeTransaction()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105930",
+            "armv7": "0x103930"
+          },
+          "raw_word_bytes": {
+            "armv6": "10 DC 00 00",
+            "armv7": "D8 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC10",
+            "armv7": "0xD2D8"
+          },
+          "target_symbol": "Scene::Base::completeTransaction()"
+        }
+      }
+    },
+    {
+      "owner": "Manager::touchCancel()",
+      "function_entry": {
+        "armv6": "0xE1310",
+        "armv7": "0xDF534"
+      },
+      "slot": "0x20",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE133C",
+          "armv7": "0xDF560"
+        },
+        "slot_load": {
+          "armv6": "0xE1340",
+          "armv7": "0xDF564"
+        },
+        "bx": {
+          "armv6": "0xE1348",
+          "armv7": "0xDF56C"
+        }
+      },
+      "arguments": "No additional argument.",
+      "guards": "Only dispatches when Manager+0x11C == -1; otherwise returns before the scene-map lookup.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058D8",
+            "armv7": "0x1038D8"
+          },
+          "raw_word_bytes": {
+            "armv6": "0C DC 00 00",
+            "armv7": "D4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          },
+          "target_symbol": "Scene::Base::touchCancel()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C04",
+            "armv7": "0x103C04"
+          },
+          "raw_word_bytes": {
+            "armv6": "38 65 05 00",
+            "armv7": "64 51 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x56538",
+            "armv7": "0x55164"
+          },
+          "target_symbol": "Scene::Title::touchCancel()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C58",
+            "armv7": "0x103C58"
+          },
+          "raw_word_bytes": {
+            "armv6": "08 B7 05 00",
+            "armv7": "A8 A0 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5B708",
+            "armv7": "0x5A0A8"
+          },
+          "target_symbol": "Scene::Free::touchCancel()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063D8",
+            "armv7": "0x1043D8"
+          },
+          "raw_word_bytes": {
+            "armv6": "0C DC 00 00",
+            "armv7": "D4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDC0C",
+            "armv7": "0xD2D4"
+          },
+          "target_symbol": "Scene::Base::touchCancel()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x10592C",
+            "armv7": "0x10392C"
+          },
+          "raw_word_bytes": {
+            "armv6": "78 46 01 00",
+            "armv7": "10 3C 01 00"
+          },
+          "raw_target": {
+            "armv6": "0x14678",
+            "armv7": "0x13C10"
+          },
+          "target_symbol": "Scene::Game::touchCancel()"
+        }
+      }
+    },
+    {
+      "owner": "Manager::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)",
+      "function_entry": {
+        "armv6": "0xE13CC",
+        "armv7": "0xDF5F0"
+      },
+      "slot": "0x18",
+      "receiver": "Scene::Base* from Manager+0x0C scene map via unordered_map::at(Manager+0x04) then shared_ptr<Scene::Base>::operator->()",
+      "dynamic_scene_domain": {
+        "factory_keys": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE1408",
+          "armv7": "0xDF62C"
+        },
+        "slot_load": {
+          "armv6": "0xE140C",
+          "armv7": "0xDF630"
+        },
+        "bx": {
+          "armv6": "0xE1418",
+          "armv7": "0xDF63C"
+        }
+      },
+      "arguments": "The vector const& argument is preserved in r4 and restored to r1 immediately before the Scene::Base::touchMove(vector const&) tail call.",
+      "guards": "Requires Manager+0x40 byte == 0 and Manager+0x11C == -1; either failing guard returns before the scene-map lookup.",
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058D0",
+            "armv7": "0x1038D0"
+          },
+          "raw_word_bytes": {
+            "armv6": "F8 DB 00 00",
+            "armv7": "C0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDBF8",
+            "armv7": "0xD2C0"
+          },
+          "target_symbol": "Scene::Base::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105BFC",
+            "armv7": "0x103BFC"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 66 05 00",
+            "armv7": "2C 52 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x56614",
+            "armv7": "0x5522C"
+          },
+          "target_symbol": "Scene::Title::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C50",
+            "armv7": "0x103C50"
+          },
+          "raw_word_bytes": {
+            "armv6": "24 D1 05 00",
+            "armv7": "88 BA 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5D124",
+            "armv7": "0x5BA88"
+          },
+          "target_symbol": "Scene::Free::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063D0",
+            "armv7": "0x1043D0"
+          },
+          "raw_word_bytes": {
+            "armv6": "0C CB 0B 00",
+            "armv7": "74 B0 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBCB0C",
+            "armv7": "0xBB074"
+          },
+          "target_symbol": "Scene::NetworkMenu::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105924",
+            "armv7": "0x103924"
+          },
+          "raw_word_bytes": {
+            "armv6": "D8 15 02 00",
+            "armv7": "78 08 02 00"
+          },
+          "raw_target": {
+            "armv6": "0x215D8",
+            "armv7": "0x20878"
+          },
+          "target_symbol": "Scene::Game::touchMove(std::vector<std::pair<CGPoint, CGPoint>, std::allocator<std::pair<CGPoint, CGPoint> > > const&)"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "manager_bx_sites": 8,
+    "factory_classes": 5,
+    "slot_offsets": [
+      "0x18",
+      "0x20",
+      "0x24",
+      "0x28",
+      "0x2C",
+      "0x30",
+      "0x34",
+      "0x3C"
+    ],
+    "raw_words_per_architecture": 40,
+    "raw_words_total": 80,
+    "object_vtable_bx_resolved_after_checkpoint": 20,
+    "object_vtable_bx_remaining": 3,
+    "remaining_owners": [
+      "boost::detail::sp_counted_base::destroy()",
+      "boost::get_deleter<sp_ms_deleter<ipl::SoundEffect>>()",
+      "boost::detail::sp_counted_impl_p<Scene::Base>::dispose()"
+    ]
+  }
+}
