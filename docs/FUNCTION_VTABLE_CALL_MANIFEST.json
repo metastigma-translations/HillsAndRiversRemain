@@ -3128,7 +3128,261 @@
       "armv6": "0x933F4",
       "armv7": "0x91A68",
       "offset": "0x40",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected Explain embedded child object via Explain+0x8E4; selectors 0/1/>5 select ExplainOverview, 2 ExplainRule, 3 ExplainControl, 4 ExplainMode, 5 ExplainSpecialBase",
+      "receiver_selection": {
+        "selector_field": "Explain+0x8E4",
+        "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0x9337C",
+          "armv7": "0x919F0"
+        },
+        "same_selector_compare_pc": {
+          "armv6": "0x93384",
+          "armv7": "0x919F8"
+        },
+        "selector_store_pc": {
+          "armv6": "0x9338C",
+          "armv7": "0x91A00"
+        },
+        "range_compare_pc": {
+          "armv6": "0x93390",
+          "armv7": "0x91A04"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0x93394",
+          "armv7": "0x91A08"
+        },
+        "branches": {
+          "2": {
+            "selectors": [
+              2
+            ],
+            "effective_receiver": "Explain+0x9C",
+            "class": "Scene::ExplainRule",
+            "vptr": {
+              "armv6": "0x1067BC",
+              "armv7": "0x1047BC"
+            }
+          },
+          "3": {
+            "selectors": [
+              3
+            ],
+            "effective_receiver": "Explain+0x134",
+            "class": "Scene::ExplainControl",
+            "vptr": {
+              "armv6": "0x1066B4",
+              "armv7": "0x1046B4"
+            }
+          },
+          "4": {
+            "selectors": [
+              4
+            ],
+            "effective_receiver": "Explain+0x1E0",
+            "class": "Scene::ExplainMode",
+            "vptr": {
+              "armv6": "0x10670C",
+              "armv7": "0x10470C"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "effective_receiver": "Explain+0x28C",
+            "class": "Scene::ExplainSpecialBase",
+            "vptr": {
+              "armv6": "0x106764",
+              "armv7": "0x104764"
+            }
+          },
+          "0/1/>5": {
+            "selectors": [
+              0,
+              1,
+              ">5"
+            ],
+            "effective_receiver": "Explain+0x04",
+            "class": "Scene::ExplainOverview",
+            "vptr": {
+              "armv6": "0x10665C",
+              "armv7": "0x10465C"
+            }
+          }
+        },
+        "unchanged_selector_behavior": "returns before field store, vtable dispatch or navigation-button state changes"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x933E4",
+          "armv7": "0x91A58"
+        },
+        "slot_load": {
+          "armv6": "0x933F0",
+          "armv7": "0x91A64"
+        },
+        "blx": {
+          "armv6": "0x933F4",
+          "armv7": "0x91A68"
+        }
+      },
+      "selector_slot_targets": {
+        "2": {
+          "receiver_class": "Scene::ExplainRule",
+          "vptr": {
+            "armv6": "0x1067BC",
+            "armv7": "0x1047BC"
+          },
+          "effective_slot": {
+            "armv6": "0x1067FC",
+            "armv7": "0x1047FC"
+          },
+          "raw_word_bytes": {
+            "armv6": "B4 BE 0C 00",
+            "armv7": "0C A3 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCBEB4",
+            "armv7": "0xCA30C"
+          },
+          "target_symbol": "Scene::ExplainRule::show()"
+        },
+        "3": {
+          "receiver_class": "Scene::ExplainControl",
+          "vptr": {
+            "armv6": "0x1066B4",
+            "armv7": "0x1046B4"
+          },
+          "effective_slot": {
+            "armv6": "0x1066F4",
+            "armv7": "0x1046F4"
+          },
+          "raw_word_bytes": {
+            "armv6": "F4 96 0C 00",
+            "armv7": "84 7B 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xC96F4",
+            "armv7": "0xC7B84"
+          },
+          "target_symbol": "Scene::ExplainControl::show()"
+        },
+        "4": {
+          "receiver_class": "Scene::ExplainMode",
+          "vptr": {
+            "armv6": "0x10670C",
+            "armv7": "0x10470C"
+          },
+          "effective_slot": {
+            "armv6": "0x10674C",
+            "armv7": "0x10474C"
+          },
+          "raw_word_bytes": {
+            "armv6": "F8 A2 0C 00",
+            "armv7": "78 87 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCA2F8",
+            "armv7": "0xC8778"
+          },
+          "target_symbol": "Scene::ExplainMode::show()"
+        },
+        "5": {
+          "receiver_class": "Scene::ExplainSpecialBase",
+          "vptr": {
+            "armv6": "0x106764",
+            "armv7": "0x104764"
+          },
+          "effective_slot": {
+            "armv6": "0x1067A4",
+            "armv7": "0x1047A4"
+          },
+          "raw_word_bytes": {
+            "armv6": "54 B2 0C 00",
+            "armv7": "C0 96 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCB254",
+            "armv7": "0xC96C0"
+          },
+          "target_symbol": "Scene::ExplainSpecialBase::show()"
+        },
+        "0/1/>5": {
+          "receiver_class": "Scene::ExplainOverview",
+          "vptr": {
+            "armv6": "0x10665C",
+            "armv7": "0x10465C"
+          },
+          "effective_slot": {
+            "armv6": "0x10669C",
+            "armv7": "0x10469C"
+          },
+          "raw_word_bytes": {
+            "armv6": "70 8F 0C 00",
+            "armv7": "10 74 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xC8F70",
+            "armv7": "0xC7410"
+          },
+          "target_symbol": "Scene::ExplainOverview::show()"
+        }
+      },
+      "post_dispatch": {
+        "button_array": "Explain+0x714; six Control::Button objects with 0x38-byte stride",
+        "button_up_calls_v6": [
+          "0x93400",
+          "0x93408",
+          "0x93410",
+          "0x93418",
+          "0x93420",
+          "0x93428"
+        ],
+        "button_up_calls_v7": [
+          "0x91A70",
+          "0x91A78",
+          "0x91A80",
+          "0x91A88",
+          "0x91A90",
+          "0x91A98"
+        ],
+        "selected_index_read": {
+          "armv6": "0x93428",
+          "armv7": "0x91A9C"
+        },
+        "array_operator_call": {
+          "armv6": "0x93430",
+          "armv7": "0x91AA4"
+        },
+        "button_down_call": {
+          "armv6": "0x93434",
+          "armv7": "0x91AA8"
+        },
+        "operator_function_entry": {
+          "armv6": "0x93CA4",
+          "armv7": "0x92318"
+        },
+        "bounds_check": {
+          "max_index": 5,
+          "compare_pc": {
+            "armv6": "0x93CAC",
+            "armv7": "0x92320"
+          },
+          "assert_call_pc": {
+            "armv6": "0x93CD0",
+            "armv7": "0x92344"
+          },
+          "line": 121,
+          "function_string": {
+            "armv6": "operator[]",
+            "armv7": "operator[]"
+          },
+          "file_string": "/Library/boost_1_46_1/boost/array.hpp",
+          "expression_string": "i < N && \"out of range\"",
+          "behavior": "index >5 calls ___assert_rtn before element pointer is returned"
+        }
+      }
     },
     {
       "owner": "Scene::Free::update",

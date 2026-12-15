@@ -84,9 +84,9 @@ Both methods use the selector field `Congraturation+0x890`; selector -1 returns 
 
 Both methods read `Explain+0x8E4`. Selectors 0/1/>5 use ExplainOverview (+0x04), selector 2 ExplainRule (+0x9C), 3 ExplainControl (+0x134), 4 ExplainMode (+0x1E0) and 5 ExplainSpecialBase (+0x28C). The five child C2 constructors establish the actual vptrs; the raw begin +0x14 and end +0x1C words are resolved to all ten exact class methods in ARMv6/ARMv7. Unlike Menu, out-of-range selectors fall back to ExplainOverview rather than a null receiver. Full constructor entries/store PCs, dispatch PCs, raw bytes and targets: `docs/FUNCTION_EXPLAIN_CHILD_TOUCH_BLX_TARGET_NOTES.md`.
 
-### Explain::changePage
+### Scene::Explain::changePage — all five +0x40 targets resolved
 
-The method selects an object pointer from its page/control-state branch path, loads the first word as a vtable pointer, reads slot `+0x40`, and invokes it through `BLX r1`. The receiver is the selected object passed in the corresponding argument register; the exact slot's source-level method name remains unresolved.
+`Scene::Explain::changePage(int)` compares the requested selector with `Explain+0x8E4` and returns immediately when unchanged. Otherwise it stores the new selector and uses the same receiver branches as Explain child touch: 0/1/>5 → ExplainOverview (+0x04), 2 → ExplainRule (+0x9C), 3 → ExplainControl (+0x134), 4 → ExplainMode (+0x1E0), 5 → ExplainSpecialBase (+0x28C). Each selected vptr's raw +0x40 word resolves to that class's exact `show()` method in both ARM slices. After `show()`, the method calls Button::up() on all six navigation buttons, then lowers the button indexed by the stored selector. The six-element Boost.Array operator[] bounds check asserts on selector >5 (file `/Library/boost_1_46_1/boost/array.hpp`, line 121, expression `i < N && "out of range"`); the earlier fallback to ExplainOverview does not normalize that index. Exact slot bytes, show() addresses, button order and assertion strings: `docs/FUNCTION_EXPLAIN_CHANGE_PAGE_VTABLE_NOTES.md`.
 
 ## What this closes — and what it does not
 
@@ -96,7 +96,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-All four scene child-touch begin/end receiver sets are now resolved: Game (nine child classes), Menu (three), Explain (five) and Congraturation (five). The next bounded vtable task is `Scene::Explain::changePage`, whose branch-selected receiver is known only as an object pointer and whose slot `+0x40` target still lacks an exact source-level method name. Keep the four Manager/Free virtual groups separate; their observed slot offsets do not alone prove source-level targets. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+All four scene child-touch begin/end receiver sets are now resolved: Game (nine child classes), Menu (three), Explain (five) and Congraturation (five). The next bounded vtable task is the four Manager virtual sites: enumerate the concrete derived Scene vtables that can be stored in the scene map and resolve observed slots +0x14/+0x1C/+0x0C/+0x08 without treating the `Scene::Base*` receiver or slot offset alone as proof. Keep the three Free virtual sites (+0x38/+0x3C) as a separate follow-up. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection
