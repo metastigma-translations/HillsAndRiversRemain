@@ -219,3 +219,89 @@ Apple OSS source history contains three nearby `libstdcxx` imports:
 All three snapshots' mutable `basic_string::operator[](size_type)` bodies are the same unchecked implementation (debug assertion macros, `_M_leak()`, then `_M_data()[pos]`). The first two snapshots share the same source blob hash for this header; the third changes the file blob but retains the same function body. The project settings in the available ARMv6/ARMv7 snapshot do not define `_GLIBCXX_DEBUG`, and default to Release.
 
 This makes the unchecked model a consistent Apple/GCC 4.2.1-era source result closely aligned with the supplied app's iOS 4.3 SDK/compiler metadata. It still does not map the app's linked `libstdc++.6.dylib current version 7.9.0` to an exact OS binary or one exact OSS import commit. Preserve that as an exact-build unknown.
+
+
+## 11. Exact iPhoneOS 4.3 SDK libstdc++ binary — operator[] is unchecked in both slices
+
+The previously open exact-library question is now narrowed with the full binary from the matching iPhoneOS 4.3 SDK, not only the Apple header source.
+
+### Binary identity and match to the app's import
+
+Source artifact:
+- Repository: `EachAndOther/Legacy-iOS-SDKs`
+- File: `iPhoneOS4.3.sdk/usr/lib/libstdc++.6.0.9.dylib`
+- GitHub blob SHA-1: `d07a2c87ebf3df74016d4ec69b32afd74d0621b0`
+- File size: 1,534,928 bytes.
+- The sibling `libstdc++.6.dylib` entry in the SDK is a 21-byte alias file; `libstdc++.6.0.9.dylib` is the full Mach-O image.
+
+The full image is a two-slice FAT Mach-O:
+| Architecture | CPU subtype | Slice file offset | Slice size | LC_ID_DYLIB install name | Current / compatibility |
+|---|---:|---:|---:|---|---|
+| ARMv7 | 9 | `0x1000` | `0xA9910` (694,544) | `/usr/lib/libstdc++.6.dylib` | `7.9.0 / 7.0.0` |
+| ARMv6 | 6 | `0xAC000` | `0xCABD0` (830,416) | `/usr/lib/libstdc++.6.dylib` | `7.9.0 / 7.0.0` |
+
+This exactly matches the app Mach-O's two `LC_LOAD_DYLIB` version tuples and install name. The app archive's own `Info.plist` records `DTSDKName=iphoneos4.3`, `DTSDKBuild=8F191m`, and `DTCompiler=4.2`. This is the full iPhoneOS 4.3 SDK dylib with the exact import identity the app requests; the device's installed OS image itself was not independently extracted, so do not claim a byte-for-byte comparison with a particular device firmware filesystem.
+
+Source file: [iPhoneOS 4.3 SDK libstdc++.6.0.9.dylib](https://github.com/EachAndOther/Legacy-iOS-SDKs/blob/master/iPhoneOS4.3.sdk/usr/lib/libstdc%2B%2B.6.0.9.dylib).
+
+### The app calls the mutable operator[] symbol
+
+The section-9 mode-3 caller binds to mutable `std::string::operator[](unsigned long)`, mangled `__ZNSsixEm`, not `at()` and not the const overload:
+
+| Slice | Caller BL to `__ZNSsixEm` | Immediate character read |
+|---|---:|---:|
+| ARMv7 | `0x6D37C` | `LDRB` at `0x6D384` |
+| ARMv6 | `0x6EB60` | `LDRB` at `0x6EB68` |
+
+This is the third-entry length-byte read for map.dat section 9, iteration 193, cursor `0x2EEB`. The string length is `0x2ED6`, so the requested index is `0x15` (21) bytes beyond its logical end.
+
+### Exact SDK machine-code behavior
+
+The mutable function is present as a real defined symbol in both slices:
+
+| Slice | Symbol VA | Instruction set | Nlist section |
+|---|---:|---|---:|
+| ARMv7 | `0x2F964` | Thumb (`n_desc & N_ARM_THUMB_DEF`) | 1 |
+| ARMv6 | `0x45910` | ARM | 1 |
+
+ARMv7 Thumb body (the function is 0x20 bytes, followed by alignment padding):
+- Save `this` and the index.
+- Load the string data pointer and inspect the word immediately before the character buffer for the copy-on-write state.
+- Compare that COW metadata word with zero; on the shared path call `basic_string::_M_leak()`.
+- Reload the current data pointer from the string object after the possible detach.
+- Add the saved index to the data pointer and return that address.
+
+Relevant exact bytes:
+```
+b0 b5 02 af 04 46 00 68 0d 46 50 f8 04 3c
+00 2b 03 db 20 46 ff f7 b6 ff 20 68 28 44
+b0 bd 00 bf
+```
+
+ARMv6 body (0x30 bytes):
+- Save `this` and the index.
+- Load the character-buffer pointer and inspect the COW metadata word at `data-4`.
+- Its branch optionally calls `basic_string::_M_leak()`; after that path it reloads the possibly changed data pointer.
+- Add the saved index to the data pointer and return.
+
+Relevant exact words:
+```
+e92d40b0 e28d7008 e5903000 e1a05000
+e1a04001 e5132004 e3520000 ba000001
+ebffffc8 e5953000 e0840003 e8bd80b0
+```
+
+**Critical negative result:** neither mutable implementation compares the supplied index against the string's logical length or capacity, and neither calls the checked `at()` path or throws `std::out_of_range`. The input index is used only in the final data-pointer addition. The optional `_M_leak()` call is COW/writeability handling, not a bounds check. The const overload `__ZNKSsixEm` is also just data-pointer load + index addition + return in both slices, but section 9 uses the mutable `__ZNSsixEm` symbol.
+
+### Consequence for section 9 — corrected failure model
+
+For the stock section-9 invalid cursor, the native sequence is now known up to the physical read:
+
+1. `__ZNSsixEm( string, 0x2EEB )` performs no logical-length check and returns the computed character address after its COW path.
+2. The caller immediately executes `LDRB` from that address: ARMv7 `0x6D384`, ARMv6 `0x6EB68`.
+3. If the underlying memory read succeeds, the fetched adjacent byte advances the prefix byte cursor. It cannot change the mode-3 progress counter, which still ends each group at 3 and compares against bound 11.
+4. If the address is not readable, the CPU can fault at the LDRB. That is a hardware memory-access failure, not a `std::out_of_range` exception from `operator[]`; the C++ SjLj cleanup path is not evidence that such a fault is caught.
+
+**Still open:** the exact allocator capacity/heap-neighbor bytes and device memory mapping at the address `data+0x2EEB` are not in the Mach-O or SDK dylib. Therefore the exact byte read, whether this particular LDRB faults on a device, and how far arbitrary out-of-bounds reads continue remain unknown. What is now confirmed is that the library does not check the bound or throw for this index, and that no successful byte value can make the mode-3 counter reach 11.
+
+This supersedes the earlier section-7 wording that the invalid `operator[]` outcome was unknown due to lack of a matching SDK library implementation. The exact SDK implementation is now available; only the physical result of the following out-of-bounds memory read remains open.
