@@ -14,6 +14,7 @@ namespace hills_and_rivers::engine {
 enum class GameSuspendResumePrepareStatus {
     ready,
     invalid_payload_bytes,
+    resume_plan_already_pending,
     invalid_game_prefix,
     global_commit_failed
 };
@@ -32,6 +33,7 @@ struct GameSuspendResumePrepareResult {
 };
 enum class GameSuspendResumeRestoreStatus {
     success,
+    resume_plan_unavailable,
     resume_selector_mismatch,
     map_baseline_unavailable,
     script_snapshot_unavailable,
