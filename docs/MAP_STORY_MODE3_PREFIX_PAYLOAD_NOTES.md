@@ -149,3 +149,23 @@ The operator is an external `std::string::operator[](unsigned long)` symbol (not
 `MapData::LoadMapData` registers an SjLj unwind context (ARMv7 `0x6C234`; ARMv6 `0x6DA00`). Its cleanup path destroys the temporary section string and calls `__Unwind_SjLj_Resume` (ARMv7 `0x6D174`; ARMv6 `0x6E938`), then normal completion has a separate string destructor / `__Unwind_SjLj_Unregister` path (ARMv7 `0x6D178–0x6D18C`; ARMv6 `0x6E93C–0x6E950`). No local catch/recovery branch converts an exception from this area into a normal false return. This describes what happens **if** an exception is thrown; it does not prove that operator[] throws for this index.
 
 **Result:** confirmed caller behavior is an unchecked external string subscript followed by an immediate byte read; confirmed function-level exception behavior is cleanup then exception propagation if an exception arrives. The actual result of the invalid subscript remains **unknown** without the matching iOS system-library implementation or a reproducible native runtime. The earlier conclusion remains unchanged: there is no proven native event-directory / EventCtrl / opcode-24 execution window for stock section 9.
+
+
+## 8. Apple OSS libstdc++ source cross-check for the imported operator[]
+
+The app Mach-O imports `/usr/lib/libstdc++.6.dylib` with compatibility version 7.0.0 and current version 7.9.0 in both ARM slices. The matching dylib is not bundled in the supplied archive, so its exact implementation binary is unavailable here.
+
+A period-matched Apple open-source source snapshot provides a strong, but not exact-binary, cross-check:
+
+- Apple repository `apple-oss-distributions/libstdcxx` commit `607a0f564f6e649eccae8d768c765c5b2551de7a` is the `libstdcxx-56` import dated 2011-10-04.
+- Its `doc/libstdcxx.plist` identifies upstream GCC `4.2.1`; the project includes both iOS ARMv6 and ARMv7 architecture settings and builds the product as `stdc++.6.0.9`, installed under `/usr/lib/libstdc++.6.dylib`, with compatibility version 7.
+- In `include/c++/4.2.1/bits/basic_string.h`, the mutable `operator[](size_type)` is documented as unchecked and implemented as: debug assertions, `_M_leak()`, then `return _M_data()[__pos];`. It does not check `__pos > size()` in the ordinary non-debug path.
+- `debug/debug.h` defines both `_GLIBCXX_DEBUG_ASSERT` and `_GLIBCXX_DEBUG_PEDASSERT` as empty macros when `_GLIBCXX_DEBUG` is not defined. The snapshot's Xcode target configurations define `BUILDING_LIBSTDCXX` but do not define `_GLIBCXX_DEBUG`; the target configuration list defaults to Release.
+
+Source links (Apple OSS):
+- [Apple source header, mutable string operator[]](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/include/c%2B%2B/4.2.1/bits/basic_string.h#L714-L725)
+- [Debug assertion macro switch](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/include/c%2B%2B/4.2.1/debug/debug.h#L60-L117)
+- [Apple libstdcxx Xcode project build settings](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/libstdcxx.xcodeproj/project.pbxproj#L1840-L1941)
+- [Apple source package provenance](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/doc/libstdcxx.plist)
+
+**Qualification:** the app's `current version 7.9.0` is a Mach-O load-command value, while the open-source commit is identified as package import `libstdcxx-56`. The available material does not directly bind that precise 7.9.0 ARM dylib build to this exact repository commit. Therefore the source strongly supports the unchecked `_M_data()[pos]` model for the same Apple/GCC 4.2.1-era library family, but the result of the invalid read in the exact system dylib remains **unproven**. In particular, do not claim a deterministic byte, exception, assertion, or fault.
