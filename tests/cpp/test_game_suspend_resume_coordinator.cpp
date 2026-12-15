@@ -81,6 +81,8 @@ bool testResultTailDoesNotRestoreEventTextOrOverrideMap() {
 bool testUnboundTextureRequestDoesNotPublishPartialRestore() {
     const auto payload = makePayload(9, 5, true);
     auto runtime = makeRuntime();
+    game::CompleteNativeBaseDataSnapshot baseBefore{};
+    assert(runtime.mapRuntime().copyNativeBaseDataSnapshot(baseBefore));
     const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(runtime, payload);
     assert(prepared);
     runtime.applyNativeGameStart(true);
@@ -88,7 +90,10 @@ bool testUnboundTextureRequestDoesNotPublishPartialRestore() {
         runtime, *prepared.plan);
     assert(restored.status ==
            engine::GameSuspendResumeRestoreStatus::override_map_action_unavailable);
-    assert(!runtime.mapRuntime().hasNativeBaseDataSnapshot());
+    game::CompleteNativeBaseDataSnapshot baseAfter{};
+    assert(runtime.mapRuntime().copyNativeBaseDataSnapshot(baseAfter));
+    assert(baseAfter == baseBefore);
+    assert(runtime.mapRuntime().hasNativeBaseDataSnapshot());
     assert(!runtime.state().turnCountA7F8.has_value());
     assert(runtime.eventTextRuntime().recordCount() == 0);
     return true;
@@ -103,7 +108,7 @@ bool testMissingScriptOwnerFailsBeforePublishingWorld() {
         runtime, *prepared.plan);
     assert(restored.status ==
            engine::GameSuspendResumeRestoreStatus::script_snapshot_unavailable);
-    assert(!runtime.mapRuntime().hasNativeBaseDataSnapshot());
+    assert(runtime.mapRuntime().hasNativeBaseDataSnapshot());
     assert(runtime.eventTextRuntime().recordCount() == 0);
     return true;
 }
