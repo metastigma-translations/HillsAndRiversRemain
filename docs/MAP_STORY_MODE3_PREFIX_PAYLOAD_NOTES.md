@@ -76,17 +76,54 @@ Resolve the matching BASE_DATA record(s) for matrix coordinates (8,6) and (25,19
 The BASE_DATA matrix is 10×10: `indexToMatrix(i)` stores `i%10` at +0x7C and `i/10` at +0x80, while world positions are `160*x+240` and `144*y+160`. Thus map.dat's (8,6) is slot 68 and world point (1520,1024). Trial/tgs (25,19) cannot match any row. The explicit branch scans all 100 rows (stride 0xB4); after no match it loads literal 0.0 into both world-coordinate registers and still calls `worldToViewPos`. Full V6/V7 PCs and the other explicit targets in sections 6–9: `docs/MAP_SCROLLSCRIPT_BASE_TARGET_RESOLUTION.md`.
 
 
-## 6. Section-9 event index 1 is deferred through RunStartScript, not Game::EventCheck
 
-The corrected parse identifies the opcode-24 map-scroll command at section-relative 0x2731 as nested command 90 (zero-based) of event index 1 (zero-based). The 30-byte descriptor begins at 0x2553; its signed event-type byte at +1 is **1**, and its appearance byte at +6 is **0**.
+## 6. Native reachability boundary for section-9 event index 1
 
-**Confirmed scheduling path:**
+### Diagnostic identity — not evidence of runtime execution
 
-1. During `Script::LoadMapEvent`, `EventDataInit(1)` reads descriptor byte +1. For value 1 it calls `IsEventAppear(1)`; descriptor +6 = 0 takes the immediate-success appearance branch. It stores event index 1 in the single deferred slot `Script +0x118` (ARMv7 store 0x73F44; ARMv6 store 0x75788). It does not call `ReserveScript` at this point.
-2. On the ordinary Story selector-0 transition, `Game::updateStageAnimation()` is the release caller: when process 3 completes its stage animation it sets the Game process selector to 1, then calls `Game::RunStartScript()`. Its `Game +0xA7E4 != 5` gate passes for Story selector 0 (ARMv7 call 0x17178; ARMv6 0x17D20).
-3. `RunStartScript()` reads `Script +0x118`; for the pending value 1 it calls `ReserveScript(1)`, clears +0x118 to -1, then sets `Script +0xB48 = 1`. It does not execute the nested command list inline.
-4. The next eligible `GameScene()` update calls `EventCtrl()` before `Script::isRun()` and before process dispatch. The reserved event is therefore first advanced with the Game process selector already set to **1**. The first nested command is not executed by EventDataInit, updateStageAnimation, or RunStartScript themselves.
+The intended/corrected payload reconstruction identifies the following record:
 
-**Why Game::EventCheck is not the trigger for this record:** the descriptor byte +1 is 1, while the paired `Script::EventCheck` dispatcher uses type-specific checks for event types 2, 3, 4 and 5. For example, `SetArmyMove` invokes `EventCheck(2,2,...)`; that search cannot match this type-1 descriptor. The correct section-9 event scheduling path is EventDataInit → Script +0x118 → Game::updateStageAnimation → Game::RunStartScript → ReserveScript → next EventCtrl.
+- event directory index: **1** (zero-based);
+- descriptor offset: section-relative `0x2553`;
+- descriptor byte +1: **1** (numeric type 1);
+- descriptor byte +6: **0** (immediate-success appearance byte, if EventDataInit is reached);
+- nested command index: **90** (zero-based) of 101;
+- command header offset: section-relative `0x2731`;
+- wire bytes: `18 06 FF 08 06 08 00 01`;
+- opcode: **24**, `Script::mapScrollScript`;
+- map.dat payload (8,6) resolves through the 10×10 BASE_DATA matrix to index 68 / world point (1520,1024).
 
-**Still open for the event-time camera result:** prove the values of `Game +0xABC0` and `Game +0xA87C` at the EventCtrl/command-90 window, and determine whether the active process-1 touch route can reach any pinch/zoom helper. Do not substitute the process-6/16 bypass result for process 1 without a process-1 child-touch proof. The scale remains dynamic until those gates and the event-time input path are closed.
+These are facts about the diagnostic reconstruction of the intended event directory. They must not be presented as a native runtime event trace: the stock section parser does not produce this directory through a valid in-bounds parse.
+
+### Native mode-3 parser boundary
+
+For map.dat section 9, the source section is `[0xF891,0x12767)`, length `0x2ED6`. The 30×30 dimensions place the parser control byte at section-relative `0x13AB`; its value is `0x0B` (mode 3, bound 11), with prefix cursor starting at `0x13AC`.
+
+In both ARMv6 and ARMv7, each mode-3 pass reads three length-prefixed entries. The progress counter is initialized to zero, incremented after entry 1, overwritten with literal 2 after entry 2, then incremented to 3 after entry 3. Every completed pass therefore ends at 3; it cannot reach bound 11. The byte cursor is independent and continues to advance by each entry's length+1.
+
+A bounded replay of the actual section bytes reaches the first index strictly greater than the section string size at `0x2EEB` (section-size boundary `0x2ED6`), iteration 193 / entry 3, after 578 length-byte reads. No valid in-bounds prefix-loop exit is present for this section. The 256 chained signed-BE16 cursor reads and the subsequent `Script::LoadMapEvent` call are downstream of that prefix loop and are not reached by a valid in-bounds parse.
+
+**Reachability conclusion:** for the supplied stock map.dat section 9, there is no evidence that the native loader reaches its event directory, `EventDataInit(1)`, `RunStartScript`, `EventCtrl`, or opcode 24. Do not invent a runtime `Game::EventCheck` caller or an event-time camera state for this diagnostic command. The exact native outcome after the first out-of-range string index is not asserted here; the static trace proves the missing valid in-bounds continuation, not a particular crash, exception, or recovery result. Full paired instruction/data trace: `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md`.
+
+### Conditional scheduling if a compatible loader supplies the reconstructed directory
+
+The following is a counterfactual path, useful only if a corrected/alternate loader actually supplies this event descriptor to the native Script object:
+
+1. `EventDataInit(1)` sees type byte +1 = 1; with +6 = 0, its appearance check succeeds and it stores event index 1 in `Script +0x118` (ARMv7 store 0x73F44; ARMv6 0x75788). Type 1 uses the deferred single slot; it does not reserve the event in this initialization branch.
+2. On the ordinary Story selector-0 transition, `Game::updateStageAnimation()` completes process 3, sets process selector 1, then calls `RunStartScript()` (ARMv7 0x17160/0x17178; ARMv6 0x17D08/0x17D20).
+3. `RunStartScript()` moves the pending index from +0x118 into `ReserveScript(1)`, clears +0x118, then sets `Script +0xB48 = 1`. It does not execute nested commands inline.
+4. The next eligible `GameScene()` invokes `EventCtrl()` before `Script::isRun()` and process dispatch. Under this conditional route, the active Game process selector is **1** when the reserved event starts advancing.
+
+This event is **not** triggered by `Game::EventCheck`. Its descriptor type is 1, while the paired EventCheck dispatcher uses event types 2–5. In particular `SetArmyMove` calls `EventCheck(2,2,...)`, which cannot match this type-1 descriptor. The conditional routing evidence is in `docs/MAP_EVENT_NOTES.md` and `docs/STORY_INTRO_EVENT_ORDER_NOTES.md`.
+
+### Conditional touch gates and what the fields mean
+
+These values are initialization/gate facts, not values captured during execution of this unreachable section-9 command:
+
+- `Game::LoadMapData` resets `Game +0xABC0 = 0` (ARMv7 0x37B08; ARMv6 0x38C34).
+- Each completed `Game::loadMapTexture()` increments +0xABC0 by one (ARMv7 0x3A630–0x3A63C; ARMv6 0x3B87C–0x3B88C). `Game::update()` calls `loadMapTexture()` while +0xABC0 <= 15 and enters `GameScene()` only when it is >15 (ARMv7 0x3A78C–0x3A79C; ARMv6 0x3B9FC–0x3BA0C). Thus a normally completed texture-loading sequence reaches 16 before the ordinary GameScene update route; this is conditional on successful map/texture loading.
+- `Game::GameSceneInit()` sets the scale field `Game +42564` to binary32 0.5 and calls `setDialogMode(0)` (ARMv7 0x38078 / 0x38128; ARMv6 0x391E0 / 0x39294). `setDialogMode` accepts values 0..9 and stores them in `Game +0xA87C` (ARMv7 0x12C50–0x12C58; ARMv6 0x13680–0x13688). Other call paths can change the dialog mode later, so the GameSceneInit value does not prove +0xA87C at a hypothetical command-90 instant.
+- `Game::touchMove()` first requires +0xABC0 > 15. If +0xA87C is nonzero it routes to `dialogTouchMove()`; otherwise it checks process +0xA844. Processes 9/15 pass through the Script::isRun guard; other selectors dispatch to `childTouchMove()` (ARMv7 0x2088C–0x20910; ARMv6 0x215FC–0x21670).
+- In `childTouchMove()`, process selector **1** takes the immediate return path (ARMv7 0x14310 → 0x14428; ARMv6 0x14DA4 → 0x14EBC). It does not call either pinch-capable helper. The process-6 and process-16 branches are the ones that route to `touchMoveSelectHeadBase` / `touchMoveSelectItemBase`; they are not the conditional section-9 process-1 branch. Dialog mode nonzero takes the separate dialog child route rather than the Game map-pinch dispatch.
+
+**Scale conclusion:** the stock binary/data pair provides no actual command-90 execution window, so there is no actual scale value to report at that command. The baseline after GameSceneInit is 0.5, and the conditional process-1 child touch path does not provide the known process-6/16 pinch bypass. That still does not establish a captured event-time value for the diagnostic command, nor prove what all preceding nested commands would have done to the view state. Keep the final camera calculation conditional on an explicitly stated scale; do not label 0.5 as the observed runtime scale for section 9.
