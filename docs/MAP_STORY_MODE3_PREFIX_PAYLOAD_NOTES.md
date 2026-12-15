@@ -127,3 +127,25 @@ These values are initialization/gate facts, not values captured during execution
 - In `childTouchMove()`, process selector **1** takes the immediate return path (ARMv7 0x14310 → 0x14428; ARMv6 0x14DA4 → 0x14EBC). It does not call either pinch-capable helper. The process-6 and process-16 branches are the ones that route to `touchMoveSelectHeadBase` / `touchMoveSelectItemBase`; they are not the conditional section-9 process-1 branch. Dialog mode nonzero takes the separate dialog child route rather than the Game map-pinch dispatch.
 
 **Scale conclusion:** the stock binary/data pair provides no actual command-90 execution window, so there is no actual scale value to report at that command. The baseline after GameSceneInit is 0.5, and the conditional process-1 child touch path does not provide the known process-6/16 pinch bypass. That still does not establish a captured event-time value for the diagnostic command, nor prove what all preceding nested commands would have done to the view state. Keep the final camera calculation conditional on an explicitly stated scale; do not label 0.5 as the observed runtime scale for section 9.
+
+
+## 7. First out-of-range mode-3 read — native string access and unwind boundary
+
+The first beyond-end request for map.dat section 9 is iteration 193 / third entry at section-string index `0x2EEB`. The paired disassembly shows the operation precisely:
+
+| Action | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Call imported `std::string::operator[](size_t)` (`__ZNSsixEm`) | `0x6D37C` | `0x6EB60` |
+| Immediately dereference returned character pointer with `LDRB` | `0x6D384` | `0x6EB68` |
+| Update byte cursor from the fetched unsigned length | `0x6D38C–0x6D39C` | `0x6EB70–0x6EB80` |
+| Branch back to counter-vs-control comparison | `0x6D3A0` | `0x6EB84` |
+
+There is **no local comparison of the requested index with the section string's length** between the operator[] call and the byte dereference. The loop bound check at ARMv7 `0x6D0AC–0x6D0B8` / ARMv6 `0x6E870–0x6E87C` compares the stalled progress counter against the parser control bound, not the byte cursor against the string size. Thus the first out-of-range length-byte request is handed to the external string operator and, if it returns, its returned pointer is read as an unsigned length byte and used to advance the cursor.
+
+The operator is an external `std::string::operator[](unsigned long)` symbol (not `std::string::at`); its implementation is in the system `libstdc++.6.dylib`, not in this Mach-O code slice. This static binary alone does not establish what that particular OS library build does when passed an index greater than the string size. Do not infer a defined character value, assertion, trap, or safe continuation from the callsite. For C++ string operator[] with an index greater than size, the language/library contract does not provide a valid character result.
+
+### Exception cleanup boundary
+
+`MapData::LoadMapData` registers an SjLj unwind context (ARMv7 `0x6C234`; ARMv6 `0x6DA00`). Its cleanup path destroys the temporary section string and calls `__Unwind_SjLj_Resume` (ARMv7 `0x6D174`; ARMv6 `0x6E938`), then normal completion has a separate string destructor / `__Unwind_SjLj_Unregister` path (ARMv7 `0x6D178–0x6D18C`; ARMv6 `0x6E93C–0x6E950`). No local catch/recovery branch converts an exception from this area into a normal false return. This describes what happens **if** an exception is thrown; it does not prove that operator[] throws for this index.
+
+**Result:** confirmed caller behavior is an unchecked external string subscript followed by an immediate byte read; confirmed function-level exception behavior is cleanup then exception propagation if an exception arrives. The actual result of the invalid subscript remains **unknown** without the matching iOS system-library implementation or a reproducible native runtime. The earlier conclusion remains unchanged: there is no proven native event-directory / EventCtrl / opcode-24 execution window for stock section 9.

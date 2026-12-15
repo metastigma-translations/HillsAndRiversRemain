@@ -2338,3 +2338,6 @@ Menu childTouchMove/Cancel also have complete selector-branch receiver and raw t
 
 
 - **Game input gate field semantics recovered (static):** LoadMapData resets Game+0xABC0=0; each completed loadMapTexture increments it; Game::update enters GameScene after it exceeds 15. GameSceneInit sets Game+0xA87C through setDialogMode(0) and initializes the camera scale to 0.5. setDialogMode may later change A87C, so 0 is only the initialization value. If the reconstructed section-9 type-1 record were supplied by a compatible loader, its RunStartScript route would use process 1, whose childTouchMove case returns without pinch. None of these conditional values constitute a live section-9 event-time capture.
+
+
+- **Section-9 invalid cursor access narrowed to exact native operation:** the first out-of-range mode-3 request is passed to external `std::string::operator[](size_t)` and immediately dereferenced as a byte (ARMv7 0x6D37C→0x6D384; ARMv6 0x6EB60→0x6EB68), with no local length check. If an exception is thrown, MapData::LoadMapData's SjLj cleanup destroys its temporary string then resumes propagation (V7 0x6D174; V6 0x6E938); this does not prove operator[] throws. Actual invalid-subscript result remains unknown without the matching OS libstdc++ implementation/runtime. See section 7 of `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.

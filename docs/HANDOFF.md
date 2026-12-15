@@ -2408,3 +2408,8 @@ GameScene calls EventCtrl (ScriptFunc then MapScrollFunc) before checking Script
 ## Script-time direct zoom gate narrowed — not applicable to section 9 process 1
 
 Selectors 6 and 16 route touchMove into pinch-capable helpers without the selector-9/15 Script::isRun guard when Game+0xABC0>15 and Game+0xA87C==0. Selector 4 MapView::touchMove is empty. The conditional section-9 type-1 route, if supplied by a compatible loader, starts under process 1; childTouchMove process 1 returns without calling pinch. More importantly, stock section 9's native mode-3 parser has no valid in-bounds exit, so the diagnostic command is not proven to execute. Do not claim an actual section-9 EventCheck caller or event-time zoom value. The next action is the native out-of-range string/unwind path audit, before deciding whether a compatibility implementation is justified. See `docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md` and `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
+
+
+## Section-9 native parser failure boundary — first invalid access traced
+
+At the first out-of-range section-9 cursor (0x2EEB, iteration 193 / third entry), MapData calls external `std::string::operator[](size_t)` and immediately `LDRB)-dereferences its returned pointer without a local string-length check: ARMv7 0x6D37C→0x6D384; ARMv6 0x6EB60→0x6EB68. The function has SjLj cleanup that destroys the temporary string and resumes propagation if an exception is thrown, but this does not prove operator[] throws for the invalid index. The exact runtime result is still unknown without the matching OS libstdc++ implementation or a reproducible device/runtime. Do not claim a crash, exception, false return or successful parsing. Evidence: section 7 of `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
