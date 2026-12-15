@@ -67,7 +67,7 @@ The caller sequences distinguish the operations without inventing source-level n
 - copy_boost_exception() invokes slot +0x14 with a stack destination, the source container and operation value 2. It then transfers/releases temporary refcount_ptr values; the two slot +0x0C calls act on the returned container references.
 - refcount_ptr::release() invokes slot +0x10. It tests the returned integer and clears the stored pointer only on the nonzero branch.
 
-The object vptr is dynamically loaded; no uniquely named error_info_container vtable or concrete target symbol is retained in the symbol inventory. Therefore the exact source-level method names and concrete dynamic implementation for these three slots remain open. The virtual interface and caller-visible reference-operation contract are established by the binary dataflow.
+The object vptr is dynamically loaded; no uniquely named `error_info_container` implementation vtable or concrete target symbol is retained in the symbol inventory. The caller-visible interface operations can nevertheless be identified: +0x0C is `add_ref() const`, +0x10 is `bool release() const`, and +0x14 is `clone() const` returning `refcount_ptr<error_info_container>` by value. The concrete implementation target for each remains unavailable in this binary.
 
 ## 4. Updated 65-site accounting
 
@@ -115,3 +115,53 @@ The BX instruction sites nested in the shared-count/deleter methods are now reso
 - `sp_counted_impl_p<Scene::Base>::dispose()` (V6/V7 BX 0xE3AB4 / 0xE1CA0) reads the managed Scene* at control-block +0x38 and tail-transfers through the Scene object's +0x04 destructor slot. Manager::sceneFactory bounds the dynamic Scene to Boot, Title, Free, NetworkMenu and Game, and all five raw words are exact STABS destructor entries.
 
 These are three of the 23 object-vtable BX census sites. Their closure brings that separate subset to 23/23; it does not change the 65/65 BLX-register classification or the nine-site count in this document's shared-count/error-info BLX subsection.
+
+
+## 5. Recovered interface-slot contract — ARMv6 / ARMv7
+
+The virtual declaration order in Boost.Exception's `error_info_container` interface places the following operations at these 32-bit vtable address-point offsets. The first three entries are not invoked by the six dynamic callsites below; they are included to make the slot numbering explicit.
+
+| Vtable offset | Interface operation | Signature / result | In-image call evidence |
+|---:|---|---|---|
+| +0x00 | `diagnostic_information` | `char const* diagnostic_information(char const*) const` | No callsite in this six-site group |
+| +0x04 | `get` | `shared_ptr<error_info_base> get(type_info_ const&) const` | No callsite in this six-site group |
+| +0x08 | `set` | `void set(shared_ptr<error_info_base> const&, type_info_ const&)` | No callsite in this six-site group |
+| +0x0C | `add_ref` | `void add_ref() const` | Four BLX sites |
+| +0x10 | `release` | `bool release() const` | One BLX site |
+| +0x14 | `clone` | `refcount_ptr<error_info_container> clone() const` | One BLX site |
+
+The operation names/signatures are consistent with the header declaration sequence in Boost.Exception. The game binary embeds the original include path string `/Library/boost_1_46_1/boost/exception/exception.hpp`; a current public source view is useful only as an interface-shape cross-check, not as a substitute for the retained 1.46.1 source file. The concrete methods are pure virtual at the interface layer and are not themselves the runtime targets.
+
+### 5.1 Six dynamic callsites — exact role and ABI evidence
+
+| Operation | Caller / path | ARMv6 slot load → BLX | ARMv7 slot load → BLX | Receiver / ABI |
+|---|---|---|---|---|
+| `release() const` | `refcount_ptr<error_info_container>::release()` | 0x3FAD0 → 0x3FAD4 | 0x3E7A0 → 0x3E7A4 | Stored non-null container pointer; bool return is tested, and the wrapper clears its stored pointer only when nonzero |
+| `clone() const` | `copy_boost_exception()` | 0x4AFE8 → 0x4AFF4 | 0x49CCC → 0x49CD8 | Source `data_` container pointer; `r0` is the hidden-return buffer (`sp+0x48`), `r1` is this; the cloned `refcount_ptr` is returned by value |
+| `add_ref() const` | `copy_boost_exception()`, clone-result reference path 1 | 0x4B028 → 0x4B02C | 0x49D0C → 0x49D10 | Non-null clone-result container pointer |
+| `add_ref() const` | `copy_boost_exception()`, clone-result reference path 2 | 0x4B0CC → 0x4B0D4 | 0x49DB0 → 0x49DB8 | Non-null container pointer after copy/ownership transfer |
+| `add_ref() const` | `error_info_injector<std::out_of_range>` copy constructor | 0x4C7B4 → 0x4C7BC | 0x4B494 → 0x4B49C | Source `data_` at injector +0x0C is copied to destination +0x0C; null skips the BLX |
+| `add_ref() const` | `error_info_injector<boost::bad_function_call>` copy constructor | 0x7CB70 → 0x7CB78 | 0x7B318 → 0x7B320 | Same source-to-destination pointer copy and null guard |
+
+**Correction to the previous analysis:** in `copy_boost_exception()`, `mov r2,#2` at V6 0x4AFE4 / V7 0x49CC8 is followed by a store to `[sp,#0x18]`. It updates the SjLj cleanup state. It is not a third C++ argument to `clone()`. The clone call receives the hidden result buffer in r0 and the container object as this in r1.
+
+### 5.2 Constructor and non-null producer audit
+
+The two in-image `error_info_injector` construction paths start with an empty `boost::exception::data_` pointer:
+
+| Exception type | Constructor from exception value V6 / V7 | Zero store to injector +0x0C V6 / V7 | Copy constructor add_ref BLX V6 / V7 |
+|---|---|---|---|
+| `std::out_of_range` | 0x4C504 / 0x4B1E4 | 0x4C524 / 0x4B208 | 0x4C7BC / 0x4B49C |
+| `boost::bad_function_call` | 0x7D48C / 0x7BC34 | 0x7D4AC / 0x7BC58 | 0x7CB78 / 0x7B320 |
+
+The copy constructors do not populate a new container. They copy the source's +0x0C pointer, test it for null and call `add_ref()` only for a non-null value. `copy_boost_exception()` likewise checks the source `boost::exception` data pointer before invoking `clone()`; it then shares/copies the returned `refcount_ptr` state through the two observed `add_ref()` sites.
+
+A bounded binary inventory found:
+- The only retained Boost.Exception header path string is `/Library/boost_1_46_1/boost/exception/exception.hpp`.
+- No `boost/exception/info.hpp` path or `error_info_container_impl` type string is present.
+- The paired STABS function catalog contains the refcount wrapper, `copy_boost_exception`, injector/clone_impl constructors and clone/rethrow/destructor support, but no concrete `error_info_container` implementation constructor or method family.
+- No concrete `error_info_container` derived vtable address point can be assigned from the retained `__DATA,__const` and STABS inventory.
+
+**Bounded conclusion:** the six BLX instructions and the three interface operations are now classified, but the concrete dynamic vtable targets are not recoverable from this Mach-O. No in-image producer of a non-null `data_` container was found; the two actual exception-value constructors initialize it to null and the visible copy paths only preserve or clone an already non-null pointer. A non-null container supplied by an absent/external producer remains possible, so this is not a proof that the conditional virtual paths can never execute in another build or runtime state. No live exception/heap capture is claimed.
+
+The separate global BLX-register instruction accounting remains **65/65 classified per architecture, zero unclassified**. This subsection records six dynamic callsites, not six additional instructions beyond that census.

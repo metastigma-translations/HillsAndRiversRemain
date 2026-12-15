@@ -148,7 +148,192 @@
           "slot": "vptr+0x0C"
         }
       ],
-      "unresolved_dynamic_target_names": true
+      "unresolved_dynamic_target_names": true,
+      "interface_slots": [
+        {
+          "offset": "0x00",
+          "method": "diagnostic_information",
+          "signature": "char const* diagnostic_information(char const*) const",
+          "used_by_listed_sites": false
+        },
+        {
+          "offset": "0x04",
+          "method": "get",
+          "signature": "shared_ptr<error_info_base> get(type_info_ const&) const",
+          "used_by_listed_sites": false
+        },
+        {
+          "offset": "0x08",
+          "method": "set",
+          "signature": "void set(shared_ptr<error_info_base> const&, type_info_ const&)",
+          "used_by_listed_sites": false
+        },
+        {
+          "offset": "0x0C",
+          "method": "add_ref",
+          "signature": "void add_ref() const",
+          "used_by_listed_sites": true
+        },
+        {
+          "offset": "0x10",
+          "method": "release",
+          "signature": "bool release() const",
+          "used_by_listed_sites": true
+        },
+        {
+          "offset": "0x14",
+          "method": "clone",
+          "signature": "refcount_ptr<error_info_container> clone() const",
+          "used_by_listed_sites": true
+        }
+      ],
+      "sites": [
+        {
+          "owner": "boost::exception_detail::refcount_ptr<error_info_container>::release()",
+          "armv6": {
+            "entry": "0x3FAB4",
+            "slot_load": "0x3FAD0",
+            "blx": "0x3FAD4",
+            "slot": "0x10"
+          },
+          "armv7": {
+            "entry": "0x3E784",
+            "slot_load": "0x3E7A0",
+            "blx": "0x3E7A4",
+            "slot": "0x10"
+          },
+          "operation": "error_info_container::release() const",
+          "return_contract": "bool; nonzero result clears the wrapper's stored pointer"
+        },
+        {
+          "owner": "boost::exception_detail::copy_boost_exception()",
+          "armv6": {
+            "entry": "0x4AF78",
+            "slot_load": "0x4AFE8",
+            "blx": "0x4AFF4",
+            "slot": "0x14"
+          },
+          "armv7": {
+            "entry": "0x49C5C",
+            "slot_load": "0x49CCC",
+            "blx": "0x49CD8",
+            "slot": "0x14"
+          },
+          "operation": "error_info_container::clone() const",
+          "return_contract": "refcount_ptr<error_info_container> returned by value via hidden result buffer",
+          "abi_note": "r0 is hidden result buffer; r1 is this; r2=2 is SjLj cleanup-state data stored on stack, not a virtual-method argument"
+        },
+        {
+          "owner": "boost::exception_detail::copy_boost_exception() clone-result reference path 1",
+          "armv6": {
+            "entry": "0x4AF78",
+            "slot_load": "0x4B028",
+            "blx": "0x4B02C",
+            "slot": "0x0C"
+          },
+          "armv7": {
+            "entry": "0x49C5C",
+            "slot_load": "0x49D0C",
+            "blx": "0x49D10",
+            "slot": "0x0C"
+          },
+          "operation": "error_info_container::add_ref() const",
+          "guard": "container pointer is null-checked before dispatch"
+        },
+        {
+          "owner": "boost::exception_detail::copy_boost_exception() clone-result reference path 2",
+          "armv6": {
+            "entry": "0x4AF78",
+            "slot_load": "0x4B0CC",
+            "blx": "0x4B0D4",
+            "slot": "0x0C"
+          },
+          "armv7": {
+            "entry": "0x49C5C",
+            "slot_load": "0x49DB0",
+            "blx": "0x49DB8",
+            "slot": "0x0C"
+          },
+          "operation": "error_info_container::add_ref() const",
+          "guard": "container pointer is null-checked before dispatch"
+        },
+        {
+          "owner": "error_info_injector<std::out_of_range> copy constructor",
+          "armv6": {
+            "entry": "0x4C710",
+            "slot_load": "0x4C7B4",
+            "blx": "0x4C7BC",
+            "slot": "0x0C"
+          },
+          "armv7": {
+            "entry": "0x4B3F0",
+            "slot_load": "0x4B494",
+            "blx": "0x4B49C",
+            "slot": "0x0C"
+          },
+          "operation": "error_info_container::add_ref() const",
+          "guard": "source injector +0x0C is copied to destination +0x0C and null-checked"
+        },
+        {
+          "owner": "error_info_injector<boost::bad_function_call> copy constructor",
+          "armv6": {
+            "entry": "0x7CACC",
+            "slot_load": "0x7CB70",
+            "blx": "0x7CB78",
+            "slot": "0x0C"
+          },
+          "armv7": {
+            "entry": "0x7B274",
+            "slot_load": "0x7B318",
+            "blx": "0x7B320",
+            "slot": "0x0C"
+          },
+          "operation": "error_info_container::add_ref() const",
+          "guard": "source injector +0x0C is copied to destination +0x0C and null-checked"
+        }
+      ],
+      "constructor_producer_audit": {
+        "source_header_path_string": "/Library/boost_1_46_1/boost/exception/exception.hpp",
+        "additional_info_header_path_present": false,
+        "concrete_impl_type_string_present": false,
+        "concrete_impl_stabs_constructor_or_methods_present": false,
+        "concrete_impl_vtable_address_point_recovered": false,
+        "exception_value_constructors": [
+          {
+            "type": "error_info_injector<std::out_of_range>",
+            "armv6": {
+              "entry": "0x4C504",
+              "data_zero_store": "0x4C524"
+            },
+            "armv7": {
+              "entry": "0x4B1E4",
+              "data_zero_store": "0x4B208"
+            }
+          },
+          {
+            "type": "error_info_injector<boost::bad_function_call>",
+            "armv6": {
+              "entry": "0x7D48C",
+              "data_zero_store": "0x7D4AC"
+            },
+            "armv7": {
+              "entry": "0x7BC34",
+              "data_zero_store": "0x7BC58"
+            }
+          }
+        ],
+        "copy_semantics": "The injector copy constructors copy an existing +0x0C data_ pointer and call add_ref only when it is non-null. copy_boost_exception calls clone only when the source data pointer is non-null; visible paths transfer/copy an existing reference rather than creating a new concrete container.",
+        "in_image_nonnull_producer_found": false,
+        "interpretation": "Concrete runtime implementation/target addresses are not recoverable from this Mach-O. This is a bounded negative inventory, not proof that an external or absent producer can never populate data_."
+      },
+      "operation_classification": {
+        "interface_operations_resolved": true,
+        "concrete_runtime_vtable_resolved": false,
+        "concrete_runtime_method_targets_resolved": false,
+        "in_image_nonnull_producer_found": false,
+        "six_dynamic_callsites_classified": true,
+        "global_blx_census_unchanged": "65/65 per architecture; zero unclassified"
+      }
     }
   },
   "indirect_site_accounting_per_architecture": {
@@ -180,6 +365,7 @@
         "target": "_main",
         "correction": "not a dyld helper call"
       }
-    }
+    },
+    "refcount_error_info_dynamic_slot_interpretation": "The six dynamic error_info_container callsites are now mapped to add_ref/release/clone interface operations. Their concrete implementation vtable targets remain unassigned because no concrete producer/vtable is present in the retained image."
   }
 }
