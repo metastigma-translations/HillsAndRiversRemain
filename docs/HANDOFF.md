@@ -2394,4 +2394,9 @@ ARMv6 VFPv2 decode and ARMv7 packed VFP dataflow yield the same formula. All six
 
 ## Story map-view scale runtime bound
 
-The initial GameSceneInit scale is 0.5f, but Game::updateZoom clamps the dynamic Game+42564 field to [0.5,1.0] and calls Game::zoom(float). Double-tap and pinch paths can change it. The V7/V6 final target delta from the extra +64 anchor is scale-dependent and its endpoint range is documented in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. Next correlate individual Story script command execution with the touch/zoom timeline to establish event-time scale.
+The initial GameSceneInit scale is 0.5f, but Game::updateZoom clamps the dynamic Game+42564 field to [0.5,1.0] and calls Game::zoom(float). Double-tap and pinch paths can change it. The V7/V6 final target delta from the extra +64 anchor is scale-dependent and its endpoint range is documented in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. GameScene calls EventCtrl/MapScrollFunc before the normal updateZoom tick; an active script can bypass that tick, but direct pinch/double-tap input paths can call zoom. Next inspect the input-routing/script-active gates for selectors 6 and 16 to determine whether direct zoom can occur while a Story map-scroll script is running.
+
+
+## Event-time scale — execution order confirmed, input gate remains
+
+GameScene calls EventCtrl (ScriptFunc then MapScrollFunc) before checking Script::isRun and before normal process update. updateZoom is later in updateGamePlay; a running script normally returns early before that tick. However direct pinch/double-tap paths can call zoom, so inspect the selector 6/16 touch routing and Script::isRun gates before claiming scale is frozen. See `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.

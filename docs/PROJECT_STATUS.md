@@ -1362,3 +1362,5 @@ The direct ARMv6/ARMv7 census has identified an additional `Game +0xA698` byte r
 - Story worldToViewPos math is now decoded and matched between ARMv6/ARMv7. The V7 +64 world-anchor offset is a confirmed final-target delta (-0.0256616,+0.0738221) at initial scale 0.5; exact event-time targets remain dependent on dynamic Game+42564 zoom state. See `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
 
 - Game map scale is dynamically zoomable but clamped to [0.5,1.0] by updateZoom. The V7/V6 view-target delta from the extra +64 anchor depends on the live scale; endpoint values are recorded in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. Exact Story event-time scale remains to be correlated with script/zoom chronology.
+
+- GameScene's EventCtrl/MapScrollFunc phase precedes normal updateZoom. An active script bypasses the normal gameplay zoom tick, but direct pinch/double-tap input handlers may still change scale. Selector-specific input gating is the remaining event-time scale question.

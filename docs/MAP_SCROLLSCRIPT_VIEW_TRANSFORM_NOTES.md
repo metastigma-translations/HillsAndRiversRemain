@@ -105,3 +105,8 @@ deltaX = [-3.2 + 5.4*(1-s)] * 64/1247
 deltaY = [4.48 - 6.6*(1-s)] * 64/1023
 ```
 The delta ranges from (-0.0256616,+0.0738221) at s=0.5 to (-0.1642342,+0.2802737) at s=1.0. The exact target for a particular event needs the live Game+42564 value at that event.
+
+
+## 7. EventCtrl executes map-scroll before the gameplay zoom tick
+
+`GameScene()` invokes `Script::EventCtrl()` before checking `Script::isRun()` and before dispatching the active process update. `EventCtrl()` calls `ScriptFunc()` then `MapScrollFunc()`; the normal gameplay branch invokes `updateZoom()` later. If the script remains active, GameScene returns before that normal updateZoom tick. Direct input handlers can still call `zoom(float)`, so this ordering alone does not establish a frozen scale during a running script.

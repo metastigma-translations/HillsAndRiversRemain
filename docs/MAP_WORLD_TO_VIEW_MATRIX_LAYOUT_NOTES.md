@@ -196,3 +196,17 @@ At the two clamp endpoints:
 - s=1.0: delta=(-0.1642342, +0.2802737)
 
 Thus across the supported scale interval, deltaX ranges from about -0.025662 to -0.164234 and deltaY from about +0.073822 to +0.280274. Exact event-time targets still require the live Game+42564 value at the instant the script command executes.
+
+
+## 10. EventCtrl / zoom update order and the remaining event-time question
+
+The Game frame order is directly visible in `Scene::Game::GameScene()`:
+1. `Script::EventCtrl()` is called at ARMv6 0x399D4 (ARMv7 paired GameScene body has the same order).
+2. `Script::EventCtrl()` calls `Script::ScriptFunc()` at 0x7544C, then `MessageFunc()`, optional `SelectFunc()`, `ShakeFunc()`, and `MapScrollFunc()` at 0x75478, before returning.
+3. Back in `GameScene()`, `Script::isRun()` is checked at 0x399DC.
+4. If the script is running and the active Game selector at Game+0xA844 is not 20, GameScene returns before dispatching the current process update.
+5. The ordinary gameplay update path calls `Game::updateZoom()` later at 0x31C30, inside `Game::updateGamePlay()`.
+
+Therefore a `mapScrollScript` command is evaluated during EventCtrl **before** the same frame's normal `updateZoom()` call. If the script remains running, the normal gameplay update is skipped on that frame. This does not prove that the scale is frozen for the whole script: `Game::pinch()` can call `Game::zoom(float)` directly from touch-move selection helpers, and `doubleTapEnd()` enters `startZoom()`. Input routing and Script::isRun gating must be checked before excluding direct input-driven scale changes while an event script is active.
+
+The event-time scale is thus bounded to [0.5,1.0], but its exact value for a specific mapScrollScript call is still an input/state question, not derivable from the static initial value alone.
