@@ -20,32 +20,44 @@
       "armv6": "0xF5D8",
       "armv7": "0xEC54",
       "offset": "0x14",
-      "receiver": "selector-selected Game dialog object via Game+0xA87C; branch-specific receiver map is recorded in receiver_selection.branches. Game+0x4188 is only the selector-8/9 Scene::TextWindow object, not a common receiver.",
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; selectors 3–9 map ItemGet, FullItemMessage, ReplaceItem, EventMessageWindow, EventText and TextWindow",
       "receiver_selection": {
         "selector_field": "Game+0xA87C",
-        "selector3": {
-          "intermediate_offset": "0xE90",
-          "this_adjustment": "0x0C",
-          "effective_offset": "0xE9C",
-          "class": "Scene::ItemGet",
-          "vptr": {
-            "armv6": "0x106214",
-            "armv7": "0x104214"
-          }
-        },
-        "other_selector_branches": "Selectors 4–7 use their own constructor-backed objects listed in branches; do not infer their begin/end raw slot words from selector 3.",
         "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0xF550",
+          "armv7": "0xEBC4"
+        },
+        "range_compare_pc": {
+          "armv6": "0xF558",
+          "armv7": "0xEBD4"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0xF55C",
+          "armv7": "0xEBD8"
+        },
+        "branch_table_first_entry": {
+          "armv6": "0xF564",
+          "armv7": "0xEBE0"
+        },
         "branches": {
           "3": {
             "selectors": [
               3
             ],
-            "intermediate_expression": "Game+0xE90 then +0x0C",
-            "effective_receiver": "Game+0xE9C",
+            "effective_receiver": "Game+0xE90 then +0x0C = Game+0xE9C",
             "class": "Scene::ItemGet",
             "constructor_call": {
               "armv6": "0x335E0",
               "armv7": "0x32510"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0x99530",
+              "armv7": "0x97B74"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0x99410",
+              "armv7": "0x97A54"
             },
             "vptr_store": {
               "armv6": "0x99480",
@@ -58,63 +70,29 @@
             "vptr": {
               "armv6": "0x106214",
               "armv7": "0x104214"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF580",
+              "armv7": "0xEBFC"
             }
           },
           "4": {
             "selectors": [
               4
             ],
-            "game_offset": "0xDB4",
-            "class": "Scene::EventMessageWindow",
-            "constructor_call": {
-              "armv6": "0x335C0",
-              "armv7": "0x324F0"
-            },
-            "vptr_store": {
-              "armv6": "0xDB854",
-              "armv7": "0xD9AE0"
-            },
-            "vtable_symbol": {
-              "armv6": "0x106BA8",
-              "armv7": "0x104BA8"
-            },
-            "vptr": {
-              "armv6": "0x106BB0",
-              "armv7": "0x104BB0"
-            }
-          },
-          "5": {
-            "selectors": [
-              5
-            ],
-            "game_offset": "0xBC4",
-            "class": "Scene::EventText",
-            "constructor_call": {
-              "armv6": "0x335A0",
-              "armv7": "0x324D0"
-            },
-            "vptr_store": {
-              "armv6": "0x8588C",
-              "armv7": "0x83FA8"
-            },
-            "vtable_symbol": {
-              "armv6": "0x105EA8",
-              "armv7": "0x103EA8"
-            },
-            "vptr": {
-              "armv6": "0x105EB0",
-              "armv7": "0x103EB0"
-            }
-          },
-          "6": {
-            "selectors": [
-              6
-            ],
-            "game_offset": "0x11E8",
+            "effective_receiver": "Game+0x11C0 then +0x28 = Game+0x11E8",
             "class": "Scene::FullItemMessage",
             "constructor_call": {
               "armv6": "0x33644",
               "armv7": "0x32574"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xCE130",
+              "armv7": "0xCC52C"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xCE058",
+              "armv7": "0xCC454"
             },
             "vptr_store": {
               "armv6": "0xCE0C8",
@@ -127,17 +105,29 @@
             "vptr": {
               "armv6": "0x106868",
               "armv7": "0x104868"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF5A0",
+              "armv7": "0xEC1C"
             }
           },
-          "7": {
+          "5": {
             "selectors": [
-              7
+              5
             ],
-            "game_offset": "0x123C",
+            "effective_receiver": "Game+0x1200 then +0x3C = Game+0x123C",
             "class": "Scene::ReplaceItem",
             "constructor_call": {
               "armv6": "0x33664",
               "armv7": "0x32594"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xCF0A0",
+              "armv7": "0xCD484"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xCEEC4",
+              "armv7": "0xCD2A8"
             },
             "vptr_store": {
               "armv6": "0xCEF38",
@@ -150,6 +140,80 @@
             "vptr": {
               "armv6": "0x1068BC",
               "armv7": "0x1048BC"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF5AC",
+              "armv7": "0xEC28"
+            }
+          },
+          "6": {
+            "selectors": [
+              6
+            ],
+            "effective_receiver": "Game+0xDB0 then +0x04 = Game+0xDB4",
+            "class": "Scene::EventMessageWindow",
+            "constructor_call": {
+              "armv6": "0x335C0",
+              "armv7": "0x324F0"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xDB8B8",
+              "armv7": "0xD9B44"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xDB7E4",
+              "armv7": "0xD9A70"
+            },
+            "vptr_store": {
+              "armv6": "0xDB854",
+              "armv7": "0xD9AE0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BA8",
+              "armv7": "0x104BA8"
+            },
+            "vptr": {
+              "armv6": "0x106BB0",
+              "armv7": "0x104BB0"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF588",
+              "armv7": "0xEC04"
+            }
+          },
+          "7": {
+            "selectors": [
+              7
+            ],
+            "effective_receiver": "Game+0xBC0 then +0x0C = Game+0xBCC",
+            "class": "Scene::EventText",
+            "constructor_call": {
+              "armv6": "0x335A0",
+              "armv7": "0x324D0"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0x85A7C",
+              "armv7": "0x84174"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0x85810",
+              "armv7": "0x83F08"
+            },
+            "vptr_store": {
+              "armv6": "0x8588C",
+              "armv7": "0x83FA8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EA8",
+              "armv7": "0x103EA8"
+            },
+            "vptr": {
+              "armv6": "0x105EB0",
+              "armv7": "0x103EB0"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF594",
+              "armv7": "0xEC10"
             }
           },
           "8/9": {
@@ -157,11 +221,19 @@
               8,
               9
             ],
-            "game_offset": "0x4188",
+            "effective_receiver": "Game+0x4100 then +0x88 = Game+0x4188",
             "class": "Scene::TextWindow",
             "constructor_call": {
               "armv6": "0x3378C",
               "armv7": "0x326BC"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xDD8FC",
+              "armv7": "0xDBB6C"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xDD818",
+              "armv7": "0xDBA88"
             },
             "vptr_store": {
               "armv6": "0xDD888",
@@ -175,22 +247,21 @@
               "armv6": "0x106C04",
               "armv7": "0x104C04"
             },
-            "scope": "selectors 8 and 9 only"
+            "branch_target_pc": {
+              "armv6": "0xF5B8",
+              "armv7": "0xEC34"
+            }
           }
         },
-        "selector8_9": {
-          "selectors": [
-            8,
-            9
-          ],
-          "game_offset": "0x4188",
-          "class": "Scene::TextWindow",
-          "vptr": {
-            "armv6": "0x106C04",
-            "armv7": "0x104C04"
-          },
-          "statement": "Game+0x4188 is selected only for 8/9; it is not the common receiver."
-        }
+        "invalid_selector": {
+          "values": "<3 or >9",
+          "behavior": "branch to function return before common vptr load / BLX",
+          "return_path": {
+            "armv6": "0xF5DC",
+            "armv7": "0xEC58"
+          }
+        },
+        "evidence_note": "docs/FUNCTION_GAME_DIALOG_BLX_TARGET_NOTES.md"
       },
       "selector3_slot_target": {
         "effective_slot": {
@@ -211,39 +282,194 @@
           "armv7": "0xEC54"
         },
         "slot": "0x14"
-      }
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xF5C8",
+          "armv7": "0xEC44"
+        },
+        "slot_load": {
+          "armv6": "0xF5D4",
+          "armv7": "0xEC50"
+        },
+        "blx": {
+          "armv6": "0xF5D8",
+          "armv7": "0xEC54"
+        }
+      },
+      "selector_slot_targets": {
+        "3": {
+          "receiver_class": "Scene::ItemGet",
+          "effective_receiver": "Game+0xE90 then +0x0C = Game+0xE9C",
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          },
+          "effective_slot": {
+            "armv6": "0x106228",
+            "armv7": "0x104228"
+          },
+          "raw_word_bytes": {
+            "armv6": "84 92 09 00",
+            "armv7": "CC 78 09 00"
+          },
+          "raw_target": {
+            "armv6": "0x99284",
+            "armv7": "0x978CC"
+          },
+          "target_symbol": "Scene::ItemGet::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::FullItemMessage",
+          "effective_receiver": "Game+0x11C0 then +0x28 = Game+0x11E8",
+          "vptr": {
+            "armv6": "0x106868",
+            "armv7": "0x104868"
+          },
+          "effective_slot": {
+            "armv6": "0x10687C",
+            "armv7": "0x10487C"
+          },
+          "raw_word_bytes": {
+            "armv6": "D0 DD 0C 00",
+            "armv7": "D0 C1 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCDDD0",
+            "armv7": "0xCC1D0"
+          },
+          "target_symbol": "Scene::FullItemMessage::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::ReplaceItem",
+          "effective_receiver": "Game+0x1200 then +0x3C = Game+0x123C",
+          "vptr": {
+            "armv6": "0x1068BC",
+            "armv7": "0x1048BC"
+          },
+          "effective_slot": {
+            "armv6": "0x1068D0",
+            "armv7": "0x1048D0"
+          },
+          "raw_word_bytes": {
+            "armv6": "8C E6 0C 00",
+            "armv7": "80 CA 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCE68C",
+            "armv7": "0xCCA80"
+          },
+          "target_symbol": "Scene::ReplaceItem::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "6": {
+          "receiver_class": "Scene::EventMessageWindow",
+          "effective_receiver": "Game+0xDB0 then +0x04 = Game+0xDB4",
+          "vptr": {
+            "armv6": "0x106BB0",
+            "armv7": "0x104BB0"
+          },
+          "effective_slot": {
+            "armv6": "0x106BC4",
+            "armv7": "0x104BC4"
+          },
+          "raw_word_bytes": {
+            "armv6": "70 B7 0D 00",
+            "armv7": "FC 99 0D 00"
+          },
+          "raw_target": {
+            "armv6": "0xDB770",
+            "armv7": "0xD99FC"
+          },
+          "target_symbol": "Scene::EventMessageWindow::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "7": {
+          "receiver_class": "Scene::EventText",
+          "effective_receiver": "Game+0xBC0 then +0x0C = Game+0xBCC",
+          "vptr": {
+            "armv6": "0x105EB0",
+            "armv7": "0x103EB0"
+          },
+          "effective_slot": {
+            "armv6": "0x105EC4",
+            "armv7": "0x103EC4"
+          },
+          "raw_word_bytes": {
+            "armv6": "48 64 08 00",
+            "armv7": "3C 4B 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x86448",
+            "armv7": "0x84B3C"
+          },
+          "target_symbol": "Scene::EventText::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "8/9": {
+          "receiver_class": "Scene::TextWindow",
+          "effective_receiver": "Game+0x4100 then +0x88 = Game+0x4188",
+          "vptr": {
+            "armv6": "0x106C04",
+            "armv7": "0x104C04"
+          },
+          "effective_slot": {
+            "armv6": "0x106C18",
+            "armv7": "0x104C18"
+          },
+          "raw_word_bytes": {
+            "armv6": "DC D1 0D 00",
+            "armv7": "48 B4 0D 00"
+          },
+          "raw_target": {
+            "armv6": "0xDD1DC",
+            "armv7": "0xDB448"
+          },
+          "target_symbol": "Scene::TextWindow::touchBegin(CGPoint, CGPoint, int)"
+        }
+      },
+      "slot_target_scope": "All six branch-specific receivers (selectors 3–9) and raw +0x14/+0x1C words are fully resolved in ARMv6/ARMv7"
     },
     {
       "owner": "Scene::Game::dialogTouchEnd",
       "armv6": "0xF728",
       "armv7": "0xED9C",
       "offset": "0x1C",
-      "receiver": "selector-selected Game dialog object via Game+0xA87C; branch-specific receiver map is recorded in receiver_selection.branches. Game+0x4188 is only the selector-8/9 Scene::TextWindow object, not a common receiver.",
+      "receiver": "selector-selected Game dialog object via Game+0xA87C; selectors 3–9 map ItemGet, FullItemMessage, ReplaceItem, EventMessageWindow, EventText and TextWindow",
       "receiver_selection": {
         "selector_field": "Game+0xA87C",
-        "selector3": {
-          "intermediate_offset": "0xE90",
-          "this_adjustment": "0x0C",
-          "effective_offset": "0xE9C",
-          "class": "Scene::ItemGet",
-          "vptr": {
-            "armv6": "0x106214",
-            "armv7": "0x104214"
-          }
-        },
-        "other_selector_branches": "Selectors 4–7 use their own constructor-backed objects listed in branches; do not infer their begin/end raw slot words from selector 3.",
         "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0xF6A0",
+          "armv7": "0xED0C"
+        },
+        "range_compare_pc": {
+          "armv6": "0xF6A8",
+          "armv7": "0xED1C"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0xF6AC",
+          "armv7": "0xED20"
+        },
+        "branch_table_first_entry": {
+          "armv6": "0xF6B4",
+          "armv7": "0xED28"
+        },
         "branches": {
           "3": {
             "selectors": [
               3
             ],
-            "intermediate_expression": "Game+0xE90 then +0x0C",
-            "effective_receiver": "Game+0xE9C",
+            "effective_receiver": "Game+0xE90 then +0x0C = Game+0xE9C",
             "class": "Scene::ItemGet",
             "constructor_call": {
               "armv6": "0x335E0",
               "armv7": "0x32510"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0x99530",
+              "armv7": "0x97B74"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0x99410",
+              "armv7": "0x97A54"
             },
             "vptr_store": {
               "armv6": "0x99480",
@@ -256,63 +482,29 @@
             "vptr": {
               "armv6": "0x106214",
               "armv7": "0x104214"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF6D0",
+              "armv7": "0xED44"
             }
           },
           "4": {
             "selectors": [
               4
             ],
-            "game_offset": "0xDB4",
-            "class": "Scene::EventMessageWindow",
-            "constructor_call": {
-              "armv6": "0x335C0",
-              "armv7": "0x324F0"
-            },
-            "vptr_store": {
-              "armv6": "0xDB854",
-              "armv7": "0xD9AE0"
-            },
-            "vtable_symbol": {
-              "armv6": "0x106BA8",
-              "armv7": "0x104BA8"
-            },
-            "vptr": {
-              "armv6": "0x106BB0",
-              "armv7": "0x104BB0"
-            }
-          },
-          "5": {
-            "selectors": [
-              5
-            ],
-            "game_offset": "0xBC4",
-            "class": "Scene::EventText",
-            "constructor_call": {
-              "armv6": "0x335A0",
-              "armv7": "0x324D0"
-            },
-            "vptr_store": {
-              "armv6": "0x8588C",
-              "armv7": "0x83FA8"
-            },
-            "vtable_symbol": {
-              "armv6": "0x105EA8",
-              "armv7": "0x103EA8"
-            },
-            "vptr": {
-              "armv6": "0x105EB0",
-              "armv7": "0x103EB0"
-            }
-          },
-          "6": {
-            "selectors": [
-              6
-            ],
-            "game_offset": "0x11E8",
+            "effective_receiver": "Game+0x11C0 then +0x28 = Game+0x11E8",
             "class": "Scene::FullItemMessage",
             "constructor_call": {
               "armv6": "0x33644",
               "armv7": "0x32574"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xCE130",
+              "armv7": "0xCC52C"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xCE058",
+              "armv7": "0xCC454"
             },
             "vptr_store": {
               "armv6": "0xCE0C8",
@@ -325,17 +517,29 @@
             "vptr": {
               "armv6": "0x106868",
               "armv7": "0x104868"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF6F0",
+              "armv7": "0xED64"
             }
           },
-          "7": {
+          "5": {
             "selectors": [
-              7
+              5
             ],
-            "game_offset": "0x123C",
+            "effective_receiver": "Game+0x1200 then +0x3C = Game+0x123C",
             "class": "Scene::ReplaceItem",
             "constructor_call": {
               "armv6": "0x33664",
               "armv7": "0x32594"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xCF0A0",
+              "armv7": "0xCD484"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xCEEC4",
+              "armv7": "0xCD2A8"
             },
             "vptr_store": {
               "armv6": "0xCEF38",
@@ -348,6 +552,80 @@
             "vptr": {
               "armv6": "0x1068BC",
               "armv7": "0x1048BC"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF6FC",
+              "armv7": "0xED70"
+            }
+          },
+          "6": {
+            "selectors": [
+              6
+            ],
+            "effective_receiver": "Game+0xDB0 then +0x04 = Game+0xDB4",
+            "class": "Scene::EventMessageWindow",
+            "constructor_call": {
+              "armv6": "0x335C0",
+              "armv7": "0x324F0"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xDB8B8",
+              "armv7": "0xD9B44"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xDB7E4",
+              "armv7": "0xD9A70"
+            },
+            "vptr_store": {
+              "armv6": "0xDB854",
+              "armv7": "0xD9AE0"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106BA8",
+              "armv7": "0x104BA8"
+            },
+            "vptr": {
+              "armv6": "0x106BB0",
+              "armv7": "0x104BB0"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF6D8",
+              "armv7": "0xED4C"
+            }
+          },
+          "7": {
+            "selectors": [
+              7
+            ],
+            "effective_receiver": "Game+0xBC0 then +0x0C = Game+0xBCC",
+            "class": "Scene::EventText",
+            "constructor_call": {
+              "armv6": "0x335A0",
+              "armv7": "0x324D0"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0x85A7C",
+              "armv7": "0x84174"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0x85810",
+              "armv7": "0x83F08"
+            },
+            "vptr_store": {
+              "armv6": "0x8588C",
+              "armv7": "0x83FA8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EA8",
+              "armv7": "0x103EA8"
+            },
+            "vptr": {
+              "armv6": "0x105EB0",
+              "armv7": "0x103EB0"
+            },
+            "branch_target_pc": {
+              "armv6": "0xF6E4",
+              "armv7": "0xED58"
             }
           },
           "8/9": {
@@ -355,11 +633,19 @@
               8,
               9
             ],
-            "game_offset": "0x4188",
+            "effective_receiver": "Game+0x4100 then +0x88 = Game+0x4188",
             "class": "Scene::TextWindow",
             "constructor_call": {
               "armv6": "0x3378C",
               "armv7": "0x326BC"
+            },
+            "c1_constructor_thunk": {
+              "armv6": "0xDD8FC",
+              "armv7": "0xDBB6C"
+            },
+            "c2_constructor_entry": {
+              "armv6": "0xDD818",
+              "armv7": "0xDBA88"
             },
             "vptr_store": {
               "armv6": "0xDD888",
@@ -373,22 +659,21 @@
               "armv6": "0x106C04",
               "armv7": "0x104C04"
             },
-            "scope": "selectors 8 and 9 only"
+            "branch_target_pc": {
+              "armv6": "0xF708",
+              "armv7": "0xED7C"
+            }
           }
         },
-        "selector8_9": {
-          "selectors": [
-            8,
-            9
-          ],
-          "game_offset": "0x4188",
-          "class": "Scene::TextWindow",
-          "vptr": {
-            "armv6": "0x106C04",
-            "armv7": "0x104C04"
-          },
-          "statement": "Game+0x4188 is selected only for 8/9; it is not the common receiver."
-        }
+        "invalid_selector": {
+          "values": "<3 or >9",
+          "behavior": "branch to function return before common vptr load / BLX",
+          "return_path": {
+            "armv6": "0xF72C",
+            "armv7": "0xEDA0"
+          }
+        },
+        "evidence_note": "docs/FUNCTION_GAME_DIALOG_BLX_TARGET_NOTES.md"
       },
       "selector3_slot_target": {
         "effective_slot": {
@@ -409,7 +694,150 @@
           "armv7": "0xED9C"
         },
         "slot": "0x1C"
-      }
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xF718",
+          "armv7": "0xED8C"
+        },
+        "slot_load": {
+          "armv6": "0xF724",
+          "armv7": "0xED98"
+        },
+        "blx": {
+          "armv6": "0xF728",
+          "armv7": "0xED9C"
+        }
+      },
+      "selector_slot_targets": {
+        "3": {
+          "receiver_class": "Scene::ItemGet",
+          "effective_receiver": "Game+0xE90 then +0x0C = Game+0xE9C",
+          "vptr": {
+            "armv6": "0x106214",
+            "armv7": "0x104214"
+          },
+          "effective_slot": {
+            "armv6": "0x106230",
+            "armv7": "0x104230"
+          },
+          "raw_word_bytes": {
+            "armv6": "34 95 09 00",
+            "armv7": "78 7B 09 00"
+          },
+          "raw_target": {
+            "armv6": "0x99534",
+            "armv7": "0x97B78"
+          },
+          "target_symbol": "Scene::ItemGet::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::FullItemMessage",
+          "effective_receiver": "Game+0x11C0 then +0x28 = Game+0x11E8",
+          "vptr": {
+            "armv6": "0x106868",
+            "armv7": "0x104868"
+          },
+          "effective_slot": {
+            "armv6": "0x106884",
+            "armv7": "0x104884"
+          },
+          "raw_word_bytes": {
+            "armv6": "00 DE 0C 00",
+            "armv7": "00 C2 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCDE00",
+            "armv7": "0xCC200"
+          },
+          "target_symbol": "Scene::FullItemMessage::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::ReplaceItem",
+          "effective_receiver": "Game+0x1200 then +0x3C = Game+0x123C",
+          "vptr": {
+            "armv6": "0x1068BC",
+            "armv7": "0x1048BC"
+          },
+          "effective_slot": {
+            "armv6": "0x1068D8",
+            "armv7": "0x1048D8"
+          },
+          "raw_word_bytes": {
+            "armv6": "00 FC 0C 00",
+            "armv7": "E4 DF 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xCFC00",
+            "armv7": "0xCDFE4"
+          },
+          "target_symbol": "Scene::ReplaceItem::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "6": {
+          "receiver_class": "Scene::EventMessageWindow",
+          "effective_receiver": "Game+0xDB0 then +0x04 = Game+0xDB4",
+          "vptr": {
+            "armv6": "0x106BB0",
+            "armv7": "0x104BB0"
+          },
+          "effective_slot": {
+            "armv6": "0x106BCC",
+            "armv7": "0x104BCC"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 B7 0D 00",
+            "armv7": "AC 99 0D 00"
+          },
+          "raw_target": {
+            "armv6": "0xDB720",
+            "armv7": "0xD99AC"
+          },
+          "target_symbol": "Scene::EventMessageWindow::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "7": {
+          "receiver_class": "Scene::EventText",
+          "effective_receiver": "Game+0xBC0 then +0x0C = Game+0xBCC",
+          "vptr": {
+            "armv6": "0x105EB0",
+            "armv7": "0x103EB0"
+          },
+          "effective_slot": {
+            "armv6": "0x105ECC",
+            "armv7": "0x103ECC"
+          },
+          "raw_word_bytes": {
+            "armv6": "10 65 08 00",
+            "armv7": "04 4C 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x86510",
+            "armv7": "0x84C04"
+          },
+          "target_symbol": "Scene::EventText::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "8/9": {
+          "receiver_class": "Scene::TextWindow",
+          "effective_receiver": "Game+0x4100 then +0x88 = Game+0x4188",
+          "vptr": {
+            "armv6": "0x106C04",
+            "armv7": "0x104C04"
+          },
+          "effective_slot": {
+            "armv6": "0x106C20",
+            "armv7": "0x104C20"
+          },
+          "raw_word_bytes": {
+            "armv6": "0C D2 0D 00",
+            "armv7": "78 B4 0D 00"
+          },
+          "raw_target": {
+            "armv6": "0xDD20C",
+            "armv7": "0xDB478"
+          },
+          "target_symbol": "Scene::TextWindow::touchEnd(CGPoint, CGPoint, int)"
+        }
+      },
+      "slot_target_scope": "All six branch-specific receivers (selectors 3–9) and raw +0x14/+0x1C words are fully resolved in ARMv6/ARMv7"
     },
     {
       "owner": "Scene::Game::childTouchBegin",

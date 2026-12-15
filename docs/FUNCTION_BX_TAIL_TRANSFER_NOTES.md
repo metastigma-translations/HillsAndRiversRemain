@@ -112,7 +112,7 @@ One of the 23 object-vtable BX sites now has a concrete target. The paired Scene
 
 ## Partial concrete receiver map: Game dialogTouchMove / dialogTouchCancel
 
-All six selector branches are now constructor-backed: selector 3 computes Game+0xE90 then +0x0C and therefore dispatches through the embedded Scene::ItemGet vptr at Game+0xE9C; selectors 4–9 resolve to EventMessageWindow, EventText, FullItemMessage, ReplaceItem and TextWindow. Both Game dialog BX instruction sites now have complete selector-branch target maps. Raw vptr slots and all intermediate/final receiver PCs are in docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.
+All six selector branches are now constructor-backed and the corrected order is selector 3 ItemGet (+0xE9C), 4 FullItemMessage (+0x11E8), 5 ReplaceItem (+0x123C), 6 EventMessageWindow (+0xDB4), 7 EventText (+0xBCC, via +0xBC0 then +0x0C), and 8/9 TextWindow (+0x4188). Both Game dialog BX instruction sites have exact +0x18/+0x20 targets for every selector. The previous labels for selectors 4–7 were rotated; the corrected raw slot tables are in `docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md`.
 
 
 Selector-3 Game dialog touch dispatch is now resolved: all four callbacks first compute the intermediate Game+0xE90 and then add 0x0C before loading the vptr, so the final receiver is the embedded ItemGet at Game+0xE9C. Its constructor-established vtable entries resolve begin/move/end/Base-cancel in slots +0x14/+0x18/+0x1C/+0x20. See docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md.

@@ -27,15 +27,15 @@ The move method loads vptr slot +0x18. The cancel method loads vptr slot +0x20. 
 
 ## 2. Six constructor-backed receiver branches
 
-For selectors 3, 4, 5, 6, 7, and 8/9, the branch-computed Game-relative receiver resolves to a constructor-backed object in Game::Game(). Selector 3 uses a two-step address expression: Game+0xE90 followed by +0x0C, giving the ItemGet object's actual this address Game+0xE9C. The constructors set the concrete class vptr (vtable symbol +8). The raw vtable slots below were read directly from the original Mach-O __DATA,__const and each target address matches the retained STABS function catalogue.
+For selectors 3, 4, 5, 6, 7, and 8/9, the branch-computed Game-relative receiver resolves to a constructor-backed object in Game::Game(). The corrected selector map is: 3 ItemGet, 4 FullItemMessage, 5 ReplaceItem, 6 EventMessageWindow, 7 EventText, 8/9 TextWindow. EventText's effective receiver is Game+0xBCC (intermediate +0xBC0 then +0x0C), not Game+0xBC4. The constructors set the concrete class vptr (vtable symbol +8). The raw vtable slots below were read directly from the original Mach-O __DATA,__const and each target address matches the retained STABS function catalogue.
 
 | Selector | Game field | Concrete receiver | Constructor call V6 / V7 | Constructor vptr store V6 / V7 | Vtable symbol V6 / V7 | vptr V6 / V7 |
 |---:|---:|---|---|---|---|---|
 | 3 | +0xE90 then +0x0C (= +0xE9C) | Scene::ItemGet | 0x335E0 / 0x32510 | 0x99480 / 0x97AC4 | 0x10620C / 0x10420C | 0x106214 / 0x104214 |
-| 4 | +0xDB4 | Scene::EventMessageWindow | 0x335C0 / 0x324F0 | 0xDB854 / 0xD9AE0 | 0x106BA8 / 0x104BA8 | 0x106BB0 / 0x104BB0 |
-| 5 | +0xBC4 | Scene::EventText | 0x335A0 / 0x324D0 | 0x8588C / 0x83FA8 | 0x105EA8 / 0x103EA8 | 0x105EB0 / 0x103EB0 |
-| 6 | +0x11E8 | Scene::FullItemMessage | 0x33644 / 0x32574 | 0xCE0C8 / 0xCC4C4 | 0x106860 / 0x104860 | 0x106868 / 0x104868 |
-| 7 | +0x123C | Scene::ReplaceItem | 0x33664 / 0x32594 | 0xCEF38 / 0xCD31C | 0x1068B4 / 0x1048B4 | 0x1068BC / 0x1048BC |
+| 4 | +0x11C0 then +0x28 (= +0x11E8) | Scene::FullItemMessage | 0x33644 / 0x32574 | 0xCE0C8 / 0xCC4C4 | 0x106860 / 0x104860 | 0x106868 / 0x104868 |
+| 5 | +0x1200 then +0x3C (= +0x123C) | Scene::ReplaceItem | 0x33664 / 0x32594 | 0xCEF38 / 0xCD31C | 0x1068B4 / 0x1048B4 | 0x1068BC / 0x1048BC |
+| 6 | +0xDB0 then +0x04 (= +0xDB4) | Scene::EventMessageWindow | 0x335C0 / 0x324F0 | 0xDB854 / 0xD9AE0 | 0x106BA8 / 0x104BA8 | 0x106BB0 / 0x104BB0 |
+| 7 | +0xBC0 then +0x0C (= +0xBCC) | Scene::EventText | 0x335A0 / 0x324D0 | 0x8588C / 0x83FA8 | 0x105EA8 / 0x103EA8 | 0x105EB0 / 0x103EB0 |
 | 8 or 9 | +0x4188 | Scene::TextWindow | 0x3378C / 0x326BC | 0xDD888 / 0xDBAF8 | 0x106BFC / 0x104BFC | 0x106C04 / 0x104C04 |
 
 ### 2.1 dialogTouchMove — slot +0x18
@@ -43,10 +43,10 @@ For selectors 3, 4, 5, 6, 7, and 8/9, the branch-computed Game-relative receiver
 | Selector | Receiver class | Effective slot V6 / V7 | Raw target V6 / V7 | Exact target |
 |---:|---|---|---|---|
 | 3 | ItemGet | 0x10622C / 0x10422C | 0x99294 / 0x978DC | Scene::ItemGet::touchMove(...) |
-| 4 | EventMessageWindow | 0x106BC8 / 0x104BC8 | 0xDB75C / 0xD99E8 | Scene::EventMessageWindow::touchMove(...) |
-| 5 | EventText | 0x105EC8 / 0x103EC8 | 0x8635C / 0x84A50 | Scene::EventText::touchMove(...) |
-| 6 | FullItemMessage | 0x106880 / 0x104880 | 0xCDDE0 / 0xCC1E0 | Scene::FullItemMessage::touchMove(...) |
-| 7 | ReplaceItem | 0x1068D4 / 0x1048D4 | 0xCEE04 / 0xCD1E8 | Scene::ReplaceItem::touchMove(...) |
+| 4 | FullItemMessage | 0x106880 / 0x104880 | 0xCDDE0 / 0xCC1E0 | Scene::FullItemMessage::touchMove(...) |
+| 5 | ReplaceItem | 0x1068D4 / 0x1048D4 | 0xCEE04 / 0xCD1E8 | Scene::ReplaceItem::touchMove(...) |
+| 6 | EventMessageWindow | 0x106BC8 / 0x104BC8 | 0xDB75C / 0xD99E8 | Scene::EventMessageWindow::touchMove(...) |
+| 7 | EventText | 0x105EC8 / 0x103EC8 | 0x8635C / 0x84A50 | Scene::EventText::touchMove(...) |
 | 8 or 9 | TextWindow | 0x106C1C / 0x104C1C | 0xDD1EC / 0xDB458 | Scene::TextWindow::touchMove(...) |
 
 ### 2.2 dialogTouchCancel — slot +0x20
@@ -54,10 +54,10 @@ For selectors 3, 4, 5, 6, 7, and 8/9, the branch-computed Game-relative receiver
 | Selector | Receiver class | Effective slot V6 / V7 | Raw target V6 / V7 | Exact target |
 |---:|---|---|---|---|
 | 3 | ItemGet | 0x106234 / 0x104234 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
-| 4 | EventMessageWindow | 0x106BD0 / 0x104BD0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
-| 5 | EventText | 0x105ED0 / 0x103ED0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
-| 6 | FullItemMessage | 0x106888 / 0x104888 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
-| 7 | ReplaceItem | 0x1068DC / 0x1048DC | 0xCE66C / 0xCCA60 | Scene::ReplaceItem::touchCancel() |
+| 4 | FullItemMessage | 0x106888 / 0x104888 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+| 5 | ReplaceItem | 0x1068DC / 0x1048DC | 0xCE66C / 0xCCA60 | Scene::ReplaceItem::touchCancel() |
+| 6 | EventMessageWindow | 0x106BD0 / 0x104BD0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
+| 7 | EventText | 0x105ED0 / 0x103ED0 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
 | 8 or 9 | TextWindow | 0x106C24 / 0x104C24 | 0xDC0C / 0xD2D4 | Scene::Base::touchCancel() |
 
 The four repeated Base::touchCancel slot values are genuine inherited entries in each concrete vtable; they are not inferred from the class name. ReplaceItem has its own override in slot +0x20.
@@ -140,12 +140,17 @@ These are exact selector-3 slot words. They do not imply that every other select
 | Selector | Effective Game-relative receiver | Concrete class | Vptr V6 / V7 |
 |---|---|---|---|
 | 3 | `Game+0xE90 + 0x0C = Game+0xE9C` | `Scene::ItemGet` | `0x106214 / 0x104214` |
-| 4 | `Game+0xDB4` | `Scene::EventMessageWindow` | `0x106BB0 / 0x104BB0` |
-| 5 | `Game+0xBC4` | `Scene::EventText` | `0x105EB0 / 0x103EB0` |
-| 6 | `Game+0x11E8` | `Scene::FullItemMessage` | `0x106868 / 0x104868` |
-| 7 | `Game+0x123C` | `Scene::ReplaceItem` | `0x1068BC / 0x1048BC` |
+| 4 | `Game+0x11E8` | `Scene::FullItemMessage` | `0x106868 / 0x104868` |
+| 5 | `Game+0x123C` | `Scene::ReplaceItem` | `0x1068BC / 0x1048BC` |
+| 6 | `Game+0xDB4` | `Scene::EventMessageWindow` | `0x106BB0 / 0x104BB0` |
+| 7 | `Game+0xBCC` (intermediate `+0xBC0`, then `+0x0C`) | `Scene::EventText` | `0x105EB0 / 0x103EB0` |
 | 8 or 9 | `Game+0x4188` | `Scene::TextWindow` | `0x106C04 / 0x104C04` |
 
 **Receiver boundary:** `Game+0x4188` is the TextWindow receiver for selectors 8/9 only. It is not a universal or shared receiver for these handlers. The common selector field chooses among the six branch-specific receiver objects above.
 
 The two BLX target words recovered in this note are selector-3-only: slot `+0x14` resolves to `ItemGet::touchBegin`, and slot `+0x1C` resolves to `ItemGet::touchEnd`. The branch receiver classes above are constructor-backed, but this note does not infer their begin/end slot contents from the ItemGet entries.
+
+
+## Corrected selector routing for both Game dialog BX sites
+
+A re-check of the original Game C2 constructor and both paired branch tables found that the earlier selector labels 4–7 were rotated. The constructor calls prove EventText at Game+0xBCC, EventMessageWindow at +0xDB4, FullItemMessage at +0x11E8 and ReplaceItem at +0x123C. The corrected selector order and the matching raw move/cancel targets are the tables in sections 2.1 and 2.2 above. This correction supersedes the earlier selector-to-class order in this file. The independently resolved begin/end +0x14/+0x1C slot words are in `docs/FUNCTION_GAME_DIALOG_BLX_TARGET_NOTES.md`.

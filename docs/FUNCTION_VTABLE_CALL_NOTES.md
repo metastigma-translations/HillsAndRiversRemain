@@ -65,20 +65,11 @@ Game dialog `touchBegin` and `touchEnd` select their receiver through the `Game+
 
 
 
-### Game dialog begin/end — selector-specific receiver map
+### Game dialog begin/end — all six receiver branches and raw slots resolved
 
-Both `Scene::Game::dialogTouchBegin` and `dialogTouchEnd` branch on `Game+0xA87C`; neither has a single fixed receiver. Their constructor-established receiver/vptr map is:
+Both `Scene::Game::dialogTouchBegin` and `dialogTouchEnd` read selector `Game+0xA87C`, subtract 3 and dispatch the same six receiver branches: 3 → ItemGet at `Game+0xE9C`, 4 → FullItemMessage at `+0x11E8`, 5 → ReplaceItem at `+0x123C`, 6 → EventMessageWindow at `+0xDB4`, 7 → EventText at `+0xBCC` (intermediate `+0xBC0`, then `+0x0C`), and 8/9 → TextWindow at `+0x4188`. Selectors outside 3–9 return before virtual dispatch.
 
-| Selector | Effective receiver | Class | Vptr V6 / V7 |
-|---|---|---|---|
-| 3 | `Game+0xE90 + 0x0C = Game+0xE9C` | `Scene::ItemGet` | `0x106214 / 0x104214` |
-| 4 | `Game+0xDB4` | `Scene::EventMessageWindow` | `0x106BB0 / 0x104BB0` |
-| 5 | `Game+0xBC4` | `Scene::EventText` | `0x105EB0 / 0x103EB0` |
-| 6 | `Game+0x11E8` | `Scene::FullItemMessage` | `0x106868 / 0x104868` |
-| 7 | `Game+0x123C` | `Scene::ReplaceItem` | `0x1068BC / 0x1048BC` |
-| 8 or 9 | `Game+0x4188` | `Scene::TextWindow` | `0x106C04 / 0x104C04` |
-
-The `Game+0x4188` address belongs to the selector-8/9 TextWindow branch only. It must not be used as the common receiver for dialog begin/end. For selector 3, the exact BLX target words remain `+0x14 → ItemGet::touchBegin` and `+0x1C → ItemGet::touchEnd`, with raw values and slot addresses listed above. Other branch-specific begin/end slot words are not inferred.
+All six constructor-established vptr branches now have exact begin `+0x14` and end `+0x1C` slot words in both ARM slices. The twelve raw words per architecture match exact STABS target entries. Full paired selector PCs, constructor C1/C2 identity, vptr stores, raw slot bytes and method targets: `docs/FUNCTION_GAME_DIALOG_BLX_TARGET_NOTES.md`. The older Game dialog BX note was also corrected: `docs/FUNCTION_GAME_DIALOG_BX_TARGET_NOTES.md` now uses the same selector-to-class mapping for move/cancel +0x18/+0x20.
 
 ### Scene::Congraturation::touchBegin / touchEnd receiver selection
 
@@ -100,7 +91,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-The four Manager virtual sites are now resolved across the complete five-class sceneFactory domain. The next bounded vtable target work is the remaining Game dialog begin/end receiver slots: `Game+0xA87C` selectors 4–7 and 8/9 already have constructor-backed vptr maps, but their raw +0x14/+0x1C words are not assigned from the selector-3 ItemGet pair. Read those branch-specific `__DATA,__const` words independently, match each to STABS and preserve the TextWindow-only selector 8/9 boundary. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+The complete 19-site object-vtable BLX group now has constructor-backed receiver maps and concrete raw slot targets: Game dialog begin/end all six selectors, Game/Menu/Explain child-touch, Congraturation touch, Explain::changePage and the four Manager sites; Scene::Free's four additional slot calls are also named. The next bounded task is the remaining fourteen receiver-dependent object-vtable BX tail sites (23 total; nine mapped). Start with the next fixed-owner/constructor-backed candidate in `docs/FUNCTION_BX_TAIL_TRANSFER_NOTES.md`; do not infer a class from slot offset alone. Keep the 5 Boost.Function manager and 4 Boost `_mfi` BX groups separate.
 
 
 ### Scene::Menu child-touch receiver selection
