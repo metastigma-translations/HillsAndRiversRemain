@@ -239,3 +239,12 @@ No semantic name is assigned to these two changed payload bytes. They are retain
 A byte scan of the entire original universal Mach-O found the exact literal map.dat four times (two occurrences in each architecture slice) and freemap.dat twice (one per slice). It found zero exact occurrences of trial_map.dat or tgs2009_map.dat. This is a bounded negative string result, not proof that a filename can never be composed dynamically; however, no direct literal-selection path for those two additional packs is established by the retained binary.
 
 The three-pack section comparison remains useful for isolating archive data differences, but trial_map.dat and tgs2009_map.dat should not be treated as proven runtime inputs for this executable.
+
+
+## 10. Prefix payload consumer boundary
+
+A separate paired disassembly audit now confirms that the mode-3 prefix loop reads only each entry's one-byte length prefix and advances the cursor by `1 + length`; it does not read or decode the payload body. After a valid prefix exit, the next consumers are the chained 256 signed-BE16 map-cell reads and then `Script::LoadMapEvent`, called with the post-grid cursor. That Script call is not supplied any of the prefix entry starts. The record schema and semantic owner therefore remain unknown; no "event script" or other type label is assigned.
+
+Section 9 group 150 entry 2 is the 28-byte span at length byte 0x2723, payload 0x2724–0x273F:
+`01 0F 00 06 12 A9 00 14 01 07 1C 01 0F 18 06 FF 08 06 08 00 01 1C 01 0A 29 00 12 0B`.
+The two pack-difference bytes at 0x2734/0x2735 are payload bytes (map.dat `08 06`; trial_map.dat/tgs2009_map.dat `19 13`); the length byte remains 0x1C. Full paired instruction PCs and the strict evidence boundary: `docs/MAP_STORY_MODE3_PREFIX_PAYLOAD_NOTES.md`.
