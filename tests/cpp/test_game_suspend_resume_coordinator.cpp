@@ -1,0 +1,115 @@
+#include "../../core/engine/game_suspend_resume_coordinator.hpp"
+#include <cassert>
+#include <cstdint>
+#include <vector>
+using namespace hills_and_rivers;
+namespace {
+game::GameSuspendPayload makePayload(
+    std::int32_t process, std::int32_t mapIndex = 9, bool textureRequest = false)
+{
+    std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
+    words[2] = mapIndex;
+    words[3] = process;
+    words[37] = 90;
+    if (process == game::kGameSuspendResultProcess) {
+        words.insert(words.end(), {7, 1, 0, 1});
+    } else if (textureRequest) {
+        words.insert(words.end(), {0, 2, 2, 1, 0});
+    } else {
+        words.insert(words.end(), {0, 0, 0});
+    }
+    const auto decoded = game::GameSuspendPayload::decode(words.data(), words.size());
+    assert(decoded.has_value());
+    return *decoded;
+}
+engine::GameEngineRuntime makeRuntime(bool withScriptOwner = true) {
+    engine::GameEngineRuntime runtime(game::MapState{}, game::kNativeArmyDataRecordCount);
+    if (withScriptOwner) {
+        runtime.restoreNativeScriptEventSnapshot(script::ScriptEventRuntimeSnapshot{});
+    }
+    return runtime;
+}
+bool testNonResultRestoreComposesOwnedState() {
+    const auto payload = makePayload(9);
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(runtime, payload);
+    assert(prepared);
+    assert(runtime.state().mapIndexA7E0 == 9);
+    assert(runtime.state().processSelector == 9);
+    assert(!runtime.state().turnCountA7F8.has_value());
+    runtime.applyNativeGameStart(true);
+    const game::CompleteNativeBaseDataSnapshot initializedBaseData{};
+    const auto restored = engine::restoreGameSuspendAfterGameStart(
+        runtime, *prepared.plan, initializedBaseData);
+    assert(restored && restored.worldTables);
+    assert(restored.scriptStatus ==
+           script::ScriptSubstitutionSuspendRestoreStatus::restored);
+    assert(restored.eventTextStatus ==
+           script::GameSuspendEventTextRestoreStatus::restored);
+    assert(restored.overrideMapReplay.has_value());
+    assert(restored.overrideMapReplay->sortedBaseUpdateStatus ==
+           std::optional<game::SortedBaseDataUpdateStatus>{
+               game::SortedBaseDataUpdateStatus::success});
+    assert(runtime.state().resultTierHistoryA854[0] == 90);
+    assert(!restored.resultProjection.has_value());
+    return true;
+}
+bool testResultTailDoesNotRestoreEventTextOrOverrideMap() {
+    const auto payload = makePayload(game::kGameSuspendResultProcess);
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(runtime, payload);
+    assert(prepared);
+    runtime.applyNativeGameStart(true);
+    const game::CompleteNativeBaseDataSnapshot initializedBaseData{};
+    const auto restored = engine::restoreGameSuspendAfterGameStart(
+        runtime, *prepared.plan, initializedBaseData);
+    assert(restored);
+    assert(restored.resultProjection.has_value());
+    assert(restored.resultProjection->preSuspendSaveValueC74 == 7);
+    assert(!restored.eventTextStatus.has_value());
+    assert(!restored.overrideMapReplay.has_value());
+    return true;
+}
+bool testUnboundTextureRequestDoesNotPublishPartialRestore() {
+    const auto payload = makePayload(9, 5, true);
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(runtime, payload);
+    assert(prepared);
+    runtime.applyNativeGameStart(true);
+    const game::CompleteNativeBaseDataSnapshot initializedBaseData{};
+    const auto restored = engine::restoreGameSuspendAfterGameStart(
+        runtime, *prepared.plan, initializedBaseData);
+    assert(restored.status ==
+           engine::GameSuspendResumeRestoreStatus::override_map_action_unavailable);
+    assert(!runtime.mapRuntime().hasNativeBaseDataSnapshot());
+    assert(!runtime.state().turnCountA7F8.has_value());
+    assert(runtime.eventTextRuntime().recordCount() == 0);
+    return true;
+}
+bool testMissingScriptOwnerFailsBeforePublishingWorld() {
+    const auto payload = makePayload(9);
+    auto runtime = makeRuntime(false);
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(runtime, payload);
+    assert(prepared);
+    runtime.applyNativeGameStart(true);
+    const game::CompleteNativeBaseDataSnapshot initializedBaseData{};
+    const auto restored = engine::restoreGameSuspendAfterGameStart(
+        runtime, *prepared.plan, initializedBaseData);
+    assert(restored.status ==
+           engine::GameSuspendResumeRestoreStatus::script_snapshot_unavailable);
+    assert(!runtime.mapRuntime().hasNativeBaseDataSnapshot());
+    assert(runtime.eventTextRuntime().recordCount() == 0);
+    return true;
+}
+} // namespace
+int main() {
+    const bool success =
+        testNonResultRestoreComposesOwnedState() &&
+        testResultTailDoesNotRestoreEventTextOrOverrideMap() &&
+        testUnboundTextureRequestDoesNotPublishPartialRestore() &&
+        testMissingScriptOwnerFailsBeforePublishingWorld();
+    if (success) {
+        return 0;
+    }
+    return 1;
+}

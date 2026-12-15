@@ -130,8 +130,9 @@ inline void applyGameSuspendPrefixBeforeGameStart(
 
 // Phase 2: apply only fields with existing GameEngine/MapRoute owners, after
 // GameStart(true) and the caller's initialized map/runtime projection. Raw
-// A624/A7F4/A7FC/A87C/A884/A804/A82C/A828/A84C/A814/A830/A854 values remain
-// available in the prefix object and are not written into guessed fields.
+// A624/A7F4/A7FC/A87C/A884/A804/A82C/A828/A84C/A814/A830 values remain
+// available in the prefix object and are not written into guessed fields; A854
+// has the explicit ten-entry result-history owner below.
 inline void applyGameSuspendPrefixAfterGameStart(
     GameEngineGlobalsSnapshot& globals,
     const GameSuspendGamePrefixProjection& prefix) noexcept
@@ -144,6 +145,7 @@ inline void applyGameSuspendPrefixAfterGameStart(
     globals.game.rawWordA7FC = prefix.rawWordA7FC;
     globals.game.stateLoopGateA850 = prefix.stateLoopGateA850;
     globals.game.ruinStateFlagsA810 = prefix.ruinStateFlagsA810;
+    globals.game.resultTierHistoryA854 = prefix.rawArrayA854;
 
     globals.sallyMode.activeStateIndex = prefix.activeStateIndexA7E8;
     globals.bombItem.matchArmyIndex = prefix.matchArmyIndexA800;
