@@ -324,6 +324,20 @@ GameApplication::~GameApplication() {
     }
 }
 
+engine::GameSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResume(
+    const std::uint8_t* littleEndianBytes,
+    std::size_t byteCount) {
+    return engine::prepareGameSuspendResumeBeforeGameStart(
+        gameRuntime_, littleEndianBytes, byteCount);
+}
+
+engine::GameSuspendResumeRestoreResult
+GameApplication::restoreOuterSuspendResumeAfterGameStart(
+    const engine::GameSuspendResumePlan& plan) {
+    return engine::restoreGameSuspendAfterGameStart(gameRuntime_, plan);
+}
+
 bool GameApplication::start(const ApplicationConfig& config) {
     if (!gameSceneRegistered_) {
         return false;
