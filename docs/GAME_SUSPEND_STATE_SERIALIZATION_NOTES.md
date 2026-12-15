@@ -1066,3 +1066,22 @@ Exact-SHA GitHub Actions [#2704](https://github.com/metastigma-translations/Hill
 - Exact-SHA GitHub Actions #2833 passed all three jobs: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`.
 
 **Boundary:** this API accepts already-obtained bytes; it does not open a file, choose a persistence path, discover an undocumented storage owner, or dispatch native resume. Those remain the responsibility of the actual production owner when available.
+
+
+### 11.24 GameApplication now exposes the two-phase restore bridge — exact-SHA CI #2839 passed
+
+**Implementation:** `platform/sdl3/GameApplication` now exposes two explicit methods over the `GameEngineRuntime` it already owns:
+
+- `prepareOuterSuspendResume(const std::uint8_t* littleEndianBytes, std::size_t byteCount)` delegates to `prepareGameSuspendResumeBeforeGameStart(gameRuntime_, bytes, byteCount)`. It consumes bytes supplied by an external persistence owner, decodes them through the existing little-endian payload codec, and applies the pre-GameStart Game +0xA7E0/+0xA844 prefix on the application's own runtime.
+- The caller retains the returned `GameSuspendResumePlan`, runs the actual native `GameStart(true)` / `LoadMapData(true)` lifecycle, and ensures the real post-map BASE_DATA image has been imported into `app.gameRuntime().mapRuntime()`.
+- `restoreOuterSuspendResumeAfterGameStart(plan)` delegates to `restoreGameSuspendAfterGameStart(gameRuntime_, plan)`, completing restore against the same application-owned runtime. The coordinator itself verifies the prepared selectors and reads the BASE_DATA baseline from that runtime; no caller-supplied array can substitute for the map-load owner.
+
+**Regression coverage:** `tests/cpp/test_game_application.cpp` now contains:
+- a two-phase application test that supplies little-endian bytes, observes the pre-phase selectors, performs the portable `applyNativeGameStart(true)` transition, and completes world/Game/OverrideMap restoration through the `GameApplication` API;
+- a malformed three-byte input test that verifies the codec error is preserved and the application's initial map/process state is unchanged.
+
+The map-load BASE_DATA image in the application test is explicitly installed through `MapRouteRuntime::restoreNativeBaseDataSnapshot()` as a test fixture. It is not a real native map-load capture and does not prove a production resume caller exists.
+
+Exact-SHA GitHub Actions [#2839](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49640090677) passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`, including SDL3 platform event and game-host integration tests.
+
+**Still open:** the repository has no production reader for the outer-suspend bytes and no native resume dispatcher/Scene::Game owner that invokes these two methods in the correct lifecycle window. Those are the only missing invocation/ownership boundary for this coordinator; do not invent a save filename, storage path, resume event, or synthetic native host.
