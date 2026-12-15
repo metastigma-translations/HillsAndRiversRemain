@@ -35,6 +35,42 @@ def read_memory(process, address, size):
     return bytes(data)
 
 
+def replay_length_byte_cursor(block, data_pointer, start_index):
+    """Replay only the length-byte cursor reads backed by this captured class."""
+    cursor = start_index
+    reads = []
+    while True:
+        block_offset = REP_HEADER_SIZE + cursor
+        if block_offset < 0 or block_offset >= len(block):
+            return {
+                "read_count_inside_class": len(reads),
+                "reads": reads,
+                "next_length_index_outside_class": cursor,
+                "next_length_address": hex(data_pointer + cursor),
+                "next_length_offset_in_class": block_offset,
+            }
+        value = block[block_offset]
+        read_number = len(reads)
+        if read_number == 0:
+            iteration, entry = 193, 3
+        else:
+            following = read_number - 1
+            iteration, entry = 194 + following // 3, 1 + following % 3
+        next_cursor = cursor + 1 + value
+        reads.append({
+            "read_number": read_number + 1,
+            "loop_iteration": iteration,
+            "entry_in_three_entry_group": entry,
+            "length_index": cursor,
+            "offset_in_class": block_offset,
+            "length_byte": value,
+            "next_length_index": next_cursor,
+        })
+        if len(reads) > len(block):
+            raise RuntimeError("length-byte replay failed to advance within a finite block")
+        cursor = next_cursor
+
+
 def capture_heap(process, sp):
     string_object = sp + STRING_OBJECT_SP_OFFSET
     object_raw = read_memory(process, string_object, 4)
@@ -67,6 +103,7 @@ def capture_heap(process, sp):
     third_offset = REP_HEADER_SIZE + third_index
     third_in_class = 0 <= third_offset < len(block)
     third_byte = block[third_offset] if third_in_class else None
+    cursor_replay = replay_length_byte_cursor(block, data_pointer, FIRST_INVALID_INDEX)
     return {
         "string_object_address": hex(string_object),
         "string_object_raw_hex": object_raw.hex(),
@@ -93,6 +130,7 @@ def capture_heap(process, sp):
         "third_length_address": hex(data_pointer + third_index),
         "third_length_read_inside_same_class": third_in_class,
         "third_length_byte_if_inside_same_class": third_byte,
+        "length_byte_cursor_replay": cursor_replay,
     }
 
 
@@ -154,7 +192,7 @@ def on_breakpoint(frame, location, extra_args, internal_dict):
             record["capture_error"] = str(exc)
         emit(record)
         state["captured"] = True
-        location.GetBreakpoint().SetEnabled(False)
+        location.SetEnabled(False)
     except Exception as exc:
         try:
             emit({"event": "section9_capture_callback_error", "error": str(exc)})

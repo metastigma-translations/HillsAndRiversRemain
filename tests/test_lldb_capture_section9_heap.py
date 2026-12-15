@@ -84,8 +84,34 @@ class Section9HeapCaptureTests(unittest.TestCase):
         self.assertEqual(result["third_length_index_after_second_byte"],
                          self.second_index + 1 + self.second_byte)
         self.assertTrue(result["third_length_read_inside_same_class"])
+        replay = result["length_byte_cursor_replay"]
+        self.assertGreaterEqual(replay["read_count_inside_class"], 3)
+        self.assertEqual(replay["reads"][0]["loop_iteration"], 193)
+        self.assertEqual(replay["reads"][0]["entry_in_three_entry_group"], 3)
+        self.assertEqual(replay["reads"][0]["length_index"], helper.FIRST_INVALID_INDEX)
+        self.assertEqual(replay["reads"][0]["length_byte"], self.first_byte)
+        self.assertEqual(replay["reads"][0]["next_length_index"], self.second_index)
+        self.assertEqual(replay["reads"][1]["loop_iteration"], 194)
+        self.assertEqual(replay["reads"][1]["entry_in_three_entry_group"], 1)
+        self.assertEqual(replay["reads"][1]["length_byte"], self.second_byte)
+        self.assertEqual(replay["reads"][1]["next_length_index"],
+                         self.second_index + 1 + self.second_byte)
+        self.assertGreater(replay["next_length_offset_in_class"], 0x2FFF)
+        self.assertEqual(replay["next_length_offset_in_class"], 0x3000)
         self.assertEqual(len(bytes.fromhex(result["block_raw_hex"])), 0x3000)
         self.assertEqual(len(result["block_sha256"]), 64)
+
+    def test_replay_stops_at_first_candidate_outside_class(self):
+        start = (self.allocation_base - self.process.base) + 0x2EF7
+        self.process.memory[start:start + (0x3000 - 0x2EF7)] = bytes(0x3000 - 0x2EF7)
+        result = helper.capture_heap(self.process, self.sp)
+        replay = result["length_byte_cursor_replay"]
+        self.assertEqual(replay["read_count_inside_class"], 0x109)
+        self.assertEqual(replay["reads"][0]["length_index"], 0x2EEB)
+        self.assertEqual(replay["reads"][-1]["length_index"], 0x2FF3)
+        self.assertEqual(replay["reads"][-1]["length_byte"], 0)
+        self.assertEqual(replay["next_length_index_outside_class"], 0x2FF4)
+        self.assertEqual(replay["next_length_offset_in_class"], 0x3000)
 
     def test_rejects_unexpected_parser_representation(self):
         self.process.put_i32(self.allocation_base + 4, 0x2FE3)
