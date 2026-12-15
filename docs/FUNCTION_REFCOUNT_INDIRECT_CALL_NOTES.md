@@ -104,3 +104,14 @@ Resolve the two ALUT _loadFile sites and the cmf0<yas::Animation> site independe
 ## Final census correction
 
 The former four-site remainder table above is now historical and fully resolved. The two ALUT sites are detailed in ALUT_LOADFILE_DISPATCH_NOTES.md. The cmf0 site resolves to SplashAnimationList → yas::Animation::isPlayEnd() const. The former “unattributed dyld binding-helper” site is actually Mach-O start → _main; the dyld helper begins after start. The final count is 65 of 65 BLX-register sites per ARM slice and zero unclassified. See FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md.
+
+
+## Object-vtable BX follow-up — final shared-count/deleter receiver closure
+
+The BX instruction sites nested in the shared-count/deleter methods are now resolved separately from the BLX-register sites described above:
+
+- `sp_counted_base::destroy()` (V6/V7 BX 0x8428 / 0x7B6C) loads +0x04 from one of six constructor-installed control-block vtables. Each raw word is an exact concrete `sp_counted_impl_*` destructor; see `docs/FUNCTION_BOOST_SHARED_COUNT_BX_TARGET_NOTES.md`.
+- `boost::get_deleter<sp_ms_deleter<SoundEffect>>()` (V6/V7 BX 0xE2D5C / 0xE0F5C) is called only from the `make_shared<SoundEffect>` path examined in that note; the same path creates the matching `sp_counted_impl_pd<SoundEffect*, sp_ms_deleter<SoundEffect>>` object and its +0x10 raw word resolves to the exact typed get_deleter method.
+- `sp_counted_impl_p<Scene::Base>::dispose()` (V6/V7 BX 0xE3AB4 / 0xE1CA0) reads the managed Scene* at control-block +0x38 and tail-transfers through the Scene object's +0x04 destructor slot. Manager::sceneFactory bounds the dynamic Scene to Boot, Title, Free, NetworkMenu and Game, and all five raw words are exact STABS destructor entries.
+
+These are three of the 23 object-vtable BX census sites. Their closure brings that separate subset to 23/23; it does not change the 65/65 BLX-register classification or the nine-site count in this document's shared-count/error-info BLX subsection.

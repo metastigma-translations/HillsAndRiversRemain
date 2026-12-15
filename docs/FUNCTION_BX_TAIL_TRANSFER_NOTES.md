@@ -107,7 +107,7 @@ The unowned startup BX is now symbolically resolved in both slices through the a
 
 ## Fixed receiver closure: Scene::Free::restoreTransaction
 
-One of the 23 object-vtable BX sites now has a concrete target. The paired Scene::Free::Free() constructors set the object vptr to the __ZTVN5Scene4FreeE address point (symbol +8). Scene::Free::restoreTransaction() then loads vptr+0x24; that exact slot contains the STABS entry for Scene::Free::completeTransaction() in both slices (V6 0x5A914; V7 0x592FC). Constructor writes, effective slot addresses and raw words: docs/FUNCTION_FREE_VTABLE_BX_TARGET_NOTES.md. This closes one fixed-class site. Combined with the two Game dialog and two Game child-touch BX sites, five of the 23 object-vtable BX sites now have constructor-backed target maps; 18 other receiver-specific sites remain.
+Historical early checkpoint: the fixed `Scene::Free::restoreTransaction()` site (+0x24) was the first concrete target map. Later receiver-closure sections in this file supersede the intermediate BX coverage counts; the final authoritative status is **23/23 resolved, zero remain**.
 
 
 ## Partial concrete receiver map: Game dialogTouchMove / dialogTouchCancel
@@ -133,7 +133,7 @@ The two Game dialog BLX-register vtable sites are distinct from the BX tail-tran
 
 The complete paired `Game::childTouchMove` / `Game::childTouchCancel` selector routes are recorded in `docs/FUNCTION_GAME_CHILD_TOUCH_BX_TARGET_NOTES.md`. Both callbacks use selector field Game+0xA844; nine embedded receiver classes have constructor-established vptrs and exact slot +0x18/+0x20 targets in both slices. Direct MapView calls, two direct Game helpers, early returns and null-sentinel branches are kept separate from vtable calls.
 
-Together with the fixed Scene::Free site and the fully mapped Game dialog, Game child-touch, Menu child-touch and Explain child-touch pairs, plus Congraturation::touchMove, **ten of 23 object-vtable BX instruction sites now have complete constructor-backed target maps; 13 receiver-dependent sites remain**.
+Historical intermediate checkpoint: ten of the 23 sites had complete constructor-backed maps at this point. Subsequent Explain, Manager and Boost shared-count/deleter closures are recorded below; final status is **23/23 resolved**.
 
 
 ## Scene::Menu child-touch receiver and target closure
@@ -150,14 +150,14 @@ The Explain BX pair is now resolved for all selector routes using selector field
 
 `Scene::Congraturation::touchMove` reads `Congraturation+0x890`, returns early for selector -1, and selects the same five constructor-backed child objects as `touchBegin/touchEnd`: selectors 0–4 choose RankList (+0x04), TotalRank (+0x5E8), AddScenario (+0x688), AddEpilogue (+0x6E0) and AllSRankClear (+0x734). It then reads slot +0x18 and tail-transfers through BX r3. All five raw words match exact child-class `touchMove` STABS entries in ARMv6/ARMv7. Selector >4 takes a zero-receiver fallback into the common unguarded vptr load. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_CONGRATURATION_TOUCHMOVE_BX_TARGET_NOTES.md`.
 
-The object-vtable BX receiver count is now **20/23 resolved; 3 remain**. This remains separate from the complete 65/65 BLX-register instruction-classification census.
+Historical intermediate checkpoint: Manager brought the object-vtable BX receiver count to 20/23. The final three Boost shared-count/deleter sites are resolved in the final closure section below.
 
 
 ## Scene::Explain::update / draw — selector-specific child receiver slots resolved
 
 Both Explain object-vtable BX sites select the same embedded child receiver from `Explain+0x8E4`: selectors 0/1/>5 → ExplainOverview (+0x04), 2 → ExplainRule (+0x9C), 3 → ExplainControl (+0x134), 4 → ExplainMode (+0x1E0), 5 → ExplainSpecialBase (+0x28C). `update()` reads slot +0x08; `draw() const` reads slot +0x0C after direct background/frame/button drawing. All ten raw slot words match exact child-class STABS functions in ARMv6/ARMv7. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_EXPLAIN_UPDATE_DRAW_BX_TARGET_NOTES.md`.
 
-The object-vtable BX census is now **12/23 receiver-resolved; 11 remain**. The remaining receiver-dependent sites retain their original scope; this checkpoint closes only Explain::update and Explain::draw.
+Historical intermediate checkpoint: this Explain::update/draw addition brought the census to 12/23 at that time. The Manager and Boost refcount closures below supersede it.
 
 
 ## Manager → Scene::Base — eight BX tail sites resolved across the five factory scenes
@@ -178,4 +178,17 @@ The raw words for all eight slots were independently read from the five concrete
 
 Full vptr/slot/BX PCs, guard instructions, raw bytes, decoded targets and exact STABS names: `docs/FUNCTION_MANAGER_BX_TARGET_NOTES.md` and machine-readable `docs/FUNCTION_MANAGER_BX_TARGET_MANIFEST.json`.
 
-The object-vtable BX census is now **20/23 receiver-resolved; 3 remain**. The only remaining receiver-dependent sites in this 23-site group are the three Boost shared-count/deleter paths listed below.
+Historical intermediate checkpoint: the three Boost shared-count/deleter sites were the last receiver-dependent entries. Their exact closures and the final 23/23 count are in the next section.
+
+
+## Final 23/23 closure — all object-vtable BX receiver and target sites resolved
+
+The last three dynamic receiver paths are now independently resolved from the original Mach-O, constructor-installed vptrs, raw `__DATA,__const` words and exact STABS function entries:
+
+1. `sp_counted_base::destroy()` loads slot +0x04 on the complete control-block object. Six concrete control-block vtables are present and constructor-backed: BackGroundMusic::Impl, SoundEffect::Impl, Texture, BackGroundMusic, the SoundEffect custom-deleter block, and Scene::Base. Each +0x04 word targets that exact derived control-block destructor.
+2. `boost::get_deleter<sp_ms_deleter<SoundEffect>>()` loads slot +0x10 from the control block in a `make_shared<SoundEffect>` path. The path constructs `sp_counted_impl_pd<SoundEffect*, sp_ms_deleter<SoundEffect>>` before calling the wrapper; its raw +0x10 word is the exact typed `get_deleter(type_info const&)` target.
+3. `sp_counted_impl_p<Scene::Base>::dispose()` loads the managed Scene* from control-block +0x38 and calls that object's vtable slot +0x04. Manager::sceneFactory bounds the receiver to Boot, Title, Free, NetworkMenu and Game; all five raw words match the corresponding exact STABS destructors.
+
+Full vptr stores, call PCs, guard paths, raw bytes and target names: `docs/FUNCTION_BOOST_SHARED_COUNT_BX_TARGET_NOTES.md`; machine-readable table: `docs/FUNCTION_BOOST_SHARED_COUNT_BX_TARGET_MANIFEST.json`.
+
+**Final object-vtable BX status: 23/23 receiver- and target-resolved, zero remaining** in ARMv6 and ARMv7. This 23-site count excludes the separate five Boost.Function manager, four Boost `_mfi` and one startup BX categories. The independent BLX-register instruction census remains 65/65 classified.

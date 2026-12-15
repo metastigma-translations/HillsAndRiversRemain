@@ -1,0 +1,500 @@
+{
+  "source_identity": {
+    "archive_sha256": "a4820bdb048a47739296afd367b4b501422d328605fe03f3ba98e31bd0b8ae62",
+    "universal_macho_sha256": "fd922082187a435164d9eefb453f1197a68e59f063d83900e2354645dc09e0de",
+    "function_catalog_sha256": "f5cc78d7a486f2274f44f11ef908bfc09ff3ea93f0ed4d01c7d31acbf201fd3a"
+  },
+  "sites": [
+    {
+      "owner": "boost::detail::sp_counted_base::destroy()",
+      "function_entry": {
+        "armv6": "0x8418",
+        "armv7": "0x7B5C"
+      },
+      "receiver": "dynamic sp_counted_base subobject in one of six final shared-control-block types; C2 constructors install the derived address point after base initialization",
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x8420",
+          "armv7": "0x7B64"
+        },
+        "slot_load": {
+          "armv6": "0x8424",
+          "armv7": "0x7B68"
+        },
+        "bx": {
+          "armv6": "0x8428",
+          "armv7": "0x7B6C"
+        }
+      },
+      "caller": {
+        "owner": "boost::detail::sp_counted_base::weak_release()",
+        "function_entry": {
+          "armv6": "0x4A32C",
+          "armv7": "0x49010"
+        },
+        "slot_load": {
+          "armv6": "0x4A36C",
+          "armv7": "0x49050"
+        },
+        "blx": {
+          "armv6": "0x4A370",
+          "armv7": "0x49054"
+        },
+        "called_slot": "sp_counted_base vptr +0x0C"
+      },
+      "concrete_targets": [
+        {
+          "type": "boost::detail::sp_counted_impl_p<ipl::BackGroundMusic::Impl>",
+          "shared_count_c2_entry": {
+            "armv6": "0x9040",
+            "armv7": "0x878C"
+          },
+          "final_vptr_store": {
+            "armv6": "0x916C",
+            "armv7": "0x88B8"
+          },
+          "vtable_symbol": {
+            "armv6": "0x1057EC",
+            "armv7": "0x1037EC"
+          },
+          "vptr": {
+            "armv6": "0x1057F4",
+            "armv7": "0x1037F4"
+          },
+          "slot": {
+            "armv6": "0x1057F8",
+            "armv7": "0x1037F8"
+          },
+          "raw_word_bytes": {
+            "armv6": "C4 97 00 00",
+            "armv7": "14 8F 00 00"
+          },
+          "raw_target": {
+            "armv6": "0x97C4",
+            "armv7": "0x8F14"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_p<ipl::BackGroundMusic::Impl>::~sp_counted_impl_p()"
+        },
+        {
+          "type": "boost::detail::sp_counted_impl_p<ipl::SoundEffect::Impl>",
+          "shared_count_c2_entry": {
+            "armv6": "0xA870",
+            "armv7": "0x9FA0"
+          },
+          "final_vptr_store": {
+            "armv6": "0xA99C",
+            "armv7": "0xA0CC"
+          },
+          "vtable_symbol": {
+            "armv6": "0x105838",
+            "armv7": "0x103838"
+          },
+          "vptr": {
+            "armv6": "0x105840",
+            "armv7": "0x103840"
+          },
+          "slot": {
+            "armv6": "0x105844",
+            "armv7": "0x103844"
+          },
+          "raw_word_bytes": {
+            "armv6": "E0 A9 00 00",
+            "armv7": "10 A1 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xA9E0",
+            "armv7": "0xA110"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_p<ipl::SoundEffect::Impl>::~sp_counted_impl_p()"
+        },
+        {
+          "type": "boost::detail::sp_counted_impl_p<ipl::Texture>",
+          "shared_count_c2_entry": {
+            "armv6": "0x4AC78",
+            "armv7": "0x4995C"
+          },
+          "final_vptr_store": {
+            "armv6": "0x4AD68",
+            "armv7": "0x49A4C"
+          },
+          "vtable_symbol": {
+            "armv6": "0x1059D0",
+            "armv7": "0x1039D0"
+          },
+          "vptr": {
+            "armv6": "0x1059D8",
+            "armv7": "0x1039D8"
+          },
+          "slot": {
+            "armv6": "0x1059DC",
+            "armv7": "0x1039DC"
+          },
+          "raw_word_bytes": {
+            "armv6": "6C 49 04 00",
+            "armv7": "54 36 04 00"
+          },
+          "raw_target": {
+            "armv6": "0x4496C",
+            "armv7": "0x43654"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_p<ipl::Texture>::~sp_counted_impl_p()"
+        },
+        {
+          "type": "boost::detail::sp_counted_impl_p<ipl::BackGroundMusic>",
+          "shared_count_c2_entry": {
+            "armv6": "0xE6880",
+            "armv7": "0xE4A60"
+          },
+          "final_vptr_store": {
+            "armv6": "0xE69B4",
+            "armv7": "0xE4B94"
+          },
+          "vtable_symbol": {
+            "armv6": "0x106C50",
+            "armv7": "0x104C50"
+          },
+          "vptr": {
+            "armv6": "0x106C58",
+            "armv7": "0x104C58"
+          },
+          "slot": {
+            "armv6": "0x106C5C",
+            "armv7": "0x104C5C"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 37 0E 00",
+            "armv7": "0C 19 0E 00"
+          },
+          "raw_target": {
+            "armv6": "0xE3720",
+            "armv7": "0xE190C"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_p<ipl::BackGroundMusic>::~sp_counted_impl_p()"
+        },
+        {
+          "type": "boost::detail::sp_counted_impl_pd<ipl::SoundEffect*, boost::detail::sp_ms_deleter<ipl::SoundEffect> >",
+          "shared_count_c2_entry": {
+            "armv6": "0xE6BD0",
+            "armv7": "0xE4DAC"
+          },
+          "final_vptr_store": {
+            "armv6": "0xE6C8C",
+            "armv7": "0xE4E68"
+          },
+          "vtable_symbol": {
+            "armv6": "0x106C78",
+            "armv7": "0x104C78"
+          },
+          "vptr": {
+            "armv6": "0x106C80",
+            "armv7": "0x104C80"
+          },
+          "slot": {
+            "armv6": "0x106C84",
+            "armv7": "0x104C84"
+          },
+          "raw_word_bytes": {
+            "armv6": "FC 5A 0E 00",
+            "armv7": "DC 3C 0E 00"
+          },
+          "raw_target": {
+            "armv6": "0xE5AFC",
+            "armv7": "0xE3CDC"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_pd<ipl::SoundEffect*, boost::detail::sp_ms_deleter<ipl::SoundEffect> >::~sp_counted_impl_pd()"
+        },
+        {
+          "type": "boost::detail::sp_counted_impl_p<Scene::Base>",
+          "shared_count_c2_entry": {
+            "armv6": "0xE3CC8",
+            "armv7": "0xE1EB4"
+          },
+          "final_vptr_store": {
+            "armv6": "0xE3DF4",
+            "armv7": "0xE1FE0"
+          },
+          "vtable_symbol": {
+            "armv6": "0x106CA8",
+            "armv7": "0x104CA8"
+          },
+          "vptr": {
+            "armv6": "0x106CB0",
+            "armv7": "0x104CB0"
+          },
+          "slot": {
+            "armv6": "0x106CB4",
+            "armv7": "0x104CB4"
+          },
+          "raw_word_bytes": {
+            "armv6": "50 44 0E 00",
+            "armv7": "3C 26 0E 00"
+          },
+          "raw_target": {
+            "armv6": "0xE4450",
+            "armv7": "0xE263C"
+          },
+          "target_symbol": "boost::detail::sp_counted_impl_p<Scene::Base>::~sp_counted_impl_p()"
+        }
+      ]
+    },
+    {
+      "owner": "boost::get_deleter<sp_ms_deleter<ipl::SoundEffect>>()",
+      "function_entry": {
+        "armv6": "0xE2D40",
+        "armv7": "0xE0F40"
+      },
+      "receiver": "control-block pointer from shared_ptr<ipl::SoundEffect> at shared_ptr+0x04; this exact caller constructs sp_counted_impl_pd<SoundEffect*, sp_ms_deleter<SoundEffect>>",
+      "dispatch_pcs": {
+        "control_block_load": {
+          "armv6": "0xE2D40",
+          "armv7": "0xE0F40"
+        },
+        "null_check": {
+          "armv6": "0xE2D44",
+          "armv7": "0xE0F44"
+        },
+        "vptr_load": {
+          "armv6": "0xE2D4C",
+          "armv7": "0xE0F4C"
+        },
+        "slot_load": {
+          "armv6": "0xE2D54",
+          "armv7": "0xE0F54"
+        },
+        "bx": {
+          "armv6": "0xE2D5C",
+          "armv7": "0xE0F5C"
+        }
+      },
+      "direct_caller": {
+        "owner": "boost::make_shared<ipl::SoundEffect, std::string const&, char const (&)[4]>",
+        "function_entry": {
+          "armv6": "0xE6F0C",
+          "armv7": "0xE50E8"
+        },
+        "shared_ptr_constructor_call": {
+          "armv6": "0xE6F78",
+          "armv7": "0xE5154"
+        },
+        "shared_ptr_constructor_entry": {
+          "armv6": "0xE6E04",
+          "armv7": "0xE4FE0"
+        },
+        "shared_count_constructor_call": {
+          "armv6": "0xE6E7C",
+          "armv7": "0xE5058"
+        },
+        "shared_count_constructor_entry": {
+          "armv6": "0xE6BD0",
+          "armv7": "0xE4DAC"
+        },
+        "final_vptr_store": {
+          "armv6": "0xE6C8C",
+          "armv7": "0xE4E68"
+        },
+        "get_deleter_call": {
+          "armv6": "0xE6FF4",
+          "armv7": "0xE51D0"
+        },
+        "direct_get_deleter_call_count_per_slice": 1
+      },
+      "vtable_symbol": {
+        "armv6": "0x106C78",
+        "armv7": "0x104C78"
+      },
+      "vptr": {
+        "armv6": "0x106C80",
+        "armv7": "0x104C80"
+      },
+      "effective_slot": {
+        "armv6": "0x106C90",
+        "armv7": "0x104C90"
+      },
+      "raw_word_bytes": {
+        "armv6": "3C 2F 0E 00",
+        "armv7": "3C 11 0E 00"
+      },
+      "raw_target": {
+        "armv6": "0xE2F3C",
+        "armv7": "0xE113C"
+      },
+      "target_symbol": "boost::detail::sp_counted_impl_pd<ipl::SoundEffect*, boost::detail::sp_ms_deleter<ipl::SoundEffect> >::get_deleter(std::type_info const&)",
+      "managed_pointer_storage": {
+        "armv6": "0xE6C98",
+        "armv7": "0xE4E74",
+        "offset": "control-block+0x38"
+      }
+    },
+    {
+      "owner": "boost::detail::sp_counted_impl_p<Scene::Base>::dispose()",
+      "function_entry": {
+        "armv6": "0xE3AA0",
+        "armv7": "0xE1C8C"
+      },
+      "receiver": "Scene::Base* stored in this control block at +0x38; concrete dynamic class is bounded by Manager::sceneFactory keys 0..4",
+      "dispatch_pcs": {
+        "managed_object_load": {
+          "armv6": "0xE3AA0",
+          "armv7": "0xE1C8C"
+        },
+        "null_check": {
+          "armv6": "0xE3AA4",
+          "armv7": "0xE1C90"
+        },
+        "scene_vptr_load": {
+          "armv6": "0xE3AAC",
+          "armv7": "0xE1C98"
+        },
+        "slot_load": {
+          "armv6": "0xE3AB0",
+          "armv7": "0xE1C9C"
+        },
+        "bx": {
+          "armv6": "0xE3AB4",
+          "armv7": "0xE1CA0"
+        }
+      },
+      "control_block_constructor": {
+        "owner": "boost::detail::shared_count::shared_count<Scene::Base>(Scene::Base*)",
+        "function_entry": {
+          "armv6": "0xE3CC8",
+          "armv7": "0xE1EB4"
+        },
+        "manager_scene_factory_call": {
+          "armv6": "0xE1150",
+          "armv7": "0xDF384"
+        },
+        "final_vptr_store": {
+          "armv6": "0xE3DF4",
+          "armv7": "0xE1FE0"
+        },
+        "managed_scene_pointer_store": {
+          "armv6": "0xE3DFC",
+          "armv7": "0xE1FE8"
+        },
+        "vtable_symbol": {
+          "armv6": "0x106CA8",
+          "armv7": "0x104CA8"
+        },
+        "vptr": {
+          "armv6": "0x106CB0",
+          "armv7": "0x104CB0"
+        }
+      },
+      "scene_targets": [
+        {
+          "class": "Scene::Boot",
+          "scene_vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058BC",
+            "armv7": "0x1038BC"
+          },
+          "raw_word_bytes": {
+            "armv6": "84 EB 00 00",
+            "armv7": "40 E2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xEB84",
+            "armv7": "0xE240"
+          },
+          "target_symbol": "Scene::Boot::~Boot()"
+        },
+        {
+          "class": "Scene::Title",
+          "scene_vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105BE8",
+            "armv7": "0x103BE8"
+          },
+          "raw_word_bytes": {
+            "armv6": "C0 81 05 00",
+            "armv7": "AC 6C 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x581C0",
+            "armv7": "0x56CAC"
+          },
+          "target_symbol": "Scene::Title::~Title()"
+        },
+        {
+          "class": "Scene::Free",
+          "scene_vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C3C",
+            "armv7": "0x103C3C"
+          },
+          "raw_word_bytes": {
+            "armv6": "50 05 06 00",
+            "armv7": "88 EE 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x60550",
+            "armv7": "0x5EE88"
+          },
+          "target_symbol": "Scene::Free::~Free()"
+        },
+        {
+          "class": "Scene::NetworkMenu",
+          "scene_vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063BC",
+            "armv7": "0x1043BC"
+          },
+          "raw_word_bytes": {
+            "armv6": "40 D0 0B 00",
+            "armv7": "A8 B5 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBD040",
+            "armv7": "0xBB5A8"
+          },
+          "target_symbol": "Scene::NetworkMenu::~NetworkMenu()"
+        },
+        {
+          "class": "Scene::Game",
+          "scene_vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105910",
+            "armv7": "0x103910"
+          },
+          "raw_word_bytes": {
+            "armv6": "B4 4C 03 00",
+            "armv7": "C8 3B 03 00"
+          },
+          "raw_target": {
+            "armv6": "0x34CB4",
+            "armv7": "0x33BC8"
+          },
+          "target_symbol": "Scene::Game::~Game()"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "object_vtable_bx_sites_total": 23,
+    "receiver_and_target_resolved": 23,
+    "receiver_dependent_remaining": 0,
+    "newly_resolved_in_this_checkpoint": 3,
+    "remaining_indirect_groups_not_part_of_23_object_vtable_bx": [
+      "5 Boost.Function manager/invoker BX sites",
+      "4 Boost _mfi BX sites",
+      "1 startup _exit BX site"
+    ],
+    "separate_blx_register_classification": "65/65 classified; unchanged"
+  }
+}
