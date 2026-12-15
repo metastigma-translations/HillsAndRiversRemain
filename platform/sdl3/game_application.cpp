@@ -328,14 +328,34 @@ engine::GameSuspendResumePrepareResult
 GameApplication::prepareOuterSuspendResume(
     const std::uint8_t* littleEndianBytes,
     std::size_t byteCount) {
-    return engine::prepareGameSuspendResumeBeforeGameStart(
+    if (pendingOuterSuspendResumePlan_.has_value()) {
+        engine::GameSuspendResumePrepareResult result{};
+        result.status =
+            engine::GameSuspendResumePrepareStatus::resume_plan_already_pending;
+        return result;
+    }
+    auto result = engine::prepareGameSuspendResumeBeforeGameStart(
         gameRuntime_, littleEndianBytes, byteCount);
+    if (result.plan.has_value()) {
+        pendingOuterSuspendResumePlan_ = *result.plan;
+    }
+    return result;
 }
 
 engine::GameSuspendResumeRestoreResult
-GameApplication::restoreOuterSuspendResumeAfterGameStart(
-    const engine::GameSuspendResumePlan& plan) {
-    return engine::restoreGameSuspendAfterGameStart(gameRuntime_, plan);
+GameApplication::restoreOuterSuspendResumeAfterGameStart() {
+    if (!pendingOuterSuspendResumePlan_.has_value()) {
+        engine::GameSuspendResumeRestoreResult result{};
+        result.status =
+            engine::GameSuspendResumeRestoreStatus::resume_plan_unavailable;
+        return result;
+    }
+    auto result = engine::restoreGameSuspendAfterGameStart(
+        gameRuntime_, *pendingOuterSuspendResumePlan_);
+    if (result) {
+        pendingOuterSuspendResumePlan_.reset();
+    }
+    return result;
 }
 
 bool GameApplication::start(const ApplicationConfig& config) {
