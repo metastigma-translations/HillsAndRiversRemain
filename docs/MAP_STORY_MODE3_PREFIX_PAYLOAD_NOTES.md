@@ -74,3 +74,19 @@ Resolve the matching BASE_DATA record(s) for matrix coordinates (8,6) and (25,19
 ## 5. Resolved BASE_DATA target and invalid-coordinate fallback
 
 The BASE_DATA matrix is 10×10: `indexToMatrix(i)` stores `i%10` at +0x7C and `i/10` at +0x80, while world positions are `160*x+240` and `144*y+160`. Thus map.dat's (8,6) is slot 68 and world point (1520,1024). Trial/tgs (25,19) cannot match any row. The explicit branch scans all 100 rows (stride 0xB4); after no match it loads literal 0.0 into both world-coordinate registers and still calls `worldToViewPos`. Full V6/V7 PCs and the other explicit targets in sections 6–9: `docs/MAP_SCROLLSCRIPT_BASE_TARGET_RESOLUTION.md`.
+
+
+## 6. Section-9 event index 1 is deferred through RunStartScript, not Game::EventCheck
+
+The corrected parse identifies the opcode-24 map-scroll command at section-relative 0x2731 as nested command 90 (zero-based) of event index 1 (zero-based). The 30-byte descriptor begins at 0x2553; its signed event-type byte at +1 is **1**, and its appearance byte at +6 is **0**.
+
+**Confirmed scheduling path:**
+
+1. During `Script::LoadMapEvent`, `EventDataInit(1)` reads descriptor byte +1. For value 1 it calls `IsEventAppear(1)`; descriptor +6 = 0 takes the immediate-success appearance branch. It stores event index 1 in the single deferred slot `Script +0x118` (ARMv7 store 0x73F44; ARMv6 store 0x75788). It does not call `ReserveScript` at this point.
+2. On the ordinary Story selector-0 transition, `Game::updateStageAnimation()` is the release caller: when process 3 completes its stage animation it sets the Game process selector to 1, then calls `Game::RunStartScript()`. Its `Game +0xA7E4 != 5` gate passes for Story selector 0 (ARMv7 call 0x17178; ARMv6 0x17D20).
+3. `RunStartScript()` reads `Script +0x118`; for the pending value 1 it calls `ReserveScript(1)`, clears +0x118 to -1, then sets `Script +0xB48 = 1`. It does not execute the nested command list inline.
+4. The next eligible `GameScene()` update calls `EventCtrl()` before `Script::isRun()` and before process dispatch. The reserved event is therefore first advanced with the Game process selector already set to **1**. The first nested command is not executed by EventDataInit, updateStageAnimation, or RunStartScript themselves.
+
+**Why Game::EventCheck is not the trigger for this record:** the descriptor byte +1 is 1, while the paired `Script::EventCheck` dispatcher uses type-specific checks for event types 2, 3, 4 and 5. For example, `SetArmyMove` invokes `EventCheck(2,2,...)`; that search cannot match this type-1 descriptor. The correct section-9 event scheduling path is EventDataInit → Script +0x118 → Game::updateStageAnimation → Game::RunStartScript → ReserveScript → next EventCtrl.
+
+**Still open for the event-time camera result:** prove the values of `Game +0xABC0` and `Game +0xA87C` at the EventCtrl/command-90 window, and determine whether the active process-1 touch route can reach any pinch/zoom helper. Do not substitute the process-6/16 bypass result for process 1 without a process-1 child-touch proof. The scale remains dynamic until those gates and the event-time input path are closed.
