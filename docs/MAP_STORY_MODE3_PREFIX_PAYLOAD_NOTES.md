@@ -142,18 +142,18 @@ The first beyond-end request for map.dat section 9 is iteration 193 / third entr
 
 There is **no local comparison of the requested index with the section string's length** between the operator[] call and the byte dereference. The loop bound check at ARMv7 `0x6D0AC–0x6D0B8` / ARMv6 `0x6E870–0x6E87C` compares the stalled progress counter against the parser control bound, not the byte cursor against the string size. Thus the first out-of-range length-byte request is handed to the external string operator and, if it returns, its returned pointer is read as an unsigned length byte and used to advance the cursor.
 
-The operator is an external `std::string::operator[](unsigned long)` symbol (not `std::string::at`); its implementation is in the system `libstdc++.6.dylib`, not in this Mach-O code slice. This static binary alone does not establish what that particular OS library build does when passed an index greater than the string size. Do not infer a defined character value, assertion, trap, or safe continuation from the callsite. For C++ string operator[] with an index greater than size, the language/library contract does not provide a valid character result.
+The operator is the mutable external `std::string::operator[](unsigned long)` symbol `__ZNSsixEm`, not `std::string::at`. Its exact iPhoneOS 4.3 SDK implementation has since been recovered and is documented in section 11: it performs optional copy-on-write handling and returns `data + index` without comparing the index to the logical length. The caller then performs the byte read shown above. The only remaining unknown is the physical result of dereferencing this out-of-range address in the specific heap mapping; do not infer a deterministic byte or a guaranteed fault.
 
 ### Exception cleanup boundary
 
 `MapData::LoadMapData` registers an SjLj unwind context (ARMv7 `0x6C234`; ARMv6 `0x6DA00`). Its cleanup path destroys the temporary section string and calls `__Unwind_SjLj_Resume` (ARMv7 `0x6D174`; ARMv6 `0x6E938`), then normal completion has a separate string destructor / `__Unwind_SjLj_Unregister` path (ARMv7 `0x6D178–0x6D18C`; ARMv6 `0x6E93C–0x6E950`). No local catch/recovery branch converts an exception from this area into a normal false return. This describes what happens **if** an exception is thrown; it does not prove that operator[] throws for this index.
 
-**Result:** confirmed caller behavior is an unchecked external string subscript followed by an immediate byte read; confirmed function-level exception behavior is cleanup then exception propagation if an exception arrives. The actual result of the invalid subscript remains **unknown** without the matching iOS system-library implementation or a reproducible native runtime. The earlier conclusion remains unchanged: there is no proven native event-directory / EventCtrl / opcode-24 execution window for stock section 9.
+**Corrected result (section 11 supersedes the earlier library gap):** the matching iPhoneOS 4.3 SDK's mutable `operator[]` has no bounds check and returns the computed `data+index` reference address; it does not throw `std::out_of_range` for this index. The caller's immediate LDRB is the first physical out-of-bounds memory access. If that memory access itself faults, it is a hardware fault, not a C++ bounds exception; the SjLj cleanup path is relevant only if an actual C++ exception is thrown. The exact byte/fault outcome remains unknown without the allocation/heap mapping. There is still no proven native event-directory / EventCtrl / opcode-24 execution window for stock section 9.
 
 
 ## 8. Apple OSS libstdc++ source cross-check for the imported operator[]
 
-The app Mach-O imports `/usr/lib/libstdc++.6.dylib` with compatibility version 7.0.0 and current version 7.9.0 in both ARM slices. The matching dylib is not bundled in the supplied archive, so its exact implementation binary is unavailable here.
+The app Mach-O imports `/usr/lib/libstdc++.6.dylib` with compatibility version 7.0.0 and current version 7.9.0 in both ARM slices. The full iPhoneOS 4.3 SDK dylib with the same install name/version tuple has now been recovered and disassembled; the device's installed OS image itself was not separately extracted.
 
 A period-matched Apple open-source source snapshot provides a strong, but not exact-binary, cross-check:
 
@@ -168,7 +168,7 @@ Source links (Apple OSS):
 - [Apple libstdcxx Xcode project build settings](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/libstdcxx.xcodeproj/project.pbxproj#L1840-L1941)
 - [Apple source package provenance](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/doc/libstdcxx.plist)
 
-**Qualification:** the app's `current version 7.9.0` is a Mach-O load-command value, while the open-source commit is identified as package import `libstdcxx-56`. The available material does not directly bind that precise 7.9.0 ARM dylib build to this exact repository commit. Therefore the source strongly supports the unchecked `_M_data()[pos]` model for the same Apple/GCC 4.2.1-era library family, but the result of the invalid read in the exact system dylib remains **unproven**. In particular, do not claim a deterministic byte, exception, assertion, or fault.
+**Qualification:** the 4.2.1 source snapshots independently support the same implementation, but they are no longer the sole evidence: section 11 contains the full iPhoneOS 4.3 SDK dylib with the exact current-version 7.9.0 / compatibility-version 7.0.0 tuple. The SDK-binary function body is confirmed unchecked in both ARM slices. The remaining distinction is only that the device's installed system image was not byte-compared with the SDK file; no deterministic adjacent byte or actual device fault is asserted.
 
 
 ## 9. Mode-3 progress counter is independent of every returned prefix length
@@ -218,7 +218,7 @@ Apple OSS source history contains three nearby `libstdcxx` imports:
 
 All three snapshots' mutable `basic_string::operator[](size_type)` bodies are the same unchecked implementation (debug assertion macros, `_M_leak()`, then `_M_data()[pos]`). The first two snapshots share the same source blob hash for this header; the third changes the file blob but retains the same function body. The project settings in the available ARMv6/ARMv7 snapshot do not define `_GLIBCXX_DEBUG`, and default to Release.
 
-This makes the unchecked model a consistent Apple/GCC 4.2.1-era source result closely aligned with the supplied app's iOS 4.3 SDK/compiler metadata. It still does not map the app's linked `libstdc++.6.dylib current version 7.9.0` to an exact OS binary or one exact OSS import commit. Preserve that as an exact-build unknown.
+This makes the unchecked model consistent across the period-matched Apple/GCC 4.2.1 sources. Section 11 additionally identifies and disassembles the full iPhoneOS 4.3 SDK dylib whose install name and version tuple exactly match the app's import. The device runtime image itself remains unextracted, but the SDK implementation is no longer an inference from header source alone.
 
 
 ## 11. Exact iPhoneOS 4.3 SDK libstdc++ binary — operator[] is unchecked in both slices
