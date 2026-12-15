@@ -168,5 +168,676 @@
       "record_count": 100,
       "record_stride_bytes": 180
     }
+  },
+  "state_header_values": {
+    "6": {
+      "header_offsets": [
+        "0x19",
+        "0x1A",
+        "0x1B",
+        "0x1C"
+      ],
+      "raw_bytes": "0A 19 3E FF",
+      "signed_base_indices": [
+        10,
+        25,
+        62,
+        -1
+      ],
+      "resolved": [
+        {
+          "index": 10,
+          "matrix": {
+            "x": 0,
+            "y": 1
+          },
+          "world": {
+            "x": 240,
+            "y": 304
+          }
+        },
+        {
+          "index": 25,
+          "matrix": {
+            "x": 5,
+            "y": 2
+          },
+          "world": {
+            "x": 1040,
+            "y": 448
+          }
+        },
+        {
+          "index": 62,
+          "matrix": {
+            "x": 2,
+            "y": 6
+          },
+          "world": {
+            "x": 560,
+            "y": 1024
+          }
+        },
+        null
+      ]
+    },
+    "7": {
+      "header_offsets": [
+        "0x19",
+        "0x1A",
+        "0x1B",
+        "0x1C"
+      ],
+      "raw_bytes": "00 40 3F 20",
+      "signed_base_indices": [
+        0,
+        64,
+        63,
+        32
+      ],
+      "resolved": [
+        {
+          "index": 0,
+          "matrix": {
+            "x": 0,
+            "y": 0
+          },
+          "world": {
+            "x": 240,
+            "y": 160
+          }
+        },
+        {
+          "index": 64,
+          "matrix": {
+            "x": 4,
+            "y": 6
+          },
+          "world": {
+            "x": 880,
+            "y": 1024
+          }
+        },
+        {
+          "index": 63,
+          "matrix": {
+            "x": 3,
+            "y": 6
+          },
+          "world": {
+            "x": 720,
+            "y": 1024
+          }
+        },
+        {
+          "index": 32,
+          "matrix": {
+            "x": 2,
+            "y": 3
+          },
+          "world": {
+            "x": 560,
+            "y": 592
+          }
+        }
+      ]
+    },
+    "8": {
+      "header_offsets": [
+        "0x19",
+        "0x1A",
+        "0x1B",
+        "0x1C"
+      ],
+      "raw_bytes": "41 17 FF FF",
+      "signed_base_indices": [
+        65,
+        23,
+        -1,
+        -1
+      ],
+      "resolved": [
+        {
+          "index": 65,
+          "matrix": {
+            "x": 5,
+            "y": 6
+          },
+          "world": {
+            "x": 1040,
+            "y": 1024
+          }
+        },
+        {
+          "index": 23,
+          "matrix": {
+            "x": 3,
+            "y": 2
+          },
+          "world": {
+            "x": 720,
+            "y": 448
+          }
+        },
+        null,
+        null
+      ]
+    },
+    "9": {
+      "header_offsets": [
+        "0x19",
+        "0x1A",
+        "0x1B",
+        "0x1C"
+      ],
+      "raw_bytes": "62 09 0C 54",
+      "signed_base_indices": [
+        98,
+        9,
+        12,
+        84
+      ],
+      "resolved": [
+        {
+          "index": 98,
+          "matrix": {
+            "x": 8,
+            "y": 9
+          },
+          "world": {
+            "x": 1520,
+            "y": 1456
+          }
+        },
+        {
+          "index": 9,
+          "matrix": {
+            "x": 9,
+            "y": 0
+          },
+          "world": {
+            "x": 1680,
+            "y": 160
+          }
+        },
+        {
+          "index": 12,
+          "matrix": {
+            "x": 2,
+            "y": 1
+          },
+          "world": {
+            "x": 560,
+            "y": 304
+          }
+        },
+        {
+          "index": 84,
+          "matrix": {
+            "x": 4,
+            "y": 8
+          },
+          "world": {
+            "x": 880,
+            "y": 1312
+          }
+        }
+      ]
+    }
+  },
+  "map_scroll_commands": [
+    {
+      "section": 6,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 25,
+      "offset": "0x1BDB",
+      "selector": 2,
+      "target": {
+        "index": 62,
+        "matrix": {
+          "x": 2,
+          "y": 6
+        },
+        "world": {
+          "x": 560,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 37,
+      "offset": "0x1C15",
+      "selector": 0,
+      "target": {
+        "index": 10,
+        "matrix": {
+          "x": 0,
+          "y": 1
+        },
+        "world": {
+          "x": 240,
+          "y": 304
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 20,
+      "offset": "0x1CC4",
+      "selector": -1,
+      "target": {
+        "x": 5,
+        "y": 5,
+        "index": 55,
+        "world": {
+          "x": 1040,
+          "y": 880
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 47,
+      "offset": "0x1D4F",
+      "selector": 0,
+      "target": {
+        "index": 10,
+        "matrix": {
+          "x": 0,
+          "y": 1
+        },
+        "world": {
+          "x": 240,
+          "y": 304
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 60,
+      "offset": "0x1D98",
+      "selector": 0,
+      "target": {
+        "index": 10,
+        "matrix": {
+          "x": 0,
+          "y": 1
+        },
+        "world": {
+          "x": 240,
+          "y": 304
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 9,
+      "command_index_zero_based": 18,
+      "offset": "0x2389",
+      "selector": -1,
+      "target": {
+        "x": 5,
+        "y": 5,
+        "index": 55,
+        "world": {
+          "x": 1040,
+          "y": 880
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 9,
+      "command_index_zero_based": 45,
+      "offset": "0x2414",
+      "selector": 0,
+      "target": {
+        "index": 10,
+        "matrix": {
+          "x": 0,
+          "y": 1
+        },
+        "world": {
+          "x": 240,
+          "y": 304
+        }
+      }
+    },
+    {
+      "section": 6,
+      "event_index_zero_based": 9,
+      "command_index_zero_based": 58,
+      "offset": "0x245D",
+      "selector": 0,
+      "target": {
+        "index": 10,
+        "matrix": {
+          "x": 0,
+          "y": 1
+        },
+        "world": {
+          "x": 240,
+          "y": 304
+        }
+      }
+    },
+    {
+      "section": 7,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 30,
+      "offset": "0x1FBB",
+      "selector": 2,
+      "target": {
+        "index": 63,
+        "matrix": {
+          "x": 3,
+          "y": 6
+        },
+        "world": {
+          "x": 720,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 7,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 44,
+      "offset": "0x2007",
+      "selector": 0,
+      "target": {
+        "index": 0,
+        "matrix": {
+          "x": 0,
+          "y": 0
+        },
+        "world": {
+          "x": 240,
+          "y": 160
+        }
+      }
+    },
+    {
+      "section": 7,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 53,
+      "offset": "0x21B7",
+      "selector": 1,
+      "target": {
+        "index": 64,
+        "matrix": {
+          "x": 4,
+          "y": 6
+        },
+        "world": {
+          "x": 880,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 7,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 65,
+      "offset": "0x21FE",
+      "selector": 4,
+      "target": "no-scroll"
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 4,
+      "offset": "0x21B0",
+      "selector": -1,
+      "target": {
+        "x": 4,
+        "y": 7,
+        "index": 74,
+        "world": {
+          "x": 880,
+          "y": 1168
+        }
+      }
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 77,
+      "offset": "0x237E",
+      "selector": 0,
+      "target": {
+        "index": 65,
+        "matrix": {
+          "x": 5,
+          "y": 6
+        },
+        "world": {
+          "x": 1040,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 117,
+      "offset": "0x245B",
+      "selector": -1,
+      "target": {
+        "x": 4,
+        "y": 7,
+        "index": 74,
+        "world": {
+          "x": 880,
+          "y": 1168
+        }
+      }
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 2,
+      "command_index_zero_based": 124,
+      "offset": "0x2484",
+      "selector": 0,
+      "target": {
+        "index": 65,
+        "matrix": {
+          "x": 5,
+          "y": 6
+        },
+        "world": {
+          "x": 1040,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 7,
+      "command_index_zero_based": 5,
+      "offset": "0x26EA",
+      "selector": 1,
+      "target": {
+        "index": 23,
+        "matrix": {
+          "x": 3,
+          "y": 2
+        },
+        "world": {
+          "x": 720,
+          "y": 448
+        }
+      }
+    },
+    {
+      "section": 8,
+      "event_index_zero_based": 7,
+      "command_index_zero_based": 19,
+      "offset": "0x272F",
+      "selector": 0,
+      "target": {
+        "index": 65,
+        "matrix": {
+          "x": 5,
+          "y": 6
+        },
+        "world": {
+          "x": 1040,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 5,
+      "offset": "0x2587",
+      "selector": 3,
+      "target": {
+        "index": 84,
+        "matrix": {
+          "x": 4,
+          "y": 8
+        },
+        "world": {
+          "x": 880,
+          "y": 1312
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 15,
+      "offset": "0x25B6",
+      "selector": 1,
+      "target": {
+        "index": 9,
+        "matrix": {
+          "x": 9,
+          "y": 0
+        },
+        "world": {
+          "x": 1680,
+          "y": 160
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 29,
+      "offset": "0x25FE",
+      "selector": 0,
+      "target": {
+        "index": 98,
+        "matrix": {
+          "x": 8,
+          "y": 9
+        },
+        "world": {
+          "x": 1520,
+          "y": 1456
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 55,
+      "offset": "0x2684",
+      "selector": 3,
+      "target": {
+        "index": 84,
+        "matrix": {
+          "x": 4,
+          "y": 8
+        },
+        "world": {
+          "x": 880,
+          "y": 1312
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 64,
+      "offset": "0x26B1",
+      "selector": 1,
+      "target": {
+        "index": 9,
+        "matrix": {
+          "x": 9,
+          "y": 0
+        },
+        "world": {
+          "x": 1680,
+          "y": 160
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 74,
+      "offset": "0x26E0",
+      "selector": 0,
+      "target": {
+        "index": 98,
+        "matrix": {
+          "x": 8,
+          "y": 9
+        },
+        "world": {
+          "x": 1520,
+          "y": 1456
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 90,
+      "offset": "0x2731",
+      "selector": -1,
+      "target": {
+        "x": 8,
+        "y": 6,
+        "index": 68,
+        "world": {
+          "x": 1520,
+          "y": 1024
+        }
+      }
+    },
+    {
+      "section": 9,
+      "event_index_zero_based": 1,
+      "command_index_zero_based": 98,
+      "offset": "0x275C",
+      "selector": 0,
+      "target": {
+        "index": 98,
+        "matrix": {
+          "x": 8,
+          "y": 9
+        },
+        "world": {
+          "x": 1520,
+          "y": 1456
+        }
+      }
+    }
+  ],
+  "selector_contract": {
+    "4": "immediate return; no scroll-target update",
+    "0..3": "STATE_DATA[selector].baseIndex at +0x04 -> BASE_DATA[index] -> world point +0x84/+0x88",
+    "-1": "explicit 10x10 BASE_DATA matrix coordinate at payload +2/+3; no match uses world point (0,0)"
   }
 }

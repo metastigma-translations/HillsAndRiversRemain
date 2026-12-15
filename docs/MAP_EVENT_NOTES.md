@@ -3253,3 +3253,8 @@ Opcode 24 is `Script::mapScrollScript`. Its payload byte +1 is signed target sel
 
 
 The 10×10 BASE_DATA mapping is `x=index%10`, `y=index/10`; `world_x=160*x+240`, `world_y=144*y+160`. The map.dat pair (8,6) resolves to index 68 and world point (1520,1024). The trial/tgs pair (25,19) has no match. The handler's no-match path loads zero for both world coordinates and still calls `worldToViewPos`, so the variant command feeds (0,0) into the view transform. This is not a 30×30 map-tile coordinate. See `docs/MAP_SCROLLSCRIPT_BASE_TARGET_RESOLUTION.md` for exact V6/V7 PCs and all explicit selector -1 targets in sections 6–9.
+
+
+## mapScrollScript state selectors 0..3
+
+The four state base indexes are read as signed bytes from section offsets 0x19–0x1C into `STATE_DATA[0..3].baseIndex`. `mapScrollScript` selectors 0..3 read the selected state's +0x04 base index, then the BASE_DATA row's world point +0x84/+0x88. Selector 4 returns without changing the scroll target; selector -1 uses the separate 10×10 matrix lookup. Full values and every command occurrence in sections 6–9: `docs/MAP_SCROLLSCRIPT_STATE_SELECTOR_RESOLUTION.md`.

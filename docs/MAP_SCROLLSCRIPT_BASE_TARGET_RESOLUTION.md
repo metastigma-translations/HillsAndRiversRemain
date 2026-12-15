@@ -98,3 +98,14 @@ Section 7 has no selector -1 mapScrollScript command in the parsed event directo
 ## 5. Next bounded step
 
 Audit the other mapScrollScript selector branch: selectors 0..3 load `STATE_DATA[selector].baseIndex` from +0x04, then use that BASE_DATA row's +0x84/+0x88 world point. Trace how the four state base indexes are initialized for Story sections 6–9 and map each command to its actual destination. Selector 4 returns without changing the scroll target.
+
+
+## 6. State selectors 0..3 are now resolved
+
+The four state base indexes are signed bytes at section offsets 0x19–0x1C, copied into `STATE_DATA[0..3].baseIndex`. Values for sections 6–9 are:
+- section 6: `[10,25,62,-1]`
+- section 7: `[0,64,63,32]`
+- section 8: `[65,23,-1,-1]`
+- section 9: `[98,9,12,84]`
+
+The selector 0..3 branch of `mapScrollScript` indexes that state record, reads +0x04, then uses the corresponding BASE_DATA world point +0x84/+0x88. Selector 4 returns without updating scroll. Full per-command mapping and world points: `docs/MAP_SCROLLSCRIPT_STATE_SELECTOR_RESOLUTION.md`. The next unresolved layer is the `worldToViewPos` transform and subsequent scroll-target writes.
