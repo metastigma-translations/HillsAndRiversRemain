@@ -22,6 +22,20 @@ game::GameSuspendPayload makePayload(
     assert(decoded.has_value());
     return *decoded;
 }
+std::vector<std::uint8_t> encodeLittleEndianBytes(
+    const game::GameSuspendPayload& payload)
+{
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(payload.words().size() * sizeof(std::int32_t));
+    for (const std::int32_t word : payload.words()) {
+        const std::uint32_t bits = static_cast<std::uint32_t>(word);
+        bytes.push_back(static_cast<std::uint8_t>(bits & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 8u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 16u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 24u) & 0xFFu));
+    }
+    return bytes;
+}
 engine::GameEngineRuntime makeRuntime(
     bool withScriptOwner = true,
     bool withMapBaseline = true)
@@ -157,6 +171,42 @@ bool testProcessSelectorDriftIsRejected() {
     assert(runtime.eventTextRuntime().recordCount() == 0);
     return true;
 }
+
+bool testLittleEndianByteEntryPointUsesExistingCodec() {
+    const auto payload = makePayload(9);
+    const auto bytes = encodeLittleEndianBytes(payload);
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(
+        runtime, bytes.data(), bytes.size());
+    assert(prepared);
+    assert(prepared.payloadError == game::GameSuspendPayloadError::none);
+    assert(runtime.state().mapIndexA7E0 == 9);
+    assert(runtime.state().processSelector == 9);
+    return true;
+}
+bool testMalformedByteEntryPointDoesNotMutateRuntime() {
+    const std::array<std::uint8_t, 3> malformed{{0x01u, 0x02u, 0x03u}};
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(
+        runtime, malformed.data(), malformed.size());
+    assert(prepared.status ==
+           engine::GameSuspendResumePrepareStatus::invalid_payload_bytes);
+    assert(prepared.payloadError ==
+           game::GameSuspendPayloadError::byte_count_not_word_aligned);
+    assert(!runtime.state().mapIndexA7E0.has_value());
+    assert(runtime.state().processSelector == 0);
+    return true;
+}
+bool testNullByteEntryPointReportsCodecError() {
+    auto runtime = makeRuntime();
+    const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(
+        runtime, static_cast<const std::uint8_t*>(nullptr), 0);
+    assert(prepared.status ==
+           engine::GameSuspendResumePrepareStatus::invalid_payload_bytes);
+    assert(prepared.payloadError == game::GameSuspendPayloadError::null_source);
+    assert(!runtime.state().mapIndexA7E0.has_value());
+    return true;
+}
 } // namespace
 int main() {
     const bool success =
@@ -166,7 +216,10 @@ int main() {
         testMissingScriptOwnerFailsBeforePublishingWorld() &&
         testMissingMapLoadBaselineIsRejected() &&
         testMapSelectorDriftIsRejected() &&
-        testProcessSelectorDriftIsRejected();
+        testProcessSelectorDriftIsRejected() &&
+        testLittleEndianByteEntryPointUsesExistingCodec() &&
+        testMalformedByteEntryPointDoesNotMutateRuntime() &&
+        testNullByteEntryPointReportsCodecError();
     if (success) {
         return 0;
     }
