@@ -93,3 +93,15 @@ For Story Matrix[0]=(5,5), the table values are W=1247, H=1023, Mx=-3.2, My=4.48
 Because the V6/V7 transform math and all six tables match, the extra V7 +64 world-unit anchor on both axes is a true final-target difference. At s=0.5 it yields delta view target (-0.0256616,+0.0738221). Section-9 map.dat view targets are V6 (-1.270409,1.810342) and V7 (-1.296071,1.884164), conditional on scale remaining 0.5. Trial/tgs no-match fallback world point (0,0) gives V6 (-0.660946,0.629189), V7 (-0.686608,0.703011), under the same condition.
 
 Scale is read dynamically from Game+42564, and zoom can update it. These values therefore describe the initial-scale evaluation, not an unconditional event-time capture. Full raw tables, PCs and hashes: `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
+
+
+## 6. Event-time scale is dynamic but bounded
+
+GameSceneInit sets scale to 0.5f, but this field is updated by `Game::zoom(float)`. `Game::updateZoom()` clamps the live scale to [0.5,1.0] before calling zoom. Double-tap starts a zoom transition, pinch calls zoom, and touch/update processing calls updateZoom. Therefore an arbitrary later Story mapScrollScript command cannot be assumed to run at 0.5f.
+
+For any current scale s in [0.5,1.0], V7's extra +64 pre-call anchor changes the final view target by:
+```text
+deltaX = [-3.2 + 5.4*(1-s)] * 64/1247
+deltaY = [4.48 - 6.6*(1-s)] * 64/1023
+```
+The delta ranges from (-0.0256616,+0.0738221) at s=0.5 to (-0.1642342,+0.2802737) at s=1.0. The exact target for a particular event needs the live Game+42564 value at that event.

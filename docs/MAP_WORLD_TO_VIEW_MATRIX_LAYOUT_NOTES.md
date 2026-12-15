@@ -171,3 +171,28 @@ These are binary32-sequence evaluations rounded for display. The scale is read d
 ## 8. Remaining transform work
 
 The Matrix[40] initializer, all six 11-element table contents and the worldToViewPos formula are closed for both slices. Remaining: establish the event-time scale for a particular scripted scroll command if an exact in-play numeric target is needed. The V6/V7 +64 pre-call offset is now confirmed to cause the view-target delta above at the initial scale.
+
+
+## 9. Runtime scale domain — zoom clamps the transform scale to [0.5, 1.0]
+
+The scale is not a constant after GameSceneInit. `Scene::Game::zoom(float)` recomputes the scroll target with the requested scale and then stores it at Game+42564 (ARMv6 store 0xFDEC; ARMv7 store 0xF440).
+
+`Scene::Game::updateZoom()` reads the current Game+42564 scale, applies the pending integer zoom delta, and clamps the result:
+- lower bound 0.5f (ARMv6 compare/materialize around 0xFE40–0xFE50; ARMv7 0xF490–0xF4A4);
+- upper bound 1.0f (ARMv6 0xFE54–0xFE64; ARMv7 0xF4A8–0xF4B8);
+- then calls `zoom(float)` (ARMv6 0xFE6C; ARMv7 0xF4C0).
+
+The interactive paths are real: `doubleTapEnd()` calls `startZoom()`; `pinch()` calls `zoom()`; and the Game touch/update path calls `updateZoom()`. Therefore a later Story `mapScrollScript` can observe a scale changed by user interaction. The initial 0.5f from GameSceneInit is not an unconditional event-time value.
+
+For any current scale `s ∈ [0.5,1.0]`, the V7-minus-V6 target difference caused by the extra +64 on both world axes is:
+
+```text
+deltaX(s) = [-3.2 + 5.4 * (1-s)] * 64 / 1247
+deltaY(s) = [ 4.48 - 6.6 * (1-s)] * 64 / 1023
+```
+
+At the two clamp endpoints:
+- s=0.5: delta=(-0.0256616, +0.0738221)
+- s=1.0: delta=(-0.1642342, +0.2802737)
+
+Thus across the supported scale interval, deltaX ranges from about -0.025662 to -0.164234 and deltaY from about +0.073822 to +0.280274. Exact event-time targets still require the live Game+42564 value at the instant the script command executes.

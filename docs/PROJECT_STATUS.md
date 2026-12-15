@@ -1360,3 +1360,5 @@ The direct ARMv6/ARMv7 census has identified an additional `Game +0xA698` byte r
 - Story Matrix[0] numeric geometry is recovered: width 1247, height 1023, scroll max X/Y (-3.2, 4.48), scroll offset X/Y (4.2, 5.6). All six 11-value table byte spans match across slices. Remaining task: decode VFP formula and calculate final view target; see `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
 
 - Story worldToViewPos math is now decoded and matched between ARMv6/ARMv7. The V7 +64 world-anchor offset is a confirmed final-target delta (-0.0256616,+0.0738221) at initial scale 0.5; exact event-time targets remain dependent on dynamic Game+42564 zoom state. See `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
+
+- Game map scale is dynamically zoomable but clamped to [0.5,1.0] by updateZoom. The V7/V6 view-target delta from the extra +64 anchor depends on the live scale; endpoint values are recorded in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. Exact Story event-time scale remains to be correlated with script/zoom chronology.
