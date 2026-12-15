@@ -302,6 +302,97 @@ For the stock section-9 invalid cursor, the native sequence is now known up to t
 3. If the underlying memory read succeeds, the fetched adjacent byte advances the prefix byte cursor. It cannot change the mode-3 progress counter, which still ends each group at 3 and compares against bound 11.
 4. If the address is not readable, the CPU can fault at the LDRB. That is a hardware memory-access failure, not a `std::out_of_range` exception from `operator[]`; the C++ SjLj cleanup path is not evidence that such a fault is caught.
 
-**Still open:** the exact allocator capacity/heap-neighbor bytes and device memory mapping at the address `data+0x2EEB` are not in the Mach-O or SDK dylib. Therefore the exact byte read, whether this particular LDRB faults on a device, and how far arbitrary out-of-bounds reads continue remain unknown. What is now confirmed is that the library does not check the bound or throw for this index, and that no successful byte value can make the mode-3 counter reach 11.
+**Still open:** the exact physical allocation size class/heap-neighbor bytes and device memory mapping at `data+0x2EEB` are not resolved. Section 12 establishes that this pointer is 0x14 beyond the allocator's requested block size after the parser's working-string clone. The malloc zone may round the physical block upward, so the exact byte and whether the LDRB faults remain unknown. The library still performs no logical-length check and throws no `std::out_of_range`; no successful byte value can make the mode-3 counter reach 11.
 
 This supersedes the earlier section-7 wording that the invalid `operator[]` outcome was unknown due to lack of a matching SDK library implementation. The exact SDK implementation is now available; only the physical result of the following out-of-bounds memory read remains open.
+
+
+## 12. The parser's working string loses the temporary page-rounded capacity before the first out-of-range read
+
+The earlier capacity calculation applied to the temporary result written by `FileManager::ReadBuffPackData`, but the parser does not use that same `std::string` representation. `MapData::LoadMapData` assigns the returned string into a second local object. Because the producer marks its string representation as leaked before the direct byte copy, `basic_string::assign(const basic_string&)` takes the clone branch of `_M_grab`. That clone drops the extra page-rounded capacity. This distinction determines the actual allocation used by the section-9 prefix parser.
+
+### Paired native construction and copy order
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `MapData::LoadMapData` entry | `0x6C1E4` | `0x6D9B0` |
+| Initialize parser's destination `std::string` at `sp+0x1C0` (= `sp+448`) to empty-rep data pointer | `0x6C25C` | `0x6DA28` |
+| Call `MapData::readPackData` with temporary sret object at `sp+428` | `0x6C390` | `0x6DB5C` |
+| `assign(const std::string&)`: temporary `sp+428` → parser string `sp+448` | `0x6C3A4` | `0x6DB6C` |
+| Destroy temporary object at `sp+428` | `0x6C3B4` | `0x6DB80` |
+| First mutable `operator[](0)` on parser string `sp+448` | `0x6C404` | `0x6DBD0` |
+
+The parser subsequently keeps using the local object at `sp+448`; the original sret temporary at `sp+428` is destroyed before the prefix parser's first string read.
+
+### 1. ReadBuffPackData's temporary capacity
+
+For section 9, `ReadBuffPackData` computes `length = end - start = 0x2ED6`:
+- ARMv7 subtraction/store: `0x77E70–0x77E74`;
+- ARMv6 subtraction/store: `0x796CC–0x796D0`.
+
+It initializes the output sret string to the empty-representation data pointer (V7 `0x77E78`; V6 `0x796D4`), then calls `std::string::resize(length, 0)`:
+- ARMv7: `0x77E9C`;
+- ARMv6: `0x796F8`.
+
+The exact iPhoneOS 4.3 SDK `basic_string::_Rep::_S_create` is present in the recovered dylib:
+- ARMv7 Thumb symbol `__ZNSs4_Rep9_S_createEmmRKSaIcE`: VA `0x2E27C`;
+- ARMv6 ARM symbol: VA `0x43870`.
+
+Both binary bodies contain the size arithmetic and page-rounding branch corresponding to the Apple GCC 4.2.1 source: `capacity + 13` for `(capacity+1)+sizeof(_Rep)`, `capacity + 29` after adding the 16-byte estimated malloc header, comparison against `0x1000`, and the `0xFFF` remainder mask. `_Rep_base` is exactly three 32-bit words (length, capacity, refcount), so `sizeof(_Rep)=12) on both 32-bit slices; `sizeof(void*)=4).
+
+For the first allocation, `old_capacity=0) (the empty representation) and requested capacity is `0x2ED6`:
+
+| Calculation | Value |
+|---|---:|
+| Requested character capacity | `0x2ED6` (11,990) |
+| Initial allocator size = `(capacity+1)+sizeof(_Rep)` | `0x2EE3` (12,003) |
+| Estimated header allowance = `4*sizeof(void*)` | `0x10` (16) |
+| Adjusted size before page-rounding | `0x2EF3` (12,019) |
+| Extra page-rounding capacity | `0x10D` (269) |
+| Temporary `_M_capacity` after rounding | `0x2FE3` (12,259) |
+| Temporary allocator request after recomputing size | `0x2FF0` (12,272) |
+
+The temporary string therefore does initially have 269 spare capacity bytes. However, that is **not** the string representation used later by the section parser.
+
+### 2. ReadBuffPackData marks the temporary representation leaked
+
+Immediately after `resize`, ReadBuffPackData reads the representation refcount at `data-4), compares it with zero and calls `std::string::_M_leak_hard()` for the nonnegative state:
+- ARMv7 refcount read/compare/call: `0x77EC4–0x77ED8`;
+- ARMv6 refcount read/compare/call: `0x79720–0x79734`.
+
+The resize path has just established a nonshared representation with refcount 0. In `_M_leak_hard()`, `_M_is_shared()` is true only for refcount greater than zero; this object is not shared, so the helper does not call `_M_mutate` and does not reallocate. It sets the refcount to -1 (leaked) before ReadBuffPackData copies the section bytes directly into the buffer:
+- ARMv7 `__copy_normal` call: `0x77EEC`;
+- ARMv6 `__copy_normal` call: `0x79748`.
+
+Thus the temporary returned from ReadBuffPackData has length 0x2ED6, capacity 0x2FE3, and leaked refcount -1.
+
+### 3. MapData::LoadMapData clones the leaked temporary and drops its spare capacity
+
+Apple's exact `basic_string::assign(const basic_string&)` implementation calls `_M_grab`. `_M_grab` uses `_M_refcopy()` only when the source is not leaked and allocator instances compare equal; for a leaked source it calls `_M_clone()`. The clone's requested capacity is `source.length + 0 = 0x2ED6`, and it passes the source capacity `0x2FE3` as `old_capacity` to `_S_create`.
+
+The page-rounding branch in `_S_create` requires the new requested capacity to be **greater than** old capacity. Here `0x2ED6 < 0x2FE3`, so the branch is not taken. The parser's actual working string at `sp+448` therefore has:
+
+| Property | Parser's working string |
+|---|---:|
+| Logical size | `0x2ED6` (11,990) |
+| `std::string::capacity()` | `0x2ED6` (11,990) |
+| `_Rep` header | 12 bytes |
+| Allocator request | `(0x2ED6+1)+12 = 0x2EE3` (12,003 bytes) |
+
+The temporary at `sp+428` is then destroyed (V7 `0x6C3B4`; V6 `0x6DB80`). The clone at `sp+448` has refcount 0. Its first mutable subscript is the valid `operator[](0)` at V7 `0x6C404) / V6 `0x6DBD0`; `_M_leak_hard()` marks this unique clone leaked without reallocation. Later prefix subscripts, including the first index 0x2EEB, therefore use this exact-capacity parser object; there is no later COW detach to restore the temporary's larger capacity.
+
+### 4. Exact location of the first invalid LDRB
+
+The requested character index is `0x2EEB`, while the parser's working capacity is only `0x2ED6`. The string representation header occupies 12 bytes before the data pointer:
+
+```
+allocation base + sizeof(_Rep) + requested index
+= base + 0x0C + 0x2EEB
+= base + 0x2EF7
+```
+
+The allocator request ends at `base + 0x2EE3`. Thus the caller's first invalid character address is `0x14` (20 bytes) beyond the one-past end of the C++ allocation request. The index is 0x15 (21) beyond both logical size and capacity.
+
+The C++ allocation path is therefore no longer an unknown: the first LDRB is outside the parser's requested `std::string` block. The actual physical malloc size class may round the request up, so this does **not** by itself prove a hardware fault; the exact adjacent byte and whether the load is physically readable remain open pending the matching allocator behavior and heap layout. It also confirms that the larger 0x2FE3 capacity belongs only to a temporary object that has already been cloned and destroyed before parsing.
+
+This section supersedes any interpretation that the first section-9 invalid read was inside the initial page-rounded temporary buffer. Logical string size, parser-object capacity, allocator request size and allocator-rounded physical block size must remain separate.
