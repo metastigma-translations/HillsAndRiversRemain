@@ -3,6 +3,7 @@
 #include "game_application_host.hpp"
 #include "save_data_skip_file_store.hpp"
 #include "../../core/engine/game_engine_scene.hpp"
+#include "../../core/engine/game_suspend_resume_coordinator.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/map_state.hpp"
 #include "../../core/game/state_data_native_snapshot.hpp"
@@ -74,6 +75,22 @@ public:
     [[nodiscard]] bool running() const noexcept;
     [[nodiscard]] SDL_Window* window() const noexcept;
     [[nodiscard]] const std::string& lastError() const noexcept;
+
+    // The persistence owner supplies the already-read outer-suspend bytes.
+    // Preparation applies only the native pre-GameStart Game prefix. The
+    // caller must run the real GameStart(true)/map-load lifecycle before
+    // completing the restore; this API deliberately does not invent storage
+    // paths or a synthetic resume event.
+    [[nodiscard]] engine::GameSuspendResumePrepareResult
+    prepareOuterSuspendResume(
+        const std::uint8_t* littleEndianBytes,
+        std::size_t byteCount);
+
+    // Complete only after the external/native map-load phase has populated
+    // this application's MapRouteRuntime with the complete BASE_DATA image.
+    [[nodiscard]] engine::GameSuspendResumeRestoreResult
+    restoreOuterSuspendResumeAfterGameStart(
+        const engine::GameSuspendResumePlan& plan);
 
     [[nodiscard]] engine::GameEngineRuntime& gameRuntime() noexcept {
         return gameRuntime_;
