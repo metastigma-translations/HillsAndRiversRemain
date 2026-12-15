@@ -60,3 +60,15 @@ Still open:
 - final numeric view target after applying the stage transform.
 
 Next bounded step: extract the static matrix/table values and the Story-initialized map-view scale, then evaluate the two architecture-specific transforms against the same BASE_DATA world points.
+
+
+## 5. Matrix[0] and all six geometry tables recovered
+
+Correction to the earlier tentative interpretation: `Scene::Matrix` is a pair of integer table indices, not pointers. Story selects Matrix[0]=(5,5), and the complete 40-entry index-pair array matches across ARMv6/ARMv7.
+
+The six 11-element arrays have now been extracted from the exact addresses selected by the getter code. Their 44-byte raw spans are byte-identical across the two Mach-O slices. For Story index 5:
+- width 1247; height 1023;
+- scroll max X -3.2; scroll max Y 4.48;
+- scroll offset max X 4.2; scroll offset max Y 5.6.
+
+The full values, both slice addresses and per-table SHA-256 values are in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. This closes the matrix/index/table data recovery; it does not yet close the VFP formula or the final view target.

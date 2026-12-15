@@ -101,7 +101,31 @@ The initializer sets constants `r1=10`, `r2=7`, `lr=5`, `r0=9`, `r12=6`, `r9=8`,
 
 The getters also prove that Matrix is indexed by the Game field at +0xA7E0. The width/height integer tables and four float tables are separate global arrays; their numeric contents still need to be recovered and compared.
 
-## 5. Remaining transform work
+## 5. All six 11-element table contents recovered; raw data identical in both slices
+
+The table bases are resolved from the six getter literal-pool calculations. Each table contains exactly 11 32-bit entries (44 bytes). The raw 44-byte spans were extracted from the corresponding ARMv6 and ARMv7 Mach-O slices and compared byte-for-byte; each pair is identical.
+
+| Table | ARMv6 base | ARMv7 base | Values at indices 0..10 | SHA-256 of raw 44 bytes |
+|---|---:|---:|---|---|
+| Stage width (int) | 0x103250 | 0x101250 | `0,0,0,0,0,1247,1407,1567,1727,1877,2047` | `448d73c33695e7e529de67b0630012df5d882decdb5556d6f8686815049f6d18` |
+| Stage height (int) | 0xFFBE0 | 0xFDBE0 | `0,0,0,0,0,1023,1215,1311,1471,1599,1759` | `0fb4b0d9ad7f31452d0c2a68a0d7d823199cfc75445c021ee1934ab445dbf926` |
+| Scroll max X (float) | 0x10327C | 0x10127C | `0,0,0,0,0,-3.2,-3.85,-4.5,-5.2,-5.86,-6.53` | `d928c491ccdfcd1c073026481093e57eccc9096b1adb888db193bf4433717b32` |
+| Scroll max Y (float) | 0xFFC64 | 0xFDC64 | `0,0,0,0,0,4.48,5.6,6.2,7.2,7.94,9` | `44b0ffbc2e2e6c5d3690f5353c79a68325f5f8408556256f7cb82a0413122e2d` |
+| Scroll offset max X (float) | 0xFFC38 | 0xFDC38 | `0,0,0,0,0,4.2,4.84,5.5,6.21,7,7.53` | `04e80c9e856f8b909dab9e83cc0b0563b5e0a56d821489345fe1972cbff2ee95` |
+| Scroll offset max Y (float) | 0xFFC0C | 0xFDC0C | `0,0,0,0,0,5.6,6.6,7.2,8.2,9,10` | `eb48a744752c9eed1e13ff1cdf161b168983fc51a41efdd3cd267aa6f1052402` |
+
+Since Story selects Matrix[0]=(5,5), its selected geometry is:
+
+- Stage width = 1247
+- Stage height = 1023
+- Scroll max X = -3.2
+- Scroll max Y = 4.48
+- Scroll offset max X = 4.2
+- Scroll offset max Y = 5.6
+
+The zero entries at indices 0–4 are present in all six arrays and are not omitted. The values above are binary32 where the table type is float; decimal display is rounded, while the SHA-256 values preserve the exact raw bytes.
+
+## 6. Remaining transform work
 
 Confirmed:
 - Story selects Matrix index 0.
@@ -111,9 +135,9 @@ Confirmed:
 - All six getters select 11-element integer/float tables using the corresponding Matrix index.
 
 Still open:
-- numeric contents of the two 11-element integer tables and four 11-element float tables;
+- complete VFP algebra / mapping from the recovered geometry values to final x/y output;
 - whether later zoom processing changes scale before a given Story mapScrollScript event;
 - explicit decoding of the ARMv6 VFP instruction words;
 - final numeric camera target and complete V6/V7 transform comparison.
 
-Next: recover the six table contents from their actual data initializers/sections, then evaluate the same resolved BASE_DATA world points through both transforms.
+Next: decode the ARMv6 VFP instruction words and reconstruct the exact formula; then evaluate the same resolved BASE_DATA world points through both transforms.
