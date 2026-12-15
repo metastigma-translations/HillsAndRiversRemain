@@ -532,3 +532,10 @@ After the restore, `GameStart(false)` loads the map section selected by the zero
 
 **Porting rule:** model StorySlot `+0x04` as the next-stage cursor in this path. Preserve the native `currentStage + 1` save expression, final-stage guard, and direct load restore. Do not subtract one on load or increment again before the first resumed `LoadMapData()` / stage-YAS selection.
 
+
+
+## 8.5 Story MapData byte +0x10 is not the mode-3 prefix selector
+
+Game +0xA828 is copied as one byte to temporary MapData +0x10 by Game::LoadMapData(bool). That byte gates the separate optional section scan beginning at offset 31 and ending before 0x589. Game::initState sets Game +0xA828 to zero when Game +0xA7E4 is neither 1 nor 5; Story selector 0 therefore clears it before LoadMapData. The section header byte +0x0B can independently clear MapData +0x10 when bit 0 is set.
+
+The parser prefix mode is selected later from the distinct final control byte at section[dataEnd]. Sections 6–9 carry 0x07/0x07/0x07/0x0B there, all low-two-bit mode 3. Thus Story skips the optional +0x10 scan but still enters the independent mode-3 prefix loop. Paired field/branch evidence is in docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.

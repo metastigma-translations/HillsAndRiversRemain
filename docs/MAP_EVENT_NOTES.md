@@ -11,7 +11,7 @@
 >
 > For the common 15×15 case, controlOffset is 0x91F and payloadOffset is 0x920. ARMv7 retains r1 = dataEnd after the two skip loops, reads the signed control byte through string::operator[](r1), and stores dataEnd + 1 as the payload cursor. ARMv6 independently performs the same operation. The low two bits of the signed control byte select the parser branch; its unsigned value is the prefix bound in that branch. The first BE16 at 0x920 is payload data, not a mode byte or control word.
 >
-> **Modes 0–2 and the terminating mode-3 case are now decoded.** The prefix group width is 4 for mode 0, 1 for mode 1, 2 for mode 2, and 3 for mode 3. Each prefix entry is one unsigned length byte followed by that many payload bytes; the cursor advances by length + 1. The native counter advances by the selected group width per iteration. Mode 3 with a control value greater than 3 is a special failure: its branch resets the counter to 2 before reading the third entry, then increments it to 3, so every subsequent iteration returns to 3 and cannot reach a bound of 7 or 11. The 256 chained signed-BE16 reads follow only when the prefix loop terminates; each read advances the next cursor by signed_value + 2. The reads are emitted as 32 groups of eight. The final cursor is passed directly to Script::LoadMapEvent.
+> **Modes 0–2 and the terminating mode-3 case are now decoded.** The prefix group width is 4 for mode 0, 1 for mode 1, 2 for mode 2, and 3 for mode 3. Each prefix entry is one unsigned length byte followed by that many payload bytes; the cursor advances by length + 1. The native progress counter advances by the selected group width per iteration except in the mode-3 branch. Mode 3 with a control value greater than 3 is a special failure: its branch resets the counter to 2 before reading the third entry, then increments it to 3, so every subsequent iteration returns the progress counter to 3 and cannot reach a bound of 7 or 11. The byte cursor nevertheless advances after every entry by length+1; this is a counter stall, not a frozen cursor. For map.dat sections 6–9 it eventually requests an index beyond the bounded section string before the counter condition can terminate. The 256 chained signed-BE16 reads follow only when the prefix loop terminates; each read advances the next cursor by signed_value + 2. The reads are emitted as 32 groups of eight. The final cursor is passed directly to Script::LoadMapEvent.
 >
 > The corrected mode census across the supplied packs is:
 >
@@ -29,7 +29,7 @@
 > The nested event descriptor and Script command analyses later in this file remain useful as native code analysis, but their former sample section offsets/event-count examples must not be reused unless regenerated from a corrected cursor trace.
 
 
-Status: native prefix modes 0–2 and mode-3/control-3 are implemented in a bounds-checked tracer. The control byte is at dataEnd (0x91F for the 15×15 case), not 0x920. Sixty-six sections complete the cursor walk and nested event parsing to section end. Twelve mode-3/control-7-or-11 sections enter a native non-advancing prefix loop. Fresh-story map.dat section 1 (mode 1) is decoded and has six events.
+Status: native prefix modes 0–2 and mode-3/control-3 are implemented in a bounds-checked tracer. The control byte is at dataEnd (0x91F for the 15×15 case), not 0x920. Sixty-six sections complete the cursor walk and nested event parsing to section end. Twelve mode-3/control-7-or-11 sections enter a native prefix loop whose progress counter stalls at 3 while its byte cursor continues advancing across three length-prefixed entries per pass. Fresh-story map.dat section 1 (mode 1) is decoded and has six events.
 
 ## Native call path
 
@@ -2838,7 +2838,7 @@ Consequently, the sequential Story path selects map.dat sections 1 through 10 (1
 - section 9 / stage index 8: control 0x0B, mode 3;
 - section 10 / stage index 9: control 0x0D, mode 1.
 
-The first four of these are exactly the mode-3/control-7-or-11 records whose native prefix loop counter cannot advance beyond 3. If the sequential Story progression reaches stage index 5 with the supplied map.dat and this executable, GameStart(true) enters MapData::LoadMapData(true), and the mode-3 loop cannot finish; the next map initialization and event loading are not reached. This is a static call/dataflow conclusion, not a live runtime capture. It strongly suggests a native data/code incompatibility or original-game progression blocker in the supplied archive; do not silently repair it in the compatibility parser. Keep it as a clearly surfaced validation error until a runtime capture or alternate resource explains the discrepancy.
+The first four of these are exactly the mode-3/control-7-or-11 records whose native progress counter cannot advance beyond 3. The byte cursor does advance: on the supplied map.dat it reaches the first index strictly beyond the section string at section-relative offsets 0x249E (section 6), 0x268F (section 7), 0x2AAE (section 8) and 0x2EEB (section 9). These are static bounded replays of the length-byte cursor, not claims about the value returned by an out-of-range native string access. The prefix count cannot satisfy its exit condition, and the subsequent 256 signed-BE16 reads / Script::LoadMapEvent are not reached by a valid in-bounds prefix parse. Do not silently repair this in the compatibility parser; retain a clearly surfaced validation error until a runtime capture or different native/data pair explains the discrepancy.
 
 
 ## TurnEndFunc Script timer substep — portable projection
@@ -3227,3 +3227,8 @@ The other section-11 records do not supply a mandatory active-Sally reset:
 - Events 0 and 5 contain waits, text/effect and yes/no presentation commands; event 4 is timerScript; event 6 is the type-5 wait/message/wait/opcode-40 winner sequence. The event index 3 Shield grant remains classified in the preceding section.
 
 See GAME_SALLY_MODE_LIFECYCLE_AUDIT.md section 48 for the full 11-entry index/selector/command census and the final conditional-overlap boundary.
+
+
+## Story mode-3 cursor clarification — progress counter stalls, section cursor advances
+
+The previous description “non-advancing prefix loop” refers only to the loop's progress counter. The string cursor at sp+0x30 advances through three length-prefixed entries on every mode-3 pass. It must not be described as a frozen cursor. Exact paired PCs, the independent Game+A828 → MapData+0x10 scan gate, raw section lengths/control bytes, and per-section first out-of-bounds index are recorded in docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.

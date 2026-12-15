@@ -1483,3 +1483,10 @@ ARMv7 `LoadMapData`: `indexToMatrix` call `0x6C8B4`, matrix stores `0x6C8C4/0x6C
 All 100 records receive these points regardless of occupancy, because the index-to-matrix/point pass is not guarded by the base-type sentinel. Representative coordinates: index 0 `(240,160)`, 9 `(1680,160)`, 10 `(240,304)`, 23 `(720,448)`, 99 `(1680,1456)`. These are exact integer-valued float coordinates.
 
 Portable projection: `BaseNativePosition` in `BaseRuntimeState`; `MapRouteRuntime::baseNativePosition(index)`. Bomb slot-7 expiry now resolves its collected non--1 base indices into these native world points in `TurnEndReinforcementPassResult::bombAnimationPositions`. The presentation layer still owns BombAnimation resource loading and `play()`.
+
+
+## Story mode-3 parser control versus the optional +0x10 scan flag
+
+The section header byte at +0x0B is a bitfield copied into MapData +0x50A0; bit 0 clears MapData byte +0x10, disabling the separate optional scan from section offset 31 to 0x589. This is not the final parser control byte at dataEnd. The latter is read later by MapData::LoadMapData and selects the prefix parser using its low two bits; its full unsigned value is the prefix progress bound.
+
+On the ordinary Story selector-0 path, Game::initState explicitly clears Game +0xA828 before Game::LoadMapData copies that byte to MapData +0x10, so the optional scan is skipped. Story still calls GameStart → Game::LoadMapData(true) → MapData::LoadMapData(true), and the independent final section control byte still selects mode 3 for map.dat sections 6–9. Paired PCs, bit tests, exact section dimensions/dataEnd values and the counter-versus-cursor trace: docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.

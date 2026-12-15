@@ -238,3 +238,8 @@ The discrepancy is now narrowed to the interpretation/contract of the common cur
 The caller/provenance audit above is complete: the fresh-story path selects resource 0 (`map.dat`) and section 0, and no intervening Game/MapData write changes that selection before the common cursor table reads the extracted section. The 0x920 / 0x92E / 0xFB3 sequence still produces a negative fourth cursor in all three supplied first-section variants. The underlying cursor-table contract remains unresolved. Preserve the bounds-checked rejection; do not patch the parser or claim an original-game crash.
 
 Selector 3 requests the separate no-extension `MapInfo` resource, which is absent from the trimmed archive. The similarly named `English.lproj/MapInfo.strings` is a distinct 40-entry binary plist and is not a substitute. A real section with a nonzero event count is also still required to cross-check nested-event parsing against production data.
+
+
+## Story mode-3/control-7-or-11 sections — separate section framing and parser state
+
+The section-relative dataEnd is 0x59B + 4*u8[0x597]*u8[0x598]. For the Story sections 6–7 (21×21) it is 0xC7F; for sections 8–9 (30×30) it is 0x13AB. The control byte is at dataEnd, and the prefix cursor starts at dataEnd+1. The control byte's low two bits select prefix mode while the full byte supplies the progress-counter bound. This is separate from header byte +0x0B and from the MapData+0x10 optional pre-scan flag. Full binary/data evidence and raw cursor traces: docs/MAP_STORY_MODE3_CURSOR_STALL_NOTES.md.
