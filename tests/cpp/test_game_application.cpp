@@ -352,6 +352,27 @@ game::NativeStateDataSnapshot makeStateDataSnapshotWithInventory(
     return snapshot;
 }
 
+std::vector<std::uint8_t> makeOuterSuspendBytes(
+    std::int32_t mapIndex,
+    std::int32_t processSelector)
+{
+    std::vector<std::int32_t> words(game::kGameSuspendFixedWordCount, 0);
+    words[2] = mapIndex;
+    words[3] = processSelector;
+    words[37] = 321;
+    words.insert(words.end(), {0, 0, 0});
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(words.size() * sizeof(std::int32_t));
+    for (const std::int32_t word : words) {
+        const std::uint32_t bits = static_cast<std::uint32_t>(word);
+        bytes.push_back(static_cast<std::uint8_t>(bits & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 8u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 16u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((bits >> 24u) & 0xFFu));
+    }
+    return bytes;
+}
+
 struct TempFile {
     std::filesystem::path path;
 
@@ -376,6 +397,77 @@ struct TempFile {
         return static_cast<bool>(output);
     }
 };
+
+bool testGameApplicationOwnsTwoPhaseSuspendResumeBridge() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+
+    // This fixture represents a completed map-load BASE_DATA import. The
+    // application coordinator retrieves it from its owned MapRouteRuntime.
+    const game::CompleteNativeBaseDataSnapshot mapLoadBaseData{};
+    if (!expect(app.gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
+                    mapLoadBaseData) == game::NativeBaseDataSnapshotStatus::success,
+                "GameApplication runtime accepts the map-load BASE_DATA image")) {
+        return false;
+    }
+    app.gameRuntime().restoreNativeScriptEventSnapshot(
+        script::ScriptEventRuntimeSnapshot{});
+
+    const auto bytes = makeOuterSuspendBytes(9, 9);
+    const auto prepared = app.prepareOuterSuspendResume(
+        bytes.data(), bytes.size());
+    if (!expect(static_cast<bool>(prepared),
+                "GameApplication prepares an already-read little-endian suspend blob")) {
+        return false;
+    }
+    if (!expect(app.gameRuntime().state().mapIndexA7E0 ==
+                    std::optional<std::int32_t>{9}
+                && app.gameRuntime().state().processSelector == 9,
+                "application pre-phase publishes the native map and process selectors")) {
+        return false;
+    }
+
+    // The real caller owns the GameStart(true)/map-load lifecycle boundary.
+    // The portable test exercises the corresponding owned runtime transition.
+    app.gameRuntime().applyNativeGameStart(true);
+    const auto restored = app.restoreOuterSuspendResumeAfterGameStart(
+        *prepared.plan);
+    return expect(static_cast<bool>(restored) && restored.worldTables,
+                  "GameApplication completes two-phase restore through its owned GameEngineRuntime")
+        && expect(app.gameRuntime().state().resultTierHistoryA854[0] == 321,
+                  "GameApplication publishes the restored Game result-history owner")
+        && expect(restored.overrideMapReplay.has_value(),
+                  "GameApplication completes the saved OverrideMap replay path");
+}
+
+bool testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    const auto mapIndexBefore = app.gameRuntime().state().mapIndexA7E0;
+    const auto processBefore = app.gameRuntime().state().processSelector;
+    const std::array<std::uint8_t, 3> malformed{{1u, 2u, 3u}};
+    const auto prepared = app.prepareOuterSuspendResume(
+        malformed.data(), malformed.size());
+    return expect(prepared.status ==
+                      engine::GameSuspendResumePrepareStatus::invalid_payload_bytes,
+                  "GameApplication rejects malformed outer-suspend bytes")
+        && expect(prepared.payloadError ==
+                      game::GameSuspendPayloadError::byte_count_not_word_aligned,
+                  "GameApplication preserves the exact payload-codec error")
+        && expect(app.gameRuntime().state().mapIndexA7E0 == mapIndexBefore
+                  && app.gameRuntime().state().processSelector == processBefore,
+                  "malformed bytes cannot partially mutate the app-owned Game state");
+}
 
 bool testConstructorRegistersTheInitialGameScene() {
     std::vector<std::string> calls;
@@ -1358,7 +1450,9 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
 
 int main() {
     const bool passed =
-        testConstructorRegistersTheInitialGameScene()
+        testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
+        && testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation()
+        && testConstructorRegistersTheInitialGameScene()
         && testOwnedGameSceneRunsThroughManager()
         && testManagerSceneRemovalIsReportedByTheOwnedBootstrap()
         && testFactoryLoadsAndOwnsInitialFreeMapProjection()
@@ -1384,5 +1478,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 23 GameApplication bootstrap test groups\n";
+    std::cout << "[PASS] 25 GameApplication bootstrap and suspend-resume test groups\n";
 }
