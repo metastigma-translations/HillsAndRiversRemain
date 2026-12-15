@@ -1085,3 +1085,18 @@ The map-load BASE_DATA image in the application test is explicitly installed thr
 Exact-SHA GitHub Actions [#2839](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49640090677) passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`, including SDL3 platform event and game-host integration tests.
 
 **Still open:** the repository has no production reader for the outer-suspend bytes and no native resume dispatcher/Scene::Game owner that invokes these two methods in the correct lifecycle window. Those are the only missing invocation/ownership boundary for this coordinator; do not invent a save filename, storage path, resume event, or synthetic native host.
+
+
+### 11.25 GameApplication owns the pending resume session — exact-SHA CI #2847 passed
+
+**Implementation:** `GameApplication` now owns the `GameSuspendResumePlan` between the two native lifecycle phases.
+
+- `prepareOuterSuspendResume(bytes,size)` rejects a second prepare while `pendingOuterSuspendResumePlan_` is populated, using `GameSuspendResumePrepareStatus::resume_plan_already_pending`. On successful first preparation, it stores the decoded plan inside the application instance.
+- `restoreOuterSuspendResumeAfterGameStart()` no longer accepts a plan parameter. It always resumes the plan belonging to that same `GameApplication` and `GameEngineRuntime`. With no pending plan it returns `resume_plan_unavailable`; after success it clears the pending plan so it cannot be consumed twice.
+- If the post-GameStart phase fails (for example, because the actual post-map BASE_DATA snapshot is not yet available), the plan remains pending. The caller can finish the real map-load/import step and retry without rereading/redecoding bytes or reconstructing a plan. The test verifies this exact refusal → map-load baseline import → retry → success sequence.
+- A duplicate prepare is tested as a no-op on the existing pending session; it does not overwrite the plan or reapply selectors. A successful restore consumes the plan once; a second restore reports `resume_plan_unavailable`.
+- Malformed bytes still return the exact existing codec error and do not mutate Game globals or create a pending plan.
+
+Exact-SHA GitHub Actions [#2847](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49641390538) passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`, including the SDL3 application test target.
+
+**Boundary unchanged:** this improves ownership/order inside the portable application but does not create the external suspend byte reader or native `Scene::Game` resume dispatcher. The caller still owns obtaining bytes and performing the real `GameStart(true)` / `LoadMapData(true)` lifecycle between these methods.
