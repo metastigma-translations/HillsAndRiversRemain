@@ -393,9 +393,9 @@ allocation base + sizeof(_Rep) + requested index
 
 The allocator request ends at `base + 0x2EE3`. Thus the caller's first invalid character address is `0x14` (20 bytes) beyond the one-past end of the C++ allocation request. The index is 0x15 (21) beyond both logical size and capacity.
 
-The C++ allocation path is therefore no longer an unknown: the first LDRB is outside the parser's requested `std::string` block. The actual physical malloc size class may round the request up, so this does **not** by itself prove a hardware fault; the exact adjacent byte and whether the load is physically readable remain open pending the matching allocator behavior and heap layout. It also confirms that the larger 0x2FE3 capacity belongs only to a temporary object that has already been cloned and destroyed before parsing.
+The C++ allocation path is no longer an unknown: the first LDRB is outside the parser's requested `std::string` block, but section 13 shows that its address is inside the physical 0x3000 malloc class. Section 14 establishes that the allocator's clear flag is zero, so the byte is not guaranteed to be zero. Its actual value depends on runtime heap contents/history. The larger 0x2FE3 capacity belongs only to a temporary object that has already been cloned and destroyed before parsing.
 
-This section supersedes any interpretation that the first section-9 invalid read was inside the initial page-rounded temporary buffer. Logical string size, parser-object capacity, allocator request size and allocator-rounded physical block size must remain separate.
+This section supersedes any interpretation that the first section-9 invalid read was inside the initial page-rounded temporary buffer. Logical string size, parser-object capacity, allocator request size and allocator-rounded physical block size remain separate. Section 14 now closes the allocator clear-flag path.
 
 
 ## 13. iPhoneOS 4.3 scalable-zone allocator rounds the parser request into a 0x3000-byte small-allocation block
@@ -440,3 +440,64 @@ Therefore the first invalid `LDRB` is **outside the C++ allocation and string ca
 The native mode-3 progress counter remains independent of the returned length byte and stalls at 3 against bound 11. Even if this physical read returns a byte, it does not repair the counter or establish a valid event-directory parse. No EventDataInit/EventCtrl/opcode-24/mapScrollScript execution is claimed for stock section 9.
 
 This section supersedes the section-12 statement that the physical allocator class was still unknown. The exact neighboring byte and live runtime heap state remain Open.
+
+## 14. The physical small-allocation block is not zero-filled by the operator-new path
+
+Section 13 establishes that the parser's 0x2EE3-byte request is rounded by the iPhoneOS 4.3 scalable-zone allocator into a 0x3000-byte class. This section traces the request origin and the allocator's clear flag so that no assumed zero byte is introduced into the cursor reconstruction.
+
+### Request path from _S_create to malloc
+
+1. `basic_string::_Rep::_S_create` calls `_Raw_bytes_alloc(__alloc).allocate(__size)` after calculating `__size = (capacity+1)*sizeof(CharT)+sizeof(_Rep)`.
+2. The Apple GCC 4.2.1 `new_allocator<T>::allocate(n)` implementation forwards `n*sizeof(T)` to scalar `::operator new`.
+3. This is the raw-byte/char representation allocator, so `sizeof(CharT)=1` and the scalar operator-new request is exactly 0x2EE3 bytes; it is not pre-rounded to 0x3000 by libstdc++.
+4. Apple `operator new(size_t)` loops around `::malloc(size)` and invokes the new-handler only if malloc returns null. It does not call calloc or otherwise clear the returned memory.
+
+The source implementations are available in Apple OSS libstdcxx commit `607a0f564f6e649eccae8d768c765c5b2551de7e`:
+- [new_allocator.h](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/include/c%2B%2B/4.2.1/ext/new_allocator.h)
+- [basic_string.tcc](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/include/c%2B%2B/4.2.1/bits/basic_string.tcc)
+- [new_op.cc](https://github.com/apple-oss-distributions/libstdcxx/blob/607a0f564f6e649eccae8d768c765c5b2551de7a/src/new_op.cc)
+
+### Exact SDK operator-new callsites
+
+The recovered full iPhoneOS 4.3 SDK dylib contains scalar `__Znwm` in both slices. Its actual call to the `_malloc` lazy stub resolves through `__picsymbolstub4` / the indirect-symbol table to `_malloc`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Scalar `operator new(size_t)`, `__Znwm` | `0x432EC` | `0x63828` |
+| Call to `_malloc` stub | BLX at `0x43364` | BL at `0x638E4` |
+| `_malloc` stub | `0x44DAC` | `0x65DAC` |
+| Indirect-symbol result | `_malloc` (stub index 48) | `_malloc` (stub index 48) |
+
+Thus the C++ request 0x2EE3 reaches the SDK's `_malloc` route.
+
+### Default scalable-zone clear flag
+
+The iPhoneOS 4.3 SDK's zone-zero initializer (`_init__zone0`) creates zone zero through `_malloc_create_zone(0,0)`, whose allocator implementation is the scalable zone. The default `_malloc` path delegates through that zone's allocator entry. The scalable-zone wrapper `_szone_malloc` delegates to `_szone_malloc_should_clear` with the `clear` argument set to **zero** in both architecture slices:
+
+| Function | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `_init__zone0` | `0x1E804` | `0x1DEC0` |
+| `_malloc_create_zone` | `0x67A48` | `0x69CC0` |
+| `_create_scalable_zone` | `0x44014` | `0x45608` |
+| `_malloc_default_zone` | `0x67BEC` | `0x69F24` |
+| `_malloc` | `0x67C10` | `0x69F48` |
+| `_szone_malloc` | `0x43FD0` | `0x455C0` |
+| `_szone_malloc_should_clear` | `0x42DD0` | `0x44358` |
+
+Exact `_szone_malloc` wrapper bytes:
+- ARMv7: `80 b5 00 af 00 22 fe f7 fb fe 80 bd`
+- ARMv6: `80 b5 00 af 00 22 fe f7 c7 fe 80 bd`
+
+Both wrappers load `r2=0` before delegating. The 0x3000 class is therefore not explicitly zero-filled by this malloc route. A block may happen to contain zeros if it came from freshly zeroed VM pages, or may contain bytes left by a previous allocation; neither case can be selected from static analysis alone.
+
+### Consequence for the first two invalid prefix reads
+
+The string data begins 12 bytes after the allocator block base, so the highest data index within the 0x3000 physical class is 0x2FF3.
+
+- First invalid length-byte index: 0x2EEB. It is inside the class, with 0x109 bytes remaining from that address to the class end.
+- If that first arbitrary byte is L1 in 0..255, the next cursor is `0x2EEB + 1 + L1`, hence it lies in `0x2EEC..0x2FEB`. The second length-byte request also remains inside this same physical class.
+- The second arbitrary byte can move a subsequent cursor beyond the 0x3000 class end. No deterministic following cursor or byte can be reconstructed without the live block contents.
+
+Both prefix reads are still outside the C++ string's logical length/capacity, so they remain undefined behavior at the `std::string` interface even though their addresses initially lie inside the malloc class. The mode-3 progress counter remains 3 against bound 11 independently of these byte values. No native event-directory, EventCtrl, opcode-24 or camera execution is established for stock section 9.
+
+**Boundary:** static analysis now resolves the request, exact 0x3000 allocator class and `clear=0` path. Only a live heap capture (or reproducible execution with the same iOS 4.3 allocator state) can reveal the actual first byte and subsequent cursor path.
