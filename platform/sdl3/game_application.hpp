@@ -89,8 +89,10 @@ public:
     // Complete only after the external/native map-load phase has populated
     // this application's MapRouteRuntime with the complete BASE_DATA image.
     [[nodiscard]] engine::GameSuspendResumeRestoreResult
-    restoreOuterSuspendResumeAfterGameStart(
-        const engine::GameSuspendResumePlan& plan);
+    restoreOuterSuspendResumeAfterGameStart();
+    [[nodiscard]] bool hasPendingOuterSuspendResume() const noexcept {
+        return pendingOuterSuspendResumePlan_.has_value();
+    }
 
     [[nodiscard]] engine::GameEngineRuntime& gameRuntime() noexcept {
         return gameRuntime_;
@@ -137,6 +139,7 @@ private:
         script::SaveDataSkipLoadStatus::storage_failure};
     bool saveDataSkipServiceBound_{false};
     engine::GameEngineRuntime gameRuntime_;
+    std::optional<engine::GameSuspendResumePlan> pendingOuterSuspendResumePlan_{};
     std::shared_ptr<engine::GameEngineScene> gameScene_;
     engine::ManagerRuntime manager_;
     GameApplicationHost host_;
