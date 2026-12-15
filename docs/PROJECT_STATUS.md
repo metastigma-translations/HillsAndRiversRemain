@@ -1358,3 +1358,5 @@ The direct ARMv6/ARMv7 census has identified an additional `Game +0xA698` byte r
 - Story transform checkpoint: `GameSceneInit` stores 0.5f at Game+42564 on ARMv6/ARMv7. All six stage getters use the selected `Scene::Matrix` object's two pointers to 11-element integer/float arrays. Matrix[0]=(5,5) and the full 40-entry index table is identical across slices; all six 11-element tables are recovered and byte-identical across ARMv6/ARMv7; see `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
 
 - Story Matrix[0] numeric geometry is recovered: width 1247, height 1023, scroll max X/Y (-3.2, 4.48), scroll offset X/Y (4.2, 5.6). All six 11-value table byte spans match across slices. Remaining task: decode VFP formula and calculate final view target; see `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
+
+- Story worldToViewPos math is now decoded and matched between ARMv6/ARMv7. The V7 +64 world-anchor offset is a confirmed final-target delta (-0.0256616,+0.0738221) at initial scale 0.5; exact event-time targets remain dependent on dynamic Game+42564 zoom state. See `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.

@@ -125,19 +125,49 @@ Since Story selects Matrix[0]=(5,5), its selected geometry is:
 
 The zero entries at indices 0–4 are present in all six arrays and are not omitted. The values above are binary32 where the table type is float; decimal display is rounded, while the SHA-256 values preserve the exact raw bytes.
 
-## 6. Remaining transform work
+## 6. worldToViewPos algebra resolved on both slices
 
-Confirmed:
-- Story selects Matrix index 0.
-- Matrix[0] = (5,5), on ARMv6 and ARMv7.
-- The full 40-entry index-pair array is identical across both slices.
-- GameSceneInit initially sets map scale to 0.5f on both slices.
-- All six getters select 11-element integer/float tables using the corresponding Matrix index.
+The ARMv6 listing originally rendered VFP words as `.long`; disassembling the same bytes with the ARMv6 VFPv2 feature enabled exposes the full instruction sequence. The ARMv7 implementation uses packed D-register operations, but its low-lane dataflow reduces to the same scalar formula.
 
-Still open:
-- complete VFP algebra / mapping from the recovered geometry values to final x/y output;
-- whether later zoom processing changes scale before a given Story mapScrollScript event;
-- explicit decoding of the ARMv6 VFP instruction words;
-- final numeric camera target and complete V6/V7 transform comparison.
+Let `s` be the map-view scale read from Game+42564, `x,y` the input world point, `W,H` the selected stage width/height, `Mx,My` the selected scroll maxima, and `Ox,Oy` the selected scroll offsets. The code computes:
 
-Next: decode the ARMv6 VFP instruction words and reconstruct the exact formula; then evaluate the same resolved BASE_DATA world points through both transforms.
+```text
+oneMinusScale = 1 - s
+xIntercept = -1.2 * oneMinusScale
+xCoefficient = Mx + Ox * oneMinusScale - xIntercept
+yIntercept = oneMinusScale
+yCoefficient = (My - Oy * oneMinusScale) - oneMinusScale
+viewX = xIntercept + xCoefficient * (x / W)
+viewY = yIntercept + yCoefficient * (y / H)
+```
+
+Equivalent simplified coefficients:
+- `xCoefficient = Mx + (Ox + 1.2) * (1-s)`
+- `yCoefficient = My - (Oy + 1) * (1-s)`
+
+Paired VFP evidence:
+- ARMv6: `worldToViewPos` 0xFC74. `1-s` at 0xFC9C; x intercept at 0xFCB0; y intercept at 0xFCB4; x/y max-offset terms at 0xFCD4/0xFCF0; normalized input divide at 0xFD14; coefficients at 0xFD1C/0xFD20; final accumulates at 0xFD30/0xFD34; output stores x/y at 0xFD3C/0xFD38.
+- ARMv7: `worldToViewPos` 0xF2C0. Packed operations derive the same `1-s`, x/y intercepts and coefficients; final packed accumulates at 0xF384/0xF388 and output stores at 0xF390/0xF38C. The table values and function arithmetic are otherwise identical.
+
+## 7. Initial-Story evaluation and architecture delta
+
+For Matrix[0]=(5,5): W=1247, H=1023, Mx=-3.2, My=4.48, Ox=4.2, Oy=5.6. At the initial GameSceneInit scale s=0.5:
+- xIntercept=-0.6; xCoefficient=-0.5 (binary32 result approximately -0.50000012).
+- yIntercept=0.5; yCoefficient=1.18 (binary32 result approximately 1.18000007).
+
+The mapScrollScript caller passes V6 `(worldX+304s, worldY+224s)`, while V7 passes `(worldX+64+304s, worldY+64+224s)`. Since the transform is now proven equivalent, the extra V7 pre-call +64 on both axes produces a real final-target delta at s=0.5:
+- `deltaViewX = -0.0256616`
+- `deltaViewY = +0.0738221`
+
+Section-9 examples, conditional on the scale still being 0.5 when the command executes:
+
+| Pack | BASE_DATA world point | V6 pre-call | V6 view target | V7 pre-call | V7 view target |
+|---|---:|---:|---:|---:|---:|
+| map.dat | (1520,1024) | (1672,1136) | (-1.270409,1.810342) | (1736,1200) | (-1.296071,1.884164) |
+| trial/tgs (no BASE_DATA match) | (0,0) | (152,112) | (-0.660946,0.629189) | (216,176) | (-0.686608,0.703011) |
+
+These are binary32-sequence evaluations rounded for display. The scale is read dynamically at each command, so the exact target at a later Story event depends on whether zoom changed Game+42564 after GameSceneInit. The formula and architecture delta for arbitrary `s` are now established; do not silently substitute 0.5 for an event-time scale without a runtime-state proof.
+
+## 8. Remaining transform work
+
+The Matrix[40] initializer, all six 11-element table contents and the worldToViewPos formula are closed for both slices. Remaining: establish the event-time scale for a particular scripted scroll command if an exact in-play numeric target is needed. The V6/V7 +64 pre-call offset is now confirmed to cause the view-target delta above at the initial scale.

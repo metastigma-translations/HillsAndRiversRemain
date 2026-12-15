@@ -72,3 +72,24 @@ The six 11-element arrays have now been extracted from the exact addresses selec
 - scroll offset max X 4.2; scroll offset max Y 5.6.
 
 The full values, both slice addresses and per-table SHA-256 values are in `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`. This closes the matrix/index/table data recovery; it does not yet close the VFP formula or the final view target.
+
+
+## 5. Full worldToViewPos formula decoded — ARMv6 and ARMv7
+
+The ARMv6 VFP words are decoded with VFPv2 enabled; the ARMv7 packed D-register operations reduce to the same scalar algebra. Let `s` be the current map-view scale and `(x,y)` the caller's input world point:
+
+```text
+q = 1 - s
+x0 = -1.2 * q
+x1 = scrollMaxX + scrollOffsetMaxX * q - x0
+y0 = q
+y1 = (scrollMaxY - scrollOffsetMaxY * q) - q
+viewX = x0 + x1 * (x / stageWidth)
+viewY = y0 + y1 * (y / stageHeight)
+```
+
+For Story Matrix[0]=(5,5), the table values are W=1247, H=1023, Mx=-3.2, My=4.48, Ox=4.2, Oy=5.6. At initial scale 0.5, coefficients are approximately x0=-0.6, x1=-0.5, y0=0.5, y1=1.18.
+
+Because the V6/V7 transform math and all six tables match, the extra V7 +64 world-unit anchor on both axes is a true final-target difference. At s=0.5 it yields delta view target (-0.0256616,+0.0738221). Section-9 map.dat view targets are V6 (-1.270409,1.810342) and V7 (-1.296071,1.884164), conditional on scale remaining 0.5. Trial/tgs no-match fallback world point (0,0) gives V6 (-0.660946,0.629189), V7 (-0.686608,0.703011), under the same condition.
+
+Scale is read dynamically from Game+42564, and zoom can update it. These values therefore describe the initial-scale evaluation, not an unconditional event-time capture. Full raw tables, PCs and hashes: `docs/MAP_WORLD_TO_VIEW_MATRIX_LAYOUT_NOTES.md`.
