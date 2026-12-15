@@ -150,4 +150,11 @@ The Explain BX pair is now resolved for all selector routes using selector field
 
 `Scene::Congraturation::touchMove` reads `Congraturation+0x890`, returns early for selector -1, and selects the same five constructor-backed child objects as `touchBegin/touchEnd`: selectors 0–4 choose RankList (+0x04), TotalRank (+0x5E8), AddScenario (+0x688), AddEpilogue (+0x6E0) and AllSRankClear (+0x734). It then reads slot +0x18 and tail-transfers through BX r3. All five raw words match exact child-class `touchMove` STABS entries in ARMv6/ARMv7. Selector >4 takes a zero-receiver fallback into the common unguarded vptr load. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_CONGRATURATION_TOUCHMOVE_BX_TARGET_NOTES.md`.
 
-The object-vtable BX receiver count is now **10/23 resolved; 13 remain**. This remains separate from the complete 65/65 BLX-register instruction-classification census.
+The object-vtable BX receiver count is now **12/23 resolved; 11 remain**. This remains separate from the complete 65/65 BLX-register instruction-classification census.
+
+
+## Scene::Explain::update / draw — selector-specific child receiver slots resolved
+
+Both Explain object-vtable BX sites select the same embedded child receiver from `Explain+0x8E4`: selectors 0/1/>5 → ExplainOverview (+0x04), 2 → ExplainRule (+0x9C), 3 → ExplainControl (+0x134), 4 → ExplainMode (+0x1E0), 5 → ExplainSpecialBase (+0x28C). `update()` reads slot +0x08; `draw() const` reads slot +0x0C after direct background/frame/button drawing. All ten raw slot words match exact child-class STABS functions in ARMv6/ARMv7. Full branch PCs, vptrs, raw bytes and targets: `docs/FUNCTION_EXPLAIN_UPDATE_DRAW_BX_TARGET_NOTES.md`.
+
+The object-vtable BX census is now **12/23 receiver-resolved; 11 remain**. The remaining receiver-dependent sites retain their original scope; this checkpoint closes only Explain::update and Explain::draw.
