@@ -416,14 +416,922 @@
       "armv6": "0x150AC",
       "armv7": "0x14614",
       "offset": "0x14",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected Game child via Game+0xA844; nine concrete embedded receiver branches are individually constructor/vptr/slot-resolved",
+      "receiver_selection": {
+        "selector_field": "Game+0xA844",
+        "valid_raw_selectors": "0..22",
+        "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0x14F48",
+          "armv7": "0x144A4"
+        },
+        "compare_pc": {
+          "armv6": "0x14F4C",
+          "armv7": "0x144B4"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0x14F50",
+          "armv7": "0x144B8"
+        },
+        "branches": {
+          "0": {
+            "selectors": [
+              0
+            ],
+            "effective_receiver": "Game+0xB50",
+            "class": "Scene::IntroductionText",
+            "constructor_call": {
+              "armv6": "0x7EADC",
+              "armv7": "0x7D254"
+            },
+            "vptr_store": {
+              "armv6": "0x7EB5C",
+              "armv7": "0x7D2D8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105E54",
+              "armv7": "0x103E54"
+            },
+            "vptr": {
+              "armv6": "0x105E5C",
+              "armv7": "0x103E5C"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "effective_receiver": "Game+0x37BC",
+            "class": "Scene::BaseSelectInfo",
+            "constructor_call": {
+              "armv6": "0xAFC94",
+              "armv7": "0xAE254"
+            },
+            "vptr_store": {
+              "armv6": "0xAFD04",
+              "armv7": "0xAE2C4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1062B4",
+              "armv7": "0x1042B4"
+            },
+            "vptr": {
+              "armv6": "0x1062BC",
+              "armv7": "0x1042BC"
+            }
+          },
+          "12": {
+            "selectors": [
+              12
+            ],
+            "effective_receiver": "Game+0xF38",
+            "class": "Scene::ItemSelect",
+            "constructor_call": {
+              "armv6": "0x89D2C",
+              "armv7": "0x88414"
+            },
+            "vptr_store": {
+              "armv6": "0x89DA0",
+              "armv7": "0x88488"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EFC",
+              "armv7": "0x103EFC"
+            },
+            "vptr": {
+              "armv6": "0x105F04",
+              "armv7": "0x103F04"
+            }
+          },
+          "13": {
+            "selectors": [
+              13
+            ],
+            "effective_receiver": "Game+0x10E0",
+            "class": "Scene::ItemUsed",
+            "constructor_call": {
+              "armv6": "0x8B680",
+              "armv7": "0x89D3C"
+            },
+            "vptr_store": {
+              "armv6": "0x8B6F8",
+              "armv7": "0x89DB4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105F50",
+              "armv7": "0x103F50"
+            },
+            "vptr": {
+              "armv6": "0x105F58",
+              "armv7": "0x103F58"
+            }
+          },
+          "17": {
+            "selectors": [
+              17
+            ],
+            "effective_receiver": "Game+0x1700",
+            "class": "Scene::Menu",
+            "constructor_call": {
+              "armv6": "0x8D638",
+              "armv7": "0x8BCE0"
+            },
+            "vptr_store": {
+              "armv6": "0x8D6AC",
+              "armv7": "0x8BD54"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105FCC",
+              "armv7": "0x103FCC"
+            },
+            "vptr": {
+              "armv6": "0x105FD4",
+              "armv7": "0x103FD4"
+            }
+          },
+          "18": {
+            "selectors": [
+              18
+            ],
+            "effective_receiver": "Game+0x24DC",
+            "class": "Scene::Result",
+            "constructor_call": {
+              "armv6": "0x53738",
+              "armv7": "0x523D4"
+            },
+            "vptr_store": {
+              "armv6": "0x537B0",
+              "armv7": "0x5244C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105B88",
+              "armv7": "0x103B88"
+            },
+            "vptr": {
+              "armv6": "0x105B90",
+              "armv7": "0x103B90"
+            }
+          },
+          "19": {
+            "selectors": [
+              19
+            ],
+            "effective_receiver": "Game+0x3184",
+            "class": "Scene::GameOver",
+            "constructor_call": {
+              "armv6": "0xC06B8",
+              "armv7": "0xBEBB8"
+            },
+            "vptr_store": {
+              "armv6": "0xC072C",
+              "armv7": "0xBEC2C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1064AC",
+              "armv7": "0x1044AC"
+            },
+            "vptr": {
+              "armv6": "0x1064B4",
+              "armv7": "0x1044B4"
+            }
+          },
+          "20": {
+            "selectors": [
+              20
+            ],
+            "effective_receiver": "Game+0x3878",
+            "class": "Scene::Ending",
+            "constructor_call": {
+              "armv6": "0xD0864",
+              "armv7": "0xCEC14"
+            },
+            "vptr_store": {
+              "armv6": "0xD08E4",
+              "armv7": "0xCEC98"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106908",
+              "armv7": "0x104908"
+            },
+            "vptr": {
+              "armv6": "0x106910",
+              "armv7": "0x104910"
+            }
+          },
+          "21": {
+            "selectors": [
+              21
+            ],
+            "effective_receiver": "Game+0x38EC",
+            "class": "Scene::Congraturation",
+            "constructor_call": {
+              "armv6": "0xD13C8",
+              "armv7": "0xCF768"
+            },
+            "vptr_store": {
+              "armv6": "0xD1438",
+              "armv7": "0xCF7D8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x10695C",
+              "armv7": "0x10495C"
+            },
+            "vptr": {
+              "armv6": "0x106964",
+              "armv7": "0x104964"
+            }
+          }
+        },
+        "non_vtable_routes": {
+          "4": "direct MapView::touchBegin",
+          "6": "stores input words at Game+0xA628 and Game+0xA62C; no vtable call",
+          "16": "direct Game::touchBeginSelectItemBase",
+          "early_return": [
+            1,
+            2,
+            3,
+            7,
+            8,
+            11,
+            14,
+            22
+          ],
+          "zero_receiver": [
+            9,
+            10,
+            15,
+            ">22"
+          ]
+        },
+        "invalid_receiver_behavior": "selectors routed to zero receiver call _NSLog then continue to the common unguarded vptr load",
+        "evidence_note": "docs/FUNCTION_GAME_CHILD_TOUCH_BLX_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x15088",
+          "armv7": "0x145F0"
+        },
+        "slot_load": {
+          "armv6": "0x150A0",
+          "armv7": "0x1460C"
+        },
+        "blx": {
+          "armv6": "0x150AC",
+          "armv7": "0x14614"
+        }
+      },
+      "selector_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::IntroductionText",
+          "effective_receiver": "Game+0xB50",
+          "vptr": {
+            "armv6": "0x105E5C",
+            "armv7": "0x103E5C"
+          },
+          "effective_slot": {
+            "armv6": "0x105E70",
+            "armv7": "0x103E70"
+          },
+          "raw_word_bytes": {
+            "armv6": "F8 E2 07 00",
+            "armv7": "94 CA 07 00"
+          },
+          "raw_target": {
+            "armv6": "0x7E2F8",
+            "armv7": "0x7CA94"
+          },
+          "target_symbol": "Scene::IntroductionText::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::BaseSelectInfo",
+          "effective_receiver": "Game+0x37BC",
+          "vptr": {
+            "armv6": "0x1062BC",
+            "armv7": "0x1042BC"
+          },
+          "effective_slot": {
+            "armv6": "0x1062D0",
+            "armv7": "0x1042D0"
+          },
+          "raw_word_bytes": {
+            "armv6": "D8 FB 0A 00",
+            "armv7": "98 E1 0A 00"
+          },
+          "raw_target": {
+            "armv6": "0xAFBD8",
+            "armv7": "0xAE198"
+          },
+          "target_symbol": "Scene::BaseSelectInfo::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "12": {
+          "receiver_class": "Scene::ItemSelect",
+          "effective_receiver": "Game+0xF38",
+          "vptr": {
+            "armv6": "0x105F04",
+            "armv7": "0x103F04"
+          },
+          "effective_slot": {
+            "armv6": "0x105F18",
+            "armv7": "0x103F18"
+          },
+          "raw_word_bytes": {
+            "armv6": "14 A5 08 00",
+            "armv7": "FC 8B 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x8A514",
+            "armv7": "0x88BFC"
+          },
+          "target_symbol": "Scene::ItemSelect::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "13": {
+          "receiver_class": "Scene::ItemUsed",
+          "effective_receiver": "Game+0x10E0",
+          "vptr": {
+            "armv6": "0x105F58",
+            "armv7": "0x103F58"
+          },
+          "effective_slot": {
+            "armv6": "0x105F6C",
+            "armv7": "0x103F6C"
+          },
+          "raw_word_bytes": {
+            "armv6": "A8 B2 08 00",
+            "armv7": "78 99 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x8B2A8",
+            "armv7": "0x89978"
+          },
+          "target_symbol": "Scene::ItemUsed::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "17": {
+          "receiver_class": "Scene::Menu",
+          "effective_receiver": "Game+0x1700",
+          "vptr": {
+            "armv6": "0x105FD4",
+            "armv7": "0x103FD4"
+          },
+          "effective_slot": {
+            "armv6": "0x105FE8",
+            "armv7": "0x103FE8"
+          },
+          "raw_word_bytes": {
+            "armv6": "00 C8 08 00",
+            "armv7": "AC AE 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x8C800",
+            "armv7": "0x8AEAC"
+          },
+          "target_symbol": "Scene::Menu::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "18": {
+          "receiver_class": "Scene::Result",
+          "effective_receiver": "Game+0x24DC",
+          "vptr": {
+            "armv6": "0x105B90",
+            "armv7": "0x103B90"
+          },
+          "effective_slot": {
+            "armv6": "0x105BA4",
+            "armv7": "0x103BA4"
+          },
+          "raw_word_bytes": {
+            "armv6": "08 21 05 00",
+            "armv7": "A8 0D 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x52108",
+            "armv7": "0x50DA8"
+          },
+          "target_symbol": "Scene::Result::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "19": {
+          "receiver_class": "Scene::GameOver",
+          "effective_receiver": "Game+0x3184",
+          "vptr": {
+            "armv6": "0x1064B4",
+            "armv7": "0x1044B4"
+          },
+          "effective_slot": {
+            "armv6": "0x1064C8",
+            "armv7": "0x1044C8"
+          },
+          "raw_word_bytes": {
+            "armv6": "30 FF 0B 00",
+            "armv7": "38 E4 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBFF30",
+            "armv7": "0xBE438"
+          },
+          "target_symbol": "Scene::GameOver::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "20": {
+          "receiver_class": "Scene::Ending",
+          "effective_receiver": "Game+0x3878",
+          "vptr": {
+            "armv6": "0x106910",
+            "armv7": "0x104910"
+          },
+          "effective_slot": {
+            "armv6": "0x106924",
+            "armv7": "0x104924"
+          },
+          "raw_word_bytes": {
+            "armv6": "F8 02 0D 00",
+            "armv7": "CC E6 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xD02F8",
+            "armv7": "0xCE6CC"
+          },
+          "target_symbol": "Scene::Ending::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "21": {
+          "receiver_class": "Scene::Congraturation",
+          "effective_receiver": "Game+0x38EC",
+          "vptr": {
+            "armv6": "0x106964",
+            "armv7": "0x104964"
+          },
+          "effective_slot": {
+            "armv6": "0x106978",
+            "armv7": "0x104978"
+          },
+          "raw_word_bytes": {
+            "armv6": "28 17 0D 00",
+            "armv7": "C8 FA 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xD1728",
+            "armv7": "0xCFAC8"
+          },
+          "target_symbol": "Scene::Congraturation::touchBegin(CGPoint, CGPoint, int)"
+        }
+      }
     },
     {
       "owner": "Scene::Game::childTouchEnd",
       "armv6": "0x161BC",
       "armv7": "0x156C8",
       "offset": "0x1C",
-      "receiver": "branch-selected object pointer; [object] loads vptr"
+      "receiver": "selector-selected Game child via Game+0xA844; nine concrete embedded receiver branches are individually constructor/vptr/slot-resolved",
+      "receiver_selection": {
+        "selector_field": "Game+0xA844",
+        "valid_raw_selectors": "0..22",
+        "fixed_universal_receiver": false,
+        "selector_load_pc": {
+          "armv6": "0x16060",
+          "armv7": "0x15560"
+        },
+        "compare_pc": {
+          "armv6": "0x16064",
+          "armv7": "0x15570"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0x16068",
+          "armv7": "0x15574"
+        },
+        "branches": {
+          "0": {
+            "selectors": [
+              0
+            ],
+            "effective_receiver": "Game+0xB50",
+            "class": "Scene::IntroductionText",
+            "constructor_call": {
+              "armv6": "0x7EADC",
+              "armv7": "0x7D254"
+            },
+            "vptr_store": {
+              "armv6": "0x7EB5C",
+              "armv7": "0x7D2D8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105E54",
+              "armv7": "0x103E54"
+            },
+            "vptr": {
+              "armv6": "0x105E5C",
+              "armv7": "0x103E5C"
+            }
+          },
+          "5": {
+            "selectors": [
+              5
+            ],
+            "effective_receiver": "Game+0x37BC",
+            "class": "Scene::BaseSelectInfo",
+            "constructor_call": {
+              "armv6": "0xAFC94",
+              "armv7": "0xAE254"
+            },
+            "vptr_store": {
+              "armv6": "0xAFD04",
+              "armv7": "0xAE2C4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1062B4",
+              "armv7": "0x1042B4"
+            },
+            "vptr": {
+              "armv6": "0x1062BC",
+              "armv7": "0x1042BC"
+            }
+          },
+          "12": {
+            "selectors": [
+              12
+            ],
+            "effective_receiver": "Game+0xF38",
+            "class": "Scene::ItemSelect",
+            "constructor_call": {
+              "armv6": "0x89D2C",
+              "armv7": "0x88414"
+            },
+            "vptr_store": {
+              "armv6": "0x89DA0",
+              "armv7": "0x88488"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105EFC",
+              "armv7": "0x103EFC"
+            },
+            "vptr": {
+              "armv6": "0x105F04",
+              "armv7": "0x103F04"
+            }
+          },
+          "13": {
+            "selectors": [
+              13
+            ],
+            "effective_receiver": "Game+0x10E0",
+            "class": "Scene::ItemUsed",
+            "constructor_call": {
+              "armv6": "0x8B680",
+              "armv7": "0x89D3C"
+            },
+            "vptr_store": {
+              "armv6": "0x8B6F8",
+              "armv7": "0x89DB4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105F50",
+              "armv7": "0x103F50"
+            },
+            "vptr": {
+              "armv6": "0x105F58",
+              "armv7": "0x103F58"
+            }
+          },
+          "17": {
+            "selectors": [
+              17
+            ],
+            "effective_receiver": "Game+0x1700",
+            "class": "Scene::Menu",
+            "constructor_call": {
+              "armv6": "0x8D638",
+              "armv7": "0x8BCE0"
+            },
+            "vptr_store": {
+              "armv6": "0x8D6AC",
+              "armv7": "0x8BD54"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105FCC",
+              "armv7": "0x103FCC"
+            },
+            "vptr": {
+              "armv6": "0x105FD4",
+              "armv7": "0x103FD4"
+            }
+          },
+          "18": {
+            "selectors": [
+              18
+            ],
+            "effective_receiver": "Game+0x24DC",
+            "class": "Scene::Result",
+            "constructor_call": {
+              "armv6": "0x53738",
+              "armv7": "0x523D4"
+            },
+            "vptr_store": {
+              "armv6": "0x537B0",
+              "armv7": "0x5244C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105B88",
+              "armv7": "0x103B88"
+            },
+            "vptr": {
+              "armv6": "0x105B90",
+              "armv7": "0x103B90"
+            }
+          },
+          "19": {
+            "selectors": [
+              19
+            ],
+            "effective_receiver": "Game+0x3184",
+            "class": "Scene::GameOver",
+            "constructor_call": {
+              "armv6": "0xC06B8",
+              "armv7": "0xBEBB8"
+            },
+            "vptr_store": {
+              "armv6": "0xC072C",
+              "armv7": "0xBEC2C"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1064AC",
+              "armv7": "0x1044AC"
+            },
+            "vptr": {
+              "armv6": "0x1064B4",
+              "armv7": "0x1044B4"
+            }
+          },
+          "20": {
+            "selectors": [
+              20
+            ],
+            "effective_receiver": "Game+0x3878",
+            "class": "Scene::Ending",
+            "constructor_call": {
+              "armv6": "0xD0864",
+              "armv7": "0xCEC14"
+            },
+            "vptr_store": {
+              "armv6": "0xD08E4",
+              "armv7": "0xCEC98"
+            },
+            "vtable_symbol": {
+              "armv6": "0x106908",
+              "armv7": "0x104908"
+            },
+            "vptr": {
+              "armv6": "0x106910",
+              "armv7": "0x104910"
+            }
+          },
+          "21": {
+            "selectors": [
+              21
+            ],
+            "effective_receiver": "Game+0x38EC",
+            "class": "Scene::Congraturation",
+            "constructor_call": {
+              "armv6": "0xD13C8",
+              "armv7": "0xCF768"
+            },
+            "vptr_store": {
+              "armv6": "0xD1438",
+              "armv7": "0xCF7D8"
+            },
+            "vtable_symbol": {
+              "armv6": "0x10695C",
+              "armv7": "0x10495C"
+            },
+            "vptr": {
+              "armv6": "0x106964",
+              "armv7": "0x104964"
+            }
+          }
+        },
+        "non_vtable_routes": {
+          "4": "direct MapView::touchEnd",
+          "6": "direct Game::touchEndSelectHeadBase",
+          "16": "direct Game::touchEndSelectItemBase",
+          "early_return": [
+            1,
+            2,
+            3,
+            7,
+            8,
+            11,
+            14,
+            22,
+            ">22"
+          ],
+          "zero_receiver": [
+            9,
+            10,
+            15
+          ]
+        },
+        "invalid_receiver_behavior": "selectors routed to zero receiver call _NSLog then continue to the common unguarded vptr load",
+        "evidence_note": "docs/FUNCTION_GAME_CHILD_TOUCH_BLX_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x16198",
+          "armv7": "0x156A4"
+        },
+        "slot_load": {
+          "armv6": "0x161B0",
+          "armv7": "0x156C0"
+        },
+        "blx": {
+          "armv6": "0x161BC",
+          "armv7": "0x156C8"
+        }
+      },
+      "selector_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::IntroductionText",
+          "effective_receiver": "Game+0xB50",
+          "vptr": {
+            "armv6": "0x105E5C",
+            "armv7": "0x103E5C"
+          },
+          "effective_slot": {
+            "armv6": "0x105E78",
+            "armv7": "0x103E78"
+          },
+          "raw_word_bytes": {
+            "armv6": "78 E5 07 00",
+            "armv7": "0C CD 07 00"
+          },
+          "raw_target": {
+            "armv6": "0x7E578",
+            "armv7": "0x7CD0C"
+          },
+          "target_symbol": "Scene::IntroductionText::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::BaseSelectInfo",
+          "effective_receiver": "Game+0x37BC",
+          "vptr": {
+            "armv6": "0x1062BC",
+            "armv7": "0x1042BC"
+          },
+          "effective_slot": {
+            "armv6": "0x1062D8",
+            "armv7": "0x1042D8"
+          },
+          "raw_word_bytes": {
+            "armv6": "9C FB 0A 00",
+            "armv7": "5C E1 0A 00"
+          },
+          "raw_target": {
+            "armv6": "0xAFB9C",
+            "armv7": "0xAE15C"
+          },
+          "target_symbol": "Scene::BaseSelectInfo::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "12": {
+          "receiver_class": "Scene::ItemSelect",
+          "effective_receiver": "Game+0xF38",
+          "vptr": {
+            "armv6": "0x105F04",
+            "armv7": "0x103F04"
+          },
+          "effective_slot": {
+            "armv6": "0x105F20",
+            "armv7": "0x103F20"
+          },
+          "raw_word_bytes": {
+            "armv6": "00 9F 08 00",
+            "armv7": "E8 85 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x89F00",
+            "armv7": "0x885E8"
+          },
+          "target_symbol": "Scene::ItemSelect::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "13": {
+          "receiver_class": "Scene::ItemUsed",
+          "effective_receiver": "Game+0x10E0",
+          "vptr": {
+            "armv6": "0x105F58",
+            "armv7": "0x103F58"
+          },
+          "effective_slot": {
+            "armv6": "0x105F74",
+            "armv7": "0x103F74"
+          },
+          "raw_word_bytes": {
+            "armv6": "BC B2 08 00",
+            "armv7": "8C 99 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x8B2BC",
+            "armv7": "0x8998C"
+          },
+          "target_symbol": "Scene::ItemUsed::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "17": {
+          "receiver_class": "Scene::Menu",
+          "effective_receiver": "Game+0x1700",
+          "vptr": {
+            "armv6": "0x105FD4",
+            "armv7": "0x103FD4"
+          },
+          "effective_slot": {
+            "armv6": "0x105FF0",
+            "armv7": "0x103FF0"
+          },
+          "raw_word_bytes": {
+            "armv6": "20 D0 08 00",
+            "armv7": "CC B6 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x8D020",
+            "armv7": "0x8B6CC"
+          },
+          "target_symbol": "Scene::Menu::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "18": {
+          "receiver_class": "Scene::Result",
+          "effective_receiver": "Game+0x24DC",
+          "vptr": {
+            "armv6": "0x105B90",
+            "armv7": "0x103B90"
+          },
+          "effective_slot": {
+            "armv6": "0x105BAC",
+            "armv7": "0x103BAC"
+          },
+          "raw_word_bytes": {
+            "armv6": "A8 4F 05 00",
+            "armv7": "20 3C 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x54FA8",
+            "armv7": "0x53C20"
+          },
+          "target_symbol": "Scene::Result::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "19": {
+          "receiver_class": "Scene::GameOver",
+          "effective_receiver": "Game+0x3184",
+          "vptr": {
+            "armv6": "0x1064B4",
+            "armv7": "0x1044B4"
+          },
+          "effective_slot": {
+            "armv6": "0x1064D0",
+            "armv7": "0x1044D0"
+          },
+          "raw_word_bytes": {
+            "armv6": "CC 0B 0C 00",
+            "armv7": "C8 F0 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xC0BCC",
+            "armv7": "0xBF0C8"
+          },
+          "target_symbol": "Scene::GameOver::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "20": {
+          "receiver_class": "Scene::Ending",
+          "effective_receiver": "Game+0x3878",
+          "vptr": {
+            "armv6": "0x106910",
+            "armv7": "0x104910"
+          },
+          "effective_slot": {
+            "armv6": "0x10692C",
+            "armv7": "0x10492C"
+          },
+          "raw_word_bytes": {
+            "armv6": "84 06 0D 00",
+            "armv7": "48 EA 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xD0684",
+            "armv7": "0xCEA48"
+          },
+          "target_symbol": "Scene::Ending::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "21": {
+          "receiver_class": "Scene::Congraturation",
+          "effective_receiver": "Game+0x38EC",
+          "vptr": {
+            "armv6": "0x106964",
+            "armv7": "0x104964"
+          },
+          "effective_slot": {
+            "armv6": "0x106980",
+            "armv7": "0x104980"
+          },
+          "raw_word_bytes": {
+            "armv6": "2C 16 0D 00",
+            "armv7": "CC F9 0C 00"
+          },
+          "raw_target": {
+            "armv6": "0xD162C",
+            "armv7": "0xCF9CC"
+          },
+          "target_symbol": "Scene::Congraturation::touchEnd(CGPoint, CGPoint, int)"
+        }
+      }
     },
     {
       "owner": "Scene::Menu::childTouchBegin",

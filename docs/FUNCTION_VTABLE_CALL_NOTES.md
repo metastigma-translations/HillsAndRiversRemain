@@ -88,7 +88,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-The Congraturation and Menu begin/end pairs are now receiver- and slot-resolved for their valid selector branches. Continue with the still-unassigned raw begin/end slot words (+0x14/+0x1C) for the already receiver-mapped Game and Explain child-touch selector branches. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the Game dialog selector-3 ItemGet pair, five Congraturation children and three Menu children are concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+Game, Menu and Congraturation begin/end pairs are now receiver- and slot-resolved for their concrete branches. Continue with the remaining Explain child-touch begin/end raw slot words (+0x14/+0x1C), using the already constructor-backed Explain receiver set but never inferring those targets from its move/cancel slots. Keep instruction classification, receiver provenance and raw slot-word/function target recovery separate. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection
@@ -99,6 +99,10 @@ The four Menu touch handlers share selector field `Menu+0xDC4`. Valid selectors 
 ### Scene::Menu child-touch begin/end — selector-specific BLX slots resolved
 
 Both `Scene::Menu::childTouchBegin` and `childTouchEnd` read `Menu+0xDC4` and use the same five-way receiver table: selectors 1/2/5 → MessageWindow (`Menu+0xB80`), selector 3 → Config (`Menu+0x04`), selector 4 → Explain (`Menu+0x290`). The invalid raw selector path selects a null receiver, logs, then reaches the unguarded common vptr load. The raw begin slot `+0x14` and end slot `+0x1C` are now resolved for all three concrete receiver classes in both ARM slices; all six words match exact STABS function entries. Full paired addresses and raw bytes: `docs/FUNCTION_MENU_CHILD_TOUCH_BLX_TARGET_NOTES.md`. This is separate from the already-resolved move/cancel slots `+0x18/+0x20`.
+
+### Scene::Game child-touch begin/end — all nine receiver branches and raw slots resolved
+
+Both methods read `Game+0xA844`. The branch table is not interchangeable with Game child move/cancel: begin selector 6 writes two input words to Game +0xA628/+0xA62C, while end selector 6 calls `touchEndSelectHeadBase`; selector 4 calls MapView directly and selector 16 calls the corresponding direct Item Base helper. The shared virtual receiver branches are selectors 0 → IntroductionText, 5 → BaseSelectInfo, 12 → ItemSelect, 13 → ItemUsed, 17 → Menu, 18 → Result, 19 → GameOver, 20 → Ending and 21 → Congraturation. All nine constructor-established vptrs and all eighteen raw +0x14/+0x1C words match exact child-class STABS entries in ARMv6/ARMv7. Selectors 9/10/15 use a zero-receiver diagnostic path; the begin method also uses it for >22, whereas end returns for >22. Detailed selector routes, constructor vptr stores, raw words and PCs: `docs/FUNCTION_GAME_CHILD_TOUCH_BLX_TARGET_NOTES.md`.
 
 ### Scene::Explain child-touch receiver selection
 
