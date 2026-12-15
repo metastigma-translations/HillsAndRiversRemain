@@ -31,16 +31,20 @@ There are seven distinct vtable offsets in this group: `0x08`, `0x0C`, `0x14`, `
 
 ## Receiver provenance
 
-### Manager → Scene::Base
+### Manager → Scene::Base — all four virtual slots resolved across the sceneFactory domain
 
-The four Manager callsites resolve the receiver more directly than the other scene-local touch paths:
+The Manager map is `unordered_map<int, shared_ptr<Scene::Base>>`, stored at `Manager+0x0C`. Its only two direct population paths are `Manager::init()` and `Manager::startChangeScene(int)`; both call `Manager::sceneFactory(int) const` and assign that returned shared pointer into a map entry. The factory has exactly five concrete constructor branches: key 0 Boot, 1 Title, 2 Free, 3 NetworkMenu and 4 Game. Its only two direct callsites in each complete `__TEXT,__text` slice are V6 `0xE1F88 / 0xE2118` and V7 `0xE0188 / 0xE0318`. Thus the Manager scene-map receiver domain is these five factory classes, not every embedded `Scene::*` vtable in the Mach-O.
 
-1. The method looks up a `boost::shared_ptr<Scene::Base>` in the Manager scene map via `boost::unordered_detail::hash_table::at()`.
-2. It calls `boost::shared_ptr<Scene::Base>::operator->()`, yielding the `Scene::Base*`.
-3. It loads the first word of that object as its vtable pointer.
-4. It loads the function pointer at the listed vtable offset and calls through it.
+The four virtual methods load the selected map `shared_ptr<Scene::Base>`, call `operator->()`, load the returned object's vptr and invoke these fixed slots:
 
-This is the exact receiver path for `Manager::touchBegin`, `touchEnd`, `draw` and `update`. The vtable slot offsets are proven; this note does not assign source-level method names to those slots.
+| Manager method | Slot | BLX V6 / V7 | Five concrete target methods |
+|---|---:|---|---|
+| `Manager::update()` | +0x08 | 0xE21F4 / 0xE03F4 | Boot::update, Title::update, Free::update, NetworkMenu::update, Game::update |
+| `Manager::draw() const` | +0x0C | 0xE11E8 / 0xDF40C | Boot::draw, Title::draw, Free::draw, NetworkMenu::draw, Game::draw |
+| `Manager::touchBegin` | +0x14 | 0xE1488 / 0xDF6AC | Base::touchBegin for Boot; Title/Free/NetworkMenu/Game::touchBegin |
+| `Manager::touchEnd` | +0x1C | 0xE13B8 / 0xDF5DC | Base::touchEnd for Boot; Title/Free/NetworkMenu/Game::touchEnd |
+
+All twenty vtable words have been read directly from the five concrete `__ZTV` tables in each architecture slice. Their exact target addresses, raw bytes, symbol/address-point identities, factory keys, C1/C2 constructor entries and per-site vptr/slot/BLX PCs are in `docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md`. This replaces the earlier open statement that only the Manager receiver type was known.
 
 ### Scene::Free — +0x38/+0x3C targets resolved
 
@@ -96,7 +100,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-All four scene child-touch begin/end receiver sets are now resolved: Game (nine child classes), Menu (three), Explain (five) and Congraturation (five). The next bounded vtable task is the four Manager virtual sites: enumerate the concrete derived Scene vtables that can be stored in the scene map and resolve observed slots +0x14/+0x1C/+0x0C/+0x08 without treating the `Scene::Base*` receiver or slot offset alone as proof. The Free +0x38/+0x3C target names and all four callsites are now resolved; the Manager scene-pointer virtuals are the only remaining bounded target-name group in this vtable note. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+The four Manager virtual sites are now resolved across the complete five-class sceneFactory domain. The next bounded vtable target work is the remaining Game dialog begin/end receiver slots: `Game+0xA87C` selectors 4–7 and 8/9 already have constructor-backed vptr maps, but their raw +0x14/+0x1C words are not assigned from the selector-3 ItemGet pair. Read those branch-specific `__DATA,__const` words independently, match each to STABS and preserve the TextWindow-only selector 8/9 boundary. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection

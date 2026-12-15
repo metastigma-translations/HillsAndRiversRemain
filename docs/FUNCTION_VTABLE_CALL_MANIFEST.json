@@ -3561,28 +3561,972 @@
       "armv6": "0xE1488",
       "armv7": "0xDF6AC",
       "offset": "0x14",
-      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+      "receiver": "Scene::Base* returned by boost::shared_ptr<Scene::Base>::operator->() from Manager scene map at +0x0C; dynamic type is produced by sceneFactory keys 0–4",
+      "receiver_selection": {
+        "map_member": "Manager+0x0C: unordered_map<int, shared_ptr<Scene::Base>>",
+        "factory": "Manager::sceneFactory(int) const",
+        "factory_branch_map": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "factory_direct_callers": [
+          {
+            "owner": "Manager::init",
+            "armv6": "0xE1F88",
+            "armv7": "0xE0188",
+            "initial_key": 0
+          },
+          {
+            "owner": "Manager::startChangeScene(int)",
+            "armv6": "0xE2118",
+            "armv7": "0xE0318",
+            "key_source": "function argument stored to Manager+0x04"
+          }
+        ],
+        "direct_factory_call_count_per_slice": 2,
+        "constructors": {
+          "0": {
+            "c1": {
+              "armv6": "0xEE80",
+              "armv7": "0xE53C"
+            },
+            "c2": {
+              "armv6": "0xED40",
+              "armv7": "0xE3FC"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1058B0",
+              "armv7": "0x1038B0"
+            },
+            "vptr": {
+              "armv6": "0x1058B8",
+              "armv7": "0x1038B8"
+            }
+          },
+          "1": {
+            "c1": {
+              "armv6": "0x581BC",
+              "armv7": "0x56CA8"
+            },
+            "c2": {
+              "armv6": "0x57C64",
+              "armv7": "0x56768"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105BDC",
+              "armv7": "0x103BDC"
+            },
+            "vptr": {
+              "armv6": "0x105BE4",
+              "armv7": "0x103BE4"
+            }
+          },
+          "2": {
+            "c1": {
+              "armv6": "0x62234",
+              "armv7": "0x60B10"
+            },
+            "c2": {
+              "armv6": "0x61AE4",
+              "armv7": "0x603E4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105C30",
+              "armv7": "0x103C30"
+            },
+            "vptr": {
+              "armv6": "0x105C38",
+              "armv7": "0x103C38"
+            }
+          },
+          "3": {
+            "c1": {
+              "armv6": "0xBCAB0",
+              "armv7": "0xBB018"
+            },
+            "c2": {
+              "armv6": "0xBC8C8",
+              "armv7": "0xBAE30"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1063B0",
+              "armv7": "0x1043B0"
+            },
+            "vptr": {
+              "armv6": "0x1063B8",
+              "armv7": "0x1043B8"
+            }
+          },
+          "4": {
+            "c1": {
+              "armv6": "0x34CB0",
+              "armv7": "0x33BC4"
+            },
+            "c2": {
+              "armv6": "0x334D0",
+              "armv7": "0x32400"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105904",
+              "armv7": "0x103904"
+            },
+            "vptr": {
+              "armv6": "0x10590C",
+              "armv7": "0x10390C"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE1474",
+          "armv7": "0xDF698"
+        },
+        "slot_load": {
+          "armv6": "0xE1480",
+          "armv7": "0xDF6A4"
+        },
+        "blx": {
+          "armv6": "0xE1488",
+          "armv7": "0xDF6AC"
+        }
+      },
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058CC",
+            "armv7": "0x1038CC"
+          },
+          "raw_word_bytes": {
+            "armv6": "E8 DB 00 00",
+            "armv7": "B0 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDBE8",
+            "armv7": "0xD2B0"
+          },
+          "target_symbol": "Scene::Base::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105BF8",
+            "armv7": "0x103BF8"
+          },
+          "raw_word_bytes": {
+            "armv6": "7C 67 05 00",
+            "armv7": "7C 53 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5677C",
+            "armv7": "0x5537C"
+          },
+          "target_symbol": "Scene::Title::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C4C",
+            "armv7": "0x103C4C"
+          },
+          "raw_word_bytes": {
+            "armv6": "28 D7 05 00",
+            "armv7": "70 C0 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5D728",
+            "armv7": "0x5C070"
+          },
+          "target_symbol": "Scene::Free::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063CC",
+            "armv7": "0x1043CC"
+          },
+          "raw_word_bytes": {
+            "armv6": "38 CB 0B 00",
+            "armv7": "A0 B0 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBCB38",
+            "armv7": "0xBB0A0"
+          },
+          "target_symbol": "Scene::NetworkMenu::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105920",
+            "armv7": "0x103920"
+          },
+          "raw_word_bytes": {
+            "armv6": "C0 1D 02 00",
+            "armv7": "10 10 02 00"
+          },
+          "raw_target": {
+            "armv6": "0x21DC0",
+            "armv7": "0x21010"
+          },
+          "target_symbol": "Scene::Game::touchBegin(CGPoint, CGPoint, int)"
+        }
+      },
+      "slot_target_scope": "All five concrete factory scene classes; slot targets have been read from their own raw vtable words, not inferred from slot offset alone"
     },
     {
       "owner": "Manager::touchEnd",
       "armv6": "0xE13B8",
       "armv7": "0xDF5DC",
       "offset": "0x1C",
-      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+      "receiver": "Scene::Base* returned by boost::shared_ptr<Scene::Base>::operator->() from Manager scene map at +0x0C; dynamic type is produced by sceneFactory keys 0–4",
+      "receiver_selection": {
+        "map_member": "Manager+0x0C: unordered_map<int, shared_ptr<Scene::Base>>",
+        "factory": "Manager::sceneFactory(int) const",
+        "factory_branch_map": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "factory_direct_callers": [
+          {
+            "owner": "Manager::init",
+            "armv6": "0xE1F88",
+            "armv7": "0xE0188",
+            "initial_key": 0
+          },
+          {
+            "owner": "Manager::startChangeScene(int)",
+            "armv6": "0xE2118",
+            "armv7": "0xE0318",
+            "key_source": "function argument stored to Manager+0x04"
+          }
+        ],
+        "direct_factory_call_count_per_slice": 2,
+        "constructors": {
+          "0": {
+            "c1": {
+              "armv6": "0xEE80",
+              "armv7": "0xE53C"
+            },
+            "c2": {
+              "armv6": "0xED40",
+              "armv7": "0xE3FC"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1058B0",
+              "armv7": "0x1038B0"
+            },
+            "vptr": {
+              "armv6": "0x1058B8",
+              "armv7": "0x1038B8"
+            }
+          },
+          "1": {
+            "c1": {
+              "armv6": "0x581BC",
+              "armv7": "0x56CA8"
+            },
+            "c2": {
+              "armv6": "0x57C64",
+              "armv7": "0x56768"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105BDC",
+              "armv7": "0x103BDC"
+            },
+            "vptr": {
+              "armv6": "0x105BE4",
+              "armv7": "0x103BE4"
+            }
+          },
+          "2": {
+            "c1": {
+              "armv6": "0x62234",
+              "armv7": "0x60B10"
+            },
+            "c2": {
+              "armv6": "0x61AE4",
+              "armv7": "0x603E4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105C30",
+              "armv7": "0x103C30"
+            },
+            "vptr": {
+              "armv6": "0x105C38",
+              "armv7": "0x103C38"
+            }
+          },
+          "3": {
+            "c1": {
+              "armv6": "0xBCAB0",
+              "armv7": "0xBB018"
+            },
+            "c2": {
+              "armv6": "0xBC8C8",
+              "armv7": "0xBAE30"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1063B0",
+              "armv7": "0x1043B0"
+            },
+            "vptr": {
+              "armv6": "0x1063B8",
+              "armv7": "0x1043B8"
+            }
+          },
+          "4": {
+            "c1": {
+              "armv6": "0x34CB0",
+              "armv7": "0x33BC4"
+            },
+            "c2": {
+              "armv6": "0x334D0",
+              "armv7": "0x32400"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105904",
+              "armv7": "0x103904"
+            },
+            "vptr": {
+              "armv6": "0x10590C",
+              "armv7": "0x10390C"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE13A4",
+          "armv7": "0xDF5C8"
+        },
+        "slot_load": {
+          "armv6": "0xE13B0",
+          "armv7": "0xDF5D4"
+        },
+        "blx": {
+          "armv6": "0xE13B8",
+          "armv7": "0xDF5DC"
+        }
+      },
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058D4",
+            "armv7": "0x1038D4"
+          },
+          "raw_word_bytes": {
+            "armv6": "FC DB 00 00",
+            "armv7": "C4 D2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xDBFC",
+            "armv7": "0xD2C4"
+          },
+          "target_symbol": "Scene::Base::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105C00",
+            "armv7": "0x103C00"
+          },
+          "raw_word_bytes": {
+            "armv6": "6C 71 05 00",
+            "armv7": "A8 5C 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5716C",
+            "armv7": "0x55CA8"
+          },
+          "target_symbol": "Scene::Title::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C54",
+            "armv7": "0x103C54"
+          },
+          "raw_word_bytes": {
+            "armv6": "C0 CB 05 00",
+            "armv7": "54 B5 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5CBC0",
+            "armv7": "0x5B554"
+          },
+          "target_symbol": "Scene::Free::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063D4",
+            "armv7": "0x1043D4"
+          },
+          "raw_word_bytes": {
+            "armv6": "B4 CA 0B 00",
+            "armv7": "1C B0 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBCAB4",
+            "armv7": "0xBB01C"
+          },
+          "target_symbol": "Scene::NetworkMenu::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105928",
+            "armv7": "0x103928"
+          },
+          "raw_word_bytes": {
+            "armv6": "4C 15 03 00",
+            "armv7": "64 05 03 00"
+          },
+          "raw_target": {
+            "armv6": "0x3154C",
+            "armv7": "0x30564"
+          },
+          "target_symbol": "Scene::Game::touchEnd(CGPoint, CGPoint, int)"
+        }
+      },
+      "slot_target_scope": "All five concrete factory scene classes; slot targets have been read from their own raw vtable words, not inferred from slot offset alone"
     },
     {
       "owner": "Manager::draw",
       "armv6": "0xE11E8",
       "armv7": "0xDF40C",
       "offset": "0x0C",
-      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+      "receiver": "Scene::Base* returned by boost::shared_ptr<Scene::Base>::operator->() from Manager scene map at +0x0C; dynamic type is produced by sceneFactory keys 0–4",
+      "receiver_selection": {
+        "map_member": "Manager+0x0C: unordered_map<int, shared_ptr<Scene::Base>>",
+        "factory": "Manager::sceneFactory(int) const",
+        "factory_branch_map": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "factory_direct_callers": [
+          {
+            "owner": "Manager::init",
+            "armv6": "0xE1F88",
+            "armv7": "0xE0188",
+            "initial_key": 0
+          },
+          {
+            "owner": "Manager::startChangeScene(int)",
+            "armv6": "0xE2118",
+            "armv7": "0xE0318",
+            "key_source": "function argument stored to Manager+0x04"
+          }
+        ],
+        "direct_factory_call_count_per_slice": 2,
+        "constructors": {
+          "0": {
+            "c1": {
+              "armv6": "0xEE80",
+              "armv7": "0xE53C"
+            },
+            "c2": {
+              "armv6": "0xED40",
+              "armv7": "0xE3FC"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1058B0",
+              "armv7": "0x1038B0"
+            },
+            "vptr": {
+              "armv6": "0x1058B8",
+              "armv7": "0x1038B8"
+            }
+          },
+          "1": {
+            "c1": {
+              "armv6": "0x581BC",
+              "armv7": "0x56CA8"
+            },
+            "c2": {
+              "armv6": "0x57C64",
+              "armv7": "0x56768"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105BDC",
+              "armv7": "0x103BDC"
+            },
+            "vptr": {
+              "armv6": "0x105BE4",
+              "armv7": "0x103BE4"
+            }
+          },
+          "2": {
+            "c1": {
+              "armv6": "0x62234",
+              "armv7": "0x60B10"
+            },
+            "c2": {
+              "armv6": "0x61AE4",
+              "armv7": "0x603E4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105C30",
+              "armv7": "0x103C30"
+            },
+            "vptr": {
+              "armv6": "0x105C38",
+              "armv7": "0x103C38"
+            }
+          },
+          "3": {
+            "c1": {
+              "armv6": "0xBCAB0",
+              "armv7": "0xBB018"
+            },
+            "c2": {
+              "armv6": "0xBC8C8",
+              "armv7": "0xBAE30"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1063B0",
+              "armv7": "0x1043B0"
+            },
+            "vptr": {
+              "armv6": "0x1063B8",
+              "armv7": "0x1043B8"
+            }
+          },
+          "4": {
+            "c1": {
+              "armv6": "0x34CB0",
+              "armv7": "0x33BC4"
+            },
+            "c2": {
+              "armv6": "0x334D0",
+              "armv7": "0x32400"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105904",
+              "armv7": "0x103904"
+            },
+            "vptr": {
+              "armv6": "0x10590C",
+              "armv7": "0x10390C"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE11E0",
+          "armv7": "0xDF404"
+        },
+        "slot_load": {
+          "armv6": "0xE11E4",
+          "armv7": "0xDF408"
+        },
+        "blx": {
+          "armv6": "0xE11E8",
+          "armv7": "0xDF40C"
+        }
+      },
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058C4",
+            "armv7": "0x1038C4"
+          },
+          "raw_word_bytes": {
+            "armv6": "50 EB 00 00",
+            "armv7": "10 E2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xEB50",
+            "armv7": "0xE210"
+          },
+          "target_symbol": "Scene::Boot::draw() const"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105BF0",
+            "armv7": "0x103BF0"
+          },
+          "raw_word_bytes": {
+            "armv6": "BC 74 05 00",
+            "armv7": "E4 5F 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x574BC",
+            "armv7": "0x55FE4"
+          },
+          "target_symbol": "Scene::Title::draw() const"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C44",
+            "armv7": "0x103C44"
+          },
+          "raw_word_bytes": {
+            "armv6": "68 10 06 00",
+            "armv7": "6C F9 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x61068",
+            "armv7": "0x5F96C"
+          },
+          "target_symbol": "Scene::Free::draw() const"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063C4",
+            "armv7": "0x1043C4"
+          },
+          "raw_word_bytes": {
+            "armv6": "58 C8 0B 00",
+            "armv7": "C4 AD 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBC858",
+            "armv7": "0xBADC4"
+          },
+          "target_symbol": "Scene::NetworkMenu::draw() const"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105918",
+            "armv7": "0x103918"
+          },
+          "raw_word_bytes": {
+            "armv6": "80 F9 03 00",
+            "armv7": "58 E6 03 00"
+          },
+          "raw_target": {
+            "armv6": "0x3F980",
+            "armv7": "0x3E658"
+          },
+          "target_symbol": "Scene::Game::draw() const"
+        }
+      },
+      "slot_target_scope": "All five concrete factory scene classes; slot targets have been read from their own raw vtable words, not inferred from slot offset alone"
     },
     {
       "owner": "Manager::update",
       "armv6": "0xE21F4",
       "armv7": "0xE03F4",
       "offset": "0x08",
-      "receiver": "shared_ptr<Scene::Base>::operator->() result"
+      "receiver": "Scene::Base* returned by boost::shared_ptr<Scene::Base>::operator->() from Manager scene map at +0x0C; dynamic type is produced by sceneFactory keys 0–4",
+      "receiver_selection": {
+        "map_member": "Manager+0x0C: unordered_map<int, shared_ptr<Scene::Base>>",
+        "factory": "Manager::sceneFactory(int) const",
+        "factory_branch_map": {
+          "0": "Scene::Boot",
+          "1": "Scene::Title",
+          "2": "Scene::Free",
+          "3": "Scene::NetworkMenu",
+          "4": "Scene::Game"
+        },
+        "factory_direct_callers": [
+          {
+            "owner": "Manager::init",
+            "armv6": "0xE1F88",
+            "armv7": "0xE0188",
+            "initial_key": 0
+          },
+          {
+            "owner": "Manager::startChangeScene(int)",
+            "armv6": "0xE2118",
+            "armv7": "0xE0318",
+            "key_source": "function argument stored to Manager+0x04"
+          }
+        ],
+        "direct_factory_call_count_per_slice": 2,
+        "constructors": {
+          "0": {
+            "c1": {
+              "armv6": "0xEE80",
+              "armv7": "0xE53C"
+            },
+            "c2": {
+              "armv6": "0xED40",
+              "armv7": "0xE3FC"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1058B0",
+              "armv7": "0x1038B0"
+            },
+            "vptr": {
+              "armv6": "0x1058B8",
+              "armv7": "0x1038B8"
+            }
+          },
+          "1": {
+            "c1": {
+              "armv6": "0x581BC",
+              "armv7": "0x56CA8"
+            },
+            "c2": {
+              "armv6": "0x57C64",
+              "armv7": "0x56768"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105BDC",
+              "armv7": "0x103BDC"
+            },
+            "vptr": {
+              "armv6": "0x105BE4",
+              "armv7": "0x103BE4"
+            }
+          },
+          "2": {
+            "c1": {
+              "armv6": "0x62234",
+              "armv7": "0x60B10"
+            },
+            "c2": {
+              "armv6": "0x61AE4",
+              "armv7": "0x603E4"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105C30",
+              "armv7": "0x103C30"
+            },
+            "vptr": {
+              "armv6": "0x105C38",
+              "armv7": "0x103C38"
+            }
+          },
+          "3": {
+            "c1": {
+              "armv6": "0xBCAB0",
+              "armv7": "0xBB018"
+            },
+            "c2": {
+              "armv6": "0xBC8C8",
+              "armv7": "0xBAE30"
+            },
+            "vtable_symbol": {
+              "armv6": "0x1063B0",
+              "armv7": "0x1043B0"
+            },
+            "vptr": {
+              "armv6": "0x1063B8",
+              "armv7": "0x1043B8"
+            }
+          },
+          "4": {
+            "c1": {
+              "armv6": "0x34CB0",
+              "armv7": "0x33BC4"
+            },
+            "c2": {
+              "armv6": "0x334D0",
+              "armv7": "0x32400"
+            },
+            "vtable_symbol": {
+              "armv6": "0x105904",
+              "armv7": "0x103904"
+            },
+            "vptr": {
+              "armv6": "0x10590C",
+              "armv7": "0x10390C"
+            }
+          }
+        },
+        "evidence_note": "docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md"
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0xE21EC",
+          "armv7": "0xE03EC"
+        },
+        "slot_load": {
+          "armv6": "0xE21F0",
+          "armv7": "0xE03F0"
+        },
+        "blx": {
+          "armv6": "0xE21F4",
+          "armv7": "0xE03F4"
+        }
+      },
+      "scene_factory_slot_targets": {
+        "0": {
+          "receiver_class": "Scene::Boot",
+          "vptr": {
+            "armv6": "0x1058B8",
+            "armv7": "0x1038B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1058C0",
+            "armv7": "0x1038C0"
+          },
+          "raw_word_bytes": {
+            "armv6": "40 EB 00 00",
+            "armv7": "00 E2 00 00"
+          },
+          "raw_target": {
+            "armv6": "0xEB40",
+            "armv7": "0xE200"
+          },
+          "target_symbol": "Scene::Boot::update()"
+        },
+        "1": {
+          "receiver_class": "Scene::Title",
+          "vptr": {
+            "armv6": "0x105BE4",
+            "armv7": "0x103BE4"
+          },
+          "effective_slot": {
+            "armv6": "0x105BEC",
+            "armv7": "0x103BEC"
+          },
+          "raw_word_bytes": {
+            "armv6": "F4 6F 05 00",
+            "armv7": "58 5B 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x56FF4",
+            "armv7": "0x55B58"
+          },
+          "target_symbol": "Scene::Title::update()"
+        },
+        "2": {
+          "receiver_class": "Scene::Free",
+          "vptr": {
+            "armv6": "0x105C38",
+            "armv7": "0x103C38"
+          },
+          "effective_slot": {
+            "armv6": "0x105C40",
+            "armv7": "0x103C40"
+          },
+          "raw_word_bytes": {
+            "armv6": "F8 F1 05 00",
+            "armv7": "90 DB 05 00"
+          },
+          "raw_target": {
+            "armv6": "0x5F1F8",
+            "armv7": "0x5DB90"
+          },
+          "target_symbol": "Scene::Free::update()"
+        },
+        "3": {
+          "receiver_class": "Scene::NetworkMenu",
+          "vptr": {
+            "armv6": "0x1063B8",
+            "armv7": "0x1043B8"
+          },
+          "effective_slot": {
+            "armv6": "0x1063C0",
+            "armv7": "0x1043C0"
+          },
+          "raw_word_bytes": {
+            "armv6": "90 CB 0B 00",
+            "armv7": "F8 B0 0B 00"
+          },
+          "raw_target": {
+            "armv6": "0xBCB90",
+            "armv7": "0xBB0F8"
+          },
+          "target_symbol": "Scene::NetworkMenu::update()"
+        },
+        "4": {
+          "receiver_class": "Scene::Game",
+          "vptr": {
+            "armv6": "0x10590C",
+            "armv7": "0x10390C"
+          },
+          "effective_slot": {
+            "armv6": "0x105914",
+            "armv7": "0x103914"
+          },
+          "raw_word_bytes": {
+            "armv6": "DC B9 03 00",
+            "armv7": "6C A7 03 00"
+          },
+          "raw_target": {
+            "armv6": "0x3B9DC",
+            "armv7": "0x3A76C"
+          },
+          "target_symbol": "Scene::Game::update()"
+        }
+      },
+      "slot_target_scope": "All five concrete factory scene classes; slot targets have been read from their own raw vtable words, not inferred from slot offset alone"
     }
   ],
   "boundaries": {
