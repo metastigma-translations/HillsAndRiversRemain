@@ -42,11 +42,11 @@ The four Manager callsites resolve the receiver more directly than the other sce
 
 This is the exact receiver path for `Manager::touchBegin`, `touchEnd`, `draw` and `update`. The vtable slot offsets are proven; this note does not assign source-level method names to those slots.
 
-### Scene::Free
+### Scene::Free — +0x38/+0x3C targets resolved
 
-In `Scene::Free::update` and `Scene::Free::multiBuyFadeOut`, the receiver is the method's object pointer retained in `r4`. The code loads `[r4]` as the vtable pointer, then reads slot `+0x38` or `+0x3C` and executes `BLX`.
+The `Scene::Free::Free()` C2 constructor installs the actual vptr at object offset zero: vtable symbol `__ZTVN5Scene4FreeE` is V6/V7 `0x105C30 / 0x103C30`; its +8 address point is `0x105C38 / 0x103C38`. The constructor's vptr stores are V6 `0x61B54` and V7 `0x60454`.
 
-Within `Free::update`, the first `+0x38` call's return value gates a second call through the same slot. The second return is used in a bounded switch-like branch; the later `+0x3C` call passes a zero argument. `multiBuyFadeOut` calls slot `+0x3C` with argument 3. No source-level names are assigned to these slots.
+Direct raw reads of that vtable resolve slot +0x38 to `Scene::Free::dispType() const` (V6/V7 `0x62238 / 0x60B14`) and +0x3C to `Scene::Free::setDispType(int)` (`0x62248 / 0x60B20`). All four Free callsites are now concrete: two +0x38 queries in `update()`, a +0x3C setter with argument 0 in `update()`, and a +0x3C setter with argument 3 in `multiBuyFadeOut()` after `initMapState()`. The first query gates the second; the second result is decremented and enters a bounded switch-like branch. Exact raw bytes and paired PCs: `docs/FUNCTION_FREE_VTABLE_TARGET_NOTES.md`.
 
 ### Scene touch-control objects
 
@@ -96,7 +96,7 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-All four scene child-touch begin/end receiver sets are now resolved: Game (nine child classes), Menu (three), Explain (five) and Congraturation (five). The next bounded vtable task is the four Manager virtual sites: enumerate the concrete derived Scene vtables that can be stored in the scene map and resolve observed slots +0x14/+0x1C/+0x0C/+0x08 without treating the `Scene::Base*` receiver or slot offset alone as proof. Keep the three Free virtual sites (+0x38/+0x3C) as a separate follow-up. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+All four scene child-touch begin/end receiver sets are now resolved: Game (nine child classes), Menu (three), Explain (five) and Congraturation (five). The next bounded vtable task is the four Manager virtual sites: enumerate the concrete derived Scene vtables that can be stored in the scene map and resolve observed slots +0x14/+0x1C/+0x0C/+0x08 without treating the `Scene::Base*` receiver or slot offset alone as proof. The Free +0x38/+0x3C target names and all four callsites are now resolved; the Manager scene-pointer virtuals are the only remaining bounded target-name group in this vtable note. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection

@@ -3389,28 +3389,172 @@
       "armv6": "0x5F594",
       "armv7": "0x5DF2C",
       "offset": "0x38",
-      "receiver": "this in r4"
+      "receiver": "Scene::Free::this in r4; C2 constructor writes the Free vptr address point 0x105C38/0x103C38",
+      "receiver_selection": {
+        "fixed_receiver": "Scene::Free",
+        "c2_constructor_entry": {
+          "armv6": "0x61AE4",
+          "armv7": "0x603E4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105C30",
+          "armv7": "0x103C30"
+        },
+        "vptr_store": {
+          "armv6": "0x61B54",
+          "armv7": "0x60454"
+        },
+        "vptr": {
+          "armv6": "0x105C38",
+          "armv7": "0x103C38"
+        },
+        "evidence_note": "docs/FUNCTION_FREE_VTABLE_TARGET_NOTES.md"
+      },
+      "slot_target": {
+        "effective_slot": {
+          "armv6": "0x105C70",
+          "armv7": "0x103C70"
+        },
+        "raw_word_bytes": {
+          "armv6": "38 22 06 00",
+          "armv7": "14 0B 06 00"
+        },
+        "raw_target": {
+          "armv6": "0x62238",
+          "armv7": "0x60B14"
+        },
+        "target_symbol": "Scene::Free::dispType() const"
+      },
+      "call_argument": "this in r0"
     },
     {
       "owner": "Scene::Free::update",
       "armv6": "0x5F5AC",
       "armv7": "0x5DF44",
       "offset": "0x38",
-      "receiver": "this in r4"
+      "receiver": "Scene::Free::this in r4; C2 constructor writes the Free vptr address point 0x105C38/0x103C38",
+      "receiver_selection": {
+        "fixed_receiver": "Scene::Free",
+        "c2_constructor_entry": {
+          "armv6": "0x61AE4",
+          "armv7": "0x603E4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105C30",
+          "armv7": "0x103C30"
+        },
+        "vptr_store": {
+          "armv6": "0x61B54",
+          "armv7": "0x60454"
+        },
+        "vptr": {
+          "armv6": "0x105C38",
+          "armv7": "0x103C38"
+        },
+        "evidence_note": "docs/FUNCTION_FREE_VTABLE_TARGET_NOTES.md"
+      },
+      "slot_target": {
+        "effective_slot": {
+          "armv6": "0x105C70",
+          "armv7": "0x103C70"
+        },
+        "raw_word_bytes": {
+          "armv6": "38 22 06 00",
+          "armv7": "14 0B 06 00"
+        },
+        "raw_target": {
+          "armv6": "0x62238",
+          "armv7": "0x60B14"
+        },
+        "target_symbol": "Scene::Free::dispType() const"
+      },
+      "call_argument": "this in r0"
     },
     {
       "owner": "Scene::Free::update",
       "armv6": "0x5F630",
       "armv7": "0x5DFC8",
       "offset": "0x3C",
-      "receiver": "this in r4"
+      "receiver": "Scene::Free::this in r4; C2 constructor writes the Free vptr address point 0x105C38/0x103C38",
+      "receiver_selection": {
+        "fixed_receiver": "Scene::Free",
+        "c2_constructor_entry": {
+          "armv6": "0x61AE4",
+          "armv7": "0x603E4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105C30",
+          "armv7": "0x103C30"
+        },
+        "vptr_store": {
+          "armv6": "0x61B54",
+          "armv7": "0x60454"
+        },
+        "vptr": {
+          "armv6": "0x105C38",
+          "armv7": "0x103C38"
+        },
+        "evidence_note": "docs/FUNCTION_FREE_VTABLE_TARGET_NOTES.md"
+      },
+      "slot_target": {
+        "effective_slot": {
+          "armv6": "0x105C74",
+          "armv7": "0x103C74"
+        },
+        "raw_word_bytes": {
+          "armv6": "48 22 06 00",
+          "armv7": "20 0B 06 00"
+        },
+        "raw_target": {
+          "armv6": "0x62248",
+          "armv7": "0x60B20"
+        },
+        "target_symbol": "Scene::Free::setDispType(int)"
+      },
+      "call_argument": "r1 = 0"
     },
     {
       "owner": "Scene::Free::multiBuyFadeOut",
       "armv6": "0x5BCD8",
       "armv7": "0x5A644",
       "offset": "0x3C",
-      "receiver": "this in r4"
+      "receiver": "Scene::Free::this in r4; C2 constructor writes the Free vptr address point 0x105C38/0x103C38",
+      "receiver_selection": {
+        "fixed_receiver": "Scene::Free",
+        "c2_constructor_entry": {
+          "armv6": "0x61AE4",
+          "armv7": "0x603E4"
+        },
+        "vtable_symbol": {
+          "armv6": "0x105C30",
+          "armv7": "0x103C30"
+        },
+        "vptr_store": {
+          "armv6": "0x61B54",
+          "armv7": "0x60454"
+        },
+        "vptr": {
+          "armv6": "0x105C38",
+          "armv7": "0x103C38"
+        },
+        "evidence_note": "docs/FUNCTION_FREE_VTABLE_TARGET_NOTES.md"
+      },
+      "slot_target": {
+        "effective_slot": {
+          "armv6": "0x105C74",
+          "armv7": "0x103C74"
+        },
+        "raw_word_bytes": {
+          "armv6": "48 22 06 00",
+          "armv7": "20 0B 06 00"
+        },
+        "raw_target": {
+          "armv6": "0x62248",
+          "armv7": "0x60B20"
+        },
+        "target_symbol": "Scene::Free::setDispType(int)"
+      },
+      "call_argument": "r1 = 3"
     },
     {
       "owner": "Manager::touchBegin",
