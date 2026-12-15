@@ -187,24 +187,29 @@ bool testLittleEndianByteEntryPointUsesExistingCodec() {
 bool testMalformedByteEntryPointDoesNotMutateRuntime() {
     const std::array<std::uint8_t, 3> malformed{{0x01u, 0x02u, 0x03u}};
     auto runtime = makeRuntime();
+    const auto mapIndexBefore = runtime.state().mapIndexA7E0;
+    const auto processBefore = runtime.state().processSelector;
     const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(
         runtime, malformed.data(), malformed.size());
     assert(prepared.status ==
            engine::GameSuspendResumePrepareStatus::invalid_payload_bytes);
     assert(prepared.payloadError ==
            game::GameSuspendPayloadError::byte_count_not_word_aligned);
-    assert(!runtime.state().mapIndexA7E0.has_value());
-    assert(runtime.state().processSelector == 0);
+    assert(runtime.state().mapIndexA7E0 == mapIndexBefore);
+    assert(runtime.state().processSelector == processBefore);
     return true;
 }
 bool testNullByteEntryPointReportsCodecError() {
     auto runtime = makeRuntime();
+    const auto mapIndexBefore = runtime.state().mapIndexA7E0;
+    const auto processBefore = runtime.state().processSelector;
     const auto prepared = engine::prepareGameSuspendResumeBeforeGameStart(
         runtime, static_cast<const std::uint8_t*>(nullptr), 0);
     assert(prepared.status ==
            engine::GameSuspendResumePrepareStatus::invalid_payload_bytes);
     assert(prepared.payloadError == game::GameSuspendPayloadError::null_source);
-    assert(!runtime.state().mapIndexA7E0.has_value());
+    assert(runtime.state().mapIndexA7E0 == mapIndexBefore);
+    assert(runtime.state().processSelector == processBefore);
     return true;
 }
 } // namespace
