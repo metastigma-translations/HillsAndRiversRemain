@@ -1044,3 +1044,25 @@ Exact-SHA GitHub Actions [#2704](https://github.com/metastigma-translations/Hill
 - Native regression coverage: `tests/cpp/test_game_suspend_resume_coordinator.cpp` has four groups for non-18 composition, process-18 tail separation, unbound texture-request rollback, and missing Script-owner rejection. The existing scalar prefix, world-table, Script and EventText adapter suites also pass locally. Exact-SHA GitHub Actions #2823 for `537342ae22f649c9de3b595640163a4fb2aa834d` passed all three jobs: `python-tests`, `native-progression-tests` (including the coordinator build/run steps), and `sdl3-platform-build`.
 
 **Integration boundary remains open:** the coordinator accepts an already-decoded `GameSuspendPayload`; it intentionally does not read a made-up file, create a synthetic host, invoke `GameStart(true)`, or guess when native resume occurs. The application still needs the actual outer-suspend byte owner, native dispatcher, real Game/Scene owner and initialized post-map BASE_DATA source. No live original-device run or production resume is claimed.
+
+
+### 11.22 Strict post-map resume preflight — exact-SHA CI #2829 passed
+
+**Implementation:** `restoreGameSuspendAfterGameStart()` no longer accepts a caller-provided `CompleteNativeBaseDataSnapshot`. It obtains the baseline directly from `runtime.mapRuntime()` using `hasNativeBaseDataSnapshot()` and `copyNativeBaseDataSnapshot()`. This prevents a caller from supplying a fabricated empty or unrelated BASE_DATA image while the portable runtime has no map-load owner.
+
+- Before reading or staging the world tables, the coordinator requires `runtime.state().mapIndexA7E0` and `processSelector` to still match the values committed by the pre-GameStart plan. Selector drift returns `resume_selector_mismatch`.
+- If the live MapRouteRuntime has no complete native BASE_DATA image, the operation returns `map_baseline_unavailable` before publishing Script, EventText, Game globals, OverrideMap state, or world tables.
+- The negative tests cover missing baseline, map-index drift and process-selector drift. The texture-request failure test now captures the complete 100-record BASE_DATA snapshot before restore and verifies the exported snapshot is byte-identical afterwards. The missing Script-owner test verifies the already-loaded map baseline remains present while no save data is published.
+- The test fixture imports its BASE_DATA snapshot through `MapRouteRuntime::restoreNativeBaseDataSnapshot()`, mirroring the actual runtime owner API. It is a synthetic fixture, not evidence of a live iOS map-load or native resume session.
+- Exact-SHA GitHub Actions #2829 passed `native-progression-tests`, `python-tests` and `sdl3-platform-build`.
+
+### 11.23 Little-endian byte-buffer entry point — exact-SHA CI #2833 passed
+
+**Implementation:** an overload of `prepareGameSuspendResumeBeforeGameStart()` now accepts `const std::uint8_t* + byteCount` and delegates directly to the existing `GameSuspendPayload::decodeLittleEndianBytes()`; no second codec or custom payload layout was added.
+
+- A valid buffer is decoded by the existing little-endian codec and enters the same Game-prefix preflight and plan creation path as a decoded `GameSuspendPayload`. The plan retains the exact decoded word sequence.
+- Invalid input returns `GameSuspendResumePrepareStatus::invalid_payload_bytes` and preserves the exact `GameSuspendPayloadError` (including `byte_count_not_word_aligned` and `null_source`). Tests compare the initial map/process state before and after each failure.
+- The end-to-end byte-path regression proceeds through the pre-GameStart plan, `GameStart(true)`, and the post-GameStart coordinator, then checks world-table restore, OverrideMap result presence and `Game +0xA854` history.
+- Exact-SHA GitHub Actions #2833 passed all three jobs: `native-progression-tests`, `python-tests`, and `sdl3-platform-build`.
+
+**Boundary:** this API accepts already-obtained bytes; it does not open a file, choose a persistence path, discover an undocumented storage owner, or dispatch native resume. Those remain the responsibility of the actual production owner when available.
