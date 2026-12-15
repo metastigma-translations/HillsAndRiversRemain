@@ -1,10 +1,10 @@
 # Project status
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
-## Current Stage 4 implementation checkpoint — 2026-12-14
+## Current Stage 4 implementation checkpoint — 2026-12-15
 
-- Latest fully CI-verified main: 9925677d4effce41a7690e3ca77d10fb90a535a3. Exact-SHA GitHub Actions #2716 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49318851414) passed native progression, Python and SDL3 platform build/integration. The paired ARMv6/ARMv7 static BLX-register census is now closed at 65/65 sites per slice; see docs/FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md.
+- Latest fully CI-verified main: 97737bb356fff8db9285cbcbd511278111586f6d. Exact-SHA GitHub Actions #2770 (https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49414002759) completed successfully for all three jobs: Python tests, native progression tests and SDL3 platform build/integration. The paired ARMv6/ARMv7 static BLX-register census is now closed at 65/65 sites per slice; see docs/FUNCTION_INDIRECT_FINAL_REMAINDER_NOTES.md.
 - **Selector 23 is implemented for all 47 known static records plus unknown keys.** Its four-argument overload uses the 25 horizontal records for mapKind 3 and the 22 vertical records for mapKind 1, with distinct first/second vector ownership; unknown keys use the parity-confirmed all-zero 40-byte record.
 - **Outer-suspend OverrideMap replay is executable through GameEngineRuntime.** The payload-only overload extracts selector from word 2 and runs replay plus the native-equivalent 100-base sorted-index refresh using `MapRouteRuntime::updateSortedBaseData()`. The injected-host overload remains available. The native replay-executor suite passes 8 groups, including the stale-cache → replay → refresh ordering regression.
 - **Production resume wiring remains external.** A scan of all 73 production C/C++ files found no concrete `GameEngineHost` subclass, and the connected GitHub installation exposes no companion game-source repository. `GameApplication` accepts its abstract interface by injection; the SDL host only forwards platform/window events and Manager frames. The outer-suspend blob storage/load owner and Game resume dispatcher are also absent. Do not treat SDL foreground restoration as Game `suspendLoad`, and do not invent a suspend file path or resume event. Evidence is in sections 11.12–11.14 of `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`.
