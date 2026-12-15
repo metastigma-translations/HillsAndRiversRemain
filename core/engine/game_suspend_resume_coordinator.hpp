@@ -30,6 +30,8 @@ struct GameSuspendResumePrepareResult {
 };
 enum class GameSuspendResumeRestoreStatus {
     success,
+    resume_selector_mismatch,
+    map_baseline_unavailable,
     script_snapshot_unavailable,
     world_table_restore_failed,
     script_restore_failed,
@@ -100,13 +102,25 @@ private:
 [[nodiscard]] inline GameSuspendResumeRestoreResult
 restoreGameSuspendAfterGameStart(
     GameEngineRuntime& runtime,
-    const GameSuspendResumePlan& plan,
-    const game::CompleteNativeBaseDataSnapshot& initializedBaseDataAfterMapLoad)
+    const GameSuspendResumePlan& plan)
 {
     GameSuspendResumeRestoreResult result{};
+    if (runtime.state().mapIndexA7E0 !=
+            std::optional<std::int32_t>{plan.gamePrefix.mapIndexA7E0} ||
+        runtime.state().processSelector != plan.gamePrefix.processSelectorA844) {
+        result.status = GameSuspendResumeRestoreStatus::resume_selector_mismatch;
+        return result;
+    }
     const auto currentScript = runtime.copyNativeScriptEventSnapshot();
     if (!currentScript.has_value()) {
         result.status = GameSuspendResumeRestoreStatus::script_snapshot_unavailable;
+        return result;
+    }
+    game::CompleteNativeBaseDataSnapshot initializedBaseDataAfterMapLoad{};
+    if (!runtime.mapRuntime().hasNativeBaseDataSnapshot() ||
+        !runtime.mapRuntime().copyNativeBaseDataSnapshot(
+            initializedBaseDataAfterMapLoad)) {
+        result.status = GameSuspendResumeRestoreStatus::map_baseline_unavailable;
         return result;
     }
     game::MapRouteRuntime stagedMap = runtime.mapRuntime();
