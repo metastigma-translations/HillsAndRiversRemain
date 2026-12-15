@@ -430,7 +430,7 @@
       "armv6": "0x8C750",
       "armv7": "0x8ADFC",
       "offset": "0x14",
-      "receiver": "selector-selected Menu child object via Menu+0xDC4; selectors 1/2/5 select MessageWindow, 3 selects Config, 4 selects Explain. This is not a single universal receiver.",
+      "receiver": "selector-selected Menu child via Menu+0xDC4; all valid branches 1–5 have exact +0x14/+0x1C STABS targets",
       "receiver_selection": {
         "selector_field": "Menu+0xDC4",
         "fixed_universal_receiver": false,
@@ -553,11 +553,140 @@
         },
         "invalid_selector": {
           "values": "0 or >5",
-          "selected_receiver": "null",
-          "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+          "selected_receiver": "0x00000000",
+          "diagnostic": "_NSLog then unguarded common vptr load"
         },
-        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
-        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots."
+        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BLX_TARGET_NOTES.md",
+        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots.",
+        "selector_load_pc": {
+          "armv6": "0x8C6C8",
+          "armv7": "0x8AD74"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0x8C6E0",
+          "armv7": "0x8AD8C"
+        }
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x8C72C",
+          "armv7": "0x8ADD8"
+        },
+        "slot_load": {
+          "armv6": "0x8C744",
+          "armv7": "0x8ADF4"
+        },
+        "blx": {
+          "armv6": "0x8C750",
+          "armv7": "0x8ADFC"
+        }
+      },
+      "selector_slot_targets": {
+        "1": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D00",
+            "armv7": "0x103D00"
+          },
+          "raw_word_bytes": {
+            "armv6": "40 85 06 00",
+            "armv7": "D8 6D 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68540",
+            "armv7": "0x66DD8"
+          },
+          "target_symbol": "Scene::MessageWindow::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "2": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D00",
+            "armv7": "0x103D00"
+          },
+          "raw_word_bytes": {
+            "armv6": "40 85 06 00",
+            "armv7": "D8 6D 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68540",
+            "armv7": "0x66DD8"
+          },
+          "target_symbol": "Scene::MessageWindow::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "3": {
+          "receiver_class": "Scene::Config",
+          "effective_receiver": "Menu+0x04",
+          "vptr": {
+            "armv6": "0x10607C",
+            "armv7": "0x10407C"
+          },
+          "effective_slot": {
+            "armv6": "0x106090",
+            "armv7": "0x104090"
+          },
+          "raw_word_bytes": {
+            "armv6": "1C 10 09 00",
+            "armv7": "9C F6 08 00"
+          },
+          "raw_target": {
+            "armv6": "0x9101C",
+            "armv7": "0x8F69C"
+          },
+          "target_symbol": "Scene::Config::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::Explain",
+          "effective_receiver": "Menu+0x290",
+          "vptr": {
+            "armv6": "0x1060F0",
+            "armv7": "0x1040F0"
+          },
+          "effective_slot": {
+            "armv6": "0x106104",
+            "armv7": "0x104104"
+          },
+          "raw_word_bytes": {
+            "armv6": "54 36 09 00",
+            "armv7": "C8 1C 09 00"
+          },
+          "raw_target": {
+            "armv6": "0x93654",
+            "armv7": "0x91CC8"
+          },
+          "target_symbol": "Scene::Explain::touchBegin(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D00",
+            "armv7": "0x103D00"
+          },
+          "raw_word_bytes": {
+            "armv6": "40 85 06 00",
+            "armv7": "D8 6D 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68540",
+            "armv7": "0x66DD8"
+          },
+          "target_symbol": "Scene::MessageWindow::touchBegin(CGPoint, CGPoint, int)"
+        }
       }
     },
     {
@@ -565,7 +694,7 @@
       "armv6": "0x8C610",
       "armv7": "0x8ACBC",
       "offset": "0x1C",
-      "receiver": "selector-selected Menu child object via Menu+0xDC4; selectors 1/2/5 select MessageWindow, 3 selects Config, 4 selects Explain. This is not a single universal receiver.",
+      "receiver": "selector-selected Menu child via Menu+0xDC4; all valid branches 1–5 have exact +0x14/+0x1C STABS targets",
       "receiver_selection": {
         "selector_field": "Menu+0xDC4",
         "fixed_universal_receiver": false,
@@ -688,11 +817,140 @@
         },
         "invalid_selector": {
           "values": "0 or >5",
-          "selected_receiver": "null",
-          "behavior": "_NSLog diagnostic then shared vptr-load block; not a valid concrete target"
+          "selected_receiver": "0x00000000",
+          "diagnostic": "_NSLog then unguarded common vptr load"
         },
-        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md",
-        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots."
+        "evidence_note": "docs/FUNCTION_MENU_CHILD_TOUCH_BLX_TARGET_NOTES.md",
+        "slot_boundary": "The move/cancel +0x18/+0x20 raw words are mapped in the BX note; begin/end +0x14/+0x1C slot contents are not inferred from those other slots.",
+        "selector_load_pc": {
+          "armv6": "0x8C588",
+          "armv7": "0x8AC34"
+        },
+        "branch_table_dispatch_pc": {
+          "armv6": "0x8C5A0",
+          "armv7": "0x8AC4C"
+        }
+      },
+      "dispatch_pcs": {
+        "vptr_load": {
+          "armv6": "0x8C5EC",
+          "armv7": "0x8AC98"
+        },
+        "slot_load": {
+          "armv6": "0x8C604",
+          "armv7": "0x8ACB4"
+        },
+        "blx": {
+          "armv6": "0x8C610",
+          "armv7": "0x8ACBC"
+        }
+      },
+      "selector_slot_targets": {
+        "1": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D08",
+            "armv7": "0x103D08"
+          },
+          "raw_word_bytes": {
+            "armv6": "30 8B 06 00",
+            "armv7": "CC 73 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68B30",
+            "armv7": "0x673CC"
+          },
+          "target_symbol": "Scene::MessageWindow::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "2": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D08",
+            "armv7": "0x103D08"
+          },
+          "raw_word_bytes": {
+            "armv6": "30 8B 06 00",
+            "armv7": "CC 73 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68B30",
+            "armv7": "0x673CC"
+          },
+          "target_symbol": "Scene::MessageWindow::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "3": {
+          "receiver_class": "Scene::Config",
+          "effective_receiver": "Menu+0x04",
+          "vptr": {
+            "armv6": "0x10607C",
+            "armv7": "0x10407C"
+          },
+          "effective_slot": {
+            "armv6": "0x106098",
+            "armv7": "0x104098"
+          },
+          "raw_word_bytes": {
+            "armv6": "D4 1B 09 00",
+            "armv7": "50 02 09 00"
+          },
+          "raw_target": {
+            "armv6": "0x91BD4",
+            "armv7": "0x90250"
+          },
+          "target_symbol": "Scene::Config::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "4": {
+          "receiver_class": "Scene::Explain",
+          "effective_receiver": "Menu+0x290",
+          "vptr": {
+            "armv6": "0x1060F0",
+            "armv7": "0x1040F0"
+          },
+          "effective_slot": {
+            "armv6": "0x10610C",
+            "armv7": "0x10410C"
+          },
+          "raw_word_bytes": {
+            "armv6": "74 34 09 00",
+            "armv7": "E8 1A 09 00"
+          },
+          "raw_target": {
+            "armv6": "0x93474",
+            "armv7": "0x91AE8"
+          },
+          "target_symbol": "Scene::Explain::touchEnd(CGPoint, CGPoint, int)"
+        },
+        "5": {
+          "receiver_class": "Scene::MessageWindow",
+          "effective_receiver": "Menu+0xB80",
+          "vptr": {
+            "armv6": "0x105CEC",
+            "armv7": "0x103CEC"
+          },
+          "effective_slot": {
+            "armv6": "0x105D08",
+            "armv7": "0x103D08"
+          },
+          "raw_word_bytes": {
+            "armv6": "30 8B 06 00",
+            "armv7": "CC 73 06 00"
+          },
+          "raw_target": {
+            "armv6": "0x68B30",
+            "armv7": "0x673CC"
+          },
+          "target_symbol": "Scene::MessageWindow::touchEnd(CGPoint, CGPoint, int)"
+        }
       }
     },
     {

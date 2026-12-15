@@ -88,13 +88,17 @@ The 19-site vtable group is only one part of the full BLX-register census. `FUNC
 
 ## Next bounded vtable-target work
 
-The Congraturation begin/end pair is now receiver- and slot-resolved for all five valid selectors. Continue with the still-unassigned raw begin/end slot words (+0x14/+0x1C) for the already receiver-mapped Game child-touch, Menu child-touch and Explain child-touch selector branches. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the Game dialog selector-3 ItemGet pair and Congraturation's five child routes are concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
+The Congraturation and Menu begin/end pairs are now receiver- and slot-resolved for their valid selector branches. Continue with the still-unassigned raw begin/end slot words (+0x14/+0x1C) for the already receiver-mapped Game and Explain child-touch selector branches. Keep instruction classification, receiver-class provenance and raw slot-word/function target recovery as separate checkpoints; the Game dialog selector-3 ItemGet pair, five Congraturation children and three Menu children are concrete. The Boost.Function/type-erasure family remains separate in `BOOST_FUNCTION_INDIRECT_CALL_NOTES.md` and its manifest.
 
 
 ### Scene::Menu child-touch receiver selection
 
 The four Menu touch handlers share selector field `Menu+0xDC4`. Valid selectors 1/2/5 use the embedded `Scene::MessageWindow` at `Menu+0xB80`; selector 3 uses `Scene::Config` at `Menu+0x04`; selector 4 uses `Scene::Explain` at `Menu+0x290`. Their constructor-established vptrs are recorded in `docs/FUNCTION_MENU_CHILD_TOUCH_BX_TARGET_NOTES.md`. This is a branch-selected receiver set, not one universal receiver. The two BX methods' +0x18/+0x20 target words are fully resolved there; this receiver map alone does not assign begin/end +0x14/+0x1C slot words.
 
+
+### Scene::Menu child-touch begin/end — selector-specific BLX slots resolved
+
+Both `Scene::Menu::childTouchBegin` and `childTouchEnd` read `Menu+0xDC4` and use the same five-way receiver table: selectors 1/2/5 → MessageWindow (`Menu+0xB80`), selector 3 → Config (`Menu+0x04`), selector 4 → Explain (`Menu+0x290`). The invalid raw selector path selects a null receiver, logs, then reaches the unguarded common vptr load. The raw begin slot `+0x14` and end slot `+0x1C` are now resolved for all three concrete receiver classes in both ARM slices; all six words match exact STABS function entries. Full paired addresses and raw bytes: `docs/FUNCTION_MENU_CHILD_TOUCH_BLX_TARGET_NOTES.md`. This is separate from the already-resolved move/cancel slots `+0x18/+0x20`.
 
 ### Scene::Explain child-touch receiver selection
 
