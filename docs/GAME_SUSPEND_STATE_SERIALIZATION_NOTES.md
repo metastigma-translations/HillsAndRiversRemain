@@ -1181,3 +1181,35 @@ Thus the native Game-resume sequence selects the scene, initializes Game and tex
 
 Do not turn the `.dat` key strings into file paths. Do not bind Game resume to SDL foreground/surface restoration. The portable next step is an injected data-preference interface with the two confirmed keys; a concrete platform backend and the explicit scene-resume dispatcher remain separate integration work.
 
+
+
+## 11.27 Portable preference-data read seam — exact-SHA CI #49785326616 passed
+
+The first production-shaped storage boundary has now been added without inventing a filesystem layout or depending on Foundation inside the engine.
+
+### Platform-neutral contract
+
+`core/engine/game_suspend_preference_store.hpp` defines the native modes `story = 0` and `free_map = 1`, the exact keys `story_suspend_data.dat` / `free_suspend_data.dat`, and `GameSuspendPreferenceDataStore::readDataForKey(key)`. The read result distinguishes `found`, `not_found`, and `failure` and carries raw NSData-equivalent bytes. An unsupported enum value maps to an empty key.
+
+This interface models the observed NSUserDefaults key/value boundary. It intentionally does not convert the key into a path and does not provide a concrete backend.
+
+### Application-owned prepare flow
+
+`GameApplication::prepareOuterSuspendResumeFromPreferences(store, mode)`:
+
+1. Refuses the operation before reading storage when an application-owned resume plan is already pending.
+2. Selects the exact Story/Free native key.
+3. Sets the Game +0xA7E4 mode owner before reading, matching `Scene::Game::startResumeGame(int)` mode selection before `suspendLoad()`.
+4. Calls the injected `readDataForKey` and distinguishes a missing preference from storage failure (including a thrown exception).
+5. Passes found bytes through the existing little-endian decoder and two-phase coordinator. Only a successfully prepared plan becomes the application's pending plan; codec failures preserve their exact `GameSuspendPayloadError`.
+
+The method is a prepare seam, not a complete native resume dispatcher: the actual map/GameStart lifecycle and post-map baseline must still occur before `restoreOuterSuspendResumeAfterGameStart()`.
+
+### Regression coverage and verification
+
+Three additional GameApplication test groups cover exact Story/Free key choice and mode field; missing key, read failure and malformed byte payload; and refusal to read/change mode while a previous resume plan is pending.
+
+Exact-SHA GitHub Actions [#49785326616](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49785326616) completed **success** for `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. The latter builds the SDL3 adapter and runs the GameApplication integration test executable.
+
+**Still Open:** no concrete platform implementation of `GameSuspendPreferenceDataStore` is wired yet, and no UI/menu caller has been connected to `Manager::startResumeGame(int)`. The original native Manager scene-4 transition carries the mode into Game scene creation; implementing that Manager-to-Game callback is the next bounded action. Do not equate this with OS foreground restoration.
+
