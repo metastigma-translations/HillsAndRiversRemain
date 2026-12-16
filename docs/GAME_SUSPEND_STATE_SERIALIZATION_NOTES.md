@@ -1284,3 +1284,59 @@ Exact-SHA GitHub Actions [#49791902432](https://github.com/metastigma-translatio
 
 **Scope:** the callback implementation in this test is a regression fixture, not a production scene factory. The repository still has no concrete production `ManagerRuntimeHost` override, native Story/Free map loader or NSUserDefaults backend. This verifies the seam and its ordering, not a live/native resume.
 
+
+
+## 11.31 Native clearSuspendSaveData removal semantics — paired ARMv6/ARMv7
+
+**Status: Confirmed in both executable slices.** `Scene::Game::clearSuspendSaveData()` removes the same mode-selected NSUserDefaults key that `suspendLoad()` reads, then synchronizes the defaults store. The operation is not a filesystem delete.
+
+### Key selection and Objective-C messages
+
+The method reads `Game +0xA7E4` and selects:
+
+- zero: `story_suspend_data.dat`;
+- nonzero: `free_suspend_data.dat`.
+
+It then executes the following message sequence:
+
+1. `[NSUserDefaults standardUserDefaults]`;
+2. `[defaults removeObjectForKey:selectedKey]`;
+3. `[NSUserDefaults standardUserDefaults]` again;
+4. `[defaults synchronize]`.
+
+The selector references resolve directly in each architecture:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `clearSuspendSaveData()` entry | `0x14C6C` | `0x15730` |
+| Read mode `Game +0xA7E4` | `0x14C74–0x14C78` | `0x15738–0x1573C` |
+| `standardUserDefaults` selector ref | `0x10043C` | `0x10243C` |
+| `removeObjectForKey:` selector ref | `0x1005C8` | `0x1025C8` |
+| `synchronize` selector ref | `0x100434` | `0x102434` |
+| First `objc_msgSend` | `0x14CB0` | `0x15774` |
+| Remove-key `objc_msgSend` | `0x14CC0` | `0x15784` |
+| Second `standardUserDefaults` `objc_msgSend` | `0x14CCC` | `0x15790` |
+| Synchronize `objc_msgSend` | `0x14CD8` | `0x1579C` |
+
+The method is `void`; it does not inspect the BOOL returned by `synchronize`. No error branch or filesystem API is present in this routine. The native observable contract is therefore remove the selected preference object, call synchronize, and continue; synchronization failure is not surfaced to its caller.
+
+### Exact call order in Game resume
+
+The scene method invokes the clear routine unconditionally immediately after `suspendLoad()` returns:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Scene::Game::startResumeGame(int)` entry | `0x3A674` | `0x3B8CC` |
+| `GameSceneInit()` | `0x3A6B0` | `0x3B908` |
+| `createTexture()` | `0x3A6B8` | `0x3B910` |
+| `suspendLoad()` | `0x3A6C0` | `0x3B918` |
+| `clearSuspendSaveData()` | `0x3A6C8` | `0x3B920` |
+
+There is no conditional branch or success-result test between the return from `suspendLoad()` and the call to `clearSuspendSaveData()`. The clear is not deferred to a later menu action. It follows the complete synchronous native load routine in the same Game-scene startup call.
+
+### Portable implementation consequence
+
+The portable coordinator exposes explicit failures that the original void native path does not surface. To avoid destroying a valid saved payload when a post-map preflight/restore fails and remains retryable, the port will retain the key through prepare and the post-GameStart phase, then issue the key removal only after the two-phase restore reports success. This is a deliberate failure-safe policy around the native successful-path order, not a claim that the original checks the restore result.
+
+The injected preference boundary must therefore grow a key-removal operation matching `removeObjectForKey:` plus `synchronize`. Raw-byte preparation without a preference key remains a decoder-only seam and cannot clear storage. No concrete Foundation or filesystem backend is introduced here.
+
