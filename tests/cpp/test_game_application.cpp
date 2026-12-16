@@ -502,7 +502,6 @@ struct GameApplicationResumeManagerHost final
     : engine::ManagerRuntimeHost {
     std::vector<std::string>& calls;
     platform::sdl3::GameApplication*& application;
-    engine::GameSuspendPreferenceDataStore& preferenceStore;
     std::optional<std::int32_t> callbackMode{};
     std::optional<std::int32_t> acknowledgedMode{};
     std::optional<platform::sdl3::GameApplicationSuspendResumePrepareResult>
@@ -510,9 +509,8 @@ struct GameApplicationResumeManagerHost final
 
     GameApplicationResumeManagerHost(
         std::vector<std::string>& log,
-        platform::sdl3::GameApplication*& app,
-        engine::GameSuspendPreferenceDataStore& store)
-        : calls(log), application(app), preferenceStore(store) {}
+        platform::sdl3::GameApplication*& app)
+        : calls(log), application(app) {}
 
     void startChangeScene(
         engine::ManagerRuntime&, std::int32_t sceneId) override {
@@ -529,8 +527,8 @@ struct GameApplicationResumeManagerHost final
         callbackMode = resumeMode;
         if (application == nullptr) return;
 
-        prepareResult = application->prepareOuterSuspendResumeFromManagerRequest(
-            manager, preferenceStore);
+        prepareResult =
+            application->prepareOuterSuspendResumeFromManagerRequest(manager);
         if (static_cast<bool>(*prepareResult)) {
             acknowledgedMode = manager.consumePendingGameResumeMode();
         }
@@ -924,16 +922,16 @@ bool testManagerSceneTransitionPreparesTheApplicationResumeSession() {
         std::vector<std::string> calls;
         RecordingServices platformServices(calls);
         RecordingGameHost gameHost(calls);
-        RecordingGameSuspendPreferenceStore store;
-        store.response.status =
+        auto store = std::make_shared<RecordingGameSuspendPreferenceStore>();
+        store->response.status =
             engine::GameSuspendPreferenceReadStatus::found;
-        store.response.bytes = makeOuterSuspendBytes(12, 8);
+        store->response.bytes = makeOuterSuspendBytes(12, 8);
         platform::sdl3::GameApplication* applicationPointer = nullptr;
         GameApplicationResumeManagerHost managerHost(
-            calls, applicationPointer, store);
+            calls, applicationPointer);
         platform::sdl3::GameApplication app(
             4, game::MapState{}, game::kNativeArmyDataRecordCount,
-            gameHost, managerHost, platformServices);
+            gameHost, managerHost, platformServices, {}, store);
         applicationPointer = &app;
 
         if (!expect(app.manager().startResumeGame(nativeMode) ==
@@ -964,7 +962,7 @@ bool testManagerSceneTransitionPreparesTheApplicationResumeSession() {
                     && managerHost.prepareResult->resumeMode ==
                         std::optional<engine::GameSuspendResumeMode>{expectedMode}
                     && managerHost.prepareResult->preferenceKey == expectedKey
-                    && store.requestedKeys ==
+                    && store->requestedKeys ==
                         std::vector<std::string>{expectedKey},
                     "typed Manager callback invokes GameApplication and reads the selected native preference")) {
             return false;
