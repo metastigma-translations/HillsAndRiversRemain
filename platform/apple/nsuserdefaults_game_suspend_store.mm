@@ -9,6 +9,12 @@
 #include <vector>
 
 namespace hills_and_rivers::platform::apple {
+
+std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+makeNSUserDefaultsGameSuspendPreferenceDataStore() {
+    return std::make_shared<NSUserDefaultsGameSuspendPreferenceDataStore>();
+}
+
 namespace {
 
 NSString* makeNSStringKey(std::string_view key) {

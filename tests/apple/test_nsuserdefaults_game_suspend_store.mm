@@ -23,8 +23,12 @@ bool expect(bool condition, const char* message) {
 int main() {
     bool passed = true;
     @autoreleasepool {
-        hills_and_rivers::platform::apple::
-            NSUserDefaultsGameSuspendPreferenceDataStore store;
+        auto store = hills_and_rivers::platform::apple::
+            makeNSUserDefaultsGameSuspendPreferenceDataStore();
+        passed = expect(store != nullptr,
+                        "Apple composition factory returns a shared preference-store owner")
+            && passed;
+        if (store == nullptr) return 1;
         NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
 
         NSString* nativeKey = [NSString stringWithFormat:
@@ -39,7 +43,7 @@ int main() {
         [defaults setObject:bytes forKey:nativeKey];
         (void)[defaults synchronize];
 
-        const auto loaded = store.readDataForKey(key);
+        const auto loaded = store->readDataForKey(key);
         passed = expect(
             loaded.status ==
                 hills_and_rivers::engine::GameSuspendPreferenceReadStatus::found,
@@ -50,10 +54,10 @@ int main() {
             "NSData bytes are copied losslessly, including zero and high-bit bytes")
             && passed;
 
-        store.removeObjectForKey(key);
-        (void)store.synchronize();
+        store->removeObjectForKey(key);
+        (void)store->synchronize();
 
-        const auto missing = store.readDataForKey(key);
+        const auto missing = store->readDataForKey(key);
         passed = expect(
             missing.status ==
                 hills_and_rivers::engine::GameSuspendPreferenceReadStatus::not_found,
