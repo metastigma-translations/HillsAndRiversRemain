@@ -1266,3 +1266,21 @@ Exact-SHA GitHub Actions [#49786979298](https://github.com/metastigma-translatio
 
 **Still Open:** no concrete `ManagerRuntimeHost` implementation in the repository overrides `startGameResumeScene` to invoke this bridge; no real Story/Free Game scene factory or platform NSUserDefaults provider is present. The original GameSceneInit/createTexture/GameStart/map-load ordering and post-map BASE_DATA import still need their production owner. No playable resume is claimed.
 
+
+
+## 11.30 End-to-end Manager callback → GameApplication preference prepare regression — exact-SHA CI #49791902432 passed
+
+The SDL3 GameApplication test executable now exercises the combined callback and application-preparation seam instead of testing those two contracts only in isolation.
+
+A test-only resume-aware `ManagerRuntimeHost` overrides `startGameResumeScene(manager, sceneId, mode)`. During the callback it:
+
+1. Calls `GameApplication::prepareOuterSuspendResumeFromManagerRequest(manager, preferenceStore)`.
+2. Verifies that the pending Manager mode selects the matching Story/Free preference key and produces the application-owned pending plan.
+3. Calls `consumePendingGameResumeMode()` only after the application prepare result is successful.
+
+The test runs both native modes through `GameApplication::manager().startResumeGame(mode)` and `runFrame()`. It verifies scene ID 4, callback-before-Game-update order, the exact Story/Free key, Game +0xA7E4 mode, a retained application resume plan, and one explicit Manager mode acknowledgement. The application suite now reports 31 groups.
+
+Exact-SHA GitHub Actions [#49791902432](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49791902432) completed **success** for `native-progression-tests`, `python-tests`, and `sdl3-platform-build`; the latter built the adapter and ran the combined GameApplication host integration tests.
+
+**Scope:** the callback implementation in this test is a regression fixture, not a production scene factory. The repository still has no concrete production `ManagerRuntimeHost` override, native Story/Free map loader or NSUserDefaults backend. This verifies the seam and its ordering, not a live/native resume.
+
