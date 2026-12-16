@@ -467,7 +467,8 @@ jobs:
         run: >-
           cmake --build build
           --target hnr_apple_game_suspend_store test_apple_game_suspend_store
-          hnr_sdl3_platform test_game_application
+          hnr_sdl3_platform test_sdl3_platform_events test_game_application_host
+          test_game_application test_sdl3_save_data_skip_file_store
           --parallel 2
       - name: Test native NSUserDefaults and Apple GameApplication composition
         run: ctest --test-dir build --output-on-failure
