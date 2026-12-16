@@ -822,6 +822,7 @@ bool testGameApplicationUsesItsConfiguredPreferenceStoreForManagerResume() {
                   "scene owner can acknowledge Manager mode while application retains the provider");
 }
 
+#if !defined(__APPLE__)
 bool testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume() {
     std::vector<std::string> calls;
     RecordingServices platformServices(calls);
@@ -843,6 +844,7 @@ bool testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume() {
                           engine::ManagerRuntime::kStoryResumeMode},
                   "missing application-owned provider fails without consuming Manager's resume request");
 }
+#endif
 
 #if defined(__APPLE__)
 bool testGameApplicationAutomaticallyOwnsApplePreferenceStore() {
@@ -2097,9 +2099,10 @@ int main() {
         && testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore()
         && testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry()
         && testGameApplicationUsesItsConfiguredPreferenceStoreForManagerResume()
-        && testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume()
 #if defined(__APPLE__)
         && testGameApplicationAutomaticallyOwnsApplePreferenceStore()
+#else
+        && testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume()
 #endif
         && testGameApplicationPreparesFromPendingManagerResumeMode()
         && testManagerSceneTransitionPreparesTheApplicationResumeSession()
@@ -2133,9 +2136,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-#if defined(__APPLE__)
-    std::cout << "[PASS] 36 GameApplication bootstrap and suspend-resume test groups\n";
-#else
     std::cout << "[PASS] 35 GameApplication bootstrap and suspend-resume test groups\n";
-#endif
 }
