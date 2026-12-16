@@ -1240,3 +1240,29 @@ Exact-SHA GitHub Actions [#49785919887](https://github.com/metastigma-translatio
 
 **Still Open:** the ManagerRuntime host interface now exposes the native mode to the Game-scene transition owner, but no concrete scene factory/menu caller is wired to automatically call `GameApplication::prepareOuterSuspendResumeFromPreferences()`, run the real GameStart/map-load, and finish the post-map transaction. The preference-data backend is still injected. No UI action or production map loader is claimed.
 
+
+
+## 11.29 Manager resume callback is consumed by the GameApplication prepare bridge — exact-SHA CI #49786979298 passed
+
+The scene-start owner now has an application-level entry point that takes its mode directly from the pending native Manager request, rather than asking a caller to repeat Story/Free selection.
+
+### Implemented bridge
+
+`GameApplication::prepareOuterSuspendResumeFromManagerRequest(manager, preferenceStore)`:
+
+- Requires a pending `ManagerRuntime::startResumeGame(int)` mode. With no pending mode it returns `manager_resume_request_unavailable` and does not touch the preference store.
+- Accepts only the native mode values 0 (Story) and 1 (Free Map); other values are rejected.
+- Converts the pending integer to the typed `GameSuspendResumeMode` and calls the existing `prepareOuterSuspendResumeFromPreferences()`.
+- Returns the typed mode and selected preference key alongside the exact underlying prepare/codec result.
+- Does not consume the Manager mode itself. The scene-transition owner acknowledges the handoff only after successful preparation by calling `consumePendingGameResumeMode()`.
+
+This permits a resume-aware `ManagerRuntimeHost::startGameResumeScene(manager, 4, mode)` override to call the GameApplication bridge while the Manager's mode is still present, then explicitly consume it on success. The base callback remains backward-compatible and delegates to `startChangeScene`; the repository still has no concrete production scene factory overriding it.
+
+### Regression coverage
+
+Two GameApplication groups cover both pending Manager modes, exact native key selection, Game +0xA7E4 assignment and explicit mode acknowledgement, plus refusal when no Manager resume request exists. The GameApplication suite now reports 30 groups.
+
+Exact-SHA GitHub Actions [#49786979298](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49786979298) completed **success** for `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. Earlier typed Manager callback coverage passed under [#49786505730](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49786505730).
+
+**Still Open:** no concrete `ManagerRuntimeHost` implementation in the repository overrides `startGameResumeScene` to invoke this bridge; no real Story/Free Game scene factory or platform NSUserDefaults provider is present. The original GameSceneInit/createTexture/GameStart/map-load ordering and post-map BASE_DATA import still need their production owner. No playable resume is claimed.
+
