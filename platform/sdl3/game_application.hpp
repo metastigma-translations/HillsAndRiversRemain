@@ -73,7 +73,9 @@ public:
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
         GamePlatformServices& platformServices,
-        std::filesystem::path saveDataSkipPreferenceDirectory = {});
+        std::filesystem::path saveDataSkipPreferenceDirectory = {},
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+            gameSuspendPreferenceStore = {});
 
     [[nodiscard]] static GameApplicationCreateResult createFromFreeMapFile(
         const std::filesystem::path& freemapPath,
@@ -83,7 +85,9 @@ public:
         engine::GameEngineHost& gameHost,
         engine::ManagerRuntimeHost& managerHost,
         GamePlatformServices& platformServices,
-        std::filesystem::path saveDataSkipPreferenceDirectory = {});
+        std::filesystem::path saveDataSkipPreferenceDirectory = {},
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+            gameSuspendPreferenceStore = {});
 
     GameApplication(const GameApplication&) = delete;
     GameApplication& operator=(const GameApplication&) = delete;
@@ -147,6 +151,12 @@ public:
         engine::ManagerRuntime& manager,
         std::shared_ptr<engine::GameSuspendPreferenceDataStore> preferenceStore);
 
+    // Uses the provider owned by this GameApplication. The same shared owner
+    // remains alive across future resume requests and pending restore retries.
+    [[nodiscard]] GameApplicationSuspendResumePrepareResult
+    prepareOuterSuspendResumeFromManagerRequest(
+        engine::ManagerRuntime& manager);
+
     // Complete only after the external/native map-load phase has populated
     // this application's MapRouteRuntime with the complete BASE_DATA image.
     [[nodiscard]] engine::GameSuspendResumeRestoreResult
@@ -199,6 +209,8 @@ private:
     script::SaveDataSkipLoadStatus saveDataSkipLoadStatus_{
         script::SaveDataSkipLoadStatus::storage_failure};
     bool saveDataSkipServiceBound_{false};
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+        configuredGameSuspendPreferenceStore_{};
     engine::GameEngineRuntime gameRuntime_;
     std::optional<engine::GameSuspendResumePlan> pendingOuterSuspendResumePlan_{};
     // An owning composition path can retain the concrete Foundation/store

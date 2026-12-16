@@ -13,9 +13,12 @@ GameApplication::GameApplication(
     engine::GameEngineHost& gameHost,
     engine::ManagerRuntimeHost& managerHost,
     GamePlatformServices& platformServices,
-    std::filesystem::path saveDataSkipPreferenceDirectory)
+    std::filesystem::path saveDataSkipPreferenceDirectory,
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+        gameSuspendPreferenceStore)
     : saveDataSkipServices_(std::move(saveDataSkipPreferenceDirectory)),
       gameHost_(gameHost),
+      configuredGameSuspendPreferenceStore_(std::move(gameSuspendPreferenceStore)),
       gameRuntime_(std::move(initialMap), armySlotCount),
       gameScene_(std::make_shared<engine::GameEngineScene>(
           gameRuntime_, gameHost)),
@@ -45,7 +48,9 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
     engine::GameEngineHost& gameHost,
     engine::ManagerRuntimeHost& managerHost,
     GamePlatformServices& platformServices,
-    std::filesystem::path saveDataSkipPreferenceDirectory) {
+    std::filesystem::path saveDataSkipPreferenceDirectory,
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+        gameSuspendPreferenceStore) {
     GameApplicationCreateResult result{};
 
     resources::FreeMapScenario scenario;
@@ -78,7 +83,8 @@ GameApplicationCreateResult GameApplication::createFromFreeMapFile(
         std::make_unique<GameApplication>(
             gameSceneId, copied.state, armySlotCount,
             gameHost, managerHost, platformServices,
-            std::move(saveDataSkipPreferenceDirectory));
+            std::move(saveDataSkipPreferenceDirectory),
+            std::move(gameSuspendPreferenceStore));
     result.saveDataSkipLoadStatus = application->saveDataSkipLoadStatus();
     if (result.saveDataSkipLoadStatus !=
             script::SaveDataSkipLoadStatus::loaded &&
@@ -369,6 +375,19 @@ GameApplication::prepareOuterSuspendResumeFromManagerRequest(
         preferenceStore, mode);
     result.resumeMode = mode;
     return result;
+}
+
+GameApplicationSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResumeFromManagerRequest(
+    engine::ManagerRuntime& manager) {
+    if (!configuredGameSuspendPreferenceStore_) {
+        GameApplicationSuspendResumePrepareResult result{};
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::preference_store_unavailable;
+        return result;
+    }
+    return prepareOuterSuspendResumeFromManagerRequest(
+        manager, configuredGameSuspendPreferenceStore_);
 }
 
 GameApplicationSuspendResumePrepareResult
