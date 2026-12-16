@@ -1,6 +1,6 @@
 #pragma once
 
-// Injected read-only view of the native outer Game suspend preferences.
+// Injected access interface for the native outer Game suspend preferences.
 // The concrete NSUserDefaults/SDL/platform backend is deliberately external.
 
 #include <cstdint>

@@ -1340,3 +1340,41 @@ The portable coordinator exposes explicit failures that the original void native
 
 The injected preference boundary must therefore grow a key-removal operation matching `removeObjectForKey:` plus `synchronize`. Raw-byte preparation without a preference key remains a decoder-only seam and cannot clear storage. No concrete Foundation or filesystem backend is introduced here.
 
+
+
+## 11.32 Preference-backed restore clears the native key only after successful post-map commit — exact-SHA CI #49801680263 passed
+
+The injected preference owner now models both native removal messages, and the application ties them to the completion boundary of its two-phase restore.
+
+### Store contract
+
+`GameSuspendPreferenceDataStore` now exposes three native operations:
+
+- `readDataForKey(key)` → `NSData.bytes`, preserving the existing found/not-found/failure distinction;
+- `removeObjectForKey(key)` → removal of the selected preference object;
+- `synchronize()` → the native synchronization BOOL.
+
+The interface keeps removal and synchronization separate so their order is visible and testable. The synchronization result is returned to the adapter but ignored by `GameApplication`, matching the original void `clearSuspendSaveData()` routine.
+
+### Application ordering and ownership
+
+After a successful preference-backed prepare, `GameApplication` retains a non-owning reference to that same store and the exact selected static key. The store must remain alive while the application holds this pending preference-backed resume session.
+
+`restoreOuterSuspendResumeAfterGameStart()` first invokes `restoreGameSuspendAfterGameStart()`. Only when the coordinator returns success does the application call:
+
+1. `removeObjectForKey(savedKey)`;
+2. `synchronize()`;
+3. clear the retained store/key and consume the pending plan.
+
+If post-map preflight or staged restore fails, the method keeps the pending plan, store reference and key. A later retry can finish after the actual MapRouteRuntime BASE_DATA baseline is installed. The raw-byte prepare entry point has no preference owner/key and therefore does not perform storage deletion.
+
+This is failure-safe for the portable coordinator: the original native call site invokes clear unconditionally after its void `suspendLoad()`, but the portable implementation has explicit post-map failure states and retry semantics that must not discard the only saved copy before a successful commit.
+
+### Regression coverage and verification
+
+One new GameApplication group runs both Story and Free modes. It checks that prepare performs no removal; a `map_baseline_unavailable` post-phase leaves storage untouched and retains the plan; after importing the BASE_DATA baseline, a successful retry removes the exact selected key and synchronizes exactly once. The test deliberately returns `false` from the fake synchronize call and verifies that the application still completes, matching native behavior. A second restore cannot clear the same key again. The GameApplication suite now reports 32 groups.
+
+Exact-SHA GitHub Actions [#49801680263](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49801680263) completed **success** for `native-progression-tests`, `python-tests`, and `sdl3-platform-build`, including the GameApplication host integration executable.
+
+**Still Open:** no concrete Foundation/NSUserDefaults adapter exists yet, and no production Game-scene factory calls the Manager→GameApplication bridge. No file path has been invented.
+
