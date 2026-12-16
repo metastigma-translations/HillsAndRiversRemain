@@ -35,6 +35,7 @@ struct RecordingManagerHost final : engine::ManagerRuntimeHost {
     bool consumeGameResumeMode{false};
     std::optional<std::int32_t> observedGameResumeMode{};
     std::optional<std::int32_t> consumedGameResumeMode{};
+    bool typedResumeCallbackCalled{false};
 
     explicit RecordingManagerHost(std::vector<std::string>& log) : calls(log) {}
 
@@ -46,6 +47,23 @@ struct RecordingManagerHost final : engine::ManagerRuntimeHost {
             if (consumeGameResumeMode) {
                 consumedGameResumeMode = manager.consumePendingGameResumeMode();
             }
+        }
+        if (changeActiveScene) {
+            manager.setActiveSceneId(nextActiveScene);
+        }
+    }
+
+    void startGameResumeScene(
+        engine::ManagerRuntime& manager,
+        std::int32_t requestedSceneId,
+        std::int32_t resumeMode) override {
+        typedResumeCallbackCalled = true;
+        calls.push_back(
+            "resume-transition:" + std::to_string(requestedSceneId) +
+            ":" + std::to_string(resumeMode));
+        observedGameResumeMode = resumeMode;
+        if (consumeGameResumeMode) {
+            consumedGameResumeMode = manager.consumePendingGameResumeMode();
         }
         if (changeActiveScene) {
             manager.setActiveSceneId(nextActiveScene);
@@ -168,14 +186,20 @@ bool testStartResumeGameCarriesModeThroughSceneFourTransition() {
                     "Manager dispatches the newly active Game scene")) {
             return false;
         }
-        if (!expect(host.observedGameResumeMode ==
+        if (!expect(host.typedResumeCallbackCalled
+                    && host.observedGameResumeMode ==
                         std::optional<std::int32_t>{mode}
                     && host.consumedGameResumeMode ==
                         std::optional<std::int32_t>{mode}
                     && !manager.pendingGameResumeMode().has_value()
                     && manager.pendingSceneId() ==
                         engine::ManagerRuntime::kNoPendingScene,
-                    "scene factory receives and explicitly consumes the exact resume mode")) {
+                    "typed scene-factory callback receives and explicitly consumes the exact resume mode")) {
+            return false;
+        }
+        if (!expect(calls.size() == 4u
+                    && calls[0] == "resume-transition:4:" + std::to_string(mode),
+                    "resume mode is delivered at the scene-transition call point before Game update")) {
             return false;
         }
     }

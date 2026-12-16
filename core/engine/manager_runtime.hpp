@@ -29,6 +29,20 @@ public:
     // carrying out the native startChangeScene request.
     virtual void startChangeScene(
         ManagerRuntime& manager, std::int32_t requestedSceneId) = 0;
+
+    // Resume-specific extension point. Existing hosts remain source-compatible:
+    // the default falls back to the ordinary transition, while a scene factory
+    // can override this callback to pass the native mode into Game creation.
+    // The host explicitly acknowledges the handoff with
+    // manager.consumePendingGameResumeMode() after taking ownership of mode.
+    virtual void startGameResumeScene(
+        ManagerRuntime& manager,
+        std::int32_t requestedSceneId,
+        std::int32_t resumeMode) {
+        (void)resumeMode;
+        startChangeScene(manager, requestedSceneId);
+    }
+
     virtual void updateFps() = 0;
 };
 
@@ -158,8 +172,14 @@ public:
         bool sceneChangeStarted = false;
         if (pendingSceneId_ != kNoPendingScene) {
             const std::int32_t requested = pendingSceneId_;
-            host.startChangeScene(*this, requested);
-            // Native Manager::update clears +0x11C after startChangeScene returns.
+            if (requested == kGameSceneId &&
+                pendingGameResumeMode_.has_value()) {
+                host.startGameResumeScene(
+                    *this, requested, *pendingGameResumeMode_);
+            } else {
+                host.startChangeScene(*this, requested);
+            }
+            // Native Manager::update clears +0x11C after the transition callback returns.
             pendingSceneId_ = kNoPendingScene;
             sceneChangeStarted = true;
         }
