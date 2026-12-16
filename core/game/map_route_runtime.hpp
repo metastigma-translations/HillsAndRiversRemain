@@ -2368,8 +2368,7 @@ public:
             return true;
         };
 
-        const auto createRouteArmy = [&staged, &result, &findFreeArmy,
-                                      &teamForState](
+        const auto createRouteArmy = [&staged, &result, &findFreeArmy](
             std::int32_t baseIndex,
             std::int32_t soldierState,
             std::int32_t soldierCount) -> bool {
