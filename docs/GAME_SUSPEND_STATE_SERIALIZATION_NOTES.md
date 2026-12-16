@@ -1100,3 +1100,84 @@ Exact-SHA GitHub Actions [#2839](https://github.com/metastigma-translations/Hill
 Exact-SHA GitHub Actions [#2847](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49641390538) passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`, including the SDL3 application test target.
 
 **Boundary unchanged:** this improves ownership/order inside the portable application but does not create the external suspend byte reader or native `Scene::Game` resume dispatcher. The caller still owns obtaining bytes and performing the real `GameStart(true)` / `LoadMapData(true)` lifecycle between these methods.
+
+
+## 11.26 Original outer-suspend preference owner and native resume boundary — paired ARMv6/ARMv7
+
+**Status: Confirmed in both executable slices.** The original outer Game suspend payload is not read from a disk file. The native save path wraps the serialized integer vector in an `NSData` object and stores it in `NSUserDefaults`. The two strings ending in `.dat` are preference keys.
+
+### Save: integer vector → NSData → NSUserDefaults
+
+`Scene::Game::suspendSave(bool)` selects the key by testing `Game +0xA7E4`:
+
+- `Game +0xA7E4 == 0`: `story_suspend_data.dat`.
+- `Game +0xA7E4 != 0`: `free_suspend_data.dat`.
+
+It then creates the NSData value with `alloc` / `initWithBytes:length:`, gets `NSUserDefaults standardUserDefaults`, calls `setObject:forKey:`, and calls `synchronize`.
+
+| Save operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendSave(bool)` entry | `0x2BBAC` | `0x2CAEC` |
+| Test `Game +0xA7E4` and select key | `0x2C78C–0x2C7B4` | `0x2D6CC–0x2D6F4` |
+| `NSData alloc` | `0x2C7DC` | `0x2D71C` |
+| `initWithBytes:length:` | `0x2C810` | `0x2D750` |
+| `NSUserDefaults standardUserDefaults` | `0x2C838` | `0x2D778` |
+| `setObject:forKey:` | `0x2C84C` | `0x2D78C` |
+| `synchronize` | `0x2C874` | `0x2D7B4` |
+
+The Objective-C selector references resolve to those method names in both slices. The selected `.dat` string is passed as the preference key; no filesystem open/write call is involved in this sequence.
+
+### Load: NSUserDefaults → NSData.bytes → native restore
+
+`Scene::Game::suspendLoad()` tests the same `Game +0xA7E4`, gets `NSUserDefaults standardUserDefaults`, calls `dataForKey:`, and obtains `NSData.bytes`. The nil-data branch exits the payload restore path rather than fabricating a buffer.
+
+| Load operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `suspendLoad()` entry | `0x389E8` | `0x39BB8` |
+| Test selector and choose preference key | `0x38A38–0x38A58` | `0x39C04–0x39C28` |
+| `NSUserDefaults standardUserDefaults` | `0x38A78` | `0x39C44` |
+| `dataForKey:` | `0x38A88` | `0x39C58` |
+| `NSData.bytes` | `0x38A9C` | `0x39C6C` |
+| Load payload word 2 / restore `Game +0xA7E0` | `0x38AA8–0x38AB4` | `0x39C78–0x39C84` |
+| Call `GameStart(true)` | `0x38AE0` | `0x39CB0` |
+
+The NSData byte buffer is therefore the exact source for the already-recovered little-endian word stream. The original storage owner and key choice are no longer unknown; the physical location chosen internally by NSUserDefaults is not exposed by this native call sequence and must not be replaced with a guessed application file path.
+
+### OS background/foreground is not Game suspend-load
+
+The UIApplication lifecycle sends `suspend` / `resume` to the EAGL view. Those view methods call only the Manager pause/audio operations:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `applicationDidBecomeActive:` entry | `0x31D4` | `0x3A3C` |
+| AppDelegate sends view selector `resume` | `0x3250` | `0x3AB8` |
+| `-[EAGLView resume]` entry / Manager call | `0x43D0 / 0x4408` | `0x4C68 / 0x4CA0` |
+| `Manager::resume()` entry | `0xE0E10` | `0xE2C10` |
+| `applicationWillResignActive:` entry | `0x33C4` | `0x3C2C` |
+| AppDelegate sends view selector `suspend` | `0x3430` | `0x3C98` |
+| `-[EAGLView suspend]` entry / Manager call | `0x4388 / 0x43C0` | `0x4C20 / 0x4C58` |
+| `Manager::suspend()` entry | `0xDF778` | `0xE1554` |
+
+In both architectures `Manager::suspend()` clears sound effects, stops BackgroundMusic when present, and sets `Manager +0x40 = 1`. `Manager::resume()` reloads sound effects, resumes BackgroundMusic when present, and sets `Manager +0x40 = 0`. Neither method calls `Scene::Game::suspendLoad()` or reads the outer NSData preference.
+
+### Explicit Game-resume scene path
+
+The actual Game-resume route is distinct. `Manager::startResumeGame(int)` stores its mode and requests scene ID 4 (`setNextScene(4))):
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| `Manager::startResumeGame(int)` | `0xE000C` | `0xE1E0C` |
+| `Scene::Game::startResumeGame(int)` | `0x3A674` | `0x3B8CC` |
+| `GameSceneInit()` | `0x3A6B0` | `0x3B908` |
+| `createTexture()` | `0x3A6B8` | `0x3B910` |
+| `suspendLoad()` | `0x3A6C0` | `0x3B918` |
+| `clearSuspendSaveData()` | `0x3A6C8` | `0x3B920` |
+
+Thus the native Game-resume sequence selects the scene, initializes Game and textures, loads the saved NSData through NSUserDefaults, and then calls `clearSuspendSaveData()`. The caller that presents or triggers the Manager resume choice is not identified by this bounded trace and remains Open; the native resume method and its scene-4 route are confirmed.
+
+### Portable implementation boundary — corrected wording
+
+**Correction:** the earlier description that the original outer-suspend storage owner was unknown is too broad. The original binary storage contract is now confirmed: preference-keyed NSData in NSUserDefaults, selected by `Game +0xA7E4`. What remains absent from this portable C++ repository is the preference-data adapter for those keys and the explicit menu/scene dispatcher that invokes the existing two-phase `GameApplication` session at the real Game-resume point. The reduced archive contains the compiled Mach-O and resources, not the original Objective-C/C++ source or native binding layer.
+
+Do not turn the `.dat` key strings into file paths. Do not bind Game resume to SDL foreground/surface restoration. The portable next step is an injected data-preference interface with the two confirmed keys; a concrete platform backend and the explicit scene-resume dispatcher remain separate integration work.
+
