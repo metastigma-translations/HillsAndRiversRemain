@@ -688,6 +688,88 @@ bool testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore() {
     return true;
 }
 
+bool testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry() {
+    std::vector<std::string> calls;
+    auto preferenceStore =
+        std::make_shared<RecordingGameSuspendPreferenceStore>();
+    preferenceStore->response.status =
+        engine::GameSuspendPreferenceReadStatus::found;
+    preferenceStore->response.bytes = makeOuterSuspendBytes(9, 9);
+    std::weak_ptr<RecordingGameSuspendPreferenceStore> weakStore =
+        preferenceStore;
+
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+
+    app.gameRuntime().restoreNativeScriptEventSnapshot(
+        script::ScriptEventRuntimeSnapshot{});
+    engine::ManagerRuntime manager;
+    if (!expect(manager.startResumeGame(
+                    engine::ManagerRuntime::kStoryResumeMode) ==
+                    engine::ManagerResumeGameRequestStatus::requested,
+                "Manager queues Story resume before shared-store prepare")) {
+        return false;
+    }
+
+    const auto prepared = app.prepareOuterSuspendResumeFromManagerRequest(
+        manager,
+        std::static_pointer_cast<engine::GameSuspendPreferenceDataStore>(
+            preferenceStore));
+    if (!expect(static_cast<bool>(prepared)
+                && prepared.preferenceKey == "story_suspend_data.dat"
+                && app.hasPendingOuterSuspendResume(),
+                "owning Manager overload prepares Story suspend bytes")) {
+        return false;
+    }
+
+    preferenceStore.reset();
+    if (!expect(!weakStore.expired(),
+                "GameApplication retains shared preference owner after caller releases it")) {
+        return false;
+    }
+
+    app.gameRuntime().applyNativeGameStart(true);
+    const auto beforeMapLoad = app.restoreOuterSuspendResumeAfterGameStart();
+    if (!expect(beforeMapLoad.status ==
+                    engine::GameSuspendResumeRestoreStatus::map_baseline_unavailable
+                && app.hasPendingOuterSuspendResume()
+                && !weakStore.expired(),
+                "failed post-map preflight retains both pending plan and store ownership")) {
+        return false;
+    }
+
+    const game::CompleteNativeBaseDataSnapshot mapLoadBaseData{};
+    if (!expect(app.gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
+                    mapLoadBaseData) ==
+                    game::NativeBaseDataSnapshotStatus::success,
+                "map-load fixture provides required BASE_DATA before retry")) {
+        return false;
+    }
+    const auto restored = app.restoreOuterSuspendResumeAfterGameStart();
+    if (!expect(static_cast<bool>(restored)
+                && restored.worldTables
+                && !app.hasPendingOuterSuspendResume(),
+                "post-map retry completes and consumes the application plan")) {
+        return false;
+    }
+    if (!expect(weakStore.expired(),
+                "successful post-map clear releases the retained preference store owner")) {
+        return false;
+    }
+
+    const auto nullStore = app.prepareOuterSuspendResumeFromPreferences(
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore>{},
+        engine::GameSuspendResumeMode::story);
+    return expect(nullStore.status ==
+                      platform::sdl3::GameApplicationSuspendResumePrepareStatus::preference_store_unavailable
+                  && !app.hasPendingOuterSuspendResume(),
+                  "null owning store is rejected explicitly");
+}
+
 bool testGameApplicationPreparesFromPendingManagerResumeMode() {
     for (const std::int32_t nativeMode : {
              engine::ManagerRuntime::kStoryResumeMode,
@@ -1925,6 +2007,7 @@ int main() {
         testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
         && testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore()
+        && testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry()
         && testGameApplicationPreparesFromPendingManagerResumeMode()
         && testManagerSceneTransitionPreparesTheApplicationResumeSession()
         && testGameApplicationManagerResumePreparationRequiresPendingRequest()
@@ -1957,5 +2040,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 32 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 33 GameApplication bootstrap and suspend-resume test groups\n";
 }

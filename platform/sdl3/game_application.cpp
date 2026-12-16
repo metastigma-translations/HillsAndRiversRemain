@@ -372,6 +372,59 @@ GameApplication::prepareOuterSuspendResumeFromManagerRequest(
 }
 
 GameApplicationSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResumeFromManagerRequest(
+    engine::ManagerRuntime& manager,
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore> preferenceStore) {
+    GameApplicationSuspendResumePrepareResult result{};
+    const auto nativeMode = manager.pendingGameResumeMode();
+    if (!nativeMode.has_value()) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::manager_resume_request_unavailable;
+        return result;
+    }
+
+    engine::GameSuspendResumeMode mode{};
+    if (*nativeMode == engine::ManagerRuntime::kStoryResumeMode) {
+        mode = engine::GameSuspendResumeMode::story;
+    } else if (*nativeMode == engine::ManagerRuntime::kFreeMapResumeMode) {
+        mode = engine::GameSuspendResumeMode::free_map;
+    } else {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::invalid_resume_mode;
+        return result;
+    }
+
+    result = prepareOuterSuspendResumeFromPreferences(
+        std::move(preferenceStore), mode);
+    result.resumeMode = mode;
+    return result;
+}
+
+GameApplicationSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResumeFromPreferences(
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore> preferenceStore,
+    engine::GameSuspendResumeMode mode) {
+    if (!preferenceStore) {
+        GameApplicationSuspendResumePrepareResult result{};
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::preference_store_unavailable;
+        result.resumeMode = mode;
+        return result;
+    }
+
+    auto result = prepareOuterSuspendResumeFromPreferences(
+        *preferenceStore, mode);
+    if (result) {
+        // The reference overload records the active pointer/key. Keep the
+        // actual object alive until successful post-map completion.
+        pendingOuterSuspendPreferenceStoreOwner_ = std::move(preferenceStore);
+        pendingOuterSuspendPreferenceStore_ =
+            pendingOuterSuspendPreferenceStoreOwner_.get();
+    }
+    return result;
+}
+
+GameApplicationSuspendResumePrepareResult
 GameApplication::prepareOuterSuspendResumeFromPreferences(
     engine::GameSuspendPreferenceDataStore& preferenceStore,
     engine::GameSuspendResumeMode mode) {
@@ -453,6 +506,7 @@ GameApplication::restoreOuterSuspendResumeAfterGameStart() {
             (void)pendingOuterSuspendPreferenceStore_->synchronize();
             pendingOuterSuspendPreferenceStore_ = nullptr;
             pendingOuterSuspendPreferenceKey_.reset();
+            pendingOuterSuspendPreferenceStoreOwner_.reset();
         }
         pendingOuterSuspendResumePlan_.reset();
     }

@@ -45,7 +45,8 @@ enum class GameApplicationSuspendResumePrepareStatus {
     preference_not_found,
     preference_read_failed,
     payload_prepare_failed,
-    manager_resume_request_unavailable
+    manager_resume_request_unavailable,
+    preference_store_unavailable
 };
 
 struct GameApplicationSuspendResumePrepareResult {
@@ -123,6 +124,14 @@ public:
         engine::GameSuspendPreferenceDataStore& preferenceStore,
         engine::GameSuspendResumeMode mode);
 
+    // Owning overload for scene/application composition. The shared store is
+    // retained until successful post-map restore clears its key, so a scene
+    // callback may safely release its local reference after prepare succeeds.
+    [[nodiscard]] GameApplicationSuspendResumePrepareResult
+    prepareOuterSuspendResumeFromPreferences(
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore> preferenceStore,
+        engine::GameSuspendResumeMode mode);
+
     // Called by the Game-scene start owner after GameSceneInit/createTexture
     // and before GameStart(true). It reads the native 0/1 mode retained by
     // ManagerRuntime, selects the matching preference key and prepares the
@@ -132,6 +141,11 @@ public:
     prepareOuterSuspendResumeFromManagerRequest(
         engine::ManagerRuntime& manager,
         engine::GameSuspendPreferenceDataStore& preferenceStore);
+
+    [[nodiscard]] GameApplicationSuspendResumePrepareResult
+    prepareOuterSuspendResumeFromManagerRequest(
+        engine::ManagerRuntime& manager,
+        std::shared_ptr<engine::GameSuspendPreferenceDataStore> preferenceStore);
 
     // Complete only after the external/native map-load phase has populated
     // this application's MapRouteRuntime with the complete BASE_DATA image.
@@ -187,6 +201,11 @@ private:
     bool saveDataSkipServiceBound_{false};
     engine::GameEngineRuntime gameRuntime_;
     std::optional<engine::GameSuspendResumePlan> pendingOuterSuspendResumePlan_{};
+    // An owning composition path can retain the concrete Foundation/store
+    // object for the entire pending resume session. The reference overload
+    // remains available for externally managed lifetimes and tests.
+    std::shared_ptr<engine::GameSuspendPreferenceDataStore>
+        pendingOuterSuspendPreferenceStoreOwner_{};
     engine::GameSuspendPreferenceDataStore* pendingOuterSuspendPreferenceStore_{nullptr};
     std::optional<std::string_view> pendingOuterSuspendPreferenceKey_{};
     std::shared_ptr<engine::GameEngineScene> gameScene_;
