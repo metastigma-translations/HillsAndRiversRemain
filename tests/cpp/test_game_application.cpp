@@ -477,11 +477,24 @@ struct RecordingGameSuspendPreferenceStore final
     : engine::GameSuspendPreferenceDataStore {
     engine::GameSuspendPreferenceReadResult response{};
     std::vector<std::string> requestedKeys{};
+    std::vector<std::string> removedKeys{};
+    std::vector<std::string> operations{};
+    bool synchronizeResult{true};
 
     engine::GameSuspendPreferenceReadResult readDataForKey(
         std::string_view key) override {
         requestedKeys.emplace_back(key);
         return response;
+    }
+
+    void removeObjectForKey(std::string_view key) noexcept override {
+        removedKeys.emplace_back(key);
+        operations.emplace_back("remove:" + std::string(key));
+    }
+
+    [[nodiscard]] bool synchronize() noexcept override {
+        operations.emplace_back("synchronize");
+        return synchronizeResult;
     }
 };
 
@@ -531,16 +544,16 @@ struct GameApplicationResumeManagerHost final
 bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
     {
         std::vector<std::string> calls;
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(9, 9);
         RecordingServices platformServices(calls);
         RecordingManagerHost managerHost(calls);
         RecordingGameHost gameHost(calls);
         platform::sdl3::GameApplication app(
             4, game::MapState{}, game::kNativeArmyDataRecordCount,
             gameHost, managerHost, platformServices);
-        RecordingGameSuspendPreferenceStore store;
-        store.response.status =
-            engine::GameSuspendPreferenceReadStatus::found;
-        store.response.bytes = makeOuterSuspendBytes(9, 9);
 
         const auto loaded = app.prepareOuterSuspendResumeFromPreferences(
             store, engine::GameSuspendResumeMode::story);
@@ -561,16 +574,16 @@ bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
 
     {
         std::vector<std::string> calls;
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(12, 9);
         RecordingServices platformServices(calls);
         RecordingManagerHost managerHost(calls);
         RecordingGameHost gameHost(calls);
         platform::sdl3::GameApplication app(
             4, game::MapState{}, game::kNativeArmyDataRecordCount,
             gameHost, managerHost, platformServices);
-        RecordingGameSuspendPreferenceStore store;
-        store.response.status =
-            engine::GameSuspendPreferenceReadStatus::found;
-        store.response.bytes = makeOuterSuspendBytes(12, 9);
 
         const auto loaded = app.prepareOuterSuspendResumeFromPreferences(
             store, engine::GameSuspendResumeMode::free_map);
@@ -589,6 +602,89 @@ bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
         }
     }
 
+    return true;
+}
+
+bool testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore() {
+    for (const engine::GameSuspendResumeMode mode : {
+             engine::GameSuspendResumeMode::story,
+             engine::GameSuspendResumeMode::free_map}) {
+        std::vector<std::string> calls;
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(9, 9);
+        // Native ignores synchronize's BOOL; exercise a false value explicitly.
+        store.synchronizeResult = false;
+
+        RecordingServices platformServices(calls);
+        RecordingManagerHost managerHost(calls);
+        RecordingGameHost gameHost(calls);
+        platform::sdl3::GameApplication app(
+            4, game::MapState{}, game::kNativeArmyDataRecordCount,
+            gameHost, managerHost, platformServices);
+
+        const auto prepared =
+            app.prepareOuterSuspendResumeFromPreferences(store, mode);
+        const std::string expectedKey = mode ==
+                engine::GameSuspendResumeMode::story
+            ? "story_suspend_data.dat"
+            : "free_suspend_data.dat";
+        if (!expect(static_cast<bool>(prepared)
+                    && prepared.preferenceKey == expectedKey
+                    && store.operations.empty()
+                    && app.hasPendingOuterSuspendResume(),
+                    "preparing preference bytes does not clear native suspend storage")) {
+            return false;
+        }
+
+        app.gameRuntime().restoreNativeScriptEventSnapshot(
+            script::ScriptEventRuntimeSnapshot{});
+        app.gameRuntime().applyNativeGameStart(true);
+        const auto beforeMapLoad =
+            app.restoreOuterSuspendResumeAfterGameStart();
+        if (!expect(beforeMapLoad.status ==
+                        engine::GameSuspendResumeRestoreStatus::map_baseline_unavailable
+                    && app.hasPendingOuterSuspendResume()
+                    && store.operations.empty(),
+                    "failed post-map preflight retains saved NSData and does not synchronize")) {
+            return false;
+        }
+
+        const game::CompleteNativeBaseDataSnapshot mapLoadBaseData{};
+        if (!expect(app.gameRuntime().mapRuntime().restoreNativeBaseDataSnapshot(
+                        mapLoadBaseData) ==
+                        game::NativeBaseDataSnapshotStatus::success,
+                    "test map load publishes BASE_DATA before retrying preference-backed resume")) {
+            return false;
+        }
+
+        const auto restored = app.restoreOuterSuspendResumeAfterGameStart();
+        if (!expect(static_cast<bool>(restored)
+                    && restored.worldTables
+                    && !app.hasPendingOuterSuspendResume(),
+                    "successful post-map restore consumes the pending application plan")) {
+            return false;
+        }
+        if (!expect(store.requestedKeys ==
+                        std::vector<std::string>{expectedKey}
+                    && store.removedKeys ==
+                        std::vector<std::string>{expectedKey}
+                    && store.operations ==
+                        std::vector<std::string>{
+                            "remove:" + expectedKey, "synchronize"},
+                    "successful restore removes the exact Story/Free key then synchronizes exactly once")) {
+            return false;
+        }
+
+        const auto secondRestore = app.restoreOuterSuspendResumeAfterGameStart();
+        if (!expect(secondRestore.status ==
+                        engine::GameSuspendResumeRestoreStatus::resume_plan_unavailable
+                    && store.operations.size() == 2u,
+                    "a consumed resume plan cannot clear the same stored key twice")) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -1828,6 +1924,7 @@ int main() {
     const bool passed =
         testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
+        && testGameApplicationClearsPreferenceOnlyAfterSuccessfulPostMapRestore()
         && testGameApplicationPreparesFromPendingManagerResumeMode()
         && testManagerSceneTransitionPreparesTheApplicationResumeSession()
         && testGameApplicationManagerResumePreparationRequiresPendingRequest()
@@ -1860,5 +1957,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 31 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 32 GameApplication bootstrap and suspend-resume test groups\n";
 }

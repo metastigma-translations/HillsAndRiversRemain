@@ -51,6 +51,14 @@ public:
 
     [[nodiscard]] virtual GameSuspendPreferenceReadResult readDataForKey(
         std::string_view key) = 0;
+
+    // Mirrors NSUserDefaults::removeObjectForKey:. The caller follows it
+    // with synchronize(), only after a successful two-phase Game restore.
+    virtual void removeObjectForKey(std::string_view key) noexcept = 0;
+
+    // Mirrors NSUserDefaults::synchronize:. Native clearSuspendSaveData()
+    // ignores the returned BOOL, so the portable caller deliberately does too.
+    [[nodiscard]] virtual bool synchronize() noexcept = 0;
 };
 
 } // namespace hills_and_rivers::engine

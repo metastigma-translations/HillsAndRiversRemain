@@ -113,8 +113,11 @@ public:
 
     // Select the native Story/Free NSUserDefaults key, read its NSData
     // bytes through an injected preference owner, then prepare the same
-    // application-owned two-phase resume session. Native startResumeGame(int)
-    // sets Game +0xA7E4 to this mode before suspendLoad reads the key.
+    // application-owned two-phase resume session. The store is retained
+    // non-owningly until post-GameStart restore succeeds, when the native
+    // removeObjectForKey:/synchronize sequence is replayed. Keep it alive
+    // while this application has a pending preference-backed resume plan.
+    // Native startResumeGame(int) sets Game +0xA7E4 before suspendLoad.
     [[nodiscard]] GameApplicationSuspendResumePrepareResult
     prepareOuterSuspendResumeFromPreferences(
         engine::GameSuspendPreferenceDataStore& preferenceStore,
@@ -184,6 +187,8 @@ private:
     bool saveDataSkipServiceBound_{false};
     engine::GameEngineRuntime gameRuntime_;
     std::optional<engine::GameSuspendResumePlan> pendingOuterSuspendResumePlan_{};
+    engine::GameSuspendPreferenceDataStore* pendingOuterSuspendPreferenceStore_{nullptr};
+    std::optional<std::string_view> pendingOuterSuspendPreferenceKey_{};
     std::shared_ptr<engine::GameEngineScene> gameScene_;
     engine::ManagerRuntime manager_;
     GameApplicationHost host_;

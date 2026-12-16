@@ -422,6 +422,12 @@ GameApplication::prepareOuterSuspendResumeFromPreferences(
     result.status = result.preparation
         ? GameApplicationSuspendResumePrepareStatus::ready
         : GameApplicationSuspendResumePrepareStatus::payload_prepare_failed;
+    if (result) {
+        // NSUserDefaults storage is owned by the caller and must remain alive
+        // until the successful post-map phase below clears this native key.
+        pendingOuterSuspendPreferenceStore_ = &preferenceStore;
+        pendingOuterSuspendPreferenceKey_ = result.preferenceKey;
+    }
     return result;
 }
 
@@ -436,6 +442,18 @@ GameApplication::restoreOuterSuspendResumeAfterGameStart() {
     auto result = engine::restoreGameSuspendAfterGameStart(
         gameRuntime_, *pendingOuterSuspendResumePlan_);
     if (result) {
+        // Native Scene::Game::startResumeGame() clears the selected defaults
+        // key after suspendLoad() returns. In the portable two-phase path,
+        // wait until the staged post-map restore has committed successfully;
+        // failures retain both the plan and key so map-load can be retried.
+        if (pendingOuterSuspendPreferenceStore_ != nullptr &&
+            pendingOuterSuspendPreferenceKey_.has_value()) {
+            pendingOuterSuspendPreferenceStore_->removeObjectForKey(
+                *pendingOuterSuspendPreferenceKey_);
+            (void)pendingOuterSuspendPreferenceStore_->synchronize();
+            pendingOuterSuspendPreferenceStore_ = nullptr;
+            pendingOuterSuspendPreferenceKey_.reset();
+        }
         pendingOuterSuspendResumePlan_.reset();
     }
     return result;
