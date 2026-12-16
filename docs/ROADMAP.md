@@ -102,7 +102,29 @@ The per-point status as of this update is:
 
 ## Stage 4 — Portable simulation core
 
-**Status: no defensible quantitative completion percentage is currently assigned. The previously repeated ~44% was an unweighted estimate without a milestone denominator and is withdrawn.** Tested portable modules cover Free Map progression/resource handling, battle math and casualty transactions, native MT state, Script/EventFlag operations, and substantial GameEngine projections. Importantly, both Sally settlement branches (nonzero pending transfer and zero-pending cleanup followed by ordinary capture) are already implemented as caller-driven portable transactions and have end-to-end tests through the capture sequence; do not list Sally transfer/capture mechanics themselves as unimplemented. TurnEndFunc, logical turnEnd and the ordered process-9 body are composed in `GameEngineRuntime`, but every audio, Script/EventCheck, BombAnimation, Bombard, PopupSetIn, network and presentation operation remains an explicit host callback. There is no concrete production `Scene::Game`/GamePlay host or registered process-9 handler in this repository, so live callback integration and a complete game loop are still incomplete. A general Save Manager and production presentation/renderer also remain unimplemented.
+**Status: provisional weighted implementation snapshot 50.0% (6.0/12 control points), scored below.** Tested portable modules cover Free Map progression/resource handling, battle math and casualty transactions, native MT state, Script/EventFlag operations, and substantial GameEngine projections. Importantly, both Sally settlement branches (nonzero pending transfer and zero-pending cleanup followed by ordinary capture) are already implemented as caller-driven portable transactions and have end-to-end tests through the capture sequence; do not list Sally transfer/capture mechanics themselves as unimplemented. TurnEndFunc, logical turnEnd and the ordered process-9 body are composed in `GameEngineRuntime`, but every audio, Script/EventCheck, BombAnimation, Bombard, PopupSetIn, network and presentation operation remains an explicit host callback. There is no concrete production `Scene::Game`/GamePlay host or registered process-9 handler in this repository, so live callback integration and a complete game loop are still incomplete. A general Save Manager and production presentation/renderer also remain unimplemented.
+
+### Stage 4 implementation scoring crosswalk — 2026-12-16
+
+This is an implementation-only snapshot requested by the project owner. It is separate from the Stage 0–3 research crosswalk above. Each implementation control point is scored complete = 1, partial = 0.5, open = 0; no project-wide average is calculated across unlike stages.
+
+| # | Portable simulation-core workstream | Status |
+|---:|---|---|
+| 1 | Free Map unlock/progression policy and its strict save chunk | Complete |
+| 2 | MapState topology and deterministic navigation primitives | Complete |
+| 3 | BASE_DATA / STATE_DATA / ARMY_DATA owned runtime projections | Partial |
+| 4 | Army movement, route progress and reservation lifecycle | Partial |
+| 5 | Battle calculation, atomic casualties and capture/Sally settlement | Partial |
+| 6 | Script, EventFlag and EventCtrl command subset | Partial |
+| 7 | Logical turn, timers and ordered process-9 composition | Partial |
+| 8 | GameEngine state/snapshot ownership, RNG and Manager scheduling | Partial |
+| 9 | Native outer-save/suspend codec and currently mapped adapters | Partial |
+| 10 | Two-phase suspend restore, OverrideMap replay and Apple preference backend | Partial |
+| 11 | Portable computer-player decision/action runtime | Open |
+| 12 | Production GamePlay host, complete executable game loop and general Save Manager | Open |
+| | **Total** | **2 complete + 8 partial + 2 open = 6.0 / 12 = 50.0%** |
+
+The 50% score does not mean half the game is playable. The complete points are bounded standalone modules; the partial points still lack at least one of complete native field coverage, host callback integration, real scene lifecycle, or full end-to-end gameplay validation. The Apple NSUserDefaults provider is implemented and automatically owned by GameApplication on Apple, but the production Manager scene factory/GameStart/map loader is absent, so the suspend path remains a portable/test-host integration rather than a live game resume.
 
 **Suspend-save codec and partial runtime adapters:** `game_suspend_payload.hpp` validates the 4,204-word outer prefix and process-specific tails; the world-table adapter restores packed STATE_DATA, selected BASE_DATA fields and all ARMY_DATA rows while preserving unsaved map-initialized BASE_DATA bytes. The Script adapter restores all currently mapped queue, Fade/Flash/Tone, EventFlag group0, substitution, timer, map-view and pending-event ranges; EventText and Result have bounded projections; OverrideMap decode and selector-specific replay planning preserve both independent count-prefixed key streams.
 
@@ -165,6 +187,27 @@ Reuse the exact same GameCore and resource readers. Implement only the Android w
 - Legacy purchase/unlock migration.
 - Additional scenarios and full content.
 - Performance, controller support, packaging and release automation.
+
+## Stage 5–8 presentation and port scoring crosswalk — 2026-12-16
+
+These stage snapshots use separate, explicit stage-local workstreams. Complete = 1, partial = 0.5, open = 0. They are not averaged with Stage 0–4 because the workstreams have different scope and readiness criteria.
+
+| Stage | Control points | Complete | Partial | Open | Weighted points | Snapshot |
+|---|---:|---:|---:|---:|---:|---:|
+| Stage 5 — Resource and presentation runtime | 6 | 0 | 1 | 5 | 0.5 / 6 | **8.3%** |
+| Stage 6 — Desktop ports | 8 | 0 | 1 | 7 | 0.5 / 8 | **6.25%** |
+| Stage 7 — Android port | 4 | 0 | 0 | 4 | 0 / 4 | **0%** |
+| Stage 8 — Optional systems and parity | 5 | 0 | 0 | 5 | 0 / 5 | **0%** |
+
+**Stage 5 (0.5/6):** the initial owning FreeMapResource/FreeMapScenario file loader and section projection are tested (partial); runtime PNG/YAS image loading, PVR decode/upload, texture ownership/atlases/animation, world rendering, effects and UI presentation remain open.
+
+**Stage 6 (0.5/8):** the SDL3 Linux application/window/event shell and GameApplication host bootstrap build and pass CI (partial); Windows build, actual title/menu entry, rendered playable map, gameplay command/input integration, complete movement/battle/turn loop, victory/defeat plus save/load, and desktop packaging/release remain open. No live desktop playthrough is claimed.
+
+**Stage 7 (0/4):** no Android build, Activity/lifecycle adapter, touch integration or Android storage/resource adapter is implemented.
+
+**Stage 8 (0/5):** audio, online/ranking, legacy purchase migration, expanded scenario/content parity, and final performance/controller/packaging work remain open.
+
+The overall playable-port readiness remains **0%**: there is no production Game scene/renderer/gameplay host and no complete playable scenario. The percentages above are stage-local progress snapshots, not a single combined completion number.
 
 ## Immediate next checkpoint
 

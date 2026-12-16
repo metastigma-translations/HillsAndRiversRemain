@@ -1430,3 +1430,29 @@ A new GameApplication group passes a shared fake store through the Manager-mode 
 
 Commit `bfe666549c1a6477b976caefcb61f770b8ffcc5f` is on `main`. Exact-SHA Actions run [#49803213737](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49803213737) has passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`; its `apple-foundation-preference-store` job remains **queued**, so this is not yet a full four-job verified checkpoint.
 
+
+
+## 11.35 Application-owned Apple suspend provider and Manager resume entry point — exact-SHA CI pending at write time
+
+The Apple preference backend is now part of normal Apple GameApplication composition instead of being only an externally constructed test helper.
+
+### Constructor/factory ownership
+
+`GameApplication` accepts an optional `shared_ptr<GameSuspendPreferenceDataStore>` in both its direct constructor and `createFromFreeMapFile()`. The application retains it as `configuredGameSuspendPreferenceStore_`.
+
+When compiled for Apple, the constructor checks this owner and, if none was injected, calls `apple::makeNSUserDefaultsGameSuspendPreferenceDataStore()`. This uses the tested Foundation implementation and does not add Objective-C types to the portable application header. Non-Apple hosts can inject their own store; if none is present, the Manager resume prepare path returns `preference_store_unavailable` without consuming the Manager's pending mode.
+
+### Manager callback use
+
+A new overload `prepareOuterSuspendResumeFromManagerRequest(manager)` uses the application's retained provider. Its existing shared-owner overload still keeps the provider alive through post-map failures and retries, and key removal occurs only after successful coordinator restore. The application-created store remains alive for future resume requests as well.
+
+The GameApplication Manager callback regression now creates a shared store, passes it to the application constructor, and has the host call the no-store-argument Manager prepare overload. It verifies both Story and Free Map keys and explicit Manager mode acknowledgement. A platform-specific regression ensures Apple auto-creates the provider; a Linux-only regression ensures missing-provider failure remains explicit. The portable suite reports 35 GameApplication groups on either platform.
+
+### Apple Clang warning and test split correction
+
+The first macOS attempt to compile the full GameApplication test target exposed an existing `-Wunused-lambda-capture` promoted to an error by `-Werror`: `teamForState` was captured but not referenced by the local `createRouteArmy` lambda in `core/game/map_route_runtime.hpp` near line 2372. The capture was removed; the helper's body and dataflow are unchanged. The non-Apple test that expects no automatic provider is now excluded from Apple builds and replaced by an Apple auto-provider assertion.
+
+Exact-SHA Actions [#49818233333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49818233333) is running for code SHA `e57360d59519b776e5118fc77bda961e32c34e36`; at this documentation write, Python passed, native and SDL3 were running, and the Apple job was queued. Record success only after all four jobs complete.
+
+**Still Open:** no concrete production `ManagerRuntimeHost::startGameResumeScene` / Story-Free scene factory or actual GameSceneInit/createTexture/GameStart/map-load owner exists in the source tree. The new application-owned preference route is callable by such a future owner, but it is not itself a live resume flow.
+
