@@ -1,4 +1,7 @@
 #include "game_application.hpp"
+#if defined(__APPLE__)
+#include "../apple/nsuserdefaults_game_suspend_store.hpp"
+#endif
 #include "../../core/game/state_data_runtime.hpp"
 #include "../../core/game/base_runtime_state.hpp"
 
@@ -24,6 +27,15 @@ GameApplication::GameApplication(
           gameRuntime_, gameHost)),
       host_(manager_, managerHost, platformServices),
       gameSceneId_(gameSceneId) {
+#if defined(__APPLE__)
+    // Native iOS stores the outer suspend NSData in NSUserDefaults. On Apple
+    // platforms provide that backend by default; tests/hosts may still inject
+    // another implementation through the constructor.
+    if (!configuredGameSuspendPreferenceStore_) {
+        configuredGameSuspendPreferenceStore_ =
+            apple::makeNSUserDefaultsGameSuspendPreferenceDataStore();
+    }
+#endif
     gameSceneRegistered_ = manager_.registerScene(gameSceneId_, gameScene_);
     if (gameSceneRegistered_) {
         manager_.setActiveSceneId(gameSceneId_);

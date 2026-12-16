@@ -844,6 +844,20 @@ bool testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume() {
                   "missing application-owned provider fails without consuming Manager's resume request");
 }
 
+#if defined(__APPLE__)
+bool testGameApplicationAutomaticallyOwnsApplePreferenceStore() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    return expect(app.hasConfiguredGameSuspendPreferenceStore(),
+                  "Apple GameApplication automatically owns its Foundation NSUserDefaults provider");
+}
+#endif
+
 bool testGameApplicationPreparesFromPendingManagerResumeMode() {
     for (const std::int32_t nativeMode : {
              engine::ManagerRuntime::kStoryResumeMode,
@@ -2084,6 +2098,9 @@ int main() {
         && testGameApplicationOwnsSharedPreferenceStoreThroughRestoreRetry()
         && testGameApplicationUsesItsConfiguredPreferenceStoreForManagerResume()
         && testGameApplicationWithoutConfiguredPreferenceStoreRejectsManagerResume()
+#if defined(__APPLE__)
+        && testGameApplicationAutomaticallyOwnsApplePreferenceStore()
+#endif
         && testGameApplicationPreparesFromPendingManagerResumeMode()
         && testManagerSceneTransitionPreparesTheApplicationResumeSession()
         && testGameApplicationManagerResumePreparationRequiresPendingRequest()
@@ -2116,5 +2133,9 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
+#if defined(__APPLE__)
+    std::cout << "[PASS] 36 GameApplication bootstrap and suspend-resume test groups\n";
+#else
     std::cout << "[PASS] 35 GameApplication bootstrap and suspend-resume test groups\n";
+#endif
 }

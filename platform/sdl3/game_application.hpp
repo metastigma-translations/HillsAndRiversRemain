@@ -164,6 +164,9 @@ public:
     [[nodiscard]] bool hasPendingOuterSuspendResume() const noexcept {
         return pendingOuterSuspendResumePlan_.has_value();
     }
+    [[nodiscard]] bool hasConfiguredGameSuspendPreferenceStore() const noexcept {
+        return static_cast<bool>(configuredGameSuspendPreferenceStore_);
+    }
 
     [[nodiscard]] engine::GameEngineRuntime& gameRuntime() noexcept {
         return gameRuntime_;

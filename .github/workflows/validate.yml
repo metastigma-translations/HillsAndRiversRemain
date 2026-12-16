@@ -461,12 +461,13 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure Apple Foundation preference adapter
-        run: cmake -S . -B build
-      - name: Build NSUserDefaults preference adapter and test
+      - name: Configure Apple Foundation and SDL3 application targets
+        run: cmake -S . -B build -DHNR_BUILD_SDL3_PLATFORM=ON
+      - name: Build Apple NSUserDefaults provider and GameApplication
         run: >-
           cmake --build build
           --target hnr_apple_game_suspend_store test_apple_game_suspend_store
+          hnr_sdl3_platform test_game_application
           --parallel 2
-      - name: Test native NSUserDefaults byte read and key removal
-        run: ctest --test-dir build -R apple-game-suspend-preference-store --output-on-failure
+      - name: Test native NSUserDefaults and Apple GameApplication composition
+        run: ctest --test-dir build --output-on-failure
