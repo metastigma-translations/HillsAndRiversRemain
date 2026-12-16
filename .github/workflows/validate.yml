@@ -456,3 +456,17 @@ jobs:
           --parallel 2
       - name: Run SDL3 platform event and game-host integration tests
         run: ctest --test-dir build --output-on-failure
+
+  apple-foundation-preference-store:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Apple Foundation preference adapter
+        run: cmake -S . -B build
+      - name: Build NSUserDefaults preference adapter and test
+        run: >-
+          cmake --build build
+          --target hnr_apple_game_suspend_store test_apple_game_suspend_store
+          --parallel 2
+      - name: Test native NSUserDefaults byte read and key removal
+        run: ctest --test-dir build -R apple-game-suspend-preference-store --output-on-failure

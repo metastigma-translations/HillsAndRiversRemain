@@ -7,6 +7,31 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(HNR_BUILD_SDL3_PLATFORM "Build the SDL3 application/window/input adapter" OFF)
 
+if(APPLE)
+    enable_language(OBJCXX)
+    find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
+
+    add_library(hnr_apple_game_suspend_store STATIC
+        platform/apple/nsuserdefaults_game_suspend_store.mm)
+    target_include_directories(hnr_apple_game_suspend_store
+        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(hnr_apple_game_suspend_store
+        PUBLIC ${FOUNDATION_FRAMEWORK})
+    target_compile_options(hnr_apple_game_suspend_store PRIVATE
+        $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+
+    add_executable(test_apple_game_suspend_store
+        tests/apple/test_nsuserdefaults_game_suspend_store.mm)
+    target_link_libraries(test_apple_game_suspend_store
+        PRIVATE hnr_apple_game_suspend_store)
+    target_compile_options(test_apple_game_suspend_store PRIVATE
+        $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+
+    enable_testing()
+    add_test(NAME apple-game-suspend-preference-store
+        COMMAND test_apple_game_suspend_store)
+endif()
+
 if(HNR_BUILD_SDL3_PLATFORM)
     include(FetchContent)
     if(NOT WIN32)
@@ -33,6 +58,10 @@ if(HNR_BUILD_SDL3_PLATFORM)
     target_include_directories(hnr_sdl3_platform
         PUBLIC \${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
     target_link_libraries(hnr_sdl3_platform PUBLIC SDL3::SDL3)
+    if(APPLE)
+        target_link_libraries(hnr_sdl3_platform
+            PUBLIC hnr_apple_game_suspend_store)
+    endif()
     target_compile_features(hnr_sdl3_platform PUBLIC cxx_std_17)
 
     add_executable(test_sdl3_platform_events tests/cpp/test_sdl3_platform_events.cpp)
