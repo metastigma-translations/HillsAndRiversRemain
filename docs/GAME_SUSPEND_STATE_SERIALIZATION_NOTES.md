@@ -1407,3 +1407,26 @@ Exact-SHA GitHub Actions [#49802599549](https://github.com/metastigma-translatio
 
 **Still Open:** no concrete production `ManagerRuntimeHost::startGameResumeScene` override or Story/Free Game scene factory exists in the portable source tree. The new Foundation provider can now be supplied to the already-tested application prepare bridge, but it does not invent the missing native GameSceneInit/createTexture/GameStart/map-load owner.
 
+
+
+## 11.34 Lifetime-safe preference-store ownership in GameApplication — Linux checks passed; Apple job pending
+
+The injected preference API now has owning overloads for scene/application composition.
+
+### Owning overloads
+
+`GameApplication` provides `shared_ptr<GameSuspendPreferenceDataStore>` overloads for:
+
+- `prepareOuterSuspendResumeFromPreferences(store, mode)`;
+- `prepareOuterSuspendResumeFromManagerRequest(manager, store)`.
+
+The Manager overload still reads the pending native 0/1 mode and delegates to the same Story/Free key selection. The underlying reference overload performs the byte read and coordinator prepare; after that succeeds, the owning overload stores a shared owner alongside the selected key and raw dispatch pointer.
+
+The retained owner remains alive across a failed post-map preflight and any later retry. After successful coordinator commit, the application performs `removeObjectForKey` and `synchronize`, clears the selected key/pointer, and releases the shared owner. A null shared store returns the explicit `preference_store_unavailable` status. The reference overload remains available for caller-managed lifetimes; callers using it must keep their store alive until the pending session is consumed or abandoned.
+
+### Regression test
+
+A new GameApplication group passes a shared fake store through the Manager-mode prepare overload, releases the caller's shared pointer, and proves the store remains alive while the application plan is pending. A missing BASE_DATA baseline triggers a failed post-map attempt while the store remains alive. After importing the map baseline, a successful retry clears the key and releases the final shared owner. The test also covers null shared-store rejection. The GameApplication suite now reports 33 groups.
+
+Commit `bfe666549c1a6477b976caefcb61f770b8ffcc5f` is on `main`. Exact-SHA Actions run [#49803213737](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49803213737) has passed `native-progression-tests`, `python-tests`, and `sdl3-platform-build`; its `apple-foundation-preference-store` job remains **queued**, so this is not yet a full four-job verified checkpoint.
+
