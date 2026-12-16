@@ -1213,3 +1213,30 @@ Exact-SHA GitHub Actions [#49785326616](https://github.com/metastigma-translatio
 
 **Still Open:** no concrete platform implementation of `GameSuspendPreferenceDataStore` is wired yet, and no UI/menu caller has been connected to `Manager::startResumeGame(int)`. The original native Manager scene-4 transition carries the mode into Game scene creation; implementing that Manager-to-Game callback is the next bounded action. Do not equate this with OS foreground restoration.
 
+
+
+## 11.28 ManagerRuntime models the native resume transition and mode handoff — exact-SHA CI #49785919887 passed
+
+The portable outer Manager now has an explicit entry for the confirmed native `Manager::startResumeGame(int)` operation.
+
+### Implemented contract
+
+`ManagerRuntime::startResumeGame(resumeMode)` accepts the two native modes only:
+
+- `0`: Story.
+- `1`: Free Map.
+
+For an accepted request it sets the pending scene ID to the confirmed Game scene ID `4` and retains the mode as `pendingGameResumeMode()`. The transition host receives the `ManagerRuntime&` during `startChangeScene(manager, 4)`, so the Game-scene factory can inspect or explicitly take the saved mode through `consumePendingGameResumeMode()`. The mode is not implicitly discarded when the generic pending-scene flag is cleared.
+
+A normal `requestSceneChange(sceneId)` clears unconsumed resume metadata first. Invalid modes are rejected without replacing an already pending generic scene request.
+
+This corresponds to the original native Manager entry in both slices: it writes the argument to Manager +0x44, writes byte 1 at Manager +0x41, then calls `setNextScene(4)`. Exact entry addresses: ARMv7 `0xE000C`, ARMv6 `0xE1E0C`. The two-phase Game restore remains a separate Game-scene responsibility.
+
+### Tests and verification
+
+Two new ManagerRuntime groups test both mode values through the scene-4 transition callback, explicit mode consumption, invalid-mode rejection, and clearing stale mode when a subsequent ordinary scene transition is requested. The suite now reports 9 ManagerRuntime groups.
+
+Exact-SHA GitHub Actions [#49785919887](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49785919887) completed **success** for `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. The ManagerRuntime build and test steps both passed.
+
+**Still Open:** the ManagerRuntime host interface now exposes the native mode to the Game-scene transition owner, but no concrete scene factory/menu caller is wired to automatically call `GameApplication::prepareOuterSuspendResumeFromPreferences()`, run the real GameStart/map-load, and finish the post-map transaction. The preference-data backend is still injected. No UI action or production map loader is claimed.
+
