@@ -342,6 +342,59 @@ GameApplication::prepareOuterSuspendResume(
     return result;
 }
 
+GameApplicationSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResumeFromPreferences(
+    engine::GameSuspendPreferenceDataStore& preferenceStore,
+    engine::GameSuspendResumeMode mode) {
+    GameApplicationSuspendResumePrepareResult result{};
+    if (pendingOuterSuspendResumePlan_.has_value()) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::resume_plan_already_pending;
+        return result;
+    }
+
+    result.preferenceKey = engine::gameSuspendPreferenceKey(mode);
+    if (result.preferenceKey.empty()) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::invalid_resume_mode;
+        return result;
+    }
+
+    // Scene::Game::startResumeGame(int) stores its 0/1 mode in Game +0xA7E4
+    // before suspendLoad chooses the matching NSUserDefaults key.
+    gameRuntime_.state().dialogExceptionValue =
+        static_cast<std::int32_t>(mode);
+
+    engine::GameSuspendPreferenceReadResult storedData{};
+    try {
+        storedData = preferenceStore.readDataForKey(result.preferenceKey);
+    } catch (...) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::preference_read_failed;
+        return result;
+    }
+
+    if (storedData.status ==
+        engine::GameSuspendPreferenceReadStatus::not_found) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::preference_not_found;
+        return result;
+    }
+    if (storedData.status !=
+        engine::GameSuspendPreferenceReadStatus::found) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::preference_read_failed;
+        return result;
+    }
+
+    result.preparation = prepareOuterSuspendResume(
+        storedData.bytes.data(), storedData.bytes.size());
+    result.status = result.preparation
+        ? GameApplicationSuspendResumePrepareStatus::ready
+        : GameApplicationSuspendResumePrepareStatus::payload_prepare_failed;
+    return result;
+}
+
 engine::GameSuspendResumeRestoreResult
 GameApplication::restoreOuterSuspendResumeAfterGameStart() {
     if (!pendingOuterSuspendResumePlan_.has_value()) {

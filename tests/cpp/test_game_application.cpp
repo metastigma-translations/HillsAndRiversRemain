@@ -473,6 +473,159 @@ bool testGameApplicationOwnsTwoPhaseSuspendResumeBridge() {
                   "the same application resume plan cannot be consumed twice");
 }
 
+struct RecordingGameSuspendPreferenceStore final
+    : engine::GameSuspendPreferenceDataStore {
+    engine::GameSuspendPreferenceReadResult response{};
+    std::vector<std::string> requestedKeys{};
+
+    engine::GameSuspendPreferenceReadResult readDataForKey(
+        std::string_view key) override {
+        requestedKeys.emplace_back(key);
+        return response;
+    }
+};
+
+bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
+    {
+        std::vector<std::string> calls;
+        RecordingServices platformServices(calls);
+        RecordingManagerHost managerHost(calls);
+        RecordingGameHost gameHost(calls);
+        platform::sdl3::GameApplication app(
+            4, game::MapState{}, game::kNativeArmyDataRecordCount,
+            gameHost, managerHost, platformServices);
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(9, 9);
+
+        const auto loaded = app.prepareOuterSuspendResumeFromPreferences(
+            store, engine::GameSuspendResumeMode::story);
+        if (!expect(static_cast<bool>(loaded)
+                    && loaded.preferenceKey ==
+                        engine::kStoryGameSuspendPreferenceKey
+                    && store.requestedKeys ==
+                        std::vector<std::string>{"story_suspend_data.dat"},
+                    "Story resume reads the exact native NSUserDefaults key")) {
+            return false;
+        }
+        if (!expect(app.gameRuntime().state().dialogExceptionValue == 0
+                    && app.hasPendingOuterSuspendResume(),
+                    "Story resume mode is installed in Game +0xA7E4 before restore preparation")) {
+            return false;
+        }
+    }
+
+    {
+        std::vector<std::string> calls;
+        RecordingServices platformServices(calls);
+        RecordingManagerHost managerHost(calls);
+        RecordingGameHost gameHost(calls);
+        platform::sdl3::GameApplication app(
+            4, game::MapState{}, game::kNativeArmyDataRecordCount,
+            gameHost, managerHost, platformServices);
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(12, 9);
+
+        const auto loaded = app.prepareOuterSuspendResumeFromPreferences(
+            store, engine::GameSuspendResumeMode::free_map);
+        if (!expect(static_cast<bool>(loaded)
+                    && loaded.preferenceKey ==
+                        engine::kFreeGameSuspendPreferenceKey
+                    && store.requestedKeys ==
+                        std::vector<std::string>{"free_suspend_data.dat"},
+                    "Free resume reads the exact native NSUserDefaults key")) {
+            return false;
+        }
+        if (!expect(app.gameRuntime().state().dialogExceptionValue == 1
+                    && app.hasPendingOuterSuspendResume(),
+                    "Free resume mode is installed in Game +0xA7E4 before restore preparation")) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool testGameApplicationPreferenceResumeFailuresAreExplicit() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    RecordingGameSuspendPreferenceStore store;
+
+    store.response.status =
+        engine::GameSuspendPreferenceReadStatus::not_found;
+    const auto missing = app.prepareOuterSuspendResumeFromPreferences(
+        store, engine::GameSuspendResumeMode::free_map);
+    if (!expect(missing.status ==
+                    platform::sdl3::GameApplicationSuspendResumePrepareStatus::preference_not_found
+                && missing.preferenceKey ==
+                    engine::kFreeGameSuspendPreferenceKey
+                && app.gameRuntime().state().dialogExceptionValue == 1
+                && !app.hasPendingOuterSuspendResume(),
+                "missing Free suspend NSData is reported without fabricating a payload")) {
+        return false;
+    }
+
+    store.response.status = engine::GameSuspendPreferenceReadStatus::failure;
+    const auto failedRead = app.prepareOuterSuspendResumeFromPreferences(
+        store, engine::GameSuspendResumeMode::story);
+    if (!expect(failedRead.status ==
+                    platform::sdl3::GameApplicationSuspendResumePrepareStatus::preference_read_failed
+                && app.gameRuntime().state().dialogExceptionValue == 0
+                && !app.hasPendingOuterSuspendResume(),
+                "preference read failure is distinct from a missing value")) {
+        return false;
+    }
+
+    store.response.status = engine::GameSuspendPreferenceReadStatus::found;
+    store.response.bytes = {1u, 2u, 3u};
+    const auto malformed = app.prepareOuterSuspendResumeFromPreferences(
+        store, engine::GameSuspendResumeMode::story);
+    return expect(malformed.status ==
+                      platform::sdl3::GameApplicationSuspendResumePrepareStatus::payload_prepare_failed
+                  && malformed.preparation.status ==
+                      engine::GameSuspendResumePrepareStatus::invalid_payload_bytes
+                  && malformed.preparation.payloadError ==
+                      game::GameSuspendPayloadError::byte_count_not_word_aligned
+                  && !app.hasPendingOuterSuspendResume(),
+                  "malformed preference bytes preserve the exact existing codec error");
+}
+
+bool testGameApplicationPreferenceReadDoesNotReplacePendingResume() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    const auto bytes = makeOuterSuspendBytes(9, 9);
+    const auto direct = app.prepareOuterSuspendResume(bytes.data(), bytes.size());
+    if (!expect(static_cast<bool>(direct),
+                "existing byte entry point prepares the original pending session")) {
+        return false;
+    }
+    RecordingGameSuspendPreferenceStore store;
+    store.response.status = engine::GameSuspendPreferenceReadStatus::found;
+    store.response.bytes = makeOuterSuspendBytes(4, 9);
+    const auto duplicate = app.prepareOuterSuspendResumeFromPreferences(
+        store, engine::GameSuspendResumeMode::free_map);
+    return expect(duplicate.status ==
+                      platform::sdl3::GameApplicationSuspendResumePrepareStatus::resume_plan_already_pending
+                  && store.requestedKeys.empty()
+                  && app.gameRuntime().state().dialogExceptionValue == 0
+                  && app.gameRuntime().state().mapIndexA7E0 ==
+                      std::optional<std::int32_t>{9},
+                  "a preference read cannot overwrite or re-mode an existing pending resume");
+}
+
 bool testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation() {
     std::vector<std::string> calls;
     RecordingServices platformServices(calls);
@@ -1480,6 +1633,9 @@ bool testFactoryPreservesResourceAndMapIdErrors() {
 int main() {
     const bool passed =
         testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
+        && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
+        && testGameApplicationPreferenceResumeFailuresAreExplicit()
+        && testGameApplicationPreferenceReadDoesNotReplacePendingResume()
         && testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation()
         && testConstructorRegistersTheInitialGameScene()
         && testOwnedGameSceneRunsThroughManager()
@@ -1507,5 +1663,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 25 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 28 GameApplication bootstrap and suspend-resume test groups\n";
 }

@@ -4,6 +4,7 @@
 #include "save_data_skip_file_store.hpp"
 #include "../../core/engine/game_engine_scene.hpp"
 #include "../../core/engine/game_suspend_resume_coordinator.hpp"
+#include "../../core/engine/game_suspend_preference_store.hpp"
 #include "../../core/game/map_route_runtime.hpp"
 #include "../../core/game/map_state.hpp"
 #include "../../core/game/state_data_native_snapshot.hpp"
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace hills_and_rivers::platform::sdl3 {
 
@@ -35,6 +37,27 @@ enum class GameApplicationCreateError {
 };
 
 struct GameApplicationCreateResult;
+
+enum class GameApplicationSuspendResumePrepareStatus {
+    ready,
+    invalid_resume_mode,
+    resume_plan_already_pending,
+    preference_not_found,
+    preference_read_failed,
+    payload_prepare_failed
+};
+
+struct GameApplicationSuspendResumePrepareResult {
+    GameApplicationSuspendResumePrepareStatus status{
+        GameApplicationSuspendResumePrepareStatus::preference_read_failed};
+    std::string_view preferenceKey{};
+    engine::GameSuspendResumePrepareResult preparation{};
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return status == GameApplicationSuspendResumePrepareStatus::ready &&
+            static_cast<bool>(preparation);
+    }
+};
 
 // Owns the initial Game scene, outer Manager, SDL-to-engine host bridge and
 // SDL application lifecycle. All game-specific services remain injected.
@@ -85,6 +108,15 @@ public:
     prepareOuterSuspendResume(
         const std::uint8_t* littleEndianBytes,
         std::size_t byteCount);
+
+    // Select the native Story/Free NSUserDefaults key, read its NSData
+    // bytes through an injected preference owner, then prepare the same
+    // application-owned two-phase resume session. Native startResumeGame(int)
+    // sets Game +0xA7E4 to this mode before suspendLoad reads the key.
+    [[nodiscard]] GameApplicationSuspendResumePrepareResult
+    prepareOuterSuspendResumeFromPreferences(
+        engine::GameSuspendPreferenceDataStore& preferenceStore,
+        engine::GameSuspendResumeMode mode);
 
     // Complete only after the external/native map-load phase has populated
     // this application's MapRouteRuntime with the complete BASE_DATA image.
