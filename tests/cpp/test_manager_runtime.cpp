@@ -32,12 +32,21 @@ struct RecordingManagerHost final : engine::ManagerRuntimeHost {
     std::vector<std::string>& calls;
     bool changeActiveScene{false};
     std::int32_t nextActiveScene{-1};
+    bool consumeGameResumeMode{false};
+    std::optional<std::int32_t> observedGameResumeMode{};
+    std::optional<std::int32_t> consumedGameResumeMode{};
 
     explicit RecordingManagerHost(std::vector<std::string>& log) : calls(log) {}
 
     void startChangeScene(engine::ManagerRuntime& manager,
                           std::int32_t requestedSceneId) override {
         calls.push_back("transition:" + std::to_string(requestedSceneId));
+        if (requestedSceneId == engine::ManagerRuntime::kGameSceneId) {
+            observedGameResumeMode = manager.pendingGameResumeMode();
+            if (consumeGameResumeMode) {
+                consumedGameResumeMode = manager.consumePendingGameResumeMode();
+            }
+        }
         if (changeActiveScene) {
             manager.setActiveSceneId(nextActiveScene);
         }
@@ -120,6 +129,87 @@ bool testPendingTransitionRunsBeforeLookupAndUpdate() {
         && expect(callsAre(calls, {"transition:9", "scene2.update",
                                    "fps", "scene2.draw"}),
                   "the newly active scene is the one updated and drawn");
+}
+
+bool testStartResumeGameCarriesModeThroughSceneFourTransition() {
+    for (const std::int32_t mode : {
+             engine::ManagerRuntime::kStoryResumeMode,
+             engine::ManagerRuntime::kFreeMapResumeMode}) {
+        engine::ManagerRuntime manager;
+        std::vector<std::string> calls;
+        RecordingManagerHost host(calls);
+        host.changeActiveScene = true;
+        host.nextActiveScene = engine::ManagerRuntime::kGameSceneId;
+        host.consumeGameResumeMode = true;
+
+        const bool registered = manager.registerScene(
+            engine::ManagerRuntime::kGameSceneId,
+            std::make_shared<RecordingScene>("game", calls));
+        if (!expect(registered, "native Game scene ID 4 registers")) return false;
+        manager.setActiveSceneId(1);
+
+        const auto requested = manager.startResumeGame(mode);
+        if (!expect(requested ==
+                        engine::ManagerResumeGameRequestStatus::requested
+                    && manager.pendingSceneId() ==
+                        engine::ManagerRuntime::kGameSceneId
+                    && manager.pendingGameResumeMode() ==
+                        std::optional<std::int32_t>{mode},
+                    "Manager startResumeGame queues scene 4 and retains Story/Free mode")) {
+            return false;
+        }
+
+        const auto frame = manager.runFrame(host);
+        if (!expect(frame.update.status == engine::ManagerUpdateStatus::updated
+                    && frame.update.sceneChangeStarted
+                    && frame.update.activeSceneId ==
+                        engine::ManagerRuntime::kGameSceneId
+                    && frame.draw.status == engine::ManagerDrawStatus::drawn,
+                    "Manager dispatches the newly active Game scene")) {
+            return false;
+        }
+        if (!expect(host.observedGameResumeMode ==
+                        std::optional<std::int32_t>{mode}
+                    && host.consumedGameResumeMode ==
+                        std::optional<std::int32_t>{mode}
+                    && !manager.pendingGameResumeMode().has_value()
+                    && manager.pendingSceneId() ==
+                        engine::ManagerRuntime::kNoPendingScene,
+                    "scene factory receives and explicitly consumes the exact resume mode")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testManagerRejectsInvalidResumeModeAndClearsModeOnNormalTransition() {
+    engine::ManagerRuntime manager;
+    manager.requestSceneChange(8);
+    const auto invalid = manager.startResumeGame(2);
+    if (!expect(invalid ==
+                    engine::ManagerResumeGameRequestStatus::invalid_resume_mode
+                && manager.pendingSceneId() == 8
+                && !manager.pendingGameResumeMode().has_value(),
+                "invalid native resume mode is rejected without replacing the existing transition")) {
+        return false;
+    }
+
+    const auto valid = manager.startResumeGame(
+        engine::ManagerRuntime::kFreeMapResumeMode);
+    if (!expect(valid == engine::ManagerResumeGameRequestStatus::requested
+                && manager.pendingSceneId() ==
+                    engine::ManagerRuntime::kGameSceneId
+                && manager.pendingGameResumeMode() ==
+                    std::optional<std::int32_t>{
+                        engine::ManagerRuntime::kFreeMapResumeMode},
+                "valid Game resume request installs the Free mode")) {
+        return false;
+    }
+
+    manager.requestSceneChange(7);
+    return expect(manager.pendingSceneId() == 7
+                  && !manager.pendingGameResumeMode().has_value(),
+                  "a later ordinary scene transition cannot inherit stale resume mode");
 }
 
 bool testDrawIsSuppressedWhileTransitionRequestIsPending() {
@@ -225,6 +315,8 @@ int main() {
     const bool passed =
         testManagerUpdateFpsThenDrawOrder()
         && testPendingTransitionRunsBeforeLookupAndUpdate()
+        && testStartResumeGameCarriesModeThroughSceneFourTransition()
+        && testManagerRejectsInvalidResumeModeAndClearsModeOnNormalTransition()
         && testDrawIsSuppressedWhileTransitionRequestIsPending()
         && testPauseStopsTransitionUpdateFpsAndDraw()
         && testMissingSceneIsReportedWithoutCallingFps()
@@ -232,5 +324,5 @@ int main() {
         && testGameEngineSceneRunsGameUpdateInsideManagerDispatch();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 7 ManagerRuntime test groups\n";
+    std::cout << "[PASS] 9 ManagerRuntime test groups\n";
 }

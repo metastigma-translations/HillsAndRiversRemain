@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -44,6 +45,11 @@ enum class ManagerDrawStatus {
     drawn
 };
 
+enum class ManagerResumeGameRequestStatus {
+    requested,
+    invalid_resume_mode
+};
+
 struct ManagerUpdateResult {
     ManagerUpdateStatus status{ManagerUpdateStatus::scene_missing};
     bool sceneChangeStarted{false};
@@ -66,6 +72,9 @@ struct ManagerFrameResult {
 class ManagerRuntime {
 public:
     static constexpr std::int32_t kNoPendingScene = -1;
+    static constexpr std::int32_t kGameSceneId = 4;
+    static constexpr std::int32_t kStoryResumeMode = 0;
+    static constexpr std::int32_t kFreeMapResumeMode = 1;
 
     [[nodiscard]] bool registerScene(
         std::int32_t sceneId, std::shared_ptr<ManagedScene> scene) {
@@ -95,7 +104,37 @@ public:
         return activeSceneId_;
     }
 
+    // Native Manager::startResumeGame(int): retain the Story/Free mode
+    // for the scene-4 creation callback while requesting the Game scene.
+    // The host explicitly consumes the mode only after handing it to the
+    // Game-scene resume factory.
+    [[nodiscard]] ManagerResumeGameRequestStatus startResumeGame(
+        std::int32_t resumeMode) noexcept {
+        if (resumeMode != kStoryResumeMode &&
+            resumeMode != kFreeMapResumeMode) {
+            return ManagerResumeGameRequestStatus::invalid_resume_mode;
+        }
+        pendingGameResumeMode_ = resumeMode;
+        pendingSceneId_ = kGameSceneId;
+        return ManagerResumeGameRequestStatus::requested;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    pendingGameResumeMode() const noexcept {
+        return pendingGameResumeMode_;
+    }
+
+    [[nodiscard]] std::optional<std::int32_t>
+    consumePendingGameResumeMode() noexcept {
+        const auto mode = pendingGameResumeMode_;
+        pendingGameResumeMode_.reset();
+        return mode;
+    }
+
     void requestSceneChange(std::int32_t sceneId) noexcept {
+        // A non-resume transition must not inherit stale native +0x41/+0x44
+        // resume metadata from an earlier startResumeGame request.
+        pendingGameResumeMode_.reset();
         pendingSceneId_ = sceneId;
     }
 
@@ -173,6 +212,7 @@ private:
     std::unordered_map<std::int32_t, std::shared_ptr<ManagedScene>> scenes_{};
     std::int32_t activeSceneId_{-1};
     std::int32_t pendingSceneId_{kNoPendingScene};
+    std::optional<std::int32_t> pendingGameResumeMode_{};
     bool paused_{false};
 };
 
