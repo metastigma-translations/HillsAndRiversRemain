@@ -343,6 +343,35 @@ GameApplication::prepareOuterSuspendResume(
 }
 
 GameApplicationSuspendResumePrepareResult
+GameApplication::prepareOuterSuspendResumeFromManagerRequest(
+    engine::ManagerRuntime& manager,
+    engine::GameSuspendPreferenceDataStore& preferenceStore) {
+    GameApplicationSuspendResumePrepareResult result{};
+    const auto nativeMode = manager.pendingGameResumeMode();
+    if (!nativeMode.has_value()) {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::manager_resume_request_unavailable;
+        return result;
+    }
+
+    engine::GameSuspendResumeMode mode{};
+    if (*nativeMode == engine::ManagerRuntime::kStoryResumeMode) {
+        mode = engine::GameSuspendResumeMode::story;
+    } else if (*nativeMode == engine::ManagerRuntime::kFreeMapResumeMode) {
+        mode = engine::GameSuspendResumeMode::free_map;
+    } else {
+        result.status =
+            GameApplicationSuspendResumePrepareStatus::invalid_resume_mode;
+        return result;
+    }
+
+    result = prepareOuterSuspendResumeFromPreferences(
+        preferenceStore, mode);
+    result.resumeMode = mode;
+    return result;
+}
+
+GameApplicationSuspendResumePrepareResult
 GameApplication::prepareOuterSuspendResumeFromPreferences(
     engine::GameSuspendPreferenceDataStore& preferenceStore,
     engine::GameSuspendResumeMode mode) {
@@ -360,6 +389,7 @@ GameApplication::prepareOuterSuspendResumeFromPreferences(
         return result;
     }
 
+    result.resumeMode = mode;
     // Scene::Game::startResumeGame(int) stores its 0/1 mode in Game +0xA7E4
     // before suspendLoad chooses the matching NSUserDefaults key.
     gameRuntime_.state().dialogExceptionValue =

@@ -549,6 +549,85 @@ bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
     return true;
 }
 
+bool testGameApplicationPreparesFromPendingManagerResumeMode() {
+    for (const std::int32_t nativeMode : {
+             engine::ManagerRuntime::kStoryResumeMode,
+             engine::ManagerRuntime::kFreeMapResumeMode}) {
+        std::vector<std::string> calls;
+        RecordingServices platformServices(calls);
+        RecordingManagerHost managerHost(calls);
+        RecordingGameHost gameHost(calls);
+        platform::sdl3::GameApplication app(
+            4, game::MapState{}, game::kNativeArmyDataRecordCount,
+            gameHost, managerHost, platformServices);
+        engine::ManagerRuntime manager;
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(12, 9);
+
+        if (!expect(manager.startResumeGame(nativeMode) ==
+                        engine::ManagerResumeGameRequestStatus::requested,
+                    "Manager queues a native resume mode before Game scene startup")) {
+            return false;
+        }
+        const auto prepared =
+            app.prepareOuterSuspendResumeFromManagerRequest(manager, store);
+        const std::string expectedKey = nativeMode ==
+                engine::ManagerRuntime::kStoryResumeMode
+            ? "story_suspend_data.dat"
+            : "free_suspend_data.dat";
+        const auto expectedMode = nativeMode ==
+                engine::ManagerRuntime::kStoryResumeMode
+            ? engine::GameSuspendResumeMode::story
+            : engine::GameSuspendResumeMode::free_map;
+        if (!expect(static_cast<bool>(prepared)
+                    && prepared.resumeMode ==
+                        std::optional<engine::GameSuspendResumeMode>{expectedMode}
+                    && prepared.preferenceKey == expectedKey
+                    && store.requestedKeys == std::vector<std::string>{expectedKey},
+                    "GameApplication uses the pending Manager mode to select the native NSData preference")) {
+            return false;
+        }
+        if (!expect(app.gameRuntime().state().dialogExceptionValue == nativeMode
+                    && app.hasPendingOuterSuspendResume()
+                    && manager.pendingGameResumeMode() ==
+                        std::optional<std::int32_t>{nativeMode},
+                    "preparation publishes Game +0xA7E4 but leaves Manager mode pending for explicit acknowledgement")) {
+            return false;
+        }
+        const auto acknowledged = manager.consumePendingGameResumeMode();
+        if (!expect(acknowledged == std::optional<std::int32_t>{nativeMode}
+                    && !manager.pendingGameResumeMode().has_value(),
+                    "Game-scene owner explicitly consumes the Manager mode after successful preparation")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testGameApplicationManagerResumePreparationRequiresPendingRequest() {
+    std::vector<std::string> calls;
+    RecordingServices platformServices(calls);
+    RecordingManagerHost managerHost(calls);
+    RecordingGameHost gameHost(calls);
+    platform::sdl3::GameApplication app(
+        4, game::MapState{}, game::kNativeArmyDataRecordCount,
+        gameHost, managerHost, platformServices);
+    engine::ManagerRuntime manager;
+    RecordingGameSuspendPreferenceStore store;
+    store.response.status = engine::GameSuspendPreferenceReadStatus::found;
+    store.response.bytes = makeOuterSuspendBytes(4, 9);
+
+    const auto result =
+        app.prepareOuterSuspendResumeFromManagerRequest(manager, store);
+    return expect(result.status ==
+                      platform::sdl3::GameApplicationSuspendResumePrepareStatus::manager_resume_request_unavailable
+                  && store.requestedKeys.empty()
+                  && !app.hasPendingOuterSuspendResume(),
+                  "GameApplication refuses Manager-coupled preparation without a pending native resume mode");
+}
+
 bool testGameApplicationPreferenceResumeFailuresAreExplicit() {
     std::vector<std::string> calls;
     RecordingServices platformServices(calls);
@@ -1634,6 +1713,8 @@ int main() {
     const bool passed =
         testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
+        && testGameApplicationPreparesFromPendingManagerResumeMode()
+        && testGameApplicationManagerResumePreparationRequiresPendingRequest()
         && testGameApplicationPreferenceResumeFailuresAreExplicit()
         && testGameApplicationPreferenceReadDoesNotReplacePendingResume()
         && testGameApplicationSuspendPreparationRejectsMalformedBytesWithoutMutation()
@@ -1663,5 +1744,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 28 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 30 GameApplication bootstrap and suspend-resume test groups\n";
 }

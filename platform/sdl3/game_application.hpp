@@ -44,13 +44,15 @@ enum class GameApplicationSuspendResumePrepareStatus {
     resume_plan_already_pending,
     preference_not_found,
     preference_read_failed,
-    payload_prepare_failed
+    payload_prepare_failed,
+    manager_resume_request_unavailable
 };
 
 struct GameApplicationSuspendResumePrepareResult {
     GameApplicationSuspendResumePrepareStatus status{
         GameApplicationSuspendResumePrepareStatus::preference_read_failed};
     std::string_view preferenceKey{};
+    std::optional<engine::GameSuspendResumeMode> resumeMode{};
     engine::GameSuspendResumePrepareResult preparation{};
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -117,6 +119,16 @@ public:
     prepareOuterSuspendResumeFromPreferences(
         engine::GameSuspendPreferenceDataStore& preferenceStore,
         engine::GameSuspendResumeMode mode);
+
+    // Called by the Game-scene start owner after GameSceneInit/createTexture
+    // and before GameStart(true). It reads the native 0/1 mode retained by
+    // ManagerRuntime, selects the matching preference key and prepares the
+    // application's own two-phase session. The caller explicitly consumes
+    // the Manager mode only after accepting this prepared handoff.
+    [[nodiscard]] GameApplicationSuspendResumePrepareResult
+    prepareOuterSuspendResumeFromManagerRequest(
+        engine::ManagerRuntime& manager,
+        engine::GameSuspendPreferenceDataStore& preferenceStore);
 
     // Complete only after the external/native map-load phase has populated
     // this application's MapRouteRuntime with the complete BASE_DATA image.
