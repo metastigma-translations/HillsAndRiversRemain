@@ -485,6 +485,49 @@ struct RecordingGameSuspendPreferenceStore final
     }
 };
 
+struct GameApplicationResumeManagerHost final
+    : engine::ManagerRuntimeHost {
+    std::vector<std::string>& calls;
+    platform::sdl3::GameApplication*& application;
+    engine::GameSuspendPreferenceDataStore& preferenceStore;
+    std::optional<std::int32_t> callbackMode{};
+    std::optional<std::int32_t> acknowledgedMode{};
+    std::optional<platform::sdl3::GameApplicationSuspendResumePrepareResult>
+        prepareResult{};
+
+    GameApplicationResumeManagerHost(
+        std::vector<std::string>& log,
+        platform::sdl3::GameApplication*& app,
+        engine::GameSuspendPreferenceDataStore& store)
+        : calls(log), application(app), preferenceStore(store) {}
+
+    void startChangeScene(
+        engine::ManagerRuntime&, std::int32_t sceneId) override {
+        calls.push_back("manager.transition:" + std::to_string(sceneId));
+    }
+
+    void startGameResumeScene(
+        engine::ManagerRuntime& manager,
+        std::int32_t sceneId,
+        std::int32_t resumeMode) override {
+        calls.push_back(
+            "manager.resume-transition:" + std::to_string(sceneId) +
+            ":" + std::to_string(resumeMode));
+        callbackMode = resumeMode;
+        if (application == nullptr) return;
+
+        prepareResult = application->prepareOuterSuspendResumeFromManagerRequest(
+            manager, preferenceStore);
+        if (static_cast<bool>(*prepareResult)) {
+            acknowledgedMode = manager.consumePendingGameResumeMode();
+        }
+    }
+
+    void updateFps() override {
+        calls.push_back("manager.fps");
+    }
+};
+
 bool testGameApplicationLoadsNativeStoryAndFreeSuspendKeys() {
     {
         std::vector<std::string> calls;
@@ -600,6 +643,78 @@ bool testGameApplicationPreparesFromPendingManagerResumeMode() {
         if (!expect(acknowledged == std::optional<std::int32_t>{nativeMode}
                     && !manager.pendingGameResumeMode().has_value(),
                     "Game-scene owner explicitly consumes the Manager mode after successful preparation")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool testManagerSceneTransitionPreparesTheApplicationResumeSession() {
+    for (const std::int32_t nativeMode : {
+             engine::ManagerRuntime::kStoryResumeMode,
+             engine::ManagerRuntime::kFreeMapResumeMode}) {
+        std::vector<std::string> calls;
+        RecordingServices platformServices(calls);
+        RecordingGameHost gameHost(calls);
+        RecordingGameSuspendPreferenceStore store;
+        store.response.status =
+            engine::GameSuspendPreferenceReadStatus::found;
+        store.response.bytes = makeOuterSuspendBytes(12, 8);
+        platform::sdl3::GameApplication* applicationPointer = nullptr;
+        GameApplicationResumeManagerHost managerHost(
+            calls, applicationPointer, store);
+        platform::sdl3::GameApplication app(
+            4, game::MapState{}, game::kNativeArmyDataRecordCount,
+            gameHost, managerHost, platformServices);
+        applicationPointer = &app;
+
+        if (!expect(app.manager().startResumeGame(nativeMode) ==
+                        engine::ManagerResumeGameRequestStatus::requested,
+                    "application Manager queues the native Game-resume request")) {
+            return false;
+        }
+        const auto frame = app.manager().runFrame(managerHost);
+        const std::string expectedKey = nativeMode ==
+                engine::ManagerRuntime::kStoryResumeMode
+            ? "story_suspend_data.dat"
+            : "free_suspend_data.dat";
+        const auto expectedMode = nativeMode ==
+                engine::ManagerRuntime::kStoryResumeMode
+            ? engine::GameSuspendResumeMode::story
+            : engine::GameSuspendResumeMode::free_map;
+
+        if (!expect(frame.update.status == engine::ManagerUpdateStatus::updated
+                    && frame.update.sceneChangeStarted
+                    && frame.draw.status == engine::ManagerDrawStatus::drawn,
+                    "the queued Game scene transition continues through the Manager frame")) {
+            return false;
+        }
+        if (!expect(managerHost.callbackMode ==
+                        std::optional<std::int32_t>{nativeMode}
+                    && managerHost.prepareResult.has_value()
+                    && static_cast<bool>(*managerHost.prepareResult)
+                    && managerHost.prepareResult->resumeMode ==
+                        std::optional<engine::GameSuspendResumeMode>{expectedMode}
+                    && managerHost.prepareResult->preferenceKey == expectedKey
+                    && store.requestedKeys ==
+                        std::vector<std::string>{expectedKey},
+                    "typed Manager callback invokes GameApplication and reads the selected native preference")) {
+            return false;
+        }
+        if (!expect(managerHost.acknowledgedMode ==
+                        std::optional<std::int32_t>{nativeMode}
+                    && !app.manager().pendingGameResumeMode().has_value()
+                    && app.manager().pendingSceneId() ==
+                        engine::ManagerRuntime::kNoPendingScene
+                    && app.hasPendingOuterSuspendResume()
+                    && app.gameRuntime().state().dialogExceptionValue == nativeMode,
+                    "successful app prepare is acknowledged once and retains the two-phase plan")) {
+            return false;
+        }
+        if (!expect(!calls.empty()
+                    && calls.front() ==
+                        "manager.resume-transition:4:" + std::to_string(nativeMode),
+                    "resume callback executes before the Game scene update")) {
             return false;
         }
     }
@@ -1714,6 +1829,7 @@ int main() {
         testGameApplicationOwnsTwoPhaseSuspendResumeBridge()
         && testGameApplicationLoadsNativeStoryAndFreeSuspendKeys()
         && testGameApplicationPreparesFromPendingManagerResumeMode()
+        && testManagerSceneTransitionPreparesTheApplicationResumeSession()
         && testGameApplicationManagerResumePreparationRequiresPendingRequest()
         && testGameApplicationPreferenceResumeFailuresAreExplicit()
         && testGameApplicationPreferenceReadDoesNotReplacePendingResume()
@@ -1744,5 +1860,5 @@ int main() {
         && testFactoryPreservesResourceAndMapIdErrors();
 
     if (!passed) return 1;
-    std::cout << "[PASS] 30 GameApplication bootstrap and suspend-resume test groups\n";
+    std::cout << "[PASS] 31 GameApplication bootstrap and suspend-resume test groups\n";
 }
