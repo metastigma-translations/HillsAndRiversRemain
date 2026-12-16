@@ -1378,3 +1378,32 @@ Exact-SHA GitHub Actions [#49801680263](https://github.com/metastigma-translatio
 
 **Still Open:** no concrete Foundation/NSUserDefaults adapter exists yet, and no production Game-scene factory calls the Manager→GameApplication bridge. No file path has been invented.
 
+
+
+## 11.33 Concrete Apple NSUserDefaults provider — exact-SHA CI #49802599549 passed
+
+The preference-data contract now has a concrete Apple Foundation implementation without exposing Objective-C types to the engine or SDL-independent interfaces.
+
+### Adapter and ownership boundary
+
+New files:
+
+- `platform/apple/nsuserdefaults_game_suspend_store.hpp` declares `platform::apple::NSUserDefaultsGameSuspendPreferenceDataStore`, implementing the portable `GameSuspendPreferenceDataStore`.
+- `platform/apple/nsuserdefaults_game_suspend_store.mm` implements it with Foundation:
+  - `readDataForKey(key)`: convert the exact UTF-8 preference key to NSString, call `NSUserDefaults standardUserDefaults`, then `dataForKey:`; return `not_found` for nil and copy `NSData.bytes` losslessly into the portable byte vector for a found NSData value.
+  - `removeObjectForKey(key)`: send the matching NSUserDefaults removal message.
+  - `synchronize()`: return the Foundation BOOL. The portable GameApplication deliberately ignores this value to mirror the original void clear routine.
+- The concrete implementation is compiled with Objective-C++/ARC only under `APPLE`. `CMakeLists.txt` creates `hnr_apple_game_suspend_store`, links Foundation, and links the provider into `hnr_sdl3_platform` on Apple. The portable contract itself remains ordinary C++17.
+
+The adapter does not treat the native `.dat` keys as paths. It accesses the NSUserDefaults object store directly.
+
+### Native Foundation test
+
+`tests/apple/test_nsuserdefaults_game_suspend_store.mm` creates a unique temporary preference key, writes a real NSData value, and verifies the adapter returns the exact byte stream including embedded `0x00`, `0x80` and `0xFF`. It then removes that key, synchronizes, and confirms a subsequent read returns `not_found`.
+
+The workflow adds a separate `macos-latest` job that configures CMake, builds the Objective-C++ provider and its test executable, then runs the Foundation test through CTest.
+
+Exact-SHA GitHub Actions [#49802599549](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49802599549) completed **success** for all four jobs: `apple-foundation-preference-store`, `native-progression-tests`, `python-tests`, and `sdl3-platform-build`. The real Apple Foundation adapter compiled and its NSData read/removal test passed.
+
+**Still Open:** no concrete production `ManagerRuntimeHost::startGameResumeScene` override or Story/Free Game scene factory exists in the portable source tree. The new Foundation provider can now be supplied to the already-tested application prepare bridge, but it does not invent the missing native GameSceneInit/createTexture/GameStart/map-load owner.
+
