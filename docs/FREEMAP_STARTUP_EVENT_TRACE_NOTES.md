@@ -568,3 +568,96 @@ All eight have descriptor +18 = 0 and +20 = 0. The type-3 EventCheck call uses d
 **Confirmed startup-to-trigger connection:** immediate startup commands set group-0 bits 1, 2, 3 and 4 before the deferred type-1 event runs. Those are exactly the four distinct bits required by the eight type-3 descriptors' IsEventAppear checks. Once the ordinary BattleFunc area scan evaluates them, the records can be considered for moving armies in their respective one-chip areas, separated by owner filter 0/1.
 
 **Boundaries:** this proves the static eligibility gate and the native spatial/owner trigger. It does not prove that a live army actually enters a coordinate, that a queued script is presented to the player, or the localized/game-facing names of the eight events. The type-3 nested command bodies are decoded separately from the descriptor trigger and remain the next analysis target if their in-game effects are needed. No player-facing meaning is assigned to group-0 bits 1–4.
+
+
+### 5.5 Eight type-3 area scripts — shared 28-command template
+
+The eight type-3 records (event indexes 5, 6, 8, 9, 12, 13, 14 and 15) were compared as raw nested-command byte strings. Each contains exactly 28 commands. Only command indexes **9, 17, 26 and 27** differ. Indexes 9/17/26 vary only the STATE_DATA selector (0 or 1); index 27 varies only the group-0 bit cleared.
+
+| Event index | Required group-0 bit | Descriptor owner filter (+19) | generalMessage state at 9/17/26 | Final clear |
+|---:|---:|---:|---:|---|
+| 5 | 1 | 0 | 0 | group0 bit1 |
+| 6 | 2 | 0 | 0 | group0 bit2 |
+| 8 | 1 | 1 | 1 | group0 bit1 |
+| 9 | 2 | 1 | 1 | group0 bit2 |
+| 12 | 3 | 0 | 0 | group0 bit3 |
+| 13 | 3 | 1 | 1 | group0 bit3 |
+| 14 | 4 | 0 | 0 | group0 bit4 |
+| 15 | 4 | 1 | 1 | group0 bit4 |
+
+The owner-filter pairs (5/8, 6/9, 12/13, 14/15) are byte-identical templates apart from those four parameter positions. The selected STATE_DATA row matches the descriptor owner filter.
+
+#### Full raw command list — event index 5 reference template
+
+Offsets are section-relative. Event5 descriptor begins at `0x19DE`; its commands begin at `0x19FE`.
+
+| Index | Offset | Raw command |
+|---:|---:|---|
+| 0 | `0x19FE` | `03 06 00 0B 03 00 00 00 00 00 64` |
+| 1 | `0x1A0A` | `25 00 00 1B 06 00 0B 03 00 00 00 00 00 4B` |
+| 2 | `0x1A19` | `27 06 00 03 00 03 00 03 00 0B 00 0B 00 14` |
+| 3 | `0x1A28` | `29` |
+| 4 | `0x1A2A` | `1C 0A` |
+| 5 | `0x1A2D` | `00 87 5B 02 00 01 00` |
+| 6 | `0x1A35` | `1C 05` |
+| 7 | `0x1A38` | `03 05 00 01 02 00 00 00 00 00 03` |
+| 8 | `0x1A44` | `1C 05` |
+| 9 | `0x1A47` | `01 8A A9 00 00 01 02 02 02 04 02 02 02` |
+| 10 | `0x1A55` | `26 00 1B` |
+| 11 | `0x1A59` | `29` |
+| 12 | `0x1A5B` | `1C 0A` |
+| 13 | `0x1A5E` | `00 88 5B 02 00 01 00` |
+| 14 | `0x1A66` | `1C 05` |
+| 15 | `0x1A69` | `03 05 00 01 02 00 00 00 00 00 05` |
+| 16 | `0x1A75` | `1C 05` |
+| 17 | `0x1A78` | `01 8A A9 00 00 01 04 04 02 02 02 02 02` |
+| 18 | `0x1A86` | `1C 0A` |
+| 19 | `0x1A89` | `26 00 1B` |
+| 20 | `0x1A8D` | `29` |
+| 21 | `0x1A8F` | `1C 0A` |
+| 22 | `0x1A92` | `00 89 5B 02 00 01 00` |
+| 23 | `0x1A9A` | `1C 05` |
+| 24 | `0x1A9D` | `03 05 00 01 02 00 00 00 00 00 07` |
+| 25 | `0x1AA9` | `1C 05` |
+| 26 | `0x1AAC` | `01 8A A9 00 00 01 02 02 02 04 02 02 02` |
+| 27 | `0x1ABA` | `04 00 00 01 00` |
+
+For the other seven records, commands 0–8, 10–16 and 18–25 match this template byte-for-byte. The three generalMessage commands (9/17/26) have only byte +4 changed to state 0 or 1. Command27 has only its BE16 bit index changed to 1, 2, 3 or 4.
+
+#### Random gate and route selection
+
+Command0 is opcode3 expressionScript, outer selector6, Script integer slot11, mode3 and literal100. The common expression parser therefore calls `Common::Random(101)` and selector6 assigns the result to Script+0x78[11]. Paired sites: expressionScript ARMv7 `0x703A0` / ARMv6 `0x71BD8`; selector6 assignment branch ARMv7 `0x7077C` / ARMv6 `0x71FA8`.
+
+Command1 is opcode37 ifScript, category0, target27. It evaluates expression variable type6 / argument11 (Script+0x78[11]) with operator3 (greater-than) against literal75. If the random value is 76–100, control jumps directly to command27 and clears the gate flag without EventText or troop addition. Values 0–75 continue to command2.
+
+Command2 is opcode39 randomGoto, bound6, candidate BE16 targets [3,3,3,11,11,20]. Handler ARMv7 `0x6E0F0` / ARMv6 `0x6F8EC` selects one target entry and lands on that target after the common cursor increment. The encoded multiplicities are 3/6, 2/6 and 1/6 respectively; these are table weights, not measured RNG frequencies.
+
+#### Three execution branches
+
+- Target3: wait10 → message tuple (2,135,0,0) → wait5 → expression action5 adds 3 soldiers to the current EventArmy → wait5 → generalMessage for selected state → goto27.
+- Target11: wait10 → message tuple (2,136,0,0) → wait5 → add 5 soldiers to current EventArmy → wait5 → generalMessage → wait10 → goto27.
+- Target20: wait10 → message tuple (2,137,0,0) → wait5 → add 7 soldiers to current EventArmy → wait5 → generalMessage → falls through to command27.
+
+The opcode0 native argument order is `addEventText(byte[+3], byte[+1], signed(byte[+6]), byte[+4])`; command byte +5 is not used. This is why the three payloads resolve to (2,135,0,0), (2,136,0,0) and (2,137,0,0).
+
+#### What the three troop-add operations mutate
+
+Commands7/15/24 are opcode3 expressionScript outer selector5, BE16 subselector1, operation2/add, with literal RHS 3, 5 and 7. The selector5 native branch uses the current event-army index at Game+0xA800 and modifies that ARMY_DATA row's +0x08 soldier count. It does not create an army and does not add STATE_DATA inventory items.
+
+Paired native outer-selector-5 sites: ARMv7 `0x70578` / ARMv6 `0x71DA8`. The selected row is in the 30-record array at Game+0x9D50, stride0x38. The native operation caps the row intermediate at 999 and then calls Game::GetSoldier(owner) (ARMv7 `0x130DC` / ARMv6 `0x13B24`), which totals occupied BASE_DATA soldiers and ARMY_DATA soldiers for that owner. If the owner total is at least 1000, the current event army is reduced by the excess above999. When the resulting current-row count is <=0, the source-base direction reservation bit for that owner is cleared and ArmyInit(currentEventArmy) runs. The current-event-army value is set by the successful CheckAreaEvent path described in section 5.4.
+
+#### Dynamic generalMessage data
+
+Each opcode1 generalMessageScript command selects STATE_DATA row 0 or 1 and reads its +0x14 field as `generalId`. It submits:
+`addEventText(0, 138 + generalId, generalId + 1, command[6 + generalId] + generalOffset[generalId])`.
+The first eight generalOffset words are [0,5,10,15,24,29,34,20]. The general ID is runtime state; no localized text or specific name is inferred here. The native command string is 13 bytes, while the handler's dynamic byte index is left exactly as implemented in the original binary rather than padded or normalized in this analysis.
+
+#### One-shot gate clear and implicit end
+
+Command27 is opcode4 flagScript and clears group0 bit1/2/3/4 according to its event pair. Since both owner-filter descriptors for each bit share that same IsEventAppear condition, a completed event script disables both variants until a later writer sets the bit again. If command1 takes the >75 branch, the bit is still cleared without EventText or troop addition. **Inferred from the branch graph:** each group0 bit gates a one-shot spatial-event opportunity shared by its owner0/owner1 pair.
+
+No one of the eight 28-command lists contains opcode42 ScriptFuncEnd. After command27, the common cursor increment advances to index28, equal to the list length; ScriptFunc ends the event and calls ScriptFuncEnd through its normal end-of-list path. The lists terminate by length, not an explicit opcode42.
+
+#### Absent command classes
+
+None of the eight scripts contains opcode18 effectScript, opcode22 toneScript, opcode24 mapScrollScript, opcode25 mapFillScript or opcode26 mapWriteScript. They do not perform map-fill, map-rewrite, tone or explicit effect operations.
