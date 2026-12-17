@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** 52e93c59fc2f226ac158a2e80c348ad6e3057423; main was verified at this SHA. The latest exact-SHA workflow observation for the prior note was not returned by the Actions lookup; no CI result is asserted here.
+- **Current verified native RE checkpoint before this update:** 7b2212b86057f9db9d3b93401131499469beec64; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -33,6 +33,15 @@ Saved in docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md:
 - Saved process selector 1, 3–5, and conditionally 2 trigger a secondary GameStart(false) + GameSceneInit. Selector 2’s gate is exact: Free mode only, map index outside 29–36 or a clear bit in mask 0xBF (map index 35 is the sole clear-bit member in that range).
 - ARMv6/ARMv7 call PCs and branch conditions match; key tables and all exact PCs are in the technical note.
 
+## Confirmed process-2 / Free-map route
+
+Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`:
+- Game process handlers are confirmed: 1=updatePreEvent, 2=updateFadeIn, 3=updateStageAnimation, 4=updateMapView, 5=updateBaseSelectInfo (paired entry addresses in the note).
+- The same Free-map mask 0xBF is used in saved-process-2 Resume, updateMapView and updatePreEvent.
+- Free Map IDs 29–34 and 36 take process1 → Script → toStartAnimation. Map ID35 is excluded from 0xBF; updateMapView still enters process1 through secondary mask 0x2A06FFC3 and BGM3, but updatePreEvent then selects process5 / BaseSelectInfo instead of the YAS animation.
+- Resume therefore re-enters GameStart(false) + GameSceneInit + process2 for map35 and IDs outside 29–36, rebuilding FadeIn/MapView and the correct map-specific continuation; IDs29–34/36 preserve the restored continuation.
+- freemap.dat section36/mapID35 contains 8 events (one type1, seven type4). This is only a correlation; native routing does not branch on event-type counts.
+
 ## Active native reverse-engineering task
 
-Cross-check numeric saved-process selectors against Game process/update dispatch and the native Script/UI consumers. Resolve the meaning of selector-2's Free-mode 29–36 / 0xBF whitelist (especially map index 35) from both ARM slices. Preserve numeric selectors until a direct consumer proves their semantic labels. No implementation while RE priority is active.
+Trace BaseSelectInfo::show() system-text key to its localized entry; identify the native producer of Game+0x3818 and all reads/writes of Game+0xA7DC. Keep both opaque offsets unnamed until proven. Then finish the remaining saved-process selector consumers. No implementation while RE priority is active.

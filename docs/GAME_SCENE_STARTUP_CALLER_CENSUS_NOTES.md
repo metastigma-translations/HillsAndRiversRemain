@@ -289,3 +289,84 @@ The remaining process table routes selectors 6/7 through Script::RunStartScript 
 - The source-level reason for the selector-2 Free-mode map-index whitelist (29–36 with mask 0xBF) is not recoverable from these branches alone. Do not assign player-facing meaning to the exception at map index 35 without tracing its resource/process consumers.
 - The semantic labels and exact Script lifecycle effects for all saved process selectors still need to be cross-checked against the process dispatch/update routines. This note uses numeric selectors where that semantic proof is not part of this call path.
 - Live runtime Resume behavior remains unclaimed; these findings are static ARMv6/ARMv7 disassembly evidence.
+
+## Confirmed: saved-process 2 is the native FadeIn → MapView → Free-map entry routing
+
+The numeric selector is directly grounded in GameScene process dispatch:
+
+| Process selector | Handler | ARMv7 entry | ARMv6 entry |
+|---:|---|---:|---:|
+| 1 | `Game::updatePreEvent()` | `0x0001754C` | `0x00018114` |
+| 2 | `Game::updateFadeIn()` | `0x00017314` | `0x00017ED0` |
+| 3 | `Game::updateStageAnimation()` | `0x000170C0` | `0x00017C68` |
+| 4 | `Game::updateMapView()` | `0x00017188` | `0x00017D38` |
+| 5 | `Game::updateBaseSelectInfo()` | `0x00015160` | `0x00015C30` |
+
+### The same 0xBF predicate has a concrete downstream consumer
+
+In `updateMapView()`, after MapView::forward and the `Game+0x43A1` gate, the Free/Network branch tests `Game+0xA7E0`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Mode tests for A7E4 == 1 or 5 | `0x171F8–0x17208` | `0x17DA8–0x17DB8` |
+| Load map ID from A7E0 | `0x17258–0x1725C` | `0x17E08–0x17E0C` |
+| Subtract 29 / compare 7 | `0x17260–0x17264` | `0x17E10–0x17E14` |
+| Shift and test mask 0xBF | `0x1726C–0x17278` | `0x17E1C–0x17E28` |
+| On a set bit: set process 1 | `0x1727C` | `0x17E2C` |
+| Then call Script::RunStartScript | `0x17288` | `0x17E38` |
+
+For map IDs 29–36, the set bits in 0xBF select the process-1 Script continuation; map ID 35 (offset 6, whose bit is clear) does not take this first route.
+
+When the first predicate fails, this method calls `Manager::playBgm(3)` and tests a second mask using mapID - 10:
+- ARMv7: second mask load/test at `0x172B4–0x172CC`; literal `0x2A06FFC3` is at `0x1730C`.
+- ARMv6: second mask load/test at `0x17E64–0x17E7C`; matching literal `0x2A06FFC3` is at `0x17EC8`.
+- A set bit in this second mask also selects process 1 and calls RunStartScript. For map ID 35, offset 25 is set in 0x2A06FFC3, so ID 35 does reach process 1, but only through this secondary route after BGM 3.
+- If neither route selects process 1, the remaining branch uses mask `0x07686C00` for map IDs 0–26; a match tail-branches to `toStartAnimation()`. Otherwise it sets process 5 and calls `BaseSelectInfo::show()`.
+
+### Process 1 chooses the actual Free-map UI continuation
+
+`updatePreEvent()` first updates EventText and checks the byte at `Game+0xBE0`. When the continuation is admitted and `Game+0xA7E4 == 1` (Free Map), it applies:
+- For map IDs 0–26: test `1 << mapID` against `0x07686C00`; a set bit tail-branches to `toStartAnimation()`, otherwise show BaseSelectInfo.
+- For map IDs 29–36: test `1 << (mapID - 29)` against `0xBF`; a set bit tail-branches to `toStartAnimation()`, otherwise show BaseSelectInfo.
+- IDs outside these ranges take the BaseSelectInfo route.
+
+Exact paired branch spans:
+- ARMv7 `updatePreEvent`: A7E4/map-ID test `0x17570–0x17598`; 29–36 range/mask `0x175BC–0x175D4`; set-bit tail branch to `toStartAnimation` at `0x175D8–0x175E0`; BaseSelectInfo process-5/show route at `0x175A0–0x175B8`.
+- ARMv6: `0x18138–0x18160`; range/mask `0x18184–0x1819C`; tail branch `0x181A0–0x181A8`; BaseSelectInfo route `0x18168–0x18180`.
+
+For disputed map ID 35, 35 - 29 = 6 and bit 6 is clear in 0xBF. Its first `updateMapView` mask therefore fails; the second `0x2A06FFC3` mask passes at offset 25, so MapView continuation sets process 1 and starts Script. When process 1 reaches the Free-map test, the 29–36 `0xBF` mask still fails. Native code sets process 5 and shows BaseSelectInfo instead of calling `toStartAnimation()`.
+
+For IDs 29–34 and 36, bit 0–5 or bit 7 is set in 0xBF: the MapView route selects process 1, and updatePreEvent subsequently takes `toStartAnimation()`. The YAS animation entry is ARMv7 `0x151A4` / ARMv6 `0x15C7C`; for Free Map it calls RunStartScript, opens/loads the animation, makes it visible, plays it, and sets process 8. BaseSelectInfo is not that animation: `BaseSelectInfo::show()` instead obtains a system text and passes it to TextWindow::show (ARMv7 entry `0xAE1E8`, ARMv6 `0xAFC28`). Process-5 `updateBaseSelectInfo()` updates that TextWindow and, when its completion byte at `Game+0x3818` is nonzero, writes -1 to `Game+0xA7DC` and switches to process 6 (ARMv7 `0x15160–0x151A0`; ARMv6 `0x15C30–0x15C70`).
+
+### Relationship to the Resume reinitialization gate
+
+The saved-process-2 Resume branch tests exactly the same primary predicate as the process-1 and process-4 native Free-map paths:
+- If Game+0xA7E4 is Story (0), it does not take this Free-map reinitialization branch.
+- In Free mode, IDs 29–34 and 36 pass 0xBF and Resume preserves the restored Script/FadeIn continuation without the secondary GameStart(false).
+- IDs outside 29–36, and ID 35, fail 0xBF; Resume calls GameStart(false), GameSceneInit(), and restores process 2. That re-enters FadeIn → MapView → the native map-specific continuation above, rather than treating every Free map as the same start animation.
+
+This closes the native control-flow consequence of the map-35 exception. The original source-level/design reason for choosing this exact set and the special text shown by BaseSelectInfo are still Open.
+
+## Confirmed resource cross-check: Free Map sections 30–37
+
+The original `freemap.dat` SHA-256 is `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`. Parser sections are 1-based; these are map IDs 29–36 mapped to sections 30–37.
+
+| Game map ID | DAT section | Section mode / control | Event count | Numeric event-type counts |
+|---:|---:|---:|---:|---|
+| 29 | 30 | 2 / 14 | 14 | 0:1, 1:1, 2:9, 4:3 |
+| 30 | 31 | 0 / 12 | 6 | 0:1, 1:1, 2:1, 4:3 |
+| 31 | 32 | 1 / 13 | 6 | 0:1, 1:1, 2:1, 4:3 |
+| 32 | 33 | 0 / 12 | 16 | 0:1, 1:1, 2:2, 3:8, 4:4 |
+| 33 | 34 | 0 / 12 | 5 | 0:1, 1:1, 4:3 |
+| 34 | 35 | 0 / 12 | 5 | 0:1, 1:1, 4:3 |
+| **35** | **36** | **0 / 12** | **8** | **1:1, 4:7** |
+| 36 | 37 | 0 / 12 | 5 | 0:1, 1:1, 4:3 |
+
+Event type labels remain numeric. Existing EventDataInit evidence says types 0 and 1 schedule/defer Script entries, type 2 and 4 do not mutate in EventDataInit, and type 4 is later searched via EventCheck / CheckExtraEvent. Map ID 35 event list is notably different (one type-1 and seven type-4 descriptors, no type-0/2/3 descriptors), but the native code does not directly test event-type counts when applying 0xBF. Treat this as a correlation, not proof of the mask authoring rationale.
+
+## Remaining Open questions
+
+- Recover the BaseSelectInfo system-text key and identify its exact localized text/resource consumer in both slices.
+- Trace the producer of `Game+0x3818` and all writes/reads of `Game+0xA7DC`; do not name either field until a native consumer proves it.
+- Identify which specific Free-map event/descriptor or mode flag corresponds to the map-ID grouping; the type-4-heavy Map ID 35 data is only a lead.
+- Complete the other saved process selector continuations after the startup boundary; keep numeric labels until direct consumers are proved.

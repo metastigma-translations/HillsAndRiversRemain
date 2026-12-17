@@ -4,26 +4,25 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** 52e93c59fc2f226ac158a2e80c348ad6e3057423; main was verified at this exact SHA after the prior RE note commit.
+- **Current main before this RE evidence checkpoint:** 7b2212b86057f9db9d3b93401131499469beec64; main was verified at this exact SHA after the prior RE note commit.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md records the paired ARMv6/ARMv7 direct-call census, Manager scene ID 4 Game construction, Manager startup dispatch, GameStart → LoadMapData(true), and the complete Manager → Game Resume entry chain.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records the paired ARMv6/ARMv7 direct-call census, Manager scene ID 4 Game construction, normal mode dispatch, GameStart → LoadMapData(true), and the Resume restore branches.
 
-**Newly closed Resume detail:**
-- Manager resume request stores mode in Manager+0x44, sets Manager+0x41=1 and requests scene 4.
-- The new Game stores mode 0/1 into Game+0xA7E4; order is GameSceneInit → createTexture → suspendLoad → clearSuspendSaveData.
-- On non-null NSData, suspendLoad restores map index +0xA7E0 and process selector +0xA844, then calls GameStart(true) before importing the remainder of the saved state.
-- It then dispatches the saved process selector. Three cases may call GameStart(false) and GameSceneInit: selector 1; selectors 3–5; selector 2 only under the Free-mode map-index/mask gate. Exact paired PCs are in the technical note.
-- clearSuspendSaveData follows suspendLoad unconditionally on normal return.
+**Newly resolved selector-2 / map-35 path:**
+- Process 1 = updatePreEvent; process 2 = updateFadeIn; process 3 = updateStageAnimation; process 4 = updateMapView; process 5 = updateBaseSelectInfo. Exact paired entry PCs are in the technical note.
+- The primary Free-map mask 0xBF is reused by Resume saved-process-2, updateMapView, and updatePreEvent.
+- IDs 29–34 and 36 take the Free-map toStartAnimation route. ID 35 is the only bit-clear ID in 29–36: updateMapView reaches process 1 through its secondary 0x2A06FFC3 mask after BGM3; updatePreEvent then selects process 5 and BaseSelectInfo::show instead of the YAS start animation.
+- Resume reruns GameStart(false) + GameSceneInit + process2 for ID35 and IDs outside 29–36, while preserving the restored continuation for IDs29–34/36.
+- freemap.dat section36 (mapID35) has 8 events: one type1 and seven type4. Other map sections 30–37 have numeric distributions in the technical note. This difference is a lead only; no causal link between event type counts and mask 0xBF is claimed.
 
 ### Next bounded reverse-engineering action
 
-Continue from the numeric saved-process selector table in the same note. Cross-check selectors 1,2,3–5,6/7,11/12,19–21 against Game::update()/GameScene process dispatch and the corresponding state constructors, and derive the native UI/Script continuation each case is restoring. Do not infer labels from numbers. Prioritize the selector-2 Free-mode whitelist (Game+0xA7E0 29–36 with 0xBF mask): trace the matching stage/resource/Script consumers in both slices to establish why map index 35 alone takes the secondary reset path. Save the first proof in the technical note, update status/handoff, commit, verify main, continue.
-
+Continue from the map-35 native BaseSelectInfo route. Trace the exact `BaseSelectInfo::show()` system-text key to its localization entry, identify the producer of `Game+0x3818` and the full consumer/writer set for `Game+0xA7DC`, and cross-check ARMv6/ARMv7. Keep numeric/opaque field names until direct consumers prove meaning. Then continue the remaining saved-process selector continuations. Do not implement.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
