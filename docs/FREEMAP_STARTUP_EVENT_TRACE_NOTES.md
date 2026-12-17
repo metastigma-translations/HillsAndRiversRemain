@@ -304,7 +304,7 @@ The first five commands of deferred event index 1 are opcode 7 and use the exact
 
 | Slice | `Script::itemScript(std::string const&)` entry | Function return |
 |---|---:|---:|
-| ARMv7 | `0x6EB8C` | `0x6F0EC` |
+| ARMv7 | `0x6EB8C` | `0x6F0E8` |
 | ARMv6 | `0x70390` | `0x708EC` |
 
 The instruction bodies have matching basic-block order and register/control flow; corresponding PCs in this function are offset by `+0x804` from ARMv7 to ARMv6. Argument extraction is at ARMv7 `0x6EBA8–0x6EBC4` / ARMv6 `0x703AC–0x703C8`; the signed control-byte test is at ARMv7 `0x6EBC8–0x6EBE4` / ARMv6 `0x703CC–0x703E8`.
