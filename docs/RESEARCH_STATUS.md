@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `f39c0dfbffcce293dc954dfefe24b8473ba58e12`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** `78964985a550de69284c6894010559e7f6a21112`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -77,6 +77,12 @@ Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`:
 - Map35 event5's first nested command is opcode37 ifScript(category5,target7), testing isEntryState(0)==0. Raw payload and branch semantics are recorded.
 - Previous generalization corrected: post-YAS script eligibility is map35-specific, not common to every Free Map ID29–36.
 
+## Completed Free Map startup Script event traces — map IDs 35 and 29
+
+Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: map35 event5 (section36, type1, 27 commands) has a complete command-by-command decode and CFG. It checks isEntryState(0..3), and for each entered state converts every exact inventory item 0 to item 1 using paired itemScript(-1/+1) loops. It then waits 10, emits EventText numeric tuple (2,217,0,0), waits 10 and reaches the command-list boundary.
+
+Map29 event1 (section30, type0, 6 commands) checks EventFlag group2 bit43 (read-only operation3). Clear → branch over skipGoto; set → configure Script+0x11C target5. It requests BGM selector2. sentenceScript in Free Map skips Story-only logic and double-increments the command cursor, bypassing the present waitScript(15), then ScriptFuncEnd closes the event. The immediate type0 event is reserved before deferred type1 event0.
+
 ## Active native reverse-engineering task
 
-Continue map35 type1 event5 beyond its first ifScript: decode nested command index1 and branch target7 and follow both paths; use map29 to resolve the type0→type1 ordered queue and first type0 ifScript category1 EventFlag operands. Compare remaining map IDs29–36 only where native data differs. No implementation.
+Decode map29 deferred type1 event index0 (38 commands), following each branch, BGM/sentence/wait/map-write operations and first EventText record. Compare to map35 only where actual command/data paths differ. Keep group2 bit43's player-facing meaning and map35 EventText localization unresolved until proven. No implementation.

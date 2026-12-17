@@ -625,3 +625,102 @@ The other mask-selected maps have the first opcodes shown in the table; their ty
 - **Confirmed:** for ID35, the sole type-1 event index5 is released by toStartAnimation(), is held behind the process-8 animation gate, and first reaches EventCtrl after the YAS ends.
 - **Confirmed:** map35 event5 starts with ifScript(category 5, target 7, isEntryState(0)==0).
 - **Open:** the full semantics and user-visible purpose of the map35 nested command path after index 7; exact command-by-command behavior of the other map sections remains map-specific.
+## Completed native event trace: Free Map ID 35 startup event and ID 29 immediate event
+
+Original resource used for both traces: freemap.dat SHA-256 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089 (329,995 bytes). All section/event/nested-command data below was reparsed directly from this archive with the repository's inspect_map_pack.py, inspect_map_event_directory.py, and inspect_map_events.py wire layouts. Both native consumers are cross-checked against the paired ARMv6/ARMv7 notes in MAP_EVENT_NOTES.md.
+
+### Map ID 35 — section 36, deferred type-1 event index 5
+
+- File section bounds: [0x4707B, 0x490FE). Section size: 0x2083.
+- Script event-count byte: section offset 0x1A36, value 8.
+- Event index 5 descriptor: section offset 0x1C75 / file offset 0x48CF0.
+- Descriptor bytes: 08010d000101000000000000000000000000000000000000000000000000.
+- Event type = 1; appearance byte +6 = 0; nested command count = 27. The type-1 event is stored into Script+0x118 by EventDataInit and released by RunStartScript after the player selects a neutral HQ.
+
+The complete 27-command record was parsed as:
+
+| Index | Raw command bytes (marker + payload) | Native decode |
+|---:|---|---|
+| 0 | 25 05 00 07 00 00 00 | ifScript: category 5; target 7; isEntryState(0) == 0 |
+| 1 | 25 02 00 03 00 00 00 | ifScript: category 2; target 3; GetItemCount(state 0,item 0) > 0 |
+| 2 | 26 00 06 | gotoScript target 6 |
+| 3 | 07 00 00 FF | itemScript(state 0,item 0,control -1) |
+| 4 | 07 00 01 01 | itemScript(state 0,item 1,control +1) |
+| 5 | 26 00 01 | gotoScript target 1 |
+| 6 | 25 05 00 0D 01 00 00 | ifScript: category 5; target 13; isEntryState(1) == 0 |
+| 7 | 25 02 00 09 01 00 00 | ifScript: category 2; target 9; GetItemCount(state 1,item 0) > 0 |
+| 8 | 26 00 0C | gotoScript target 12 |
+| 9 | 07 01 00 FF | itemScript(state 1,item 0,control -1) |
+| 10 | 07 01 01 01 | itemScript(state 1,item 1,control +1) |
+| 11 | 26 00 07 | gotoScript target 7 |
+| 12 | 25 05 00 13 02 00 00 | ifScript: category 5; target 19; isEntryState(2) == 0 |
+| 13 | 25 02 00 0F 02 00 00 | ifScript: category 2; target 15; GetItemCount(state 2,item 0) > 0 |
+| 14 | 26 00 12 | gotoScript target 18 |
+| 15 | 07 02 00 FF | itemScript(state 2,item 0,control -1) |
+| 16 | 07 02 01 01 | itemScript(state 2,item 1,control +1) |
+| 17 | 26 00 0D | gotoScript target 13 |
+| 18 | 25 05 00 18 03 00 00 | ifScript: category 5; target 24; isEntryState(3) == 0 |
+| 19 | 25 02 00 15 03 00 00 | ifScript: category 2; target 21; GetItemCount(state 3,item 0) > 0 |
+| 20 | 26 00 18 | gotoScript target 24 |
+| 21 | 07 03 00 FF | itemScript(state 3,item 0,control -1) |
+| 22 | 07 03 01 01 | itemScript(state 3,item 1,control +1) |
+| 23 | 26 00 13 | gotoScript target 19 |
+| 24 | 1C 0A | waitScript(10) |
+| 25 | 00 D9 5B 02 00 01 00 | messageScript; addEventText(2,217,0,0) |
+| 26 | 1C 0A | waitScript(10) |
+
+### Map ID 35 — reconstructed control flow and effect
+
+Condition category 5 calls Game::isEntryState(index) and compares the result with the command's expected byte. Category 2 calls Game::getItemCount(stateIndex,itemCode) and is true only for a count strictly greater than the threshold byte (zero here). Opcode 37 stores target-1; opcode 38 stores target-1; the common ScriptFunc postamble increments the cursor, so the encoded targets in the table are the actual next nested-command indices.
+
+The event implements four per-state inventory conversion loops:
+
+1. Check isEntryState(0). If false, jump to command 6 and skip state 0. If true, while state 0 has at least one exact item value 0, itemScript removes one value 0 and inserts one value 1, then loops back to the count check.
+2. Apply the same structure to state 1, commands 6–11.
+3. Apply the same structure to state 2, commands 12–17.
+4. Apply the same structure to state 3, commands 18–23.
+
+The conversion is exact-value inventory mutation over each state's five STATE_DATA+0x28 slots; it is not a global count and it does not touch unentered states. ItemScript control -1 removes one matching item; control +1 inserts one of the specified value. The repeated strict count predicate ensures that every matching item 0 is converted to item 1 before moving to the next state.
+
+After the four loops the event yields for 10 Script wait passes, adds EventText numeric tuple (field0=2, field1=217, field2=0, field3=0), then yields for another 10 passes. The opcode-0 argument order is independently confirmed by the native messageScript caller: addEventText(byte[+3],byte[+1],signed(byte[+6]),byte[+4]). This analysis intentionally keeps the message resource key numeric; the localized visible text is not assigned here.
+
+The event has 27 nested commands and no explicit opcode-42 terminator. It ends at the native nested-command-list boundary after command 26; do not insert a synthetic ScriptFuncEnd into the parsed resource.
+
+**Resume/startup relevance:** this event is deferred type 1, not the immediate type-0 event. For map ID 35 there is no type-0 descriptor, and the 0xBF routing sends the player through BaseSelectInfo. Only after neutral HQ selection does toStartAnimation() call RunStartScript, reserve event index 5, and enter process 8. EventCtrl cannot execute this conversion during process 8; the first eligible EventCtrl pass is after b_start_001.yas reaches isPlayEnd and Game switches to process 9.
+
+### Map ID 29 — section 30, immediate type-0 event index 1
+
+- File section bounds: [0x3BFAE, 0x3DBAC). Section size: 0x1BFE.
+- Script event-count byte: section offset 0x161E, value 14.
+- Event index 1 descriptor: section offset 0x1711 / file offset 0x3D6BF.
+- Descriptor bytes: 010013000101000000000000000000000000000000000000000000000000.
+- Event type = 0; appearance byte +6 = 0; nested command count = 6. EventDataInit immediately reserves event index 1 while iterating the descriptor list. The deferred type-1 event is event index 0 and is released later by RunStartScript, therefore event index 1 is queued/active before event index 0.
+
+| Index | Raw command bytes (marker + payload) | Native decode |
+|---:|---|---|
+| 0 | 25 01 00 02 00 2B 02 | ifScript: category 1; target 2; EventFlag group 2, bit 43, operation 3 (check), expected clear |
+| 1 | 23 01 00 05 | skipGoto: enable=1; configure Script+0x11C target 5 |
+| 2 | 1F 02 | bgmPlayScript selector 2 |
+| 3 | 02 00 6E C8 00 03 00 00 00 F0 F0 01 FF FF 00 00 00 00 00 | sentenceScript; handler consumes no payload bytes |
+| 4 | 1C 0F | waitScript(15) |
+| 5 | 2A | ScriptFuncEnd |
+
+### Map ID 29 — reconstructed branch and effect
+
+Command 0 calls ConditionCheck category 1. Its three operands are BE16 bit index 0x002B=43 and selector byte 0x02: low seven bits choose EventFlag group 2; high bit is zero, so the returned flag is compared against expected state 0. The native call is EventFlag(2,43,3), where operation 3 is read-only flopCheck. The bit is in Script group-2 storage (+0x38, word 1 bit 11); that group is also included in the SaveData::Skip direct_flag.dat snapshot, but operation 3 does not invoke the group-2 save tail.
+
+- If group-2 bit 43 is clear, the condition is true and ifScript branches directly to nested-command index 2, bypassing skipGoto.
+- If group-2 bit 43 is set, the condition is false and execution falls through to skipGoto, which stores enabled=1 and target 5 in Script+0x11C. This is a skip-target configuration, not an immediate goto.
+- Command 2 requests BGM selector 2.
+- Command 3 is sentenceScript. In Free Map selector 1 it skips the Story-only ending check. The handler increments Script+0x10C itself and returns 0; the common ScriptFunc postamble increments it again. Starting at command index 3, the double increment moves directly to index 5, so waitScript(15) at index 4 is not executed.
+- Command 5 then calls ScriptFuncEnd and ends the immediate event.
+
+Thus this type-0 event does not provide a 15-pass delay in Free Map ID 29, despite containing a waitScript(15) record. Its confirmed effects are the conditional skip-target write and the BGM selector-2 request; the flag's story/player-facing label and whether the skip target is consumed before/after this event ends remain Open.
+
+Because the type-0 event is immediately reserved and runs before deferred type-1 event index 0 is released, it is the first Script controller work on map ID 29. This is the concrete event-order counterpart to map ID 35, whose only startup event is deferred type 1 and waits behind the start YAS gate.
+
+### Finished scope and remaining Open items
+
+- **Completed:** parsed and decoded all 27 nested commands of map ID 35 event 5; recovered all four state-gated conversion loops and the terminal wait/EventText/wait sequence.
+- **Completed:** parsed and decoded all six nested commands of map ID 29 immediate event 1; resolved the group-2 bit-43 branch and the sentenceScript double-advance that bypasses the stored wait.
+- **Open:** localized text behind map35 EventText tuple (2,217,0,0); user-facing semantic label of group-2 bit 43; downstream type-1 event index 0 on map29 after the immediate event; live runtime confirmation.
