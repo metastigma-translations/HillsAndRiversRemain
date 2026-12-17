@@ -1,17 +1,22 @@
 # Research status
 
-## Current cross-stage progress snapshot — 2026-12-16
+## Current cross-stage status — 2026-12-17
 
-- **Stage 0–3 reverse-engineering coverage:** 65.4% (17.0/26 weighted points), using the formal research crosswalk in `docs/ROADMAP.md`.
+- **Active priority:** reverse-engineer the original ARMv6/ARMv7 game. The project owner explicitly superseded the previous implementation-first queue on 2026-12-17. See `docs/WORKING_RULES.md` and `docs/HANDOFF.md`.
+- **Current main documentation checkpoint:** `1fd55c38b50bd1f2eed40a2427a95778a04ccf31` before the priority update. The new priority checkpoint will be recorded in the next commit.
+- **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
+- **Latest docs-only SHA:** `1fd55c38b50bd1f2eed40a2427a95778a04ccf31`; Actions #49818700277 passed Python/native/SDL3, while Apple was cancelled. This run did not test a different code tree.
+- **Research Stage 0–3:** 65.4% (17.0/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This is reverse-engineering coverage, not port readiness.
 - **Stage 4 portable simulation core:** 50.0% (6.0/12 provisional implementation points).
-- **Stage 5 resource/presentation runtime:** 8.3% (0.5/6 stage-local points).
-- **Stage 6 desktop ports:** 6.25% (0.5/8 stage-local points; SDL3 shell only, not a playable desktop port).
+- **Stage 5 resource/presentation runtime:** 8.3% (0.5/6).
+- **Stage 6 desktop ports:** 6.25% (0.5/8; SDL3 shell only).
 - **Stage 7 Android:** 0%; **Stage 8 optional systems/parity:** 0%.
 - **Production GamePlay host / real GameStart + map-loader integration:** 0%; **playable-port readiness:** 0%.
-- These are separate measures. Do not average them into one headline percentage or imply that passing CI proves a live game loop.
-- **Current main code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`. Exact-SHA Actions run [#49818233333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49818233333) is running; Python passed at the last check, with native and SDL3 in progress and Apple queued.
-- **Apple suspend provider:** GameApplication now creates and owns the Foundation NSUserDefaults store automatically on Apple when no provider is injected. Its Manager resume entry point can use the owned provider without a per-callback store argument. The Manager callback regression uses that application-owned path; the test host is still not a production scene factory.
-- **Cross-stage scoring basis:** see the Stage 4 and Stage 5–8 implementation crosswalks in `docs/ROADMAP.md`. These are current implementation snapshots, separate from the formal research denominator.
+- Do not average these separate measures or imply that passing CI proves a live game loop.
+
+## Active native reverse-engineering task
+
+Reconstruct the original Game-scene creation/startup call chain and the complete direct-caller/argument/order census for `GameSceneInit()`, `createTexture()`, `GameStart(bool)`, and `LoadMapData(bool)` in both ARMv6 and ARMv7. This targets the missing native lifecycle contract between Manager scene creation and actual Game initialization. Reuse existing Manager vtable, Game +0xA82C initialization, Game update-dispatch, and suspend/resume notes; investigate only unclosed callsites and ordering. The active task and exact deliverable are in `docs/HANDOFF.md`.
 
 ## Current Stage 4 implementation checkpoint — 2026-12-16
 

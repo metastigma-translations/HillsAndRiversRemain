@@ -410,16 +410,17 @@ The complete static Story path after a non-final Result is in docs/STORY_INTRO_E
 **Next bounded task:** trace IntroductionText::show/loadText to its plist dictionary key lookup, text conversion/layout and rendering consumers. Keep the 17 keys in Introduction.strings (0–9, 29–34, 36) separate from the StoryTxt00/01 dialogue dictionaries; do not infer which key represents which stage from numeric coincidence.
 
 
-## Current execution priority — implementation, not expanding reverse engineering
+## Current execution priority — native reverse engineering (owner-directed 2026-12-17)
 
-The approximately 70% research estimate recorded on 2026-12-10 was an assistant-imposed snapshot, not an owner-approved freeze. It is superseded by the current approximately 75% research-coverage assessment in `docs/RESEARCH_STATUS.md` (2026-12-12). Keep the finite research scope anchored to the pre-existing Stage 0–3 roadmap; newly discovered adjacent questions belong in Open/backlog and must not silently expand the denominator.
+The former implementation-first priority below is superseded by the project owner's explicit direction on 2026-12-17: resume native reverse engineering because unresolved original-game behavior is blocking meaningful integration. Do not switch back to implementation, renderer/platform work, or CI housekeeping without a new owner instruction.
 
-The first integrated resource unit is `core/resources/free_map_scenario.hpp`: it composes the tested `FreeMapResource` owner with `parseFreeMapSection`, selecting by actual map ID and retaining the backing bytes for all non-owning views. CI runs its dedicated integration tests.
+**Active bounded task:** reconstruct the original Game-scene creation/startup call chain in ARMv6 and ARMv7. Starting at the two confirmed Manager scene-map insertion paths, close the Game factory → Manager::startGame helper → fresh Game entry-point call chain, then census every direct caller and ordering edge for GameSceneInit(), createTexture(), GameStart(bool), and LoadMapData(bool). Record per-mode gates/arguments for Story, Free Map, Tutorial, Epilogue, Network, retry/re-entry, and Resume only where native callsites prove them. Distinguish fresh objects from existing Game objects. The exact action and evidence prerequisites are in docs/HANDOFF.md.
 
-**Next Stage 4 implementation milestone:** add the first platform-neutral map/game state projection from the existing `FreeMapSectionData`. Use only fields whose meanings and initialization are already confirmed. Keep unknown data opaque. This milestone produces code and tests; it does not require more ARM analysis unless a specific required field is unresolved.
+The reason this is the current critical RE target is concrete: the portable repository still lacks a production Game scene factory/host and the native GameStart/map-loader owner. The investigation must derive the original lifecycle contract from the executable rather than inventing a factory or wiring SDL callbacks to guessed methods.
 
-The older “Immediate next checkpoint” paragraph above is retained as historical technical context; it is not the active task while this implementation milestone is underway.
+**Evidence already available:** docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md, docs/GAME_A82C_INITIALIZATION_NOTES.md, docs/GAME_UPDATE_DISPATCH_NOTES.md, and sections 11.26–11.35 of docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md. Reuse these results and do not repeat closed audits. Preserve exact ARMv6/ARMv7 PCs and negative callsite results in a dedicated technical note. First confirmed fact → note + RESEARCH_STATUS + HANDOFF → commit → verify → continue.
 
+The earlier Stage 4 implementation-priority paragraph is retained here only as historical context; it is no longer the active queue.
 
 ### Stage 4 implementation sub-milestone — MapState snapshot
 

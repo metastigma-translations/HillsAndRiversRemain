@@ -16,15 +16,18 @@ This file is mandatory for every analysis, reverse-engineering, implementation, 
 6. Label evidence **Confirmed / Inferred / Open** and preserve exact addresses, bytes, offsets, call chains, sources, negative results, and corrections. Never present an inference as proof.
 7. Keep the handoff and progress percentage current. The percentage measures documented research only unless explicitly stated otherwise; it is not a playability measure.
 
-## Scope guard — implementation takes precedence
+## Scope guard — explicit owner direction controls
 
-- `docs/HANDOFF.md` selects exactly one active workstream. Once it selects implementation, do not append new reverse-engineering tasks to the active queue.
-- Unknowns discovered during implementation go into the existing Open/backlog notes. Continue using already confirmed behavior unless that specific unknown blocks the current deliverable.
-- Reopen reverse engineering only for a concrete implementation blocker, and investigate only the smallest necessary caller/data path. Do not start adjacent audits “for completeness”.
+- `docs/HANDOFF.md` selects exactly one active workstream. Follow that workstream; do not create parallel task queues.
+- **Current owner direction (2026-12-17): prioritize reverse-engineering the original game binary.** This explicit direction supersedes the older implementation-first default until the project owner changes it.
+- Do not switch back to portable feature implementation, renderer/platform work, CI housekeeping, or progress-report-only activity while this reverse-engineering priority is active.
+- Implementation or analysis tooling is allowed only when it is strictly necessary to obtain, validate, or preserve native evidence. It must not replace the reverse-engineering deliverable.
+- Focus on native behavior that blocks accurate runtime integration: exact ARMv6/ARMv7 callers, branch gates, argument sources, state ownership, ordering, resource inputs, and negative callsite results. Reuse confirmed notes; do not repeat closed audits.
+- Reopen only the smallest native caller/data path needed to resolve a concrete blocker. Keep unrelated adjacent questions in Open/backlog.
 - Never freeze a research-progress estimate without the project owner's explicit approval. The former approximately 70% figure was an assistant-imposed snapshot and must not be treated as a permanent baseline.
-- Keep the research denominator tied to the finite workstreams already present in the roadmap at the comparison checkpoint; newly discovered adjacent questions belong in Open/backlog and must not silently expand that denominator.
+- Keep the research denominator tied to the finite Stage 0–3 workstreams already present in the roadmap; newly discovered adjacent questions belong in Open/backlog and must not silently expand that denominator.
 - Recalculate the research estimate at verified checkpoints from the same pre-existing milestone set. Show the basis (completed / partial / open milestones) and the date; do not carry a stale percentage forward or replace it with an unsupported guess.
-- Report research progress separately from implementation artifacts, runtime integration, and playable-port readiness. Do not imply that documentation commits increase playable-port readiness.
+- Report research progress separately from implementation artifacts, runtime integration, and playable-port readiness. Research/documentation commits do not increase playable-port readiness.
 
 **This workflow is mandatory for every analysis and implementation session.**
 
