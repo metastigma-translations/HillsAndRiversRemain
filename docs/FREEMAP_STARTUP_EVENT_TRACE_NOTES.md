@@ -530,3 +530,41 @@ The startup read/write pair is specific to EventFlag group 2, bit 49:
 The two skipGoto commands configure Script+0x11C; they do not themselves jump. Script::skip() consumes the configured target only after a separate skip request. **Inferred:** bit 49 is a persistent map-32 startup completion/skip-enable marker, not an automatic event-suppression flag. The four group-0 bits set by the first event (1–4) are separate script flags; no player-facing meanings are assigned to them here.
 
 **Open:** the consumers and wider persistence of group-0 bits 1–4; localized names/speaker meanings of the eight EventText tuples; base_flash atlas appearance; live presentation/timing. Do not equate group-2 bit49's meaning with map29 bit43, map30 bit45 or map31 bit47.
+
+
+### 5.4 Startup group-0 flags gate eight BattleFunc area-event records
+
+The four group-0 mutations in immediate event index0 have direct native consumers in the same section: eight type-3 descriptors (event indexes 5, 6, 8, 9, 12, 13, 14 and 15). This relationship is established by matching their descriptor predicates to the already cross-checked native `IsEventAppear → ConditionCheck(category 1) → EventFlag(operation 3)` path, then matching the type-3 EventCheck caller to the native `CheckAreaEvent` implementation.
+
+**Appearance predicate for the eight records.** All eight descriptors have type byte +1 = 3, appearance byte +6 = 1, condition category byte +7 = 1, and condition payload:
+- signed BE16 at descriptor +8..+9 = the bit index;
+- byte +10 = `0x80`, i.e. low seven bits group 0 and high bit expected state 1.
+
+ConditionCheck category 1 calls EventFlag(group, bitIndex, operation 3/check) and compares the returned bit with byte +10's high bit. Therefore each of these records passes IsEventAppear only when its indicated group-0 bit is set.
+
+**Exact event-to-startup-flag and area mapping:**
+
+| Event index | Group-0 bit required set | Descriptor +2/+3 | CheckAreaEvent anchor args (+2−1,+3−1) | Size (+4×+5) | Owner filter (+19) |
+|---:|---:|---:|---:|---:|---:|
+| 5 | 1 | (17,19) | (16,18) | 1×1 chip | 0 |
+| 6 | 2 | (15,19) | (14,18) | 1×1 chip | 0 |
+| 8 | 1 | (17,19) | (16,18) | 1×1 chip | 1 |
+| 9 | 2 | (15,19) | (14,18) | 1×1 chip | 1 |
+| 12 | 3 | (5,19) | (4,18) | 1×1 chip | 0 |
+| 13 | 3 | (5,19) | (4,18) | 1×1 chip | 1 |
+| 14 | 4 | (3,19) | (2,18) | 1×1 chip | 0 |
+| 15 | 4 | (3,19) | (2,18) | 1×1 chip | 1 |
+
+All eight have descriptor +18 = 0 and +20 = 0. The type-3 EventCheck call uses descriptorByte18=0. The paired owner-filter records share the same area anchor and same required flag, but use owner filters 0 and 1 separately. The table keeps descriptor coordinates and the values actually passed to getEventPos distinct; it does not rename these coordinates as screen positions.
+
+**Runtime caller and type-3 predicate:**
+
+- `Scene::Game::BattleFunc` iterates the 30 ARMY_DATA rows and calls `EventCheck(3,0,armyIndex,0)` for the current loop index. The paired direct call sites are ARMv7 `0x2F174` and ARMv6 `0x30130`.
+- `Scene::Game::EventCheck` forwards those arguments to Script::EventCheck. GetTargetEvent filters through IsEventAppear, then matches event type 3 and descriptor byte +18 = 0.
+- The type-3 branch calls `Script::CheckAreaEvent(eventIndex,armyIndex)`: ARMv7 body `0x6FB18`, ARMv6 `0x7134C`.
+- CheckAreaEvent computes the event anchor with `getEventPos(descriptor[+2]-1, descriptor[+3]-1)`, obtains the current interpolated `Game::GetArmyPoint(armyIndex)`, and tests whether that point lies inside the descriptor width/height rectangle measured in chip dimensions.
+- It then checks descriptor +19 against `Game::getArmyUser(armyIndex)`; value 4 is the wildcard, but these eight records use filters 0 or 1. On a qualified path it stores the event attribution with `setArmyEvent(armyIndex,eventIndex)` and `setEventArmy(armyIndex)`. A geometry/owner miss clears army-event attribution and returns false. +20 duplicate suppression is zero in all eight records.
+
+**Confirmed startup-to-trigger connection:** immediate startup commands set group-0 bits 1, 2, 3 and 4 before the deferred type-1 event runs. Those are exactly the four distinct bits required by the eight type-3 descriptors' IsEventAppear checks. Once the ordinary BattleFunc area scan evaluates them, the records can be considered for moving armies in their respective one-chip areas, separated by owner filter 0/1.
+
+**Boundaries:** this proves the static eligibility gate and the native spatial/owner trigger. It does not prove that a live army actually enters a coordinate, that a queued script is presented to the player, or the localized/game-facing names of the eight events. The type-3 nested command bodies are decoded separately from the descriptor trigger and remain the next analysis target if their in-game effects are needed. No player-facing meaning is assigned to group-0 bits 1–4.
