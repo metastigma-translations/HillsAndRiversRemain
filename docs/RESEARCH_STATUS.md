@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Inspect map ID 32 / freemap.dat section 33 in the original resource. Recover and validate the native event directory and all raw event descriptors/command lists, determine which event types participate in startup, then decode the exact ARMv6/ARMv7 callers and only the required native handlers. Do not transfer the bit47 interpretation from map31 (or bits43/45 from earlier maps) without proving map32's own readers and writers. No implementation.
+Decode map ID 32 / freemap.dat section 33 startup records: type-0 event index 0 (12 commands) and deferred type-1 event index 1 (29 commands). Verify their execution order from EventDataInit/RunStartScript and trace the group0 mutations, group2 bit predicate, skip configuration and final writer. Then follow only the triggered event types needed to explain startup effects. Do not carry bit47 from map31 or bits43/45 from earlier maps. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -139,3 +139,12 @@ Inspect map ID 32 / freemap.dat section 33 in the original resource. Recover and
 - **Open:** pre-event STATE_DATA[0] inventory contents; localized names for item values 0,2,3,7,5 and the eleven EventText tuples; live timing/presentation. No semantics are transferred from map29 bit43 or map30 bit45.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 4; `docs/MAP_EVENT_NOTES.md` opcode7 / EventFlag / opcode35 / opcode37 sections.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**; this RE note does not change the measure.
+
+
+## Map ID 32 / section 33 — structural checkpoint (2026-12-17)
+
+- **Confirmed:** original freemap.dat section bounds `[0x416F1,0x438F2)`, size `0x2201`; 21×21 dimension factors; mode-0 control byte `0x0C` at section offset `0x0C7F`; 12 prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1624` (file offset `0x42D15`), count 16.
+- **Confirmed:** all 16 event records parse exactly to section end with zero trailing bytes. Event0 type0/12 commands; event1 type1/29; events2–4 type4/16,23,51; events5,6 type3/28 each; event7 type4/9; events8,9 type3/28 each; events10,11 type2/9 each; events12–15 type3/28 each.
+- **Open:** native execution role of events2–15; the initial event index does not by itself establish order.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5; source asset SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**.
