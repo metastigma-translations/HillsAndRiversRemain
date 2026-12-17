@@ -20,9 +20,18 @@
 - **Inferred:** bit43 is the repeat-visit completion/skip-enable marker: first run leaves skip targets disabled; after deferred event completion the bit is saved; repeat runs configure type0 target5 and deferred target37. Its user-facing label remains Open.
 - Map35's full 27-command state-gated inventory conversion event remains in the same dedicated native note.
 
+### Map ID 30 / section 31 — first confirmed checkpoint
+
+The first structural fact is saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 3 and `docs/RESEARCH_STATUS.md`:
+
+- Original section bounds `[0x3DBAC,0x3F4FF)`, size `0x1953`; mode-0 prefix and all 256 chained BE16 cursor reads complete, event-count byte at `0x15EE` is 6, and the parser consumes the complete section with no trailing bytes.
+- Event index 1 is type 0 (6 commands); event index 2 is type 1 (31 commands).
+- Both command-0 records test EventFlag group2 bit45 for clear. Their skipGoto configuration strings set raw targets 5 (type0) and 30 (type1).
+- This does not assign a user-facing meaning to bit45 or equate it with map29 bit43.
+
 ### Next bounded reverse-engineering action
 
-Use map30 / section31 as the next contrast case: it also has type0 and type1 but different event indices (type0=1, type1=2) and 31 deferred commands. Decode only the differences from map29: its ifScript/EventFlag branch, first EventText tuples and any different effect/mapScroll/flag writes. Keep the current map29 group2 bit43 interpretation labelled Inferred. No implementation.
+Finish the command-level trace of both map30 startup events from the exact raw strings already recovered. Decode the immediate event's BGM/sentence/wait path; then all 31 deferred commands, including each EventText numeric tuple, the selector-18 mode-0 effect at coordinates (2,0), its state-18 completion gate, the BGM-fade gate, and the final EventFlag writer. Verify which group/bit/operation the final write changes before making any first-visit/repeat-visit inference. Compare with map29 only at the data/handler level; keep player-facing names and localization Open. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
