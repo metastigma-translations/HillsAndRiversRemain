@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `6f43bda2390a919b42ff07ff631eef110cb38ed1`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** 488b59982d2193eb5f917e167a124c069e2488fc; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -51,6 +51,14 @@ Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`:
 - `Game+0xA7DC` is the pending neutral-base candidate index used by drawUseBase and singleTapEndSelectHeadBase. A neutral row can become the candidate; matching selection calls selectPlayerHeadBase → SetBaseUser.
 - No explicit constructor initialization for A7DC was found in the examined ARMv6/ARMv7 constructors; A7DC is absent from the mapped Game suspend prefix and BASE_DATA/ARMY_DATA copy spans. Its initial value and any indirect writes remain Open.
 
+## Confirmed process-6 neutral-head selection and commit
+
+Saved in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md:
+- Process-6 touch end stores the point at Game+A628/+A62C and starts pending tap A6A8. Process-6 update increments it and, only when strictly greater than the adaptive threshold, resets it to -1 and invokes singleTapEndSelectHeadBase.
+- A quick second release before the threshold is doubleTapEnd/zoom. A7DC candidate creation and confirmation are two separate deferred single-tap expirations.
+- selectPlayerHeadBase copies neutral soldier slot +0x18 into the active state's soldier slot, mirrors the active soldier amount into its dispatch pool slot, clears +0x18, then calls SetBaseUser(baseIndex,activeState).
+- It stores the base index in active STATE_DATA +0x04 and Game+A624. Free Map enters toStartAnimation; Network calls sendHeadBase, shows WaitBaseSelect and enters process 7. Actual network packet semantics remain Open.
+
 ## Active native reverse-engineering task
 
-Trace candidate-to-commit from singleTapEndSelectHeadBase through selectPlayerHeadBase and SetBaseUser: owner/state gates, exact field mutations, and post-commit callback order. Trace the input caller chain and distinguish A7DC from A888 used by process 16. Keep A7DC initialisation Open until a concrete native writer is proven.
+Trace Free Map toStartAnimation() after head-base commit into YAS/Script startup, and Network WaitBaseSelect/sendHeadBase/process-7 consumers. Audit Game+A624 direct readers/writers while keeping its name unresolved until proven. Keep A7DC initial value Open. No implementation.

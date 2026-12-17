@@ -4,26 +4,25 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** `6f43bda2390a919b42ff07ff631eef110cb38ed1`; main was verified at this exact SHA after the prior RE note commit.
+- **Current main before this RE evidence checkpoint:** 488b59982d2193eb5f917e167a124c069e2488fc; main was verified at this exact SHA after the prior RE note commit.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired ARMv6/ARMv7 Game creation/startup, Resume restore gates, the map-35 Free-map exception, BaseSelectInfo and the pending neutral-base selection state.
+GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md records paired Game startup/Resume, Free Map process routing, BaseSelectInfo, A7DC candidate state and the input/commit path.
 
-**Newly confirmed BaseSelectInfo/A7DC facts:**
-- `Game+0x3818` is a mirrored touch-end latch from `TextWindow+0x54` inside embedded BaseSelectInfo. TextWindow::show resets it, touchEnd sets it, BaseSelectInfo::update copies it, and Game process 5 observes it; exact PCs and paired architecture evidence are in the note.
-- `kSelectHeadBase` resolves in English to “Choose your headquarters. (From among the neutral bases.)”.
-- `Game+0xA7DC` is the pending neutral-base candidate index/highlight: drawUseBase displays it, singleTapEndSelectHeadBase stores accepted neutral candidates and calls selectPlayerHeadBase when the same candidate is selected again.
-- Dismissing BaseSelectInfo clears A7DC to -1 and advances process 5 → 6.
-- No explicit A7DC constructor store was found in the inspected paired constructors; mapped Game suspend prefix/world ranges do not include it. Initial bit pattern and any unknown alias remain Open.
+**Newly confirmed process-6 candidate/commit sequence:**
+- Process-6 touch end stores its two points at Game+A628/+A62C and starts pending-tap counter A6A8.
+- Process-6 update waits until A6A8 is strictly greater than the adaptive FPS-derived threshold, resets it to -1, then calls singleTapEndSelectHeadBase with the saved point.
+- A quick second release before the threshold is the separate doubleTapEnd/zoom path. The candidate/highlight and its confirmation are two separate deferred single taps, not a double-tap gesture.
+- On matching candidate confirmation, selectPlayerHeadBase copies the neutral soldier slot +0x18 to the active state's soldier slot, mirrors that amount into the active dispatch-pool slot, clears +0x18, then calls SetBaseUser(baseIndex,activeState).
+- It writes active STATE_DATA +0x04 and Game+A624. Free Map mode calls toStartAnimation; Network mode calls sendHeadBase then shows WaitBaseSelect and enters process 7. Actual packet transmission semantics remain Open.
 
 ### Next bounded reverse-engineering action
 
-Trace the entire candidate-to-commit path from `singleTapEndSelectHeadBase` through `selectPlayerHeadBase` / `SetBaseUser`, including exact owner/state gates, field mutations and post-commit callback order. Also close the input caller chain that reaches this method and distinguish A7DC from the separate A888 process-16 cursor. Preserve the A7DC constructor-initialization unknown unless a concrete writer is found. No implementation.
-
+Trace the Free Map toStartAnimation() continuation after head-base commit and its YAS/Script entry gates; separately resolve the Network WaitBaseSelect text key and all downstream sendHeadBase/process-7 consumers. Also audit Game+A624 direct readers/writers without assigning it a semantic name before consumer proof. Keep A7DC initial value Open. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.

@@ -429,3 +429,56 @@ selectPlayerHeadBase() copies the selected base's soldier/dispatch data and call
 - **Confirmed:** process-5 TextWindow dismissal mirrors its touch-end latch through Game+3818; then A7DC is cleared and process 6 begins.
 - **Confirmed:** a candidate is committed through selectPlayerHeadBase → SetBaseUser only when the candidate index matches the stored A7DC value.
 - **Open:** initial A7DC value before the first candidate; any generic/indirect alias writes not in the identified paths; whether its exclusion from mapped suspend payload is intentional or merely transient state.
+
+## Confirmed: process-6 input defers head-base selection as a single tap
+
+### Touch-end records the candidate point and arms a deferred tap
+
+Game::touchEndSelectHeadBase(CGPoint,CGPoint,int) entries are ARMv7 0x13E44 and ARMv6 0x148B8. Both slices set byte Game+0xA638 to 1, copy the two incoming CGPoint values to Game+0xA628 and Game+0xA62C, check the existing A684/A681 gates, and use Game+0xA6A8 as the pending-tap counter.
+
+- If no tap is pending (A6A8 < 0), touch-end initializes the counter to zero.
+- If a tap is already pending but its count is still below getDoubleTapDuration(), touch-end resets the counter to -1 and routes to doubleTapEnd() (map zoom).
+- Otherwise the normal selection remains deferred to updateBaseSelect().
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| touchEndSelectHeadBase entry | 0x13E44 | 0x148B8 |
+| set Game+0xA638 = 1 | 0x13E64 | 0x148DC |
+| write stored points Game+0xA628/+0xA62C | 0x13E6C–0x13E8C | 0x148D8–0x14900 |
+| pending-tap counter read | 0x13EBC | 0x1492C–0x14930 |
+| quick double-tap path resets -1 and calls doubleTapEnd | 0x13EE8–0x13EF8 | 0x14958–0x1496C |
+
+### Process 6 expires the tap and calls the head-base action
+
+Game::updateBaseSelect() is the process-6 update handler (entries ARMv7 0x2DE50 / ARMv6 0x2EDF4). It increments Game+0xA6A8 while nonnegative, obtains getDoubleTapDuration(), compares the counter as float, and proceeds only when it is strictly greater than the threshold. It resets A6A8 to -1, copies the saved point from Game+0xA628/+0xA62C and calls singleTapEndSelectHeadBase().
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| process-6 updater entry | 0x2DE50 | 0x2EDF4 |
+| A6A8 read/increment | 0x2DE7C–0x2DE88 | 0x2EE20–0x2EE2C |
+| getDoubleTapDuration call | 0x2DE98 | 0x2EE40 |
+| strict greater-than test | 0x2DEA4–0x2DEAC | 0x2EE44–0x2EE50 |
+| reset A6A8 to -1 | 0x2DED0 | 0x2EE70 |
+| call singleTapEndSelectHeadBase | 0x2DEE0 | 0x2EE84 |
+
+The complete direct-BL caller set for singleTapEndSelectHeadBase contains exactly one callsite per slice: this updateBaseSelect() call. This matches process-6 touch routing: Begin records the points, Move/End use dedicated head-base handlers, and the deferred process update invokes the action when the tap window expires.
+
+**Terminology correction:** confirming a pending neutral-base candidate is not the quick double-tap path. A quick second release before the adaptive threshold takes doubleTapEnd() and zooms. Candidate creation and confirmation occur on separate deferred single-tap expirations: one expiration stores/highlights A7DC; a later independent single-tap expiration on the same base matches A7DC and commits it.
+
+## Confirmed: candidate commit transfers neutral garrison, then changes owner
+
+Game::selectPlayerHeadBase(int) entries are ARMv7 0x2D8C8 and ARMv6 0x2E85C. It uses active state Game+0xA7E8 and the selected BASE_DATA row:
+
+1. Copy neutral soldier slot BASE_DATA+0x18 into the active state's soldier slot BASE_DATA+0x08+4*activeState (ARMv7 0x2D90C–0x2D914; ARMv6 0x2E8A0–0x2E8A8).
+2. Copy the active-state soldier amount into its matching dispatch-pool slot BASE_DATA+0x8C+4*activeState (ARMv7 0x2D938–0x2D948; ARMv6 0x2E8CC–0x2E8DC).
+3. Clear the neutral soldier slot BASE_DATA+0x18 to zero (ARMv7 0x2D958; ARMv6 0x2E8EC).
+4. Call the flat-index adapter SetBaseUser(baseIndex,activeState) (ARMv7 0x2D964; ARMv6 0x2E8F8). Adapter entries are V7 0x2D890 / V6 0x2E824; it computes y=baseIndex/10, x=baseIndex-y*10, then tail-branches to SetBaseUser(x,y,newOwner) (V7 0x2CE2C / V6 0x2DDA4).
+5. Store baseIndex in active STATE_DATA+0x04 (ARMv7 0x2D97C; ARMv6 0x2E910) and Game+0xA624 (ARMv7 0x2D984; ARMv6 0x2E918).
+
+The selected candidate was admitted only when BASE_DATA+0x04 was -1 and raw type BASE_DATA+0x00 was 0. For this neutral type-0 transfer, SetBaseUser takes its owner-changed path and requests EventCheck(4,5,newOwner,0). Its PopupSetIn branch is limited to raw types 1–6, so PopupSetIn is not requested for this type-0 candidate. The remaining counter, Shield, ownership and sorted-base behavior belongs to the shared SetBaseUser body described in GAME_BASE_OWNERSHIP_TRANSITION_NOTES.md and GAME_BASE_OWNERSHIP_TRANSITIONS_NOTES.md; do not duplicate or simplify that common routine here.
+
+### Mode-specific continuation after head-base commit
+
+- If Game+0xA7E4 == 1 (Free Map), singleTapEndSelectHeadBase calls toStartAnimation() (ARMv7 0x2DAD0; ARMv6 0x2EA6C).
+- If Game+0xA7E4 == 5 (Network), selectPlayerHeadBase calls sendHeadBase() (ARMv7 0x2D998; ARMv6 0x2E92C); the caller then shows the WaitBaseSelect TextWindow and changes to process 7 (ARMv7 0x2DA98–0x2DB08; ARMv6 0x2EA98–0x2EAA4).
+- WaitBaseSelect::show() obtains text via Text::Network::getText() and displays it with TextWindow::show(text,false). The visible resource key/text and actual network packet semantics of sendHeadBase() are not established by this callsite alone. In the inspected sendHeadBase body, the only non-array operation is Network::Session::instance(); do not claim that this body itself proves a packet was transmitted.
