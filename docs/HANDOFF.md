@@ -57,9 +57,20 @@ Saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5 and `docs/RESEARC
 - Event0 is type0/12 commands; event1 is type1/29; events2–4 type4/16,23,51; events5/6 type3/28 each; event7 type4/9; events8/9 type3/28 each; events10/11 type2/9 each; events12–15 type3/28 each.
 - The structure is saved, but startup order and the actual role of the other fourteen records are not yet claimed.
 
+### Map ID 32 / section 33 — startup and area-event trigger trace completed
+
+Full records are in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5; handler definitions in `docs/MAP_EVENT_NOTES.md`; summary in `docs/RESEARCH_STATUS.md`.
+
+- Section `[0x416F1,0x438F2)`, size `0x2201`; 21×21; mode0/control `0x0C`; 12 prefix entries; all 256 chained BE16 reads end at `0x1624`; 16 descriptors parse exactly to section end.
+- Type0 event0 (12 commands) is queued immediately; type1 event1 (29 commands) is deferred at Script+0x118 and released later by RunStartScript. MapID32 follows the set-bit branch of FreeMap mask0xBF.
+- Type0 sets group0 bits1–4, then checks group2 bit49; requests BGM selector2; sentenceScript skips the following wait15 in Free mode. Deferred event1 checks bit49, emits eight numeric EventText records, map-scrolls to explicit coordinate(3,2), appends selector18 cursor markers at(1,1)/(5,1) with state18 wait only on the latter, scrolls to the state0 head base, uses a disabled BGM gate, then sets group2 bit49. Group2 mutation persists through SaveData::Skip/direct_flag.
+- **New confirmed link:** type3 descriptor records 5/8 require group0 bit1, 6/9 bit2, 12/13 bit3, and 14/15 bit4, all expected set. Each pair shares one 1×1 chip-area anchor and uses owner filters0/1 respectively; +18 and +20 are zero.
+- BattleFunc checks EventCheck(3,0,armyIndex,0) for its 30 ARMY_DATA rows; CheckAreaEvent tests the interpolated army position against descriptor rectangle and owner filter before recording army/event attribution. Thus the four startup group0 flags gate eight spatial army events, not just isolated script state.
+- Still unproven: whether an army actually enters a target region in live play, and localized/game-facing meanings.
+
 ### Next bounded reverse-engineering action
 
-Decode the raw command lists for map32 type-0 event index0 and type-1 event index1. Confirm the type0 immediate/type1 deferred order from the already paired EventDataInit/RunStartScript native path. The current raw trace shows four leading opcode-4 EventFlag setters in type0, then a group2 bit49 predicate; deferred type1 checks that same bit and ends with a candidate writer. Verify both operations, group and bit, plus group2 persistence, before assigning any meaning. Decode the EventText/effect/mapScroll sequence and only then examine whether the triggered type2/3/4 records consume any flags set during startup. No implementation.
+Decode the common 28-command body of the eight Map32 type3 area-event scripts and compare their raw lists byte-for-byte/field-by-field. Resolve expressionScript/ifScript/randomGoto control flow, EventText tuple differences, mapFill/mapWrite/effect/tone operations, army-data changes and ScriptFuncEnd. Use the already-mapped ConditionCheck and CheckAreaEvent native behavior. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
