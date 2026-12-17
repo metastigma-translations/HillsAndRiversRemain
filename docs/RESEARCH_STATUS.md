@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Trace map30 / freemap.dat section31 as the next comparison: type0 index1 and deferred type1 index2, 31 nested commands. Decode the material differences from map29 (ifScript flag predicate, first EventText tuples, effect/mapScroll and flag writes). Do not carry bit43 meaning across maps unless the data confirms it. No implementation.
+Inspect map ID 31 / freemap.dat section 32 directly from the original asset. First recover the exact event directory, event types/indices, and complete raw nested-command lists; then select only the native caller/handler paths needed to decode its startup sequence. Do not infer bit semantics from map29/map30 until that section's own readers and writers are matched. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -103,3 +103,15 @@ Trace map30 / freemap.dat section31 as the next comparison: type0 index1 and def
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`, section 3; original asset SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`.
 - **Open:** bit 45 player-facing meaning and whether its role parallels map29 bit43. No semantics are transferred between maps.
 - Research Stage 0–3 remains **65.4% (17/26 weighted points)**; this structural documentation checkpoint does not change the score.
+
+
+## Map ID 30 / section 31 — full startup Script trace (2026-12-17)
+
+- **Confirmed:** type-0 event index 1 runs before deferred type-1 event index 2 on the mask-selected Free Map startup route. The immediate event checks group2 bit45; clear branches over skipGoto, set configures target5; BGM selector2 is requested; sentenceScript's native double cursor advance bypasses the following wait15.
+- **Confirmed:** deferred event index2 has all 31 commands decoded, including waits, all ten EventText tuples, selector11/mode2 state-0 base-point effect, selector18/mode0 at matrix coordinate (2,0), disabled BGM-fade gate, terminal ScriptFuncEnd, and the final flag writer.
+- **Confirmed:** both startup events check EventFlag(group2,bit45,operation3); deferred command29 sets the same bit with operation1. Group2 mutation follows the native SaveData::Skip persistence tail.
+- **Confirmed:** selector18 enters the generic base-cursor effect path, subtype1, using `base_flash.png` and Script control state18; completion is update-call-driven. The resource is absent from the reduced archive, so the visual name is Open.
+- **Inferred:** bit45 is a persistent completion/skip-enable marker for map30's event pair. Its player-facing name and whether a live skip request is made remain Open.
+- **Open:** localized text/speaker meaning of the ten EventText tuples; base_flash atlas visual; live timing/presentation.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 3; `docs/MAP_EVENT_NOTES.md` opcode 0/18/30/35/37/flagScript/ EventFlag sections.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**; this RE note does not change the measure.
