@@ -410,3 +410,36 @@ The type-2 record at event index 0 and type-4 records at indexes 3–5 are not p
 - Opcode 35 only configures Script+0x11C. The actual jump occurs later only when Script::skip() receives a skip request; it is not an automatic branch. Therefore a set bit enables the respective configured skip destinations but does not, by itself, skip the event.
 
 **Inferred:** bit 47 behaves as a persistent completion/skip-enable marker for this map-31 startup event pair. The player-facing name of the bit and whether an actual skip request is made remain Open. The first five inventory writes are confirmed as ordered attempts to add values 0, 2, 3, 7 and 5 to STATE_DATA[0], but the pre-event contents of that inventory and the localized names of those item IDs are not assigned here.
+
+
+## 5. Map ID 32 — section 33 (first structural checkpoint)
+
+**Source:** original `freemap.dat` with SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`. Game map ID 32 maps to 1-based section 33.
+
+**Confirmed native section/event directory:**
+
+- Section file bounds: `[0x416F1,0x438F2)`; size `0x2201`.
+- The two dimension factors at section offset `0x597` are 21 and 21. Native post-span data-end is `0x0C7F`; control byte `0x0C` selects mode 0 and twelve prefix records.
+- Prefix records run from `0x0C80` through `0x0CF8`; the 256 chained signed-BE16 cursor reads start at `0x0CF8`. First read: offset `0x0CF8`, delta +26, next cursor `0x0D14`. Last read: offset `0x1622`, delta 0, next cursor `0x1624`.
+- Event-count byte is at section offset `0x1624` (file offset `0x42D15`), value 16. The parser consumes all records through section offset `0x2201`; trailing bytes: zero.
+
+| Event index | Type byte | Descriptor section offset | Descriptor file offset | Nested commands |
+|---:|---:|---:|---:|---:|
+| 0 | 0 | `0x1625` | `0x42D16` | 12 |
+| 1 | 1 | `0x168A` | `0x42D7B` | 29 |
+| 2 | 4 | `0x1752` | `0x42E43` | 16 |
+| 3 | 4 | `0x17D2` | `0x42EC3` | 23 |
+| 4 | 4 | `0x1869` | `0x42F5A` | 51 |
+| 5 | 3 | `0x19DE` | `0x430CF` | 28 |
+| 6 | 3 | `0x1AC0` | `0x431B1` | 28 |
+| 7 | 4 | `0x1BA2` | `0x43293` | 9 |
+| 8 | 3 | `0x1C05` | `0x432F6` | 28 |
+| 9 | 3 | `0x1CE7` | `0x433D8` | 28 |
+| 10 | 2 | `0x1DC9` | `0x434BA` | 9 |
+| 11 | 2 | `0x1E21` | `0x43512` | 9 |
+| 12 | 3 | `0x1E79` | `0x4356A` | 28 |
+| 13 | 3 | `0x1F5B` | `0x4364C` | 28 |
+| 14 | 3 | `0x203D` | `0x4372E` | 28 |
+| 15 | 3 | `0x211F` | `0x43810` | 28 |
+
+This is a structural checkpoint. Event0 is type0 and event1 is type1; their startup order must be derived from the native reservation/deferred-release path, not assumed solely from their descriptor indices. The other fourteen records are kept separate until their native EventCheck/trigger path is relevant. No flag semantics are assigned here.
