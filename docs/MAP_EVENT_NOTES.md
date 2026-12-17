@@ -1175,28 +1175,35 @@ These are static file/ARM findings. The corpus proves the wire values and native
 
 ## Command argument layout — opcode 7 (itemScript)
 
-Opcode 7 dispatches to `Script::itemScript(std::string const&)` at ARMv7 address 0x6EB8C.
+Opcode 7 dispatches to `Script::itemScript(std::string const&)`:
+- ARMv7 entry `0x6EB8C`, last instruction `0x6F0E8`;
+- ARMv6 entry `0x70390`, last instruction `0x708EC`.
+
+The instruction bodies have matching basic-block order and control flow. Corresponding PCs across this function differ by `+0x804`. Argument extraction is at ARMv7 `0x6EBA8–0x6EBC4` / ARMv6 `0x703AC–0x703C8`; the signed control-byte test is at ARMv7 `0x6EBC8–0x6EBE4` / ARMv6 `0x703CC–0x703E8`.
 
 The handler reads three command bytes after the opcode:
 
 | Command string offset | Type | Confirmed native use |
 |---:|---|---|
-| +1 | s8 | STATE_DATA selector. Values other than 4 select one state index; value 4 sets the loop to process all four STATE_DATA records (indices 0–3). |
-| +2 | s8 | Signed inventory value compared with and written into the five-slot item array. Value 90 selects a special branch. |
-| +3 | s8 / raw u8 | Zero as an unsigned byte makes the handler return without modifying an inventory. The signed interpretation controls the handler's positive/non-positive mutation branches and local counter. |
+| +1 | s8 | STATE_DATA selector. Selector 4 loops over all four states (indices 0–3); any other selector starts at that one state and sets the loop bound to selector+1. |
+| +2 | s8 | Exact item value compared with and written into the five-slot inventory. Value 90 has a special path. |
+| +3 | s8 | Signed mutation count/control. Zero is a no-op; positive and negative values select distinct scan/mutation directions. |
 
-For each selected state, the handler accesses the five-integer array at `STATE_DATA +0x28`. It uses -1 as the empty-slot sentinel. Its branches compare existing slot values against command byte +2 and either write -1 (clear a slot) or write the command value. The local signed control derived from byte +3 is incremented or decremented as the routine scans the five slots; it can stop the scan when it reaches zero.
+For each selected state, the handler accesses the five-integer array at `STATE_DATA +0x28`. The empty-slot sentinel is `-1`.
 
-Special handling for value 90:
-- when byte +3 is positive, the handler logs an error and returns without changing the inventory;
-- in the non-positive path, value 90 takes a different slot-selection branch from other values.
+**Positive control — insert item values.** The handler scans slot indices 0 through 4 in ascending order. For each slot, it checks whether the current value is `-1`. An empty slot receives the command's item value and the remaining positive count is decremented. The scan stops when the count reaches zero or after all five slots have been checked. Occupied slots are never overwritten. The native positive path begins at ARMv7 `0x6ECAC` / ARMv6 `0x704B0`.
 
-The exact user-level interpretation of the signed control byte (for example, whether every branch represents a simple quantity addition/removal) is not assigned yet. The code contains both clear and write operations, and the control changes direction according to the current slot contents. Preserve the three bytes as signed values/raw bytes and model the native branch behavior rather than replacing it with a guessed `addItem(count)` abstraction.
+**Negative control — remove exact item values.** The handler scans slot indices 0 through 4 in ascending order and compares each value with the command's item value. On an exact match, it writes `-1` to that slot and increments the negative remaining count toward zero. It stops when the requested number of matches has been removed or after all five slots have been checked. The ordinary negative path begins at ARMv7 `0x6EC18` / ARMv6 `0x7041C`.
+
+A zero control performs no inventory mutation. For non-special values, these branches therefore implement bounded slot insertion/removal, not a numeric quantity stored in an item slot. A positive count can fill multiple currently empty slots; a negative count can clear multiple exact-value matches. If there are insufficient empty slots/matches, the routine stops at the five-slot boundary without replacing unrelated contents.
+
+**Special value 90:** positive control logs an error and returns without changing inventory. The non-positive path has a separate slot-selection branch; do not silently fold value 90 into the ordinary exact-value insertion/removal description.
 
 Relevant consumers of the same inventory:
-- `Scene::Game::getItemCount(stateIndex,itemValue)` (ARMv7 0x187CC) counts exact-value matches across the five slots; state index -1 selects the aggregate count across all four states.
-- `Scene::Game::GetItemIndex(stateIndex,itemValue)` (ARMv7 0xFE44) also examines those five slots but uses the item value's last decimal digit when comparing item classes. This is separate from the exact-value counting behavior; do not normalize stored values when parsing opcode 7.
+- `Scene::Game::getItemCount(stateIndex,itemValue)` (ARMv7 `0x187CC`) counts exact-value matches across the five slots; state index -1 selects the aggregate count across all four states.
+- `Scene::Game::GetItemIndex(stateIndex,itemValue)` (ARMv7 `0xFE44`) also examines those five slots but uses the item value's last decimal digit when comparing item classes. This is separate from exact-value counting; do not normalize stored values when parsing opcode 7.
 
+The same branch behavior is present in both ARM slices; the map-31 startup example and its five concrete item values are recorded in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`, section 4.1.
 ## Command argument layout — opcode 8 (entryScript)
 
 Opcode 8 dispatches to `Script::entryScript(std::string const&)` at ARMv7 address 0x6D884.
