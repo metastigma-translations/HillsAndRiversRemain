@@ -278,3 +278,21 @@ Map 30 has the same high-level type-0-first / deferred-type-1 route as map 29, b
 - Map 29's deferred type-1 event has 38 commands and configures skip target 37. Map 30 has 31 commands and target 30.
 - Map 29 uses effect selector 11 plus three opcode-24 map-scroll commands. Map 30 uses selector 11 for its initial state-0 base-point effect, then selector 18 at matrix coordinate (2,0) with the state-18 cursor effect wait; it has no opcode-24 map-scroll command.
 - Map 29 has nine EventText tuples; map 30 has ten, with all numeric arguments retained above. No localized names are inferred from the tuple values.
+
+
+## 4. Map ID 31 — section 32 (first structural checkpoint)
+
+**Source:** same original `freemap.dat` archive member and SHA-256 recorded above. Game map ID 31 maps to 1-based section 32.
+
+**Confirmed section and event directory:**
+
+- Section file bounds: `[0x3F4FF,0x416F1)`; size `0x21F2`.
+- Post-span data end / control-byte offset: `0x13AB`; control byte `0x0D` selects native mode 1 with thirteen prefix entries.
+- Prefix records end at section offset `0x1431`; 256 chained signed-BE16 cursor reads end at event-count offset `0x1EAF` (file offset `0x413AE`).
+- Event-count byte is `6`. The parser consumes the complete section through `0x21F2`; trailing bytes: zero.
+- Event index 0: type 2, 38 nested commands, descriptor at section offset `0x1EB0` / file offset `0x413AF`.
+- Event index 1: type 1, 42 nested commands, descriptor at section offset `0x1FA0` / file offset `0x4149F`.
+- Event index 2: type 0, six nested commands, descriptor at section offset `0x20A4` / file offset `0x415A3`.
+- Event indexes 3, 4 and 5 are type 4 with 7, 10 and 10 nested commands respectively.
+
+This is a structural checkpoint only. The type-0/type-1 descriptor indices are reversed relative to map30; event indices must not be mistaken for execution order. The type-2 and type-4 records are not yet classified as part of startup. No flag meaning is assigned at this stage.
