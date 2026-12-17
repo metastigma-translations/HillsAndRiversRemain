@@ -29,9 +29,18 @@ The first structural fact is saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md
 - Both command-0 records test EventFlag group2 bit45 for clear. Their skipGoto configuration strings set raw targets 5 (type0) and 30 (type1).
 - This does not assign a user-facing meaning to bit45 or equate it with map29 bit43.
 
+### Completed map ID 30 / section 31 command-level trace
+
+The full command trace is saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 3 and summarized in `docs/RESEARCH_STATUS.md`.
+
+- Type-0 event index 1 (six commands) checks EventFlag group2 bit45. Clear branches over skipGoto; set configures target5. It requests BGM selector2; sentenceScript's synchronous internal + common cursor increments skip wait15 before ScriptFuncEnd.
+- Deferred type-1 event index 2 (31 commands) checks the same bit and configures target30 when set. All commands are decoded, including ten numeric EventText tuples; selector11/mode2 state-0 base-point effect; selector18/mode0 matrix(2,0) generic base-cursor effect with state18 wait; BGM-fade gate zero/no-op; and final flag set.
+- The final command is EventFlag(group2,bit45,operation1/set). Group2's native common tail persists its sixteen words via SaveData::Skip. **Inferred:** bit45 is a persistent map30 event-pair completion/skip-enable marker; no player-facing name is assigned.
+- The 31-command event contains no opcode24 mapScrollScript. The generic selector18 atlas visual name is Open because base_flash.png is absent from the source archive.
+
 ### Next bounded reverse-engineering action
 
-Finish the command-level trace of both map30 startup events from the exact raw strings already recovered. Decode the immediate event's BGM/sentence/wait path; then all 31 deferred commands, including each EventText numeric tuple, the selector-18 mode-0 effect at coordinates (2,0), its state-18 completion gate, the BGM-fade gate, and the final EventFlag writer. Verify which group/bit/operation the final write changes before making any first-visit/repeat-visit inference. Compare with map29 only at the data/handler level; keep player-facing names and localization Open. No implementation.
+Inspect map ID 31 / freemap.dat section 32 from the original asset. Re-run the exact native directory cursor, capture all descriptors and raw nested commands, then identify the startup event(s) and decode only the required native predicates/handlers. Do not copy bit43 or bit45 assumptions from earlier maps. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
