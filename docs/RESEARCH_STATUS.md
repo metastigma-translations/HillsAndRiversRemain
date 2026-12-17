@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Inspect map ID 31 / freemap.dat section 32 directly from the original asset. First recover the exact event directory, event types/indices, and complete raw nested-command lists; then select only the native caller/handler paths needed to decode its startup sequence. Do not infer bit semantics from map29/map30 until that section's own readers and writers are matched. No implementation.
+Decode the startup records in map ID 31 / freemap.dat section 32: type-0 event index 2 (6 commands) and type-1 event index 1 (42 commands). Confirm their native queue/order relationship from the already-established type-dispatch path. Keep event index 0 type2 and indexes 3–5 type4 outside the startup explanation unless a proven caller requires them. Trace itemScript mutations, the ifScript predicate and final flag writer before assigning any stateful purpose. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -115,3 +115,12 @@ Inspect map ID 31 / freemap.dat section 32 directly from the original asset. Fir
 - **Open:** localized text/speaker meaning of the ten EventText tuples; base_flash atlas visual; live timing/presentation.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 3; `docs/MAP_EVENT_NOTES.md` opcode 0/18/30/35/37/flagScript/ EventFlag sections.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**; this RE note does not change the measure.
+
+
+## Map ID 31 / section 32 — structural checkpoint (2026-12-17)
+
+- **Confirmed:** section bounds `[0x3F4FF,0x416F1)`, size `0x21F2`; mode-1 control byte `0x0D` at offset `0x13AB); thirteen prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1EAF` (file offset `0x413AE`).
+- **Confirmed:** six event records parse exactly to section end with zero trailing bytes. Event0 is type2/38 commands; event1 is type1/42 commands; event2 is type0/6 commands; events3–5 are type4 (7/10/10 commands).
+- **Open:** whether type2/type4 records participate in any startup path; do not assume event-index order is execution order.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 4; same verified original `freemap.dat` SHA.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**.
