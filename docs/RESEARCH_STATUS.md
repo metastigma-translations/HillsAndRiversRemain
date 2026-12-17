@@ -3,7 +3,7 @@
 ## Current cross-stage status — 2026-12-17
 
 - **Active priority:** reverse-engineer the original ARMv6/ARMv7 executable. Owner direction supersedes the older implementation-first default.
-- **Current verified native RE checkpoint before this update:** `3d4425737ecb39b18fc0b332d3a5851f27607ce8`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
+- **Current verified native RE checkpoint before this update:** `f39c0dfbffcce293dc954dfefe24b8473ba58e12`; main was verified at this SHA. No CI success is asserted for this documentation/analysis checkpoint.
 - **Latest fully green code SHA:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python, and SDL3.
 - **Research Stage 0–3:** 65.4% (17/26 weighted points), using the existing formal crosswalk in `docs/ROADMAP.md`. This score is not increased by documentation commits.
 - **Stage 4 portable simulation core:** 50.0% (6/12 provisional implementation points).
@@ -69,6 +69,14 @@ Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: both slices resolve `
 
 Free Map mode first invokes RunStartScript, which reserves Script+0x118 and sets Script+0xB48. Process8 bypasses EventCtrl/isRun; updateStartAnimation advances the YAS until isPlayEnd, disposes its texture, sets process9, clears A6A8 and plays BGM3. EventCtrl gets its next chance on the following GameScene invocation, and process9 is gated by Script::isRun.
 
+## Confirmed Free Map type-0/type-1 Script ordering
+
+Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`:
+- Free Map IDs 29–34/36 each have one immediate type0 and one deferred type1 descriptor; the per-map indices, counts and first opcodes are tabulated. updateMapView directly calls RunStartScript before toStartAnimation; it appends the deferred type1 behind the already-active type0, so both execute before the YAS start animation.
+- Map ID35/section36 has no type0; its only type1 is event index5. It takes BaseSelectInfo first, then toStartAnimation is the first RunStartScript caller. Process8 bypasses EventCtrl until the YAS ends; event5 gets its first EventCtrl opportunity afterwards.
+- Map35 event5's first nested command is opcode37 ifScript(category5,target7), testing isEntryState(0)==0. Raw payload and branch semantics are recorded.
+- Previous generalization corrected: post-YAS script eligibility is map35-specific, not common to every Free Map ID29–36.
+
 ## Active native reverse-engineering task
 
-Trace the first Free Map Script event after the YAS gate, using actual freemap.dat selected-map sections. Follow EventDataInit deferred slot → RunStartScript/ReserveScript → ScriptFunc/opcode dispatch and identify the first executed command and its gates. Preserve numeric opcodes and map-specific differences; do not assume every map has a pending type-1 event. Network process-7 remains Open backlog. No implementation.
+Continue map35 type1 event5 beyond its first ifScript: decode nested command index1 and branch target7 and follow both paths; use map29 to resolve the type0→type1 ordered queue and first type0 ifScript category1 EventFlag operands. Compare remaining map IDs29–36 only where native data differs. No implementation.

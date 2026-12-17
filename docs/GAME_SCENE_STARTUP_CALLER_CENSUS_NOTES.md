@@ -572,7 +572,7 @@ GameScene checks process 8 before the ordinary `Script::EventCtrl()` / `Script::
 
 After setting process 9, an additional network-only branch checks `Game+0xA7E4 == 5`; when `Game::isHost()` is false it calls `sendFrameRateData()` (ARMv7 `0x170AC`, ARMv6 `0x17C4C`). It does not alter the Free Map selector-1 route.
 
-The process-8 GameScene early dispatch bypasses EventCtrl/isRun for the entire animation. After `isPlayEnd()` becomes true, the current updateStartAnimation invocation disposes the YAS texture and changes the process to 9, then returns. The next GameScene invocation reaches the normal process-9 admission path: EventCtrl runs before isRun and can advance the previously reserved Free Map Script event; if Script is still active, the process-9 GamePlay call is gated until it finishes. The ordinary process-9 switch tail is ARMv7 `0x38914` / ARMv6 `0x39AD8`, dispatching `updateGamePlay()`.
+The process-8 GameScene early dispatch bypasses EventCtrl/isRun for the entire animation. After `isPlayEnd()` becomes true, the current updateStartAnimation invocation disposes the YAS texture and changes the process to 9, then returns. The timing of the previously reserved Free Map Script event is map-path dependent; see the immediately following type-0/type-1 ordering section. The ordinary process-9 switch tail is ARMv7 `0x38914` / ARMv6 `0x39AD8`, dispatching `updateGamePlay()`.
 
 ### Confirmed / Open
 
@@ -580,3 +580,48 @@ The process-8 GameScene early dispatch bypasses EventCtrl/isRun for the entire a
 - **Confirmed:** the retained YAS resource has 39 validated frames and one referenced PNG name `b_start_001.png`; every frame duration is 1. No wall-clock duration is inferred.
 - **Confirmed:** Free Map RunStartScript reserves the deferred Script ID before process 8; process 8 bypasses EventCtrl/isRun; animation completion sets process 9, where the deferred script gets its next EventCtrl opportunity.
 - **Open:** live Animation::open success, CgBI texture upload success, actual frame presentation, and runtime seconds elapsed are not evidenced by static code/resource parsing alone.
+
+## Confirmed: actual Free Map type-0/type-1 ordering for map IDs 29–36
+
+The freemap.dat event descriptors were parsed from the original archive (SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`). The 40 parser sections are 1-based; Game map ID = section number - 1. Each type-1 descriptor in this range has descriptor +6 = 0 and +7 = 0, so IsEventAppear() takes its unconditional-success branch.
+
+| Game map ID | DAT section | Immediate type-0 index | Deferred type-1 index (+0x118) | Type-1 command count | First opcode |
+|---:|---:|---:|---:|---:|---:|
+| 29 | 30 | 1 | 0 | 38 | 37 |
+| 30 | 31 | 1 | 2 | 31 | 37 |
+| 31 | 32 | 2 | 1 | 42 | 7 |
+| 32 | 33 | 0 | 1 | 29 | 37 |
+| 33 | 34 | 0 | 1 | 36 | 37 |
+| 34 | 35 | 0 | 1 | 45 | 37 |
+| **35** | **36** | **none** | **5** | **27** | **37** |
+| 36 | 37 | 0 | 1 | 34 | 37 |
+
+### Correction to the process-8 Script timing statement
+
+It is not generally true that the deferred Free Map type-1 event waits until after b_start_001.yas for its first EventCtrl opportunity. The mask-selected maps and map-35 exception use different call paths:
+
+- **Map IDs 29–34 and 36:** updateMapView() directly calls RunStartScript() at ARMv7 0x17288 / ARMv6 0x17E38 while selecting process 1, before the later updatePreEvent() → toStartAnimation() path. Each section contains one type-0 record and one type-1 record. EventDataInit immediately reserves the type-0 index; the type-1 index stays in Script+0x118. The MapView RunStartScript call appends that deferred index behind the already-active type-0 event. The normal GameScene EventCtrl/isRun gate therefore drains type 0 and then type 1 before process 1 can proceed to toStartAnimation(). The subsequent RunStartScript call inside toStartAnimation() sees +0x118 already cleared; it still sets Script+0xB48 to 1, but does not reserve a second type-1 event. The YAS therefore plays after these startup events have completed.
+- **Map ID 35:** section 36 has no type-0 event, and its sole type-1 descriptor is event index 5. The 0xBF mask prevents the MapView direct RunStartScript path; updatePreEvent selects BaseSelectInfo/process 5. After the player chooses a neutral headquarters, toStartAnimation() is the first RunStartScript caller for this fresh-map path. It reserves event 5, then enters process 8. Process 8 bypasses EventCtrl/isRun until the YAS ends; the next GameScene invocation is the first EventCtrl opportunity for event 5.
+
+Thus the previous statement that the next post-YAS GameScene update processes the reserved Free Map event applies to the **map-35 route**, not to the 29–34/36 mask-selected route. The type-0/type-1 queue ordering is native: type 0 calls ReserveScript during EventDataInit; type 1 is stored in the separate single pending slot and only later passed to ReserveScript by RunStartScript.
+
+### Map ID 35: first deferred Script command
+
+The sole type-1 descriptor is event index 5 (30-byte descriptor begins `08 01 0D 00 01 01 ...`; descriptor byte +6 is zero). Its first nested command is:
+
+- opcode marker: `37` = Script::ifScript;
+- command payload: `05 00 07 00 00 00`;
+- category (+1): 5;
+- BE16 branch target (+2..+3): 7;
+- condition operands (+4,+5): index 0, expected value 0.
+
+Opcode 37 passes category 5 into ConditionCheck; category 5 calls Scene::Game::isEntryState(index) and compares its result with the expected byte. Therefore this first command tests **isEntryState(0) == 0**. When true, ifScript branches to nested-command index 7 (the handler stores target-1 because ScriptFunc applies the shared +1 cursor increment); otherwise it proceeds to nested-command index 1. This is a confirmed condition/branch, not an assigned player-facing meaning for map 35.
+
+The other mask-selected maps have the first opcodes shown in the table; their type-0 immediate event may be dispatched before the deferred type-1 event. Do not equate the type-1 event's first command with the first Script command overall on those maps.
+
+### Confirmed / Open
+
+- **Confirmed:** for IDs 29–34/36, the immediate type-0 reservation precedes the deferred type-1 reservation in the active Script queue; both can run before the YAS start animation.
+- **Confirmed:** for ID35, the sole type-1 event index5 is released by toStartAnimation(), is held behind the process-8 animation gate, and first reaches EventCtrl after the YAS ends.
+- **Confirmed:** map35 event5 starts with ifScript(category 5, target 7, isEntryState(0)==0).
+- **Open:** the full semantics and user-visible purpose of the map35 nested command path after index 7; exact command-by-command behavior of the other map sections remains map-specific.

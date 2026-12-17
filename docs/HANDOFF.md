@@ -4,25 +4,24 @@
 
 **Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this RE evidence checkpoint:** `3d4425737ecb39b18fc0b332d3a5851f27607ce8`; main was verified at this exact SHA.
+- **Current main before this RE evidence checkpoint:** `f39c0dfbffcce293dc954dfefe24b8473ba58e12`; main was verified at this exact SHA.
 - **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
 - **Priority checkpoint:** `5044877189adfef104139a6b142135213e003907` records the owner-directed RE priority.
 - **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` contains the paired startup/Resume chain, Free Map map-35 routing, BaseSelectInfo/head-base selection, A624 architecture difference, and the complete `b_start_001.yas` process-8 transition.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired Game startup/Resume, Free Map map-35 BaseSelectInfo exception, neutral HQ selection, `b_start_001.yas`, process-8 → 9 and the per-map type-0/type-1 Script queue ordering.
 
-**Newly confirmed Free Map startup animation:**
-- `toStartAnimation()` resolves the PC-relative name to `b_start_001.yas` in both slices (V7 VA 0xF6A48; V6 VA 0xF8A48). The embedded animation object is Game+0x45DC.
-- Free Map mode calls RunStartScript first, then `open(b_start_001.yas)`, `loadTexture(nullptr)`, `setVisible(true)`, `play(1)`, and `setProcess(8)`.
-- The original YAS resource parses cleanly: 39 frames, texture name `b_start_001.png`, 58 texture records, 312 frame references, durations all 1. Matching CgBI PNG is 256×128.
-- Process 8 bypasses EventCtrl/isRun and advances the animation. On `isPlayEnd()`, `updateStartAnimation()` disposes the texture, sets process 9, resets A6A8=-1, and plays BGM3. The next GameScene update is the first opportunity for EventCtrl to advance the reserved Free Map Script event; process 9 then runs when Script is no longer active.
-- Live asset upload/playback is not claimed.
+**Newly confirmed per-map Free Map Script start:**
+- Map IDs 29–34/36 each contain one immediate type-0 event and one deferred type-1 event. EventDataInit reserves type0; RunStartScript is called directly from updateMapView and appends type1 behind it. EventCtrl therefore drains both before updatePreEvent reaches toStartAnimation/YAS.
+- Map ID35 (section36) contains no type0 and one type1 at event index5. It takes the BaseSelectInfo path; after selecting HQ, toStartAnimation is the first RunStartScript caller, then process8 holds EventCtrl through the YAS. Event5 first executes after the animation.
+- Map35 event5's first command is opcode37 ifScript: category5, target7, condition isEntryState(0)==0. Exact payload and target behavior are in the technical note.
+- Correction saved: the earlier generalization that all Free Map deferred Script events first execute after process8 was too broad; it applies to the map35 route, while IDs29–34/36 execute their type0/type1 startup script before YAS.
 
 ### Next bounded reverse-engineering action
 
-Trace the Free Map first Script event after the YAS gate: identify the actual map-section deferred-start ID in each supplied `freemap.dat` map, follow `ReserveScript` → `ScriptFunc` / opcode dispatch, and map the first executed command/branch to its native consumer. Use actual selected-map sections and preserve numeric opcodes; do not assume every map has a pending type-1 event. In parallel keep Network WaitBaseSelect/sendHeadBase/process-7 as an Open backlog, not the current active task. No implementation.
+Continue map35's first Script event beyond its first ifScript: decode nested command index1 and target index7, then follow the selected branch through the remaining nested commands and their native consumers. In parallel use map29 as the representative type0→type1 ordered-queue case: resolve its first type0 ifScript category1 payload and prove the exact EventFlag operands/group. Then compare only material differences across map IDs29–36. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
