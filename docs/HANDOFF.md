@@ -49,9 +49,17 @@ Full raw-command table and handler evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_N
 - Final command sets EventFlag(group2,bit47,operation1); group2 changes persist through SaveData::Skip/direct_flag.dat. **Inferred:** bit47 is a persistent map31 completion/skip-enable marker. It does not auto-skip: opcode35 configures Script+0x11C and Script::skip() consumes it after a separate skip request.
 - Event index0 type2 and indexes3–5 type4 remain separate EventCheck-triggered records, not part of this startup pair. Pre-event inventory and localized names remain Open.
 
+### Map ID 32 / section 33 — structural checkpoint
+
+Saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 5 and `docs/RESEARCH_STATUS.md`.
+
+- Section bounds: `[0x416F1,0x438F2)`, size `0x2201`; 21×21 dimensions; mode0 control `0x0C`; 12 prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1624`; event count 16; the event parser consumes the complete section with no trailing bytes.
+- Event0 is type0/12 commands; event1 is type1/29; events2–4 type4/16,23,51; events5/6 type3/28 each; event7 type4/9; events8/9 type3/28 each; events10/11 type2/9 each; events12–15 type3/28 each.
+- The structure is saved, but startup order and the actual role of the other fourteen records are not yet claimed.
+
 ### Next bounded reverse-engineering action
 
-Inspect map ID 32 / freemap.dat section 33 in the original binary resource. Reconstruct the native cursor/event directory and all raw descriptors/command lists, determine the true startup type/order, then decode the relevant handlers from ARMv6 and ARMv7. Do not carry map31 bit47 or earlier-map bit43/45 assumptions into map32. No implementation.
+Decode the raw command lists for map32 type-0 event index0 and type-1 event index1. Confirm the type0 immediate/type1 deferred order from the already paired EventDataInit/RunStartScript native path. The current raw trace shows four leading opcode-4 EventFlag setters in type0, then a group2 bit49 predicate; deferred type1 checks that same bit and ends with a candidate writer. Verify both operations, group and bit, plus group2 persistence, before assigning any meaning. Decode the EventText/effect/mapScroll sequence and only then examine whether the triggered type2/3/4 records consume any flags set during startup. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
