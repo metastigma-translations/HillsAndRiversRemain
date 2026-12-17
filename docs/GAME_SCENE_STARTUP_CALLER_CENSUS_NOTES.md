@@ -724,3 +724,6 @@ Because the type-0 event is immediately reserved and runs before deferred type-1
 - **Completed:** parsed and decoded all 27 nested commands of map ID 35 event 5; recovered all four state-gated conversion loops and the terminal wait/EventText/wait sequence.
 - **Completed:** parsed and decoded all six nested commands of map ID 29 immediate event 1; resolved the group-2 bit-43 branch and the sentenceScript double-advance that bypasses the stored wait.
 - **Open:** localized text behind map35 EventText tuple (2,217,0,0); user-facing semantic label of group-2 bit 43; downstream type-1 event index 0 on map29 after the immediate event; live runtime confirmation.
+
+
+Detailed per-map startup event trace: see `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`.

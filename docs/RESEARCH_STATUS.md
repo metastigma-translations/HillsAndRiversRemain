@@ -83,6 +83,14 @@ Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: map35 event5 (section
 
 Map29 event1 (section30, type0, 6 commands) checks EventFlag group2 bit43 (read-only operation3). Clear → branch over skipGoto; set → configure Script+0x11C target5. It requests BGM selector2. sentenceScript in Free Map skips Story-only logic and double-increments the command cursor, bypassing the present waitScript(15), then ScriptFuncEnd closes the event. The immediate type0 event is reserved before deferred type1 event0.
 
+## Completed map-29 startup Script event pair
+
+Saved in `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md`: the 38-command deferred type-1 event index0 is fully decoded, with all ifScript/goto/skip edges, waits, effectScript and mapScroll parameters, nine EventText tuples, disabled bgmFadeScript gate, final EventFlag mutation and ScriptFuncEnd.
+
+Map29 EventDataInit immediately queues type-0 event index1. updateMapView RunStartScript releases deferred type-1 index0 behind it. Both events test group2 bit43; the deferred event finally sets the bit via opcode4. That mutation saves the 16-word group-2 flag array into SaveData::Skip/direct_flag.dat. The bit's repeat-visit/skip-enable role is **Inferred**, not a proven player-facing label.
+
+Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md: four state-gated inventory loops, exact item0→item1 conversion, then wait/EventText/wait.
+
 ## Active native reverse-engineering task
 
-Decode map29 deferred type1 event index0 (38 commands), following each branch, BGM/sentence/wait/map-write operations and first EventText record. Compare to map35 only where actual command/data paths differ. Keep group2 bit43's player-facing meaning and map35 EventText localization unresolved until proven. No implementation.
+Trace map30 / freemap.dat section31 as the next comparison: type0 index1 and deferred type1 index2, 31 nested commands. Decode the material differences from map29 (ifScript flag predicate, first EventText tuples, effect/mapScroll and flag writes). Do not carry bit43 meaning across maps unless the data confirms it. No implementation.

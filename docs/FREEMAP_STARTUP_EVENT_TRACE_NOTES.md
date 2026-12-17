@@ -1,0 +1,167 @@
+# Free Map startup Script event traces — map IDs 29 and 35
+
+Date: 2026-12-17
+
+## Source identity and method
+
+All event descriptors and nested command strings in this note were reparsed from the original archive member Payload/国破れて山河.app/freemap.dat:
+
+- SHA-256: 791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089
+- Size: 329,995 bytes
+- 40 indexed sections; section numbers are 1-based; Game map ID = section number - 1.
+- Parsing used the repository's inspect_map_pack.py, inspect_map_event_directory.py, and inspect_map_events.py wire layouts.
+- Script command indices are zero-based. Opcode 37 and opcode 38 store target-1 because ScriptFunc applies the shared cursor increment after the handler returns. Targets shown below are the actual next command indices.
+
+The surrounding startup route and paired ARMv6/ARMv7 native caller PCs are recorded in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md. Opcode/condition layouts and ARM caller evidence are in MAP_EVENT_NOTES.md.
+
+## 1. Map ID 29 — resource section 30
+
+### Section and event selection
+
+- File section bounds: [0x3BFAE, 0x3DBAC); section size 0x1BFE.
+- Script event-count byte: section offset 0x161E; event count 14.
+- Event index 1 is type 0 (immediate) at section offset 0x1711 / file offset 0x3D6BF. It has six nested commands.
+- Event index 0 is type 1 (deferred) at section offset 0x161F / file offset 0x3D5CD. It has 38 nested commands.
+- The type-0 event is immediately passed to ReserveScript during EventDataInit. The type-1 index is stored in Script+0x118 and released by RunStartScript from updateMapView before toStartAnimation. Thus event index 1 is queued before event index 0, even though its descriptor index is greater.
+
+### 1.1 Immediate event index 1 — complete six-command trace
+
+Descriptor bytes:
+`010013000101000000000000000000000000000000000000000000000000`
+
+Nested commands:
+
+| Index | Raw command | Decode |
+|---:|---|---|
+| 0 | `25 01 00 02 00 2B 02` | ifScript category 1, target 2; EventFlag group 2, bit 43, operation 3/check; expected flag state 0 |
+| 1 | `23 01 00 05` | skipGoto enabled; configure Script+0x11C target 5 |
+| 2 | `1F 02` | bgmPlayScript track selector 2 |
+| 3 | `02 00 6E C8 00 03 00 00 00 F0 F0 01 FF FF 00 00 00 00 00` | sentenceScript; command payload is not read |
+| 4 | `1C 0F` | waitScript(15) |
+| 5 | `2A` | ScriptFuncEnd |
+
+Command 0 calls ConditionCheck category 1. The condition payload is BE16 bit index 0x002B=43 and selector byte 0x02: low seven bits select EventFlag group 2, high bit encodes expected state 0. Native call: EventFlag(2,43,3), where operation 3 is read-only flopCheck.
+
+- If bit 43 is clear, the condition is true and ifScript branches directly to command 2, bypassing skipGoto.
+- If bit 43 is set, the condition is false and command 1 runs, configuring Script+0x11C target 5. This is a skip-target write, not an immediate branch.
+- Command 2 requests BGM selector 2.
+- Command 3 is sentenceScript. In Free Map selector 1 it skips the Story-only ending check. It increments Script+0x10C itself and returns 0; the common ScriptFunc postamble increments it again. Starting at index 3, execution advances directly to index 5, so waitScript(15) at index 4 is skipped.
+- Command 5 ends the immediate event.
+
+Therefore this type-0 event does not create a 15-pass delay in Free Map ID 29. Its confirmed effects are the conditional skip-target write and the BGM selector-2 request. The player-facing meaning of bit 43, and whether the transient target 5 is consumed by external skip input before event completion, are not assigned here.
+
+### 1.2 Deferred event index 0 — complete 38-command trace
+
+Descriptor bytes:
+`000114000101000000000000000000000000000000000000000000000000`
+
+Event type is 1, appearance byte +6 is zero, and there are 38 nested commands. EventDataInit stores index 0 in Script+0x118; updateMapView's RunStartScript call releases it behind the already-reserved type-0 event index 1.
+
+| Index | Raw command | Native decode |
+|---:|---|---|
+| 0 | `25 01 00 02 00 2B 02` | ifScript category 1; target 2; EventFlag(2,43,3) == 0 |
+| 1 | `23 01 00 25` | skipGoto enabled; configure target 37 |
+| 2 | `29` | marker 41; shared cursor advance |
+| 3 | `1C 0A` | waitScript(10) |
+| 4 | `12 00 0B 02 02 00 00 00 00 01 00` | effectScript selector 11, mode 2, STATE_DATA index 0, wait flag 0 |
+| 5 | `13 00` | marker 19; shared cursor advance |
+| 6 | `1C 0A` | waitScript(10) |
+| 7 | `00 6F A9 00 0A 01 0C` | messageScript → addEventText(0,111,12,10) |
+| 8 | `1C 05` | waitScript(5) |
+| 9 | `00 70 1F 01 16 01 0D` | messageScript → addEventText(1,112,13,22) |
+| 10 | `1C 05` | waitScript(5) |
+| 11 | `00 71 A9 00 0A 01 0C` | messageScript → addEventText(0,113,12,10) |
+| 12 | `1C 05` | waitScript(5) |
+| 13 | `00 72 1F 01 16 01 0D` | messageScript → addEventText(1,114,13,22) |
+| 14 | `1C 05` | waitScript(5) |
+| 15 | `00 73 A9 00 0A 01 0C` | messageScript → addEventText(0,115,12,10) |
+| 16 | `1C 0A` | waitScript(10) |
+| 17 | `18 FF 06 08 08 00 01` | mapScrollScript; explicit matrix coordinate (6,8) |
+| 18 | `1C 0A` | waitScript(10) |
+| 19 | `12 00 0B 02 00 06 08 00 00 01 01` | effectScript selector 11, mode 0, matrix (6,8), wait flag 1 |
+| 20 | `1C 0A` | waitScript(10) |
+| 21 | `00 79 A9 00 0A 01 0C` | messageScript → addEventText(0,121,12,10) |
+| 22 | `1C 0A` | waitScript(10) |
+| 23 | `18 00 13 19 08 00 01` | mapScrollScript; STATE_DATA selector 0, use STATE_DATA[0]+0x04 head-base |
+| 24 | `1C 0A` | waitScript(10) |
+| 25 | `00 7A A9 00 0A 01 0C` | messageScript → addEventText(0,122,12,10) |
+| 26 | `1C 05` | waitScript(5) |
+| 27 | `1C 0A` | waitScript(10) |
+| 28 | `00 74 1F 01 16 01 0D` | messageScript → addEventText(1,116,13,22) |
+| 29 | `1C 0F` | waitScript(15) |
+| 30 | `18 FF 03 04 08 00 01` | mapScrollScript; explicit matrix coordinate (3,4) |
+| 31 | `1C 0A` | waitScript(10) |
+| 32 | `00 75 5B 02 00 01 00` | messageScript → addEventText(2,117,0,0) |
+| 33 | `1C 05` | waitScript(5) |
+| 34 | `18 00 0A 0D 08 00 01` | mapScrollScript; STATE_DATA selector 0, use STATE_DATA[0]+0x04 head-base |
+| 35 | `1E 00 01 00 14` | bgmFadeScript; gate byte +1 is 0, so handler returns without a BGM change |
+| 36 | `04 02 00 2B 01` | flagScript → EventFlag(2,43,1), set bit 43 |
+| 37 | `2A` | ScriptFuncEnd |
+
+### 1.3 Deferred-event behavior and state transitions
+
+**Skip gate**
+
+Command 0 uses exactly the same group-2 bit 43 check as the preceding type-0 event. If bit 43 is clear, it branches directly to command 2 and does not configure a skip target. If bit 43 is set, command 1 enables skip and stores target 37, which is the terminal ScriptFuncEnd command. Thus on a repeat visit, a skip request can terminate this entire 38-command deferred event.
+
+**Effects and map scrolling**
+
+- Command 4 uses effect selector 11 / placement mode 2 / state index 0. The native effect path resolves STATE_DATA[0]+0x04 to its head-base and starts the corresponding animation; wait flag 0 means the command does not enter Script control state 18.
+- Command 17 scrolls to the BASE_DATA row whose matrix coordinate is (6,8), using the explicit-coordinate selector -1.
+- Command 19 starts effect selector 11 at matrix coordinate (6,8), mode 0, and sets wait flag 1. Native effectScript enters Script control state 18; the next nested command is not executed until the effect completion path clears that state.
+- Commands 23 and 34 select STATE_DATA index 0 and therefore scroll to its current main head-base. The remaining bytes in those two command strings are not used in that selector branch.
+- Command 30 scrolls to explicit matrix coordinate (3,4).
+- MapScroll uses a fixed 0.06 map-view units per MapScrollFunc update pass. Its wait state 24 is distance/completion-driven; it is not a fixed duration in milliseconds.
+
+**EventText arguments**
+
+Opcode 0 forwards its four values in the native order addEventText(byte[+3], byte[+1], signed(byte[+6]), byte[+4]). The nine numeric EventData tuples are the values in the command table. Their localized text/portrait interpretation is deliberately not inferred from the numeric tuple alone.
+
+**BGM command correction**
+
+Command 35 is named bgmFadeScript, but the native handler acts only when command string byte +1 equals exactly 1. This resource has +1=0, so the handler is a no-op; it does not request track 0 or track 20 and does not create a fade.
+
+**Terminal persistent flag**
+
+Command 36 is opcode 4 with group 2, bit 43, operation 1 (set). For group 2, a non-check EventFlag operation copies all sixteen group-2 words into SaveData::Skip+0x28 and calls SaveData::Skip::save(). Thus this command sets the same bit that command 0 in both map-29 startup events tests, and it persists through the native direct_flag.dat preference save path.
+
+### 1.4 Reconstructed first-visit / repeat-visit behavior
+
+The event-order plus flag-reader/writer evidence supports this bounded conclusion:
+
+1. On a load where group-2 bit 43 is clear, the immediate type-0 event index 1 and deferred type-1 event index 0 both bypass their skipGoto commands.
+2. The deferred event runs its 38-command path, including waits, base-target effects, map scrolling, and the nine EventText records.
+3. Its final command sets group-2 bit 43 and saves the whole group-2 array.
+4. On a later load where the persisted bit is set, the same early ifScript checks in both events no longer take their clear-flag branches; their skipGoto commands configure targets 5 and 37 respectively.
+
+**Inferred only:** bit 43 therefore behaves as a persistent completion/skip-enable marker for this map-29 startup event pair. Its original design name and player-facing label remain Open. The evidence proves the stored/read values and resulting skip-target configuration, not the intended narrative terminology.
+
+### 1.5 Command timing and event order
+
+EventDataInit reserves type-0 event index 1 immediately. Type-1 event index 0 is stored in Script+0x118. updateMapView directly calls RunStartScript for the mask-selected map-29 path; this appends event index 0 behind the existing type-0 event. Consequently:
+
+- Type-0 event index 1 gets its first EventCtrl opportunity first.
+- Deferred type-1 event index 0 becomes the next queued event after the immediate event completes.
+- Only after the Script queue drains can updatePreEvent proceed to toStartAnimation and b_start_001.yas.
+
+waitScript(N) stores 2N and decrements it once per Script wait-update pass. Count these as Script/EventCtrl update passes, not as seconds or guaranteed rendered frames. mapScroll and effectScript use their own completion control states and are not represented by the fixed wait values.
+
+## 2. Map ID 35 — section 36 cross-reference
+
+Map ID 35 remains documented in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md with all 27 nested commands of deferred type-1 event index 5.
+
+Its complete recovered behavior is different from map 29:
+
+- Section 36 has no immediate type-0 event.
+- Its only type-1 startup event is index 5.
+- It executes four state-gated conversion loops: for every entered STATE_DATA state 0–3, convert all exact item values 0 into value 1.
+- It then waits 10, emits EventText numeric tuple (2,217,0,0), waits 10, and reaches the event-list boundary.
+- Because the 0xBF routing sends map ID 35 through BaseSelectInfo, this type-1 event is first reserved by toStartAnimation after neutral HQ selection, and process 8 holds EventCtrl until b_start_001.yas ends.
+
+## 3. Confirmed / inferred / open boundary
+
+- **Confirmed:** all 38 nested commands in map-29 deferred event index 0 have been parsed and decoded; the file bounds, descriptor, command bytes and EventData tuples are recorded above.
+- **Confirmed:** map-29 type-0 event index 1 is immediately reserved and runs before deferred type-1 event index 0.
+- **Confirmed:** map-29 deferred event sets group-2 bit 43 with opcode 4; the native group-2 persistence tail saves it to SaveData::Skip.
+- **Inferred:** bit 43 functions as a repeat-visit completion/skip-enable marker because both startup events check it before configuring their skip targets and the deferred event sets it on completion.
+- **Open:** player-facing name/meaning of group-2 bit 43; localized text and portrait interpretation of the nine EventText tuples; live timing and actual rendered presentation.

@@ -11,17 +11,18 @@
 
 ### Confirmed native results saved
 
-`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired Game startup/Resume, Free Map routing and the full deferred/immediate Script startup event traces for map IDs 35 and 29.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` contains the paired Game lifecycle/Resume RE; `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` contains the full native data/command trace for map IDs 29 and 35.
 
-**Completed event-level RE:**
-- Map ID35 / freemap.dat section36 / event5 (type1, 27 commands): decoded every command and all four state-gated inventory conversion loops. For each entered state 0–3, repeatedly convert exact item 0 to item 1 until none remain; unentered states are skipped. The event then waits 10, adds EventText (2,217,0,0), waits 10 and reaches the nested-list boundary.
-- Map ID29 / section30 / event1 (type0, 6 commands): EventFlag(group2,bit43,check) tests for clear. A clear flag branches over skipGoto; a set flag configures skip target5. BGM selector2 is requested; sentenceScript in Free Map skips the Story-only ending logic and advances the cursor twice, bypassing the following wait15; ScriptFuncEnd closes the immediate event.
-- Map29 type0 event1 is immediately reserved before deferred type1 event0 is released, proving the exact ordering for this section.
-- Raw descriptor bytes, section/file offsets, all nested command bytes, branch targets and Open items are now in the technical note.
+**Completed map-29 startup pair:**
+- All 38 nested commands of deferred type-1 event index 0 are decoded: branch gates, skip target, waits, base effects, scroll operations, all nine EventText argument tuples, gated no-op BGM command, final flag mutation and ScriptFuncEnd.
+- EventDataInit immediately reserves type-0 event index 1; updateMapView's RunStartScript later appends type-1 event index 0 behind it. The type-0 script therefore runs first; then the deferred event; then start YAS.
+- Both events test EventFlag group2 bit43. The deferred event sets that same bit at command36; group2 mutation persists through SaveData::Skip/direct_flag.dat.
+- **Inferred:** bit43 is the repeat-visit completion/skip-enable marker: first run leaves skip targets disabled; after deferred event completion the bit is saved; repeat runs configure type0 target5 and deferred target37. Its user-facing label remains Open.
+- Map35's full 27-command state-gated inventory conversion event remains in the same dedicated native note.
 
 ### Next bounded reverse-engineering action
 
-Continue map29 at deferred type1 event index0 only after its immediate type0 event completes. Decode the full 38-command path, including ifScript, skip configuration, BGM/sentence/wait/map-write commands and the exact first EventText record. Compare against map35 only where the actual data/branch differs. Keep the group-2 bit43 label and map35 EventText localization Open until their resource owners are proven. No implementation.
+Use map30 / section31 as the next contrast case: it also has type0 and type1 but different event indices (type0=1, type1=2) and 31 deferred commands. Decode only the differences from map29: its ifScript/EventFlag branch, first EventText tuples and any different effect/mapScroll/flag writes. Keep the current map29 group2 bit43 interpretation labelled Inferred. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
