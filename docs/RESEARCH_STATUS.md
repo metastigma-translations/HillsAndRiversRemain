@@ -93,7 +93,7 @@ Map35 event5 (type1, 27 commands) is also fully decoded in GAME_SCENE_STARTUP_CA
 
 ## Active native reverse-engineering task
 
-Decode the startup records in map ID 31 / freemap.dat section 32: type-0 event index 2 (6 commands) and type-1 event index 1 (42 commands). Confirm their native queue/order relationship from the already-established type-dispatch path. Keep event index 0 type2 and indexes 3–5 type4 outside the startup explanation unless a proven caller requires them. Trace itemScript mutations, the ifScript predicate and final flag writer before assigning any stateful purpose. No implementation.
+Inspect map ID 32 / freemap.dat section 33 in the original resource. Recover and validate the native event directory and all raw event descriptors/command lists, determine which event types participate in startup, then decode the exact ARMv6/ARMv7 callers and only the required native handlers. Do not transfer the bit47 interpretation from map31 (or bits43/45 from earlier maps) without proving map32's own readers and writers. No implementation.
 
 ## Map ID 30 / section 31 — structural checkpoint (2026-12-17)
 
@@ -108,19 +108,34 @@ Decode the startup records in map ID 31 / freemap.dat section 32: type-0 event i
 ## Map ID 30 / section 31 — full startup Script trace (2026-12-17)
 
 - **Confirmed:** type-0 event index 1 runs before deferred type-1 event index 2 on the mask-selected Free Map startup route. The immediate event checks group2 bit45; clear branches over skipGoto, set configures target5; BGM selector2 is requested; sentenceScript's native double cursor advance bypasses the following wait15.
-- **Confirmed:** deferred event index2 has all 31 commands decoded, including waits, all ten EventText tuples, selector11/mode2 state-0 base-point effect, selector18/mode0 at matrix coordinate (2,0), disabled BGM-fade gate, terminal ScriptFuncEnd, and the final flag writer.
+- **Confirmed:** deferred event index2 has all 31 commands decoded, including waits, all nine EventText tuples, selector11/mode2 state-0 base-point effect, selector18/mode0 at matrix coordinate (2,0), disabled BGM-fade gate, terminal ScriptFuncEnd, and the final flag writer.
 - **Confirmed:** both startup events check EventFlag(group2,bit45,operation3); deferred command29 sets the same bit with operation1. Group2 mutation follows the native SaveData::Skip persistence tail.
 - **Confirmed:** selector18 enters the generic base-cursor effect path, subtype1, using `base_flash.png` and Script control state18; completion is update-call-driven. The resource is absent from the reduced archive, so the visual name is Open.
 - **Inferred:** bit45 is a persistent completion/skip-enable marker for map30's event pair. Its player-facing name and whether a live skip request is made remain Open.
-- **Open:** localized text/speaker meaning of the ten EventText tuples; base_flash atlas visual; live timing/presentation.
+- **Open:** localized text/speaker meaning of the nine EventText tuples; base_flash atlas visual; live timing/presentation.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 3; `docs/MAP_EVENT_NOTES.md` opcode 0/18/30/35/37/flagScript/ EventFlag sections.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**; this RE note does not change the measure.
 
 
 ## Map ID 31 / section 32 — structural checkpoint (2026-12-17)
 
-- **Confirmed:** section bounds `[0x3F4FF,0x416F1)`, size `0x21F2`; mode-1 control byte `0x0D` at offset `0x13AB); thirteen prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1EAF` (file offset `0x413AE`).
+- **Confirmed:** section bounds `[0x3F4FF,0x416F1)`, size `0x21F2`; mode-1 control byte `0x0D` at offset `0x13AB`; thirteen prefix entries; all 256 signed-BE16 cursor reads end at event-count offset `0x1EAF` (file offset `0x413AE`).
 - **Confirmed:** six event records parse exactly to section end with zero trailing bytes. Event0 is type2/38 commands; event1 is type1/42 commands; event2 is type0/6 commands; events3–5 are type4 (7/10/10 commands).
 - **Open:** whether type2/type4 records participate in any startup path; do not assume event-index order is execution order.
 - Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 4; same verified original `freemap.dat` SHA.
 - Stage 0–3 research remains **65.4% (17/26 weighted points)**.
+
+
+## Map ID 31 / section 32 — full startup Script trace (2026-12-17)
+
+- **Confirmed source/container:** original `freemap.dat` SHA-256 `791110da6b6aaa48499e423d8e63a2aa6ecec9dfbad7c22a1b6d4dce095ea089`; section bounds `[0x3F4FF,0x416F1)`, size `0x21F2`; native mode1 and all 256 signed-BE16 cursor reads reach six records, with zero trailing bytes.
+- **Confirmed event directory:** event0 type2 / 38 commands; event1 type1 / 42 commands; event2 type0 / 6 commands; events3–5 type4 / 7, 10, 10 commands. The startup pair is type0 index2 and deferred type1 index1, not event-index order. Event types2/4 are separate EventCheck-triggered paths.
+- **Confirmed startup queue:** mapID31 is in the set-bit branch of FreeMap mask 0xBF (offset2). EventDataInit reserves type0 event index2 immediately and stores type1 index1 as pending Script+0x118; RunStartScript releases the type1 event later. Type0 therefore executes first despite its larger descriptor index.
+- **Confirmed native itemScript semantics in both slices:** ARMv7 entry 0x6EB8C / ARMv6 0x70390 (same body shape, paired PCs +0x804). Positive control inserts item values into first free slots of STATE_DATA+0x28; negative control removes exact-value matches; zero is a no-op; special value90 has its own branch. The first five type1 commands add +1 of values 0, 2, 3, 7 and 5, in order, to STATE_DATA[0], without overwriting occupied slots. Pre-event inventory contents remain Open.
+- **Confirmed immediate event:** checks EventFlag(group2,bit47,operation3/check) expected clear. Clear branches over skipGoto; set configures skip target5. Marker41 is a no-op; Free-mode sentenceScript double-advances the command cursor and bypasses waitScript(15); there is no BGM command.
+- **Confirmed deferred event:** the five item insertions happen before its bit47 check. It then uses skip target41 when bit47 is set, runs state-0 base-point YAS effect (wait flag1), emits eleven numeric EventText tuples, scrolls to matrix(8,0), runs the corresponding base-point YAS animation with wait flag1, then scrolls to STATE_DATA[0]'s current head-base. The final flagScript sets EventFlag(group2,bit47,operation1/set) and terminates the script.
+- **Confirmed persistence:** group2 mutations use the native SaveData::Skip persistence tail, copying all 16 group2 words and invoking SaveData::Skip::save().
+- **Inferred:** bit47 is a persistent map31 startup completion/skip-enable marker. It does not automatically branch to the skip target; opcode35 only configures Script+0x11C and Script::skip() performs the jump after a separate skip request.
+- **Open:** pre-event STATE_DATA[0] inventory contents; localized names for item values 0,2,3,7,5 and the eleven EventText tuples; live timing/presentation. No semantics are transferred from map29 bit43 or map30 bit45.
+- Evidence: `docs/FREEMAP_STARTUP_EVENT_TRACE_NOTES.md` section 4; `docs/MAP_EVENT_NOTES.md` opcode7 / EventFlag / opcode35 / opcode37 sections.
+- Stage 0–3 research remains **65.4% (17/26 weighted points)**; this RE note does not change the measure.
