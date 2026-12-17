@@ -59,6 +59,10 @@ Saved in GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md:
 - selectPlayerHeadBase copies neutral soldier slot +0x18 into the active state's soldier slot, mirrors the active soldier amount into its dispatch pool slot, clears +0x18, then calls SetBaseUser(baseIndex,activeState).
 - It stores the base index in active STATE_DATA +0x04 and Game+A624. Free Map enters toStartAnimation; Network calls sendHeadBase, shows WaitBaseSelect and enters process 7. Actual network packet semantics remain Open.
 
+## Confirmed Game+A624 architecture-specific initialization
+
+Saved in `docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md`: ARMv7 Game C2 stores -1 into Game+A624 at 0x339D4. No corresponding direct store or identified overlapping fill is present in the inspected ARMv6 C2 constructor; its pre-GameSceneInit value remains Open. Both slices then overwrite A624 in GameSceneInit from STATE_DATA[0]+0x04 before `setProcess(2)` (V7 0x38124; V6 0x39290). Do not transfer the ARMv7 sentinel claim to ARMv6 or to A7DC.
+
 ## Active native reverse-engineering task
 
-Trace Free Map toStartAnimation() after head-base commit into YAS/Script startup, and Network WaitBaseSelect/sendHeadBase/process-7 consumers. Audit Game+A624 direct readers/writers while keeping its name unresolved until proven. Keep A7DC initial value Open. No implementation.
+Resolve `Game::toStartAnimation()`'s exact YAS resource key from its PC-relative string pointer; trace open → loadTexture → visible → play → process 8 in both slices, then process-8 animation completion into Script/map startup. Keep Network WaitBaseSelect/sendHeadBase/process-7 as the parallel Open branch. No implementation.

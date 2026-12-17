@@ -482,3 +482,42 @@ The selected candidate was admitted only when BASE_DATA+0x04 was -1 and raw type
 - If Game+0xA7E4 == 1 (Free Map), singleTapEndSelectHeadBase calls toStartAnimation() (ARMv7 0x2DAD0; ARMv6 0x2EA6C).
 - If Game+0xA7E4 == 5 (Network), selectPlayerHeadBase calls sendHeadBase() (ARMv7 0x2D998; ARMv6 0x2E92C); the caller then shows the WaitBaseSelect TextWindow and changes to process 7 (ARMv7 0x2DA98–0x2DB08; ARMv6 0x2EA98–0x2EAA4).
 - WaitBaseSelect::show() obtains text via Text::Network::getText() and displays it with TextWindow::show(text,false). The visible resource key/text and actual network packet semantics of sendHeadBase() are not established by this callsite alone. In the inspected sendHeadBase body, the only non-array operation is Network::Session::instance(); do not claim that this body itself proves a packet was transmitted.
+
+## Game+A624 initial value: architecture-specific constructor difference and common GameSceneInit seed
+
+Game+A624 must not be conflated with the separate pending-candidate field Game+A7DC.
+
+### Confirmed ARMv7 constructor store
+
+ARMv7 `Scene::Game::Game()` reaches its initialization block at 0x3399C–0x339D8:
+
+- `0x3399C`: `mov r0,#1`.
+- `0x339A0`: `movw r1,#0xA624`.
+- `0x339B4`: `sub r2,lr,#1`; the prior `0x3398C` sets `lr=0`, so r2 is -1.
+- `0x339D4`: `str r2,[r9,r1]`, where r9 is the Game object.
+
+Therefore the ARMv7 C2 constructor explicitly initializes Game+A624 to -1.
+
+### ARMv6 constructor comparison
+
+The paired ARMv6 `Scene::Game::Game()` body was checked from its C2 entry through its epilogue. It does not contain the corresponding `movw #0xA624` / direct store. Its identified constructor bulk initialization includes other, non-overlapping ranges (including the separately documented fills near Game+0xA830..0xA844); no identified fill spans A624. Thus an ARMv6 constructor value of -1 is **not confirmed**. Do not copy the ARMv7 constructor result to ARMv6 by assumption.
+
+### Both architectures overwrite A624 in GameSceneInit before process 2
+
+`GameSceneInit()` calls `initBase()` and `WarInfo::init()`, initializes the scene/camera fields, then reads `STATE_DATA[0]+0x04` and copies that value into Game+A624 before `setDialogMode(0)` and `setProcess(2)`:
+
+| Operation | ARMv7 | ARMv6 |
+|---|---:|---:|
+| Boost array access for STATE_DATA[0] | `0x38110` | `0x3927C` |
+| load `STATE_DATA[0]+0x04` | `0x3811C` | `0x39288` |
+| store Game+A624 | `0x38124` | `0x39290` (destination literal `0xA624` at `0x392C0`) |
+| set process 2 | `0x38134` | `0x392A0` |
+
+Both slices therefore establish A624 from the first STATE_DATA record before entering the Game's normal FadeIn process. ARMv7 has the additional earlier -1 constructor sentinel; ARMv6's pre-GameSceneInit bit pattern remains Open. The later GameSceneInit write is confirmed in both.
+
+### Consequence for the field audit
+
+- **Confirmed:** Game+A624 is the current head-base / base-selection index consumed by `drawUseBase()` and `updateItemCursor()`; `GameSceneInit()` seeds it from STATE_DATA[0]+0x04; `selectPlayerHeadBase()` and accepted owned-base selection paths can update it.
+- **Confirmed:** only ARMv7's inspected Game C2 constructor provides an explicit -1 sentinel before GameSceneInit.
+- **Open:** ARMv6 A624's pre-GameSceneInit value; any indirect/bulk constructor alias outside the identified write ranges; complete A624 consumer provenance in longTap/item-cursor paths.
+- Do not use A624's ARMv7 sentinel to infer an initial value for A7DC. They are distinct fields with different evidence.

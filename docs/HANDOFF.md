@@ -11,18 +11,17 @@
 
 ### Confirmed native results saved
 
-GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md records paired Game startup/Resume, Free Map process routing, BaseSelectInfo, A7DC candidate state and the input/commit path.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records paired Game startup/Resume, Free Map process routing, BaseSelectInfo, A7DC candidate state, process-6 selection/commit, and A624 head-base index consumers.
 
-**Newly confirmed process-6 candidate/commit sequence:**
-- Process-6 touch end stores its two points at Game+A628/+A62C and starts pending-tap counter A6A8.
-- Process-6 update waits until A6A8 is strictly greater than the adaptive FPS-derived threshold, resets it to -1, then calls singleTapEndSelectHeadBase with the saved point.
-- A quick second release before the threshold is the separate doubleTapEnd/zoom path. The candidate/highlight and its confirmation are two separate deferred single taps, not a double-tap gesture.
-- On matching candidate confirmation, selectPlayerHeadBase copies the neutral soldier slot +0x18 to the active state's soldier slot, mirrors that amount into the active dispatch-pool slot, clears +0x18, then calls SetBaseUser(baseIndex,activeState).
-- It writes active STATE_DATA +0x04 and Game+A624. Free Map mode calls toStartAnimation; Network mode calls sendHeadBase then shows WaitBaseSelect and enters process 7. Actual packet transmission semantics remain Open.
+**Newly confirmed A624 initialization:**
+- ARMv7 Game C2 constructor explicitly stores -1 into Game+A624 at 0x339D4 (after deriving -1 from lr=0).
+- ARMv6 Game C2 constructor has no corresponding direct A624 store or identified overlapping constructor fill; its pre-GameSceneInit bit pattern remains Open.
+- Both architectures' GameSceneInit copy STATE_DATA[0]+0x04 into Game+A624 before `setProcess(2)` (V7 0x38110–0x38134; V6 0x3927C–0x392A0).
+- Do not generalize ARMv7 constructor sentinel to ARMv6 or to A7DC.
 
 ### Next bounded reverse-engineering action
 
-Trace the Free Map toStartAnimation() continuation after head-base commit and its YAS/Script entry gates; separately resolve the Network WaitBaseSelect text key and all downstream sendHeadBase/process-7 consumers. Also audit Game+A624 direct readers/writers without assigning it a semantic name before consumer proof. Keep A7DC initial value Open. No implementation.
+Continue the previously selected branch from `toStartAnimation()` after head-base commit. Resolve the exact YAS resource key through its PC-relative string reference, record the open/loadTexture/setVisible/play/setProcess(8) sequence in both slices, then follow process 8's animation completion into the Script/map entry. Separately keep Network WaitBaseSelect/sendHeadBase/process-7 consumers open. No implementation.
 ## Current platform boundary (not active work)
 
 The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
