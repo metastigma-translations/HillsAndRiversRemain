@@ -2,33 +2,46 @@
 
 ## Active workstream — native reverse engineering
 
-**Owner direction:** continue reverse-engineering the original ARMv6/ARMv7 game. This explicitly overrides the earlier implementation-first queue. Do not resume portable feature work, presentation/platform work, CI housekeeping, or percentage-only reporting unless the owner changes direction.
+**Owner direction:** reverse-engineer the original ARMv6/ARMv7 game before resuming further implementation. No feature implementation, renderer/platform work, CI housekeeping, or status-only sessions while this direction remains active.
 
-- **Current main before this direction checkpoint:** `1fd55c38b50bd1f2eed40a2427a95778a04ccf31`.
-- **Latest fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions [#49818233333](https://github.com/metastigma-translations/HillsAndRiversRemain/actions/runs/49818233333) passed all four configured jobs. The later `1fd55c3…` commit changed documentation only; its Actions #49818700277 passed Python/native/SDL3 and cancelled Apple. Do not describe that docs-only run as a code failure.
-- **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points) under the existing fixed crosswalk. Do not raise the percentage just because documentation changed.
-- **Why reverse engineering is active:** the portable components still lack the exact production Game-scene lifecycle contract. The source tree has no production Game scene factory/host or real GameStart/map-loader owner; implementing another isolated runtime component will not close that boundary.
+- **Current main before this RE evidence checkpoint:** `5044877189adfef104139a6b142135213e003907`.
+- **Last fully green code checkpoint:** `e57360d59519b776e5118fc77bda961e32c34e36`; exact-SHA Actions #49818233333 passed Apple Foundation, native progression, Python and SDL3.
+- **Most recent priority checkpoint:** `5044877189adfef104139a6b142135213e003907` recorded the owner-directed RE priority in WORKING_RULES, HANDOFF, RESEARCH_STATUS and ROADMAP. Its CI #49947165099 was queued at the last observation.
+- **Research baseline:** Stage 0–3 remains 65.4% (17/26 weighted points). Do not alter the denominator or increase the score for documentation alone.
 
-### Next bounded reverse-engineering task
+### First confirmed result saved
 
-Reconstruct the original **Game-scene creation and startup call chain** in both ARMv6 and ARMv7, concentrating on the native boundary that the port currently cannot reproduce.
+`docs/GAME_SCENE_STARTUP_CALLER_CENSUS_NOTES.md` records the exact direct BL census from the original universal Mach-O:
 
-1. Starting from the already-confirmed two `Manager::sceneFactory(int) const` insertion paths, trace the Game factory branch through `Manager::startGame(Scene::Base*) const` and every direct caller of the fresh-game entry points.
-2. Build an exact direct-caller census for `GameSceneInit()`, `createTexture()`, `GameStart(bool)`, and `LoadMapData(bool)`. Include entry address, caller address, branch condition, argument source, and call order for Story, Free Map, Tutorial, Epilogue, Network, and Resume where each path exists.
-3. Distinguish newly allocated Game objects from already-live Game objects; distinguish normal start, retry/re-entry, and Resume. Record which fields/resources are established by the Manager/helper versus the Game entry point.
-4. Reuse and cross-check `docs/FUNCTION_MANAGER_VTABLE_TARGET_NOTES.md`, `docs/GAME_A82C_INITIALIZATION_NOTES.md`, `docs/GAME_UPDATE_DISPATCH_NOTES.md`, and sections 11.26–11.35 of `docs/GAME_SUSPEND_STATE_SERIALIZATION_NOTES.md`. Do not repeat their confirmed facts; close only the missing caller/order/argument links.
-5. Produce a dedicated paired-architecture technical note with Confirmed / Inferred / Open labels and exact PCs. Save its first confirmed fact immediately, update this handoff/status, commit, verify `main`, then continue the next native question.
+- `GameSceneInit()`: 11 direct callsites per architecture.
+- `GameStart(bool)`: 11 direct callsites per architecture.
+- `createTexture()`: 4 direct callsites per architecture.
+- `LoadMapData(bool)`: 1 direct callsite per architecture, from `GameStart(bool)`.
+- ARMv6 and ARMv7 caller sets/multiplicities match for all four functions.
+- LLVM 17.0.0 disassembly validation matched all 24,935 BL/BLX instruction PCs per architecture with zero missing/extra PCs.
 
-**Out of scope while this direction is active:** implementing a new Game host/factory, adding simulation features, renderer work, desktop/Android work, or macOS/Apple CI work. Do not invent missing native owners or lifecycle calls to make a test pass.
+The note contains each direct call PC and caller, and explicitly excludes virtual/indirect dispatch from the direct census.
 
-## Current verified platform facts (not the active task)
+### Next bounded reverse-engineering action
 
-- The Apple Foundation preference adapter exists in the repository and a macOS job remains configured in `.github/workflows/validate.yml`. This is not a request to expand platform support and is not the active workstream.
-- The application-owned preference route is covered by a test host, not by a production Game scene factory. The production integration boundary remains Open.
+Continue from this saved census. Decode the branch gates, argument setup and call order around:
+1. `Manager::sceneFactory(4)` → newly constructed Game → `Manager::startGame(Scene::Base*) const` and its dynamic startup dispatch;
+2. all caller-side sequences for Story, Free Map, Tutorial, Epilogue and Network;
+3. retry/re-entry and Result-driven `GameStart(false)`;
+4. the multi-branch `suspendLoad()` path (4 GameStart callsites and 3 GameSceneInit callsites);
+5. the separate `updateIntroduction()` → `createTexture()` call.
+
+Preserve each ARMv6/ARMv7 PC, condition, argument source, and object-lifetime distinction. Do not assume direct BL census covers Manager's virtual dispatch. Update the technical note with exact proof, then status + handoff; commit, verify main, and continue.
+
+**Out of scope:** implementing a Game host/factory, portable feature work, presentation, desktop/Android, and macOS/Apple CI. Do not fabricate missing native lifecycle owners.
+
+## Current platform boundary (not active work)
+
+The Apple Foundation preference adapter exists and macOS job remains configured; this is neither a port requirement nor the active investigation. The preference bridge is test-host covered, not a production Game scene integration.
 
 ## Progress measures
 
-Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep these separate; do not average unlike stages.
+Stage 0–3 research: **65.4% (17/26)**. Stage 4 portable core: **50.0% (6/12 provisional points)**. Stage 5: **8.3%**. Stage 6: **6.25%**. Stage 7–8: **0%**. Production GamePlay integration and playable-port readiness: **0%**. Keep separate; do not average unlike measures.
 
 ## Historical handoff archive — pre-portable suspend coordinator
 
